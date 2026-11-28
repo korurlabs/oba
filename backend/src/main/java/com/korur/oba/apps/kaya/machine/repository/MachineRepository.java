@@ -58,15 +58,26 @@ public interface MachineRepository extends JpaRepository<Machine, UUID>, JpaSpec
     /**
      * Locks every machine of a user in one organization, in id order so two callers never wait on each other in a
      * cycle. Revoke all takes these locks, so a token rotated at the same moment is either seen
-     * by it or issued after it to the machine's new state.
+     * by it or issued after it to the machine's new state. The lock is the FOR NO KEY UPDATE that
+     * {@link #findByIdAndOrganizationIdForUpdate} takes on one machine.
+     *
+     * Only the ids are read, so no machine joins the persistence context. A loaded machine holds its
+     * managed user, and the caller may delete that user in the same transaction, as the deletion of an
+     * agent does; Hibernate then refuses the flush, because a managed machine still references a
+     * deleted user.
      *
      * @param organizationId the organization whose machines are locked
      * @param userId         the user, already locked by the caller
-     * @return the locked machines
+     * @return the ids of the locked machines
      */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT a FROM Machine a WHERE a.organizationId = :organizationId AND a.user.id = :userId ORDER BY a.id")
-    List<Machine> findByOrganizationIdAndUserIdForUpdate(@Param("organizationId") UUID organizationId,
+    @Query(value = """
+            SELECT id FROM kaya.machines
+            WHERE organization_id = :organizationId
+              AND user_id = :userId
+            ORDER BY id
+            FOR NO KEY UPDATE
+            """, nativeQuery = true)
+    List<UUID> lockIdsByOrganizationIdAndUserId(@Param("organizationId") UUID organizationId,
             @Param("userId") UUID userId);
 
     /**

@@ -17,6 +17,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -166,14 +167,14 @@ class MachineServiceImplUnitAgentTest {
     @Test
     void retireAllOfUser_revokesEveryMachineTokenAndRetiresTheActiveMachines() {
         User agent = user(UserKind.AGENT);
-        Machine withToken = machineOf(agent);
-        Machine withoutToken = machineOf(agent);
-        when(machineRepository.findByOrganizationIdAndUserIdForUpdate(organizationId, agent.getId()))
+        UUID withToken = UUID.randomUUID();
+        UUID withoutToken = UUID.randomUUID();
+        when(machineRepository.lockIdsByOrganizationIdAndUserId(organizationId, agent.getId()))
                 .thenReturn(List.of(withToken, withoutToken));
         ApiToken token = ApiToken.builder().tokenPrefix("kyt_abcd").expiresAt(Instant.now()).build();
         token.setId(UUID.randomUUID());
-        when(apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, withToken.getId())).thenReturn(Optional.of(token));
-        when(apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, withoutToken.getId())).thenReturn(Optional.empty());
+        when(apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, withToken)).thenReturn(Optional.of(token));
+        when(apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, withoutToken)).thenReturn(Optional.empty());
         when(machineRepository.retireActiveByOrganizationIdAndUserId(organizationId, agent.getId())).thenReturn(2);
 
         int retired = machineService.retireAllOfUser(organizationId, agent.getId());
@@ -181,11 +182,30 @@ class MachineServiceImplUnitAgentTest {
         assertEquals(2, retired);
         InOrder order = inOrder(kayaUserQueryService, machineRepository);
         order.verify(kayaUserQueryService).getMemberEntityForUpdate(organizationId, agent.getId());
-        order.verify(machineRepository).findByOrganizationIdAndUserIdForUpdate(organizationId, agent.getId());
+        order.verify(machineRepository).lockIdsByOrganizationIdAndUserId(organizationId, agent.getId());
         order.verify(machineRepository).retireActiveByOrganizationIdAndUserId(organizationId, agent.getId());
-        verify(apiTokenService).revoke(ApiTokenKind.KAYA_MACHINE, withToken.getId());
-        verify(apiTokenService).revoke(ApiTokenKind.KAYA_MACHINE, withoutToken.getId());
+        verify(apiTokenService).revoke(ApiTokenKind.KAYA_MACHINE, withToken);
+        verify(apiTokenService).revoke(ApiTokenKind.KAYA_MACHINE, withoutToken);
         verify(apiTokenService, never()).revoke(ApiTokenKind.AGENT, agent.getId());
+    }
+
+    @Test
+    void retireAllOfUser_locksTheMachinesByIdAndLoadsNoneOfThem() {
+        // Deleting an agent calls this and then deletes the agent's user in the same transaction. A machine
+        // loaded here would still reference that user at the flush, which Hibernate refuses with a
+        // TransientObjectException, so the deletion of any agent that has a machine would answer 500.
+        User agent = user(UserKind.AGENT);
+        UUID machineId = UUID.randomUUID();
+        when(machineRepository.lockIdsByOrganizationIdAndUserId(organizationId, agent.getId()))
+                .thenReturn(List.of(machineId));
+        when(apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, machineId)).thenReturn(Optional.empty());
+        when(machineRepository.retireActiveByOrganizationIdAndUserId(organizationId, agent.getId())).thenReturn(1);
+
+        machineService.retireAllOfUser(organizationId, agent.getId());
+
+        verify(machineRepository).lockIdsByOrganizationIdAndUserId(organizationId, agent.getId());
+        verify(machineRepository).retireActiveByOrganizationIdAndUserId(organizationId, agent.getId());
+        verifyNoMoreInteractions(machineRepository);
     }
 
     @Test

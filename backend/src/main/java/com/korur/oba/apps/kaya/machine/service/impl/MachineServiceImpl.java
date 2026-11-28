@@ -240,10 +240,12 @@ public class MachineServiceImpl implements MachineService {
         // The user row lock serialises this with a machine registered for the same user, and the machine
         // locks with a rotation or retirement of one of them, so none of them slips past this.
         kayaUserQueryService.getMemberEntityForUpdate(organizationId, userId);
-        List<Machine> machines = machineRepository.findByOrganizationIdAndUserIdForUpdate(organizationId, userId);
+        // Ids only: a loaded machine would keep a reference to the user, and deleting an agent deletes
+        // that user later in this transaction, which Hibernate refuses to flush.
+        List<UUID> machineIds = machineRepository.lockIdsByOrganizationIdAndUserId(organizationId, userId);
         int revoked = 0;
-        for (Machine machine : machines) {
-            if (apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, machine.getId()).isPresent()) {
+        for (UUID machineId : machineIds) {
+            if (apiTokenService.revoke(ApiTokenKind.KAYA_MACHINE, machineId).isPresent()) {
                 revoked++;
             }
         }
