@@ -24,10 +24,10 @@ import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The caps on lesson reads at the same time. A read that is still running is a call of run inside the
@@ -148,10 +148,10 @@ class LessonDeliveryBulkheadUnitTest {
 
         @Test
         void caps_ofOneUserBelowItsOrganizationAndOfOneOrganizationBelowTheInstance() {
-            assertTrue(LessonConstant.DELIVERY_USER_CONCURRENT_READS_MAX
-                    < LessonConstant.DELIVERY_ORGANIZATION_CONCURRENT_READS_MAX);
-            assertTrue(LessonConstant.DELIVERY_ORGANIZATION_CONCURRENT_READS_MAX
-                    < LessonConstant.DELIVERY_CONCURRENT_READS_MAX);
+            assertThat(LessonConstant.DELIVERY_USER_CONCURRENT_READS_MAX)
+                    .isLessThan(LessonConstant.DELIVERY_ORGANIZATION_CONCURRENT_READS_MAX);
+            assertThat(LessonConstant.DELIVERY_ORGANIZATION_CONCURRENT_READS_MAX)
+                    .isLessThan(LessonConstant.DELIVERY_CONCURRENT_READS_MAX);
         }
 
         @Test
