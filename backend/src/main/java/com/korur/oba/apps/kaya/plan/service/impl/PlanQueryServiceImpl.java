@@ -37,6 +37,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.util.NumberUtil;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -354,7 +355,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
             if (inScope) {
                 Matcher unit = UNIT_NUMBER.matcher(line);
                 if (unit.find()) {
-                    return Integer.valueOf(unit.group(1));
+                    return NumberUtil.parseInt(unit.group(1)).orElse(null);
                 }
             }
         }

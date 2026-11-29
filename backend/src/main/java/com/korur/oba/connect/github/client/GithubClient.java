@@ -48,6 +48,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorE
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.util.NumberUtil;
 
 import static com.korur.oba.connect.github.constant.client.GithubClientLogConstant.*;
 
@@ -179,14 +180,26 @@ public class GithubClient {
                                                          GithubPullRequestFilter filter, int page) {
         ensureConfigured(OPERATION_LIST_PULL_REQUESTS);
         String term = search == null ? "" : search.trim();
-        Matcher numberMatcher = GithubConstant.PULL_REQUEST_NUMBER_SEARCH.matcher(term);
-        if (numberMatcher.matches()) {
-            return numberPage(fullName, Integer.parseInt(numberMatcher.group(1)), page);
+        Optional<Integer> number = pullRequestNumberOf(term);
+        if (number.isPresent()) {
+            return numberPage(fullName, number.get(), page);
         }
         String text = toSearchText(term, GithubSearchQuery.needsAdvancedSearch(filter));
         Optional<String> listState = text.isEmpty() ? GithubSearchQuery.listState(filter) : Optional.empty();
         return listState.map(state -> listPage(fullName, state, page))
                 .orElseGet(() -> searchPage(fullName, text, filter, page));
+    }
+
+    /**
+     * The pull request number a search names, as in "42" or "#42". A number too large to be a
+     * pull request is no number, so the member's text is searched as text instead.
+     */
+    private static Optional<Integer> pullRequestNumberOf(String term) {
+        Matcher numberMatcher = GithubConstant.PULL_REQUEST_NUMBER_SEARCH.matcher(term);
+        if (!numberMatcher.matches()) {
+            return Optional.empty();
+        }
+        return NumberUtil.parseInt(numberMatcher.group(1));
     }
 
     /**

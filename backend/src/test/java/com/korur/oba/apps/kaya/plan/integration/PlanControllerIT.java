@@ -210,6 +210,21 @@ class PlanControllerIT extends AbstractIngestIT {
         }
 
         @Test
+        void getPlan_handoffNamingAUnitBeyondTheIntRange_hasNoUnitNumber() throws Exception {
+            Fixture fixture = newFixture();
+            String later = sessionId();
+            Map<String, Object> batch = batch(fixture.ada(), later, fixture.remote(), events(1, 1));
+            batch.put("handoffs", List.of(Map.of("path", UNIT_PATH,
+                    "content", UNIT_CONTENT.replace("unit 4", "unit 99999999999"), "capturedAt", "2026-10-25T10:00:00Z")));
+            send(fixture.ada().token(), batch).andExpect(status().isOk());
+
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/plans/" + fixture.planId()), fixture.adaJwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.handoffs[0].path").value(UNIT_PATH))
+                    .andExpect(jsonPath("$.data.handoffs[0].unitNumber").doesNotExist());
+        }
+
+        @Test
         void getPlan_canApprove_followsUserAdminAndOwner() throws Exception {
             Fixture fixture = newFixture();
             String path = "/kaya/plans/" + fixture.planId();

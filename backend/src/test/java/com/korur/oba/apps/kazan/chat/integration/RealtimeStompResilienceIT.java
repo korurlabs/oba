@@ -45,6 +45,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -198,11 +199,11 @@ class RealtimeStompResilienceIT {
                 assertThat(realtimeSessionRegistry.onlineUserIds(organizationId)).doesNotContain(stalledUserId));
         Awaitility.await().atMost(SLOW_CONSUMER_WAIT).untilAsserted(() ->
                 assertThat(watcher.marks()).hasSize(BURST_FRAMES));
-        List<Integer> indexes = watcher.marks().stream()
-                .map((String mark) -> Integer.parseInt(mark.substring(0, mark.indexOf(':'))))
-                .toList();
-        assertThat(indexes).isSorted();
-        assertThat(indexes).doesNotHaveDuplicates();
+        List<String> published = new ArrayList<>();
+        for (int index = 0; index < BURST_FRAMES; index++) {
+            published.add(index + ":" + padding);
+        }
+        assertThat(watcher.marks()).containsExactlyElementsOf(published);
         assertThat(realtimeSessionRegistry.onlineUserIds(organizationId)).contains(watcherId);
     }
 
