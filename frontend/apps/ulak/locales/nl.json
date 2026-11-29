@@ -529,5 +529,44 @@
     "clearSearch": "Zoekopdracht wissen",
     "filteredDescription": "Probeer een andere zoekopdracht of filter, of wis de filters.",
     "clearFilters": "Filters wissen"
+  },
+  "settingsTabs": {
+    "label": "Pagina's van organisatie-instellingen",
+    "organization": "Organisatie",
+    "apps": "Apps"
+  },
+  "appSettings": {
+    "back": "App-instellingen",
+    "loadingSettings": "Instellingen laden...",
+    "loadError": "De instellingen konden niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "noAccess": {
+      "title": "Geen toegang tot Kazan",
+      "description": "Je hebt geen toegang tot Kazan in deze organisatie, dus de instellingen worden niet getoond.",
+      "action": "Toegang openen"
+    },
+    "overview": {
+      "title": "App-instellingen",
+      "description": "De apps van deze organisatie, wie ze kan openen en hun instellingen.",
+      "loading": "Apps laden...",
+      "granted": "Toegekend",
+      "notGranted": "Niet toegekend",
+      "grantedTo": "Toegekend via {count, plural, one {# toekenning} other {# toekenningen}}.",
+      "ownersOnly": "Nog aan niemand toegekend. Alleen eigenaren kunnen de app openen.",
+      "grantAccess": "Toegang geven",
+      "noSettings": "Nog geen instellingen.",
+      "openSettings": "Instellingen openen"
+    },
+    "kazan": {
+      "title": "Kazan-instellingen",
+      "keysTitle": "Kwetsbaarheidssleutels",
+      "vulnerabilityKeyPrefix": "Voorvoegsel van kwetsbaarheidssleutels",
+      "vulnerabilityKeyPrefixRule": "2 tot 10 letters of cijfers, beginnend met een letter. Opgeslagen in hoofdletters.",
+      "vulnerabilityKeyPrefixInvalid": "Dit voorvoegsel volgt de regel hierboven niet.",
+      "example": "De volgende sleutel ziet er zo uit",
+      "existingKeys": "Bestaande kwetsbaarheden houden hun sleutels, zoals KVE-07. Alleen nieuwe kwetsbaarheden krijgen het nieuwe voorvoegsel, en hun nummers lopen door.",
+      "updateSuccess": "Kazan-instellingen opgeslagen.",
+      "updateError": "De Kazan-instellingen konden niet worden opgeslagen."
+    }
   }
 }
