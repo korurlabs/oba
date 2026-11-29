@@ -23,6 +23,7 @@ import com.korur.oba.dojo.security.constant.SecurityLogConstant;
 import com.korur.oba.dojo.security.token.dto.ApiTokenBodyLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenEndpoint;
 import com.korur.oba.dojo.security.token.dto.ApiTokenPrincipal;
+import com.korur.oba.dojo.security.token.dto.ApiTokenRateLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenRefusedPaths;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
@@ -77,6 +78,15 @@ public class KayaMachineTokenKindHandler implements ApiTokenKindHandler {
     @Override
     public Optional<ApiTokenBodyLimit> bodyLimit() {
         return Optional.of(BODY_LIMIT);
+    }
+
+    /**
+     * @return empty: the ingest service charges each batch to the token's own budget, after the batch
+     *         passed its checks
+     */
+    @Override
+    public Optional<ApiTokenRateLimit> rateLimit() {
+        return Optional.empty();
     }
 
     /**

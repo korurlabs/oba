@@ -45,6 +45,7 @@ public final class SecurityLogConstant {
     public static final String API_TOKEN_ON_REFUSED_PATH = "{} token {} of user {} refused on {} {}: the path is refused to its kind";
     public static final String API_TOKEN_AUTHENTICATED = "{} token {} of user {} authenticated on {} {}";
     public static final String API_TOKEN_BODY_TOO_LARGE = "Body of {} {} with token {} exceeds {} bytes";
+    public static final String API_TOKEN_RATE_LIMITED = "{} token {} of user {} refused on {} {}: more than {} requests in a minute";
     public static final String API_TOKEN_ERROR_WRITE_FAILED = "Could not write the error response of {} {}";
 
     // --- Kaya machine token kind ---

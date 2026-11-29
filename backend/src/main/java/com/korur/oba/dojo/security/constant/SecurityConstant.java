@@ -100,6 +100,11 @@ public class SecurityConstant {
     // agent's runs reach Kaya with the machine token an admin registered for the agent instead.
     public static final String AGENT_TOKEN_REFUSED_KAYA_PATH = "/kaya/**";
     public static final List<String> AGENT_TOKEN_REFUSED_PATHS = List.of(AGENT_TOKEN_REFUSED_KAYA_PATH);
+    // Requests one agent token may send per minute, as many as a machine token may send batches. A run
+    // calls the API from the steps of its hosted session, each of which waits on the model, so two a
+    // second leaves room for a burst of reads, while a run stuck in a loop or steered into flooding the
+    // API is stopped within the minute instead of loading the API for every other caller.
+    public static final int AGENT_TOKEN_REQUESTS_PER_MINUTE = 120;
 
     // Handlers of this package are guarded by the RequiredUserAccess check; framework handlers such
     // as SpringDoc and the error page are not

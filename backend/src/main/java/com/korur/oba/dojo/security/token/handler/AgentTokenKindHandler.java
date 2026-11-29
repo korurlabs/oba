@@ -23,6 +23,7 @@ import com.korur.oba.dojo.security.token.constant.AgentTokenKindHandlerLogConsta
 import com.korur.oba.dojo.security.token.dto.ApiTokenBodyLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenEndpoint;
 import com.korur.oba.dojo.security.token.dto.ApiTokenPrincipal;
+import com.korur.oba.dojo.security.token.dto.ApiTokenRateLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenRefusedPaths;
 import com.korur.oba.dojo.security.token.dto.UserApiTokenPrincipal;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
@@ -52,6 +53,10 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * principal is built only after this handler has found the user to be an ACTIVE agent of the token's
  * organization, with an ACTIVE membership in an ACTIVE organization. A disabled or deleted agent's token
  * is therefore refused at once, with the one 401 of the kind.
+ *
+ * Each token has a request budget ({@link SecurityConstant#AGENT_TOKEN_REQUESTS_PER_MINUTE}), refused with
+ * 429 AGT_SEC_003 once spent, because the hosted session reads text other people write and a steered or
+ * looping run must not load the API for everyone else.
  */
 @Component
 @RequiredArgsConstructor
@@ -62,6 +67,9 @@ public class AgentTokenKindHandler implements ApiTokenKindHandler {
     private static final ApiTokenRefusedPaths REFUSED_PATHS = new ApiTokenRefusedPaths(
             SecurityConstant.AGENT_TOKEN_REFUSED_PATHS, ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED,
             Map.of(AgentConstant.FIELD_ACTION, AgentConstant.ACTION_KAYA_ACCESS));
+
+    private static final ApiTokenRateLimit RATE_LIMIT = new ApiTokenRateLimit(
+            SecurityConstant.AGENT_TOKEN_REQUESTS_PER_MINUTE, ExceptionDomainAgentError.SEC_RATE_LIMITED);
 
     private final UserQueryService userQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -90,6 +98,11 @@ public class AgentTokenKindHandler implements ApiTokenKindHandler {
     @Override
     public Optional<ApiTokenBodyLimit> bodyLimit() {
         return Optional.empty();
+    }
+
+    @Override
+    public Optional<ApiTokenRateLimit> rateLimit() {
+        return Optional.of(RATE_LIMIT);
     }
 
     /**

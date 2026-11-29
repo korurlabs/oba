@@ -36,9 +36,14 @@ public final class ApiTokenConstant {
     // A sender that posts every few seconds would otherwise rewrite the token row on every request
     public static final long MARK_USED_INTERVAL_SECONDS = 60;
 
+    // --- Request budget of the kinds that have one, a fixed window per token ---
+    public static final long RATE_WINDOW_SECONDS = 60;
+    // Windows of tokens idle for a while are dropped once the table holds this many.
+    public static final int RATE_TABLE_PRUNE_SIZE = 10_000;
 
     // --- Field names of error values and log details ---
     public static final String FIELD_LIMIT_BYTES = "limitBytes";
+    public static final String FIELD_LIMIT = "limit";
 
     // --- Startup failures ---
     public static final String DUPLICATE_KIND_HANDLER = "Two API token kind handlers for kind ";
