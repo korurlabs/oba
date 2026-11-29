@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine Create Azure Connections
--- V1_2_144__Shrine_Create_Azure_Connections.sql
+-- V1_2_143__Shrine_Create_Azure_Connections.sql
 --
 -- shrine.azure_connections holds an organization's link to an Azure identity
 -- (tenant id, and an optional client id) that Oba reaches through a federated credential.
