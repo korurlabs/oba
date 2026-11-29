@@ -1,6 +1,6 @@
 # Findings that Oba's Trivy scans accept, each with the reason it is accepted.
 #
-# release.yml and the two trivy-*-scan.yml workflows pass this file to Trivy,
+# release.yml and the three trivy-*-scan.yml workflows pass this file to Trivy,
 # which loads a YAML ignore file only when it is named. Every entry carries a statement that says why the
 # finding does not apply. The file holds three kinds of entry:
 #
