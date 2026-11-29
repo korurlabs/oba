@@ -283,6 +283,7 @@
         "expo-task-manager": "~58.0.14",
         "expo-web-browser": "~58.1.0",
         "i18next": "^26.0.3",
+        "kazan-mobile-tailwind-merge": "npm:tailwind-merge@^2.6.0",
         "lowlight": "^3.3.0",
         "lucide-react": "catalog:",
         "lucide-react-native": "^1.27.0",
@@ -302,7 +303,6 @@
         "react-native-webview": "14.0.1",
         "react-native-worklets": "0.13.0",
         "rn-emoji-keyboard": "1.7.0",
-        "tailwind-merge-v2": "npm:tailwind-merge@^2.6.0",
         "tiptap-markdown": "^0.9.0",
         "zod": "catalog:",
       },
@@ -2429,6 +2429,8 @@
 
     "kazan-mobile": ["kazan-mobile@workspace:apps/kazan-mobile"],
 
+    "kazan-mobile-tailwind-merge": ["tailwind-merge@2.6.2", "", {}, "sha512-o2TX9QB8K2cfaJYgMwv96uAUQK5SqpRJHD2vGDK5nyF/tk9PQTZFpwgsDsySQjlIbYdZ6ZDkk5W+bSuWSe92AA=="],
+
     "keyv": ["keyv@4.5.4", "", { "dependencies": { "json-buffer": "3.0.1" } }, "sha512-oxVHkHR/EJf2CNXnWxRLW6mg7JyCCUcG0DtEGmL2ctUo1PNTin1PUil+r/+4r5MpVgC/fn1kjsx7mjSujKqIpw=="],
 
     "kleur": ["kleur@3.0.3", "", {}, "sha512-eTIzlVOSUR+JxdDFepEYcBMtZ9Qqdef+rnzWdRZuMbOywu5tO2w2N7rqjoANZ5k9vywhL6Br1VRjUIgTQx4E8w=="],
@@ -2996,8 +2998,6 @@
     "supports-preserve-symlinks-flag": ["supports-preserve-symlinks-flag@1.0.0", "", {}, "sha512-ot0WnXS9fgdkgIcePe6RHNk1WA8+muPa6cSjeR3V8K27q9BB1rTE3R1p7Hv0z1ZyAc8s6Vvv8DIyWf681MAt0w=="],
 
     "tailwind-merge": ["tailwind-merge@3.7.1", "", {}, "sha512-v7y4BV4FUlO8exj/4M5UXKeoowDiuugVUg3tkMNIyOUCOHy5xp8+5aWQeXCtZ2491sUV1YPsVeM9EveZ6/xuZQ=="],
-
-    "tailwind-merge-v2": ["tailwind-merge@2.6.2", "", {}, "sha512-o2TX9QB8K2cfaJYgMwv96uAUQK5SqpRJHD2vGDK5nyF/tk9PQTZFpwgsDsySQjlIbYdZ6ZDkk5W+bSuWSe92AA=="],
 
     "tailwindcss": ["tailwindcss@4.3.5", "", {}, "sha512-FcQk9BuffmEHJP2G0XmB2SplU1aLTI7j07Kunk+U74Ny+XiWOtzXz9aujFZ/avntw1e2cOv/3PkgzflQ7gX2vQ=="],
 
