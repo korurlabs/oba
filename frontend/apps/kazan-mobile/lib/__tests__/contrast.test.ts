@@ -2,10 +2,10 @@ import { describe, expect, it, mock } from "bun:test";
 
 import type { ColorScheme } from "@/lib/theme";
 
-// lib/theme.ts takes the navigation base themes from @react-navigation/native,
+// lib/theme.ts takes the navigation base themes from expo-router,
 // which loads react-native's Flow source; Bun cannot parse it. THEME does not
 // depend on them, so plain stand-ins are enough here.
-mock.module("@react-navigation/native", () => ({
+mock.module("expo-router", () => ({
   DefaultTheme: { dark: false, colors: {}, fonts: {} },
   DarkTheme: { dark: true, colors: {}, fonts: {} },
 }));

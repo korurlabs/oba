@@ -34,6 +34,23 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
+      # The mobile app's native packages move together with its Expo SDK: a new
+      # SDK pins exact versions of React Native and its libraries, and a pull
+      # request that bumps one of them alone breaks the native build. They come
+      # in a pull request of their own, apart from the web dependencies, so the
+      # whole set is checked against the SDK (`expo install --check` in CI) and
+      # tested on a device before it merges.
+      kazan-mobile-expo-sdk:
+        patterns:
+          - "expo"
+          - "expo-*"
+          - "@expo/*"
+          - "react-native"
+          - "react-native-*"
+          - "@react-native/*"
+          - "@react-native-community/*"
+          - "@react-native-segmented-control/*"
+          - "eslint-config-expo"
       frontend-minor-patch:
         update-types: [minor, patch]
     ignore:

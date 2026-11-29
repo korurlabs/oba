@@ -196,7 +196,7 @@ function AllView({
         sections={loading ? [] : sections}
         keyExtractor={(ticket) => ticket.id}
         ListHeaderComponent={header}
-        ListEmptyComponent={loading ? <BoardListSkeleton /> : null}
+        ListEmptyComponent={loading ? <BoardListSkeleton /> : undefined}
         ListFooterComponent={
           empty ? (
             <EmptyState
@@ -212,7 +212,7 @@ function AllView({
               }
               className="mt-6"
             />
-          ) : null
+          ) : undefined
         }
         stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) => (

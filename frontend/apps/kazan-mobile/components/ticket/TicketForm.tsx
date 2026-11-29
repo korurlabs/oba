@@ -1,4 +1,4 @@
-import { useHeaderHeight } from "@react-navigation/elements";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import * as React from "react";
 import {
   KeyboardAvoidingView,
@@ -7,6 +7,7 @@ import {
   View,
   type LayoutChangeEvent,
   type RefreshControlProps,
+  type ScrollViewInstance,
 } from "react-native";
 
 import { useKeyboardOverlap } from "@/components/chat/useKeyboardOverlap";
@@ -72,7 +73,7 @@ export function TicketForm({
 }: TicketFormProps) {
   const { t } = useTranslation();
   const headerHeight: number = useHeaderHeight();
-  const scroll = React.useRef<ScrollView>(null);
+  const scroll = React.useRef<ScrollViewInstance>(null);
   // Android draws edge to edge, so the window does not shrink for the keyboard
   // and the composer or a focused title would sit under it; pad by the overlap.
   const { overlap, viewRef, onLayout } = useKeyboardOverlap();

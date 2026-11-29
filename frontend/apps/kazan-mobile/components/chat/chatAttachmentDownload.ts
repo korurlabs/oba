@@ -39,7 +39,7 @@ export async function downloadChatAttachment(
     const permission = await MediaLibrary.requestPermissionsAsync(true, ["photo"]);
     if (!permission.granted) return "photosDenied";
     const cached: File = await downloadToCache(attachment);
-    await MediaLibrary.saveToLibraryAsync(cached.uri);
+    await MediaLibrary.Asset.create(cached.uri);
     return "photos";
   }
   let folder: Directory;
@@ -54,6 +54,6 @@ export async function downloadChatAttachment(
     chatSafeFileName(attachment.fileName),
     attachment.contentType ?? null
   );
-  saved.write(await cached.bytes());
+  await saved.write(await cached.bytes());
   return "files";
 }

@@ -455,7 +455,7 @@ export function PullRequestMessageList({
         ListHeaderComponent={
           isFetchingNextPage ? (
             <ActivityIndicator className="py-3" color={colors.mutedForeground} />
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={
           isFetchPreviousPageError ? (
@@ -473,7 +473,7 @@ export function PullRequestMessageList({
             />
           ) : isFetchingPreviousPage ? (
             <ActivityIndicator className="py-3" color={colors.mutedForeground} />
-          ) : null
+          ) : undefined
         }
       />
       {showJump ? <JumpPill count={newMessageCount} onPress={jumpToLatest} /> : null}

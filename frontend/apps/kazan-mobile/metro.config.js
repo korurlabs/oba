@@ -28,8 +28,8 @@ const config = getDefaultConfig(projectRoot);
 // reload.
 config.watchFolders = [workspaceRoot];
 
-// App-local node_modules first (the pinned React 19.2.0 and Tailwind v3 live
-// there), then the hoisted workspace root. Hierarchical lookup stays on: Bun
+// App-local node_modules first (React 19.3.0, which Expo SDK 58 pins while the
+// web apps take a newer React, lives there), then the hoisted workspace root. Hierarchical lookup stays on: Bun
 // nests a package under its dependent when versions conflict. Expo's
 // autolinking resolver, on by default in a workspace, resolves react,
 // react-dom and react-native from this app for every importer, so hoisted

@@ -1,12 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
 import { Check, SendHorizontal, X } from "lucide-react-native";
 import * as React from "react";
-import {
-  Pressable,
-  View,
-  type NativeSyntheticEvent,
-  type TextInputSelectionChangeEventData,
-} from "react-native";
+import { Pressable, View, type TextInputSelectionChangeEvent } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -109,7 +104,7 @@ export function CommentComposer({
     );
   };
 
-  const onSelectionChange = (event: NativeSyntheticEvent<TextInputSelectionChangeEventData>) => {
+  const onSelectionChange = (event: TextInputSelectionChangeEvent) => {
     setCursor(event.nativeEvent.selection.end);
     setForcedSelection(undefined);
   };

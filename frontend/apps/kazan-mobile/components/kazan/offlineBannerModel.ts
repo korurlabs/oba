@@ -1,4 +1,4 @@
-import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
+import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 
 /** Where a stack screen shows the offline strip. */
 export type OfflineBannerPlacement = "underHeader" | "none";

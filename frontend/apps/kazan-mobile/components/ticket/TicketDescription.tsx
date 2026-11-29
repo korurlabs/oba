@@ -155,6 +155,11 @@ function RenderedDescription({
 
   const dom = React.useMemo<DOMProps>(
     () => ({
+      // react-native-webview, as in the editor sheet, so the read view and the
+      // editor render the description in the same engine, and onError below
+      // gets react-native-webview's load error event. DOM components use
+      // Expo's own DOM WebView by default.
+      useExpoDOMWebView: false,
       matchContents: true,
       scrollEnabled: false,
       onError: (event) => {
