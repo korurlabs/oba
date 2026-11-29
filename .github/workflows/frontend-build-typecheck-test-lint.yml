@@ -1,4 +1,4 @@
-name: Frontend
+name: Frontend Build Typecheck Test Lint
 
 # Installs the Bun workspace from its lockfile, builds every app and package, then runs the type
 # check and the tests of each workspace that defines them, and the lint of the
@@ -18,7 +18,7 @@ on:
       - 'frontend/**'
       - '!frontend/**/kagi.yaml'
       - '!**/*.md'
-      - '.github/workflows/frontend.yml'
+      - '.github/workflows/frontend-build-typecheck-test-lint.yml'
   # No paths filter: the check below is required, and a workflow that a paths
   # filter skips never reports it, which leaves the pull request waiting. The
   # job `changes` applies the same paths instead, and the check is skipped,
@@ -68,7 +68,7 @@ jobs:
             exit 0
           fi
           files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')"
-          matched="$(printf '%s\n' "$files" | grep -E '^(frontend/|\.github/workflows/frontend\.yml$)' | grep -vE '^frontend/.*kagi\.yaml$|\.md$' || true)"
+          matched="$(printf '%s\n' "$files" | grep -E '^(frontend/|\.github/workflows/frontend-build-typecheck-test-lint\.yml$)' | grep -vE '^frontend/.*kagi\.yaml$|\.md$' || true)"
           if [ -n "$matched" ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else

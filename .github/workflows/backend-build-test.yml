@@ -1,4 +1,4 @@
-name: Backend
+name: Backend Build Test
 
 # Builds the Oba API and runs every unit test (surefire, *Test) and every integration test
 # (failsafe, *IT). The integration tests start the whole application against PostgreSQL and
@@ -20,7 +20,7 @@ on:
       - 'frontend/apps/kaya/fixtures/**'
       - '!backend/kagi.yaml'
       - '!**/*.md'
-      - '.github/workflows/backend.yml'
+      - '.github/workflows/backend-build-test.yml'
   # No paths filter: the check below is required, and a workflow that a paths
   # filter skips never reports it, which leaves the pull request waiting. The
   # job `changes` applies the same paths instead, and the check is skipped,
@@ -66,7 +66,7 @@ jobs:
             exit 0
           fi
           files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')"
-          matched="$(printf '%s\n' "$files" | grep -E '^(backend/|frontend/apps/kaya/fixtures/|\.github/workflows/backend\.yml$)' | grep -vE '^backend/kagi\.yaml$|\.md$' || true)"
+          matched="$(printf '%s\n' "$files" | grep -E '^(backend/|frontend/apps/kaya/fixtures/|\.github/workflows/backend-build-test\.yml$)' | grep -vE '^backend/kagi\.yaml$|\.md$' || true)"
           if [ -n "$matched" ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else

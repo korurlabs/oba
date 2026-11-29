@@ -1,4 +1,4 @@
-name: Oba CLI
+name: CLI Oba Build Vet Test Lint
 
 # Builds, vets, tests and lints the Go module in cli/oba. It publishes nothing; releases are a
 # separate workflow.
@@ -14,7 +14,7 @@ on:
     paths:
       - 'cli/oba/**'
       - '!**/*.md'
-      - '.github/workflows/cli-oba.yml'
+      - '.github/workflows/cli-oba-build-vet-test-lint.yml'
   # No paths filter: the check below is required, and a workflow that a paths
   # filter skips never reports it, which leaves the pull request waiting. The
   # job `changes` applies the same paths instead, and the check is skipped,
@@ -60,7 +60,7 @@ jobs:
             exit 0
           fi
           files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')"
-          matched="$(printf '%s\n' "$files" | grep -E '^(cli/oba/|\.github/workflows/cli-oba\.yml$)' | grep -vE '\.md$' || true)"
+          matched="$(printf '%s\n' "$files" | grep -E '^(cli/oba/|\.github/workflows/cli-oba-build-vet-test-lint\.yml$)' | grep -vE '\.md$' || true)"
           if [ -n "$matched" ]; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else

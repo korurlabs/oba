@@ -14,7 +14,7 @@ name: Trivy Infra Misconfig Scan
 # It runs on every pull request, in the merge queue and on every push to main,
 # and weekly, so unchanged files are checked against the checks Trivy adds.
 #
-# The job name is the required check `trivy-infra-misconfig-scan / scan` of the
+# The job name is the required check `trivy-infra-misconfig-scan` of the
 # main branch ruleset. Renaming it leaves the ruleset waiting for a check that
 # never reports.
 #
@@ -44,7 +44,7 @@ permissions:
 
 jobs:
   scan:
-    name: trivy-infra-misconfig-scan / scan
+    name: trivy-infra-misconfig-scan
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

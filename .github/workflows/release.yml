@@ -104,7 +104,7 @@ jobs:
           cache: maven
           cache-dependency-path: backend/pom.xml
 
-      # The Dockerfile copies target/*.jar; the Backend workflow has already tested this commit.
+      # The Dockerfile copies target/*.jar; backend-build-test.yml has already tested this commit.
       - name: Package the API
         if: matrix.kind == 'backend'
         working-directory: backend
