@@ -37,6 +37,8 @@ const PAGES: Array<{ route: string; section: OrganizationSection; title: string 
   { route: "access", section: "access", title: "access" },
   { route: "invitations", section: "invitations", title: "invitations" },
   { route: "settings", section: "settings", title: "organizationSettings" },
+  { route: "settings/apps", section: "appSettings", title: "overview.title" },
+  { route: "settings/apps/kazan", section: "kazanSettings", title: "kazan.title" },
 ];
 
 type Dehydrated = { queries: Array<{ queryKey: unknown[] }> };
