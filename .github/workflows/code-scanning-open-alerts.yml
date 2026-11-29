@@ -14,8 +14,9 @@ name: Code scanning open alerts
 # configuration (.github/codeql/codeql-config.yml, .trivyignore.yaml) with its
 # reason, or by dismissing it with its reason under the Security tab.
 #
-# Schedule: CodeQL runs on Monday at 04:17 UTC and Trivy at 04:37 UTC; this
-# check runs at 06:17 UTC, after both have uploaded their results.
+# Schedule: on Monday CodeQL runs at 04:17 UTC and the two Trivy scans at 04:37
+# and 04:47 UTC; this check runs at 06:17 UTC, after all three have uploaded
+# their results.
 
 on:
   schedule:

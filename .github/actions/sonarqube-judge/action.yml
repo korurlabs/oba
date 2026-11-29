@@ -1,0 +1,59 @@
+name: 'SonarQube quality gate judge'
+description: 'Judge the quality gate conditions of one dimension (security, reliability or maintainability) that the analysis job of sonarqube-code-quality-scan.yml split out. Writes them as a table to the job summary, and fails when one of them failed or the gate has none.'
+
+# The judge job of korurlabs/global-pipeline sonarqube-code-quality-scan.yml, as an action. There
+# one matrix job judges all three dimensions; here each dimension is its own job, because the
+# workflow skips the analysis on pull requests, and a skipped matrix job reports one check under
+# its unexpanded name, which the ruleset's required checks would never find.
+
+inputs:
+  dimension:
+    description: 'security, reliability or maintainability.'
+    required: true
+  result:
+    description: 'The JSON object the analysis job gives for this dimension: a verdict (PASS, FAIL or NONE) and its conditions.'
+    required: true
+  dashboard:
+    description: 'URL of the analysis on the SonarQube dashboard.'
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Judge the ${{ inputs.dimension }} conditions
+      shell: bash
+      env:
+        DIMENSION: ${{ inputs.dimension }}
+        RESULT: ${{ inputs.result }}
+        DASHBOARD: ${{ inputs.dashboard }}
+      run: |
+        set -euo pipefail
+        verdict=$(jq -r '.verdict' <<< "$RESULT")
+        {
+          echo "## SonarQube: $DIMENSION"
+          echo
+          if [ "$verdict" = "NONE" ]; then
+            echo "**The quality gate has no $DIMENSION condition**, so nothing was judged."
+          else
+            echo "| Condition | Value | Fails when | Result |"
+            echo "|---|---|---|---|"
+            jq -r '.conditions[] | "| `\(.metricKey)` | \(.actualValue // "none") | \(if .comparator == "GT" then "above" else "below" end) \(.errorThreshold) | \(if .status == "ERROR" then "**failed**" else "passed" end) |"' <<< "$RESULT"
+          fi
+          if [ -n "$DASHBOARD" ]; then
+            echo
+            echo "Details: $DASHBOARD"
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+        case "$verdict" in
+          PASS) echo "Every $DIMENSION condition of the quality gate passed." ;;
+          FAIL)
+            jq -r '.conditions[] | select(.status == "ERROR") | "::error::\(.metricKey) is \(.actualValue // "none"), the gate allows \(if .comparator == "GT" then "at most" else "at least" end) \(.errorThreshold)."' <<< "$RESULT"
+            echo "The $DIMENSION issues are listed on the dashboard: $DASHBOARD"
+            exit 1
+            ;;
+          *)
+            echo "::error::The quality gate of this project has no $DIMENSION condition, so this check would pass without judging anything. Add the condition to the gate in SonarQube."
+            exit 1
+            ;;
+        esac

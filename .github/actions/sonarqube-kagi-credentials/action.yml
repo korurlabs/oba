@@ -1,0 +1,100 @@
+name: 'SonarQube credentials from Kagi'
+description: 'Read SONAR_TOKEN, CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET from a Kagi app environment with the job''s GitHub id-token, check that each is a token, and return them as masked outputs for actions/sonarqube. The job needs id-token: write, and a workload role of the GitHub Actions connection must grant that app environment to the calling workflow.'
+
+# A copy of actions/sonarqube-kagi-credentials of korurlabs/global-pipeline, which this public repository cannot call
+# because that repository is private. It differs in the pinned kagi-action commit and in the
+# hint on pull requests, which Kagi refuses for a public repository. Carry a fix over in both directions.
+
+# The checks, masks and identity guards below exist because kagi-action cannot yet hand a chosen set
+# of secrets to one later step on its own. Once it can, this action becomes one kagi-action step.
+
+inputs:
+  kagi-app-id:
+    description: 'Id of the Kagi app that holds SONAR_TOKEN, CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET.'
+    required: true
+  kagi-environment:
+    description: 'Environment slug of that Kagi app.'
+    required: false
+    default: 'production'
+
+outputs:
+  sonar-token:
+    description: 'SonarQube token, masked.'
+    value: ${{ steps.creds.outputs.sonar-token }}
+  cf-access-client-id:
+    description: 'Cloudflare Access service token client id, masked.'
+    value: ${{ steps.creds.outputs.cf-access-client-id }}
+  cf-access-client-secret:
+    description: 'Cloudflare Access service token client secret, masked.'
+    value: ${{ steps.creds.outputs.cf-access-client-secret }}
+
+runs:
+  using: composite
+  steps:
+    # Installs the checksum-checked CLI only (pull: false), so no secret reaches GITHUB_ENV. Its
+    # post step runs kagi ci revoke, even on failure.
+    - name: Set up the Kagi CLI
+      uses: korurlabs/kagi-action@d156823f85f381300dbeb15c2c97f774338ff5f6 # v0.1.0
+      with:
+        pull: 'false'
+
+    # Kagi gives a public repository's pull request runs no secret, because a pull request can
+    # carry code from a fork. The read runs in the merge queue and on main instead, where only
+    # approved code runs. The three values exist only in the environment of the check below,
+    # which hands them on as masked step outputs to the scanner step.
+    - name: Load the SonarQube credentials
+      id: creds
+      shell: bash
+      env:
+        KAGI_TARGET_APP_ID: ${{ inputs.kagi-app-id }}
+        KAGI_TARGET_ENVIRONMENT: ${{ inputs.kagi-environment }}
+      run: |
+        set -euo pipefail
+        if ! [[ "$KAGI_TARGET_APP_ID" =~ ^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$ ]]; then
+          echo "::error::kagi-app-id must be the id of the Kagi app that holds the SonarQube credentials (a UUID). Got '$KAGI_TARGET_APP_ID'."
+          exit 1
+        fi
+        check="$RUNNER_TEMP/sonar-credentials.sh"
+        cat > "$check" <<'SH'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        # These three values are tokens, so anything but token characters means a wrong value in
+        # Kagi, and is refused rather than passed on. Exit 3 marks a refusal explained here.
+        status=0
+        for key in SONAR_TOKEN CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET; do
+          value="${!key:-}"
+          if [ -z "$value" ]; then
+            echo "::error::The Kagi app $KAGI_TARGET_APP_ID, environment $KAGI_TARGET_ENVIRONMENT, gives no ${key}." >&2
+            status=3
+          elif ! [[ "$value" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "::error::The ${key} that Kagi returned is not a token; check the value stored in Kagi." >&2
+            status=3
+          fi
+        done
+        if [ "$status" -ne 0 ]; then
+          exit "$status"
+        fi
+        # Masked here, in the step's own output, before the values reach GITHUB_OUTPUT.
+        echo "::add-mask::$SONAR_TOKEN"
+        echo "::add-mask::$CF_ACCESS_CLIENT_ID"
+        echo "::add-mask::$CF_ACCESS_CLIENT_SECRET"
+        {
+          echo "sonar-token=$SONAR_TOKEN"
+          echo "cf-access-client-id=$CF_ACCESS_CLIENT_ID"
+          echo "cf-access-client-secret=$CF_ACCESS_CLIENT_SECRET"
+        } >> "$GITHUB_OUTPUT"
+        SH
+        # KAGI_TOKEN would win over the job's id-token, and KAGI_BINDING_ID or KAGI_IDENTITY would
+        # pick a legacy CI binding or another identity instead of a workload role. The three
+        # credential names are cleared too, so each one the check sees comes from Kagi.
+        status=0
+        env -u KAGI_TOKEN -u KAGI_BINDING_ID -u KAGI_IDENTITY \
+          -u SONAR_TOKEN -u CF_ACCESS_CLIENT_ID -u CF_ACCESS_CLIENT_SECRET \
+          kagi run --identity github --app-id "$KAGI_TARGET_APP_ID" \
+          --env "$KAGI_TARGET_ENVIRONMENT" --local-context off -- bash "$check" || status=$?
+        rm -f "$check"
+        if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then
+          echo "::error::Kagi gave no SonarQube credentials for app $KAGI_TARGET_APP_ID, environment $KAGI_TARGET_ENVIRONMENT. In the Kagi portal (Integrations), a role of the GitHub Actions connection must match this run's repository ($GITHUB_REPOSITORY), and calling workflow file, and grant that app environment."
+        fi
+        exit "$status"
+
