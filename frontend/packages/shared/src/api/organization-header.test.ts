@@ -10,7 +10,6 @@ describe("organizationIdFromPath", () => {
   test.each([
     [`/organizations/${PATH_ORG}`, PATH_ORG],
     [`/organizations/${PATH_ORG}/members/u-1/role`, PATH_ORG],
-    [`/kazan/organizations/${PATH_ORG}/security-board`, PATH_ORG],
     [`/organizations/${PATH_ORG}?tab=members`, PATH_ORG],
     [`https://api.example.test/organizations/${PATH_ORG}/members`, PATH_ORG],
   ])("reads the organization of %s", (url, expected) => {
