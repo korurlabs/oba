@@ -146,17 +146,15 @@ class LessonDeliveryIT extends AbstractLessonIT {
         }
 
         @Test
-        void addLesson_repoWideOmitted_isScopedToTheRepository() throws Exception {
+        void addLesson_repoWideOmitted_returns400AndStoresNothing() throws Exception {
             Fixture fixture = newFixture();
-            Map<String, Object> body = checkoutLesson(fixture.remote(), "Scoped", false);
+            Map<String, Object> body = checkoutLesson(fixture.remote(), "Unscoped", false);
             body.remove("repoWide");
 
-            MvcResult result = addFromCheckout(fixture.adaMachine().token(), body)
-                    .andExpect(status().isCreated())
-                    .andReturn();
+            addFromCheckout(fixture.adaMachine().token(), body)
+                    .andExpect(status().isBadRequest());
 
-            assertEquals(1L, count("SELECT count(*) FROM kaya.lessons WHERE id = ?::uuid AND repository_id = ?::uuid",
-                    read(result, "$.data.id"), fixture.repositoryId()));
+            assertEquals(0L, count("SELECT count(*) FROM kaya.lessons WHERE title = ?", "Unscoped"));
         }
 
         @Test

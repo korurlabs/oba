@@ -82,7 +82,7 @@ class KalkanPageControllerIT extends AbstractKalkanIT {
         @Test
         void createPage_duplicateLocale_returns422() throws Exception {
             send(post(PAGES), admin,
-                    "{\"slug\":\"isms\",\"translations\":[" + translation("EN", "A", "a") + ","
+                    "{\"slug\":\"isms\",\"compliance\":false,\"translations\":[" + translation("EN", "A", "a") + ","
                             + translation("EN", "B", "b") + "]}")
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KLK_VAL_005"));
@@ -265,7 +265,7 @@ class KalkanPageControllerIT extends AbstractKalkanIT {
         @Test
         void createPage_withTwoLocales_writesOneRevisionPerLocale() throws Exception {
             String response = send(post(PAGES),
-                    admin, "{\"slug\":\"isms\",\"translations\":[" + translation("EN", "A", "a") + ","
+                    admin, "{\"slug\":\"isms\",\"compliance\":false,\"translations\":[" + translation("EN", "A", "a") + ","
                             + translation("TR", "B", "b") + "]}")
                     .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
             String rootId = JsonPath.read(response, "$.data.id");
