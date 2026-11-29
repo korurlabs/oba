@@ -11,6 +11,8 @@ export const API_ROUTES = {
       `/organizations/${orgId}/members/${userId}/role`,
     status: (orgId: string, userId: string) =>
       `/organizations/${orgId}/members/${userId}/status`,
+    githubLogin: (orgId: string, userId: string) =>
+      `/organizations/${orgId}/members/${userId}/github-login`,
   },
   organizationGroups: {
     list: (orgId: string) => `/organizations/${orgId}/groups`,

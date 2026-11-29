@@ -21,6 +21,7 @@ import type {
   LegalEntityDetail,
   LegalEntityListItem,
   LegalEntityRequest,
+  MemberGithubLoginRequest,
   OrganizationMemberRow,
 } from "../schemas";
 
@@ -72,6 +73,19 @@ export async function updateMemberStatus(
     API_ROUTES.organizationMembers.status(organizationId, userId),
     { status },
   );
+}
+
+/** Sets or removes the GitHub login on the member's membership of this organization only. */
+export async function updateMemberGithubLogin(
+  organizationId: string,
+  userId: string,
+  data: MemberGithubLoginRequest,
+) {
+  const res = await api.patch<ApiResponse<OrganizationMemberRow>>(
+    API_ROUTES.organizationMembers.githubLogin(organizationId, userId),
+    data,
+  );
+  return res.data;
 }
 
 export async function removeMember(organizationId: string, userId: string) {

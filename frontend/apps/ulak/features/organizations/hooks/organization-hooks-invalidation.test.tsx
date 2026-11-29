@@ -301,6 +301,49 @@ describe("member hooks: invalidation", () => {
   });
 });
 
+describe("member hooks: GitHub login", () => {
+  const loginTaken = new ApiError("Login taken", { status: 409, code: "ORG_STA_007" });
+
+  test("a saved login refreshes only the member list and says so", async () => {
+    await succeed(
+      build(() => members.useUpdateMemberGithubLogin(ORG)) as unknown as MutationOptions
+    );
+
+    expect(invalidated).toEqual([MEMBER_KEYS.list(ORG)]);
+    expect(toasts).toEqual([{ kind: "success", message: "members.githubLoginSuccess" }]);
+  });
+
+  test("shows no toast for a code the dialog handles", () => {
+    const options = build(() =>
+      members.useUpdateMemberGithubLogin(ORG, { formErrorCodes: ["ORG_STA_007"] })
+    ) as unknown as MutationOptions;
+
+    options.onError(loginTaken);
+
+    expect(toasts).toEqual([]);
+  });
+
+  test("toasts the API message for a code the dialog does not handle", () => {
+    const options = build(() =>
+      members.useUpdateMemberGithubLogin(ORG, { formErrorCodes: ["ORG_STA_007"] })
+    ) as unknown as MutationOptions;
+
+    options.onError(new ApiError("Member not found", { status: 404, code: "ORG_NOT_002" }));
+
+    expect(toasts).toEqual([{ kind: "error", message: "Member not found" }]);
+  });
+
+  test("an error without a message falls back to the translation key", () => {
+    const options = build(() =>
+      members.useUpdateMemberGithubLogin(ORG)
+    ) as unknown as MutationOptions;
+
+    options.onError(new Error(""));
+
+    expect(toasts).toEqual([{ kind: "error", message: "members.githubLoginError" }]);
+  });
+});
+
 describe("query hooks: enabled guards", () => {
   type QueryOptions = { enabled: boolean; queryKey: Key };
 

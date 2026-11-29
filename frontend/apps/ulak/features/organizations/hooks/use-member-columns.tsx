@@ -33,6 +33,7 @@ import type { OrganizationMember, OrganizationMemberStatus, OrganizationRole } f
 import { ROLE_OPTIONS, STATUS_OPTIONS } from "@oba/shared/features/organizations/lib/organization-options";
 import { OrganizationRoleBadge } from "@oba/shared/components/organization-role-badge";
 import { OrganizationMemberStatusBadge } from "../components/organization-member-status-badge";
+import type { OrganizationMemberRow } from "../schemas";
 
 interface MemberColumnsOptions {
   canEdit: boolean;
@@ -43,6 +44,8 @@ interface MemberColumnsOptions {
   onRoleChange: (userId: string, role: OrganizationRole) => void;
   onStatusChange: (userId: string, status: OrganizationMemberStatus) => void;
   onRemove: (userId: string) => void;
+  /** Opens the GitHub login dialog of a person. */
+  onEditGithubLogin: (member: OrganizationMemberRow) => void;
   isUpdating: boolean;
   isRemoving: boolean;
 }
@@ -56,12 +59,13 @@ export function useMemberColumns({
   onRoleChange,
   onStatusChange,
   onRemove,
+  onEditGithubLogin,
   isUpdating,
   isRemoving,
 }: MemberColumnsOptions) {
   const t = useTranslations("organization");
 
-  return useMemo<ColumnDef<OrganizationMember, unknown>[]>(
+  return useMemo<ColumnDef<OrganizationMemberRow, unknown>[]>(
     () => [
       {
         id: "userId",
@@ -83,6 +87,21 @@ export function useMemberColumns({
           </span>
         ),
       },
+      // Only an OWNER or ADMIN sets a GitHub login, so only they see the
+      // column. It is editable on every person, the viewer included: the
+      // role and status rules of the row menu do not apply to it.
+      ...(canEdit
+        ? [
+            {
+              id: "githubLogin",
+              accessorKey: "githubLogin",
+              header: t("members.githubLogin"),
+              cell: ({ row }) => (
+                <MemberGithubLoginCell member={row.original} onEdit={onEditGithubLogin} t={t} />
+              ),
+            } satisfies ColumnDef<OrganizationMemberRow, unknown>,
+          ]
+        : []),
       {
         id: "role",
         accessorKey: "role",
@@ -189,11 +208,42 @@ export function useMemberColumns({
                   />
                 );
               },
-            } satisfies ColumnDef<OrganizationMember, unknown>,
+            } satisfies ColumnDef<OrganizationMemberRow, unknown>,
           ]
         : []),
     ],
-    [t, canEdit, currentUserId, currentUserRole, editingUserId, onEdit, onRoleChange, onStatusChange, onRemove, isUpdating, isRemoving],
+    [t, canEdit, currentUserId, currentUserRole, editingUserId, onEdit, onRoleChange, onStatusChange, onRemove, onEditGithubLogin, isUpdating, isRemoving],
+  );
+}
+
+/** The person's login, or a muted "not set", with the button that edits it. An agent holds no login. */
+function MemberGithubLoginCell({
+  member,
+  onEdit,
+  t,
+}: {
+  member: OrganizationMemberRow;
+  onEdit: (member: OrganizationMemberRow) => void;
+  t: ReturnType<typeof useTranslations>;
+}) {
+  if (member.kind === "AGENT") return null;
+
+  return (
+    <div className="flex items-center gap-1">
+      {member.githubLogin ? (
+        <span className="font-mono text-sm text-foreground truncate block max-w-[160px]">
+          {member.githubLogin}
+        </span>
+      ) : (
+        <span className="text-muted-foreground text-sm">{t("members.githubLoginNotSet")}</span>
+      )}
+      <Button variant="ghost" size="icon-sm" onClick={() => onEdit(member)}>
+        <Pencil aria-hidden="true" />
+        <span className="sr-only">
+          {t("members.githubLoginEdit", { name: `${member.firstName} ${member.lastName}` })}
+        </span>
+      </Button>
+    </div>
   );
 }
 

@@ -42,6 +42,17 @@ export const LEGAL_ENTITY_OPTIONAL_FIELDS = [
 
 export type LegalEntityOptionalField = (typeof LEGAL_ENTITY_OPTIONAL_FIELDS)[number];
 
+/**
+ * A person's GitHub login as the API accepts it, and as GitHub spells
+ * usernames: letters, digits and single hyphens, never a hyphen first or
+ * last, at most 39 characters (GitHub Docs, "Username considerations for
+ * external authentication"). The same expression as the API's, so the form
+ * refuses what the API would; the length has its own check for its own
+ * message.
+ */
+export const GITHUB_LOGIN_PATTERN = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/;
+export const GITHUB_LOGIN_MAX_LENGTH = 39;
+
 // ── Request Schemas ─────────────────────────────────────────────────
 
 /**
@@ -60,6 +71,14 @@ export const legalEntityRequestSchema = z.object({
   city: z.string().nullable(),
   governingLaw: z.string().nullable(),
   court: z.string().nullable(),
+});
+
+/**
+ * Body of PATCH /organizations/{organizationId}/members/{userId}/github-login.
+ * The login is stored on that membership only; null removes it.
+ */
+export const memberGithubLoginRequestSchema = z.object({
+  githubLogin: z.string().nullable(),
 });
 
 // ── Form Schemas ────────────────────────────────────────────────────
@@ -109,15 +128,33 @@ export const legalEntityFormSchema = (t: (key: string) => string) =>
     court: optionalText(LEGAL_ENTITY_LIMITS.court, t("legalEntities.courtMaxLength")),
   });
 
+/**
+ * GitHub login form of a member. The login is checked trimmed, because it is
+ * sent trimmed; an empty one removes the login.
+ */
+export const memberGithubLoginFormSchema = (t: (key: string) => string) =>
+  z.object({
+    githubLogin: z
+      .string()
+      .trim()
+      .max(GITHUB_LOGIN_MAX_LENGTH, t("members.githubLoginMaxLength"))
+      .refine(
+        (value) => value === "" || GITHUB_LOGIN_PATTERN.test(value),
+        t("members.githubLoginFormat")
+      ),
+  });
+
 // ── Response Schemas ────────────────────────────────────────────────
 
 /**
  * A row of GET /organizations/{organizationId}/members as Ulak reads it: the
  * shared member with the kind fields, so a picker of people can leave agents
- * out whatever the list holds.
+ * out whatever the list holds, and the person's GitHub login in this
+ * organization, null while none is set.
  */
 export const organizationMemberRowSchema = organizationMemberSchema.extend({
   ...userKindFieldsSchema.shape,
+  githubLogin: z.string().nullable(),
 });
 
 /** A row of GET /legal-entities, sorted by short name with case ignored. */
@@ -153,3 +190,5 @@ export type LegalEntityFormValues = z.infer<ReturnType<typeof legalEntityFormSch
 export type LegalEntityListItem = z.infer<typeof legalEntityListItemSchema>;
 export type LegalEntityDetail = z.infer<typeof legalEntityDetailSchema>;
 export type OrganizationMemberRow = z.infer<typeof organizationMemberRowSchema>;
+export type MemberGithubLoginRequest = z.infer<typeof memberGithubLoginRequestSchema>;
+export type MemberGithubLoginFormValues = z.infer<ReturnType<typeof memberGithubLoginFormSchema>>;

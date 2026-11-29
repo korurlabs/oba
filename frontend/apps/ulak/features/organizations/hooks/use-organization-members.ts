@@ -3,13 +3,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { isApiError } from "@oba/shared/api/axios";
 import {
   listOrganizationMembers,
   updateMemberRole,
   updateMemberStatus,
+  updateMemberGithubLogin,
   removeMember,
 } from "../api";
 import type { OrganizationMemberStatus, UpdateMemberRoleRequest } from "@oba/shared/features/organizations/schemas";
+import type { MemberGithubLoginRequest } from "../schemas";
 import { APP_ACCESS_KEYS, GROUP_KEYS, MEMBER_KEYS } from "./query-keys";
 
 /**
@@ -17,6 +20,18 @@ import { APP_ACCESS_KEYS, GROUP_KEYS, MEMBER_KEYS } from "./query-keys";
  * Re-exported here for client consumers.
  */
 export { MEMBER_KEYS };
+
+export interface MemberFormMutationOptions {
+  /**
+   * Error codes that the caller shows on its form or dialog. The hook shows
+   * no toast for them, so the user does not read the same error twice.
+   */
+  formErrorCodes?: readonly string[];
+}
+
+function isFormError(error: Error, options: MemberFormMutationOptions | undefined): boolean {
+  return options?.formErrorCodes?.some((code) => isApiError(error, code)) ?? false;
+}
 
 export function useOrganizationMembers(
   organizationId: string | null | undefined,
@@ -72,6 +87,32 @@ export function useUpdateMemberStatus(organizationId: string) {
     },
     onError: (error: Error) => {
       toast.error(error.message || t("members.updateStatusError"));
+    },
+  });
+}
+
+/**
+ * Sets or removes a member's GitHub login. Only the member list shows it, so
+ * only the list is refetched: groups and app access do not change.
+ */
+export function useUpdateMemberGithubLogin(
+  organizationId: string,
+  options?: MemberFormMutationOptions,
+) {
+  const t = useTranslations("organization");
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ userId, data }: { userId: string; data: MemberGithubLoginRequest }) =>
+      updateMemberGithubLogin(organizationId, userId, data),
+    onSuccess: () => {
+      toast.success(t("members.githubLoginSuccess"));
+      // Returned so the mutation stays pending until the list has refetched.
+      return queryClient.invalidateQueries({ queryKey: MEMBER_KEYS.list(organizationId) });
+    },
+    onError: (error: Error) => {
+      if (isFormError(error, options)) return;
+      toast.error(error.message || t("members.githubLoginError"));
     },
   });
 }
