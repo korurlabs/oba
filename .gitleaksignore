@@ -1,0 +1,19 @@
+# Gitleaks findings in oba's history that are reviewed and carry no secret. The
+# full-history scans (main, the merge queue, the weekly run) read every commit,
+# and these values cannot be removed from published history.
+
+# A token prefix in the Agents page test of ulak: "oat_" plus the base64 of
+# "Claude", a made-up value that never was a token.
+bf4a2f4d18cdd6d42162c95f00accb4f1bdc0069:frontend/apps/ulak/features/agents/hooks/use-agent-columns.test.tsx:generic-api-key:91
+
+# Generated redaction cases of the kaya CLI before it moved to
+# cli/oba/internal/apps/kaya/redact/testdata/ (allowlisted in .gitleaks.toml):
+# secret-shaped inputs the redactor must mask.
+3d3b2f1553295b4c67d4b5d35a76251dc901b13c:cli/kaya/internal/redact/testdata/generated.json:generic-api-key:109
+3d3b2f1553295b4c67d4b5d35a76251dc901b13c:cli/kaya/internal/redact/testdata/generated.json:generic-api-key:889
+3d3b2f1553295b4c67d4b5d35a76251dc901b13c:cli/kaya/internal/redact/testdata/generated.json:generic-api-key:2161
+
+# The SonarQube action this repository carried briefly, whose API calls pass
+# the token from an environment variable (curl -u "$SONAR_TOKEN:"), not a value.
+69bfb68dc3fa1d2d529bac72902a5fc833c683e3:.github/actions/sonarqube/action.yml:curl-auth-user:313
+69bfb68dc3fa1d2d529bac72902a5fc833c683e3:.github/actions/sonarqube/action.yml:curl-auth-user:336

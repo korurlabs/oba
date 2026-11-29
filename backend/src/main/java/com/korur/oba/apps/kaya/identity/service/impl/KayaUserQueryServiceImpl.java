@@ -14,6 +14,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
@@ -28,6 +29,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
@@ -76,12 +78,28 @@ public class KayaUserQueryServiceImpl implements KayaUserQueryService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockUserForKeyShare(UUID userId) {
+        userQueryService.lockUserForKeyShare(userId);
+    }
+
+    @Override
     public Map<UUID, String> getDisplayNames(UUID organizationId, Collection<UUID> userIds) {
         if (userIds.isEmpty()) {
             return Map.of();
         }
         return userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds)).stream()
                 .collect(Collectors.toMap(User::getId, UserDisplayNameHelper::displayNameOf));
+    }
+
+    @Override
+    public Map<UUID, User> getHumanEntitiesByIds(Collection<UUID> userIds) {
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        return userQueryService.getUserEntitiesByIds(new ArrayList<>(userIds)).stream()
+                .filter(user -> user.getKind() == UserKind.HUMAN)
+                .collect(Collectors.toMap(User::getId, Function.identity()));
     }
 
     private void ensureMember(UUID organizationId, UUID userId) {

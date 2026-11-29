@@ -79,14 +79,16 @@ public class BoardController {
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Caller is not ADMIN or OWNER of the parent board "
                     + "(KAZ_SEC_002), GUEST role in the organization (ORG_SEC_003), not a member of it, or membership "
-                    + "or organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005)"),
+                    + "or organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005), or the caller is an agent "
+                    + "(AGT_SEC_002)"),
             @ApiResponse(responseCode = "404", description = "Parent board not found or of another organization "
                     + "(KAZ_NOT_001)"),
             @ApiResponse(responseCode = "409", description = "Prefix already in use (KAZ_STA_007), a concurrent "
                     + "write took the board's slug; retrying succeeds (KAZ_STA_017), or an initial member is not an "
                     + "active member of the organization (KAZ_STA_019)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request body (GEN_VAL_001), or an initial member "
-                    + "may not open Kazan in the organization (APP_VAL_002)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request body (GEN_VAL_001), an initial member "
+                    + "may not open Kazan in the organization (APP_VAL_002), or an initial member with a role above "
+                    + "MEMBER is an agent (AGT_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<BoardDetailResponse>> createBoard(

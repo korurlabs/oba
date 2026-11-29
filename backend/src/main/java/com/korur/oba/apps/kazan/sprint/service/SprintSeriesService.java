@@ -136,6 +136,19 @@ public interface SprintSeriesService {
     void onBoardUnlinked(Sprint sprint, UUID boardId);
 
     /**
+     * Removes a board that is being deleted from the series it belongs to, so
+     * no series keeps a row for a board that reads as missing from then on.
+     * The series row is locked first, waiting while the job runs it, in the
+     * order the job takes its locks. A board in no series changes nothing.
+     * A restored board does not come back into the series; linking it to one
+     * of the series' sprints adds it again. Call it before the board is
+     * deleted. The caller has checked its permission on the board.
+     *
+     * @param boardId the board being deleted
+     */
+    void onBoardDeleted(UUID boardId);
+
+    /**
      * Locks the series of a sprint, waiting while the job or another save holds
      * it, and reloads it so the caller works on the committed counter and
      * settings. Call it before writing the sprint.

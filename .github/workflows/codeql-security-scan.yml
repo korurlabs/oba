@@ -1,8 +1,8 @@
-name: CodeQL
+name: CodeQL Security Scan
 
 # Static analysis of the source code for security flaws (injection, unsafe
-# deserialization, path traversal, leaked tokens in workflows and so on). The
-# results appear under the repository's Security tab, and a pull request shows
+# deserialization, path traversal, leaked tokens in workflows and so on), with
+# the security-extended query suite. The results appear under the repository's Security tab, and a pull request shows
 # the new alerts it introduces. CodeQL is free on a public repository.
 #
 # It runs on every pull request and push to main, so a flaw is found before it
@@ -41,8 +41,10 @@ permissions:
   contents: read
 
 jobs:
+  # The check name repeats the workflow's file name, as the checks of the other
+  # scan workflows do, so a failed check names the scan it belongs to.
   analyze:
-    name: Analyze (${{ matrix.language }})
+    name: codeql-security-scan-${{ matrix.language }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -72,8 +74,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
-          # The query suite (security-and-quality) and the quality queries
-          # left out of it, each with its reason, are in the config file.
+          # The query suite (security-extended) is set in the config file.
           config-file: ./.github/codeql/codeql-config.yml
 
       - name: Analyze

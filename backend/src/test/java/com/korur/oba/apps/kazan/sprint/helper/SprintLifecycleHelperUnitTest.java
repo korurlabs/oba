@@ -51,6 +51,7 @@ import com.korur.oba.apps.kazan.sprint.entity.SprintSeries;
 import com.korur.oba.apps.kazan.sprint.helper.SprintLifecycleHelper.TakeoverResult;
 import com.korur.oba.apps.kazan.sprint.enums.SprintStatus;
 import com.korur.oba.apps.kazan.sprint.repository.SprintRepository;
+import com.korur.oba.apps.kazan.sprint.repository.SprintSeriesBoardRepository;
 import com.korur.oba.apps.kazan.sprint.repository.SprintSeriesRepository;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
@@ -69,6 +70,9 @@ class SprintLifecycleHelperUnitTest {
 
     @Mock
     private SprintSeriesRepository sprintSeriesRepository;
+
+    @Mock
+    private SprintSeriesBoardRepository sprintSeriesBoardRepository;
 
     @Mock
     private BoardSprintRepository boardSprintRepository;
@@ -92,7 +96,7 @@ class SprintLifecycleHelperUnitTest {
 
     @BeforeEach
     void setUp() {
-        helper = new SprintLifecycleHelper(sprintRepository, sprintSeriesRepository, boardSprintRepository,
+        helper = new SprintLifecycleHelper(sprintRepository, sprintSeriesRepository, sprintSeriesBoardRepository, boardSprintRepository,
                 ticketRepository, sprintValidator, backlogValidator, ticketHelper, loggingService);
         lenient().when(sprintRepository.save(any(Sprint.class))).thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(sprintRepository.saveAndFlush(any(Sprint.class)))
@@ -430,6 +434,23 @@ class SprintLifecycleHelperUnitTest {
             helper.moveToEachBoardBacklog(List.of(), UUID.randomUUID());
 
             verifyNoInteractions(backlogValidator, ticketHelper);
+        }
+    }
+
+    @Nested
+    class LiveBoardsInOrder {
+
+        @Test
+        void returnsTheBoardsOfTheLiveBoardsQuery() {
+            SprintSeries series = SprintSeries.builder().name("Atasprint").build();
+            series.setId(UUID.randomUUID());
+            Board alpha = Board.builder().name("Alpha").prefix("A").build();
+            alpha.setId(UUID.randomUUID());
+            when(sprintSeriesBoardRepository.findLiveBoardsBySeriesId(series.getId())).thenReturn(List.of(alpha));
+
+            List<Board> boards = helper.liveBoardsInOrder(series);
+
+            assertEquals(List.of(alpha), boards);
         }
     }
 

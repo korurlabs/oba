@@ -12,6 +12,7 @@ public enum ExceptionDomainAgentError implements ExceptionDomainError {
     // ── Security (AGT_SEC) ───────────────────────────────────────────────────
     SEC_TOKEN_INVALID("AGT_SEC_001", "The agent token is missing, unknown, revoked or expired, or its agent is disabled.", ExceptionCategory.AUT),
     SEC_AGENT_ACTION_REFUSED("AGT_SEC_002", "An agent may not perform this action.", ExceptionCategory.SEC),
+    SEC_RATE_LIMITED("AGT_SEC_003", "Too many requests; try again later.", ExceptionCategory.API),
 
     // ── Not Found (AGT_NOT) ──────────────────────────────────────────────────
     NOT_AGENT_FOUND("AGT_NOT_001", "Agent not found.", ExceptionCategory.NOT),

@@ -61,7 +61,9 @@ public interface SessionService {
     void deleteSession(User user, UUID organizationId, String sessionId);
 
     /**
-     * Deletes every session whose last event is older than its organization's retention.
+     * Deletes every session whose last event is older than its organization's retention. A session of
+     * an agent is kept at least {@link com.korur.oba.apps.kaya.session.constant.SessionConstant#AGENT_SESSION_RETENTION_DAYS}
+     * days after its last event, whatever the organization keeps.
      *
      * @param now the moment the retention is measured from
      * @return the number of sessions deleted

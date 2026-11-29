@@ -83,6 +83,11 @@ class KayaMachineTokenKindHandlerUnitTest {
     }
 
     @Test
+    void refusedPaths_machineToken_refusesNothingBeyondItsReservedPaths() {
+        assertTrue(handler.refusedPaths().isEmpty());
+    }
+
+    @Test
     void exemptEndpoints_onlyIngestPost_isExempt() {
         assertEquals(1, handler.exemptEndpoints().size());
         ApiTokenEndpoint endpoint = handler.exemptEndpoints().get(0);
@@ -97,5 +102,10 @@ class KayaMachineTokenKindHandlerUnitTest {
         assertTrue(limit.isPresent());
         assertEquals(SecurityConstant.KAYA_MACHINE_TOKEN_MAX_BODY_BYTES, limit.get().maxBytes());
         assertEquals("KAY_VAL_012", limit.get().tooLargeError().getCode());
+    }
+
+    @Test
+    void rateLimit_machineToken_hasNoneInTheFilter() {
+        assertTrue(handler.rateLimit().isEmpty());
     }
 }

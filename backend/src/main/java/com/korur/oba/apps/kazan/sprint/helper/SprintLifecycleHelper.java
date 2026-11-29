@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,10 +31,10 @@ import com.korur.oba.apps.kazan.sprint.constant.SprintRecurrenceConstant;
 import com.korur.oba.apps.kazan.sprint.constant.processor.SprintRecurrenceProcessorLogConstant;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.entity.SprintSeries;
-import com.korur.oba.apps.kazan.sprint.entity.SprintSeriesBoard;
 import com.korur.oba.apps.kazan.sprint.enums.SprintRecurrenceRunStatus;
 import com.korur.oba.apps.kazan.sprint.enums.SprintStatus;
 import com.korur.oba.apps.kazan.sprint.repository.SprintRepository;
+import com.korur.oba.apps.kazan.sprint.repository.SprintSeriesBoardRepository;
 import com.korur.oba.apps.kazan.sprint.repository.SprintSeriesRepository;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
@@ -72,6 +71,7 @@ public class SprintLifecycleHelper {
 
     private final SprintRepository sprintRepository;
     private final SprintSeriesRepository sprintSeriesRepository;
+    private final SprintSeriesBoardRepository sprintSeriesBoardRepository;
     private final BoardSprintRepository boardSprintRepository;
     private final TicketRepository ticketRepository;
     private final SprintValidator sprintValidator;
@@ -466,17 +466,15 @@ public class SprintLifecycleHelper {
 
     /**
      * The series' boards that are not deleted, in their link order: the boards
-     * the series' next sprint is linked to.
+     * the series' next sprint is linked to. They are read by query rather than
+     * from the series' boards collection, so one deleted board leaves the
+     * others usable instead of failing the whole run.
      *
      * @param series the series
      * @return the live boards by position, empty when none is left
      */
     public List<Board> liveBoardsInOrder(SprintSeries series) {
-        return series.getBoards().stream()
-                .sorted(Comparator.comparingInt(SprintSeriesBoard::getPosition))
-                .map(SprintSeriesBoard::getBoard)
-                .filter(board -> board != null && !board.isDeleted())
-                .toList();
+        return sprintSeriesBoardRepository.findLiveBoardsBySeriesId(series.getId());
     }
 
     /**
