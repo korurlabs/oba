@@ -329,6 +329,27 @@ public class SprintSeriesServiceImpl implements SprintSeriesService {
 
     @Override
     @Transactional
+    public void onBoardDeleted(UUID boardId) {
+        Optional<SprintSeriesBoard> seriesBoard = sprintSeriesBoardRepository.findByBoard_Id(boardId);
+        if (seriesBoard.isEmpty()) {
+            return;
+        }
+        SprintSeries series = seriesBoard.get().getSeries();
+        // The row may already sit in the persistence context with values read
+        // before the lock, which the locking query does not overwrite.
+        sprintSeriesRepository.findByIdForUpdate(series.getId()).ifPresent(entityManager::refresh);
+        boolean removed = series.getBoards().removeIf(row -> row.getBoard().getId().equals(boardId));
+        if (!removed) {
+            return;
+        }
+        sprintSeriesRepository.save(series);
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                SprintServiceLogConstant.SPRINT_SERIES_BOARD_REMOVED_ON_BOARD_DELETE, series.getId(), boardId);
+    }
+
+    @Override
+    @Transactional
     public Optional<SprintSeries> lockSeries(Sprint sprint) {
         if (sprint.getSeries() == null) {
             return Optional.empty();

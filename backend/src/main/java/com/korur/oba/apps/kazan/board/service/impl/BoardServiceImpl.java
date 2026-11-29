@@ -44,6 +44,7 @@ import com.korur.oba.apps.kazan.project.repository.ProjectRepository;
 import com.korur.oba.apps.kazan.sprint.constant.SprintConstant;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.repository.SprintRepository;
+import com.korur.oba.apps.kazan.sprint.service.SprintSeriesService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
@@ -87,6 +88,7 @@ public class BoardServiceImpl implements BoardService {
     private final BacklogRepository backlogRepository;
     private final SprintRepository sprintRepository;
     private final MilestoneService milestoneService;
+    private final SprintSeriesService sprintSeriesService;
 
     @Override
     @Transactional
@@ -175,6 +177,11 @@ public class BoardServiceImpl implements BoardService {
     public void deleteBoard(User user, UUID organizationId, UUID boardId, BoardDeleteRequest request) {
         // Validate board exists and user is the owner.
         Board board = boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.OWNER);
+
+        // Step 0: Take the board out of its sprint series first. The series row is locked
+        // before any sprint or ticket is written, in the order the recurrence job locks,
+        // and the series must not keep a row for a board that reads as missing afterwards.
+        sprintSeriesService.onBoardDeleted(boardId);
 
         // Step 1: Handle child boards.
         handleChildBoardsOnDelete(board, request, user, organizationId);

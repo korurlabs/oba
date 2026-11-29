@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -19,6 +20,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,6 +57,7 @@ import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.project.repository.ProjectRepository;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.repository.SprintRepository;
+import com.korur.oba.apps.kazan.sprint.service.SprintSeriesService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -127,6 +130,9 @@ class BoardServiceImplUnitTest {
     @Mock
     private MilestoneService milestoneService;
 
+    @Mock
+    private SprintSeriesService sprintSeriesService;
+
     @InjectMocks
     private BoardServiceImpl boardServiceImpl;
 
@@ -174,6 +180,32 @@ class BoardServiceImplUnitTest {
             verify(milestoneService).deleteBoardMilestones(boardId);
             verify(boardRepository).delete(board);
             verify(projectRepository, never()).deleteAll(any());
+        }
+
+        @Test
+        void boardInASprintSeries_leavesTheSeriesBeforeAnythingIsDeleted() {
+            // Arrange
+            UUID boardId = UUID.randomUUID();
+            User user = User.builder().build();
+            user.setId(UUID.randomUUID());
+
+            Board board = Board.builder().organizationId(organizationId).name("Board").prefix("B").build();
+            board.setId(boardId);
+
+            when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.OWNER)).thenReturn(board);
+            when(boardRepository.findByParentBoard_Id(boardId)).thenReturn(Collections.emptyList());
+            when(ticketRepository.findByBoard_Id(boardId)).thenReturn(Collections.emptyList());
+            when(projectRepository.findByBoard_Id(boardId)).thenReturn(Collections.emptyList());
+
+            // Act
+            BoardDeleteRequest request = new BoardDeleteRequest(null, null, null, null, null);
+            boardServiceImpl.deleteBoard(user, organizationId, boardId, request);
+
+            // Assert
+            InOrder order = inOrder(sprintSeriesService, ticketRepository, boardRepository);
+            order.verify(sprintSeriesService).onBoardDeleted(boardId);
+            order.verify(ticketRepository).findByBoard_Id(boardId);
+            order.verify(boardRepository).delete(board);
         }
 
         @Test
