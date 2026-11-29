@@ -50,6 +50,6 @@ export function KazanMenu() {
   );
 }
 
-export function NavRows({ rows }: { rows: KazanNavRow[] }) {
+function NavRows({ rows }: { rows: KazanNavRow[] }) {
   return rows.map((row) => <Fragment key={row.id}>{row.node}</Fragment>);
 }
