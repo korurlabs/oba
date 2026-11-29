@@ -44,6 +44,7 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.AppGrantTargetType;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.service.AppAccessService;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.request.AgentCreateRequest;
 import com.korur.oba.shrine.agent.dto.request.AgentStatusUpdateRequest;
 import com.korur.oba.shrine.agent.dto.request.AgentUpdateRequest;
@@ -336,6 +337,22 @@ class AgentServiceImplUnitTest {
                 new AgentUpdateRequest("Renamed", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null)));
 
         assertEquals("AGT_VAL_004", exception.getErrorCode());
+        verifyNoInteractions(userService, appAccessService, auditService);
+    }
+
+    @Test
+    void updateAgent_ownerOutsideTheOrganization_throwsOwnerInvalidAndChangesNothing() {
+        User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC);
+        UUID strangerId = UUID.randomUUID();
+        when(agentQueryService.getAgentEntity(organizationId, agent.getId())).thenReturn(agent);
+        when(organizationMemberQueryService.findMember(organizationId, strangerId)).thenReturn(Optional.empty());
+
+        ValidationException exception = assertThrows(ValidationException.class, () -> agentService.updateAgent(actor,
+                organizationId, agent.getId(),
+                new AgentUpdateRequest("Renamed", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), strangerId)));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+        assertEquals(strangerId.toString(), exception.getErrorValues().get(AgentConstant.FIELD_OWNER_USER_ID));
         verifyNoInteractions(userService, appAccessService, auditService);
     }
 

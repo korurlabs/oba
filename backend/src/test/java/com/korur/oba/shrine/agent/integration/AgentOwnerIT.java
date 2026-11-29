@@ -128,6 +128,23 @@ class AgentOwnerIT extends AbstractAgentIT {
     }
 
     @Test
+    void updateRoutineAgent_ownerOfAnotherOrganization_answers422AndKeepsTheAgent() throws Exception {
+        Tenant tenant = newTenant();
+        String name = uniqueAgentName();
+        String agentId = createAgent(tenant, name, AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN");
+        String strangerId = newTenant().owner().getUser().getId().toString();
+
+        mockMvc.perform(in(tenant, put(agentsPath(tenant) + "/" + agentId), ownerJwt(tenant),
+                        updateBody(uniqueAgentName(), strangerId)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("AGT_VAL_004"));
+
+        assertEquals(1L, agentsNamed(tenant, name));
+        assertEquals(1L, count("SELECT count(*) FROM shrine.users WHERE id = ?::uuid AND agent_owner_user_id IS NULL",
+                agentId));
+    }
+
+    @Test
     void updateRoutineAgent_newOwner_storesTheOwnerAndAuditsIt() throws Exception {
         Tenant tenant = newTenant();
         String agentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN");
