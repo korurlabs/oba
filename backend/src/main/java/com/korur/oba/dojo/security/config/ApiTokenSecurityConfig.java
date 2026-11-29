@@ -22,6 +22,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.filter.ApiTokenAuthenticationFilter;
 import com.korur.oba.dojo.security.filter.ApiTokenRequestMatcher;
 import com.korur.oba.dojo.security.token.helper.ApiTokenKindRegistry;
+import com.korur.oba.dojo.security.token.helper.ApiTokenRateLimiter;
 import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.dojo.security.token.service.ApiTokenService;
 
@@ -65,6 +66,7 @@ public class ApiTokenSecurityConfig {
             ApiTokenKindRegistry apiTokenKindRegistry,
             ApiTokenQueryService apiTokenQueryService,
             ApiTokenService apiTokenService,
+            ApiTokenRateLimiter apiTokenRateLimiter,
             ObjectMapper objectMapper,
             LoggingService loggingService) throws Exception {
         http
@@ -83,8 +85,8 @@ public class ApiTokenSecurityConfig {
                         .accessDeniedHandler(customAccessDeniedHandler))
                 .addFilterBefore(
                         new ApiTokenAuthenticationFilter(
-                                apiTokenKindRegistry, apiTokenQueryService, apiTokenService, objectMapper,
-                                loggingService),
+                                apiTokenKindRegistry, apiTokenQueryService, apiTokenService,
+                                apiTokenRateLimiter, objectMapper, loggingService),
                         AuthorizationFilter.class)
                 .authorizeHttpRequests(auth -> {
                     auth.anyRequest().authenticated();

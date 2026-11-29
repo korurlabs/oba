@@ -32,6 +32,7 @@ public final class SprintServiceLogConstant {
     public static final String SPRINT_SERIES_RESCHEDULED = "Sprint series rescheduled after a change to one of its sprints. SeriesId: {}, NextCreationAt: {}";
     public static final String SPRINT_SERIES_BOARD_ADDED = "Board added to sprint series. SeriesId: {}, BoardId: {}";
     public static final String SPRINT_SERIES_BOARD_REMOVED = "Board removed from sprint series. SeriesId: {}, BoardId: {}";
+    public static final String SPRINT_SERIES_BOARD_REMOVED_ON_BOARD_DELETE = "Deleted board removed from its sprint series. SeriesId: {}, BoardId: {}";
     public static final String SPRINT_SERIES_BOARD_MOVED = "Board moved between sprint series. BoardId: {}, FromSeriesId: {}, ToSeriesId: {}";
     public static final String SPRINT_SERIES_ADVANCED_ON_COMPLETE = "Sprint series advanced on a manual complete. SeriesId: {}, NextSprintId: {}, Started: {}";
     public static final String SPRINT_SERIES_SWITCHED_OFF_ON_COMPLETE = "Sprint series switched off on a manual complete: it has no live board. SeriesId: {}";

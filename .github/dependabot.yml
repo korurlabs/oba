@@ -70,7 +70,7 @@ updates:
 
   # GitHub Actions are dependencies of the pipelines, like libraries in pom.xml.
   #
-  # 1. A workflow step such as this one in .github/workflows/backend.yml does
+  # 1. A workflow step such as this one in .github/workflows/backend-build-test.yml does
   #    not run our code; it downloads and runs code from another repository:
   #      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   # 2. That repository (github.com/actions/checkout) holds a small program, a

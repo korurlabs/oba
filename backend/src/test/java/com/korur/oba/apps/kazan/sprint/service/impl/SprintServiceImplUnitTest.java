@@ -158,7 +158,7 @@ class SprintServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         SprintLifecycleHelper sprintLifecycleHelper = new SprintLifecycleHelper(
-                sprintRepository, sprintSeriesRepository, boardSprintRepository, ticketRepository,
+                sprintRepository, sprintSeriesRepository, sprintSeriesBoardRepository, boardSprintRepository, ticketRepository,
                 sprintValidator, backlogValidator, ticketHelper, loggingService);
         sprintServiceImpl = new SprintServiceImpl(
                 sprintRepository, ticketRepository, boardSprintRepository, boardAccessService,
@@ -1720,7 +1720,7 @@ class SprintServiceImplUnitTest {
         @BeforeEach
         void setUp() {
             SprintLifecycleHelper lifecycleHelper = new SprintLifecycleHelper(
-                    sprintRepository, sprintSeriesRepository, boardSprintRepository, ticketRepository,
+                    sprintRepository, sprintSeriesRepository, sprintSeriesBoardRepository, boardSprintRepository, ticketRepository,
                     sprintValidator, backlogValidator, ticketHelper, loggingService);
             SprintSeriesServiceImpl seriesService = new SprintSeriesServiceImpl(sprintSeriesRepository,
                     sprintSeriesBoardRepository, sprintRepository, boardAccessService, sprintValidator, lifecycleHelper, calculator,
@@ -1755,6 +1755,13 @@ class SprintServiceImplUnitTest {
             });
             lenient().when(sprintRepository.findBySeries_IdOrderByRoundDesc(series.getId())).thenAnswer(invocation ->
                     seriesSprints.stream().sorted(Comparator.comparing(Sprint::getRound).reversed()).toList());
+            // The live boards query returns the series' boards that are not deleted, by position.
+            lenient().when(sprintSeriesBoardRepository.findLiveBoardsBySeriesId(series.getId())).thenAnswer(invocation ->
+                    series.getBoards().stream()
+                            .sorted(Comparator.comparingInt(SprintSeriesBoard::getPosition))
+                            .map(SprintSeriesBoard::getBoard)
+                            .filter(board -> !board.isDeleted())
+                            .toList());
         }
 
         private Sprint sprint(SprintStatus status, Instant startDate, Instant endDate) {
@@ -2053,7 +2060,7 @@ class SprintServiceImplUnitTest {
         @BeforeEach
         void setUp() {
             SprintLifecycleHelper lifecycleHelper = new SprintLifecycleHelper(
-                    sprintRepository, sprintSeriesRepository, boardSprintRepository, ticketRepository,
+                    sprintRepository, sprintSeriesRepository, sprintSeriesBoardRepository, boardSprintRepository, ticketRepository,
                     sprintValidator, backlogValidator, ticketHelper, loggingService);
             SprintSeriesServiceImpl seriesService = new SprintSeriesServiceImpl(sprintSeriesRepository,
                     sprintSeriesBoardRepository, sprintRepository, boardAccessService, sprintValidator,

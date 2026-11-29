@@ -44,7 +44,7 @@ jobs:
   # The check name repeats the workflow's file name, as the checks of the other
   # scan workflows do, so a failed check names the scan it belongs to.
   analyze:
-    name: codeql-security-scan / ${{ matrix.language }}
+    name: codeql-security-scan-${{ matrix.language }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

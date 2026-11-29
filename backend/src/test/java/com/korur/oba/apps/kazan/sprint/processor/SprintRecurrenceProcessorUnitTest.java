@@ -10,7 +10,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.hibernate.FetchNotFoundException;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -30,12 +32,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,6 +54,7 @@ import com.korur.oba.apps.kazan.board.repository.BoardSprintRepository;
 import com.korur.oba.apps.kazan.sprint.constant.SprintRecurrenceConstant;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.entity.SprintSeries;
+import com.korur.oba.apps.kazan.sprint.entity.SprintSeriesBoard;
 import com.korur.oba.apps.kazan.sprint.enums.SprintRecurrenceCreationMode;
 import com.korur.oba.apps.kazan.sprint.enums.SprintRecurrenceRunStatus;
 import com.korur.oba.apps.kazan.sprint.enums.SprintRecurrenceTicketAction;
@@ -56,6 +62,7 @@ import com.korur.oba.apps.kazan.sprint.enums.SprintStatus;
 import com.korur.oba.apps.kazan.sprint.helper.SprintLifecycleHelper;
 import com.korur.oba.apps.kazan.sprint.helper.SprintRecurrenceCalculator;
 import com.korur.oba.apps.kazan.sprint.repository.SprintRepository;
+import com.korur.oba.apps.kazan.sprint.repository.SprintSeriesBoardRepository;
 import com.korur.oba.apps.kazan.sprint.repository.SprintSeriesRepository;
 import com.korur.oba.apps.kazan.sprint.validator.SprintValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
@@ -78,6 +85,9 @@ class SprintRecurrenceProcessorUnitTest {
 
     @Mock
     private SprintSeriesRepository sprintSeriesRepository;
+
+    @Mock
+    private SprintSeriesBoardRepository sprintSeriesBoardRepository;
 
     @Mock
     private TicketRepository ticketRepository;
@@ -105,7 +115,7 @@ class SprintRecurrenceProcessorUnitTest {
     @BeforeEach
     void setUp() {
         SprintLifecycleHelper lifecycleHelper = new SprintLifecycleHelper(
-                sprintRepository, sprintSeriesRepository, boardSprintRepository, ticketRepository,
+                sprintRepository, sprintSeriesRepository, sprintSeriesBoardRepository, boardSprintRepository, ticketRepository,
                 sprintValidator, backlogValidator, ticketHelper, loggingService);
         processor = new SprintRecurrenceProcessor(sprintSeriesRepository, sprintRepository, ticketRepository,
                 lifecycleHelper, new SprintRecurrenceCalculator(), loggingService);
@@ -128,12 +138,28 @@ class SprintRecurrenceProcessorUnitTest {
     }
 
     /**
-     * Returns the series from the job's lock and the given sprints, highest
-     * round first, from the series query.
+     * Returns the series from the job's lock, the given sprints, highest round
+     * first, from the series query, and the series' boards that are not
+     * deleted, by position, from the live boards query, as the database join
+     * does.
      */
     private void arrange(SprintSeries series, Sprint... seriesSprints) {
         when(sprintSeriesRepository.findByIdForUpdateSkipLocked(series.getId())).thenReturn(Optional.of(series));
         when(sprintRepository.findBySeries_IdOrderByRoundDesc(series.getId())).thenReturn(List.of(seriesSprints));
+        lenient().when(sprintSeriesBoardRepository.findLiveBoardsBySeriesId(series.getId()))
+                .thenReturn(liveBoardsOf(series));
+    }
+
+    private static List<Board> liveBoardsOf(SprintSeries series) {
+        List<SprintSeriesBoard> rows = new ArrayList<>(series.getBoards());
+        rows.sort(Comparator.comparingInt(SprintSeriesBoard::getPosition));
+        List<Board> live = new ArrayList<>();
+        for (SprintSeriesBoard row : rows) {
+            if (!row.getBoard().isDeleted()) {
+                live.add(row.getBoard());
+            }
+        }
+        return live;
     }
 
     private void blockBoard(Board board, Sprint activeSprint) {
@@ -906,6 +932,81 @@ class SprintRecurrenceProcessorUnitTest {
             processor.recordFailureInNewTransaction(id, utc("2026-01-08"), new IllegalStateException("boom"));
 
             verify(sprintSeriesRepository, never()).save(any());
+        }
+    }
+
+    /**
+     * A series row whose board was soft-deleted: reading its board fails as the
+     * soft-delete restriction makes Hibernate fail it, so a run that touched the
+     * series' boards collection would fail.
+     */
+    private static SprintSeriesBoard danglingRow(SprintSeries series, int position) {
+        SprintSeriesBoard row = mock(SprintSeriesBoard.class);
+        lenient().when(row.getSeries()).thenReturn(series);
+        lenient().when(row.getPosition()).thenReturn(position);
+        lenient().when(row.getBoard()).thenThrow(new FetchNotFoundException(Board.class.getName(), UUID.randomUUID()));
+        series.getBoards().add(row);
+        return row;
+    }
+
+    @Nested
+    class DeletedBoards {
+
+        @Test
+        void oneDeletedAndOneLiveBoard_rollsOverForTheLiveBoard() {
+            SprintSeries series = atEndSeries(alpha);
+            danglingRow(series, 1);
+            Sprint closing = activeRoundOne(series, alpha);
+            when(sprintSeriesRepository.findByIdForUpdateSkipLocked(series.getId())).thenReturn(Optional.of(series));
+            when(sprintRepository.findBySeries_IdOrderByRoundDesc(series.getId())).thenReturn(List.of(closing));
+            when(sprintSeriesBoardRepository.findLiveBoardsBySeriesId(series.getId())).thenReturn(List.of(alpha));
+
+            processor.runInNewTransaction(series.getId(), utc("2026-01-08"));
+
+            Sprint next = createdSprint();
+            assertEquals(List.of(alpha), boardsOf(next));
+            assertEquals(SprintStatus.ACTIVE, next.getStatus());
+            assertEquals(SprintStatus.COMPLETED, closing.getStatus());
+            assertTrue(series.isEnabled());
+            assertEquals(SprintRecurrenceRunStatus.OK, series.getLastRunStatus());
+        }
+
+        @Test
+        void onlyBoardDeleted_switchesOffWithoutAnException() {
+            SprintSeries series = atEndSeries();
+            danglingRow(series, 0);
+            Sprint closing = inSeries(sprint(SprintStatus.ACTIVE, utc("2026-01-01"), utc("2026-01-08")), series, 1);
+            when(sprintSeriesRepository.findByIdForUpdateSkipLocked(series.getId())).thenReturn(Optional.of(series));
+            when(sprintRepository.findBySeries_IdOrderByRoundDesc(series.getId())).thenReturn(List.of(closing));
+            when(sprintSeriesBoardRepository.findLiveBoardsBySeriesId(series.getId())).thenReturn(List.of());
+
+            assertDoesNotThrow(() -> processor.runInNewTransaction(series.getId(), utc("2026-01-08")));
+
+            assertFalse(series.isEnabled());
+            assertNull(series.getNextCreationAt());
+            assertEquals(SprintRecurrenceConstant.RUN_MESSAGE_NO_BOARDS, series.getLastRunMessage());
+            assertEquals(SprintStatus.ACTIVE, closing.getStatus());
+            verify(sprintRepository, never()).saveAndFlush(any(Sprint.class));
+        }
+
+        @Test
+        void sprintEndedWhileTheRunsFailed_catchesUpIntoTheCurrentPeriod() {
+            SprintSeries series = atEndSeries(alpha);
+            danglingRow(series, 1);
+            series.setLastRunStatus(SprintRecurrenceRunStatus.FAILED);
+            Sprint closing = activeRoundOne(series, alpha);
+            when(sprintSeriesRepository.findByIdForUpdateSkipLocked(series.getId())).thenReturn(Optional.of(series));
+            when(sprintRepository.findBySeries_IdOrderByRoundDesc(series.getId())).thenReturn(List.of(closing));
+            when(sprintSeriesBoardRepository.findLiveBoardsBySeriesId(series.getId())).thenReturn(List.of(alpha));
+
+            processor.runInNewTransaction(series.getId(), Instant.parse("2026-01-23T09:00:00Z"));
+
+            Sprint next = createdSprint();
+            assertEquals(utc("2026-01-22"), next.getStartDate());
+            assertEquals(utc("2026-01-29"), next.getEndDate());
+            assertEquals(SprintStatus.ACTIVE, next.getStatus());
+            assertEquals(SprintStatus.COMPLETED, closing.getStatus());
+            assertEquals(SprintRecurrenceRunStatus.OK, series.getLastRunStatus());
         }
     }
 }

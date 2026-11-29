@@ -7,6 +7,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -16,8 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -27,11 +30,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.notification.service.EmailNotificationService;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.identity.service.UserService;
 import com.korur.oba.shrine.invitation.dto.request.InvitationCreateRequest;
@@ -84,6 +90,11 @@ class InvitationServiceImplTest {
     @Mock
     private LoggingService loggingService;
 
+    // Real instance: which users an agent refusal applies to is behaviour under test. Its user lookup is
+    // not a field, so it is never injected in place of the service's own.
+    @Spy
+    private AgentValidator agentValidator = new AgentValidator(mock(UserQueryService.class), new LoggingService());
+
     @InjectMocks
     private InvitationServiceImpl invitationServiceImpl;
 
@@ -127,6 +138,49 @@ class InvitationServiceImplTest {
                 "invitee@example.com", OrganizationMemberRole.MEMBER,
                 InvitationStatus.PENDING, "admin@example.com",
                 null, Instant.now().plusSeconds(3600), null, Instant.now());
+    }
+
+    // ── AgentRefusals ─────────────────────────────────────────────────────────
+
+    @Nested
+    class AgentRefusals {
+
+        private User agentUser(String email) {
+            User agent = stubUser(email);
+            agent.setKind(UserKind.AGENT);
+            return agent;
+        }
+
+        @Test
+        void createInvitation_inviteeIsAnAgent_throwsAgentTargetRefusedAndInvitesNobody() {
+            User currentUser = stubUser("admin@example.com");
+            UUID organizationId = UUID.randomUUID();
+            String agentEmail = "agent-" + UUID.randomUUID() + "@agents.oba.invalid";
+            InvitationCreateRequest request = new InvitationCreateRequest(agentEmail, OrganizationMemberRole.ADMIN);
+            when(userQueryService.findUserByEmail(agentEmail)).thenReturn(Optional.of(agentUser(agentEmail)));
+
+            ValidationException exception = assertThrows(ValidationException.class, () ->
+                    invitationServiceImpl.createInvitation(currentUser, organizationId, request));
+
+            assertEquals("AGT_VAL_001", exception.getErrorCode());
+            assertEquals("INVITATION_CREATE", exception.getErrorValues().get("action"));
+            verify(invitationRepository, never()).save(any());
+            verifyNoInteractions(emailNotificationService);
+        }
+
+        @Test
+        void processDecision_agentAcceptsAnInvitation_throwsAgentActionRefusedAndJoinsNothing() {
+            User agent = agentUser("agent-" + UUID.randomUUID() + "@agents.oba.invalid");
+            InvitationDecisionRequest request = new InvitationDecisionRequest(UUID.randomUUID(), InvitationDecision.ACCEPT);
+
+            ForbiddenException exception = assertThrows(ForbiddenException.class, () ->
+                    invitationServiceImpl.processDecision(agent, request));
+
+            assertEquals("AGT_SEC_002", exception.getErrorCode());
+            assertEquals("INVITATION_DECIDE", exception.getErrorValues().get("action"));
+            verifyNoInteractions(invitationRepository, organizationMemberRepository, organizationMemberService,
+                    userService);
+        }
     }
 
     // ── CreateInvitation ──────────────────────────────────────────────────────
