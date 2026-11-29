@@ -15,14 +15,15 @@ on:
       - 'cli/oba/**'
       - '!**/*.md'
       - '.github/workflows/cli-oba.yml'
+  # No paths filter: the check below is required, and a workflow that a paths
+  # filter skips never reports it, which leaves the pull request waiting. The
+  # job `changes` applies the same paths instead, and the check is skipped,
+  # which counts as passed, when the pull request touches none of them.
   pull_request:
     branches: [main]
-    paths:
-      - 'cli/oba/**'
-      - '!**/*.md'
-      - '.github/workflows/cli-oba.yml'
-  # merge_group takes no paths filter, so the queue runs this workflow for every
-  # candidate and never waits on a check that was skipped.
+  # merge_group takes no paths filter, so the queue builds and tests every
+  # candidate: two pull requests that pass alone can still break together, for
+  # example with two migrations of the same version.
   merge_group:
 
 concurrency:
@@ -33,9 +34,48 @@ permissions:
   contents: read
 
 jobs:
+  # The build inputs of the paths filter on push, matched against the files the
+  # pull request changes. A pull request of more files than the API lists, or a
+  # failure of this job, runs the full check below.
+  changes:
+    name: Changed paths
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      relevant: ${{ steps.match.outputs.relevant }}
+    steps:
+      - name: Match the changed files against the build inputs
+        id: match
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED: ${{ github.event.pull_request.changed_files }}
+        run: |
+          if [ "$CHANGED" -ge 3000 ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')"
+          matched="$(printf '%s\n' "$files" | grep -E '^(cli/oba/|\.github/workflows/cli-oba\.yml$)' | grep -vE '\.md$' || true)"
+          if [ -n "$matched" ]; then
+            echo "relevant=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "relevant=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # One job, not four: each job bills a one-minute floor, and these steps fit in one.
   checks:
-    name: Build, vet, test and lint
+    # The required check `cli-oba-build-vet-test-lint` of the main branch ruleset. Renaming it
+    # leaves the ruleset waiting for a check that never reports.
+    name: cli-oba-build-vet-test-lint
+    needs: changes
+    # Runs on every event but a pull request that touches none of the build
+    # inputs; always() lets it run while `changes` is skipped outside pull requests.
+    if: always() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.relevant == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
