@@ -36,6 +36,12 @@ updates:
     groups:
       frontend-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # TypeScript 7.0 ships without the JavaScript compiler API that
+      # typescript-eslint loads, so lint crashes on it; typescript-eslint
+      # supports TypeScript 7 only from 7.1, which this rule lets through.
+      - dependency-name: typescript
+        versions: ["7.0.x"]
 
   - package-ecosystem: gomod
     directories:
