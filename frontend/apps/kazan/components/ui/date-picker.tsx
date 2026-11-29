@@ -85,11 +85,10 @@ function DatePicker({
             variant="outline"
             disabled={disabled}
             className={cn(
-              "bg-background text-foreground dark:bg-input/30 classic:rounded-lg classic:border-[1.5px] classic:border-input classic:shadow-xs classic:transition-all flex h-11 w-full items-center justify-between border border-(--kazan-control-edge) px-4 py-2 text-sm whitespace-nowrap transition-colors duration-150",
+              "bg-background text-foreground dark:bg-input/30 flex h-11 w-full items-center justify-between border border-(--kazan-control-edge) px-4 py-2 text-sm whitespace-nowrap transition-colors duration-150",
               "hover:border-primary/55 hover:bg-background dark:hover:bg-input/50",
-              "focus:border-primary focus:ring-primary classic:focus:ring-[3px] classic:focus:ring-primary/20 outline-none focus:ring-1 focus:ring-offset-0",
-              open &&
-                "border-primary ring-primary classic:ring-[3px] classic:ring-primary/20 ring-1",
+              "focus:border-primary focus:ring-primary outline-none focus:ring-1 focus:ring-offset-0",
+              open && "border-primary ring-primary ring-1",
               "disabled:bg-muted disabled:cursor-not-allowed disabled:opacity-50",
               !formattedDate && "text-muted-foreground",
               className
@@ -105,7 +104,7 @@ function DatePicker({
                     e.stopPropagation();
                     onChange?.(undefined);
                   }}
-                  className="classic:rounded-full text-muted-foreground hover:text-foreground hover:bg-muted flex h-4 w-4 shrink-0 items-center justify-center"
+                  className="text-muted-foreground hover:text-foreground hover:bg-muted flex h-4 w-4 shrink-0 items-center justify-center"
                 >
                   <X className="h-3 w-3" />
                 </span>

@@ -8,25 +8,19 @@ import { cn } from "@/lib/utils";
  * 2px leading rule. The rule and the icon carry the tone (primary for
  * information, ink for a warning, red for danger), never a tinted fill.
  */
-const inlineAlertVariants = cva(
-  "flex flex-row items-center gap-2 border border-l-2 bg-card p-3 classic:rounded-lg classic:border-l",
-  {
-    variants: {
-      variant: {
-        info: "border-primary/30 border-l-primary [&_svg]:text-primary classic:border-info/30 classic:bg-info/10 classic:[&_svg]:text-info",
-        success:
-          "border-primary/30 border-l-korur-blue-strong [&_svg]:text-korur-blue-strong classic:border-success/30 classic:bg-success/10 classic:[&_svg]:text-success",
-        warning:
-          "border-foreground/25 border-l-foreground/70 [&_svg]:text-foreground classic:border-warning/30 classic:bg-warning/10 classic:[&_svg]:text-warning",
-        danger:
-          "border-destructive/40 border-l-destructive [&_svg]:text-destructive classic:border-destructive/30 classic:bg-destructive/10",
-      },
+const inlineAlertVariants = cva("flex flex-row items-center gap-2 border border-l-2 bg-card p-3", {
+  variants: {
+    variant: {
+      info: "border-primary/30 border-l-primary [&_svg]:text-primary",
+      success: "border-primary/30 border-l-korur-blue-strong [&_svg]:text-korur-blue-strong",
+      warning: "border-foreground/25 border-l-foreground/70 [&_svg]:text-foreground",
+      danger: "border-destructive/40 border-l-destructive [&_svg]:text-destructive",
     },
-    defaultVariants: {
-      variant: "info",
-    },
-  }
-);
+  },
+  defaultVariants: {
+    variant: "info",
+  },
+});
 
 interface InlineAlertProps extends VariantProps<typeof inlineAlertVariants> {
   icon: React.ReactNode;
