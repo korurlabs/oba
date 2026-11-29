@@ -103,4 +103,9 @@ class KayaMachineTokenKindHandlerUnitTest {
         assertEquals(SecurityConstant.KAYA_MACHINE_TOKEN_MAX_BODY_BYTES, limit.get().maxBytes());
         assertEquals("KAY_VAL_012", limit.get().tooLargeError().getCode());
     }
+
+    @Test
+    void rateLimit_machineToken_hasNoneInTheFilter() {
+        assertTrue(handler.rateLimit().isEmpty());
+    }
 }

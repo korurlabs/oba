@@ -48,6 +48,7 @@ import com.korur.oba.dojo.security.token.authentication.ApiTokenAuthentication;
 import com.korur.oba.dojo.security.token.dto.ApiTokenBodyLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenEndpoint;
 import com.korur.oba.dojo.security.token.dto.ApiTokenPrincipal;
+import com.korur.oba.dojo.security.token.dto.ApiTokenRateLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenRefusedPaths;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
@@ -112,6 +113,11 @@ class RequiredUserAccessInterceptorUnitTest {
 
         @Override
         public Optional<ApiTokenBodyLimit> bodyLimit() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<ApiTokenRateLimit> rateLimit() {
             return Optional.empty();
         }
 

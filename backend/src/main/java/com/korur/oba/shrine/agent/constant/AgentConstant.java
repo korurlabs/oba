@@ -61,6 +61,12 @@ public final class AgentConstant {
     // Nor does an agent assign a ticket to another agent: the assignment starts that agent's run, and
     // only a person starts an agent.
     public static final String ACTION_TICKET_AGENT_ASSIGNEE = "TICKET_AGENT_ASSIGNEE";
+    // Nor does an agent take a role above MEMBER by its own action: the creator of an organization or a
+    // board becomes its OWNER, and an accepted invitation gives the invited role, so either would let a
+    // steered run raise its own rights.
+    public static final String ACTION_ORGANIZATION_CREATE = "ORGANIZATION_CREATE";
+    public static final String ACTION_INVITATION_DECIDE = "INVITATION_DECIDE";
+    public static final String ACTION_BOARD_CREATE = "BOARD_CREATE";
 
     // Actions that do not apply to an agent as the target (AGT_VAL_001): its membership and status are
     // managed on the Agents page, and its role on a board stays MEMBER.
@@ -70,6 +76,9 @@ public final class AgentConstant {
     public static final String ACTION_MEMBER_STATUS = "MEMBER_STATUS";
     public static final String ACTION_TICKET_REVIEWER = "TICKET_REVIEWER";
     public static final String ACTION_BOARD_ROLE = "BOARD_ROLE";
+    // An invitation makes its invitee a member of another organization with the invited role, outside
+    // the Agents page that manages an agent's one membership.
+    public static final String ACTION_INVITATION_CREATE = "INVITATION_CREATE";
 
     // Audit entity type and actions.
     public static final String AUDIT_ENTITY_TYPE = "Agent";

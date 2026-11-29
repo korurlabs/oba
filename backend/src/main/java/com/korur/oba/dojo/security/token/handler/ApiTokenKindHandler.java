@@ -13,6 +13,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 import com.korur.oba.dojo.security.token.dto.ApiTokenBodyLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenEndpoint;
 import com.korur.oba.dojo.security.token.dto.ApiTokenPrincipal;
+import com.korur.oba.dojo.security.token.dto.ApiTokenRateLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenRefusedPaths;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
@@ -23,7 +24,8 @@ import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
  * through the subject owner's query service; a kind without a bean is not accepted at all.
  *
  * The token chain authenticates a request with the kind's token, refuses it with the kind's error,
- * refuses it with 403 on the kind's refused paths, applies the body limit and sets the principal. The
+ * refuses it with 429 over the kind's request budget and with 403 on the kind's refused paths, applies
+ * the body limit and sets the principal. The
  * request access check then applies the handler's RequiredUserAccess to the principal's user and
  * organization, and lets the kind call only the unannotated handlers it lists.
  */
@@ -61,6 +63,12 @@ public interface ApiTokenKindHandler {
      * @return the largest body this kind may send, or empty for no limit beyond the server's
      */
     Optional<ApiTokenBodyLimit> bodyLimit();
+
+    /**
+     * @return the request budget of each token of this kind, or empty when the kind has none in the
+     *         token filter
+     */
+    Optional<ApiTokenRateLimit> rateLimit();
 
     /**
      * Builds the caller of an authenticated token after checking that its subject may still act.

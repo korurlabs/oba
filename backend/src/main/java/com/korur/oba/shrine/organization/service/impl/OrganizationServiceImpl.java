@@ -21,6 +21,8 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.service.OrganizationGroupService;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.helper.AnonymizationHelper;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserService;
@@ -67,6 +69,7 @@ public class OrganizationServiceImpl implements OrganizationService {
     private final AuditLogMapper auditLogMapper;
     private final AuditService auditService;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final AgentValidator agentValidator;
     private final LoggingService loggingService;
 
     /**
@@ -75,6 +78,8 @@ public class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional
     public OrganizationDetailResponse createOrganization(User user, OrganizationCreateRequest request) {
+        // The creator becomes the OWNER, a role an agent never holds.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_ORGANIZATION_CREATE);
 
         // Build the organization using request fields.
         Organization organization = Organization.builder()

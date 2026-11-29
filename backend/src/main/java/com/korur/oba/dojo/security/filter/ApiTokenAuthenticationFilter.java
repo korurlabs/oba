@@ -1,6 +1,7 @@
 package com.korur.oba.dojo.security.filter;
 
 // 1. Framework-level
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
@@ -20,6 +21,7 @@ import jakarta.servlet.http.HttpServletResponse;
 // 3. Java SDK
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 
@@ -38,12 +40,15 @@ import com.korur.oba.dojo.security.token.authentication.ApiTokenAuthentication;
 import com.korur.oba.dojo.security.token.constant.ApiTokenConstant;
 import com.korur.oba.dojo.security.token.dto.ApiTokenBodyLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenPrincipal;
+import com.korur.oba.dojo.security.token.dto.ApiTokenRateLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenRefusedPaths;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.dojo.security.token.handler.ApiTokenKindHandler;
 import com.korur.oba.dojo.security.token.helper.ApiTokenKindRegistry;
+import com.korur.oba.dojo.security.token.helper.ApiTokenRateLimiter;
 import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.dojo.security.token.service.ApiTokenService;
+import com.korur.oba.dojo.util.ResponseUtil;
 
 /**
  * Authenticates the requests of the API token chain. Every refusal of the credential answers the 401
@@ -59,6 +64,9 @@ import com.korur.oba.dojo.security.token.service.ApiTokenService;
  * - the token must be live ({@link ApiTokenQueryService#authenticate}) and its subject may still act
  *   ({@link ApiTokenKindHandler#resolvePrincipal});
  * - its use is recorded, before the body is checked, so a refused upload still shows the token as used;
+ * - a token over its kind's request budget ({@link ApiTokenKindHandler#rateLimit}) answers 429 with the
+ *   kind's error, on every path, refused ones included, since each costs the lookups above, and with
+ *   Retry-After, the seconds until its window ends, so a client waits that long instead of guessing;
  * - a path its kind is refused on ({@link ApiTokenKindHandler#refusedPaths}) answers 403 with the kind's
  *   refusal, whatever the token's role and app grants allow;
  * - the body is read up to the kind's limit even without a Content-Length, so a chunked request cannot
@@ -77,6 +85,7 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
     private final ApiTokenKindRegistry apiTokenKindRegistry;
     private final ApiTokenQueryService apiTokenQueryService;
     private final ApiTokenService apiTokenService;
+    private final ApiTokenRateLimiter apiTokenRateLimiter;
     private final ObjectMapper objectMapper;
     private final LoggingService loggingService;
     // Kept on the request, as the JWT chain keeps its authentication, so the second dispatch of a
@@ -87,11 +96,13 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
             ApiTokenKindRegistry apiTokenKindRegistry,
             ApiTokenQueryService apiTokenQueryService,
             ApiTokenService apiTokenService,
+            ApiTokenRateLimiter apiTokenRateLimiter,
             ObjectMapper objectMapper,
             LoggingService loggingService) {
         this.apiTokenKindRegistry = apiTokenKindRegistry;
         this.apiTokenQueryService = apiTokenQueryService;
         this.apiTokenService = apiTokenService;
+        this.apiTokenRateLimiter = apiTokenRateLimiter;
         this.objectMapper = objectMapper;
         this.loggingService = loggingService;
     }
@@ -144,6 +155,19 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
         apiTokenService.markUsed(principal.tokenId());
+        Optional<ApiTokenRateLimit> rateLimit = handler.rateLimit();
+        Optional<Duration> rateLimitWait = rateLimit.isPresent()
+                ? apiTokenRateLimiter.tryCharge(principal.tokenId(), rateLimit.get().requestsPerMinute())
+                : Optional.empty();
+        if (rateLimitWait.isPresent()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.FILTER, SecurityLogConstant.API_TOKEN_RATE_LIMITED,
+                    handler.kind(), principal.tokenId(), principal.userId(), request.getMethod(), path,
+                    rateLimit.get().requestsPerMinute());
+            response.setHeader(HttpHeaders.RETRY_AFTER, ResponseUtil.retryAfterSeconds(rateLimitWait.get()));
+            writeError(request, response, HttpStatus.TOO_MANY_REQUESTS, rateLimit.get().rateLimitedError(),
+                    Map.of(ApiTokenConstant.FIELD_LIMIT, rateLimit.get().requestsPerMinute()));
+            return;
+        }
         Optional<ApiTokenRefusedPaths> refusal = apiTokenKindRegistry.findRefusal(handler.kind(), path);
         if (refusal.isPresent()) {
             loggingService.warn(LOG_PREFIX, LogLayer.FILTER, SecurityLogConstant.API_TOKEN_ON_REFUSED_PATH,

@@ -46,6 +46,11 @@ public final class SessionConstant {
     public static final int LINK_REFERENCE_MAX_LENGTH = 500;
     public static final int LINK_URL_MAX_LENGTH = 500;
 
+    // --- Retention ---
+    // The sessions of an agent are the only record that tells its runs from a person's work, so they
+    // are kept a year after their last event even where the organization keeps sessions shorter.
+    public static final int AGENT_SESSION_RETENTION_DAYS = 365;
+
     // --- Links ---
     public static final String KAZAN_TICKET_PATTERN = "[A-Z][A-Z0-9]+-[0-9]+";
     public static final String PULL_REQUEST_URL_PREFIX = "https://github.com/";

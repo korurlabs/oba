@@ -19,6 +19,7 @@ import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.token.dto.ApiTokenEndpoint;
 import com.korur.oba.dojo.security.token.dto.ApiTokenPrincipal;
+import com.korur.oba.dojo.security.token.dto.ApiTokenRateLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenRefusedPaths;
 import com.korur.oba.dojo.security.token.dto.UserApiTokenPrincipal;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
@@ -110,6 +111,14 @@ class AgentTokenKindHandlerUnitTest {
         assertEquals(List.of("/kaya/**"), refused.pathPatterns());
         assertEquals("AGT_SEC_002", refused.refusedError().getCode());
         assertEquals(Map.of("action", "KAYA_ACCESS"), refused.errorValues());
+    }
+
+    @Test
+    void rateLimit_agentToken_capsEachTokenWithTheAgentRateLimitedError() {
+        ApiTokenRateLimit limit = handler.rateLimit().orElseThrow();
+
+        assertEquals(120, limit.requestsPerMinute());
+        assertEquals("AGT_SEC_003", limit.rateLimitedError().getCode());
     }
 
     @Test

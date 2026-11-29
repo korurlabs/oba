@@ -20,6 +20,7 @@ import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.security.token.dto.ApiTokenBodyLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenEndpoint;
 import com.korur.oba.dojo.security.token.dto.ApiTokenPrincipal;
+import com.korur.oba.dojo.security.token.dto.ApiTokenRateLimit;
 import com.korur.oba.dojo.security.token.dto.ApiTokenRefusedPaths;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
@@ -31,12 +32,13 @@ import static org.mockito.Mockito.when;
 
 /**
  * Token kinds for the unit tests of the token mechanism: a machine-like kind confined to reserved paths
- * with a body limit, and an agent-like kind that may call any path but the refused Kaya paths, and only
- * GET /users/me unannotated.
+ * with a body limit, and an agent-like kind with a request budget that may call any path but the refused
+ * Kaya paths, and only GET /users/me unannotated.
  */
 public final class TestTokenKinds {
 
     public static final int MACHINE_BODY_LIMIT = 16;
+    public static final int AGENT_REQUESTS_PER_MINUTE = 2;
 
     private TestTokenKinds() {
     }
@@ -45,7 +47,8 @@ public final class TestTokenKinds {
         MACHINE_INVALID("TST_AUT_001", "Machine token refused.", ExceptionCategory.AUT),
         AGENT_INVALID("TST_AUT_002", "Agent token refused.", ExceptionCategory.AUT),
         AGENT_PATH_REFUSED("TST_SEC_001", "Agent token refused on this path.", ExceptionCategory.SEC),
-        BODY_TOO_LARGE("TST_API_001", "Body too large.", ExceptionCategory.API);
+        BODY_TOO_LARGE("TST_API_001", "Body too large.", ExceptionCategory.API),
+        AGENT_RATE_LIMITED("TST_API_002", "Too many requests.", ExceptionCategory.API);
 
         private final String code;
         private final String message;
@@ -107,6 +110,11 @@ public final class TestTokenKinds {
         }
 
         @Override
+        public Optional<ApiTokenRateLimit> rateLimit() {
+            return Optional.empty();
+        }
+
+        @Override
         public ApiTokenPrincipal resolvePrincipal(ApiToken token) {
             if (token.getSubjectId().equals(retiredSubjectId)) {
                 throw new UnauthorizedException(ExceptionSecurityError.UNAUTHORIZED);
@@ -146,6 +154,11 @@ public final class TestTokenKinds {
         @Override
         public Optional<ApiTokenBodyLimit> bodyLimit() {
             return Optional.empty();
+        }
+
+        @Override
+        public Optional<ApiTokenRateLimit> rateLimit() {
+            return Optional.of(new ApiTokenRateLimit(AGENT_REQUESTS_PER_MINUTE, TestTokenError.AGENT_RATE_LIMITED));
         }
 
         @Override
