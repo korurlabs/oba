@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.messaging.converter.MappingJackson2MessageConverter;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
@@ -237,7 +237,7 @@ class RealtimeStompResilienceIT {
     private Watcher connectWatcher(UUID user) {
         if (stompClient == null) {
             stompClient = new WebSocketStompClient(new StandardWebSocketClient());
-            stompClient.setMessageConverter(new MappingJackson2MessageConverter());
+            stompClient.setMessageConverter(new JacksonJsonMessageConverter());
         }
         StompHeaders headers = new StompHeaders();
         headers.setHeartbeat(new long[] {0, 0});

@@ -4,7 +4,7 @@ package com.korur.oba.apps.kaya.version.helper;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK

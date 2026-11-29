@@ -7,8 +7,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -178,7 +178,7 @@ public class SessionIngestServiceImpl implements SessionIngestService {
         String json;
         try {
             json = objectMapper.writeValueAsString(rows);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.EVENTS_SERIALIZATION_FAILED, e,
                     session.getId());
             throw new IllegalStateException(SessionServiceLogConstant.EVENTS_SERIALIZATION_FAILED, e);

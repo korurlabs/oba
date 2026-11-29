@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.messaging.converter.MappingJackson2MessageConverter;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
@@ -120,7 +120,7 @@ class RealtimeStompChannelIT {
         WebSocketContainer container = ContainerProvider.getWebSocketContainer();
         container.setDefaultMaxTextMessageBufferSize(CLIENT_FRAME_LIMIT_BYTES);
         stompClient = new WebSocketStompClient(new StandardWebSocketClient(container));
-        stompClient.setMessageConverter(new MappingJackson2MessageConverter());
+        stompClient.setMessageConverter(new JacksonJsonMessageConverter());
         stompClient.setInboundMessageSizeLimit(CLIENT_FRAME_LIMIT_BYTES);
 
         when(chatChannelQueryService.canRead(any(UUID.class), any(UUID.class), any(UUID.class))).thenReturn(false);

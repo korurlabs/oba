@@ -12,7 +12,8 @@ import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 // 2. Third-party
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -228,7 +229,7 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         try {
             objectMapper.writeValue(response.getWriter(), body);
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             loggingService.error(LOG_PREFIX, LogLayer.FILTER, SecurityLogConstant.API_TOKEN_ERROR_WRITE_FAILED, e,
                     request.getMethod(), request.getRequestURI());
             throw e;

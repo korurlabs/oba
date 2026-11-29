@@ -1,51 +1,48 @@
 package com.korur.oba.connect.intelligence.gemini.config;
 
-import java.time.Duration;
-
+// 1. Framework-level
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.web.client.ClientHttpRequestFactories;
-import org.springframework.boot.web.client.ClientHttpRequestFactorySettings;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.client.RestClient;
 
-import com.korur.oba.connect.intelligence.gemini.properties.GeminiProperties;
-
+// 2. Third-party
 import lombok.RequiredArgsConstructor;
 
+// 3. Java SDK
+import java.time.Duration;
+
+// 4. Internal
+import com.korur.oba.connect.intelligence.gemini.properties.GeminiProperties;
+
 /**
- * Creates a named ChatClient for Google Gemini using OpenAI-compatible API.
+ * Creates a named ChatClient for Google Gemini using its OpenAI-compatible API.
+ *
+ * The base URL is the OpenAI-compatible root of Gemini; the OpenAI client appends the
+ * chat completions path to it. Gemini answers long prompts slowly, so a request may take
+ * up to two minutes before it times out.
  */
 @Configuration
 @RequiredArgsConstructor
 public class GeminiChatConfig {
 
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(120);
+
     @Bean("geminiChatClient")
     @ConditionalOnProperty(prefix = "intelligence.gemini", name = "api-key")
     public ChatClient geminiChatClient(GeminiProperties properties) {
-        ClientHttpRequestFactorySettings timeoutSettings = ClientHttpRequestFactorySettings.DEFAULTS
-                .withConnectTimeout(Duration.ofSeconds(10))
-                .withReadTimeout(Duration.ofSeconds(120));
-
-        RestClient.Builder restClientBuilder = RestClient.builder()
-                .requestFactory(ClientHttpRequestFactories.get(timeoutSettings));
-
-        OpenAiApi openAiApi = OpenAiApi.builder()
-                .apiKey(properties.getApiKey())
+        OpenAiChatOptions options = OpenAiChatOptions.builder()
                 .baseUrl(properties.getBaseUrl())
-                .restClientBuilder(restClientBuilder)
+                .apiKey(properties.getApiKey())
+                .model(properties.getModel())
+                .maxTokens(properties.getMaxTokens())
+                .timeout(REQUEST_TIMEOUT)
                 .build();
 
         OpenAiChatModel chatModel = OpenAiChatModel.builder()
-                .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder()
-                        .model(properties.getModel())
-                        .maxTokens(properties.getMaxTokens())
-                        .build())
+                .options(options)
                 .build();
 
         return ChatClient.create(chatModel);

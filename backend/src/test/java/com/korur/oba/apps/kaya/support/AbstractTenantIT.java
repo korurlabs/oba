@@ -3,7 +3,7 @@ package com.korur.oba.apps.kaya.support;
 // 1. Framework-level
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
@@ -147,10 +147,13 @@ public abstract class AbstractTenantIT extends ObaIntegrationTest {
                 String.class, tenant.id(), userId, email);
     }
 
-    /** Adds the organization header and, when a body is given, the JSON content type. */
-    protected static MockHttpServletRequestBuilder in(
-            Tenant tenant, MockHttpServletRequestBuilder builder, RequestPostProcessor jwt, String body) {
-        MockHttpServletRequestBuilder prepared = builder.with(jwt).header("X-Organization-ID", tenant.id());
+    /**
+     * Adds the organization header and, when a body is given, the JSON content type. Generic over
+     * the builder type, so a multipart request keeps its file parts.
+     */
+    protected static <B extends AbstractMockHttpServletRequestBuilder<B>> B in(
+            Tenant tenant, B builder, RequestPostProcessor jwt, String body) {
+        B prepared = builder.with(jwt).header("X-Organization-ID", tenant.id());
         return body == null ? prepared : prepared.contentType(MediaType.APPLICATION_JSON).content(body);
     }
 

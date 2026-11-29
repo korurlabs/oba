@@ -3,7 +3,7 @@ package com.korur.oba.connect.routine.anthropic.config;
 // 1. Framework-level
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
+import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -69,7 +69,7 @@ public class AnthropicRoutineConfig {
 
     private RestClient anthropicRestClient(RestClient.Builder restClientBuilder,
                                            AnthropicRoutineProperties properties) {
-        ClientHttpRequestFactorySettings settings = ClientHttpRequestFactorySettings.defaults()
+        HttpClientSettings settings = HttpClientSettings.defaults()
                 .withConnectTimeout(properties.getConnectTimeout())
                 .withReadTimeout(properties.getReadTimeout());
         return restClientBuilder
