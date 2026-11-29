@@ -1,6 +1,5 @@
-import { usePreventRemove } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
 import { Flag, Folder, GitBranch, Lock, Siren, Tag, Trash2, Users } from "lucide-react-native";
 import * as React from "react";
 import { ScrollView, View } from "react-native";
@@ -129,7 +128,6 @@ type SettingsContentProps = {
 function SettingsContent({ boardId, board, role }: SettingsContentProps) {
   const { t } = useTranslation();
   const router = useRouter();
-  const navigation = useNavigation();
   const queryClient = useQueryClient();
   const orgId: string | null = useActiveOrganizationId();
   const { openWebAlertRoutes } = useBoardLinks();
@@ -153,20 +151,22 @@ function SettingsContent({ boardId, board, role }: SettingsContentProps) {
   const [name, setName] = React.useState<string>(board.name);
   const [nameError, setNameError] = React.useState<string | null>(null);
   const dirty: boolean = name.trim() !== board.name;
-  const leaving = React.useRef<boolean>(false);
+  // Set once the user has chosen to leave, which lifts the guard below.
+  const [leaving, setLeaving] = React.useState<boolean>(false);
 
-  usePreventRemove(dirty, ({ data }) => {
+  usePreventRemove(dirty && !leaving, ({ repeat }) => {
     // A deleted board drops its reads before its screens close: the unsaved
     // name has nothing left to be saved to, so leave without asking.
     const deleted: boolean =
       orgId !== null && queryClient.getQueryState(boardKeys.detail(orgId, boardId)) === undefined;
-    if (leaving.current || deleted) {
-      navigation.dispatch(data.action);
+    if (deleted) {
+      setLeaving(true);
+      repeat();
       return;
     }
     confirmDiscardChanges(() => {
-      leaving.current = true;
-      navigation.dispatch(data.action);
+      setLeaving(true);
+      repeat();
     });
   });
 

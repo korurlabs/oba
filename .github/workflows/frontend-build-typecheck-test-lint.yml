@@ -127,6 +127,12 @@ jobs:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('frontend/bun.lock') }}
 
+      # Every native package of the mobile app must match the version its Expo SDK pins; a
+      # mismatch builds here but can crash on a device, which no other step would catch.
+      - name: Check the mobile app against its Expo SDK
+        working-directory: frontend/apps/kazan-mobile
+        run: bunx expo install --check
+
       - name: Build
         run: bun run build
 

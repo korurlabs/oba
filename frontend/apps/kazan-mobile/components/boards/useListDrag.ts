@@ -5,7 +5,7 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type SectionList,
-  type View,
+  type ViewInstance,
 } from "react-native";
 import type {
   GestureStateChangeEvent,
@@ -85,7 +85,7 @@ export interface ListDragHandlers {
   move: (event: PanUpdate) => void;
   drop: (event: PanStart, success: boolean) => void;
   finish: (ticketId: string) => void;
-  setRowRef: (ticketId: string, view: View | null) => void;
+  setRowRef: (ticketId: string, view: ViewInstance | null) => void;
   onRowLayout: (ticketId: string, width: number, height: number) => void;
 }
 
@@ -137,9 +137,9 @@ export function useListDrag<SectionT>({ groups, moves, boardId }: ListDragInput)
   const safeAreaBottom: number = useSafeAreaInsets().bottom;
 
   const listRef = React.useRef<SectionList<BoardTicket, SectionT>>(null);
-  const rootRef = React.useRef<View>(null);
-  const rowRefs = React.useRef<Map<string, View>>(new Map());
-  const headerRefs = React.useRef<Map<string, View>>(new Map());
+  const rootRef = React.useRef<ViewInstance>(null);
+  const rowRefs = React.useRef<Map<string, ViewInstance>>(new Map());
+  const headerRefs = React.useRef<Map<string, ViewInstance>>(new Map());
   const rowSizes = React.useRef<Map<string, { width: number; height: number }>>(new Map());
   const geometry = React.useRef<Geometry>({
     list: null,
@@ -185,7 +185,7 @@ export function useListDrag<SectionT>({ groups, moves, boardId }: ListDragInput)
     if (!list) return;
     g.list = list;
     const read = async (
-      views: Map<string, View>
+      views: Map<string, ViewInstance>
     ): Promise<Map<string, { top: number; height: number }>> => {
       const entries = await Promise.all(
         [...views].map(async ([key, view]) => [key, await measure(view)] as const)
@@ -387,7 +387,7 @@ export function useListDrag<SectionT>({ groups, moves, boardId }: ListDragInput)
     [followEdge, hitTest, measureLayout, retarget, stopEdge, translateX, translateY, update]
   );
 
-  const setHeaderRef = React.useCallback((key: string, view: View | null) => {
+  const setHeaderRef = React.useCallback((key: string, view: ViewInstance | null) => {
     if (view) headerRefs.current.set(key, view);
     else headerRefs.current.delete(key);
   }, []);

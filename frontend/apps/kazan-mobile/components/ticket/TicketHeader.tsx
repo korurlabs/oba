@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react-native";
 import * as React from "react";
-import { Pressable, View, type TextInput } from "react-native";
+import { Pressable, View, type TextInputInstance } from "react-native";
 
 import { StatusPill, TicketTypeBadge } from "@/components/kazan/TicketMeta";
 import { resolveTicketType } from "@/components/kazan/ticketMetaModel";
@@ -19,7 +19,7 @@ export interface TicketTitleInput {
   onChange: (text: string) => void;
   error: string | null;
   /** The text input, such as to focus it when Create finds the title missing. */
-  inputRef?: React.Ref<TextInput>;
+  inputRef?: React.Ref<TextInputInstance>;
 }
 
 type TicketHeaderProps = {

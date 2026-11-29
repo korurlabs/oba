@@ -1,5 +1,5 @@
 import { clsx, type ClassValue } from "clsx";
-import { extendTailwindMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge-v2";
 
 /**
  * The type scale of tailwind.config.js. tailwind-merge only knows the default

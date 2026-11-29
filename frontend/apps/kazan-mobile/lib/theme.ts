@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, type Theme } from "@react-navigation/native";
+import { DarkTheme, DefaultTheme, type Theme } from "expo-router";
 
 /*
  * TypeScript mirror of the colour variables in global.css, in camelCase

@@ -1,4 +1,4 @@
-import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
+import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import { WifiOff } from "lucide-react-native";
 import * as React from "react";
 import { View } from "react-native";

@@ -1,7 +1,6 @@
-import { useIsFocused } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronDown, Ellipsis, EllipsisVertical, Lock, Search } from "lucide-react-native";
 import * as React from "react";
 import { Platform, Pressable, View } from "react-native";

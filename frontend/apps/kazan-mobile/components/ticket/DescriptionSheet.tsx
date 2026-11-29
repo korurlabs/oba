@@ -184,6 +184,10 @@ export function DescriptionSheet({
 
   const dom = React.useMemo<DOMProps>(
     () => ({
+      // The options below are react-native-webview props. Expo's own DOM
+      // WebView, which DOM components use by default, has no keyboard or
+      // process-crash options.
+      useExpoDOMWebView: false,
       scrollEnabled: true,
       keyboardDisplayRequiresUserAction: false,
       hideKeyboardAccessoryView: true,

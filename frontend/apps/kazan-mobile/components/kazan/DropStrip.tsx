@@ -1,5 +1,5 @@
 import * as React from "react";
-import { View } from "react-native";
+import { View, type ViewInstance } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import {
@@ -67,7 +67,7 @@ type StripChipProps = {
 const OVER_STYLE = { transform: [{ scale: 1.05 }] } as const;
 
 function StripChip({ status, label, count, source, over, onMeasure }: StripChipProps) {
-  const ref = React.useRef<View>(null);
+  const ref = React.useRef<ViewInstance>(null);
   const reduceMotion: boolean = useReducedMotion();
   const measure = () =>
     ref.current?.measureInWindow((x, y, width, height) =>

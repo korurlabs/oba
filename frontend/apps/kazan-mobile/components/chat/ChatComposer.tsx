@@ -20,8 +20,8 @@ import {
   Pressable,
   TextInput,
   View,
-  type NativeSyntheticEvent,
-  type TextInputSelectionChangeEventData,
+  type TextInputInstance,
+  type TextInputSelectionChangeEvent,
 } from "react-native";
 
 import { ChatQuoteThumbnail } from "@/components/chat/ChatAttachmentViews";
@@ -192,7 +192,7 @@ export function ChatComposer({
 }: ChatComposerProps) {
   const { t } = useTranslation();
   const colors = useThemeColors();
-  const inputRef = React.useRef<TextInput>(null);
+  const inputRef = React.useRef<TextInputInstance>(null);
   const suggestionsRef = React.useRef<ChatSuggestionListHandle>(null);
   const [draft, setDraft] = React.useState<ComposerDraft>(initialDraft ?? EMPTY_DRAFT);
   const [caret, setCaret] = React.useState<number>(initialDraft?.text.length ?? 0);
@@ -302,9 +302,7 @@ export function ChatComposer({
     if (value.trim().length > 0 && editingId === null) onTyping();
   };
 
-  const changeSelection = (
-    event: NativeSyntheticEvent<TextInputSelectionChangeEventData>
-  ): void => {
+  const changeSelection = (event: TextInputSelectionChangeEvent): void => {
     setCaret(event.nativeEvent.selection.end);
   };
 
