@@ -30,4 +30,7 @@ regexes = [
     '''ACCOUNTING_CONTAINER_KEY, "invoice-''',
     # The PEM marker constants of GithubConstant, without a key body.
     '''PEM_PKCS8_(HEADER|FOOTER) = "-----''',
+    # The SonarQube action's API calls, which pass the token from an environment
+    # variable, not a value.
+    '''curl -fsS --max-time 30 -u "\$SONAR_TOKEN:"''',
 ]
