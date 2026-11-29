@@ -8,6 +8,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -18,8 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -35,8 +38,11 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.service.OrganizationGroupService;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.helper.AnonymizationHelper;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.identity.service.UserService;
 import com.korur.oba.shrine.invitation.service.InvitationService;
 import com.korur.oba.shrine.organization.dto.request.OrganizationCreateRequest;
@@ -94,6 +100,11 @@ class OrganizationServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Real instance: which users an agent refusal applies to is behaviour under test. Its user lookup is
+    // not a field, so it is never injected in place of the service's own.
+    @Spy
+    private AgentValidator agentValidator = new AgentValidator(mock(UserQueryService.class), new LoggingService());
+
     @InjectMocks
     private OrganizationServiceImpl organizationServiceImpl;
 
@@ -128,6 +139,22 @@ class OrganizationServiceImplUnitTest {
 
     @Nested
     class CreateOrganization {
+
+        @Test
+        void agentCaller_throwsAgentActionRefusedAndCreatesNothing() {
+            User agent = stubUser();
+            agent.setKind(UserKind.AGENT);
+            OrganizationCreateRequest request = new OrganizationCreateRequest(
+                    "Acme", null, null, null, null, null);
+
+            ForbiddenException exception = assertThrows(ForbiddenException.class,
+                    () -> organizationServiceImpl.createOrganization(agent, request));
+
+            assertEquals("AGT_SEC_002", exception.getErrorCode());
+            assertEquals("ORGANIZATION_CREATE", exception.getErrorValues().get("action"));
+            verifyNoInteractions(organizationRepository, organizationMemberRepository, organizationGroupService,
+                    applicationEventPublisher);
+        }
 
         @Test
         void validRequest_savesOrganizationWithDescriptionAndNoCompanyName() {

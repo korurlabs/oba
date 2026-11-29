@@ -57,6 +57,8 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
@@ -78,6 +80,7 @@ public class BoardServiceImpl implements BoardService {
     private final BoardAccessService boardAccessService;
     private final BoardValidator boardValidator;
     private final AppAccessValidator appAccessValidator;
+    private final AgentValidator agentValidator;
     private final BoardMapper boardMapper;
     private final LoggingService loggingService;
     private final BoardMemberRepository boardMemberRepository;
@@ -93,6 +96,8 @@ public class BoardServiceImpl implements BoardService {
     @Override
     @Transactional
     public BoardDetailResponse createBoard(User user, UUID organizationId, BoardCreateRequest request) {
+        // The creator becomes the board's OWNER, and an agent works tickets as a board MEMBER only.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_BOARD_CREATE);
         boardValidator.ensurePrefixIsUnique(request.prefix());
 
         Board board = boardMapper.toEntity(request);
@@ -126,6 +131,11 @@ public class BoardServiceImpl implements BoardService {
                 boardValidator.ensureUserIsOrganizationMember(organizationId, memberRequest.userId());
                 initialMemberIds.add(memberRequest.userId());
                 User targetUser = userQueryService.getUserEntityById(memberRequest.userId());
+                // An initial member is added as adding a member later is: an agent only as a MEMBER, so it
+                // can never manage the board or its members.
+                if (memberRequest.role() != BoardMemberRole.MEMBER) {
+                    agentValidator.ensureTargetIsNotAgent(targetUser, AgentConstant.ACTION_BOARD_ROLE);
+                }
                 BoardMember member = boardMemberMapper.toEntity(memberRequest);
                 member.setBoard(board);
                 member.setUser(targetUser);

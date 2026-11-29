@@ -25,6 +25,8 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.identity.service.UserService;
@@ -69,6 +71,7 @@ public class InvitationServiceImpl implements InvitationService {
     private final UserQueryService userQueryService;
     private final UserService userService;
     private final EmailNotificationService emailNotificationService;
+    private final AgentValidator agentValidator;
     private final LoggingService loggingService;
 
     @Override
@@ -84,6 +87,9 @@ public class InvitationServiceImpl implements InvitationService {
         // If user exists, check they are not already a member
         Optional<User> existingUser = userQueryService.findUserByEmail(request.email());
         if (existingUser.isPresent()) {
+            // An agent holds one MEMBER membership, managed on the Agents page; an invitation would add
+            // another, with the invited role.
+            agentValidator.ensureTargetIsNotAgent(existingUser.get(), AgentConstant.ACTION_INVITATION_CREATE);
             invitationValidator.ensureNotAlreadyMember(organizationId, existingUser.get().getId());
         }
 
@@ -143,6 +149,8 @@ public class InvitationServiceImpl implements InvitationService {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 InvitationServiceLogConstant.INVITATION_DECISION_PROCESSING,
                 request.invitationId(), request.decision());
+        // Accepting gives the invited role, which may be ADMIN, so an agent never decides an invitation.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_INVITATION_DECIDE);
 
         // Find invitation; one of a deleted organization is not found.
         Invitation invitation = invitationRepository.findByIdInLiveOrganization(request.invitationId())
