@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,7 +28,6 @@ import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.apps.kaya.guardrail.constant.controller.GuardrailControllerLogConstant;
@@ -38,7 +36,6 @@ import com.korur.oba.apps.kaya.guardrail.dto.request.GuardrailQueryRequest;
 import com.korur.oba.apps.kaya.guardrail.dto.response.GuardrailDetailResponse;
 import com.korur.oba.apps.kaya.guardrail.dto.response.GuardrailListResponse;
 import com.korur.oba.apps.kaya.guardrail.service.GuardrailQueryService;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -72,7 +69,6 @@ public class GuardrailController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<GuardrailListResponse>>> getGuardrails(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject GuardrailQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, GuardrailControllerLogConstant.GUARDRAIL_LIST_REQUEST,
@@ -98,7 +94,6 @@ public class GuardrailController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<GuardrailDetailResponse>> getGuardrail(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID id) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, GuardrailControllerLogConstant.GUARDRAIL_GET_REQUEST, id, organizationId);

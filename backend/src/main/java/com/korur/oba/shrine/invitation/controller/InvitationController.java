@@ -88,12 +88,11 @@ public class InvitationController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "List pending invitations")
     public ResponseEntity<CustomResponse<List<InvitationResponse>>> listInvitations(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 InvitationControllerLogConstant.INVITATION_LIST_REQUEST);
 
-        List<InvitationResponse> response = invitationQueryService.listPendingInvitations(user, organizationId);
+        List<InvitationResponse> response = invitationQueryService.listPendingInvitations(organizationId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 InvitationControllerLogConstant.INVITATION_LIST_REQUEST_COMPLETED);
@@ -109,13 +108,12 @@ public class InvitationController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Revoke invitation")
     public ResponseEntity<CustomResponse<Void>> revokeInvitation(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID invitationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 InvitationControllerLogConstant.INVITATION_REVOKE_REQUEST, invitationId);
 
-        invitationService.revokeInvitation(user, organizationId, invitationId);
+        invitationService.revokeInvitation(organizationId, invitationId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 InvitationControllerLogConstant.INVITATION_REVOKE_REQUEST_COMPLETED, invitationId);

@@ -87,7 +87,6 @@ public class EventController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<EventListResponse>>> listEvents(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject EventQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, EventControllerLogConstant.EVENT_LIST_REQUEST);
@@ -144,7 +143,6 @@ public class EventController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<EventDetailResponse>> getEvent(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID eventId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, EventControllerLogConstant.EVENT_GET_REQUEST);
@@ -177,7 +175,6 @@ public class EventController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<EventDetailResponse>> updateEvent(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID eventId,
             @RequestBody @Valid EventUpdateRequest request) {
@@ -207,7 +204,6 @@ public class EventController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteEvent(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID eventId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, EventControllerLogConstant.EVENT_DELETE_REQUEST);

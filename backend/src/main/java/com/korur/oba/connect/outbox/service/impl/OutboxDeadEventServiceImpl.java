@@ -35,7 +35,7 @@ public class OutboxDeadEventServiceImpl implements OutboxDeadEventService {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void moveToDeadLetter(OutboxEvent event, Exception ex) {
+    public void moveToDeadLetter(OutboxEvent event) {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 OutboxDeadEventServiceLogConstant.DEAD_LETTER_MOVING, event.getId());
 

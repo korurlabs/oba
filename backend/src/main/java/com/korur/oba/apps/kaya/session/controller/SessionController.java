@@ -90,7 +90,6 @@ public class SessionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<SessionListResponse>>> getSessions(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject SessionQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.SESSION_LIST_REQUEST, organizationId);
@@ -116,7 +115,6 @@ public class SessionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<SessionFiltersResponse>> getFilters(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.FILTERS_REQUEST, organizationId);
         SessionFiltersResponse response = sessionQueryService.getFilters(organizationId);
@@ -141,7 +139,6 @@ public class SessionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<SessionDetailResponse>> getSession(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable @Pattern(regexp = SessionConstant.SESSION_ID_PATTERN) String sessionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.SESSION_GET_REQUEST, sessionId, organizationId);
@@ -167,7 +164,6 @@ public class SessionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<Map<String, Object>>>> getEvents(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable @Pattern(regexp = SessionConstant.SESSION_ID_PATTERN) String sessionId,
             @RequestParam(defaultValue = "0") @PositiveOrZero long afterSeq) {
@@ -195,7 +191,6 @@ public class SessionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<SessionHandoffResponse>>> getHandoffs(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable @Pattern(regexp = SessionConstant.SESSION_ID_PATTERN) String sessionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, SessionControllerLogConstant.HANDOFFS_REQUEST, sessionId, organizationId);

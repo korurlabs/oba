@@ -76,7 +76,6 @@ public class PackController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<PackResponse>>> getPacks(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PackControllerLogConstant.PACK_LIST_REQUEST, organizationId);
         List<PackResponse> response = repositoryPackQueryService.getPacksWithMountPaths(organizationId);
@@ -103,7 +102,6 @@ public class PackController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PackDetailResponse>> getPack(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID id) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PackControllerLogConstant.PACK_GET_REQUEST, id, organizationId);

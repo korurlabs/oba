@@ -73,7 +73,6 @@ public class RepositoryController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<RepositoryResponse>>> getRepositories(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 RepositoryControllerLogConstant.REPOSITORY_LIST_REQUEST, organizationId);

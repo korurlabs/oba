@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,10 +28,8 @@ import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.agentsfile.constant.controller.AgentsFileControllerLogConstant;
 import com.korur.oba.apps.kaya.agentsfile.constant.controller.AgentsFileControllerResponseConstant;
@@ -72,7 +69,6 @@ public class AgentsFileController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<AgentsFileListResponse>>> getAgentsFiles(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject AgentsFileQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentsFileControllerLogConstant.AGENTS_FILE_LIST_REQUEST,
@@ -98,7 +94,6 @@ public class AgentsFileController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentsFileDetailResponse>> getAgentsFile(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID id) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentsFileControllerLogConstant.AGENTS_FILE_GET_REQUEST, id, organizationId);

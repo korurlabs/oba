@@ -92,8 +92,6 @@ public class MailSenderController {
      * sender it goes out from. GUEST is refused. Not paged; calls
      * {@link MailSenderQueryService#list}.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; not used by the
-     *                       read, which needs only the organization
      * @param organizationId the organization the caller acts in, from the X-Organization-ID header
      * @return the senders of the organization, ordered by mail address
      */
@@ -109,7 +107,6 @@ public class MailSenderController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<MailSenderListResponse>>> listMailSenders(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MailSenderControllerLogConstant.MAIL_SENDER_LIST_REQUEST);
 
@@ -182,7 +179,6 @@ public class MailSenderController {
      * Admins and owners only. Calls {@link MailSenderService#delete}. Outreaches sent from
      * the sender stay SENT and lose only their sender reference.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; not used by the delete
      * @param organizationId the organization the caller acts in, from the X-Organization-ID header
      * @param mailSenderId   the mail sender identifier
      * @return an empty success response
@@ -203,7 +199,6 @@ public class MailSenderController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteMailSender(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID mailSenderId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,

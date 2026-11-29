@@ -13,8 +13,7 @@ public interface OutboxDeadEventService {
      * Maps the event to an {@code OutboxDeadEvent}, persists it, and deletes
      * the original from the active outbox table.
      *
-     * @param event the outbox event that permanently failed
-     * @param ex    the exception from the final attempt
+     * @param event the outbox event that permanently failed, which already records the last failure
      */
-    void moveToDeadLetter(OutboxEvent event, Exception ex);
+    void moveToDeadLetter(OutboxEvent event);
 }

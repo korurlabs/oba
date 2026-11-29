@@ -135,7 +135,7 @@ public class AttachmentServiceImpl implements AttachmentService {
             attachmentValidator.ensureFileNameMatches(file, request);
 
             String hash = attachmentHashHelper.computeHash(file);
-            attachmentValidator.ensureFileNotDuplicate(organizationId, file, request, hash, seenHashes);
+            attachmentValidator.ensureFileNotDuplicate(organizationId, request, hash, seenHashes);
             hashes.add(hash);
         }
 

@@ -105,7 +105,7 @@ class EventControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<List<EventListResponse>>> response =
-                controller.listEvents(user, organizationId, request);
+                controller.listEvents(organizationId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -139,7 +139,7 @@ class EventControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<EventDetailResponse>> response =
-                controller.getEvent(user, organizationId, eventId);
+                controller.getEvent(organizationId, eventId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -157,7 +157,7 @@ class EventControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<EventDetailResponse>> response =
-                controller.updateEvent(user, organizationId, eventId, request);
+                controller.updateEvent(organizationId, eventId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -171,7 +171,7 @@ class EventControllerUnitTest {
         UUID eventId = UUID.randomUUID();
 
         // Act
-        ResponseEntity<CustomResponse<Void>> response = controller.deleteEvent(user, organizationId, eventId);
+        ResponseEntity<CustomResponse<Void>> response = controller.deleteEvent(organizationId, eventId);
 
         // Assert
         verify(eventService).delete(organizationId, eventId);

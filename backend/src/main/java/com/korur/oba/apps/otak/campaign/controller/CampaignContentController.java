@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -38,10 +37,8 @@ import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -81,8 +78,6 @@ public class CampaignContentController {
      * the soonest planned first, the ones without a planned moment last, then the most
      * recently changed.
      *
-     * @param user           the authenticated user; the access check has already run, the
-     *                       method itself does not read it
      * @param organizationId the organization from the X-Organization-ID header
      * @param campaignId     the campaign identifier
      * @return 200 with the contents, empty when the campaign has none
@@ -105,7 +100,6 @@ public class CampaignContentController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<CampaignContentResponse>>> listContents(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID campaignId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -124,8 +118,6 @@ public class CampaignContentController {
      * POST /otak/campaigns/{campaignId}/contents: adds a content to a campaign. The status
      * defaults to DRAFT; PUBLISHED without a published moment stores the server's now.
      *
-     * @param user           the authenticated user; the access check has already run, the
-     *                       method itself does not read it
      * @param organizationId the organization from the X-Organization-ID header
      * @param campaignId     the campaign identifier
      * @param request        the content payload
@@ -154,7 +146,6 @@ public class CampaignContentController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<CampaignContentResponse>> createContent(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID campaignId,
             @RequestBody @Valid CampaignContentRequest request) {
@@ -174,8 +165,6 @@ public class CampaignContentController {
      * PUT /otak/campaigns/{campaignId}/contents/{contentId}: replaces every field of a content.
      * A full replace: null clears an optional field and the status is required.
      *
-     * @param user           the authenticated user; the access check has already run, the
-     *                       method itself does not read it
      * @param organizationId the organization from the X-Organization-ID header
      * @param campaignId     the campaign identifier
      * @param contentId      the content identifier
@@ -207,7 +196,6 @@ public class CampaignContentController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<CampaignContentResponse>> updateContent(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID campaignId,
             @PathVariable UUID contentId,
@@ -227,8 +215,6 @@ public class CampaignContentController {
     /**
      * DELETE /otak/campaigns/{campaignId}/contents/{contentId}: removes a content and its images.
      *
-     * @param user           the authenticated user; the access check has already run, the
-     *                       method itself does not read it
      * @param organizationId the organization from the X-Organization-ID header
      * @param campaignId     the campaign identifier
      * @param contentId      the content identifier
@@ -253,7 +239,6 @@ public class CampaignContentController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteContent(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID campaignId,
             @PathVariable UUID contentId) {

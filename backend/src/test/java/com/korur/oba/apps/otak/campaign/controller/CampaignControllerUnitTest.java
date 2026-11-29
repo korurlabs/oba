@@ -108,7 +108,7 @@ class CampaignControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<List<CampaignListResponse>>> response =
-                controller.listCampaigns(user, organizationId, request);
+                controller.listCampaigns(organizationId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -144,7 +144,7 @@ class CampaignControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<CampaignDetailResponse>> response =
-                controller.getCampaign(user, organizationId, campaignId);
+                controller.getCampaign(organizationId, campaignId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -163,7 +163,7 @@ class CampaignControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<CampaignDetailResponse>> response =
-                controller.updateCampaign(user, organizationId, campaignId, request);
+                controller.updateCampaign(organizationId, campaignId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -177,7 +177,7 @@ class CampaignControllerUnitTest {
         UUID campaignId = UUID.randomUUID();
 
         // Act
-        ResponseEntity<CustomResponse<Void>> response = controller.deleteCampaign(user, organizationId, campaignId);
+        ResponseEntity<CustomResponse<Void>> response = controller.deleteCampaign(organizationId, campaignId);
 
         // Assert
         verify(campaignService).delete(organizationId, campaignId);

@@ -315,21 +315,21 @@ class ResourceAccessValidatorUnitTest {
 
         @Test
         void read_passesWithoutTheLockCheck() {
-            assertDoesNotThrow(() -> resourceAccessValidator.verifyMailRules(user, mail, ResourceAccessAction.READ));
+            assertDoesNotThrow(() -> resourceAccessValidator.verifyMailRules(mail, ResourceAccessAction.READ));
 
             verifyNoInteractions(mailValidator);
         }
 
         @Test
         void write_checksTheMailIsUnsent() {
-            resourceAccessValidator.verifyMailRules(user, mail, ResourceAccessAction.WRITE);
+            resourceAccessValidator.verifyMailRules(mail, ResourceAccessAction.WRITE);
 
             verify(mailValidator).ensureMailUnsent(mail);
         }
 
         @Test
         void delete_checksTheMailIsUnsent() {
-            resourceAccessValidator.verifyMailRules(user, mail, ResourceAccessAction.DELETE);
+            resourceAccessValidator.verifyMailRules(mail, ResourceAccessAction.DELETE);
 
             verify(mailValidator).ensureMailUnsent(mail);
         }
@@ -340,7 +340,7 @@ class ResourceAccessValidatorUnitTest {
                     .when(mailValidator).ensureMailUnsent(mail);
 
             ConflictException thrown = assertThrows(ConflictException.class, () ->
-                    resourceAccessValidator.verifyMailRules(user, mail, ResourceAccessAction.WRITE));
+                    resourceAccessValidator.verifyMailRules(mail, ResourceAccessAction.WRITE));
 
             assertEquals("OTK_STA_011", thrown.getErrorCode());
         }

@@ -70,7 +70,6 @@ public class LegalEntityController {
     /**
      * Lists every legal entity of the organization, sorted by short name.
      *
-     * @param user           the signed-in member, resolved by {@link GetUser}
      * @param organizationId the organization from the checked header
      * @return the list items, not paged
      */
@@ -86,7 +85,6 @@ public class LegalEntityController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<LegalEntityListResponse>>> listLegalEntities(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 LegalEntityControllerLogConstant.LEGAL_ENTITY_LIST_REQUEST);
@@ -102,7 +100,6 @@ public class LegalEntityController {
     /**
      * Reads one legal entity of the organization with every field.
      *
-     * @param user           the signed-in member, resolved by {@link GetUser}
      * @param organizationId the organization from the checked header
      * @param legalEntityId  the legal entity identifier
      * @return the detail
@@ -120,7 +117,6 @@ public class LegalEntityController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<LegalEntityDetailResponse>> getLegalEntity(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID legalEntityId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -174,7 +170,6 @@ public class LegalEntityController {
     /**
      * Replaces every field of a legal entity of the organization.
      *
-     * @param user           the signed-in admin, resolved by {@link GetUser}
      * @param organizationId the organization from the checked header
      * @param legalEntityId  the legal entity identifier
      * @param request        the full new fields
@@ -198,7 +193,6 @@ public class LegalEntityController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<LegalEntityDetailResponse>> updateLegalEntity(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID legalEntityId,
             @RequestBody @Valid LegalEntityUpdateRequest request) {
@@ -216,7 +210,6 @@ public class LegalEntityController {
     /**
      * Deletes a legal entity of the organization outright.
      *
-     * @param user           the signed-in admin, resolved by {@link GetUser}
      * @param organizationId the organization from the checked header
      * @param legalEntityId  the legal entity identifier
      * @return an empty success response
@@ -237,7 +230,6 @@ public class LegalEntityController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteLegalEntity(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID legalEntityId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,

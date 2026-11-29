@@ -20,7 +20,6 @@ import com.korur.oba.apps.kazan.alertroute.dto.response.AlertRouteResponse;
 import com.korur.oba.apps.kazan.alertroute.mapper.AlertRouteMapper;
 import com.korur.oba.apps.kazan.alertroute.repository.AlertRouteRepository;
 import com.korur.oba.apps.kazan.alertroute.service.AlertRouteQueryService;
-import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Implementation of alert map read operations.
@@ -36,7 +35,7 @@ public class AlertRouteQueryServiceImpl implements AlertRouteQueryService {
     private final AlertRouteMapper alertRouteMapper;
 
     @Override
-    public List<AlertRouteResponse> listAlertRoutes(User user, UUID organizationId) {
+    public List<AlertRouteResponse> listAlertRoutes(UUID organizationId) {
         return alertRouteRepository.findAllWithBoard(organizationId).stream()
                 .map(alertRouteMapper::toResponse)
                 .toList();

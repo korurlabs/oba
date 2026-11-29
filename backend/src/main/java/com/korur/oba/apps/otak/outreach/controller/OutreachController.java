@@ -92,7 +92,6 @@ public class OutreachController {
      * Calls {@link OutreachQueryService#list}. The order is fixed by the service, so the
      * sort fields of the request are ignored.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}
      * @param organizationId the organization the caller acts in, from the X-Organization-ID header
      * @param request        the one-based page, the page size and the optional relation and status filters
      * @return the page of outreaches with its paging data
@@ -116,7 +115,6 @@ public class OutreachController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<OutreachListResponse>>> listOutreaches(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject OutreachQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, OutreachControllerLogConstant.OUTREACH_LIST_REQUEST);
@@ -194,7 +192,6 @@ public class OutreachController {
      *
      * Calls {@link OutreachQueryService#get}.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}
      * @param organizationId the organization the caller acts in, from the X-Organization-ID header
      * @param outreachId     the outreach identifier
      * @return the outreach
@@ -217,7 +214,6 @@ public class OutreachController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<OutreachDetailResponse>> getOutreach(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID outreachId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, OutreachControllerLogConstant.OUTREACH_GET_REQUEST);
@@ -237,7 +233,6 @@ public class OutreachController {
      * Calls {@link OutreachService#update}, which locks the outreach row so the change
      * cannot interleave with a send.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}
      * @param organizationId the organization the caller acts in, from the X-Organization-ID header
      * @param outreachId     the outreach identifier
      * @param request        the new contact, title and, for MAIL, mail
@@ -270,7 +265,6 @@ public class OutreachController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<OutreachDetailResponse>> updateOutreach(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID outreachId,
             @RequestBody @Valid OutreachUpdateRequest request) {
@@ -291,7 +285,6 @@ public class OutreachController {
      * {@link com.korur.oba.connect.notification.client.MsGraphClient#sendEmail}, so two clicks
      * on send mail the contact once, and marks it FAILED when the mail cannot go out.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}
      * @param organizationId the organization the caller acts in, from the X-Organization-ID header
      * @param outreachId     the outreach identifier
      * @param request        the mail sender to send from
@@ -338,7 +331,6 @@ public class OutreachController {
                     + "FAILED when sending the mail failed, unchanged when the shared mailbox lookup failed")
     })
     public ResponseEntity<CustomResponse<OutreachDetailResponse>> sendOutreach(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID outreachId,
             @RequestBody @Valid OutreachSendRequest request) {
@@ -358,7 +350,6 @@ public class OutreachController {
      *
      * Calls {@link OutreachService#complete}, which locks the outreach row.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}
      * @param organizationId the organization the caller acts in, from the X-Organization-ID header
      * @param outreachId     the outreach identifier
      * @return the outreach, now SENT
@@ -392,7 +383,6 @@ public class OutreachController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<OutreachDetailResponse>> completeOutreach(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID outreachId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, OutreachControllerLogConstant.OUTREACH_COMPLETE_REQUEST);
@@ -412,7 +402,6 @@ public class OutreachController {
      *
      * Calls {@link OutreachService#delete}.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}
      * @param organizationId the organization the caller acts in, from the X-Organization-ID header
      * @param outreachId     the outreach identifier
      * @return a response without data
@@ -439,7 +428,6 @@ public class OutreachController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteOutreach(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID outreachId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, OutreachControllerLogConstant.OUTREACH_DELETE_REQUEST);

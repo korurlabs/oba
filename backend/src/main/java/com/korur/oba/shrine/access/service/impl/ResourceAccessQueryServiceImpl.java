@@ -110,7 +110,7 @@ public class ResourceAccessQueryServiceImpl implements ResourceAccessQueryServic
             case MAIL -> {
                 Mail mail = mailQueryService.getEntityById(resourceId);
                 yield new LoadedResource(mail.getOrganizationId(),
-                        () -> resourceAccessValidator.verifyMailRules(user, mail, action));
+                        () -> resourceAccessValidator.verifyMailRules(mail, action));
             }
             case RELATION -> {
                 Relation relation = relationQueryService.getEntityById(resourceId);

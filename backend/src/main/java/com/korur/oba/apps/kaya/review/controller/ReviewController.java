@@ -154,7 +154,6 @@ public class ReviewController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ChangeResponse>>> getChanges(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ChangeQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ReviewControllerLogConstant.CHANGES_REQUEST,

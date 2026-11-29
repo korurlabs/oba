@@ -47,9 +47,8 @@ public interface AlertRouteService {
     /**
      * Deletes an alert route; the system's alerts then go to the organization's default board.
      *
-     * @param user           the authenticated user
      * @param organizationId the organization that owns the route
      * @param routeId        the alert route identifier
      */
-    void deleteAlertRoute(User user, UUID organizationId, UUID routeId);
+    void deleteAlertRoute(UUID organizationId, UUID routeId);
 }

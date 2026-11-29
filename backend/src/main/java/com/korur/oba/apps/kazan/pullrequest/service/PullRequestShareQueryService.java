@@ -40,34 +40,31 @@ public interface PullRequestShareQueryService {
     /**
      * Lists the repositories of the GitHub App installation, by name.
      *
-     * @param user           the current user
      * @param organizationId the request's organization
      * @return the repositories
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         NOT_GITHUB_NOT_CONFIGURED when GitHub is not set up for the organization
      */
-    List<GithubRepositoryResponse> listGithubRepositories(User user, UUID organizationId);
+    List<GithubRepositoryResponse> listGithubRepositories(UUID organizationId);
 
     /**
      * Lists a repository's contributors, the options of the picker's author
      * filter, by login. The list holds commit authors, not every pull request
      * author, and can lag GitHub by hours.
      *
-     * @param user               the current user
      * @param organizationId     the request's organization
      * @param githubRepositoryId GitHub's ID of a repository of the installation
      * @return the contributors, at most 100; empty for an empty repository
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         NOT_GITHUB_NOT_CONFIGURED, or NOT_GITHUB_REPOSITORY_FOUND for a repository outside the installation
      */
-    List<GithubContributorResponse> listGithubContributors(User user, UUID organizationId, long githubRepositoryId);
+    List<GithubContributorResponse> listGithubContributors(UUID organizationId, long githubRepositoryId);
 
     /**
      * Lists one picker page of a repository's pull requests, newest update
      * first, optionally narrowed by states and authors and searched by number
      * or text. A search by number ignores the filters.
      *
-     * @param user               the current user
      * @param organizationId     the request's organization
      * @param githubRepositoryId GitHub's ID of a repository of the installation
      * @param request            search text, filters and page
@@ -78,7 +75,7 @@ public interface PullRequestShareQueryService {
      *         VAL_PULL_REQUEST_SHARE_INVALID for a search over 100 characters, more than 5 authors, an author
      *         that is not a GitHub login or a page below 1
      */
-    GithubPullRequestPageResponse listGithubPullRequests(User user, UUID organizationId, long githubRepositoryId,
+    GithubPullRequestPageResponse listGithubPullRequests(UUID organizationId, long githubRepositoryId,
                                                          GithubPullRequestQueryRequest request);
 
     /**

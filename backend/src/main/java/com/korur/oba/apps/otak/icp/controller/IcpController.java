@@ -83,7 +83,6 @@ public class IcpController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<IcpListResponse>>> listIcps(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject IcpQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, IcpControllerLogConstant.ICP_LIST_REQUEST);
@@ -140,7 +139,6 @@ public class IcpController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<IcpDetailResponse>> getIcp(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID icpId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, IcpControllerLogConstant.ICP_GET_REQUEST);
@@ -172,7 +170,6 @@ public class IcpController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<IcpDetailResponse>> updateIcp(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID icpId,
             @RequestBody @Valid IcpUpdateRequest request) {
@@ -202,7 +199,6 @@ public class IcpController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteIcp(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID icpId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, IcpControllerLogConstant.ICP_DELETE_REQUEST);

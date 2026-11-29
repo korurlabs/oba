@@ -100,7 +100,7 @@ public class RealtimeStompTestApplication {
         private final AtomicInteger received = new AtomicInteger();
 
         @MessageMapping("/chat/typing")
-        public void typing(String body) {
+        public void typing() {
             received.incrementAndGet();
         }
 

@@ -331,7 +331,7 @@ class CyberscoreCheckServiceImplUnitTest {
         void validStatus_setsItWithoutRecalculatingButStillLocks() {
             givenStored(stored(5, null, CyberscoreCheckOutcome.PASS, CyberscoreCheckStatus.DONE));
 
-            CyberscoreCheckResponse response = service.setCheckStatus(user, organizationId, checkId,
+            CyberscoreCheckResponse response = service.setCheckStatus(organizationId, checkId,
                     new CyberscoreCheckStatusRequest(CyberscoreCheckStatus.IN_PROGRESS));
 
             assertThat(response.status()).isEqualTo(CyberscoreCheckStatus.IN_PROGRESS);
@@ -344,7 +344,7 @@ class CyberscoreCheckServiceImplUnitTest {
         void checkOfAnotherOrganization_throwsNotFound() {
             when(checkRepository.findByIdAndOrganizationId(checkId, organizationId)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.setCheckStatus(user, organizationId, checkId,
+            assertThatThrownBy(() -> service.setCheckStatus(organizationId, checkId,
                     new CyberscoreCheckStatusRequest(CyberscoreCheckStatus.DONE))).isInstanceOf(NotFoundException.class);
         }
     }
