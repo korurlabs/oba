@@ -96,4 +96,14 @@ public interface KayaUserQueryService {
      * @return the display name per user id; an unknown id has no entry
      */
     Map<UUID, String> getDisplayNames(UUID organizationId, Collection<UUID> userIds);
+
+    /**
+     * Resolves the users among the ids that are people, of kind HUMAN, in one query. An agent, and an
+     * id with no live user, has no entry, so a caller that serves only people's text leaves both out
+     * rather than serving text it cannot tell is a person's.
+     *
+     * @param userIds the users; may be empty
+     * @return the user per id of a person
+     */
+    Map<UUID, User> getHumanEntitiesByIds(Collection<UUID> userIds);
 }

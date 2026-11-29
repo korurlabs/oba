@@ -369,6 +369,11 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     /**
      * The undelivered feedback of the plans, oldest first and at most 50, with what the CLI needs to
      * phrase it: the plan's kind, path and page, the version numbers and the reviewer's name.
+     *
+     * Only feedback a person wrote is served: the CLI hands it to the plan's session as instructions,
+     * and a session takes instructions from a person, never from an agent. Feedback of a reviewer who
+     * is no longer a live user is left out too, since nothing then shows that a person wrote it. Such
+     * rows stay pending and are never delivered.
      */
     private List<PlanFeedbackDeliveryResponse> pendingOf(MachinePrincipal principal, List<Plan> plans,
             Map<UUID, Session> sessions) {
@@ -378,22 +383,25 @@ public class PlanQueryServiceImpl implements PlanQueryService {
             return List.of();
         }
         Map<UUID, Plan> plansById = plans.stream().collect(Collectors.toMap(Plan::getId, Function.identity()));
-        List<PlanFeedback> feedback = planFeedbackRepository.findByPlanIdInAndDeliveredAtIsNullOrderByCreatedAtAscIdAsc(
-                plansById.keySet(), Limit.of(PlanConstant.DELIVERY_ITEMS_MAX));
+        Map<UUID, User> reviewers = kayaUserQueryService.getHumanEntitiesByIds(
+                planFeedbackRepository.findReviewerIdsOfPending(plansById.keySet()));
+        if (reviewers.isEmpty()) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PENDING_RESOLVED, 0,
+                    principal.userId(), principal.organizationId());
+            return List.of();
+        }
+        List<PlanFeedback> feedback = planFeedbackRepository.findByPlanIdInAndReviewerIdInAndDeliveredAtIsNullOrderByCreatedAtAscIdAsc(
+                plansById.keySet(), reviewers.keySet(), Limit.of(PlanConstant.DELIVERY_ITEMS_MAX));
         Map<UUID, Integer> numberByVersion = planVersionRepository.findAllById(
                         feedback.stream().map(PlanFeedback::getVersionId).collect(Collectors.toSet())).stream()
                 .collect(Collectors.toMap(PlanVersion::getId, PlanVersion::getNumber));
-        Map<UUID, String> reviewerNames = new HashMap<>();
-        for (PlanFeedback item : feedback) {
-            reviewerNames.computeIfAbsent(item.getReviewerId(), id -> UserDisplayNameHelper.displayNameOf(kayaUserQueryService.getEntityById(id)));
-        }
         String origin = webOrigin();
         List<PlanFeedbackDeliveryResponse> responses = feedback.stream()
                 .map(item -> {
                     Plan plan = plansById.get(item.getPlanId());
                     return planMapper.toDeliveryResponse(item, plan, origin + PlanConstant.PLAN_PAGE_PATH + plan.getId(),
                             numberByVersion.get(item.getVersionId()), sessions.get(plan.getLatestSessionId()).getSessionId(),
-                            reviewerNames.get(item.getReviewerId()));
+                            UserDisplayNameHelper.displayNameOf(reviewers.get(item.getReviewerId())));
                 })
                 .toList();
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.PENDING_RESOLVED, responses.size(),
