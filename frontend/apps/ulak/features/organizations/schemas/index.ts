@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { instantSchema } from "@oba/shared/lib/date-schemas";
+import { organizationMemberSchema } from "@oba/shared/features/organizations/schemas";
+import { userKindFieldsSchema } from "@oba/shared/features/users/schema";
 
 /**
  * Legal entities: the companies an organization issues documents as. They are
@@ -7,7 +9,8 @@ import { instantSchema } from "@oba/shared/lib/date-schemas";
  * `/legal-entities` with the organization in `X-Organization-ID`.
  *
  * The organization schemas themselves live in `@oba/shared`, because the
- * account app reads them too; legal entities are managed only here.
+ * account app reads them too; legal entities are managed only here, and so
+ * are the member fields only Ulak reads.
  */
 
 // ── Field limits ───────────────────────────────────────────────────
@@ -108,6 +111,15 @@ export const legalEntityFormSchema = (t: (key: string) => string) =>
 
 // ── Response Schemas ────────────────────────────────────────────────
 
+/**
+ * A row of GET /organizations/{organizationId}/members as Ulak reads it: the
+ * shared member with the kind fields, so a picker of people can leave agents
+ * out whatever the list holds.
+ */
+export const organizationMemberRowSchema = organizationMemberSchema.extend({
+  ...userKindFieldsSchema.shape,
+});
+
 /** A row of GET /legal-entities, sorted by short name with case ignored. */
 export const legalEntityListItemSchema = z.object({
   id: z.guid(),
@@ -140,3 +152,4 @@ export type LegalEntityRequest = z.infer<typeof legalEntityRequestSchema>;
 export type LegalEntityFormValues = z.infer<ReturnType<typeof legalEntityFormSchema>>;
 export type LegalEntityListItem = z.infer<typeof legalEntityListItemSchema>;
 export type LegalEntityDetail = z.infer<typeof legalEntityDetailSchema>;
+export type OrganizationMemberRow = z.infer<typeof organizationMemberRowSchema>;

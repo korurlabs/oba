@@ -17,7 +17,12 @@ import type {
   AppGrantCreateRequest,
   MemberAppAccess,
 } from "@oba/shared/features/organizations/schemas";
-import type { LegalEntityDetail, LegalEntityListItem, LegalEntityRequest } from "../schemas";
+import type {
+  LegalEntityDetail,
+  LegalEntityListItem,
+  LegalEntityRequest,
+  OrganizationMemberRow,
+} from "../schemas";
 
 export async function getOrganization(organizationId: string) {
   const res = await api.get<ApiResponse<OrganizationDetail>>(
@@ -40,7 +45,7 @@ export async function updateOrganization(
 // -- Organization Members -----------------------------------------------------
 
 export async function listOrganizationMembers(organizationId: string) {
-  const res = await api.get<ApiResponse<OrganizationMember[]>>(
+  const res = await api.get<ApiResponse<OrganizationMemberRow[]>>(
     API_ROUTES.organizationMembers.list(organizationId),
   );
   return res.data;
