@@ -2,7 +2,7 @@ name: Trivy Infra Misconfig Scan
 
 # Finds unsafe settings in the infrastructure code: the Dockerfiles and the Helm
 # chart under charts/oba. Dependency vulnerabilities are left to
-# trivy-dependency-vulnerability-scan.yml and secrets to gitleaks-secret-scan.yml.
+# trivy-all-dependency-vulnerability-scan.yml and secrets to gitleaks-secret-scan.yml.
 #
 # Every misconfiguration goes to the Security tab as the tool "Trivy" (category
 # trivy-infra-misconfig-scan), where the main branch ruleset blocks a pull
@@ -14,12 +14,12 @@ name: Trivy Infra Misconfig Scan
 # It runs on every pull request, in the merge queue and on every push to main,
 # and weekly, so unchanged files are checked against the checks Trivy adds.
 #
-# The job name is the required check `trivy-infra-misconfig-scan / scan` of the
+# The job name is the required check `trivy-infra-misconfig-scan` of the
 # main branch ruleset. Renaming it leaves the ruleset waiting for a check that
 # never reports.
 #
 # Supply chain: the action and the Trivy binary carry the pins of
-# trivy-dependency-vulnerability-scan.yml, for the reason given there.
+# trivy-all-dependency-vulnerability-scan.yml, for the reason given there.
 #
 # Fork safety: `pull_request` only (never `pull_request_target`), so a run from
 # a fork gets a read-only token and no secret.
@@ -44,7 +44,7 @@ permissions:
 
 jobs:
   scan:
-    name: trivy-infra-misconfig-scan / scan
+    name: trivy-infra-misconfig-scan
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
