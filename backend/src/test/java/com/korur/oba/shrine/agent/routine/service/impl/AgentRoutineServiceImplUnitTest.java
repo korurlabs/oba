@@ -386,7 +386,7 @@ class AgentRoutineServiceImplUnitTest {
 
     private static AgentResponse response(UUID agentId) {
         return new AgentResponse(agentId, "Agent", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
-                AgentRole.CYBERSECURITY_ENGINEER, null, UserStatus.ACTIVE, null, null, null, ROUTINE_ID,
+                AgentRole.CYBERSECURITY_ENGINEER, null, null, UserStatus.ACTIVE, null, null, null, ROUTINE_ID,
                 "sk-ant-oat01", null, null, null);
     }
 }

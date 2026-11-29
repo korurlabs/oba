@@ -83,7 +83,7 @@ class OrganizationMemberQueryServiceImplUnitTest {
             member.setId(memberId);
 
             OrganizationMemberResponse expectedResponse = new OrganizationMemberResponse(
-                    memberId, userId, "user@example.com", null, null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null);
+                    memberId, userId, "user@example.com", null, null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
 
             when(organizationMemberRepository.findByOrganization_Id(organizationId)).thenReturn(List.of(member));
             when(organizationMemberMapper.toResponse(member)).thenReturn(expectedResponse);
@@ -113,10 +113,10 @@ class OrganizationMemberQueryServiceImplUnitTest {
             agentMember.setId(UUID.fromString("00000000-0000-0000-0000-000000000000"));
             OrganizationMemberResponse earlierResponse = new OrganizationMemberResponse(earlier.getId(),
                     person.getId(), "a@example.com", null, null, OrganizationMemberRole.MEMBER,
-                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null);
+                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
             OrganizationMemberResponse laterResponse = new OrganizationMemberResponse(later.getId(),
                     person.getId(), "b@example.com", null, null, OrganizationMemberRole.MEMBER,
-                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null);
+                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
             when(organizationMemberRepository.findByOrganization_Id(organizationId))
                     .thenReturn(List.of(later, agentMember, earlier));
             when(organizationMemberMapper.toResponse(earlier)).thenReturn(earlierResponse);
@@ -281,6 +281,33 @@ class OrganizationMemberQueryServiceImplUnitTest {
             // Assert
             assertTrue(userIds.isEmpty());
             verifyNoInteractions(organizationMemberRepository);
+        }
+    }
+
+    @Nested
+    class FindMemberByGithubLogin {
+
+        @Test
+        void loginHeldInTheOrganization_returnsTheRepositoryMember() {
+            UUID organizationId = UUID.randomUUID();
+            OrganizationMember member = OrganizationMember.builder().githubLogin("Octocat").build();
+            when(organizationMemberRepository.findByOrganizationIdAndGithubLogin(organizationId, "octocat"))
+                    .thenReturn(Optional.of(member));
+
+            Optional<OrganizationMember> result =
+                    organizationMemberQueryServiceImpl.findMemberByGithubLogin(organizationId, "octocat");
+
+            assertEquals(Optional.of(member), result);
+        }
+
+        @Test
+        void loginNotHeld_returnsEmpty() {
+            UUID organizationId = UUID.randomUUID();
+            when(organizationMemberRepository.findByOrganizationIdAndGithubLogin(organizationId, "octocat"))
+                    .thenReturn(Optional.empty());
+
+            assertTrue(organizationMemberQueryServiceImpl.findMemberByGithubLogin(organizationId, "octocat")
+                    .isEmpty());
         }
     }
 }

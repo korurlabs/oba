@@ -89,6 +89,19 @@ class AgentHelperUnitTest {
 
         assertEquals("SALES_ENGINEER", values.get(AgentConstant.FIELD_ROLE));
         assertEquals(List.of("KAZAN", "OTAK"), values.get(AgentConstant.FIELD_APPS));
+        assertFalse(values.containsKey(AgentConstant.FIELD_OWNER_USER_ID));
+    }
+
+    @Test
+    void describe_agentWithOwner_recordsTheOwner() {
+        UUID ownerUserId = UUID.randomUUID();
+        User agent = User.builder().id(UUID.randomUUID())
+                .agentDetail(UserAgentDetail.builder().role(AgentRole.SALES_ENGINEER).ownerUserId(ownerUserId).build())
+                .build();
+
+        Map<String, Object> values = agentHelper.describe(agent, List.of(App.KAZAN));
+
+        assertEquals(ownerUserId.toString(), values.get(AgentConstant.FIELD_OWNER_USER_ID));
     }
 
     private static AppGrantResponse grant(UUID id, App app, AppGrantTargetType targetType, UUID userId) {

@@ -33,6 +33,7 @@ public final class AgentConstant {
     public static final String FIELD_SOFT_DELETED = "softDeleted";
     public static final String FIELD_ACTION = "action";
     public static final String FIELD_USER_ID = "userId";
+    public static final String FIELD_OWNER_USER_ID = "ownerUserId";
 
     // Actions an agent may not take as the caller (AGT_SEC_002). An agent never closes, deletes or
     // outlives its work and never mints a credential, so a prompt-injected run cannot widen its reach.
@@ -67,6 +68,17 @@ public final class AgentConstant {
     public static final String ACTION_ORGANIZATION_CREATE = "ORGANIZATION_CREATE";
     public static final String ACTION_INVITATION_DECIDE = "INVITATION_DECIDE";
     public static final String ACTION_BOARD_CREATE = "BOARD_CREATE";
+    // Nor does an agent decide on agent work: a person approves or rejects a plan, starts, retries or
+    // cancels a run, approves a pull request and decides a lesson, so a steered run never approves its own
+    // work. The role check alone does not hold this, because an agent token reaches what a MEMBER may call.
+    public static final String ACTION_AGENT_PLAN_DECIDE = "AGENT_PLAN_DECIDE";
+    public static final String ACTION_AGENT_RUN_CONTROL = "AGENT_RUN_CONTROL";
+    public static final String ACTION_PULL_REQUEST_APPROVE = "PULL_REQUEST_APPROVE";
+    public static final String ACTION_LESSON_DECIDE = "LESSON_DECIDE";
+    // Nor does an agent set a person's GitHub login, and no agent holds one: the pull request approval
+    // compares that login with the logins GitHub reports for the pull request, so it must stay the person's
+    // own account as an administrator recorded it. The same name marks the refusal of an agent target.
+    public static final String ACTION_MEMBER_GITHUB_LOGIN = "MEMBER_GITHUB_LOGIN";
 
     // Actions that do not apply to an agent as the target (AGT_VAL_001): its membership and status are
     // managed on the Agents page, and its role on a board stays MEMBER.

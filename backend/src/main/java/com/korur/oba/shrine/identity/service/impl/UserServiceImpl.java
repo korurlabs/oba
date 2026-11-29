@@ -158,6 +158,13 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional
+    public User updateAgentOwner(User agent, UUID ownerUserId) {
+        agent.getAgentDetail().setOwnerUserId(ownerUserId);
+        return userRepository.saveAndFlush(agent);
+    }
+
+    @Override
+    @Transactional
     public void deleteAgentUser(User agent) {
         userRepository.delete(agent);
         userRepository.flush();

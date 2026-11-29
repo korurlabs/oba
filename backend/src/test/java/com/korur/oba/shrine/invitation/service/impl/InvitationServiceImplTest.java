@@ -13,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -51,6 +52,7 @@ import com.korur.oba.shrine.invitation.mapper.InvitationMapper;
 import com.korur.oba.shrine.invitation.repository.InvitationRepository;
 import com.korur.oba.shrine.invitation.validator.InvitationValidator;
 import com.korur.oba.shrine.organization.entity.Organization;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
@@ -333,6 +335,46 @@ class InvitationServiceImplTest {
             assertNotNull(invitation.getAcceptedAt());
             verify(organizationMemberService).saveMember(any());
             verify(userService).setDefaultOrganization(user.getId(), org.getId());
+        }
+
+        @Test
+        void acceptWithRemovedMembership_restoresItWithTheInvitedRoleAndWithoutItsGithubLogin() {
+            // Arrange
+            User user = stubUser("invitee@example.com");
+            Organization org = stubOrganization();
+            Invitation invitation = stubPendingInvitation(org, stubUser("admin@example.com"), "invitee@example.com");
+            invitation.setRole(OrganizationMemberRole.ADMIN);
+            InvitationDecisionRequest request = new InvitationDecisionRequest(invitation.getId(), InvitationDecision.ACCEPT);
+
+            // The removed membership still holds the login it had, which another member may hold by now.
+            OrganizationMember removed = OrganizationMember.builder()
+                    .organization(org)
+                    .user(user)
+                    .role(OrganizationMemberRole.MEMBER)
+                    .status(OrganizationMemberStatus.DISABLED)
+                    .githubLogin("octocat")
+                    .build();
+            removed.setId(UUID.randomUUID());
+
+            when(invitationRepository.findByIdInLiveOrganization(invitation.getId())).thenReturn(Optional.of(invitation));
+            when(organizationMemberRepository.findDeletedByOrgIdAndUserId(org.getId(), user.getId()))
+                    .thenReturn(Optional.of(removed));
+            when(organizationMemberRepository.findById(removed.getId())).thenReturn(Optional.of(removed));
+            when(invitationRepository.save(invitation)).thenReturn(invitation);
+            when(invitationMapper.toResponse(invitation)).thenReturn(stubResponse(invitation.getId()));
+
+            // Act
+            invitationServiceImpl.processDecision(user, request);
+
+            // Assert
+            // Through the member service, which audits the cleared login with the person accepting as actor.
+            verify(organizationMemberService).restoreMemberWithoutGithubLogin(user, org.getId(), removed);
+            verify(organizationMemberRepository, never()).restoreByIdWithoutGithubLogin(any());
+            verify(organizationMemberRepository).save(removed);
+            assertEquals(OrganizationMemberRole.ADMIN, removed.getRole());
+            assertEquals(OrganizationMemberStatus.ACTIVE, removed.getStatus());
+            assertNull(removed.getGithubLogin());
+            verify(organizationMemberService, never()).saveMember(any());
         }
 
         @Test

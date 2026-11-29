@@ -4,6 +4,9 @@ package com.korur.oba.shrine.agent.validator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -32,8 +35,12 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 @ExtendWith(MockitoExtension.class)
 class AgentValidatorUnitTest {
@@ -60,6 +67,31 @@ class AgentValidatorUnitTest {
         assertEquals("AGT_SEC_002", exception.getErrorCode());
         assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
         assertEquals(AgentConstant.ACTION_TICKET_DONE, exception.getErrorValues().get(AgentConstant.FIELD_ACTION));
+    }
+
+    // An agent never decides on agent work: plans, runs, pull request approvals and lessons are a
+    // person's call, and so is a person's GitHub login.
+    @ParameterizedTest
+    @ValueSource(strings = {AgentConstant.ACTION_AGENT_PLAN_DECIDE, AgentConstant.ACTION_AGENT_RUN_CONTROL,
+            AgentConstant.ACTION_PULL_REQUEST_APPROVE, AgentConstant.ACTION_LESSON_DECIDE,
+            AgentConstant.ACTION_MEMBER_GITHUB_LOGIN})
+    void ensureCallerIsNotAgent_agentDecidingAgentWork_throwsForbiddenAgentActionRefused(String action) {
+        User agent = user(UserKind.AGENT);
+
+        ForbiddenException exception = assertThrows(ForbiddenException.class,
+                () -> agentValidator.ensureCallerIsNotAgent(agent, action));
+
+        assertEquals("AGT_SEC_002", exception.getErrorCode());
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        assertEquals(action, exception.getErrorValues().get(AgentConstant.FIELD_ACTION));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {AgentConstant.ACTION_AGENT_PLAN_DECIDE, AgentConstant.ACTION_AGENT_RUN_CONTROL,
+            AgentConstant.ACTION_PULL_REQUEST_APPROVE, AgentConstant.ACTION_LESSON_DECIDE,
+            AgentConstant.ACTION_MEMBER_GITHUB_LOGIN})
+    void ensureCallerIsNotAgent_personDecidingAgentWork_passes(String action) {
+        assertDoesNotThrow(() -> agentValidator.ensureCallerIsNotAgent(user(UserKind.HUMAN), action));
     }
 
     @Test
@@ -195,6 +227,83 @@ class AgentValidatorUnitTest {
         DataIntegrityViolationException violation = integrityViolation("users_email_uk");
 
         assertDoesNotThrow(() -> agentValidator.ensureNoNameConflict(violation, UUID.randomUUID(), null));
+    }
+
+    @Test
+    void ensureOwnerAllowed_routineWithoutOwner_throwsValidationOwnerInvalid() {
+        ValidationException exception = assertThrows(ValidationException.class,
+                () -> agentValidator.ensureOwnerAllowed(UUID.randomUUID(), AgentFlow.ROUTINE, null, null));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, exception.getStatusCode());
+        assertEquals(AgentFlow.ROUTINE.name(), exception.getErrorValues().get(AgentConstant.FIELD_FLOW));
+    }
+
+    @Test
+    void ensureOwnerAllowed_apiWithoutOwner_passes() {
+        assertDoesNotThrow(() -> agentValidator.ensureOwnerAllowed(UUID.randomUUID(), AgentFlow.API, null, null));
+    }
+
+    @ParameterizedTest
+    @EnumSource(AgentFlow.class)
+    void ensureOwnerAllowed_activePersonMember_passes(AgentFlow flow) {
+        OrganizationMember owner = member(UserKind.HUMAN, UserStatus.ACTIVE, OrganizationMemberStatus.ACTIVE);
+
+        assertDoesNotThrow(() -> agentValidator.ensureOwnerAllowed(UUID.randomUUID(), flow,
+                owner.getUser().getId(), owner));
+    }
+
+    @ParameterizedTest
+    @EnumSource(AgentFlow.class)
+    void ensureOwnerAllowed_ownerNotMemberOfTheOrganization_throwsValidationOwnerInvalid(AgentFlow flow) {
+        UUID strangerId = UUID.randomUUID();
+
+        ValidationException exception = assertThrows(ValidationException.class,
+                () -> agentValidator.ensureOwnerAllowed(UUID.randomUUID(), flow, strangerId, null));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+        assertEquals(strangerId.toString(), exception.getErrorValues().get(AgentConstant.FIELD_OWNER_USER_ID));
+    }
+
+    @Test
+    void ensureOwnerAllowed_ownerIsAgent_throwsValidationOwnerInvalid() {
+        OrganizationMember owner = member(UserKind.AGENT, UserStatus.ACTIVE, OrganizationMemberStatus.ACTIVE);
+
+        ValidationException exception = assertThrows(ValidationException.class,
+                () -> agentValidator.ensureOwnerAllowed(UUID.randomUUID(), AgentFlow.ROUTINE,
+                        owner.getUser().getId(), owner));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OrganizationMemberStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    void ensureOwnerAllowed_membershipNotActive_throwsValidationOwnerInvalid(OrganizationMemberStatus status) {
+        OrganizationMember owner = member(UserKind.HUMAN, UserStatus.ACTIVE, status);
+
+        ValidationException exception = assertThrows(ValidationException.class,
+                () -> agentValidator.ensureOwnerAllowed(UUID.randomUUID(), AgentFlow.ROUTINE,
+                        owner.getUser().getId(), owner));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    void ensureOwnerAllowed_userNotActive_throwsValidationOwnerInvalid(UserStatus status) {
+        OrganizationMember owner = member(UserKind.HUMAN, status, OrganizationMemberStatus.ACTIVE);
+
+        ValidationException exception = assertThrows(ValidationException.class,
+                () -> agentValidator.ensureOwnerAllowed(UUID.randomUUID(), AgentFlow.ROUTINE,
+                        owner.getUser().getId(), owner));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+    }
+
+    private static OrganizationMember member(UserKind kind, UserStatus userStatus,
+            OrganizationMemberStatus memberStatus) {
+        User user = User.builder().id(UUID.randomUUID()).kind(kind).status(userStatus).build();
+        return OrganizationMember.builder().user(user).status(memberStatus).build();
     }
 
     private static DataIntegrityViolationException integrityViolation(String constraintName) {

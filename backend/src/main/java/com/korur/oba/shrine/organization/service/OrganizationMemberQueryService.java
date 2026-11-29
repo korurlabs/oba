@@ -49,6 +49,20 @@ public interface OrganizationMemberQueryService {
     Optional<OrganizationMember> findMember(UUID organizationId, UUID userId);
 
     /**
+     * Finds the live member of an organization whose GitHub login is the given one, ignoring case. Only
+     * that organization is searched, because a login is what an administrator of the organization stated
+     * and counts nowhere else. Used by other domains that match the logins GitHub reports for a pull request
+     * to the people of the organization.
+     *
+     * Performs no access check, and the member may be of any role or status; the caller decides which count.
+     *
+     * @param organizationId the organization ID
+     * @param githubLogin    the login, in any case
+     * @return the member holding the login, or empty when none does
+     */
+    Optional<OrganizationMember> findMemberByGithubLogin(UUID organizationId, String githubLogin);
+
+    /**
      * Returns the IDs of the user's colleagues: every user who is an ACTIVE member of
      * at least one ACTIVE organization in which the given user is also an ACTIVE member.
      * The given user is always included, so a user in no organization gets a set of one.

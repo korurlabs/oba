@@ -14,6 +14,8 @@ import jakarta.validation.Valid;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 
@@ -35,6 +37,7 @@ import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.constant.controller.OrganizationMemberControllerLogConstant;
 import com.korur.oba.shrine.organization.constant.controller.OrganizationMemberControllerResponseConstant;
+import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
@@ -172,6 +175,51 @@ public class OrganizationMemberController {
 
         // Return a 200 OK response with updated member payload.
         return ResponseUtil.ok(OrganizationMemberControllerResponseConstant.RESPONSE_ORGANIZATION_MEMBER_ROLE_CHANGED, response);
+    }
+
+    /**
+     * Sets or clears the GitHub login of a person in an organization. Pull request approvals of the
+     * organization compare it with the logins GitHub reports, so only a person with ADMIN or OWNER of this
+     * organization sets it, it counts in this organization only, and an agent never holds one.
+     *
+     * The handler admits a MEMBER, the role every agent holds, so the service refuses an agent caller as an
+     * agent before it checks for ADMIN.
+     */
+    @PatchMapping("/{userId}/github-login")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Set or clear an organization member's GitHub login")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Malformed request body"),
+            @ApiResponse(responseCode = "403", description = "The caller is an agent (AGT_SEC_002), a GUEST (ORG_SEC_003) or a MEMBER (GEN_SEC_003), or not an active member of an active organization"),
+            @ApiResponse(responseCode = "404", description = "Member not found in the organization"),
+            @ApiResponse(responseCode = "409", description = "Another member of the organization has the GitHub login (ORG_STA_007)"),
+            @ApiResponse(responseCode = "422", description = "Invalid GitHub login, or the member is an agent (AGT_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<OrganizationMemberResponse>> updateMemberGithubLogin(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID organizationId,
+            @PathVariable UUID userId,
+            @RequestBody @Valid OrganizationMemberGithubLoginUpdateRequest request) {
+        // Log the incoming GitHub login update request.
+        loggingService.observe(
+                LOG_PREFIX,
+                LogLayer.CONTROLLER,
+                OrganizationMemberControllerLogConstant.ORG_MEMBER_GITHUB_LOGIN_UPDATE_REQUEST);
+
+        // Delegate the GitHub login update to the service layer.
+        OrganizationMemberResponse response =
+                organizationMemberService.updateMemberGithubLogin(user, organizationId, userId, request);
+
+        // Log the completed GitHub login update operation.
+        loggingService.observe(
+                LOG_PREFIX,
+                LogLayer.CONTROLLER,
+                OrganizationMemberControllerLogConstant.ORG_MEMBER_GITHUB_LOGIN_UPDATE_REQUEST_COMPLETED);
+
+        // Return a 200 OK response with the updated member payload.
+        return ResponseUtil.ok(OrganizationMemberControllerResponseConstant.RESPONSE_ORGANIZATION_MEMBER_GITHUB_LOGIN_UPDATED, response);
     }
 
     /**

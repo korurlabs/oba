@@ -67,7 +67,7 @@ class UserFullNameMapperUnitTest {
             // Arrange
             OrganizationMemberResponse member = new OrganizationMemberResponse(UUID.randomUUID(), UUID.randomUUID(),
                     "ada@example.com", " ", "Lovelace", OrganizationMemberRole.MEMBER,
-                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null);
+                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
 
             // Act
             String result = UserFullNameMapper.toMemberFullName(member);
@@ -80,7 +80,7 @@ class UserFullNameMapperUnitTest {
         void memberWithBlankNames_returnsEmail() {
             // Arrange
             OrganizationMemberResponse member = new OrganizationMemberResponse(UUID.randomUUID(), UUID.randomUUID(),
-                    "ada@example.com", " ", null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null);
+                    "ada@example.com", " ", null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
 
             // Act
             String result = UserFullNameMapper.toMemberFullName(member);

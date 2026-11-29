@@ -90,7 +90,7 @@ class OrganizationGroupQueryServiceImplUnitTest {
     private static OrganizationMemberResponse memberResponse(UUID userId, String firstName, String email,
                                                              OrganizationMemberRole role,
                                                              OrganizationMemberStatus status) {
-        return new OrganizationMemberResponse(UUID.randomUUID(), userId, email, firstName, "Doe", role, status, UserKind.HUMAN, null, null, null);
+        return new OrganizationMemberResponse(UUID.randomUUID(), userId, email, firstName, "Doe", role, status, UserKind.HUMAN, null, null, null, null);
     }
 
     private static User actor() {
