@@ -14,9 +14,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * The head or base branch of a pull request.
  *
  * @param ref the branch name, without "refs/heads/"
+ * @param sha the commit the branch points at
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubApiBranchRef(
-        @JsonProperty("ref") String ref
+        @JsonProperty("ref") String ref,
+        @JsonProperty("sha") String sha
 ) {
 }

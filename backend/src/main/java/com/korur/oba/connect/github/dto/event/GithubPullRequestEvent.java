@@ -1,0 +1,31 @@
+package com.korur.oba.connect.github.dto.event;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+
+// 4. Internal
+
+/**
+ * A pull request was opened, pushed to, closed, reopened or otherwise changed (pull_request).
+ *
+ * @param context     the delivery
+ * @param number      the pull request number
+ * @param headSha     the head commit after the change
+ * @param headRef     the branch with the changes
+ * @param baseRef     the branch it merges into
+ * @param authorLogin the login of the account that opened it
+ * @param merged      true when it was merged; set on the "closed" action of a merge
+ */
+public record GithubPullRequestEvent(
+        GithubDeliveryContext context,
+        int number,
+        String headSha,
+        String headRef,
+        String baseRef,
+        String authorLogin,
+        boolean merged
+) {
+}

@@ -21,6 +21,16 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
  */
 public enum ExceptionDomainGithubError implements ExceptionDomainError {
 
+    // ── API (GHB_API) ───────────────────────────────────────────────────────
+    // A signed delivery whose body is no JSON of the event it names; GitHub shows the 400 on the
+    // App's delivery log.
+    API_GITHUB_DELIVERY_UNREADABLE("GHB_API_001",
+            "The GitHub delivery could not be read.", ExceptionCategory.API),
+    // A signed delivery whose X-GitHub-Delivery header is missing or no GUID. The signature does
+    // not cover that header, and the id is what tells a redelivery from a new event.
+    API_GITHUB_DELIVERY_ID_INVALID("GHB_API_002",
+            "The GitHub delivery has no valid delivery id.", ExceptionCategory.API),
+
     // ── Upstream (GHB_UPS) ──────────────────────────────────────────────────
     UPS_GITHUB_UNREACHABLE("GHB_UPS_001",
             "GitHub could not be reached or could not answer the request. Try again later.", ExceptionCategory.UPS),

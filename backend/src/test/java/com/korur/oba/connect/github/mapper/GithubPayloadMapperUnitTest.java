@@ -36,12 +36,12 @@ class GithubPayloadMapperUnitTest {
 
     private GithubApiPullRequest apiPullRequest(String state, boolean draft, Instant mergedAt) {
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
-                new GithubApiUser("ada-dev"), new GithubApiBranchRef("feature/ACME-241-mobile-menu"),
-                new GithubApiBranchRef("main"));
+                new GithubApiUser("ada-dev", "User"), new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha"),
+                new GithubApiBranchRef("main", "base-sha"));
     }
 
     private GithubApiIssue apiIssue(String state, boolean draft, GithubApiIssuePullRequest pullRequest) {
-        return new GithubApiIssue(379, "Mobile menu", state, draft, UPDATED_AT, new GithubApiUser("ada-dev"),
+        return new GithubApiIssue(379, "Mobile menu", state, draft, UPDATED_AT, new GithubApiUser("ada-dev", "User"),
                 pullRequest);
     }
 
@@ -177,7 +177,7 @@ class GithubPayloadMapperUnitTest {
         @Test
         void user_carriesOnlyTheLogin() {
             // Arrange
-            GithubApiUser user = new GithubApiUser("github-actions[bot]");
+            GithubApiUser user = new GithubApiUser("github-actions[bot]", "Bot");
 
             // Act
             GithubContributorPayload result = mapper.toContributorPayload(user);

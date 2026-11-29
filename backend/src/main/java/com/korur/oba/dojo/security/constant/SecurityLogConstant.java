@@ -56,4 +56,12 @@ public final class SecurityLogConstant {
     public static final String WEBHOOK_AUTHENTICATION = "Alertmanager webhook {} {} from {}: {}";
     public static final String OUTCOME_AUTHENTICATED = "AUTHENTICATED";
     public static final String OUTCOME_REJECTED = "REJECTED";
+
+    // --- GitHub webhook filter: one line per delivery with the method, the URI, the remote address, the
+    // delivery id and the outcome; neither the secret nor the signature is part of it ---
+    public static final String GITHUB_WEBHOOK_AUTHENTICATION = "GitHub webhook {} {} from {}, delivery {}: {}";
+    public static final String OUTCOME_NOT_CONFIGURED = "REJECTED_NOT_CONFIGURED";
+    public static final String OUTCOME_SIGNATURE_MISSING = "REJECTED_SIGNATURE_MISSING";
+    public static final String OUTCOME_BODY_TOO_LARGE = "REJECTED_BODY_TOO_LARGE";
+    public static final String OUTCOME_SIGNATURE_MISMATCH = "REJECTED_SIGNATURE_MISMATCH";
 }
