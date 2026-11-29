@@ -28,7 +28,7 @@
         <mapstruct.version>1.6.3</mapstruct.version>
         <lombok.mapstruct.binding.version>0.2.0</lombok.mapstruct.binding.version>
         <flyway.version>11.20.3</flyway.version>
-        <spring-ai.version>1.0.9</spring-ai.version>
+        <spring-ai.version>2.1.0</spring-ai.version>
 
         <!-- Overrides of versions the Spring Boot parent manages. Each one lifts a library
              past known CVEs that the newest 3.5.x parent still ships, staying on the same
