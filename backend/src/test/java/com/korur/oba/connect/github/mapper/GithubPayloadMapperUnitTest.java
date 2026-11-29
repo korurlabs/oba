@@ -34,13 +34,13 @@ class GithubPayloadMapperUnitTest {
 
     private final GithubPayloadMapper mapper = new GithubPayloadMapperImpl();
 
-    private GithubApiPullRequest apiPullRequest(String state, boolean draft, Instant mergedAt) {
+    private GithubApiPullRequest apiPullRequest(String state, Boolean draft, Instant mergedAt) {
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
                 new GithubApiUser("ada-dev", "User"), new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha"),
                 new GithubApiBranchRef("main", "base-sha"));
     }
 
-    private GithubApiIssue apiIssue(String state, boolean draft, GithubApiIssuePullRequest pullRequest) {
+    private GithubApiIssue apiIssue(String state, Boolean draft, GithubApiIssuePullRequest pullRequest) {
         return new GithubApiIssue(379, "Mobile menu", state, draft, UPDATED_AT, new GithubApiUser("ada-dev", "User"),
                 pullRequest);
     }
@@ -240,6 +240,27 @@ class GithubPayloadMapperUnitTest {
 
             // Assert
             assertThat(result).isEqualTo(GithubPullRequestState.DRAFT);
+        }
+
+        @Test
+        void openPullRequestWithoutDraftFlag_isOpen() {
+            // Act
+            GithubPullRequestState result = mapper.toState(apiPullRequest("open", null, null));
+
+            // Assert
+            assertThat(result).isEqualTo(GithubPullRequestState.OPEN);
+        }
+
+        @Test
+        void openIssueWithoutDraftFlag_isOpen() {
+            // Arrange
+            GithubApiIssue issue = apiIssue("open", null, null);
+
+            // Act
+            GithubPullRequestState result = mapper.toState(issue);
+
+            // Assert
+            assertThat(result).isEqualTo(GithubPullRequestState.OPEN);
         }
     }
 

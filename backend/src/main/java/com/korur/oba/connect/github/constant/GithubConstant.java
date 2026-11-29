@@ -190,8 +190,6 @@ public final class GithubConstant {
     public static final String SIGNATURE_PREFIX = "sha256=";
     public static final Pattern SIGNATURE_PATTERN = Pattern.compile("^sha256=[0-9a-fA-F]{64}$");
     public static final String HMAC_ALGORITHM = "HmacSHA256";
-    // The name of the authenticated caller of the webhook chain; a delivery carries no user.
-    public static final String WEBHOOK_PRINCIPAL = "github-webhook";
     public static final String WEBHOOK_SECRET_WITHOUT_INSTALLATION = PROPERTIES_PREFIX
             + ".webhook-secret is set without installation-id and organization-id: a delivery reports the "
             + "activity of that installation for that organization";

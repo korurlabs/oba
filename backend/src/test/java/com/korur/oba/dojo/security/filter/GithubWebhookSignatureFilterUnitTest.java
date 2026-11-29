@@ -22,7 +22,6 @@ import static org.mockito.Mockito.verify;
 // 2. Third-party
 
 // 3. Java SDK
-import java.io.IOException;
 import java.util.UUID;
 
 // 4. Internal
@@ -175,7 +174,7 @@ class GithubWebhookSignatureFilterUnitTest {
     }
 
     @Test
-    void doFilter_bodyAtTheLimit_isAccepted() throws IOException, jakarta.servlet.ServletException {
+    void doFilter_bodyAtTheLimit_isAccepted() throws Exception {
         byte[] atLimit = new byte[SecurityConstant.GITHUB_WEBHOOK_MAX_BODY_BYTES];
         request.setContent(atLimit);
         request.addHeader("X-Hub-Signature-256", GithubWebhookMocks.sign(GithubWebhookMocks.SECRET, atLimit));
