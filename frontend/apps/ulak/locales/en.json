@@ -529,5 +529,44 @@
     "clearSearch": "Clear search",
     "filteredDescription": "Try another search or filter, or clear the filters.",
     "clearFilters": "Clear filters"
+  },
+  "settingsTabs": {
+    "label": "Organization settings pages",
+    "organization": "Organization",
+    "apps": "Apps"
+  },
+  "appSettings": {
+    "back": "App settings",
+    "loadingSettings": "Loading settings...",
+    "loadError": "The settings could not be loaded.",
+    "retry": "Try again",
+    "noAccess": {
+      "title": "No access to Kazan",
+      "description": "You have no access to Kazan in this organization, so its settings are not shown.",
+      "action": "Open Access"
+    },
+    "overview": {
+      "title": "App settings",
+      "description": "The apps of this organization, who can open them, and their settings.",
+      "loading": "Loading apps...",
+      "granted": "Granted",
+      "notGranted": "Not granted",
+      "grantedTo": "Granted through {count, plural, one {# grant} other {# grants}}.",
+      "ownersOnly": "Not granted to anyone yet. Only owners can open it.",
+      "grantAccess": "Grant access",
+      "noSettings": "No settings yet.",
+      "openSettings": "Open settings"
+    },
+    "kazan": {
+      "title": "Kazan settings",
+      "keysTitle": "Vulnerability keys",
+      "vulnerabilityKeyPrefix": "Vulnerability key prefix",
+      "vulnerabilityKeyPrefixRule": "2 to 10 letters or digits, starting with a letter. Saved in capitals.",
+      "vulnerabilityKeyPrefixInvalid": "This prefix does not follow the rule above.",
+      "example": "Next key looks like",
+      "existingKeys": "Existing vulnerabilities keep their keys, such as KVE-07. Only new vulnerabilities get the new prefix, and their numbers continue.",
+      "updateSuccess": "Kazan settings saved.",
+      "updateError": "The Kazan settings could not be saved."
+    }
   }
 }

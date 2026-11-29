@@ -34,6 +34,7 @@ const actualLegal = { ...(await import("./organization-legal-entities-tab")) };
 const actualAccess = { ...(await import("./organization-access-tab")) };
 const actualInvitations = { ...(await import("./organization-invitations-tab")) };
 const actualDetail = { ...(await import("./organization-detail-form")) };
+const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 const actualAgents = {
   ...(await import("@/features/agents/components/organization-agents-tab")),
 };
@@ -50,6 +51,13 @@ function body(name: string) {
   };
 }
 
+// The settings tab row reads the path and pushes on the router, which a
+// static render has not mounted.
+mock.module("@oba/shared/libs/i18n/navigation", () => ({
+  ...actualNavigation,
+  usePathname: () => "/settings",
+  useRouter: () => ({ push: () => undefined }),
+}));
 mock.module("@/hooks/use-organization-id", () => ({
   ...actualId,
   useOrganizationId: () => organizationId,
@@ -83,6 +91,7 @@ mock.module("@/features/agents/components/organization-agents-tab", () => ({
 }));
 
 afterAll(() => {
+  mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
   mock.module("@/hooks/use-organization-id", () => actualId);
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualGetMe);
   mock.module("@/features/organizations/hooks/use-organizations", () => actualOrganizations);
