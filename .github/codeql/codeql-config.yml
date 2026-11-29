@@ -2,8 +2,7 @@
 #
 # security-extended runs the default security queries plus the lower-precision
 # security queries, so a pull request is checked for every vulnerability class
-# CodeQL knows. Code quality (reliability and maintainability) is judged by the
-# SonarQube quality gate in sonarqube-code-quality-scan.yml, not here.
+# CodeQL knows.
 # Format: https://docs.github.com/en/code-security/code-scanning/creating-an-advanced-setup-for-code-scanning/customizing-your-advanced-setup-for-code-scanning
 
 queries:
