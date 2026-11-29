@@ -1,0 +1,110 @@
+name: 'Gitleaks Scan'
+description: 'Scan the git history for committed secrets with the MIT-licensed Gitleaks binary. A pull request scans only its own commits; any other event scans the full history of the checked-out ref. Fails on any finding; findings are redacted and listed in the job summary.'
+
+# A copy of actions/gitleaks of korurlabs/global-pipeline, which this public repository cannot call
+# because that repository is private. Carry a fix over in both directions.
+
+# gitleaks/gitleaks-action needs a paid licence key for an organisation's repositories, so this
+# action runs the open-source binary itself. The caller checks out with fetch-depth: 0, because
+# both the pull request range and the full-history scan read commits a shallow clone lacks.
+#
+# Gitleaks reads a `.gitleaks.toml` (rules and allowlists) and a `.gitleaksignore` (fingerprints
+# of reviewed findings) from the repository root by itself; no input is needed for either.
+
+inputs:
+  gitleaks-version:
+    description: 'Gitleaks release to install, without the leading v. Change it together with gitleaks-sha256.'
+    required: false
+    default: '8.30.1'
+  gitleaks-sha256:
+    description: 'sha256 of gitleaks_<version>_linux_x64.tar.gz of that release. Pinned here rather than read from the release, because a release asset can be replaced after publishing.'
+    required: false
+    default: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+
+runs:
+  using: composite
+  steps:
+    - name: Install Gitleaks
+      shell: bash
+      env:
+        GITLEAKS_VERSION: ${{ inputs.gitleaks-version }}
+        GITLEAKS_SHA256: ${{ inputs.gitleaks-sha256 }}
+      run: |
+        set -euo pipefail
+        DIR="$RUNNER_TEMP/gitleaks"
+        ARCHIVE="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+        mkdir -p "$DIR/bin"
+        curl -fsSL --retry 3 -o "$DIR/$ARCHIVE" \
+          "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${ARCHIVE}"
+        if ! echo "${GITLEAKS_SHA256}  $DIR/$ARCHIVE" | sha256sum --check --status; then
+          echo "::error::The checksum of ${ARCHIVE} does not match the pinned gitleaks-sha256. Refusing to run a binary that differs from the reviewed one."
+          exit 1
+        fi
+        tar -xzf "$DIR/$ARCHIVE" -C "$DIR/bin" gitleaks
+        echo "$DIR/bin" >> "$GITHUB_PATH"
+
+    - name: Scan for secrets
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        set -euo pipefail
+        if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+          echo "::error::The checkout is shallow. Check out with fetch-depth: 0 before this action, so it can read the commits it scans."
+          exit 1
+        fi
+        REPORT="$RUNNER_TEMP/gitleaks-report.json"
+        if [ "$EVENT_NAME" = "pull_request" ]; then
+          # Only the commits the pull request adds: a finding already on the base branch is
+          # caught by the full-history scans on push and schedule, not charged to this change.
+          LOG_OPTS="--full-history ${BASE_SHA}..${HEAD_SHA}"
+          SCOPE="the commits of this pull request (${BASE_SHA:0:7}..${HEAD_SHA:0:7})"
+        else
+          # HEAD, not Gitleaks' default --all: an unmerged branch is scanned by its own pull request,
+          # and a secret on someone's branch must not fail main.
+          LOG_OPTS="--full-history HEAD"
+          SCOPE="the full history of ${GITHUB_REF_NAME}"
+        fi
+        echo "GITLEAKS_SCOPE=$SCOPE" >> "$GITHUB_ENV"
+        set +e
+        gitleaks git . \
+          --log-opts="$LOG_OPTS" \
+          --redact \
+          --no-banner \
+          --exit-code 1 \
+          --report-format json \
+          --report-path "$REPORT"
+        STATUS=$?
+        set -e
+        if [ "$STATUS" -gt 1 ]; then
+          echo "::error::Gitleaks stopped with exit code $STATUS before finishing the scan; its error is printed above."
+        elif [ "$STATUS" -eq 1 ]; then
+          echo "::error::Gitleaks found committed secrets. The job summary lists them, redacted."
+        fi
+        exit "$STATUS"
+
+    - name: Write the job summary
+      if: always()
+      shell: bash
+      run: |
+        set -euo pipefail
+        REPORT="$RUNNER_TEMP/gitleaks-report.json"
+        {
+          echo "## Gitleaks"
+          echo
+          echo "Scanned ${GITLEAKS_SCOPE:-nothing: the scan did not start}."
+          echo
+          if [ ! -s "$REPORT" ]; then
+            echo "No report was written; see the step log."
+          elif [ "$(jq 'length' "$REPORT")" -eq 0 ]; then
+            echo "No secrets found."
+          else
+            echo "**$(jq 'length' "$REPORT") finding(s).** Secret values are redacted. Rotate each secret first; then remove it from the history, or add its fingerprint to \`.gitleaksignore\` once the rotation is reviewed."
+            echo
+            echo "| Rule | File | Line | Commit | Fingerprint |"
+            echo "|---|---|---|---|---|"
+            jq -r '.[] | "| \(.RuleID) | `\(.File)` | \(.StartLine) | `\(.Commit[0:7])` | `\(.Fingerprint)` |"' "$REPORT"
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"

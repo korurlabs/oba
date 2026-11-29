@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -19,6 +20,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 // 4. Internal
@@ -26,19 +30,23 @@ import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.token.TestTokenKinds;
 import com.korur.oba.dojo.security.token.authentication.ApiTokenAuthentication;
+import com.korur.oba.dojo.security.token.constant.ApiTokenConstant;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
 import com.korur.oba.dojo.security.token.helper.ApiTokenKindRegistry;
+import com.korur.oba.dojo.security.token.helper.ApiTokenRateLimiter;
 import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.dojo.security.token.service.ApiTokenService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -68,8 +76,11 @@ class ApiTokenAuthenticationFilterUnitTest {
     @BeforeEach
     void setUp() {
         registry = TestTokenKinds.registryOf(machineHandler, new TestTokenKinds.AgentLikeHandler());
-        filter = new ApiTokenAuthenticationFilter(registry, apiTokenQueryService, apiTokenService, objectMapper,
-                loggingService);
+        // One fixed instant, so every request of a test falls in the same budget window.
+        ApiTokenRateLimiter rateLimiter = new ApiTokenRateLimiter(
+                Clock.fixed(Instant.parse("2026-11-29T09:00:00Z"), ZoneOffset.UTC));
+        filter = new ApiTokenAuthenticationFilter(registry, apiTokenQueryService, apiTokenService, rateLimiter,
+                objectMapper, loggingService);
         response = new MockHttpServletResponse();
         chain = new MockFilterChain();
     }
@@ -167,6 +178,46 @@ class ApiTokenAuthenticationFilterUnitTest {
     }
 
     @Test
+    void doFilter_agentTokenOnAPathRefusedToItsKind_answers403AfterMarkingTheUse() throws Exception {
+        ApiToken token = token(ApiTokenKind.AGENT);
+        when(apiTokenQueryService.authenticate(AGENT_TOKEN)).thenReturn(token);
+
+        filter.doFilter(request("PUT", "/kaya/lessons/" + UUID.randomUUID(), AGENT_TOKEN), response, chain);
+
+        assertEquals(403, response.getStatus());
+        assertEquals("TST_SEC_001", errorCode());
+        assertEquals("KAYA_ACCESS", objectMapper.readTree(response.getContentAsString())
+                .path("error").path("errorValues").path("action").asText());
+        assertNull(chain.getRequest());
+        verify(apiTokenService).markUsed(token.getId());
+        assertNull(SecurityContextHolder.getContext().getAuthentication());
+    }
+
+    @Test
+    void doFilter_unknownAgentTokenOnAPathRefusedToItsKind_answersTheKinds401() throws Exception {
+        when(apiTokenQueryService.authenticate(AGENT_TOKEN)).thenThrow(new UnauthorizedException());
+
+        filter.doFilter(request("GET", "/kaya/sessions/s-1/events", AGENT_TOKEN), response, chain);
+
+        assertEquals(401, response.getStatus());
+        assertEquals("TST_AUT_002", errorCode());
+        assertNull(chain.getRequest());
+    }
+
+    @Test
+    void doFilter_machineTokenOnItsDeliveryPath_isNotRefusedByTheAgentsKayaRefusal() throws Exception {
+        ApiToken token = token(ApiTokenKind.KAYA_MACHINE);
+        when(apiTokenQueryService.authenticate(MACHINE_TOKEN)).thenReturn(token);
+
+        filter.doFilter(request("GET", "/kaya/delivery/conventions", MACHINE_TOKEN), response, chain);
+
+        assertEquals(200, response.getStatus());
+        ApiTokenAuthentication authentication = assertInstanceOf(ApiTokenAuthentication.class,
+                SecurityContextHolder.getContext().getAuthentication());
+        assertEquals(ApiTokenKind.KAYA_MACHINE, authentication.getKind());
+    }
+
+    @Test
     void doFilter_refusedToken_answersTheKindsErrorAndMarksNothing() throws Exception {
         when(apiTokenQueryService.authenticate(AGENT_TOKEN)).thenThrow(new UnauthorizedException());
 
@@ -219,5 +270,78 @@ class ApiTokenAuthenticationFilterUnitTest {
         assertEquals(200, response.getStatus());
         assertEquals(new String(body, StandardCharsets.UTF_8),
                 new String(chain.getRequest().getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void doFilter_agentTokenOverItsKindsBudget_answers429WithTheLimitAndTheWaitAfterMarkingTheUse() throws Exception {
+        ApiToken token = token(ApiTokenKind.AGENT);
+        when(apiTokenQueryService.authenticate(AGENT_TOKEN)).thenReturn(token);
+        for (int sent = 1; sent <= TestTokenKinds.AGENT_REQUESTS_PER_MINUTE; sent++) {
+            MockHttpServletResponse served = new MockHttpServletResponse();
+            MockFilterChain servedChain = new MockFilterChain();
+            filter.doFilter(request("GET", "/kazan/tickets", AGENT_TOKEN), served, servedChain);
+            assertEquals(200, served.getStatus(), "request " + sent);
+            assertNotNull(servedChain.getRequest(), "request " + sent);
+        }
+
+        filter.doFilter(request("GET", "/kazan/tickets", AGENT_TOKEN), response, chain);
+
+        assertEquals(429, response.getStatus());
+        assertEquals("TST_API_002", errorCode());
+        JsonNode body = objectMapper.readTree(response.getContentAsString());
+        assertEquals(TestTokenKinds.AGENT_REQUESTS_PER_MINUTE, body.path("error").path("errorValues").path("limit").asInt());
+        // The clock stands still, so the whole window is left.
+        assertEquals(Long.toString(ApiTokenConstant.RATE_WINDOW_SECONDS), response.getHeader(HttpHeaders.RETRY_AFTER));
+        assertNull(chain.getRequest());
+        verify(apiTokenService, times(TestTokenKinds.AGENT_REQUESTS_PER_MINUTE + 1)).markUsed(token.getId());
+    }
+
+    @Test
+    void doFilter_agentTokenOverItsBudgetOnAPathRefusedToItsKind_answers429() throws Exception {
+        ApiToken token = token(ApiTokenKind.AGENT);
+        when(apiTokenQueryService.authenticate(AGENT_TOKEN)).thenReturn(token);
+        for (int sent = 1; sent <= TestTokenKinds.AGENT_REQUESTS_PER_MINUTE; sent++) {
+            MockHttpServletResponse refused = new MockHttpServletResponse();
+            filter.doFilter(request("GET", "/kaya/lessons", AGENT_TOKEN), refused, new MockFilterChain());
+            assertEquals(403, refused.getStatus(), "request " + sent);
+        }
+
+        filter.doFilter(request("GET", "/kaya/lessons", AGENT_TOKEN), response, chain);
+
+        assertEquals(429, response.getStatus());
+        assertEquals("TST_API_002", errorCode());
+    }
+
+    @Test
+    void doFilter_budgetOfOneAgentToken_doesNotCountForAnother() throws Exception {
+        String otherToken = "oat_" + "C".repeat(43);
+        ApiToken busy = token(ApiTokenKind.AGENT);
+        ApiToken quiet = token(ApiTokenKind.AGENT);
+        when(apiTokenQueryService.authenticate(AGENT_TOKEN)).thenReturn(busy);
+        when(apiTokenQueryService.authenticate(otherToken)).thenReturn(quiet);
+        for (int sent = 0; sent <= TestTokenKinds.AGENT_REQUESTS_PER_MINUTE; sent++) {
+            filter.doFilter(request("GET", "/kazan/tickets", AGENT_TOKEN), new MockHttpServletResponse(),
+                    new MockFilterChain());
+        }
+
+        filter.doFilter(request("GET", "/kazan/tickets", otherToken), response, chain);
+
+        assertEquals(200, response.getStatus());
+        assertNotNull(chain.getRequest());
+    }
+
+    @Test
+    void doFilter_tokenOfAKindWithoutBudget_isNeverRateLimitedInTheFilter() throws Exception {
+        ApiToken token = token(ApiTokenKind.KAYA_MACHINE);
+        when(apiTokenQueryService.authenticate(MACHINE_TOKEN)).thenReturn(token);
+        for (int sent = 0; sent <= TestTokenKinds.AGENT_REQUESTS_PER_MINUTE; sent++) {
+            filter.doFilter(request("POST", "/kaya/ingest/batches", MACHINE_TOKEN), new MockHttpServletResponse(),
+                    new MockFilterChain());
+        }
+
+        filter.doFilter(request("POST", "/kaya/ingest/batches", MACHINE_TOKEN), response, chain);
+
+        assertEquals(200, response.getStatus());
+        assertNotNull(chain.getRequest());
     }
 }

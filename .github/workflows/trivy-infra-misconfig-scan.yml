@@ -1,0 +1,98 @@
+name: Trivy Infra Misconfig Scan
+
+# Finds unsafe settings in the infrastructure code: the Dockerfiles and the Helm
+# chart under charts/oba. Dependency vulnerabilities are left to
+# trivy-all-dependency-vulnerability-scan.yml and secrets to gitleaks-secret-scan.yml.
+#
+# Every misconfiguration goes to the Security tab as the tool "Trivy" (category
+# trivy-infra-misconfig-scan), where the main branch ruleset blocks a pull
+# request that adds an alert. The job itself fails on a misconfiguration of HIGH
+# or CRITICAL severity, as the same scan does in Korur's private repositories.
+# Findings that conflict with a deliberate design choice are accepted in
+# .trivyignore.yaml with their reason.
+#
+# It runs on every pull request, in the merge queue and on every push to main,
+# and weekly, so unchanged files are checked against the checks Trivy adds.
+#
+# The job name is the required check `trivy-infra-misconfig-scan` of the
+# main branch ruleset. Renaming it leaves the ruleset waiting for a check that
+# never reports.
+#
+# Supply chain: the action and the Trivy binary carry the pins of
+# trivy-all-dependency-vulnerability-scan.yml, for the reason given there.
+#
+# Fork safety: `pull_request` only (never `pull_request_target`), so a run from
+# a fork gets a read-only token and no secret.
+# A `merge_group` run starts only for a pull request that was approved and queued.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  merge_group:
+  schedule:
+    - cron: '47 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: trivy-infra-misconfig-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # Uploads the results to the Security tab.
+      security-events: write
+    env:
+      # Trivy reads every pom.xml even when it scans only for misconfigurations,
+      # and fetches the parent poms it lacks from Maven Central, which rate-limits
+      # GitHub's runners and stops the scan. A misconfiguration scan needs no
+      # dependency data, so it never goes online for it.
+      TRIVY_OFFLINE_SCAN: 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan the infrastructure code for the Security tab
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+        with:
+          version: v0.76.2
+          cache: 'false'
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig
+          trivyignores: .trivyignore.yaml
+          format: sarif
+          output: ${{ runner.temp }}/trivy-results.sarif
+
+      # Uploaded before the gate below, so a failed gate still shows its findings
+      # under the Security tab.
+      - name: Upload the results
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: ${{ runner.temp }}/trivy-results.sarif
+          category: trivy-infra-misconfig-scan
+
+      - name: Fail on a HIGH or CRITICAL misconfiguration
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
+        with:
+          version: v0.76.2
+          skip-setup-trivy: true
+          cache: 'false'
+          scan-type: fs
+          scan-ref: .
+          scanners: misconfig
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore.yaml
+          format: table
+          exit-code: '1'

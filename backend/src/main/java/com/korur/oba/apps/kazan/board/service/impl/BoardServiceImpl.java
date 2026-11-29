@@ -44,6 +44,7 @@ import com.korur.oba.apps.kazan.project.repository.ProjectRepository;
 import com.korur.oba.apps.kazan.sprint.constant.SprintConstant;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.repository.SprintRepository;
+import com.korur.oba.apps.kazan.sprint.service.SprintSeriesService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
@@ -56,6 +57,8 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
@@ -77,6 +80,7 @@ public class BoardServiceImpl implements BoardService {
     private final BoardAccessService boardAccessService;
     private final BoardValidator boardValidator;
     private final AppAccessValidator appAccessValidator;
+    private final AgentValidator agentValidator;
     private final BoardMapper boardMapper;
     private final LoggingService loggingService;
     private final BoardMemberRepository boardMemberRepository;
@@ -87,10 +91,13 @@ public class BoardServiceImpl implements BoardService {
     private final BacklogRepository backlogRepository;
     private final SprintRepository sprintRepository;
     private final MilestoneService milestoneService;
+    private final SprintSeriesService sprintSeriesService;
 
     @Override
     @Transactional
     public BoardDetailResponse createBoard(User user, UUID organizationId, BoardCreateRequest request) {
+        // The creator becomes the board's OWNER, and an agent works tickets as a board MEMBER only.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_BOARD_CREATE);
         boardValidator.ensurePrefixIsUnique(request.prefix());
 
         Board board = boardMapper.toEntity(request);
@@ -124,6 +131,11 @@ public class BoardServiceImpl implements BoardService {
                 boardValidator.ensureUserIsOrganizationMember(organizationId, memberRequest.userId());
                 initialMemberIds.add(memberRequest.userId());
                 User targetUser = userQueryService.getUserEntityById(memberRequest.userId());
+                // An initial member is added as adding a member later is: an agent only as a MEMBER, so it
+                // can never manage the board or its members.
+                if (memberRequest.role() != BoardMemberRole.MEMBER) {
+                    agentValidator.ensureTargetIsNotAgent(targetUser, AgentConstant.ACTION_BOARD_ROLE);
+                }
                 BoardMember member = boardMemberMapper.toEntity(memberRequest);
                 member.setBoard(board);
                 member.setUser(targetUser);
@@ -175,6 +187,11 @@ public class BoardServiceImpl implements BoardService {
     public void deleteBoard(User user, UUID organizationId, UUID boardId, BoardDeleteRequest request) {
         // Validate board exists and user is the owner.
         Board board = boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.OWNER);
+
+        // Step 0: Take the board out of its sprint series first. The series row is locked
+        // before any sprint or ticket is written, in the order the recurrence job locks,
+        // and the series must not keep a row for a board that reads as missing afterwards.
+        sprintSeriesService.onBoardDeleted(boardId);
 
         // Step 1: Handle child boards.
         handleChildBoardsOnDelete(board, request, user, organizationId);

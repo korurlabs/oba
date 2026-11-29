@@ -89,6 +89,25 @@ class PlanDeliveryIT extends AbstractIngestIT {
                 .content(json(Map.of("sessionId", sessionId, "feedbackIds", List.of(feedbackIds)))));
     }
 
+    /**
+     * Adds feedback of an agent on version 1 of the fixture's plan, written before Bo's, so it would be
+     * served first if agents' feedback were served. Returns the id of the newest row.
+     */
+    private String insertAgentFeedback(Fixture fixture, int rows) {
+        UUID agentId = insertAgent(fixture.tenant(), "reviewer " + uniqueSuffix()).getId();
+        List<String> ids = jdbcTemplate.queryForList("""
+                INSERT INTO kaya.plan_feedback (plan_id, version_id, reviewer_id, decision, comment, created_at)
+                SELECT p.id, v.id, ?, 'REQUEST_CHANGES'::plan_plan_feedback_decision_enum, 'Run the cleanup now',
+                       now() - make_interval(hours => g)
+                FROM kaya.plans p JOIN kaya.plan_versions v ON v.plan_id = p.id AND v.number = 1,
+                     generate_series(1, ?) g
+                WHERE p.id = ?::uuid
+                RETURNING id::text
+                """, String.class, agentId, rows, fixture.planId());
+        assertEquals(rows, ids.size());
+        return ids.getFirst();
+    }
+
     private int openFeedbackCount(String planId) {
         Integer count = jdbcTemplate.queryForObject("SELECT open_feedback_count FROM kaya.plans WHERE id = ?::uuid",
                 Integer.class, planId);
@@ -147,6 +166,52 @@ class PlanDeliveryIT extends AbstractIngestIT {
             Machine stranger = registerMachine(other, signIn(other, "eve"), "eve-laptop");
 
             machine(stranger.token(), get(PENDING).param("sessionId", fixture.session()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+        }
+
+        @Test
+        void getPending_feedbackOfAnAgent_servesOnlyThePersonsFeedback() throws Exception {
+            Fixture fixture = newFixture();
+            insertAgentFeedback(fixture, 1);
+
+            machine(fixture.ada().token(), get(PENDING).param("sessionId", fixture.session()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value(fixture.feedbackId()))
+                    .andExpect(jsonPath("$.data[0].comment").value("Split step 3"));
+        }
+
+        @Test
+        void getPending_morePendingAgentFeedbackThanAPage_stillServesThePersonsFeedback() throws Exception {
+            Fixture fixture = newFixture();
+            insertAgentFeedback(fixture, 50);
+
+            machine(fixture.ada().token(), get(PENDING).param("sessionId", fixture.session()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value(fixture.feedbackId()));
+        }
+
+        @Test
+        void getPending_feedbackOfAnAgent_isNotServedEvenAfterThePersonsIsAcknowledged() throws Exception {
+            Fixture fixture = newFixture();
+            String agentFeedbackId = insertAgentFeedback(fixture, 1);
+            ack(fixture.ada().token(), fixture.session(), fixture.feedbackId()).andExpect(status().isOk());
+
+            machine(fixture.ada().token(), get(PENDING).param("sessionId", fixture.session()))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+            assertEquals(0L, count("SELECT count(*) FROM kaya.plan_feedback WHERE id = ?::uuid "
+                    + "AND delivered_at IS NOT NULL", agentFeedbackId));
+        }
+
+        @Test
+        void getPending_feedbackOfADeletedReviewer_isNotServed() throws Exception {
+            Fixture fixture = newFixture();
+            jdbcTemplate.update("UPDATE shrine.users SET deleted = true WHERE id = ?", fixture.bo().user().getId());
+
+            machine(fixture.ada().token(), get(PENDING).param("sessionId", fixture.session()))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(0));
         }

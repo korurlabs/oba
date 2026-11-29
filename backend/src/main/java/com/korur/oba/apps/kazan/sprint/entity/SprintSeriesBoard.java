@@ -59,8 +59,10 @@ public class SprintSeriesBoard extends BaseEntity {
     /**
      * Board new sprints of the series are linked to.
      *
-     * No cascade -- board lifecycle is independent; the job skips a
-     * soft-deleted board.
+     * No cascade -- board lifecycle is independent. Deleting a board removes
+     * its row first, because the soft-delete restriction hides a deleted board
+     * from this association and loading the row would then fail; the job reads
+     * the series' live boards by a join query for the same reason.
      *
      * Fetch: EAGER -- Hibernate 6 does not support a LAZY to-one association to
      * an entity that uses @SoftDelete.

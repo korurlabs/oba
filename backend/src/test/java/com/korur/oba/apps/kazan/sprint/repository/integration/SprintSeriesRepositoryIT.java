@@ -43,6 +43,7 @@ import com.korur.oba.apps.kazan.sprint.entity.SprintSeriesBoard;
 import com.korur.oba.apps.kazan.sprint.entity.SprintSeries;
 import com.korur.oba.apps.kazan.sprint.enums.SprintStatus;
 import com.korur.oba.apps.kazan.sprint.repository.SprintRepository;
+import com.korur.oba.apps.kazan.sprint.repository.SprintSeriesBoardRepository;
 import com.korur.oba.apps.kazan.sprint.repository.SprintSeriesRepository;
 import com.korur.oba.dojo.util.SlugUtil;
 import com.korur.oba.support.ObaIntegrationTest;
@@ -66,6 +67,9 @@ class SprintSeriesRepositoryIT extends ObaIntegrationTest {
 
     @Autowired
     private SprintRepository sprintRepository;
+
+    @Autowired
+    private SprintSeriesBoardRepository sprintSeriesBoardRepository;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -405,6 +409,29 @@ class SprintSeriesRepositoryIT extends ObaIntegrationTest {
     private List<UUID> boardsOfSeries(UUID seriesId) {
         return jdbc.queryForList("SELECT board_id FROM kazan.sprint_series_boards WHERE series_id = ?",
                 UUID.class, seriesId);
+    }
+
+    @Test
+    void findLiveBoardsBySeriesId_softDeletedBoard_isLeftOutAndTheOthersKeepTheirOrder() {
+        UUID first = insertBoard();
+        UUID deleted = insertBoard();
+        UUID last = insertBoard();
+        UUID series = insertSeries(true, null);
+        insertSeriesBoard(series, last, 2);
+        insertSeriesBoard(series, deleted, 1);
+        insertSeriesBoard(series, first, 0);
+        jdbc.update("UPDATE kazan.boards SET deleted = TRUE WHERE id = ?", deleted);
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+        List<UUID> live = transaction.execute(status -> {
+            List<UUID> ids = new ArrayList<>();
+            for (Board board : sprintSeriesBoardRepository.findLiveBoardsBySeriesId(series)) {
+                ids.add(board.getId());
+            }
+            return ids;
+        });
+
+        assertEquals(List.of(first, last), live);
     }
 
     @Test

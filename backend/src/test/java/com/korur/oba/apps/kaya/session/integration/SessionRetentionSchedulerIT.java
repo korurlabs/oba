@@ -7,6 +7,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 // 4. Internal
 import com.korur.oba.apps.kaya.session.scheduler.SessionRetentionScheduler;
 import com.korur.oba.apps.kaya.support.AbstractSessionIT;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
+import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -14,9 +16,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The daily cleanup: a session is deleted once its last event is older than its own organization's
- * retention, whatever the retention of the other organizations. The scheduler runs over the
- * database shared by all tests, so every session here is dated relative to now and the other tests'
- * sessions (recent, in organizations with the default 180 days) are never old enough to be touched.
+ * retention, whatever the retention of the other organizations, and a session of an agent not before a
+ * year after its last event. The scheduler runs over the database shared by all tests, so every session
+ * here is dated relative to now and the other tests' sessions (recent, in organizations with the default
+ * 180 days) are never old enough to be touched.
  */
 class SessionRetentionSchedulerIT extends AbstractSessionIT {
 
@@ -31,6 +34,13 @@ class SessionRetentionSchedulerIT extends AbstractSessionIT {
     private void setAge(String session, int days) {
         jdbcTemplate.update("UPDATE kaya.sessions SET last_event_at = now() - make_interval(days => ?) WHERE session_id = ?",
                 days, session);
+    }
+
+    /** A machine an ADMIN registered for a new ROUTINE agent of the tenant, which records the agent's runs. */
+    private Machine agentMachine(Tenant tenant) throws Exception {
+        String agentId = createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
+                "KAYA");
+        return registerMachineForUser(tenant, agentId, "cloud");
     }
 
     private long childRows(String sessionRowId) {
@@ -141,6 +151,62 @@ class SessionRetentionSchedulerIT extends AbstractSessionIT {
         Person ada = signIn(tenant, "ada");
         Machine laptop = registerMachine(tenant, ada, "laptop");
         String session = ingestSession(laptop, remote(), 2);
+
+        scheduler.deleteExpiredSessions();
+
+        assertEquals(1L, sessionCount(session));
+    }
+
+    @Test
+    void run_keepsAnAgentsSessionAYearWhateverTheOrganizationsShorterRetention() throws Exception {
+        Tenant tenant = newTenant();
+        Machine laptop = registerMachine(tenant, signIn(tenant, "ada"), "laptop");
+        Machine cloud = agentMachine(tenant);
+        setRetention(tenant, 90);
+        String remote = remote();
+        String humanSession = ingestSession(laptop, remote, 2);
+        String agentSession = ingestSession(cloud, remote, 2);
+        String agentJustInside = ingestSession(cloud, remote, 2);
+        String oldAgentSession = ingestSession(cloud, remote, 2);
+        setAge(humanSession, 200);
+        setAge(agentSession, 200);
+        setAge(agentJustInside, 364);
+        setAge(oldAgentSession, 400);
+
+        scheduler.deleteExpiredSessions();
+
+        assertEquals(0L, sessionCount(humanSession));
+        assertEquals(1L, sessionCount(agentSession));
+        assertEquals(1L, sessionCount(agentJustInside));
+        assertEquals(0L, sessionCount(oldAgentSession));
+    }
+
+    @Test
+    void run_keepsAnAgentsSessionAsLongAsALongerOrganizationRetention() throws Exception {
+        Tenant tenant = newTenant();
+        Machine cloud = agentMachine(tenant);
+        setRetention(tenant, 500);
+        String remote = remote();
+        String keptSession = ingestSession(cloud, remote, 2);
+        String expiredSession = ingestSession(cloud, remote, 2);
+        setAge(keptSession, 400);
+        setAge(expiredSession, 501);
+
+        scheduler.deleteExpiredSessions();
+
+        assertEquals(1L, sessionCount(keptSession));
+        assertEquals(0L, sessionCount(expiredSession));
+    }
+
+    @Test
+    void run_keepsTheFloorForTheSessionsOfADeletedAgent() throws Exception {
+        Tenant tenant = newTenant();
+        Machine cloud = agentMachine(tenant);
+        setRetention(tenant, 30);
+        String session = ingestSession(cloud, remote(), 2);
+        setAge(session, 200);
+        jdbcTemplate.update("UPDATE shrine.users SET deleted = true WHERE id = (SELECT user_id FROM kaya.sessions "
+                + "WHERE session_id = ?)", session);
 
         scheduler.deleteExpiredSessions();
 

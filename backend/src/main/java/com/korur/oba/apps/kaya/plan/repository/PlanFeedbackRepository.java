@@ -37,11 +37,18 @@ public interface PlanFeedbackRepository extends JpaRepository<PlanFeedback, UUID
     Optional<PlanFeedback> findFirstByVersionIdAndDecisionInOrderByCreatedAtDescIdDesc(UUID versionId,
             Collection<PlanFeedbackDecision> decisions);
 
+    /** The reviewers of the feedback of the plans that no session has received yet. */
+    @Query("SELECT DISTINCT f.reviewerId FROM PlanFeedback f WHERE f.planId IN :planIds AND f.deliveredAt IS NULL")
+    List<UUID> findReviewerIdsOfPending(@Param("planIds") Collection<UUID> planIds);
+
     /**
-     * The feedback of the plans that no session has received yet, oldest first, as the CLI delivers
-     * it. Served by the partial index on undelivered rows.
+     * The feedback of the given reviewers on the plans that no session has received yet, oldest first,
+     * as the CLI delivers it. The reviewers are filtered here rather than after the limit, so rows that
+     * are never delivered cannot fill the page and hold back the rows that are. Served by the partial
+     * index on undelivered rows.
      */
-    List<PlanFeedback> findByPlanIdInAndDeliveredAtIsNullOrderByCreatedAtAscIdAsc(Collection<UUID> planIds, Limit limit);
+    List<PlanFeedback> findByPlanIdInAndReviewerIdInAndDeliveredAtIsNullOrderByCreatedAtAscIdAsc(
+            Collection<UUID> planIds, Collection<UUID> reviewerIds, Limit limit);
 
     /** The plans of the given feedback rows that still wait for delivery. */
     @Query("SELECT DISTINCT f.planId FROM PlanFeedback f WHERE f.id IN :ids AND f.deliveredAt IS NULL")

@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -18,8 +20,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -55,6 +60,7 @@ import com.korur.oba.apps.kazan.project.entity.Project;
 import com.korur.oba.apps.kazan.project.repository.ProjectRepository;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.sprint.repository.SprintRepository;
+import com.korur.oba.apps.kazan.sprint.service.SprintSeriesService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -68,7 +74,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.exception.ExceptionDomainAccessError;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
 @ExtendWith(MockitoExtension.class)
@@ -127,8 +135,88 @@ class BoardServiceImplUnitTest {
     @Mock
     private MilestoneService milestoneService;
 
+    @Mock
+    private SprintSeriesService sprintSeriesService;
+
+    // Real instance: which users an agent refusal applies to is behaviour under test. Its user lookup is
+    // not a field, so it is never injected in place of the service's own.
+    @Spy
+    private AgentValidator agentValidator = new AgentValidator(mock(UserQueryService.class), new LoggingService());
+
     @InjectMocks
     private BoardServiceImpl boardServiceImpl;
+
+    @Nested
+    class AgentRefusals {
+
+        private User person;
+        private User agent;
+
+        @BeforeEach
+        void setUp() {
+            person = User.builder().build();
+            person.setId(UUID.randomUUID());
+            agent = User.builder().kind(UserKind.AGENT).build();
+            agent.setId(UUID.randomUUID());
+        }
+
+        @Test
+        void createBoard_agentCaller_throwsAgentActionRefusedAndCreatesNothing() {
+            BoardCreateRequest request = new BoardCreateRequest("Board", null, "B", null, null, null, null);
+
+            ForbiddenException exception = assertThrows(ForbiddenException.class, () ->
+                    boardServiceImpl.createBoard(agent, organizationId, request));
+
+            assertEquals("AGT_SEC_002", exception.getErrorCode());
+            assertEquals("BOARD_CREATE", exception.getErrorValues().get("action"));
+            verifyNoInteractions(boardValidator, boardMapper, boardHelper, backlogService);
+        }
+
+        private void assertAgentInitialMemberRefused(BoardMemberRole role) {
+            BoardCreateRequest request = new BoardCreateRequest("Board", null, "B", null, null, null,
+                    List.of(new BoardMemberAddRequest(agent.getId(), role)));
+            Board entity = Board.builder().name("Board").prefix("B").build();
+            when(boardMapper.toEntity(request)).thenReturn(entity);
+            when(boardHelper.nextFreeSlug("Board", null)).thenReturn("board");
+            when(userQueryService.getUserEntityById(agent.getId())).thenReturn(agent);
+
+            ValidationException exception = assertThrows(ValidationException.class, () ->
+                    boardServiceImpl.createBoard(person, organizationId, request));
+
+            assertEquals("AGT_VAL_001", exception.getErrorCode());
+            assertEquals("BOARD_ROLE", exception.getErrorValues().get("action"));
+            verify(boardHelper, never()).saveWithSlug(any());
+            verifyNoInteractions(backlogService);
+        }
+
+        @Test
+        void createBoard_agentInitialMemberAsAdmin_throwsAgentTargetRefusedAndSavesNothing() {
+            assertAgentInitialMemberRefused(BoardMemberRole.ADMIN);
+        }
+
+        @Test
+        void createBoard_agentInitialMemberAsOwner_throwsAgentTargetRefusedAndSavesNothing() {
+            assertAgentInitialMemberRefused(BoardMemberRole.OWNER);
+        }
+
+        @Test
+        void createBoard_agentInitialMemberAsMember_isAdded() {
+            BoardCreateRequest request = new BoardCreateRequest("Board", null, "B", null, null, null,
+                    List.of(new BoardMemberAddRequest(agent.getId(), BoardMemberRole.MEMBER)));
+            Board entity = Board.builder().name("Board").prefix("B").build();
+            when(boardMapper.toEntity(request)).thenReturn(entity);
+            when(boardHelper.nextFreeSlug("Board", null)).thenReturn("board");
+            when(userQueryService.getUserEntityById(agent.getId())).thenReturn(agent);
+            when(boardMemberMapper.toEntity(any(BoardMemberAddRequest.class)))
+                    .thenReturn(BoardMember.builder().role(BoardMemberRole.MEMBER).build());
+            when(boardHelper.saveWithSlug(entity)).thenReturn(entity);
+
+            boardServiceImpl.createBoard(person, organizationId, request);
+
+            assertEquals(2, entity.getMembers().size());
+            verify(appAccessValidator).ensureUsersHaveAppAccess(organizationId, App.KAZAN, List.of(agent.getId()));
+        }
+    }
 
     @Nested
     class DeleteBoard {
@@ -174,6 +262,32 @@ class BoardServiceImplUnitTest {
             verify(milestoneService).deleteBoardMilestones(boardId);
             verify(boardRepository).delete(board);
             verify(projectRepository, never()).deleteAll(any());
+        }
+
+        @Test
+        void boardInASprintSeries_leavesTheSeriesBeforeAnythingIsDeleted() {
+            // Arrange
+            UUID boardId = UUID.randomUUID();
+            User user = User.builder().build();
+            user.setId(UUID.randomUUID());
+
+            Board board = Board.builder().organizationId(organizationId).name("Board").prefix("B").build();
+            board.setId(boardId);
+
+            when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.OWNER)).thenReturn(board);
+            when(boardRepository.findByParentBoard_Id(boardId)).thenReturn(Collections.emptyList());
+            when(ticketRepository.findByBoard_Id(boardId)).thenReturn(Collections.emptyList());
+            when(projectRepository.findByBoard_Id(boardId)).thenReturn(Collections.emptyList());
+
+            // Act
+            BoardDeleteRequest request = new BoardDeleteRequest(null, null, null, null, null);
+            boardServiceImpl.deleteBoard(user, organizationId, boardId, request);
+
+            // Assert
+            InOrder order = inOrder(sprintSeriesService, ticketRepository, boardRepository);
+            order.verify(sprintSeriesService).onBoardDeleted(boardId);
+            order.verify(ticketRepository).findByBoard_Id(boardId);
+            order.verify(boardRepository).delete(board);
         }
 
         @Test
