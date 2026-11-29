@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
@@ -35,7 +36,8 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Runs session deletion through the real {@link AgentValidator}: the transcript is the record of what a
- * run did, so an agent never deletes one, not even its own.
+ * run did, so an agent never deletes one, not even its own, and the retention cleanup keeps an agent's
+ * sessions a year.
  */
 @ExtendWith(MockitoExtension.class)
 class SessionServiceImplUnitAgentTest {
@@ -88,6 +90,14 @@ class SessionServiceImplUnitAgentTest {
 
         verify(userAccessHelper).requireAdminOrSelf(person, organizationId, person.getId());
         verify(sessionRepository).delete(session);
+    }
+
+    @Test
+    void deleteExpiredSessions_keepsTheSessionsOfAgentsAYear() {
+        Instant now = Instant.parse("2026-11-29T03:30:00Z");
+        when(sessionRepository.deleteExpired(now, 365)).thenReturn(4);
+
+        assertEquals(4, sessionService.deleteExpiredSessions(now));
     }
 
     private static User user(UserKind kind) {

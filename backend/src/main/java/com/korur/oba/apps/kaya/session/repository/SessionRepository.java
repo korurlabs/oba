@@ -134,19 +134,27 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
     /**
      * Deletes every session whose last event is older than its organization's retention_days in
      * kaya.organization_settings, or 180 days, the column's default, for an organization without a
-     * row. The child rows go with it by ON DELETE CASCADE; user audit entries do not reference
-     * sessions and are never touched. The retention is read in the same statement, so a session is judged
-     * by the setting at the moment it is deleted.
+     * row. A session of an AGENT user is kept at least the given agent retention, whatever the
+     * organization keeps: those sessions are the only record that tells what an agent did from what
+     * a person did, so a short retention must not erase them. The user row outlives its sessions, as
+     * the foreign key has no cascade, and a deleted agent keeps its kind, so its sessions keep the
+     * floor too. The child rows go with a session by ON DELETE CASCADE; user audit entries do not
+     * reference sessions and are never touched. The retention is read in the same statement, so a
+     * session is judged by the setting at the moment it is deleted.
      *
-     * @param now the time the retention is measured from
+     * @param now                the time the retention is measured from
+     * @param agentRetentionDays the fewest days a session of an agent is kept after its last event
      * @return the number of sessions deleted
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             DELETE FROM kaya.sessions c
-            WHERE c.last_event_at < CAST(:now AS timestamptz) - make_interval(days => COALESCE(
-                (SELECT s.retention_days FROM kaya.organization_settings s WHERE s.organization_id = c.organization_id),
-                180))
+            WHERE c.last_event_at < CAST(:now AS timestamptz) - make_interval(days => GREATEST(
+                COALESCE(
+                    (SELECT s.retention_days FROM kaya.organization_settings s WHERE s.organization_id = c.organization_id),
+                    180),
+                CASE WHEN EXISTS (SELECT 1 FROM shrine.users u WHERE u.id = c.user_id AND u.kind = 'AGENT')
+                     THEN :agentRetentionDays ELSE 0 END))
             """, nativeQuery = true)
-    int deleteExpired(@Param("now") Instant now);
+    int deleteExpired(@Param("now") Instant now, @Param("agentRetentionDays") int agentRetentionDays);
 }

@@ -115,7 +115,7 @@ public class SessionServiceImpl implements SessionService {
     @Override
     @Transactional
     public int deleteExpiredSessions(Instant now) {
-        return sessionRepository.deleteExpired(now);
+        return sessionRepository.deleteExpired(now, SessionConstant.AGENT_SESSION_RETENTION_DAYS);
     }
 
     /**
