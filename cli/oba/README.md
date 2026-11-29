@@ -126,6 +126,20 @@ On create and upload the local images of the HTML (`<img src="../../images/logo-
 
 Documents need the MEMBER role and access to Otak, since every document belongs to an Otak relation; attaching to a mail needs the ADMIN role. Templates are read by any member; their writes need ADMIN.
 
+## Arguments, stdin and flags
+
+A new command takes its input the way the Otak, Ulak and Kalkan commands do:
+
+1. The record the command acts on (an id, an e-mail, a key or a path) is a required positional argument: `oba otak relation delete <id>`, `oba ulak member role <email|userId> <ROLE>`, `oba otak contact delete <relationId> <contactId>`.
+2. The fields of a record on create and update come as one JSON object on stdin. `update` changes only the given keys, and `--help` lists the fields from the live API: `oba ulak org update < patch.json`.
+3. Flags carry everything else:
+   - list filters: `--search`, `--type`, `--stage`, `--period`, `--event`;
+   - optional values with a default and links to another record: `--role`, `--name`, `--legal-entity`, `--file`, `--output`;
+   - behaviour switches: `--yes`, `--force`.
+4. The global flags of the next section work on every command.
+
+`oba legal-entity create` and `update` and `oba document create` take their fields as flags; they are older than this convention and are no model for new commands.
+
 ## Global flags and OBA_TOKEN
 
 Every command takes these flags:
