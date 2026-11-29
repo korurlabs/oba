@@ -20,6 +20,7 @@ type OrganizationState = {
 };
 
 let organizationId: string | null;
+let pathname: string;
 let me: MeState;
 let organization: OrganizationState;
 
@@ -35,6 +36,12 @@ const actualAccess = { ...(await import("./organization-access-tab")) };
 const actualInvitations = { ...(await import("./organization-invitations-tab")) };
 const actualDetail = { ...(await import("./organization-detail-form")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
+const actualOverview = {
+  ...(await import("@/features/app-settings/components/app-settings-overview")),
+};
+const actualKazanSettings = {
+  ...(await import("@/features/app-settings/components/kazan-settings-section")),
+};
 const actualAgents = {
   ...(await import("@/features/agents/components/organization-agents-tab")),
 };
@@ -55,7 +62,7 @@ function body(name: string) {
 // static render has not mounted.
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
-  usePathname: () => "/settings",
+  usePathname: () => pathname,
   useRouter: () => ({ push: () => undefined }),
 }));
 mock.module("@/hooks/use-organization-id", () => ({
@@ -89,6 +96,14 @@ mock.module("@/features/agents/components/organization-agents-tab", () => ({
   ...actualAgents,
   AgentsTab: body("agents"),
 }));
+mock.module("@/features/app-settings/components/app-settings-overview", () => ({
+  ...actualOverview,
+  AppSettingsOverview: body("appSettings"),
+}));
+mock.module("@/features/app-settings/components/kazan-settings-section", () => ({
+  ...actualKazanSettings,
+  KazanSettingsSection: body("kazanSettings"),
+}));
 
 afterAll(() => {
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
@@ -102,6 +117,11 @@ afterAll(() => {
   mock.module("./organization-invitations-tab", () => actualInvitations);
   mock.module("./organization-detail-form", () => actualDetail);
   mock.module("@/features/agents/components/organization-agents-tab", () => actualAgents);
+  mock.module("@/features/app-settings/components/app-settings-overview", () => actualOverview);
+  mock.module(
+    "@/features/app-settings/components/kazan-settings-section",
+    () => actualKazanSettings
+  );
 });
 
 const { CurrentOrganizationPage } = await import("./current-organization-page");
@@ -114,6 +134,8 @@ const SECTIONS: Array<{ section: OrganizationSection; title: string }> = [
   { section: "access", title: en.sidebar.access },
   { section: "invitations", title: en.sidebar.invitations },
   { section: "settings", title: en.sidebar.organizationSettings },
+  { section: "appSettings", title: en.sidebar.organizationSettings },
+  { section: "kazanSettings", title: en.appSettings.kazan.title },
 ];
 
 function render(section: OrganizationSection): string {
@@ -136,6 +158,7 @@ const NOT_FOUND = en.errors.notFound.title;
 
 beforeEach(() => {
   organizationId = "org-1";
+  pathname = "/settings";
   me = asRole("OWNER");
   organization = { data: { data: { name: "Korur" } }, isLoading: false, isError: false };
 });
@@ -166,7 +189,7 @@ describe("CurrentOrganizationPage sections", () => {
     expect(html).not.toContain(en.agents.description);
   });
 
-  for (const section of ["agents", "groups", "access"] as const) {
+  for (const section of ["agents", "groups", "access", "appSettings"] as const) {
     test(`${section} answers not found for a MEMBER and a GUEST, without its body`, () => {
       for (const role of ["MEMBER", "GUEST"] as const) {
         me = asRole(role);
@@ -193,7 +216,7 @@ describe("CurrentOrganizationPage sections", () => {
     expect(guest).not.toContain("data-body");
   });
 
-  for (const section of ["humans", "invitations", "settings"] as const) {
+  for (const section of ["humans", "invitations", "settings", "kazanSettings"] as const) {
     test(`${section} shows read-only to a MEMBER`, () => {
       me = asRole("MEMBER");
       const html = render(section);
@@ -217,6 +240,54 @@ describe("CurrentOrganizationPage sections", () => {
     me = asRole(null);
     expect(render("groups")).toContain(NOT_FOUND);
     expect(render("legalEntities")).toContain(NOT_FOUND);
+  });
+});
+
+describe("CurrentOrganizationPage settings tab row and back link", () => {
+  const TAB_ROW = `aria-label="${en.settingsTabs.label}"`;
+
+  test("settings and app settings show the tab row, with the page in view marked", () => {
+    const settings = render("settings");
+    expect(settings).toContain(TAB_ROW);
+    expect(settings).toContain(en.settingsTabs.organization);
+    expect(settings).toContain(en.settingsTabs.apps);
+    expect(settings).toMatch(/aria-selected="true"[^>]*>Organization</);
+
+    pathname = "/settings/apps";
+    const apps = render("appSettings");
+    expect(apps).toContain(TAB_ROW);
+    expect(apps).toMatch(/aria-selected="true"[^>]*>Apps</);
+  });
+
+  test("the other sections and the Kazan page show no tab row", () => {
+    for (const section of ["agents", "humans", "access", "kazanSettings"] as const) {
+      expect(render(section)).not.toContain(TAB_ROW);
+    }
+  });
+
+  test("app settings answer not found to a MEMBER under the same tab row", () => {
+    me = asRole("MEMBER");
+    const html = render("appSettings");
+    expect(html).toContain(NOT_FOUND);
+    expect(html).toContain(TAB_ROW);
+  });
+
+  test("the Kazan page leads back to App settings above its own heading", () => {
+    const html = render("kazanSettings");
+    expect(html).toContain('href="/settings/apps"');
+    expect(html).toContain(en.appSettings.back);
+    expect(html.indexOf(en.appSettings.back)).toBeLessThan(html.indexOf("<h1"));
+  });
+
+  test("no other section has a back link", () => {
+    for (const section of ["settings", "appSettings", "access"] as const) {
+      expect(render(section)).not.toContain(en.appSettings.back);
+    }
+  });
+
+  test("app settings describe themselves under the organization name", () => {
+    expect(render("appSettings")).toContain(en.appSettings.overview.description);
+    expect(render("kazanSettings")).not.toContain(en.appSettings.overview.description);
   });
 });
 
