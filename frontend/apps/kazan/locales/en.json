@@ -1444,9 +1444,81 @@
   },
   "vulnerabilities": {
     "title": "Vulnerabilities",
-    "description": "The security weaknesses found in your systems, with their severity, owner and fix status.",
+    "description": "The vulnerabilities that affect your organization, each under its own key, with its impact and status.",
     "emptyTitle": "No vulnerabilities yet",
-    "emptyDescription": "Vulnerabilities you track will appear here."
+    "emptyDescription": "Record a vulnerability that affects your organization, and it gets its key here.",
+    "emptyFiltered": "No vulnerability matches these filters",
+    "add": "Add vulnerability",
+    "addDescription": "The key is given when you save, and it never changes.",
+    "editTitle": "Edit {key}",
+    "editDescription": "Change the title, the description, the impact score or the status.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteTitle": "Delete {key}?",
+    "deleteConfirm": "{key} \"{title}\" leaves every list. Its key is never given to another vulnerability.",
+    "creatorUnknown": "Unknown",
+    "columns": {
+      "key": "Key",
+      "title": "Title",
+      "impact": "Impact",
+      "status": "Status",
+      "creator": "Created by",
+      "updatedAt": "Updated",
+      "actions": "Actions"
+    },
+    "fields": {
+      "title": "Title",
+      "description": "Description",
+      "impactScore": "Impact score",
+      "impactScoreHint": "0.0 to 10.0, one decimal, on the CVSS scale.",
+      "status": "Status",
+      "impactPreview": "Impact",
+      "impactPreviewEmpty": "Type a score to see its severity."
+    },
+    "filter": {
+      "search": "Search key or title",
+      "severity": "Severity",
+      "status": "Status",
+      "clear": "Clear filters"
+    },
+    "statuses": {
+      "OPEN": "Open",
+      "IN_PROGRESS": "In progress",
+      "IN_REVIEW": "In review",
+      "RESOLVED": "Resolved",
+      "RISK_ACCEPTED": "Risk accepted",
+      "NOT_AFFECTED": "Not affected"
+    },
+    "severities": {
+      "CRITICAL": "Critical",
+      "HIGH": "High",
+      "MEDIUM": "Medium",
+      "LOW": "Low",
+      "NONE": "None"
+    },
+    "toast": {
+      "created": "{key} recorded",
+      "updated": "Vulnerability updated",
+      "statusUpdated": "Status updated",
+      "deleted": "Vulnerability deleted",
+      "saveError": "The vulnerability could not be saved",
+      "deleteError": "The vulnerability could not be deleted"
+    },
+    "errors": {
+      "notFound": "This vulnerability no longer exists.",
+      "notAllowed": "Your role in this organization does not allow this.",
+      "invalid": "A field is not valid. Check the values and try again.",
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "The title can have at most 255 characters.",
+      "descriptionTooLong": "The description can have at most 5000 characters.",
+      "impactScoreRequired": "Enter an impact score.",
+      "impactScoreFormat": "Enter a number with at most one decimal, such as 9.7.",
+      "impactScoreRange": "The impact score is from 0.0 to 10.0."
+    },
+    "noAccess": {
+      "title": "Vulnerabilities are for organization members",
+      "description": "You are a guest in {organization}, and guests do not see its vulnerabilities. An owner or admin of the organization can make you a member in Ulak."
+    }
   },
   "disasterDrills": {
     "title": "Disaster Drills",
