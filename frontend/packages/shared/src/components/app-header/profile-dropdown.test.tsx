@@ -16,6 +16,11 @@ const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation"))
 const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 
 type PartProps = { children?: ReactNode; className?: string; disabled?: boolean };
+type ItemProps = PartProps & {
+  role?: string;
+  "aria-checked"?: boolean;
+  onSelect?: (event: Event) => void;
+};
 const part =
   (slot: string) =>
   ({ children, className }: PartProps) => (
@@ -24,6 +29,8 @@ const part =
     </div>
   );
 let radioValue: string | undefined;
+// The select handlers of the rendered items, so a test can choose one.
+let selectHandlers: ((event: Event) => void)[] = [];
 
 mock.module("@oba/ui/components/dropdown-menu", () => ({
   ...actualMenu,
@@ -33,16 +40,21 @@ mock.module("@oba/ui/components/dropdown-menu", () => ({
   DropdownMenuLabel: part("label"),
   // Radix marks a disabled item with aria-disabled and data-disabled, and
   // leaves it out of keyboard focus.
-  DropdownMenuItem: ({ children, className, disabled }: PartProps) => (
-    <div
-      data-slot="item"
-      className={className}
-      aria-disabled={disabled || undefined}
-      data-disabled={disabled ? "" : undefined}
-    >
-      {children}
-    </div>
-  ),
+  DropdownMenuItem: ({ children, className, disabled, role, onSelect, ...rest }: ItemProps) => {
+    if (onSelect) selectHandlers.push(onSelect);
+    return (
+      <div
+        data-slot="item"
+        className={className}
+        role={role}
+        aria-checked={rest["aria-checked"]}
+        aria-disabled={disabled || undefined}
+        data-disabled={disabled ? "" : undefined}
+      >
+        {children}
+      </div>
+    );
+  },
   DropdownMenuSeparator: ({ className }: PartProps) => (
     <hr data-slot="separator" className={className} />
   ),
@@ -102,7 +114,6 @@ afterAll(() => {
 
 const { ProfileDropdown } = await import("./profile-dropdown");
 const { LanguageSwitcherSubMenu } = await import("../language-switcher");
-const { SidebarProvider } = await import("@oba/ui/sky/sidebar");
 
 function classesOf(html: string, slot: string): string[] {
   return [...html.matchAll(new RegExp(`data-slot="${slot}"[^>]*class="([^"]*)"`, "g"))].map(
@@ -196,32 +207,45 @@ describe("ProfileDropdown", () => {
   });
 });
 
-describe("ProfileDropdown sidebar variant", () => {
-  // The sidebar trigger is a sidebar menu button, which needs its provider.
-  const html = renderToStaticMarkup(
-    <SidebarProvider>
-      <ProfileDropdown variant="sidebar" showDarkModeSoon={false} extraMenuContent={withLanguage} />
-    </SidebarProvider>
-  );
+describe("ProfileDropdown with a working Dark mode", () => {
+  function darkModeRow(isDark: boolean, onChange: (isDark: boolean) => void = () => undefined) {
+    selectHandlers = [];
+    const html = renderToStaticMarkup(<ProfileDropdown darkMode={{ isDark, onChange }} />);
+    const row = html.match(
+      /<div data-slot="item"[^>]*>(?:(?!data-slot="item").)*darkMode.*?<\/div>/
+    )?.[0];
+    return { html, row };
+  }
 
-  test("keeps the theme's rounded menu", () => {
-    const [content] = classesOf(html, "content");
-    expect(content).toBe("border-border w-56 rounded-xl border p-2 shadow-xl");
-    for (const item of classesOf(html, "item")) {
-      expect(item).toContain("rounded-lg");
-      expect(item).not.toContain("rounded-none");
+  test("shows a switch the user can use: enabled, no Soon, highlighted like the other rows", () => {
+    const { row } = darkModeRow(false);
+    expect(row).toBeDefined();
+    expect(row).not.toContain("aria-disabled");
+    expect(row).not.toContain("soon");
+    expect(row).toContain("lucide-moon");
+    expect(row).toContain('role="menuitemcheckbox"');
+    expect(row).toContain("focus:bg-[rgb(47_143_233/0.08)]");
+    expect(row).not.toMatch(/<button[^>]*role="switch"[^>]*disabled=""/);
+  });
+
+  test("marks the row and the switch on while dark is in use, off while light is", () => {
+    const on = darkModeRow(true).row;
+    expect(on).toMatch(/role="menuitemcheckbox" aria-checked="true"/);
+    expect(on).toContain('data-state="checked"');
+    const off = darkModeRow(false).row;
+    expect(off).toMatch(/role="menuitemcheckbox" aria-checked="false"/);
+    expect(off).toContain('data-state="unchecked"');
+  });
+
+  test("switches to the other theme and keeps the menu open when chosen", () => {
+    for (const isDark of [false, true]) {
+      const changes: boolean[] = [];
+      darkModeRow(isDark, (next) => changes.push(next));
+      expect(selectHandlers).toHaveLength(1);
+      const event = new Event("select", { cancelable: true });
+      selectHandlers[0]?.(event);
+      expect(changes).toEqual([!isDark]);
+      expect(event.defaultPrevented).toBe(true);
     }
-  });
-
-  test("leaves out the Dark mode row when the app has a theme of its own", () => {
-    expect(html).not.toContain("darkMode");
-    // Profile, the two languages of the plain submenu, and Log out.
-    expect(classesOf(html, "item")).toHaveLength(4);
-  });
-
-  test("keeps the plain language submenu", () => {
-    expect(html).not.toContain('data-slot="radio-group"');
-    const [subContent] = classesOf(html, "sub-content");
-    expect(subContent).toBe("min-w-[180px]");
   });
 });

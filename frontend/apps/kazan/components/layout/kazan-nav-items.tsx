@@ -36,8 +36,7 @@ export interface KazanNavGroups {
 }
 
 /**
- * The rows of Kazan's navigation, shared by both layouts: the modern menu
- * shows them in two labelled sections, the classic sidebar in one list. The
+ * The rows of Kazan's navigation, in the two labelled sections of the menu. The
  * Cyberscore row is left out for a guest of the organization, whom the API
  * refuses the cyberscore; each channel row shows only once its channel
  * exists. The chat rows follow channel changes on every page, not only in
