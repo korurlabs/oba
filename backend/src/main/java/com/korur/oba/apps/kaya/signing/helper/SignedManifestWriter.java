@@ -3,9 +3,12 @@ package com.korur.oba.apps.kaya.signing.helper;
 // 1. Framework-level
 
 // 2. Third-party
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.json.JsonWriteFeature;
+import tools.jackson.databind.MapperFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -27,8 +30,16 @@ import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifest;
  */
 public final class SignedManifestWriter {
 
-    private static final ObjectMapper CANONICAL_MAPPER = new ObjectMapper()
-            .disable(SerializationFeature.INDENT_OUTPUT);
+    /**
+     * Every feature that shapes the written bytes is set here, not left to the library default,
+     * because a default that changes between Jackson versions would change signed bytes: properties
+     * are never sorted alphabetically, nothing is indented and a forward slash is never escaped.
+     */
+    private static final ObjectMapper CANONICAL_MAPPER = JsonMapper.builder()
+            .disable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
+            .disable(SerializationFeature.INDENT_OUTPUT)
+            .disable(JsonWriteFeature.ESCAPE_FORWARD_SLASHES)
+            .build();
 
     private SignedManifestWriter() {
     }
@@ -44,7 +55,7 @@ public final class SignedManifestWriter {
     public static String toCanonicalJson(SignedManifest manifest) {
         try {
             return CANONICAL_MAPPER.writeValueAsString(manifest);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new InternalServerErrorException(ExceptionInternalError.JSON_SERIALIZATION);
         }
     }

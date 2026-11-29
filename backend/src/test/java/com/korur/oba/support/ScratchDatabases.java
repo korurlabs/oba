@@ -2,7 +2,7 @@ package com.korur.oba.support;
 
 // 1. Framework-level
 import org.flywaydb.core.Flyway;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 
 // 3. Java SDK
 import java.sql.Connection;

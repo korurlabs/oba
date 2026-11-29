@@ -29,7 +29,7 @@ The `oba` CLI reaches every app from the terminal (`oba kazan`, `oba otak`, `oba
 
 ## Architecture
 
-The backend is Spring Boot 3.5 on Java 25 with Maven, PostgreSQL 16 with Flyway migrations, Keycloak for sign-in and Azure Blob Storage (Azurite locally) for files. The frontend is a Bun and Turborepo workspace of Next.js 16 apps with React 19 and Tailwind CSS v4, sharing the packages `@oba/ui` and `@oba/shared`; `kazan-mobile` is an Expo app. The CLI is a Go 1.26 module.
+The backend is Spring Boot 4.2 on Java 25 with Maven, PostgreSQL 16 with Flyway migrations, Keycloak for sign-in and Azure Blob Storage (Azurite locally) for files. The frontend is a Bun and Turborepo workspace of Next.js 16 apps with React 19 and Tailwind CSS v4, sharing the packages `@oba/ui` and `@oba/shared`; `kazan-mobile` is an Expo app. The CLI is a Go 1.26 module.
 
 ```
 backend/             the Oba API (package com.korur.oba): apps under apps.<app>; platform packages dojo, shrine, connect

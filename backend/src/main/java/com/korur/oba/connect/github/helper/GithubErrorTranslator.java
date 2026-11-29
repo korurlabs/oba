@@ -90,7 +90,7 @@ public final class GithubErrorTranslator {
             return false;
         }
         return GithubConstant.RATE_LIMIT_EXHAUSTED.equals(headers.getFirst(GithubConstant.HEADER_RATE_LIMIT_REMAINING))
-                || headers.containsKey(GithubConstant.HEADER_RETRY_AFTER);
+                || headers.containsHeader(GithubConstant.HEADER_RETRY_AFTER);
     }
 
     private static boolean namesRateLimit(RestClientResponseException exception) {

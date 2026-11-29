@@ -3,8 +3,8 @@ package com.korur.oba.apps.kaya.support;
 // 1. Framework-level
 
 // 2. Third-party
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.io.IOException;

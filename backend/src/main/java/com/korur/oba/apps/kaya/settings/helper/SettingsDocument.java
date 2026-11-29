@@ -3,7 +3,7 @@ package com.korur.oba.apps.kaya.settings.helper;
 // 1. Framework-level
 
 // 2. Third-party
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 // 3. Java SDK
 import java.util.List;

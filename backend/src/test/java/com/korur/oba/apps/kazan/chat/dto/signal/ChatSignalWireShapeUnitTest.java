@@ -7,10 +7,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 // 2. Third-party
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.json.JsonMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -41,13 +40,12 @@ class ChatSignalWireShapeUnitTest {
     private static final UUID CHANNEL_ID = UUID.fromString("00000000-0000-0000-0000-000000000005");
     private static final Instant CREATED_AT = Instant.parse("2026-10-20T09:15:30Z");
 
-    private final ObjectMapper objectMapper = JsonMapper.builder()
-            .findAndAddModules()
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-            .build();
+    // Jackson 3 defaults, the mapper Spring Boot gives the STOMP message converter: java.time
+    // values as ISO text and properties without an explicit order sorted alphabetically.
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     @Test
-    void messageSignal() throws JsonProcessingException {
+    void messageSignal() throws JacksonException {
         ChatMessageChangedEvent event = new ChatMessageChangedEvent(ChatMessageChangedEvent.Type.CREATED,
                 ORGANIZATION_ID, CHANNEL_ID, MESSAGE_ID, null, USER_ID, CREATED_AT, "nonce-1");
 
@@ -58,7 +56,7 @@ class ChatSignalWireShapeUnitTest {
     }
 
     @Test
-    void messageSignal_withVersionAndMessage() throws JsonProcessingException {
+    void messageSignal_withVersionAndMessage() throws JacksonException {
         Instant version = Instant.parse("2026-10-20T09:20:00Z");
         ChatMessageChangedEvent event = new ChatMessageChangedEvent(ChatMessageChangedEvent.Type.UPDATED,
                 ORGANIZATION_ID, CHANNEL_ID, MESSAGE_ID, null, USER_ID, CREATED_AT, null);
@@ -74,7 +72,7 @@ class ChatSignalWireShapeUnitTest {
     }
 
     @Test
-    void messageSignal_withVersionWithoutMessage() throws JsonProcessingException {
+    void messageSignal_withVersionWithoutMessage() throws JacksonException {
         Instant version = Instant.parse("2026-10-20T09:20:00Z");
         ChatMessageChangedEvent event = new ChatMessageChangedEvent(ChatMessageChangedEvent.Type.UPDATED,
                 ORGANIZATION_ID, CHANNEL_ID, MESSAGE_ID, null, USER_ID, CREATED_AT, null);
@@ -84,7 +82,7 @@ class ChatSignalWireShapeUnitTest {
     }
 
     @Test
-    void pinSignal() throws JsonProcessingException {
+    void pinSignal() throws JacksonException {
         ChatMessageChangedEvent event = new ChatMessageChangedEvent(ChatMessageChangedEvent.Type.PINNED,
                 ORGANIZATION_ID, CHANNEL_ID, MESSAGE_ID, THREAD_ID, USER_ID, CREATED_AT, null);
 
@@ -94,7 +92,7 @@ class ChatSignalWireShapeUnitTest {
     }
 
     @Test
-    void threadSignal() throws JsonProcessingException {
+    void threadSignal() throws JacksonException {
         ChatThreadChangedEvent event = new ChatThreadChangedEvent(ChatThreadChangedEvent.Type.CREATED,
                 ORGANIZATION_ID, CHANNEL_ID, THREAD_ID, MESSAGE_ID, List.of(USER_ID));
 
@@ -104,7 +102,7 @@ class ChatSignalWireShapeUnitTest {
     }
 
     @Test
-    void reactionSignal() throws JsonProcessingException {
+    void reactionSignal() throws JacksonException {
         ChatReactionChangedEvent event = new ChatReactionChangedEvent(ORGANIZATION_ID, CHANNEL_ID, MESSAGE_ID, null,
                 "👍", USER_ID, false);
 
@@ -114,7 +112,7 @@ class ChatSignalWireShapeUnitTest {
     }
 
     @Test
-    void unreadSignal() throws JsonProcessingException {
+    void unreadSignal() throws JacksonException {
         ChatUnreadResponse unread = new ChatUnreadResponse(
                 List.of(new ChatConversationUnreadResponse(CHANNEL_ID, CHANNEL_ID, 3, 1, MESSAGE_ID, CREATED_AT)),
                 List.of(new ChatConversationUnreadResponse(THREAD_ID, CHANNEL_ID, 2, 1, null, null)), 5, 2);
@@ -129,7 +127,7 @@ class ChatSignalWireShapeUnitTest {
     }
 
     @Test
-    void channelSignal() throws JsonProcessingException {
+    void channelSignal() throws JacksonException {
         ChatChannelChangedEvent event = new ChatChannelChangedEvent(ChatChannelChangedEvent.Type.UPDATED,
                 ORGANIZATION_ID, CHANNEL_ID, ChatChannelVisibility.PUBLIC, List.of());
 
@@ -138,13 +136,13 @@ class ChatSignalWireShapeUnitTest {
     }
 
     @Test
-    void threadMembershipSignal() throws JsonProcessingException {
+    void threadMembershipSignal() throws JacksonException {
         assertThat(objectMapper.writeValueAsString(ChatThreadMembershipSignal.of(THREAD_ID, true))).isEqualTo(
                 "{\"type\":\"THREAD_MEMBERSHIP_CHANGED\",\"threadId\":\"" + THREAD_ID + "\",\"member\":true}");
     }
 
     @Test
-    void typingSignal() throws JsonProcessingException {
+    void typingSignal() throws JacksonException {
         assertThat(objectMapper.writeValueAsString(ChatTypingSignal.of(USER_ID, null))).isEqualTo(
                 "{\"type\":\"TYPING\",\"userId\":\"" + USER_ID + "\",\"threadId\":null}");
         assertThat(objectMapper.writeValueAsString(ChatTypingSignal.of(USER_ID, THREAD_ID))).isEqualTo(
@@ -152,13 +150,13 @@ class ChatSignalWireShapeUnitTest {
     }
 
     @Test
-    void presenceSignal() throws JsonProcessingException {
+    void presenceSignal() throws JacksonException {
         assertThat(objectMapper.writeValueAsString(ChatPresenceSignal.of(USER_ID, true))).isEqualTo(
                 "{\"type\":\"PRESENCE\",\"userId\":\"" + USER_ID + "\",\"online\":true}");
     }
 
     @Test
-    void typingRequest() throws JsonProcessingException {
+    void typingRequest() throws JacksonException {
         assertThat(objectMapper.readValue("{\"channelId\":\"" + CHANNEL_ID + "\",\"threadId\":\"" + THREAD_ID
                 + "\"}", ChatTypingRequest.class)).isEqualTo(new ChatTypingRequest(CHANNEL_ID, THREAD_ID));
         assertThat(objectMapper.readValue("{\"channelId\":\"" + CHANNEL_ID + "\",\"threadId\":null}",

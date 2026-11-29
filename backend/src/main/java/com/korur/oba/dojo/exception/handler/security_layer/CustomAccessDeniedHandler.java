@@ -7,7 +7,8 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -76,7 +77,7 @@ public class CustomAccessDeniedHandler implements AccessDeniedHandler {
 
         try {
             objectMapper.writeValue(response.getWriter(), responseBody);
-        } catch (IOException ex) {
+        } catch (IOException | JacksonException ex) {
             throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED, Map.of(ExceptionConstant.ERROR, ex.getMessage()));
         }
     }
