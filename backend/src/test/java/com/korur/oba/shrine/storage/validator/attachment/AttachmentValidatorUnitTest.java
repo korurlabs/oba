@@ -72,14 +72,12 @@ class AttachmentValidatorUnitTest {
             String hash = "abc123";
             AttachmentCreateRequest request = new AttachmentCreateRequest(
                     "file.pdf", StorageEntityType.TICKET, entityId);
-            MultipartFile file = new MockMultipartFile(
-                    "file", "file.pdf", "application/pdf", new byte[]{1, 2, 3});
             Set<String> seen = new HashSet<>();
             seen.add(hash);
 
             // Act & Assert
             assertThrows(ValidationException.class,
-                    () -> attachmentValidator.ensureFileNotDuplicate(organizationId, file, request, hash, seen));
+                    () -> attachmentValidator.ensureFileNotDuplicate(organizationId, request, hash, seen));
         }
 
         @Test
@@ -89,8 +87,6 @@ class AttachmentValidatorUnitTest {
             String hash = "def456";
             AttachmentCreateRequest request = new AttachmentCreateRequest(
                     "file.pdf", StorageEntityType.TICKET, entityId);
-            MultipartFile file = new MockMultipartFile(
-                    "file", "file.pdf", "application/pdf", new byte[]{1, 2, 3});
             Set<String> seen = new HashSet<>();
             when(attachmentRepository.existsByEntityTypeAndFileHashAndOrganizationId(
                     StorageEntityType.TICKET, hash, organizationId))
@@ -98,7 +94,7 @@ class AttachmentValidatorUnitTest {
 
             // Act & Assert
             assertThrows(ValidationException.class,
-                    () -> attachmentValidator.ensureFileNotDuplicate(organizationId, file, request, hash, seen));
+                    () -> attachmentValidator.ensureFileNotDuplicate(organizationId, request, hash, seen));
         }
 
         @Test
@@ -108,15 +104,13 @@ class AttachmentValidatorUnitTest {
             String hash = "novel-hash";
             AttachmentCreateRequest request = new AttachmentCreateRequest(
                     "file.pdf", StorageEntityType.TICKET, entityId);
-            MultipartFile file = new MockMultipartFile(
-                    "file", "file.pdf", "application/pdf", new byte[]{1, 2, 3});
             Set<String> seen = new HashSet<>();
             when(attachmentRepository.existsByEntityTypeAndFileHashAndOrganizationId(
                     StorageEntityType.TICKET, hash, organizationId))
                     .thenReturn(false);
 
             // Act
-            assertDoesNotThrow(() -> attachmentValidator.ensureFileNotDuplicate(organizationId, file, request, hash, seen));
+            assertDoesNotThrow(() -> attachmentValidator.ensureFileNotDuplicate(organizationId, request, hash, seen));
 
             // Assert
             assertTrue(seen.contains(hash));
@@ -128,12 +122,10 @@ class AttachmentValidatorUnitTest {
             String hash = "sent-before";
             AttachmentCreateRequest request = new AttachmentCreateRequest(
                     "image.png", StorageEntityType.CHAT_MESSAGE, UUID.randomUUID());
-            MultipartFile file = new MockMultipartFile(
-                    "file", "image.png", "image/png", new byte[]{1, 2, 3});
             Set<String> seen = new HashSet<>();
 
             // Act
-            assertDoesNotThrow(() -> attachmentValidator.ensureFileNotDuplicate(organizationId, file, request, hash, seen));
+            assertDoesNotThrow(() -> attachmentValidator.ensureFileNotDuplicate(organizationId, request, hash, seen));
 
             // Assert
             verify(attachmentRepository, never()).existsByEntityTypeAndFileHashAndOrganizationId(any(), anyString(), any());
@@ -146,12 +138,10 @@ class AttachmentValidatorUnitTest {
             String hash = "attached-elsewhere";
             AttachmentCreateRequest request = new AttachmentCreateRequest(
                     "diagram.png", StorageEntityType.KALKAN_PAGE, UUID.randomUUID());
-            MultipartFile file = new MockMultipartFile(
-                    "file", "diagram.png", "image/png", new byte[]{1, 2, 3});
             Set<String> seen = new HashSet<>();
 
             // Act
-            assertDoesNotThrow(() -> attachmentValidator.ensureFileNotDuplicate(organizationId, file, request, hash, seen));
+            assertDoesNotThrow(() -> attachmentValidator.ensureFileNotDuplicate(organizationId, request, hash, seen));
 
             // Assert
             verify(attachmentRepository, never()).existsByEntityTypeAndFileHashAndOrganizationId(any(), anyString(), any());
@@ -164,14 +154,12 @@ class AttachmentValidatorUnitTest {
             String hash = "same-file";
             AttachmentCreateRequest request = new AttachmentCreateRequest(
                     "diagram.png", StorageEntityType.KALKAN_PAGE, UUID.randomUUID());
-            MultipartFile file = new MockMultipartFile(
-                    "file", "diagram.png", "image/png", new byte[]{1, 2, 3});
             Set<String> seen = new HashSet<>();
             seen.add(hash);
 
             // Act & Assert
             assertThrows(ValidationException.class,
-                    () -> attachmentValidator.ensureFileNotDuplicate(organizationId, file, request, hash, seen));
+                    () -> attachmentValidator.ensureFileNotDuplicate(organizationId, request, hash, seen));
         }
 
         @Test
@@ -181,8 +169,6 @@ class AttachmentValidatorUnitTest {
             String hash = "already-here";
             AttachmentCreateRequest request = new AttachmentCreateRequest(
                     "diagram.png", StorageEntityType.KALKAN_PAGE, pageId);
-            MultipartFile file = new MockMultipartFile(
-                    "file", "diagram.png", "image/png", new byte[]{1, 2, 3});
             Set<String> seen = new HashSet<>();
             when(attachmentRepository.findByEntityTypeAndEntityIdAndOrganizationId(StorageEntityType.KALKAN_PAGE, pageId, organizationId))
                     .thenReturn(List.of(Attachment.builder().fileHash("other").build(),
@@ -190,7 +176,7 @@ class AttachmentValidatorUnitTest {
 
             // Act
             ValidationException thrown = assertThrows(ValidationException.class,
-                    () -> attachmentValidator.ensureFileNotDuplicate(organizationId, file, request, hash, seen));
+                    () -> attachmentValidator.ensureFileNotDuplicate(organizationId, request, hash, seen));
 
             // Assert
             assertEquals("STG_VAL_005", thrown.getErrorCode());
@@ -204,14 +190,12 @@ class AttachmentValidatorUnitTest {
             String hash = "same-file";
             AttachmentCreateRequest request = new AttachmentCreateRequest(
                     "image.png", StorageEntityType.CHAT_MESSAGE, UUID.randomUUID());
-            MultipartFile file = new MockMultipartFile(
-                    "file", "image.png", "image/png", new byte[]{1, 2, 3});
             Set<String> seen = new HashSet<>();
             seen.add(hash);
 
             // Act & Assert
             assertThrows(ValidationException.class,
-                    () -> attachmentValidator.ensureFileNotDuplicate(organizationId, file, request, hash, seen));
+                    () -> attachmentValidator.ensureFileNotDuplicate(organizationId, request, hash, seen));
         }
     }
 

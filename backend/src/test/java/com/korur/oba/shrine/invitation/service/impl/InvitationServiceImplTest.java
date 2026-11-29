@@ -518,7 +518,7 @@ class InvitationServiceImplTest {
             when(invitationRepository.save(invitation)).thenReturn(invitation);
 
             // Act
-            invitationServiceImpl.revokeInvitation(admin, organizationId, invitation.getId());
+            invitationServiceImpl.revokeInvitation(organizationId, invitation.getId());
 
             // Assert
             assertEquals(InvitationStatus.REVOKED, invitation.getStatus());
@@ -536,7 +536,7 @@ class InvitationServiceImplTest {
 
             // Act & Assert
             NotFoundException exception = assertThrows(NotFoundException.class, () ->
-                    invitationServiceImpl.revokeInvitation(admin, organizationId, invitationId));
+                    invitationServiceImpl.revokeInvitation(organizationId, invitationId));
 
             assertEquals(ExceptionDomainInvitationError.NOT_INVITATION_FOUND.getCode(), exception.getErrorCode());
         }
@@ -556,7 +556,7 @@ class InvitationServiceImplTest {
 
             // Act & Assert
             assertThrows(com.korur.oba.dojo.exception.internal.auth.ForbiddenException.class, () ->
-                    invitationServiceImpl.revokeInvitation(admin, organizationId, invitation.getId()));
+                    invitationServiceImpl.revokeInvitation(organizationId, invitation.getId()));
 
             verify(invitationRepository, never()).save(any());
         }
@@ -585,7 +585,7 @@ class InvitationServiceImplTest {
 
             // Act & Assert
             ValidationException exception = assertThrows(ValidationException.class, () ->
-                    invitationServiceImpl.revokeInvitation(admin, organizationId, invitation.getId()));
+                    invitationServiceImpl.revokeInvitation(organizationId, invitation.getId()));
 
             assertEquals(ExceptionDomainInvitationError.VAL_INVITATION_NOT_PENDING.getCode(), exception.getErrorCode());
         }

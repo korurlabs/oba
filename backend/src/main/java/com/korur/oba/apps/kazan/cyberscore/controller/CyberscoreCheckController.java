@@ -82,7 +82,6 @@ public class CyberscoreCheckController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<CyberscoreCheckResponse>>> listChecks(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject CyberscoreCheckQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -214,14 +213,13 @@ public class CyberscoreCheckController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<CyberscoreCheckResponse>> setCheckStatus(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID checkId,
             @RequestBody @Valid CyberscoreCheckStatusRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 CyberscoreCheckControllerLogConstant.CHECK_STATUS_REQUEST);
 
-        CyberscoreCheckResponse response = checkService.setCheckStatus(user, organizationId, checkId, request);
+        CyberscoreCheckResponse response = checkService.setCheckStatus(organizationId, checkId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 CyberscoreCheckControllerLogConstant.CHECK_STATUS_COMPLETED);

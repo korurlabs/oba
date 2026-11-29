@@ -358,7 +358,7 @@ class ResourceAccessQueryServiceImplUnitTest {
                     ResourceAccessType.MAIL, resourceId, ResourceAccessAction.WRITE));
 
             verifyNoInteractions(organizationAccessService);
-            verify(resourceAccessValidator, never()).verifyMailRules(any(), any(), any());
+            verify(resourceAccessValidator, never()).verifyMailRules(any(), any());
         }
 
         @Test
@@ -388,7 +388,7 @@ class ResourceAccessQueryServiceImplUnitTest {
                     ResourceAccessType.MAIL, resourceId, organizationId);
             order.verify(organizationAccessService).verifyOrganizationAccess(organizationId, userId,
                     OrganizationMemberRole.MEMBER, App.OTAK);
-            order.verify(resourceAccessValidator).verifyMailRules(user, mail, ResourceAccessAction.READ);
+            order.verify(resourceAccessValidator).verifyMailRules(mail, ResourceAccessAction.READ);
         }
 
         @Test
@@ -403,8 +403,8 @@ class ResourceAccessQueryServiceImplUnitTest {
 
             verify(organizationAccessService, times(2)).verifyOrganizationAccess(organizationId, userId,
                     OrganizationMemberRole.ADMIN, App.OTAK);
-            verify(resourceAccessValidator).verifyMailRules(user, mail, ResourceAccessAction.WRITE);
-            verify(resourceAccessValidator).verifyMailRules(user, mail, ResourceAccessAction.DELETE);
+            verify(resourceAccessValidator).verifyMailRules(mail, ResourceAccessAction.WRITE);
+            verify(resourceAccessValidator).verifyMailRules(mail, ResourceAccessAction.DELETE);
         }
 
         @Test
@@ -416,7 +416,7 @@ class ResourceAccessQueryServiceImplUnitTest {
             assertThrows(ForbiddenException.class, () -> service.verifyResourceAccess(user, organizationId,
                     ResourceAccessType.MAIL, resourceId, ResourceAccessAction.WRITE));
 
-            verify(resourceAccessValidator, never()).verifyMailRules(any(), any(), any());
+            verify(resourceAccessValidator, never()).verifyMailRules(any(), any());
         }
 
         @Test
@@ -429,7 +429,7 @@ class ResourceAccessQueryServiceImplUnitTest {
 
             verify(organizationAccessService, times(ResourceAccessAction.values().length))
                     .verifyOrganizationAccess(organizationId, userId, OrganizationMemberRole.MEMBER, App.OTAK);
-            verify(resourceAccessValidator, never()).verifyMailRules(any(), any(), any());
+            verify(resourceAccessValidator, never()).verifyMailRules(any(), any());
         }
 
         @Test
@@ -467,7 +467,7 @@ class ResourceAccessQueryServiceImplUnitTest {
                     organizationId, ResourceAccessType.CAMPAIGN_CONTENT, resourceId, organizationId);
             verify(organizationAccessService, times(ResourceAccessAction.values().length))
                     .verifyOrganizationAccess(organizationId, userId, OrganizationMemberRole.MEMBER, App.OTAK);
-            verify(resourceAccessValidator, never()).verifyMailRules(any(), any(), any());
+            verify(resourceAccessValidator, never()).verifyMailRules(any(), any());
         }
     }
 

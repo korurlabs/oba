@@ -77,12 +77,11 @@ public class AlertRouteController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<AlertRouteResponse>>> listAlertRoutes(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 AlertRouteControllerLogConstant.ALERT_ROUTE_LIST_REQUEST);
 
-        List<AlertRouteResponse> response = alertRouteQueryService.listAlertRoutes(user, organizationId);
+        List<AlertRouteResponse> response = alertRouteQueryService.listAlertRoutes(organizationId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 AlertRouteControllerLogConstant.ALERT_ROUTE_LIST_COMPLETED);
@@ -170,13 +169,12 @@ public class AlertRouteController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteAlertRoute(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID routeId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 AlertRouteControllerLogConstant.ALERT_ROUTE_DELETE_REQUEST);
 
-        alertRouteService.deleteAlertRoute(user, organizationId, routeId);
+        alertRouteService.deleteAlertRoute(organizationId, routeId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 AlertRouteControllerLogConstant.ALERT_ROUTE_DELETE_COMPLETED);

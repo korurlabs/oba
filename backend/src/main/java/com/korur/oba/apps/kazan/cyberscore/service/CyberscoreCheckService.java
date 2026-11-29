@@ -63,13 +63,12 @@ public interface CyberscoreCheckService {
     /**
      * Sets a check's workflow status; the score does not change.
      *
-     * @param user           the authenticated user
      * @param organizationId the organization of the request
      * @param checkId        the check identifier
      * @param request        the new status
      * @return the updated check
      */
-    CyberscoreCheckResponse setCheckStatus(User user, UUID organizationId, UUID checkId,
+    CyberscoreCheckResponse setCheckStatus(UUID organizationId, UUID checkId,
                                            CyberscoreCheckStatusRequest request);
 
     /**

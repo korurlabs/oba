@@ -307,7 +307,7 @@ class OrganizationServiceImplUnitTest {
             when(organizationMapper.toDetailResponse(organization)).thenReturn(expectedResponse);
 
             // Act
-            OrganizationDetailResponse result = organizationServiceImpl.updateOrganization(user, organizationId, request);
+            OrganizationDetailResponse result = organizationServiceImpl.updateOrganization(organizationId, request);
 
             // Assert
             assertNotNull(result);
@@ -329,7 +329,7 @@ class OrganizationServiceImplUnitTest {
 
             // Act & Assert
             assertThrows(NotFoundException.class, () ->
-                    organizationServiceImpl.updateOrganization(user, organizationId, request));
+                    organizationServiceImpl.updateOrganization(organizationId, request));
         }
     }
 

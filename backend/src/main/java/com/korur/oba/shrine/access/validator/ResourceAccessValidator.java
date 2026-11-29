@@ -156,12 +156,11 @@ public class ResourceAccessValidator {
      * The lock is read with a row lock on the outreach, so a WRITE or DELETE must run inside a read-write
      * transaction; the attachment writes do.
      *
-     * @param user   the caller
      * @param mail   the loaded mail
      * @param action the action the caller wants to take
      * @throws ConflictException OTK_STA_011 on a WRITE or DELETE when the outreach is SENT
      */
-    public void verifyMailRules(User user, Mail mail, ResourceAccessAction action) {
+    public void verifyMailRules(Mail mail, ResourceAccessAction action) {
         if (action == ResourceAccessAction.READ) {
             return;
         }

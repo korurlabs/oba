@@ -12,7 +12,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.alertroute.dto.response.AlertRouteResponse;
-import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Read service interface for an organization's alert map: which board of the
@@ -23,11 +22,10 @@ public interface AlertRouteQueryService {
     /**
      * Lists the organization's alert routes, sorted by system key.
      *
-     * @param user           the authenticated user
      * @param organizationId the organization that owns the routes
      * @return the organization's alert routes in system key order
      */
-    List<AlertRouteResponse> listAlertRoutes(User user, UUID organizationId);
+    List<AlertRouteResponse> listAlertRoutes(UUID organizationId);
 
     /**
      * Returns the board id of every mapped system of one organization, keyed by

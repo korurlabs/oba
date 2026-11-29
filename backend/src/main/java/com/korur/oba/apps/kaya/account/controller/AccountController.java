@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -29,7 +28,6 @@ import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.dojo.security.annotation.GetUser;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.apps.kaya.account.constant.controller.AccountControllerLogConstant;
@@ -38,7 +36,6 @@ import com.korur.oba.apps.kaya.account.dto.request.AccountQueryRequest;
 import com.korur.oba.apps.kaya.account.dto.response.AccountDetailResponse;
 import com.korur.oba.apps.kaya.account.dto.response.AccountListResponse;
 import com.korur.oba.apps.kaya.account.service.AccountQueryService;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
@@ -73,7 +70,6 @@ public class AccountController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<AccountListResponse>>> getAccounts(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject AccountQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AccountControllerLogConstant.ACCOUNT_LIST_REQUEST, organizationId);
@@ -98,7 +94,6 @@ public class AccountController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AccountDetailResponse>> getAccount(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID id) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AccountControllerLogConstant.ACCOUNT_GET_REQUEST, id, organizationId);

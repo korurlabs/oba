@@ -95,7 +95,6 @@ public class RelationController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<RelationListResponse>>> listRelations(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject RelationQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, RelationControllerLogConstant.RELATION_LIST_REQUEST);
@@ -125,7 +124,6 @@ public class RelationController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<RelationOwnerCandidateResponse>>> listRelationOwnerCandidates(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 RelationControllerLogConstant.RELATION_OWNER_CANDIDATE_LIST_REQUEST);
@@ -191,7 +189,6 @@ public class RelationController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<RelationDetailResponse>> getRelation(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID relationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, RelationControllerLogConstant.RELATION_GET_REQUEST);
@@ -264,7 +261,6 @@ public class RelationController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<RelationDetailResponse>> updateRelation(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID relationId,
             @RequestBody @Valid RelationUpdateRequest request) {
@@ -299,7 +295,6 @@ public class RelationController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<RelationDetailResponse>> changeRelationStage(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID relationId,
             @RequestBody @Valid RelationStageRequest request) {
@@ -363,7 +358,6 @@ public class RelationController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteRelation(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID relationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, RelationControllerLogConstant.RELATION_DELETE_REQUEST);

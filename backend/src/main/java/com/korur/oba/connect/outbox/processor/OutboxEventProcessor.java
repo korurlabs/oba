@@ -96,7 +96,7 @@ public class OutboxEventProcessor {
 
             loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER,
                     OutboxProcessorLogConstant.OUTBOX_PROCESSING_MOVED_TO_DEAD_LETTER, fresh.getId());
-            outboxDeadEventService.moveToDeadLetter(fresh, ex);
+            outboxDeadEventService.moveToDeadLetter(fresh);
         } catch (Exception saveEx) {
             loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,
                     OutboxProcessorLogConstant.OUTBOX_PROCESSING_SAVE_FAILED, saveEx, event.getId());
@@ -130,7 +130,7 @@ public class OutboxEventProcessor {
 
                 loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER,
                         OutboxProcessorLogConstant.OUTBOX_PROCESSING_MOVED_TO_DEAD_LETTER, fresh.getId());
-                outboxDeadEventService.moveToDeadLetter(fresh, ex);
+                outboxDeadEventService.moveToDeadLetter(fresh);
             }
         } catch (Exception saveEx) {
             loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER,

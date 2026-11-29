@@ -104,8 +104,6 @@ public class DocumentTemplateController {
      * entity are optional filters. The legal entity filter keeps the templates that legal
      * entity may use: its own and those without a legal entity. The items carry no content and no file URLs; the detail does.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; unused here, the
-     *                       access check already ran
      * @param organizationId the organization from the X-Organization-ID header
      * @param request        the one-based page, the page size and the optional search, type, language and
      *                       legal entity
@@ -128,7 +126,6 @@ public class DocumentTemplateController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<DocumentTemplateListResponse>>> listDocumentTemplates(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject DocumentTemplateQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -201,8 +198,6 @@ public class DocumentTemplateController {
      * are short-lived, read-only signed URLs of the private blob container, so the client
      * opens them at once and asks again later rather than storing them.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; unused here, the
-     *                       access check already ran
      * @param organizationId the organization from the X-Organization-ID header
      * @param templateId     the template to read
      * @return 200 with the {@link DocumentTemplateDetailResponse}
@@ -225,7 +220,6 @@ public class DocumentTemplateController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<DocumentTemplateDetailResponse>> getDocumentTemplate(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID templateId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -365,8 +359,6 @@ public class DocumentTemplateController {
      * Delegates to {@link DocumentTemplateService#delete}. Attachments copied from the template
      * stay with their own content and blob.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; unused here, the
-     *                       access check already ran
      * @param organizationId the organization from the X-Organization-ID header
      * @param templateId     the template to delete
      * @return 200 with no data
@@ -389,7 +381,6 @@ public class DocumentTemplateController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteDocumentTemplate(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID templateId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,

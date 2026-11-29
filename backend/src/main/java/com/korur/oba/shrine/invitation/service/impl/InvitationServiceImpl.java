@@ -121,7 +121,7 @@ public class InvitationServiceImpl implements InvitationService {
 
     @Override
     @Transactional
-    public void revokeInvitation(User user, UUID organizationId, UUID invitationId) {
+    public void revokeInvitation(UUID organizationId, UUID invitationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 InvitationServiceLogConstant.INVITATION_REVOKING, invitationId);
 

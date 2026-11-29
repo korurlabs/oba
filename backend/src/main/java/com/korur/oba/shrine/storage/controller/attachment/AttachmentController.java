@@ -129,7 +129,6 @@ public class AttachmentController {
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "Check whether an attachment with identical content already exists")
     public ResponseEntity<CustomResponse<AttachmentExistsResponse>> checkAttachmentExists(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @RequestPart("metadata") AttachmentExistsCheckRequest metadata,
             @RequestPart("file") MultipartFile file) {

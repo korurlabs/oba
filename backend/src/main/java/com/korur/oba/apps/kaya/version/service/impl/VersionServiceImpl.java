@@ -183,7 +183,7 @@ public class VersionServiceImpl implements VersionService {
         Version current = currentOf(organizationId, owner);
         Version draft = newVersion(organizationId, owner, current, user.getId(), VersionSource.MANUAL);
         List<RenderedFile> currentFiles = versionQueryService.render(organizationId, current);
-        store(organizationId, draft, owner, sources(currentFiles), currentFiles);
+        store(organizationId, draft, sources(currentFiles), currentFiles);
         copyOverrides(organizationId, current, draft);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.DRAFT_CREATED,
                 draft.getId(), draft.getNumber(), owner.id(), owner.currentVersionId(), user.getId());
@@ -197,7 +197,7 @@ public class VersionServiceImpl implements VersionService {
         Owner owner = ownerOf(organizationId, draft);
         FileMode mode = Boolean.TRUE.equals(request.executable()) ? FileMode.EXECUTABLE : FileMode.FILE;
         if (mode == FileMode.EXECUTABLE) {
-            requireExecutablePath(draftId, owner, request.path());
+            requireExecutablePath(draftId, request.path());
         }
         byte[] content = decode(request.content(), request.encoding());
         requireUnlockedAndScoped(organizationId, owner, request.path(), mode, content);
@@ -235,7 +235,7 @@ public class VersionServiceImpl implements VersionService {
      * that is saved executable is stored as a script. A path no kind delivers is left to the parse,
      * which refuses it as NOT_DELIVERABLE.
      */
-    private void requireExecutablePath(UUID draftId, Owner owner, String path) {
+    private void requireExecutablePath(UUID draftId, String path) {
         Optional<EntityKind> kind = DeliveryPaths.classify(path, null)
                 .map(placed -> placed.entityKind(FileMode.EXECUTABLE));
         if (kind.isPresent() && kind.get() != EntityKind.HOOK && kind.get() != EntityKind.SCRIPT) {
@@ -366,7 +366,7 @@ public class VersionServiceImpl implements VersionService {
         Version draft = newVersion(organizationId, owner, current, user.getId(), VersionSource.ROLLBACK);
         List<RenderedFile> restoredFiles = versionQueryService.render(organizationId, restored);
         List<RenderedFile> currentFiles = versionQueryService.render(organizationId, current);
-        store(organizationId, draft, owner, sources(restoredFiles), currentFiles);
+        store(organizationId, draft, sources(restoredFiles), currentFiles);
         copyOverrides(organizationId, restored, draft);
         draft.setExecutableChange(executableChangeDetector.isExecutableChange(currentFiles, restoredFiles));
         versionRepository.saveAndFlush(draft);
@@ -443,7 +443,7 @@ public class VersionServiceImpl implements VersionService {
         }
 
         Version draft = newVersion(organizationId, owner, current, proposerId, VersionSource.CLI);
-        store(organizationId, draft, owner, List.copyOf(merged.values()), currentList);
+        store(organizationId, draft, List.copyOf(merged.values()), currentList);
         copyOverrides(organizationId, current, draft);
         syncOverrides(organizationId, draft, owner);
         draft.setExecutableChange(executableChangeDetector.isExecutableChange(currentList,
@@ -635,7 +635,7 @@ public class VersionServiceImpl implements VersionService {
      * Parses a whole file tree into a new version as a change of the base's files; a version without
      * files has nothing to parse.
      */
-    private void store(UUID organizationId, Version version, Owner owner, List<SourceFile> files, List<RenderedFile> base) {
+    private void store(UUID organizationId, Version version, List<SourceFile> files, List<RenderedFile> base) {
         if (!files.isEmpty()) {
             renderService.parseChange(organizationId, version.getId(), files, base);
         }

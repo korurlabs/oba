@@ -82,7 +82,6 @@ public class VersionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<VersionResponse>>> getVersions(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject VersionQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, VersionControllerLogConstant.VERSION_LIST_REQUEST,
@@ -108,7 +107,6 @@ public class VersionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<VersionDetailResponse>> getVersion(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID id) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, VersionControllerLogConstant.VERSION_GET_REQUEST, id, organizationId);
@@ -136,7 +134,6 @@ public class VersionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<VersionFileContentResponse>> getFile(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID id,
             @Parameter(description = "Path of the file relative to the repository root", example = ".agents/rules/core.md")
@@ -167,7 +164,6 @@ public class VersionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<FileDiffResponse>>> getDiff(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID id,
             @Parameter(description = "The version to compare with; the version's base when omitted")

@@ -112,7 +112,7 @@ class ContactControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<Void>> response =
-                controller.deleteContact(user, organizationId, relationId, contactId);
+                controller.deleteContact(organizationId, relationId, contactId);
 
         // Assert
         verify(contactService).delete(organizationId, relationId, contactId);
@@ -131,7 +131,7 @@ class ContactControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<ContactDetailResponse>> response =
-                controller.updateContact(user, organizationId, relationId, contactId, request);
+                controller.updateContact(organizationId, relationId, contactId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -147,7 +147,7 @@ class ContactControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<List<ContactListResponse>>> response =
-                controller.listContacts(user, organizationId, relationId);
+                controller.listContacts(organizationId, relationId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);

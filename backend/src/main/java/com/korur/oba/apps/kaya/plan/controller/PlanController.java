@@ -89,7 +89,6 @@ public class PlanController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<PlanListResponse>>> getPlans(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject PlanQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.PLAN_LIST_REQUEST, organizationId);
@@ -114,7 +113,6 @@ public class PlanController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlanFiltersResponse>> getFilters(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.FILTERS_REQUEST, organizationId);
         PlanFiltersResponse response = planQueryService.getFilters(organizationId);
@@ -168,7 +166,6 @@ public class PlanController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlanVersionContentResponse>> getVersion(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID planId,
             @PathVariable @Min(value = 1, message = PlanConstant.VERSION_NUMBER_MIN_MESSAGE) int number) {
@@ -198,7 +195,6 @@ public class PlanController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlanVersionDiffResponse>> getDiff(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID planId,
             @PathVariable @Min(value = 1, message = PlanConstant.VERSION_NUMBER_MIN_MESSAGE) int number) {

@@ -114,7 +114,7 @@ class RelationControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<List<RelationOwnerCandidateResponse>>> response =
-                controller.listRelationOwnerCandidates(user, organizationId);
+                controller.listRelationOwnerCandidates(organizationId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -164,7 +164,7 @@ class RelationControllerUnitTest {
         UUID relationId = UUID.randomUUID();
 
         // Act
-        ResponseEntity<CustomResponse<Void>> response = controller.deleteRelation(user, organizationId, relationId);
+        ResponseEntity<CustomResponse<Void>> response = controller.deleteRelation(organizationId, relationId);
 
         // Assert
         verify(relationService).delete(organizationId, relationId);
@@ -182,7 +182,7 @@ class RelationControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<List<RelationListResponse>>> response =
-                controller.listRelations(user, organizationId, request);
+                controller.listRelations(organizationId, request);
 
         // Assert
         assertThat(request.getType()).isNull();
