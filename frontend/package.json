@@ -54,7 +54,7 @@
       "@dnd-kit/core": "^6.3.1",
       "@dnd-kit/sortable": "^9.0.0",
       "@dnd-kit/utilities": "^3.2.2",
-      "@tanstack/react-virtual": "^3.14.27",
+      "@tanstack/react-virtual": "^3.14.28",
       "react-day-picker": "^9.8.0",
       "@radix-ui/react-accordion": "^1.2.11",
       "@radix-ui/react-alert-dialog": "^1.1.14",
