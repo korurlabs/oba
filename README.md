@@ -2,52 +2,60 @@
 
 [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/korur)](https://artifacthub.io/packages/search?repo=korur)
 
-Oba is the agentic operations platform for mission-critical companies. It is one API and one web workspace that host several apps sharing the same sign-in, organizations and members.
+Oba is an agentic operations platform for companies whose products and services cannot afford to go down. Agents run the operations work around the clock: they triage incidents, find the vulnerabilities that affect the organization's own systems, rate their impact and open the pull request that patches them, keep the security score current with every check, and track every backup that ran or failed. People steer, review and take over where judgment is needed, and the features and bugs the teams ship run on the same boards.
 
-| App | What it does |
-|---|---|
-| Kazan | Workflow management: projects, boards, tickets, sprints, milestones, a roadmap and incidents. |
-| Kaya | The agent configuration and session log of AI coding agents: rules, skills and lessons delivered to sessions as signed releases, and the sessions recorded back. |
-| Kalkan | A docs app: pages that developers and agents read and write from the browser or the terminal. |
-| Otak | Relations: leads, customers and suppliers, their contacts, events, document and mail templates, and outreach. |
-| Ulak | Platform administration of organizations. |
-| Account | A user's profile, organizations, invitations and onboarding. |
+Every step an agent takes is traceable. Each action is logged with the agent, the time, what it read and what it changed, so an organization can always answer who did what, why and with what result, whether the actor was a person or an agent.
 
-## Stack
+Agents and people work side by side on one leaderboard, because Oba is built for performance-driven teams in intense, mission-critical environments. Oba is not a general business platform: every app in it exists to run, prove or support mission-critical operations.
 
-- Backend: Spring Boot 3.5, Java 25, Maven; PostgreSQL 16 with Flyway migrations; Keycloak for sign-in; Azure Blob Storage (Azurite locally) for files.
-- Frontend: a Bun and Turborepo workspace of Next.js 16 apps with React 19 and Tailwind CSS v4, sharing the packages `@oba/ui` and `@oba/shared`; `kazan-mobile` is an Expo app.
-- CLI: a Go 1.26 module.
+## Apps
 
-## Layout
+Oba is one API and one web workspace. Its apps share the same sign-in, organizations and members, and each one answers one question.
+
+| App | Question it answers | Available today | In progress or planned |
+|---|---|---|---|
+| Kazan | What is happening in production, and what are we doing about it? | Tickets of type bug, feature, improvement, tech debt, problem and incident; boards, sprints, backlog, milestones and a roadmap; incidents opened from Alertmanager through alert routes; a leaderboard of resolved work on the home page; the cyberscore, a rating computed from the organization's weighted security checks, with a breakdown by category and a trend; daily updates, chats and a pull request channel | In progress: backup runs from Azure connections, then an assessment against the 3-2-1-1-0 rule. Planned: vulnerability records (KVE) with the organization's own impact score, linked to a CVE when one exists and also raised by its own scans, patched by an agent that opens a pull request; disaster recovery drills; chaos engineering; support tickets with SLA clocks |
+| Otak | Who do we work with, and can we trace every step from first contact to the end of the agreement? | Relations (leads, customers, suppliers) and their contacts; ideal customer profiles; outreach; campaigns on LinkedIn, X and newsletter; events; documents, mail templates and mail senders | Planned: contracts with their SLA terms, which Kazan's SLA clocks read |
+| Kalkan | What should be true, and can we prove it? | Technical documentation: pages that people and agents read and write from the browser or the terminal, with per-section access and history | Planned: the compliance database (policies, controls, risks, evidence) and a compliance score computed from Kazan's records |
+| Kaya | How do our AI agents work, and what did they do? | The agents log: the rules, skills, conventions, guardrails and lessons delivered to AI coding agent sessions as signed releases, and the sessions recorded back | |
+| Ulak | Who belongs to the organization, and what may they do? | Organization administration: people, agents, groups, access, invitations and legal entities | Planned: the organization's integrations |
+| Account | Who am I in Oba? | A user's profile, organizations, invitations and onboarding | |
+
+Kazan is where the work happens and Kalkan is where the standard is kept. A definition or target belongs in Kalkan and changes through review; a live state or an action belongs in Kazan and changes by the minute, often without a person. Otak owns the customer and the agreement, and Kazan owns the work done for them.
+
+Oba is not a monitoring tool. It stores no metrics or logs and evaluates no alert rules. It takes signals from the monitoring and security tools an organization already runs, and answers what a signal means, who is on it and how its handling is proven. A status that stops arriving is shown as unknown, never as the last green value.
+
+The `oba` CLI reaches every app from the terminal (`oba kazan`, `oba otak`, `oba kalkan`, `oba kaya`, `oba ulak`), so agents work through the same API as people. `kazan-mobile` is the Kazan app for phones.
+
+## Architecture
+
+The backend is Spring Boot 3.5 on Java 25 with Maven, PostgreSQL 16 with Flyway migrations, Keycloak for sign-in and Azure Blob Storage (Azurite locally) for files. The frontend is a Bun and Turborepo workspace of Next.js 16 apps with React 19 and Tailwind CSS v4, sharing the packages `@oba/ui` and `@oba/shared`; `kazan-mobile` is an Expo app. The CLI is a Go 1.26 module.
 
 ```
-backend/             the Oba API (package com.korur.oba): apps under apps.<app>, platform packages dojo, shrine, connect
-  docker-compose.yaml    PostgreSQL, Keycloak (realm "sensey", imported on start) and Azurite for local development
-frontend/            the Bun workspace
-  apps/              kazan, kaya, kalkan, otak, ulak, account, kazan-mobile
+backend/             the Oba API (package com.korur.oba): apps under apps.<app>; platform packages dojo, shrine, connect
+frontend/
+  apps/              kazan, otak, kalkan, kaya, ulak, account, kazan-mobile
   packages/          ui, shared
   tooling/           eslint, prettier and typescript configs
-cli/
-  oba/               `oba`, the Oba apps from the terminal; `oba kaya` delivers agent config to sessions and records them
+cli/oba/             the oba CLI
 scripts/             local start and stop scripts
 devstack.yaml        the local stack for devstack
 ```
+
+All data belongs to an organization, and integrations are per organization and authenticated by a token, so any organization can self-host Oba and connect it to its own cloud. A Helm chart is published at `oci://ghcr.io/korurlabs/charts/oba`.
 
 ## Run locally
 
 You need Java 25, Maven, Bun 1.3, Node.js 22, Go 1.26 for the CLI, and Docker or Podman with Compose.
 
-### Services
+Start PostgreSQL (`127.0.0.1:5438`), Keycloak (`http://localhost:8086`, realm `sensey` imported from `backend/src/main/resources/podman/keycloak/realm/`) and Azurite (`127.0.0.1:10000`):
 
 ```sh
 cd backend
 docker compose up -d
 ```
 
-This starts PostgreSQL on `127.0.0.1:5438`, Keycloak on `http://localhost:8086` with the realm `sensey` imported from `backend/src/main/resources/podman/keycloak/realm/`, and Azurite on `127.0.0.1:10000`, and creates the blob container.
-
-### Backend
+Start the API on `http://localhost:8080`; Flyway migrates the database on start:
 
 ```sh
 cd backend
@@ -57,9 +65,9 @@ export SPRING_PROFILES_ACTIVE=local,test
 mvn spring-boot:run
 ```
 
-The API listens on `http://localhost:8080` and Flyway migrates the database on start. The defaults in `backend/src/main/resources/application.properties` point at the services above; every value can be overridden with an environment variable. The API refuses to start without `ENCRYPTION_SECRET` and `AZURE_STORAGE_BLOB_BASE_URL`; keep the same `ENCRYPTION_SECRET` between restarts, or data encrypted earlier cannot be read. The `test` profile lets the API sign Kaya releases with a key it generates on each start; to keep one key, set `CONFIG_SIGNING_KEY` and `CONFIG_SIGNING_KEY_ID` instead and drop that profile.
+The API refuses to start without `ENCRYPTION_SECRET` and `AZURE_STORAGE_BLOB_BASE_URL`. Keep the same `ENCRYPTION_SECRET` between restarts, or data encrypted earlier cannot be read. The `test` profile signs Kaya releases with a key generated on each start; set `CONFIG_SIGNING_KEY` and `CONFIG_SIGNING_KEY_ID` and drop that profile to keep one key. Every other default is in `backend/src/main/resources/application.properties` and can be overridden with an environment variable.
 
-### Frontend
+Start a web app:
 
 ```sh
 cd frontend
@@ -68,27 +76,15 @@ cd apps/kazan
 bun run dev
 ```
 
-Each web app has a fixed dev port (`kazan` 3002, `kaya` 3014, `ulak` 3016, `account` 3017, `otak` 3018, `kalkan` 3019). An app reads its settings from the environment at run time: `API_BASE_URL` (`http://localhost:8080`), `AUTH_URL` and `BASE_URL` (the app's own URL), `AUTH_SECRET` (any random string; Kazan, Ulak, Account, Otak and Kalkan share one session cookie, so they need the same value), and `AUTH_KEYCLOAK_ISSUER` (`http://localhost:8086/realms/sensey`), `AUTH_KEYCLOAK_ID` (`oba`) and `AUTH_KEYCLOAK_SECRET` (the secret of the `oba` client in the imported realm). The URLs of the other apps go in `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `ULAK_URL` and `ACCOUNT_URL`.
+Each web app has a fixed dev port: `kazan` 3002, `kaya` 3014, `ulak` 3016, `account` 3017, `otak` 3018, `kalkan` 3019. An app reads `API_BASE_URL` (`http://localhost:8080`), `AUTH_URL` and `BASE_URL` (its own URL), `AUTH_SECRET`, `AUTH_KEYCLOAK_ISSUER` (`http://localhost:8086/realms/sensey`), `AUTH_KEYCLOAK_ID` (`oba`) and `AUTH_KEYCLOAK_SECRET` (the secret of the `oba` client in the imported realm) at run time. Kazan, Ulak, Account, Otak and Kalkan share one session cookie, so they need the same `AUTH_SECRET`. The URLs of the other apps go in `KAZAN_URL`, `KAYA_URL`, `KALKAN_URL`, `OTAK_URL`, `ULAK_URL` and `ACCOUNT_URL`.
 
-### With devstack
+Build and test the CLI with `make build` and `make test` in `cli/oba`.
 
-[devstack](https://github.com/korurlabs/devstack) starts the whole stack from `devstack.yaml` on ports of its own, so several checkouts can run side by side: `devstack up`. Its app units read their secrets through Kagi, so without a Kagi account use the steps above.
-
-### CLI
-
-```sh
-cd cli/oba
-make build       # bin/<name>
-make test
-```
+[devstack](https://github.com/korurlabs/devstack) starts the whole stack from `devstack.yaml` with `devstack up`, on ports of its own so several checkouts can run side by side. Its app units read their secrets through Kagi, so without a Kagi account use the steps above.
 
 ## Checks
 
-Every pull request and every push to `main` runs the workflows in `.github/workflows/` for the parts it changes:
-
-- `backend.yml`: `mvn clean verify`, the unit and integration tests against PostgreSQL and Azurite.
-- `frontend.yml`: `bun install --frozen-lockfile`, `bun run build`, the type check and the tests of every workspace.
-- `cli-oba.yml`: `make build`, `go vet`, `make test` and golangci-lint.
+Every pull request and every push to `main` runs the workflows in `.github/workflows/` for the parts it changes: `backend.yml` (`mvn clean verify` with the integration tests against PostgreSQL and Azurite), `frontend.yml` (build, type check and tests of every workspace) and `cli-oba.yml` (`make build`, `go vet`, `make test` and golangci-lint).
 
 ## Contributing
 
@@ -96,4 +92,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-Oba is free software under the GNU Affero General Public License v3.0; see [LICENSE](LICENSE). The `oba` CLI in `cli/oba` is under the MIT License ([cli/oba/LICENSE](cli/oba/LICENSE)). Everything else in this repository is under the AGPL-3.0.
+Oba is free software under the GNU Affero General Public License v3.0; see [LICENSE](LICENSE). The `oba` CLI in `cli/oba` is under the MIT License ([cli/oba/LICENSE](cli/oba/LICENSE)).
