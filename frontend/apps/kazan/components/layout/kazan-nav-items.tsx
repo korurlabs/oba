@@ -18,6 +18,7 @@ import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useChatChannelListRealtime } from "@/features/chat/hooks/use-chat-realtime";
 import { ChatChannelPurpose } from "@/features/chat/schemas";
 import { isCyberscoreClosed } from "@/features/cyberscore/lib/cyberscore-access";
+import { isVulnerabilitiesClosed } from "@/features/vulnerabilities/lib/vulnerability-access";
 import { BoardsNavItem } from "./sidebar-boards-nav";
 import { ChatChannelNavItem, ChatNavItem } from "./sidebar-chat-nav";
 import { SidebarItem } from "./sidebar-item";
@@ -37,8 +38,8 @@ export interface KazanNavGroups {
 
 /**
  * The rows of Kazan's navigation, in the two labelled sections of the menu. The
- * Cyberscore row is left out for a guest of the organization, whom the API
- * refuses the cyberscore; each channel row shows only once its channel
+ * Vulnerabilities and Cyberscore rows are left out for a guest of the
+ * organization, whom the API refuses both; each channel row shows only once its channel
  * exists. The chat rows follow channel changes on every page, not only in
  * the chat view.
  */
@@ -48,6 +49,7 @@ export function useKazanNavGroups(): KazanNavGroups {
   const me = meResponse?.data;
   const currentUserId = me?.id;
   const cyberscoreClosed = isCyberscoreClosed(me, me?.defaultOrganizationId);
+  const vulnerabilitiesClosed = isVulnerabilitiesClosed(me, me?.defaultOrganizationId);
   useChatChannelListRealtime();
 
   const operations: KazanNavRow[] = [
@@ -56,10 +58,20 @@ export function useKazanNavGroups(): KazanNavGroups {
       id: "incidents",
       node: <SidebarItem href="/incidents" label={t("incidents")} icon={Siren} />,
     },
-    {
-      id: "vulnerabilities",
-      node: <SidebarItem href="/vulnerabilities" label={t("vulnerabilities")} icon={ShieldAlert} />,
-    },
+    ...(vulnerabilitiesClosed
+      ? []
+      : [
+          {
+            id: "vulnerabilities",
+            node: (
+              <SidebarItem
+                href="/vulnerabilities"
+                label={t("vulnerabilities")}
+                icon={ShieldAlert}
+              />
+            ),
+          },
+        ]),
     {
       id: "disasterDrills",
       node: <SidebarItem href="/disaster-drills" label={t("disasterDrills")} icon={LifeBuoy} />,

@@ -1444,9 +1444,81 @@
   },
   "vulnerabilities": {
     "title": "Kwetsbaarheden",
-    "description": "De zwakke plekken in je systemen, met hun ernst, eigenaar en herstelstatus.",
+    "description": "De kwetsbaarheden die je organisatie raken, elk onder een eigen sleutel, met hun impact en status.",
     "emptyTitle": "Nog geen kwetsbaarheden",
-    "emptyDescription": "Kwetsbaarheden die je bijhoudt verschijnen hier."
+    "emptyDescription": "Leg een kwetsbaarheid vast die je organisatie raakt, en ze krijgt hier haar sleutel.",
+    "emptyFiltered": "Geen kwetsbaarheid past bij deze filters",
+    "add": "Kwetsbaarheid toevoegen",
+    "addDescription": "De sleutel wordt bij het opslaan toegekend en verandert nooit.",
+    "editTitle": "{key} bewerken",
+    "editDescription": "Wijzig de titel, de beschrijving, de impactscore of de status.",
+    "edit": "Bewerken",
+    "delete": "Verwijderen",
+    "deleteTitle": "{key} verwijderen?",
+    "deleteConfirm": "{key} \"{title}\" verdwijnt uit elke lijst. De sleutel wordt nooit aan een andere kwetsbaarheid gegeven.",
+    "creatorUnknown": "Onbekend",
+    "columns": {
+      "key": "Sleutel",
+      "title": "Titel",
+      "impact": "Impact",
+      "status": "Status",
+      "creator": "Aangemaakt door",
+      "updatedAt": "Bijgewerkt",
+      "actions": "Acties"
+    },
+    "fields": {
+      "title": "Titel",
+      "description": "Beschrijving",
+      "impactScore": "Impactscore",
+      "impactScoreHint": "0,0 tot 10,0, één decimaal, op de CVSS-schaal.",
+      "status": "Status",
+      "impactPreview": "Impact",
+      "impactPreviewEmpty": "Typ een score om de ernst te zien."
+    },
+    "filter": {
+      "search": "Zoek op sleutel of titel",
+      "severity": "Ernst",
+      "status": "Status",
+      "clear": "Filters wissen"
+    },
+    "statuses": {
+      "OPEN": "Open",
+      "IN_PROGRESS": "In behandeling",
+      "IN_REVIEW": "In review",
+      "RESOLVED": "Opgelost",
+      "RISK_ACCEPTED": "Risico geaccepteerd",
+      "NOT_AFFECTED": "Niet geraakt"
+    },
+    "severities": {
+      "CRITICAL": "Kritiek",
+      "HIGH": "Hoog",
+      "MEDIUM": "Gemiddeld",
+      "LOW": "Laag",
+      "NONE": "Geen"
+    },
+    "toast": {
+      "created": "{key} vastgelegd",
+      "updated": "Kwetsbaarheid bijgewerkt",
+      "statusUpdated": "Status bijgewerkt",
+      "deleted": "Kwetsbaarheid verwijderd",
+      "saveError": "De kwetsbaarheid kon niet worden opgeslagen",
+      "deleteError": "De kwetsbaarheid kon niet worden verwijderd"
+    },
+    "errors": {
+      "notFound": "Deze kwetsbaarheid bestaat niet meer.",
+      "notAllowed": "Je rol in deze organisatie staat dit niet toe.",
+      "invalid": "Een veld is niet geldig. Controleer de waarden en probeer het opnieuw.",
+      "titleRequired": "Vul een titel in.",
+      "titleTooLong": "De titel mag hoogstens 255 tekens hebben.",
+      "descriptionTooLong": "De beschrijving mag hoogstens 5000 tekens hebben.",
+      "impactScoreRequired": "Vul een impactscore in.",
+      "impactScoreFormat": "Vul een getal in met hoogstens één decimaal, zoals 9,7.",
+      "impactScoreRange": "De impactscore ligt tussen 0,0 en 10,0."
+    },
+    "noAccess": {
+      "title": "Kwetsbaarheden zijn voor leden van de organisatie",
+      "description": "Je bent gast in {organization}, en gasten zien de kwetsbaarheden niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+    }
   },
   "disasterDrills": {
     "title": "Rampoefeningen",
