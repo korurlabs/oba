@@ -9,11 +9,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.security.token.constant.ApiTokenConstant;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,7 +53,7 @@ class ApiTokenRateLimiterUnitTest {
 
     private void chargeBudget(UUID tokenId) {
         for (int charge = 0; charge < BUDGET; charge++) {
-            assertTrue(limiter.tryCharge(tokenId, BUDGET), "charge " + (charge + 1));
+            assertTrue(limiter.tryCharge(tokenId, BUDGET).isEmpty(), "charge " + (charge + 1));
         }
     }
 
@@ -65,17 +67,28 @@ class ApiTokenRateLimiterUnitTest {
         UUID tokenId = UUID.randomUUID();
         chargeBudget(tokenId);
 
-        assertFalse(limiter.tryCharge(tokenId, BUDGET));
-        assertFalse(limiter.tryCharge(tokenId, BUDGET));
+        assertFalse(limiter.tryCharge(tokenId, BUDGET).isEmpty());
+        assertFalse(limiter.tryCharge(tokenId, BUDGET).isEmpty());
+    }
+
+    @Test
+    void tryCharge_overTheBudget_namesTheTimeUntilTheWindowEnds() {
+        UUID tokenId = UUID.randomUUID();
+        chargeBudget(tokenId);
+
+        clock.advance(Duration.ofMillis(20_400));
+
+        assertEquals(Optional.of(Duration.ofSeconds(ApiTokenConstant.RATE_WINDOW_SECONDS).minusMillis(20_400)),
+                limiter.tryCharge(tokenId, BUDGET));
     }
 
     @Test
     void tryCharge_budgetOfOneToken_doesNotCountForAnother() {
         UUID busy = UUID.randomUUID();
         chargeBudget(busy);
-        assertFalse(limiter.tryCharge(busy, BUDGET));
+        assertFalse(limiter.tryCharge(busy, BUDGET).isEmpty());
 
-        assertTrue(limiter.tryCharge(UUID.randomUUID(), BUDGET));
+        assertTrue(limiter.tryCharge(UUID.randomUUID(), BUDGET).isEmpty());
     }
 
     @Test
@@ -85,18 +98,18 @@ class ApiTokenRateLimiterUnitTest {
 
         clock.advance(Duration.ofSeconds(ApiTokenConstant.RATE_WINDOW_SECONDS - 1));
 
-        assertFalse(limiter.tryCharge(tokenId, BUDGET));
+        assertFalse(limiter.tryCharge(tokenId, BUDGET).isEmpty());
     }
 
     @Test
     void tryCharge_afterTheWindowEnds_startsAFreshBudget() {
         UUID tokenId = UUID.randomUUID();
         chargeBudget(tokenId);
-        assertFalse(limiter.tryCharge(tokenId, BUDGET));
+        assertFalse(limiter.tryCharge(tokenId, BUDGET).isEmpty());
 
         clock.advance(Duration.ofSeconds(ApiTokenConstant.RATE_WINDOW_SECONDS));
 
         chargeBudget(tokenId);
-        assertFalse(limiter.tryCharge(tokenId, BUDGET));
+        assertFalse(limiter.tryCharge(tokenId, BUDGET).isEmpty());
     }
 }

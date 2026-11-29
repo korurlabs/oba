@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -29,6 +30,7 @@ import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.token.TestTokenKinds;
 import com.korur.oba.dojo.security.token.authentication.ApiTokenAuthentication;
+import com.korur.oba.dojo.security.token.constant.ApiTokenConstant;
 import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
 import com.korur.oba.dojo.security.token.helper.ApiTokenKindRegistry;
@@ -271,7 +273,7 @@ class ApiTokenAuthenticationFilterUnitTest {
     }
 
     @Test
-    void doFilter_agentTokenOverItsKindsBudget_answers429WithTheLimitAfterMarkingTheUse() throws Exception {
+    void doFilter_agentTokenOverItsKindsBudget_answers429WithTheLimitAndTheWaitAfterMarkingTheUse() throws Exception {
         ApiToken token = token(ApiTokenKind.AGENT);
         when(apiTokenQueryService.authenticate(AGENT_TOKEN)).thenReturn(token);
         for (int sent = 1; sent <= TestTokenKinds.AGENT_REQUESTS_PER_MINUTE; sent++) {
@@ -288,7 +290,8 @@ class ApiTokenAuthenticationFilterUnitTest {
         assertEquals("TST_API_002", errorCode());
         JsonNode body = objectMapper.readTree(response.getContentAsString());
         assertEquals(TestTokenKinds.AGENT_REQUESTS_PER_MINUTE, body.path("error").path("errorValues").path("limit").asInt());
-        assertNull(response.getHeader("Retry-After"));
+        // The clock stands still, so the whole window is left.
+        assertEquals(Long.toString(ApiTokenConstant.RATE_WINDOW_SECONDS), response.getHeader(HttpHeaders.RETRY_AFTER));
         assertNull(chain.getRequest());
         verify(apiTokenService, times(TestTokenKinds.AGENT_REQUESTS_PER_MINUTE + 1)).markUsed(token.getId());
     }

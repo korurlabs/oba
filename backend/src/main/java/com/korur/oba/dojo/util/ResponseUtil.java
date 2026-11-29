@@ -6,8 +6,10 @@ import org.springframework.http.ResponseEntity;
 
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.dto.PaginationDetailsResponse;
+import com.korur.oba.dojo.exception.constant.ExceptionConstant;
 import com.korur.oba.dojo.exception.internal.infrastructure.ErrorResponse;
 
+import java.time.Duration;
 import java.util.List;
 
 public final class ResponseUtil {
@@ -58,5 +60,19 @@ public final class ResponseUtil {
 
     public static <T> ResponseEntity<CustomResponse<T>> error(HttpStatus status, String message, ErrorResponse error) {
         return ResponseEntity.status(status.value()).body(new CustomResponse<>(false, message, null, null, error));
+    }
+
+    /**
+     * The Retry-After value in delay-seconds, the form RFC 9110 section 10.2.3 defines for 429 (RFC 6585
+     * section 4) and 503. Whole seconds are rounded up, never below
+     * {@link ExceptionConstant#RETRY_AFTER_MIN_SECONDS}, so a client that waits that long does not meet the
+     * same limit again.
+     *
+     * @param retryAfter how long until the limit lets the client in again
+     * @return the header value
+     */
+    public static String retryAfterSeconds(Duration retryAfter) {
+        long wholeSeconds = retryAfter.toSeconds() + (retryAfter.toNanosPart() == 0 ? 0 : 1);
+        return Long.toString(Math.max(ExceptionConstant.RETRY_AFTER_MIN_SECONDS, wholeSeconds));
     }
 }

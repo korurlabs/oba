@@ -2,6 +2,8 @@ package com.korur.oba.shrine.agent.integration;
 
 // 1. Framework-level
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // 4. Internal
@@ -10,6 +12,7 @@ import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -20,7 +23,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * An agent stays a MEMBER without the rights of the higher roles: no path raises it to ADMIN or OWNER,
  * neither a person's role change, invitation or new board nor the agent's own new board, and its token
- * is refused with 429 once it spends its per-minute request budget.
+ * is refused with 429 once it spends its per-minute request budget, told in Retry-After how long until
+ * the budget is whole again.
  */
 class AgentLimitsIT extends AbstractAgentIT {
 
@@ -28,6 +32,7 @@ class AgentLimitsIT extends AbstractAgentIT {
     private static final String AGENT_RATE_LIMITED = "AGT_SEC_003";
     private static final String AGENT_TARGET_REFUSED = "AGT_VAL_001";
     private static final int AGENT_REQUESTS_PER_MINUTE = 120;
+    private static final long AGENT_RATE_WINDOW_SECONDS = 60;
 
     private static MockHttpServletRequestBuilder bearer(MockHttpServletRequestBuilder builder, String token) {
         return builder.header("Authorization", "Bearer " + token);
@@ -140,18 +145,23 @@ class AgentLimitsIT extends AbstractAgentIT {
     }
 
     @Test
-    void agentToken_overItsRequestBudget_answers429WithTheLimit() throws Exception {
+    void agentToken_overItsRequestBudget_answers429WithTheLimitAndRetryAfter() throws Exception {
         Tenant tenant = newTenant();
         String token = issueToken(tenant, routineAgent(tenant));
 
         for (int sent = 1; sent <= AGENT_REQUESTS_PER_MINUTE; sent++) {
             mockMvc.perform(bearer(get("/users/me"), token)).andExpect(status().isOk());
         }
-        mockMvc.perform(bearer(get("/users/me"), token))
+        MvcResult refused = mockMvc.perform(bearer(get("/users/me"), token))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.error.code").value(AGENT_RATE_LIMITED))
                 .andExpect(jsonPath("$.error.errorValues.limit").value(AGENT_REQUESTS_PER_MINUTE))
-                .andExpect(header().doesNotExist("Retry-After"));
+                .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+                .andReturn();
+
+        // The seconds left in the token's window: at least one, at most the whole window.
+        long retryAfter = Long.parseLong(refused.getResponse().getHeader(HttpHeaders.RETRY_AFTER));
+        assertTrue(retryAfter >= 1 && retryAfter <= AGENT_RATE_WINDOW_SECONDS, "Retry-After " + retryAfter);
     }
 
     @Test

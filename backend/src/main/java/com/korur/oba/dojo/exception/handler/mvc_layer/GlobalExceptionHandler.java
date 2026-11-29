@@ -647,19 +647,17 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Adds Retry-After in delay-seconds, the form RFC 9110 section 10.2.3 defines for 429 (RFC 6585
-     * section 4) and 503. Whole seconds are rounded up, never below one, so a client that waits that
-     * long does not meet the same limit again. Without a delay the answer is returned unchanged.
+     * Adds Retry-After in delay-seconds, see {@link ResponseUtil#retryAfterSeconds}. Without a delay the
+     * answer is returned unchanged.
      */
     private static ResponseEntity<CustomResponse<Void>> withRetryAfter(ResponseEntity<CustomResponse<Void>> response,
                                                                        Duration retryAfter) {
         if (retryAfter == null) {
             return response;
         }
-        long wholeSeconds = retryAfter.toSeconds() + (retryAfter.toNanosPart() == 0 ? 0 : 1);
         return ResponseEntity.status(response.getStatusCode())
                 .headers(response.getHeaders())
-                .header(HttpHeaders.RETRY_AFTER, Long.toString(Math.max(ExceptionConstant.RETRY_AFTER_MIN_SECONDS, wholeSeconds)))
+                .header(HttpHeaders.RETRY_AFTER, ResponseUtil.retryAfterSeconds(retryAfter))
                 .body(response.getBody());
     }
 }
