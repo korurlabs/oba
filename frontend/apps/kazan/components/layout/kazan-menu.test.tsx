@@ -245,6 +245,28 @@ describe("KazanMenu", () => {
     });
   });
 
+  describe("the Vulnerabilities row", () => {
+    for (const role of ["OWNER", "ADMIN", "MEMBER"]) {
+      test(`shows for a ${role} of the organization`, () => {
+        meRole = role;
+        expect(markup()).toContain('href="/vulnerabilities"');
+      });
+    }
+
+    test("is left out for a GUEST, whom the API refuses the vulnerabilities", () => {
+      meRole = "GUEST";
+      const html = markup();
+      expect(html).not.toContain('href="/vulnerabilities"');
+      expect(html).not.toContain(`<span>${sidebar.vulnerabilities}</span>`);
+      expect(html).toContain('href="/incidents"');
+    });
+
+    test("shows while the role in the organization is not known", () => {
+      meRole = undefined;
+      expect(markup()).toContain('href="/vulnerabilities"');
+    });
+  });
+
   describe("the Updates and PR rows", () => {
     test("show only once their channel exists", () => {
       channels = [];
