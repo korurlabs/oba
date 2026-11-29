@@ -796,4 +796,36 @@ class SprintSeriesServiceImplUnitTest {
                             constraintName));
         }
     }
+
+    @Nested
+    class OnBoardDeleted {
+
+        @Test
+        void boardInASeries_locksTheSeriesAndRemovesOnlyThatBoard() {
+            Board beta = board("Beta");
+            SprintSeries shared = atEndSeries(alpha, beta);
+            SprintSeriesBoard betaRow = shared.getBoards().get(1);
+            when(sprintSeriesBoardRepository.findByBoard_Id(beta.getId())).thenReturn(Optional.of(betaRow));
+            when(sprintSeriesRepository.findByIdForUpdate(shared.getId())).thenReturn(Optional.of(shared));
+
+            sprintSeriesServiceImpl.onBoardDeleted(beta.getId());
+
+            InOrder order = inOrder(sprintSeriesRepository, entityManager);
+            order.verify(sprintSeriesRepository).findByIdForUpdate(shared.getId());
+            order.verify(entityManager).refresh(shared);
+            order.verify(sprintSeriesRepository).save(shared);
+            assertEquals(1, shared.getBoards().size());
+            assertSame(alpha, shared.getBoards().get(0).getBoard());
+        }
+
+        @Test
+        void boardInNoSeries_changesNothing() {
+            Board beta = board("Beta");
+            when(sprintSeriesBoardRepository.findByBoard_Id(beta.getId())).thenReturn(Optional.empty());
+
+            sprintSeriesServiceImpl.onBoardDeleted(beta.getId());
+
+            verifyNoInteractions(sprintSeriesRepository, entityManager);
+        }
+    }
 }
