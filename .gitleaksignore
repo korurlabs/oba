@@ -17,3 +17,7 @@ bf4a2f4d18cdd6d42162c95f00accb4f1bdc0069:frontend/apps/ulak/features/agents/hook
 # the token from an environment variable (curl -u "$SONAR_TOKEN:"), not a value.
 69bfb68dc3fa1d2d529bac72902a5fc833c683e3:.github/actions/sonarqube/action.yml:curl-auth-user:313
 69bfb68dc3fa1d2d529bac72902a5fc833c683e3:.github/actions/sonarqube/action.yml:curl-auth-user:336
+
+# OidcConstant.PEM_PRIVATE_BEGIN is the PEM header line "-----BEGIN PRIVATE KEY-----"
+# that the code uses to recognise a key, not a key.
+2ef996e7104b7522cc446be6005fa3d68be5a273:backend/src/main/java/com/korur/oba/connect/oidc/constant/OidcConstant.java:private-key:37
