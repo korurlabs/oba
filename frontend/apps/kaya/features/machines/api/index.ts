@@ -14,10 +14,6 @@ import {
   type MachineTokenCreatedResponse,
 } from "../schemas";
 
-/** The platform's agent list of an organization, outside Kaya's own `/kaya` paths. */
-const AGENTS_ROUTE = (organizationId: string) =>
-  `/organizations/${encodeURIComponent(organizationId)}/agents`;
-
 /** Every machine of the organization, by user and machine name; not paged. */
 export async function listMachines(params: MachineQueryRequest) {
   const res = await api.get<ApiResponse<MachineResponse[]>>(API_ROUTES.machines.list, { params });
@@ -65,6 +61,6 @@ export async function retireMachine(id: string) {
  * outside Kaya's own API.
  */
 export async function listAgents(organizationId: string): Promise<ApiResponse<MachineAgent[]>> {
-  const res = await api.get<ApiResponse<unknown>>(AGENTS_ROUTE(organizationId));
+  const res = await api.get<ApiResponse<unknown>>(API_ROUTES.organizations.agents(organizationId));
   return { ...res.data, data: z.array(machineAgentSchema).parse(res.data.data ?? []) };
 }

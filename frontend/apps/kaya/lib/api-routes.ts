@@ -1,7 +1,7 @@
 /**
  * API paths, relative to the API origin of the run-time config (`API_BASE_URL`).
- * Kaya's own endpoints sit under `/kaya`; the user, the organizations and their
- * members belong to the platform and keep its paths.
+ * Kaya's own endpoints sit under `/kaya`; the user, the organizations, their
+ * members and their agents belong to the platform and keep its paths.
  */
 export const API_ROUTES = {
   users: {
@@ -10,6 +10,8 @@ export const API_ROUTES = {
   organizations: {
     members: (organizationId: string) =>
       `/organizations/${encodeURIComponent(organizationId)}/members`,
+    agents: (organizationId: string) =>
+      `/organizations/${encodeURIComponent(organizationId)}/agents`,
   },
   sessions: {
     list: "/kaya/sessions",

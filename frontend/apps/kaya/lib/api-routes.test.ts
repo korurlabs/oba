@@ -79,4 +79,9 @@ describe("platform routes", () => {
     expect(API_ROUTES.organizations.members("o-1")).toBe("/organizations/o-1/members");
     expect(API_ROUTES.organizations.members("a/b")).toBe("/organizations/a%2Fb/members");
   });
+
+  test("the organization's agents keep the platform path", () => {
+    expect(API_ROUTES.organizations.agents("o-1")).toBe("/organizations/o-1/agents");
+    expect(API_ROUTES.organizations.agents("a/b")).toBe("/organizations/a%2Fb/agents");
+  });
 });
