@@ -202,6 +202,12 @@ public final class AgentRunConstant {
     public static final List<AgentRunState> RUNNING_STATES = List.of(AgentRunState.RUNNING);
 
     /**
+     * The one state a lost fire ends a run from: claimed and fired, but not started by a session. A run
+     * whose session started after the sweep read it is RUNNING and keeps running.
+     */
+    public static final List<AgentRunState> QUEUED_STATES = List.of(AgentRunState.QUEUED);
+
+    /**
      * The order in which an agent's queued runs are fired: work on an open pull request first, so a
      * reviewer waits as little as possible, then the build of an approved plan, then new plans.
      */

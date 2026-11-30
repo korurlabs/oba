@@ -100,6 +100,45 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         assertTrue(List.of("TIMED_OUT", "CANCELLED").contains(state), "the run ended once, as " + state);
     }
 
+    /**
+     * A transaction of the test starts the run, as a session's start does, and holds the run row until the
+     * sweep, which read the run as QUEUED with its fires used up, waits on it. The sweep's end names only
+     * QUEUED, so once the start commits it finds no run to end, and the run keeps running.
+     */
+    @Test
+    void recoverFires_runStartsAfterTheSweepReadIt_keepsRunningAndIsNotReported() throws Exception {
+        // Arrange
+        String agentId = fireableAgent();
+        String ticketId = createTicket(agentId);
+        String runId = runIdOf(ticketId, agentId);
+        awaitFired(runId);
+        awaitFireRoundsDone();
+        jdbcTemplate.update("UPDATE kazan.ticket_agent_runs SET fire_count = 2, "
+                + "fire_status = 'FIRED'::shrine_agent_routine_fire_status_enum, fired_at = now() - interval '1 day' "
+                + "WHERE id = ?::uuid", runId);
+        long commentsBefore = comments(ticketId);
+        ExecutorService executor = pool(1);
+
+        // Act
+        try {
+            Holder start = hold(executor, () -> jdbcTemplate.update("UPDATE kazan.ticket_agent_runs "
+                    + "SET state = 'RUNNING'::kazan_ticket_agent_run_state_enum, started_at = now(), "
+                    + "deadline_at = now() + interval '1 hour' WHERE id = ?::uuid", runId), true);
+            Future<Integer> sweep = executor.submit(() -> agentRunSweepService.recoverFires());
+            awaitBlockedSessions(1);
+            start.end();
+            sweep.get(60, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        // Assert
+        Map<String, Object> run = run(runId);
+        assertEquals("RUNNING", run.get("state"));
+        assertNull(run.get("failure_reason"));
+        assertEquals(0, comments(ticketId) - commentsBefore, "a run that started is not reported as lost");
+    }
+
     @Test
     void sweep_runFiredJustNowAndRunWithinItsDeadline_leavesBothAsTheyAre() throws Exception {
         // Arrange

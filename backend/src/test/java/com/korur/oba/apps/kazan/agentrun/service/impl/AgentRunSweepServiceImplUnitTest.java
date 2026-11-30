@@ -122,7 +122,7 @@ class AgentRunSweepServiceImplUnitTest {
         void firedWithoutAStartAndFiresUsedUp_failsAsLostAndReportsIt() {
             AgentRun run = firedRun(RoutineFireStatus.FIRED, MAX_FIRES_PER_RUN, minutesAgo(16));
             when(agentRunRepository.end(run.getId(), AgentRunState.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST,
-                    null, AgentRunConstant.OPEN_STATES, AT)).thenReturn(1);
+                    null, AgentRunConstant.QUEUED_STATES, AT)).thenReturn(1);
 
             assertEquals(1, service.recoverFires());
 
@@ -131,7 +131,7 @@ class AgentRunSweepServiceImplUnitTest {
             InOrder order = inOrder(ticketQueryService, agentRunRepository, agentRunTicketReporter);
             order.verify(ticketQueryService).lockForUpdate(TICKET_ID);
             order.verify(agentRunRepository).end(run.getId(), AgentRunState.FAILED,
-                    AgentPullRequestConstant.REASON_FIRE_LOST, null, AgentRunConstant.OPEN_STATES, AT);
+                    AgentPullRequestConstant.REASON_FIRE_LOST, null, AgentRunConstant.QUEUED_STATES, AT);
             order.verify(agentRunTicketReporter).reportEnd(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_FIRE_LOST, AgentRunKind.BUILD, MAX_FIRES_PER_RUN,
                             AgentRunConstant.NO_SESSION_URL));
@@ -162,10 +162,24 @@ class AgentRunSweepServiceImplUnitTest {
         void changedByAnotherInstanceFirst_isNotFiredOrReportedAgain() {
             AgentRun run = firedRun(RoutineFireStatus.FIRED, MAX_FIRES_PER_RUN, minutesAgo(16));
             when(agentRunRepository.end(run.getId(), AgentRunState.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST,
-                    null, AgentRunConstant.OPEN_STATES, AT)).thenReturn(0);
+                    null, AgentRunConstant.QUEUED_STATES, AT)).thenReturn(0);
 
             assertEquals(0, service.recoverFires());
 
+            verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
+        }
+
+        @Test
+        void startedAfterTheSweepReadIt_isNotEnded() {
+            // The session starts the run between the sweep's read and its end, so no QUEUED row is left.
+            AgentRun run = firedRun(RoutineFireStatus.FIRED, MAX_FIRES_PER_RUN, minutesAgo(16));
+            when(agentRunRepository.end(run.getId(), AgentRunState.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST,
+                    null, AgentRunConstant.QUEUED_STATES, AT)).thenReturn(0);
+
+            assertEquals(0, service.recoverFires());
+
+            verify(agentRunRepository, never()).end(any(), any(), anyString(), any(),
+                    eq(AgentRunConstant.OPEN_STATES), any());
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 

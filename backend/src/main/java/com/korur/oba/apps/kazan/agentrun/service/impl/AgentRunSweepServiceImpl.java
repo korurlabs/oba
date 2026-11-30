@@ -208,10 +208,14 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
         return true;
     }
 
+    /**
+     * Fails a run whose fires are used up without a start. The end names only QUEUED, so a session that
+     * started after the sweep read the run keeps its run.
+     */
     private boolean loseFire(AgentRun run, Instant now) {
         lockTicketBeforeTheRun(run);
         if (agentRunRepository.end(run.getId(), AgentRunState.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST, null,
-                AgentRunConstant.OPEN_STATES, now) == 0) {
+                AgentRunConstant.QUEUED_STATES, now) == 0) {
             return false;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_FIRE_LOST, run.getId(), run.getTicketId(),
