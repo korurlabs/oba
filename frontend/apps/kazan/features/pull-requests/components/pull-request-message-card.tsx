@@ -3,13 +3,14 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { Check, Copy, ExternalLink, GitBranch, Pencil, Trash2, Undo2 } from "lucide-react";
+import { Check, Copy, ExternalLink, GitBranch, Pencil, ShieldCheck, Trash2, Undo2 } from "lucide-react";
 import type { ApiResponse } from "@oba/shared/schema";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useChatCopy } from "@/features/chat/hooks/use-chat-copy";
 import { patchChatMessage, useChatOrganizationId } from "@/features/chat/hooks/use-chat-messages";
+import { pullRequestApprovalPath } from "@/features/pull-request-approvals/lib/pull-request-reference";
 import { TicketKeyLink } from "@/features/tickets/components/ticket-key-link";
 import {
   useApprovePullRequestShare,
@@ -149,6 +150,13 @@ export function PullRequestShareContent({
         <Button variant="ghost" size="sm" className={actionClass} onClick={() => void copy(share.summaryText, "text")}>
           <Copy className="h-3.5 w-3.5" aria-hidden />
           {t("copy")}
+        </Button>
+        {/* The merge gate's approval, apart from the team's review: any member may open it, the screen says who may approve. */}
+        <Button variant="ghost" size="sm" className={actionClass} asChild>
+          <Link href={pullRequestApprovalPath({ repository: share.repositoryFullName, number: share.number })}>
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+            {t("humanApproval")}
+          </Link>
         </Button>
         {myReview &&
           (myReview.approvedAt ? (

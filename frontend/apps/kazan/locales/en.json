@@ -2214,6 +2214,7 @@
       "label": "Pull request shared by {name}",
       "unknownReviewer": "Unknown member",
       "copy": "Copy",
+      "humanApproval": "Human approval",
       "approve": "Approve",
       "withdraw": "Withdraw approval",
       "edit": "Edit",

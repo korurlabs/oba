@@ -2214,6 +2214,7 @@
       "label": "Pull request gedeeld door {name}",
       "unknownReviewer": "Onbekend lid",
       "copy": "Kopiëren",
+      "humanApproval": "Menselijke goedkeuring",
       "approve": "Goedkeuren",
       "withdraw": "Goedkeuring intrekken",
       "edit": "Bewerken",

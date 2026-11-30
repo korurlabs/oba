@@ -2214,6 +2214,7 @@
       "label": "{name} tarafından paylaşılan pull request",
       "unknownReviewer": "Bilinmeyen üye",
       "copy": "Kopyala",
+      "humanApproval": "İnsan onayı",
       "approve": "Onayla",
       "withdraw": "Onayı geri çek",
       "edit": "Düzenle",
