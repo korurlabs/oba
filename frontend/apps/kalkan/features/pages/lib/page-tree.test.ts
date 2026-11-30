@@ -5,6 +5,7 @@ import {
   childrenOf,
   contentLocaleOf,
   depthOf,
+  findPageByPath,
   findSectionRoot,
   pageIdFromPathname,
   pageTitle,
@@ -54,6 +55,23 @@ describe("page tree", () => {
     expect(findSectionRoot(TREE, "guides")?.id).toBe("r2");
     expect(findSectionRoot(TREE, "a")).toBeNull();
     expect(findSectionRoot(TREE, "risks")).toBeNull();
+  });
+
+  test("finds a page by its path of slugs from the root, and nothing for a path it does not hold", () => {
+    const control = page({
+      id: "k1",
+      slug: "A.5",
+      parentId: "c1",
+      rootId: "r1",
+      path: "policies/a/A.5",
+    });
+    const tree = [...TREE, page({ ...FIRST, path: "policies/a" }), control];
+    expect(findPageByPath(tree, ["policies"])?.id).toBe("r1");
+    expect(findPageByPath(tree, ["policies", "a"])?.id).toBe("c1");
+    expect(findPageByPath(tree, ["policies", "a", "A.5"])?.id).toBe("k1");
+    expect(findPageByPath(tree, ["policies", "a", "a.5"])).toBeNull();
+    expect(findPageByPath(tree, ["risks", "kayit", "R-01"])).toBeNull();
+    expect(findPageByPath(tree, [])).toBeNull();
   });
 
   test("lists the ancestors of a page, its parent first and its root last", () => {

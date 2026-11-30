@@ -67,3 +67,17 @@ export function pageIdFromPathname(pathname: string): string | null {
   if (!match || match[1] === "new") return null;
   return match[1] ?? null;
 }
+
+/**
+ * The page at a path of slugs from its root, such as `risks/kayit/R-01`, the
+ * form a link between pages takes in an uploaded body; null when the tree the
+ * caller can see holds no page there. Slugs are compared exactly, as a path
+ * is unique only as written.
+ */
+export function findPageByPath(
+  pages: readonly PageListItem[],
+  segments: readonly string[]
+): PageListItem | null {
+  const path = segments.join("/");
+  return pages.find((page) => page.path === path) ?? null;
+}
