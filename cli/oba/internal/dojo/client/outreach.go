@@ -105,4 +105,21 @@ func (c *Client) CompleteOutreach(outreachID string) (Outreach, error) {
 	return parseData[Outreach](body, "outreach "+outreachID)
 }
 
+// OutreachSend is the body of an outreach send (OutreachSendRequest): the mail sender the mail
+// goes out from.
+type OutreachSend struct {
+	MailSenderID string `json:"mailSenderId"`
+}
+
+// SendOutreach sends a DRAFT or FAILED MAIL outreach through Microsoft Graph from the mailbox of
+// mailSenderID and returns its detail, SENT. When Graph fails the API leaves the outreach FAILED,
+// so it can be sent again.
+func (c *Client) SendOutreach(outreachID, mailSenderID string) (Outreach, error) {
+	body, err := c.Post(outreachesPath+"/"+url.PathEscape(outreachID)+"/send", OutreachSend{MailSenderID: mailSenderID})
+	if err != nil {
+		return Outreach{}, err
+	}
+	return parseData[Outreach](body, "outreach "+outreachID)
+}
+
 const outreachesPath = "/otak/outreaches"

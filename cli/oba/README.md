@@ -1,6 +1,6 @@
 # Oba CLI
 
-`oba` works with the Oba apps from a terminal. The command path picks the app (`oba otak ...`). This version signs a user in, chooses the organization, lists Otak relations (leads, customers and suppliers) with their ids (`oba otak relation list`), creates, updates and deletes them and their contact persons (`oba otak contact`) from one JSON object on stdin, manages ICPs (also worked out with Claude Code in `oba otak icp brainstorm`) and events (`oba otak event`), finds new leads for an ICP, each with up to two business contacts, with Claude Code, prepares outreaches and manages the attachments of an outreach's mail or a relation (`oba otak outreach`, `attachment`). `oba legal-entity` keeps the companies in whose name the organization issues documents, and `oba document` creates a relation's documents and the organization's document templates from HTML files, renders their PDF locally, and attaches a document's PDF to a mail. `oba kalkan` reads and writes the Kalkan pages of the organization and their attachments, uploads a directory of Markdown pages, and manages who holds which level on a root page (see Kalkan pages). `oba kaya` delivers the organization's agent config to Claude Code as signed releases and records its sessions (see Kaya).
+`oba` works with the Oba apps from a terminal. The command path picks the app (`oba otak ...`). This version signs a user in, chooses the organization, lists Otak relations (leads, customers and suppliers) with their ids (`oba otak relation list`), creates, updates and deletes them and their contact persons (`oba otak contact`) from one JSON object on stdin, manages ICPs (also worked out with Claude Code in `oba otak icp brainstorm`) and events (`oba otak event`), finds new leads for an ICP, each with up to two business contacts, with Claude Code, prepares outreaches, sends a MAIL outreach from one of the organization's mail senders (`oba otak mail-sender`) and manages the attachments of an outreach's mail or a relation (`oba otak outreach`, `attachment`). `oba legal-entity` keeps the companies in whose name the organization issues documents, and `oba document` creates a relation's documents and the organization's document templates from HTML files, renders their PDF locally, and attaches a document's PDF to a mail. `oba kalkan` reads and writes the Kalkan pages of the organization and their attachments, uploads a directory of Markdown pages, and manages who holds which level on a root page (see Kalkan pages). `oba kaya` delivers the organization's agent config to Claude Code as signed releases and records its sessions (see Kaya).
 
 ## Install
 
@@ -423,6 +423,24 @@ A mail template is a reusable mail of the organization, which a MAIL outreach co
 
 `--lang` is `nl`, `tr`, `en`, or `us` for English, case ignored. Writes need the ADMIN role; a member can list and download.
 
+## Otak mail senders
+
+```sh
+oba otak mail-sender list
+oba otak mail-sender add jane@example.com
+oba otak mail-sender add sales@example.com --type shared
+oba otak mail-sender delete sales@example.com
+oba otak mail-sender delete <mailSenderId> --yes
+```
+
+A mail sender is a mailbox of the organization's Microsoft 365 tenant that a MAIL outreach is sent from. A PERSONAL sender is a user's own mailbox, found by the user principal name; a SHARED sender is a shared mailbox, found by its mail address. A sender cannot be changed: delete a wrong address and add it again.
+
+- `list` sends `GET /otak/mail-senders` and prints `MAIL ADDRESS  TYPE  ID` in the API's order (by address), every cell on one line and `-` for an empty value, or `No mail senders.`. `--json` prints the API's array as sent. Every member may list them; a GUEST gets `ORG_SEC_003` (exit 3).
+- `add <mailAddress>` sends `POST /otak/mail-senders` with `{"type":"PERSONAL","mailAddress":"<mailAddress>"}`; `--type shared` sends `SHARED`, case ignored. It prints `Added mail sender <id> (<mailAddress>, <TYPE>)`. An unknown `--type` fails before any call: `unknown mail sender type "x"; use personal or shared`. The API checks that the mailbox exists and refuses an address the organization already has (`OTK_STA_008`), a mailbox it cannot find (`OTK_VAL_004`), the other invalid input (`OTK_VAL_002`, `OTK_VAL_003`, `GEN_VAL_001`) and answers `NTF_UPS_001` when Microsoft Graph is down; each exits 1.
+- `delete <mailSenderId|mailAddress>` takes an id or a mail address, case ignored, and resolves it with one `GET /otak/mail-senders`. It asks `Delete mail sender <mailAddress>?`, sends `DELETE /otak/mail-senders/{id}` and prints `Deleted mail sender <id> (<mailAddress>)`. Without a terminal it needs `--yes`; a cancel prints `Cancelled.` and `--json` prints `null`. A ref that matches no sender is a 404 `OTK_NOT_006` and exits 2 before any DELETE: `no mail sender <ref> in this organization; 'oba otak mail-sender list' lists them`. The outreaches already sent from it stay sent.
+
+`add` and `delete` need the ADMIN role; a member gets 403 (exit 3).
+
 ## Otak outreaches
 
 ```sh
@@ -431,6 +449,7 @@ oba otak outreach create --relation <relationId> --contact <contactId> --type ma
 oba otak outreach create --relation <relationId> --contact <contactId> --type mail --title "Follow-up" \
   --mail-file followup.md --lang nl
 oba otak outreach create --relation <relationId> --contact <contactId> --type call --title "Intro call"
+oba otak outreach send <outreachId> --sender sales@example.com
 oba otak outreach complete <outreachId>
 oba otak outreach list --relation <relationId> --status draft
 oba otak outreach list --campaign <campaignId>
@@ -438,9 +457,15 @@ oba otak outreach list --campaign <campaignId>
 
 `outreach create` stores one DRAFT reach-out to one contact of a relation in `POST /otak/outreaches`; nothing is sent. `--relation`, `--contact`, `--title` and `--type` are required. `--type` is the channel: `mail`, `whatsapp` or `call`, case ignored. It prints `Created outreach <id> (<title>, <TYPE>, DRAFT)`, and for a MAIL also `Mail <mailId>: <subject>`.
 
-- A MAIL is sent from the lead page of the Otak web app, where you choose the mailbox. Its mail comes from exactly one of `--template`, a mail template the API copies into the outreach's own mail, and `--mail-file`, a `.md` mail file as above, whose language `--lang` sets (`NL` without it; the API requires a language). `--lang` without `--mail-file` is refused, since a mail template keeps its own language. `--attach` is repeated or a comma list of document template ids (`oba document template list`), sent as `documentTemplateIds`: the API copies each template's PDF onto the new mail as an attachment, in the same transaction. A template without its PDF answers `DOC_VAL_002`, one of another organization `DOC_NOT_001`, a contact of another relation `OTK_NOT_002`. A document's PDF goes onto the mail after create with `oba document attach-to-mail`. Other files are added after create with `oba otak attachment add --outreach`.
+- A MAIL is sent with `oba otak outreach send <outreachId> --sender <mailAddress>` (`oba otak mail-sender list` lists the senders). Its mail comes from exactly one of `--template`, a mail template the API copies into the outreach's own mail, and `--mail-file`, a `.md` mail file as above, whose language `--lang` sets (`NL` without it; the API requires a language). `--lang` without `--mail-file` is refused, since a mail template keeps its own language. `--attach` is repeated or a comma list of document template ids (`oba document template list`), sent as `documentTemplateIds`: the API copies each template's PDF onto the new mail as an attachment, in the same transaction. A template without its PDF answers `DOC_VAL_002`, one of another organization `DOC_NOT_001`, a contact of another relation `OTK_NOT_002`. A document's PDF goes onto the mail after create with `oba document attach-to-mail`. Other files are added after create with `oba otak attachment add --outreach`.
 - A WHATSAPP or CALL happens outside Oba and takes none of `--template`, `--mail-file`, `--lang` and `--attach`; given ones are named and refused before any call.
 - `--campaign <id>`, on any channel, links the outreach to a campaign (`campaignId`); one of another organization answers `OTK_NOT_012`.
+
+`outreach send <outreachId> --sender <mailSenderId|mailAddress>` sends the mail of a DRAFT or FAILED MAIL outreach, with its attachments, to the contact's mail address. It reads the outreach (`GET /otak/outreaches/{id}`) and resolves the sender as `mail-sender delete` does, asks `Send outreach "<title>" to <contact> from <mailAddress>?` (a sent mail cannot be recalled), then sends `POST /otak/outreaches/{id}/send` with `{"mailSenderId":"<id>"}` and prints `Sent outreach <id> (<title>, MAIL, SENT to <sentTo> from <mailSenderAddress>)`. With `--json` it prints the outreach the send returned.
+
+- `--sender` is required. Without a terminal the command needs `--yes` (`Pass --yes to send without a prompt.`) and makes no call; a cancel prints `Cancelled.` and `--json` prints `null`.
+- Before the prompt, a WHATSAPP or CALL is refused with `outreach <id> is a <TYPE>; record it with 'oba otak outreach complete <id>'` and a SENT outreach with `outreach <id> was already sent`; no POST is made. A sender that matches none exits 2 before any POST, as in `delete`.
+- The API stays authoritative: its not-found answers (`OTK_NOT_005`, `OTK_NOT_006`, `OTK_NOT_002`) exit 2; an outreach sent or being sent `OTK_STA_011`, a non-MAIL `OTK_VAL_014`, a contact without a mail address `OTK_VAL_007`, attachments over 3 MB `OTK_VAL_008`, a shared mailbox that is gone `OTK_VAL_004` (all exit 1). When Microsoft Graph fails the API answers `NTF_UPS_001` (exit 1) and the outreach is FAILED: send it again. Sending needs the ADMIN role; a member gets 403 (exit 3).
 
 `outreach complete <outreachId>` records a DRAFT WHATSAPP or CALL as done with `POST /otak/outreaches/{id}/complete`: it becomes SENT, now, to the contact's phone, and the command prints `Recorded outreach <id> as done (<title>, <TYPE>, SENT to <phone>)`. The API refuses a MAIL with `OTK_VAL_014`, an outreach already done with `OTK_STA_011` and a contact without a phone with `OTK_VAL_015`.
 
@@ -756,8 +781,8 @@ The packages are grouped as in the Oba backend: `dojo` is the technical foundati
 | `cmd/` | the root command; it adds the platform commands and one command group per app, and `oba ulak` |
 | `cmd/shrine/` | the platform commands `login`, `logout`, `org`, `legal-entity` and `document` (with `document template`) |
 | `cmd/apps/<app>/` | `NewCmd()` builds `oba <app>` and adds the commands of each domain (`cmd/apps/otak/`, `cmd/apps/kalkan/`, `cmd/apps/kaya/`) |
-| `cmd/apps/<app>/<domain>/` | the commands of one domain, one file per command; `NewCmd()` builds `oba <app> <domain>` (`cmd/apps/otak/relation/`, `contact/`, `icp/`, `event/`, `find/`, `mailtemplate/`, `outreach/`, `attachment/`; `cmd/apps/kalkan/page/`, `upload/`, `attachment/`, `permission/`; `cmd/apps/ulak/org/`, `member/`, `invite/`, `settings/`; `cmd/apps/kaya/delivery/` (sync, refresh, status, launch, watch, doctor), `hook/`, `githook/`, `statusline/`, `install/`, `seed/`, `pack/`, `propose/`, `lessons/`, `sender/`, `signingkey/`) |
-| `internal/apps/<app>/<domain>/` | the logic of one domain of an app (`internal/apps/otak/relation/`, `contact/`, `icp/`, `event/`, `find/`, `mailtemplate/`, `outreach/`, `attachment/`; `internal/apps/ulak/org/`, `member/`, `invite/`, `settings/` (the supported-apps table), and `role/`, the role check that `invite` and `member` share) |
+| `cmd/apps/<app>/<domain>/` | the commands of one domain, one file per command; `NewCmd()` builds `oba <app> <domain>` (`cmd/apps/otak/relation/`, `contact/`, `icp/`, `event/`, `find/`, `mailtemplate/`, `mailsender/`, `outreach/`, `attachment/`; `cmd/apps/kalkan/page/`, `upload/`, `attachment/`, `permission/`; `cmd/apps/ulak/org/`, `member/`, `invite/`, `settings/`; `cmd/apps/kaya/delivery/` (sync, refresh, status, launch, watch, doctor), `hook/`, `githook/`, `statusline/`, `install/`, `seed/`, `pack/`, `propose/`, `lessons/`, `sender/`, `signingkey/`) |
+| `internal/apps/<app>/<domain>/` | the logic of one domain of an app (`internal/apps/otak/relation/`, `contact/`, `icp/`, `event/`, `find/`, `mailtemplate/`, `mailsender/`, `outreach/`, `attachment/`; `internal/apps/ulak/org/`, `member/`, `invite/`, `settings/` (the supported-apps table), and `role/`, the role check that `invite` and `member` share) |
 | `internal/apps/kalkan/<domain>/` | the logic of Kalkan's domains: `page/` (the tree, a page and its translations, the upsert from a file or stdin, delete), `upload/` (`kalkan.yaml`, reading a directory into pages with their front matter, links and linked files, the run with its outcomes, report and exit status) `attachment/` (the page an attachment belongs to and the files to add) and `permission/` (the root a grant sits on, the level, and the grant and revoke over the complete grant list) |
 | `internal/apps/kaya/<domain>/` | the logic of Kaya's domains: `delivery/` (trusted keys, manifests, the blob cache, versions and the switch, sessions, the launcher and the watcher, the outcome texts, the repository list and recognition, the exclude block, the release floors), `hook/`, `githook/` (the global git hooks), `statusline/`, `install/`, `seed/`, `propose/`, `lessons/`, `capture/` (one hook event into the local queue) and `sender/` (the queue to Kaya) |
 | `internal/apps/kaya/client/` | the Kaya API client: every call takes a context, user calls are signed through `internal/shrine/session`, the others with the machine token |
