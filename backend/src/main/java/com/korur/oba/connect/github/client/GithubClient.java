@@ -8,6 +8,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriBuilder;
 
 // 2. Third-party
 
@@ -278,6 +279,23 @@ public class GithubClient {
                 return Optional.empty();
             }
         });
+    }
+
+    /**
+     * Lists a repository's open pull requests, drafts included, each with the commit its head branch
+     * points at. At most 300 are read; a repository with more is read up to there, which is logged.
+     *
+     * @param fullName the repository's "owner/name"
+     * @return the open pull requests, newest first
+     */
+    public List<GithubPullRequestPayload> listOpenPullRequests(String fullName) {
+        ensureConfigured(OPERATION_LIST_OPEN_PULL_REQUESTS);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubApiPullRequest> pullRequests = readPages(OPERATION_LIST_OPEN_PULL_REQUESTS, fullName,
+                GithubConstant.OPEN_PULL_REQUESTS_MAX_PAGES, (int page) -> openPullRequestPage(repositoryName, page));
+        return pullRequests.stream()
+                .map((GithubApiPullRequest pullRequest) -> payloadMapper.toPullRequestPayload(pullRequest, fullName))
+                .toList();
     }
 
     /**
@@ -585,6 +603,20 @@ public class GithubClient {
         // GitHub's pull request list gives no total; a full page means a next one may exist.
         boolean hasMore = pageItems.size() == GithubConstant.PULL_REQUESTS_PER_PAGE;
         return payloadMapper.toPagePayload(items, page, hasMore, false);
+    }
+
+    private List<GithubApiPullRequest> openPullRequestPage(RepositoryName repositoryName, int page) {
+        List<GithubApiPullRequest> pullRequests = execute(OPERATION_LIST_OPEN_PULL_REQUESTS, (String token) ->
+                restClient.get()
+                        .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_PULL_REQUESTS)
+                                .queryParam(GithubConstant.PARAM_STATE, GithubConstant.STATE_OPEN)
+                                .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                                .queryParam(GithubConstant.PARAM_PAGE, page)
+                                .build(repositoryName.owner(), repositoryName.repo()))
+                        .headers(bearer(token))
+                        .retrieve()
+                        .body(PULL_REQUEST_LIST));
+        return pullRequests == null ? List.of() : pullRequests;
     }
 
     private GithubPullRequestPagePayload searchPage(String fullName, String text, GithubPullRequestFilter filter,

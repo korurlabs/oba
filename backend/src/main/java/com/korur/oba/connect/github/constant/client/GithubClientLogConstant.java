@@ -14,6 +14,7 @@ public final class GithubClientLogConstant {
     public static final String OPERATION_LIST_PULL_REQUESTS = "list pull requests";
     public static final String OPERATION_SEARCH_PULL_REQUESTS = "search pull requests";
     public static final String OPERATION_GET_PULL_REQUEST = "get pull request";
+    public static final String OPERATION_LIST_OPEN_PULL_REQUESTS = "list open pull requests";
     public static final String OPERATION_LIST_CONTRIBUTORS = "list contributors";
     public static final String OPERATION_LIST_REVIEWS = "list pull request reviews";
     public static final String OPERATION_LIST_REVIEW_COMMENTS = "list pull request review comments";

@@ -17,6 +17,9 @@ import org.springframework.web.client.RestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -38,6 +41,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.constant.client.GithubApprovalsClientLogConstant;
+import com.korur.oba.connect.github.dto.GithubApprovalCheckRunPayload;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
 import com.korur.oba.connect.github.mock_data.GithubMocks;
@@ -45,6 +50,7 @@ import com.korur.oba.connect.github.properties.GithubApprovalsProperties;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 @ExtendWith(MockitoExtension.class)
@@ -94,6 +100,13 @@ class GithubApprovalsClientUnitTest {
     private static String checkRun(long id, String name, String runExternalId, String appId) {
         return "{\"id\":" + id + ",\"name\":\"" + name + "\",\"head_sha\":\"" + HEAD_SHA + "\","
                 + "\"external_id\":\"" + runExternalId + "\",\"app\":{\"id\":" + appId + ",\"slug\":\"kazan\"}}";
+    }
+
+    private static String completedCheckRun(long id, String name, String runExternalId, String appId,
+                                            String conclusion) {
+        return "{\"id\":" + id + ",\"name\":\"" + name + "\",\"head_sha\":\"" + HEAD_SHA + "\","
+                + "\"external_id\":\"" + runExternalId + "\",\"status\":\"completed\",\"conclusion\":\""
+                + conclusion + "\",\"app\":{\"id\":" + appId + ",\"slug\":\"kazan\"}}";
     }
 
     private static String checkRunPage(List<String> checkRuns) {
@@ -424,6 +437,141 @@ class GithubApprovalsClientUnitTest {
                     .isNotInstanceOf(GithubOutcomeUnknownException.class);
             assertThat(exception.getErrorCode())
                     .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    class ListApprovalCheckRuns {
+
+        @Test
+        void onePage_listsOnlyThisAppsApprovalRunsAndMarksTheConclusionsThatPassARequiredCheck() {
+            // Arrange
+            String name = GithubConstant.APPROVAL_CHECK_RUN_NAME;
+            String appId = GithubMocks.APPROVALS_APP_ID;
+            expectToken();
+            expectCheckRunPage(1, checkRunPage(List.of(
+                    completedCheckRun(1, name, "approval-1", appId, "success"),
+                    completedCheckRun(2, name, "approval-2", appId, "neutral"),
+                    completedCheckRun(3, name, "approval-3", appId, "skipped"),
+                    completedCheckRun(4, name, "approval-4", appId, "failure"),
+                    completedCheckRun(5, name, "approval-5", appId, "cancelled"),
+                    checkRun(6, name, "approval-6", appId),
+                    completedCheckRun(7, name, "approval-7", "999", "success"),
+                    completedCheckRun(8, "Another check", "approval-8", appId, "success"))));
+
+            // Act
+            List<GithubApprovalCheckRunPayload> result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
+
+            // Assert
+            assertThat(result).containsExactly(
+                    new GithubApprovalCheckRunPayload(1L, "approval-1", true),
+                    new GithubApprovalCheckRunPayload(2L, "approval-2", true),
+                    new GithubApprovalCheckRunPayload(3L, "approval-3", true),
+                    new GithubApprovalCheckRunPayload(4L, "approval-4", false),
+                    new GithubApprovalCheckRunPayload(5L, "approval-5", false),
+                    new GithubApprovalCheckRunPayload(6L, "approval-6", false));
+            server.verify();
+        }
+
+        @Test
+        void runWithoutExternalId_isListedWithANullExternalId() {
+            // Arrange
+            expectToken();
+            expectCheckRunPage(1, checkRunPage(List.of("{\"id\":31,\"name\":\""
+                    + GithubConstant.APPROVAL_CHECK_RUN_NAME + "\",\"external_id\":null,\"status\":\"completed\","
+                    + "\"conclusion\":\"success\",\"app\":{\"id\":" + GithubMocks.APPROVALS_APP_ID + "}}")));
+
+            // Act
+            List<GithubApprovalCheckRunPayload> result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
+
+            // Assert
+            assertThat(result).containsExactly(new GithubApprovalCheckRunPayload(31L, null, true));
+            server.verify();
+        }
+
+        @Test
+        void noRuns_returnsEmpty() {
+            // Arrange
+            expectToken();
+            expectCheckRunPage(1, checkRunPage(List.of()));
+
+            // Act
+            List<GithubApprovalCheckRunPayload> result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
+
+            // Assert
+            assertThat(result).isEmpty();
+            server.verify();
+        }
+
+        @Test
+        void fullFirstPage_readsTheNextPage() {
+            // Arrange
+            expectToken();
+            expectCheckRunPage(1, fullPageOfOtherApprovals());
+            expectCheckRunPage(2, checkRunPage(List.of(completedCheckRun(4343, GithubConstant.APPROVAL_CHECK_RUN_NAME,
+                    externalId, GithubMocks.APPROVALS_APP_ID, "success"))));
+
+            // Act
+            List<GithubApprovalCheckRunPayload> result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
+
+            // Assert
+            assertThat(result).hasSize(GithubConstant.ACTIVITY_PER_PAGE + 1);
+            assertThat(result.getLast()).isEqualTo(new GithubApprovalCheckRunPayload(4343L, externalId, true));
+            server.verify();
+        }
+
+        @Test
+        void fullPagesUpToTheLimit_stopsAndLogsThatLaterRunsAreNotRead() {
+            // Arrange
+            expectToken();
+            for (int page = 1; page <= GithubConstant.CHECK_RUNS_MAX_PAGES; page++) {
+                expectCheckRunPage(page, fullPageOfOtherApprovals());
+            }
+
+            // Act
+            List<GithubApprovalCheckRunPayload> result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
+
+            // Assert
+            int listed = GithubConstant.ACTIVITY_PER_PAGE * GithubConstant.CHECK_RUNS_MAX_PAGES;
+            assertThat(result).hasSize(listed);
+            verify(loggingService).warn(any(), eq(LogLayer.CLIENT),
+                    eq(GithubApprovalsClientLogConstant.CHECK_RUN_LIST_CAPPED), eq(listed),
+                    eq(GithubConstant.CHECK_RUNS_MAX_PAGES), eq(HEAD_SHA), eq(FULL_NAME));
+            server.verify();
+        }
+
+        @Test
+        void serverError_throwsUnreachable() {
+            // Arrange
+            expectToken();
+            server.expect(times(1), requestTo(COMMIT_CHECK_RUNS_URL + 1))
+                    .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+            // Act
+            ApplicationException exception = assertThrows(ApplicationException.class,
+                    () -> client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA));
+
+            // Assert
+            assertThat(exception).isInstanceOf(BadGatewayException.class)
+                    .isNotInstanceOf(GithubOutcomeUnknownException.class);
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+
+        @Test
+        void whileNotConfigured_throwsNotConfiguredWithoutRequest() {
+            // Arrange
+            properties.setAppId(null);
+
+            // Act
+            InternalServerErrorException exception = assertThrows(InternalServerErrorException.class,
+                    () -> client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA));
+
+            // Assert
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED.getCode());
             server.verify();
         }
     }
