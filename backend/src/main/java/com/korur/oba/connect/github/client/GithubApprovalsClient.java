@@ -19,6 +19,7 @@ import java.util.function.Function;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubApprovalCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubApprovalCheckRunPayload;
 import com.korur.oba.connect.github.dto.api.GithubApiCheckRun;
 import com.korur.oba.connect.github.dto.api.GithubApiCheckRunList;
@@ -166,13 +167,13 @@ public class GithubApprovalsClient {
      * stored. GitHub is asked for every run of that name by this App, not only the newest, and the
      * name and the App are compared again on each run, so a check of another App is never listed.
      * At most {@link GithubConstant#CHECK_RUNS_MAX_PAGES} pages are read; reaching the limit is
-     * logged, because later runs are then not listed.
+     * logged and marks the list incomplete, because later runs are then not listed.
      *
      * @param fullName the repository's "owner/name"
      * @param headSha  the commit
-     * @return the check runs; empty when this App holds none on the commit
+     * @return the check runs, without any when this App holds none on the commit
      */
-    public List<GithubApprovalCheckRunPayload> listApprovalCheckRuns(String fullName, String headSha) {
+    public GithubApprovalCheckRunListPayload listApprovalCheckRuns(String fullName, String headSha) {
         ensureConfigured(OPERATION_LIST_APPROVAL_CHECK_RUNS);
         String[] repositoryName = splitFullName(fullName);
         String appId = properties.getAppId().trim();
@@ -187,12 +188,12 @@ public class GithubApprovalsClient {
                 }
             }
             if (checkRuns.size() < GithubConstant.ACTIVITY_PER_PAGE) {
-                return approvalCheckRuns;
+                return new GithubApprovalCheckRunListPayload(approvalCheckRuns, true);
             }
         }
         loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_LIST_CAPPED, approvalCheckRuns.size(),
                 GithubConstant.CHECK_RUNS_MAX_PAGES, headSha, fullName);
-        return approvalCheckRuns;
+        return new GithubApprovalCheckRunListPayload(approvalCheckRuns, false);
     }
 
     /**

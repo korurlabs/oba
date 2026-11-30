@@ -11,8 +11,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -24,13 +29,17 @@ import com.korur.oba.apps.kazan.alertroute.helper.ObaIncidentReporter;
 import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalCheckAlertConstant;
 import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalConstant;
 import com.korur.oba.apps.kazan.pullrequestapproval.entity.PullRequestApproval;
+import com.korur.oba.apps.kazan.pullrequestapproval.entity.PullRequestApprovalCheckMark;
+import com.korur.oba.apps.kazan.pullrequestapproval.properties.PullRequestApprovalProperties;
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestApprovalCheckAlertRepository;
+import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestApprovalCheckMarkRepository;
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestApprovalRepository;
 import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestApprovalCheckAlertService;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.dto.GithubApprovalCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubApprovalCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -45,6 +54,11 @@ import static com.korur.oba.apps.kazan.pullrequestapproval.constant.service.Pull
  * Kazan stores an approval before it posts the check, and removes it only when GitHub refuses
  * the check, so every check Kazan posted carries the ID of a stored approval. A passing check
  * that carries none was posted with the approvals App's key outside Kazan's approval flow.
+ *
+ * A forged check is posted to merge, and the merge can follow at once, so each round reads the
+ * pull requests closed since the repository's mark as well as the open ones. The mark moves only
+ * after a round that read the repository without an error, so no closed pull request is skipped,
+ * also after a failed round or while oba was down.
  */
 @Service
 @RequiredArgsConstructor
@@ -55,45 +69,89 @@ public class PullRequestApprovalCheckAlertServiceImpl implements PullRequestAppr
 
     private final PullRequestApprovalRepository pullRequestApprovalRepository;
     private final PullRequestApprovalCheckAlertRepository pullRequestApprovalCheckAlertRepository;
+    private final PullRequestApprovalCheckMarkRepository pullRequestApprovalCheckMarkRepository;
+    private final PullRequestApprovalProperties pullRequestApprovalProperties;
     private final GithubClient githubClient;
     private final GithubApprovalsClient githubApprovalsClient;
     private final ObaIncidentReporter obaIncidentReporter;
     private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
     private final LoggingService loggingService;
 
     /**
-     * Holds no transaction over the GitHub calls, which may wait for seconds; each incident gets
-     * its own short transaction.
+     * Holds no transaction over the GitHub calls, which may wait for seconds; each incident and the
+     * mark get their own short transaction.
      */
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public int reconcileChecks(UUID organizationId, String repositoryFullName) {
-        List<GithubPullRequestPayload> pullRequests = githubClient.listOpenPullRequests(repositoryFullName);
+        // The database keeps microseconds, so the mark it stores is the instant this round used.
+        Instant roundStartedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        String markRepository = repositoryFullName.toLowerCase(Locale.ROOT);
+        Instant closedSince = closedSince(organizationId, markRepository, roundStartedAt);
+        List<GithubPullRequestPayload> openPullRequests = githubClient.listOpenPullRequests(repositoryFullName);
+        List<GithubPullRequestPayload> closedPullRequests =
+                githubClient.listClosedPullRequestsUpdatedSince(repositoryFullName, closedSince);
+        List<GithubPullRequestPayload> pullRequests = new ArrayList<>(openPullRequests);
+        pullRequests.addAll(closedPullRequests);
         Set<String> readHeads = new HashSet<>();
         int raised = 0;
         for (GithubPullRequestPayload pullRequest : pullRequests) {
-            String headSha = pullRequest.headSha();
-            if (headSha == null || !HEAD_SHA.matcher(headSha).matches()) {
-                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, HEAD_SHA_MALFORMED, pullRequest.number(),
-                        repositoryFullName, headSha);
-                continue;
-            }
-            // Check runs belong to a commit, so a head shared by two pull requests is read once.
-            if (!readHeads.add(headSha)) {
-                continue;
-            }
-            List<GithubApprovalCheckRunPayload> checkRuns =
-                    githubApprovalsClient.listApprovalCheckRuns(repositoryFullName, headSha);
-            for (GithubApprovalCheckRunPayload checkRun : checkRuns) {
-                if (checkRun.passing()
-                        && !isExplainedByApproval(organizationId, repositoryFullName, headSha, checkRun)
-                        && raiseIncident(organizationId, repositoryFullName, pullRequest, checkRun)) {
-                    raised++;
-                }
+            raised += reconcileHead(organizationId, repositoryFullName, pullRequest, readHeads);
+        }
+        transactionTemplate.executeWithoutResult((TransactionStatus status) ->
+                pullRequestApprovalCheckMarkRepository.advance(organizationId, markRepository, roundStartedAt));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, REPOSITORY_CHECKED, repositoryFullName,
+                openPullRequests.size(), closedPullRequests.size(), closedSince, readHeads.size(), raised,
+                roundStartedAt);
+        return raised;
+    }
+
+    /**
+     * The earliest change of a closed pull request this round reads: the repository's mark less
+     * {@link PullRequestApprovalCheckAlertConstant#CLOSED_READ_OVERLAP}, or, before the first
+     * round that completed, the configured initial lookback before this round.
+     */
+    private Instant closedSince(UUID organizationId, String markRepository, Instant roundStartedAt) {
+        return pullRequestApprovalCheckMarkRepository
+                .findByOrganizationIdAndRepositoryFullName(organizationId, markRepository)
+                .map((PullRequestApprovalCheckMark mark) ->
+                        mark.getCheckedUntil().minus(PullRequestApprovalCheckAlertConstant.CLOSED_READ_OVERLAP))
+                .orElseGet(() -> roundStartedAt.minus(pullRequestApprovalProperties.getCheckAlertInitialLookback()));
+    }
+
+    /**
+     * Reads the approval check runs on one pull request's head, unless another pull request of this
+     * round had the same head, and raises the incidents they call for.
+     *
+     * @return the number of incidents raised
+     */
+    private int reconcileHead(UUID organizationId, String repositoryFullName, GithubPullRequestPayload pullRequest,
+                              Set<String> readHeads) {
+        String headSha = pullRequest.headSha();
+        if (headSha == null || !HEAD_SHA.matcher(headSha).matches()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, HEAD_SHA_MALFORMED, pullRequest.number(),
+                    repositoryFullName, headSha);
+            return 0;
+        }
+        // Check runs belong to a commit, so a head shared by two pull requests is read once.
+        if (!readHeads.add(headSha)) {
+            return 0;
+        }
+        GithubApprovalCheckRunListPayload checkRuns =
+                githubApprovalsClient.listApprovalCheckRuns(repositoryFullName, headSha);
+        int raised = 0;
+        // A passing check could hide among the runs beyond the read limit, so reaching it alerts too.
+        if (!checkRuns.complete() && raiseLimitIncident(organizationId, repositoryFullName, pullRequest)) {
+            raised++;
+        }
+        for (GithubApprovalCheckRunPayload checkRun : checkRuns.checkRuns()) {
+            if (checkRun.passing()
+                    && !isExplainedByApproval(organizationId, repositoryFullName, headSha, checkRun)
+                    && raiseIncident(organizationId, repositoryFullName, pullRequest, checkRun)) {
+                raised++;
             }
         }
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, REPOSITORY_CHECKED, repositoryFullName, pullRequests.size(),
-                readHeads.size(), raised);
         return raised;
     }
 
@@ -155,6 +213,50 @@ public class PullRequestApprovalCheckAlertServiceImpl implements PullRequestAppr
             return true;
         });
         return Boolean.TRUE.equals(raised);
+    }
+
+    /**
+     * Records the head and reports its read limit incident in one transaction, as
+     * {@link #raiseIncident} does for a check run, so one head raises one such incident.
+     *
+     * @return true when this call raised the incident, false when the head raised one before
+     */
+    private boolean raiseLimitIncident(UUID organizationId, String repositoryFullName,
+                                       GithubPullRequestPayload pullRequest) {
+        Boolean raised = transactionTemplate.execute((TransactionStatus status) -> {
+            int recorded = pullRequestApprovalCheckAlertRepository.insertHeadIfAbsent(repositoryFullName,
+                    pullRequest.number(), pullRequest.headSha(), organizationId);
+            if (recorded == 0) {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_ALREADY_ALERTED, pullRequest.headSha(),
+                        repositoryFullName);
+                return false;
+            }
+            IncidentOutcome outcome = obaIncidentReporter.report(organizationId,
+                    PullRequestApprovalCheckAlertConstant.INCIDENT_SYSTEM,
+                    toLimitIncidentReport(repositoryFullName, pullRequest));
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, CHECK_RUNS_OVER_LIMIT, pullRequest.headSha(),
+                    repositoryFullName, pullRequest.number(), outcome);
+            return true;
+        });
+        return Boolean.TRUE.equals(raised);
+    }
+
+    private static IncidentReport toLimitIncidentReport(String repositoryFullName,
+                                                        GithubPullRequestPayload pullRequest) {
+        String key = PullRequestApprovalCheckAlertConstant.LIMIT_INCIDENT_KEY_PREFIX + pullRequest.headSha();
+        String title = PullRequestApprovalCheckAlertConstant.LIMIT_TITLE_PREFIX + repositoryFullName
+                + PullRequestApprovalCheckAlertConstant.TITLE_NUMBER_SEPARATOR + pullRequest.number();
+        String description = PullRequestApprovalCheckAlertConstant.LIMIT_DESCRIPTION_INTRO
+                + PullRequestApprovalCheckAlertConstant.SECTION_BREAK
+                + PullRequestApprovalCheckAlertConstant.LABEL_REPOSITORY + repositoryFullName
+                + PullRequestApprovalCheckAlertConstant.LINE_BREAK
+                + PullRequestApprovalCheckAlertConstant.LABEL_PULL_REQUEST + pullRequest.url()
+                + PullRequestApprovalCheckAlertConstant.LINE_BREAK
+                + PullRequestApprovalCheckAlertConstant.LABEL_COMMIT + pullRequest.headSha()
+                + PullRequestApprovalCheckAlertConstant.SECTION_BREAK
+                + PullRequestApprovalCheckAlertConstant.LIMIT_DESCRIPTION_ACTION;
+        return new IncidentReport(key, cut(title, AlertIncidentConstant.TITLE_MAX_LENGTH),
+                cut(description, AlertIncidentConstant.DESCRIPTION_MAX_LENGTH));
     }
 
     private static IncidentReport toIncidentReport(String repositoryFullName, GithubPullRequestPayload pullRequest,

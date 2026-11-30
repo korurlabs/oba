@@ -5,13 +5,15 @@ package com.korur.oba.apps.kazan.pullrequestapproval.constant;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Duration;
 import java.util.regex.Pattern;
 
 // 4. Internal
 
 /**
  * Constants for the alerts on approval checks without an approval: the round's interval, the
- * alert map system, the incident key and the ticket texts.
+ * overlap of the closed pull request read, the alert map system, the incident keys and the ticket
+ * texts.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -28,6 +30,14 @@ public final class PullRequestApprovalCheckAlertConstant {
      */
     public static final String RECONCILIATION_INTERVAL = "PT15M";
 
+    /**
+     * How far before the repository's mark a round starts reading closed
+     * pull requests. It covers a clock difference between oba and GitHub,
+     * which sets the time a pull request last changed; a pull request read
+     * twice costs one more call, because its check runs raise nothing again.
+     */
+    public static final Duration CLOSED_READ_OVERLAP = Duration.ofMinutes(15);
+
     // ── Incident ────────────────────────────────────────────────────────────
 
     /**
@@ -41,6 +51,14 @@ public final class PullRequestApprovalCheckAlertConstant {
      * check run has one open incident ticket.
      */
     public static final String INCIDENT_KEY_PREFIX = "approval-check-";
+
+    /**
+     * Prefix of the incident key of a head whose approval check runs exceed
+     * the read limit, followed by the head commit, so one head has one open
+     * incident ticket. With the 40 characters of the commit it fits the
+     * 64 characters of a ticket's incident key.
+     */
+    public static final String LIMIT_INCIDENT_KEY_PREFIX = "approval-check-limit-";
 
     /**
      * Most characters of a check run's external ID the ticket shows. Whoever
@@ -64,6 +82,13 @@ public final class PullRequestApprovalCheckAlertConstant {
             + "App's private key.";
     public static final String DESCRIPTION_ACTION = "Rotate the approvals App's private key, find out who could reach "
             + "it, and check whether the pull request merged on this check.";
+    public static final String LIMIT_TITLE_PREFIX = "Too many Kazan human approval checks to read on ";
+    public static final String LIMIT_DESCRIPTION_INTRO = "The commit carries more \"Kazan human approval\" check "
+            + "runs from the approvals App than oba reads, so a passing one that no approval stored in Kazan "
+            + "explains may be among those not read. One approval posts one check run, so this many were posted "
+            + "with the approvals App's private key outside Kazan.";
+    public static final String LIMIT_DESCRIPTION_ACTION = "Rotate the approvals App's private key, find out who could "
+            + "reach it, list the commit's check runs on GitHub, and check whether the pull request merged.";
     public static final String LABEL_REPOSITORY = "Repository: ";
     public static final String LABEL_PULL_REQUEST = "Pull request: ";
     public static final String LABEL_COMMIT = "Commit: ";

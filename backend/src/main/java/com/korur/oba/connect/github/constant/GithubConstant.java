@@ -110,8 +110,8 @@ public final class GithubConstant {
     // GitHub's search serves only the first 1000 hits, whatever total_count says.
     public static final int SEARCH_MAX_RESULTS = 1000;
     public static final int FIRST_PAGE = 1;
-    // GitHub's largest page for the open pull request, review, comment, commit, file, workflow run and
-    // job lists.
+    // GitHub's largest page for the open and closed pull request, review, comment, commit, file, workflow
+    // run and job lists.
     public static final int ACTIVITY_PER_PAGE = 100;
     // 1000 reviews or comments of one pull request; a longer thread is read up to there.
     public static final int ACTIVITY_MAX_PAGES = 10;

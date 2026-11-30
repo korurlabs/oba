@@ -28,8 +28,13 @@ import static org.mockito.Mockito.when;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -39,15 +44,20 @@ import com.korur.oba.apps.kazan.alertroute.helper.ObaIncidentReporter;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalCheckAlertConstant;
 import com.korur.oba.apps.kazan.pullrequestapproval.entity.PullRequestApproval;
+import com.korur.oba.apps.kazan.pullrequestapproval.entity.PullRequestApprovalCheckMark;
 import com.korur.oba.apps.kazan.pullrequestapproval.mock_data.PullRequestApprovalMocks;
+import com.korur.oba.apps.kazan.pullrequestapproval.properties.PullRequestApprovalProperties;
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestApprovalCheckAlertRepository;
+import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestApprovalCheckMarkRepository;
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestApprovalRepository;
 import com.korur.oba.apps.kazan.ticket.dto.command.IncidentReport;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.dto.GithubApprovalCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubApprovalCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
@@ -59,12 +69,16 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
 
     private static final String REPOSITORY = PullRequestApprovalMocks.REPOSITORY_FULL_NAME;
     private static final String HEAD_SHA = PullRequestApprovalMocks.HEAD_SHA;
+    private static final String MARK_REPOSITORY = REPOSITORY.toLowerCase(Locale.ROOT);
     private static final long CHECK_RUN_ID = 5012345678L;
+    private static final Instant NOW = Instant.parse("2026-11-30T12:00:00Z");
 
     @Mock
     private PullRequestApprovalRepository pullRequestApprovalRepository;
     @Mock
     private PullRequestApprovalCheckAlertRepository pullRequestApprovalCheckAlertRepository;
+    @Mock
+    private PullRequestApprovalCheckMarkRepository pullRequestApprovalCheckMarkRepository;
     @Mock
     private GithubClient githubClient;
     @Mock
@@ -77,22 +91,45 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
     private final UUID organizationId = UUID.randomUUID();
 
     private User approver;
+    private PullRequestApprovalProperties properties;
     private PullRequestApprovalCheckAlertServiceImpl service;
 
     @BeforeEach
     void setUp() {
         approver = PullRequestApprovalMocks.user("Ada", "Lovelace");
+        properties = new PullRequestApprovalProperties();
         service = new PullRequestApprovalCheckAlertServiceImpl(pullRequestApprovalRepository,
-                pullRequestApprovalCheckAlertRepository, githubClient, githubApprovalsClient, obaIncidentReporter,
-                new TransactionTemplate(transactionManager), new LoggingService());
+                pullRequestApprovalCheckAlertRepository, pullRequestApprovalCheckMarkRepository, properties,
+                githubClient, githubApprovalsClient, obaIncidentReporter, new TransactionTemplate(transactionManager),
+                Clock.fixed(NOW, ZoneOffset.UTC), new LoggingService());
     }
 
     private void openPullRequests(GithubPullRequestPayload... pullRequests) {
         when(githubClient.listOpenPullRequests(REPOSITORY)).thenReturn(List.of(pullRequests));
     }
 
+    private void closedPullRequests(GithubPullRequestPayload... pullRequests) {
+        when(githubClient.listClosedPullRequestsUpdatedSince(eq(REPOSITORY), any(Instant.class)))
+                .thenReturn(List.of(pullRequests));
+    }
+
     private void checkRunsOn(String headSha, GithubApprovalCheckRunPayload... checkRuns) {
-        when(githubApprovalsClient.listApprovalCheckRuns(REPOSITORY, headSha)).thenReturn(List.of(checkRuns));
+        when(githubApprovalsClient.listApprovalCheckRuns(REPOSITORY, headSha))
+                .thenReturn(new GithubApprovalCheckRunListPayload(List.of(checkRuns), true));
+    }
+
+    private void markAt(Instant checkedUntil) {
+        PullRequestApprovalCheckMark mark = PullRequestApprovalCheckMark.builder().organizationId(organizationId)
+                .repositoryFullName(MARK_REPOSITORY).checkedUntil(checkedUntil).build();
+        when(pullRequestApprovalCheckMarkRepository.findByOrganizationIdAndRepositoryFullName(organizationId,
+                MARK_REPOSITORY)).thenReturn(Optional.of(mark));
+    }
+
+    private static GithubPullRequestPayload mergedPullRequest(String headSha) {
+        GithubPullRequestPayload open = PullRequestApprovalMocks.pullRequest(PullRequestApprovalMocks.AUTHOR_LOGIN,
+                headSha);
+        return new GithubPullRequestPayload(open.number(), open.title(), GithubPullRequestState.MERGED,
+                open.authorLogin(), open.updatedAt(), open.url(), open.headRef(), open.baseRef(), headSha);
     }
 
     /**
@@ -104,6 +141,17 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
         when(pullRequestApprovalCheckAlertRepository.insertIfAbsent(anyLong(), anyString(), anyInt(), anyString(),
                 any(UUID.class)))
                 .thenAnswer((InvocationOnMock invocation) -> claimed.add(invocation.getArgument(0)) ? 1 : 0);
+    }
+
+    /**
+     * Claims like the partial unique index on a head in the database: the first read limit claim of
+     * a head is recorded, every later one records nothing.
+     */
+    private void claimHeadsLikeTheDatabase() {
+        Set<String> claimed = new HashSet<>();
+        when(pullRequestApprovalCheckAlertRepository.insertHeadIfAbsent(anyString(), anyInt(), anyString(),
+                any(UUID.class)))
+                .thenAnswer((InvocationOnMock invocation) -> claimed.add(invocation.getArgument(2)) ? 1 : 0);
     }
 
     private void reportCreatesTicket() {
@@ -151,13 +199,32 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
             assertThat(report.getValue().title()).contains(REPOSITORY, "#" + PullRequestApprovalMocks.NUMBER);
             assertThat(report.getValue().description()).contains(HEAD_SHA, String.valueOf(CHECK_RUN_ID),
                     unknownApprovalId);
-            verify(transactionManager).commit(any());
+            // One commit for the claim with its ticket, one for the mark.
+            verify(transactionManager, times(2)).commit(any());
         }
 
         @Test
         void approvalOfTheSameIdOnAnotherHead_doesNotExplainTheCheckAndRaisesAnIncident() {
             // Arrange
             PullRequestApproval approval = storedApproval(PullRequestApprovalMocks.OTHER_HEAD_SHA);
+            openPullRequests(PullRequestApprovalMocks.pullRequest(PullRequestApprovalMocks.AUTHOR_LOGIN, HEAD_SHA));
+            checkRunsOn(HEAD_SHA, passing(CHECK_RUN_ID, approval.getId().toString()));
+            claimLikeTheDatabase();
+            reportCreatesTicket();
+
+            // Act
+            int raised = service.reconcileChecks(organizationId, REPOSITORY);
+
+            // Assert
+            assertThat(raised).isEqualTo(1);
+            verify(obaIncidentReporter).report(eq(organizationId), anyString(), any(IncidentReport.class));
+        }
+
+        @Test
+        void approvalOfAnotherRepositoryOnTheSameHead_doesNotExplainTheCheckAndRaisesAnIncident() {
+            // Arrange
+            PullRequestApproval approval = storedApproval(HEAD_SHA);
+            approval.setRepositoryFullName("korurlabs/another-repository");
             openPullRequests(PullRequestApprovalMocks.pullRequest(PullRequestApprovalMocks.AUTHOR_LOGIN, HEAD_SHA));
             checkRunsOn(HEAD_SHA, passing(CHECK_RUN_ID, approval.getId().toString()));
             claimLikeTheDatabase();
@@ -261,6 +328,8 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
             assertThat(thrown).isInstanceOf(NotFoundException.class);
             verify(transactionManager).rollback(any());
             verify(transactionManager, never()).commit(any());
+            verify(pullRequestApprovalCheckMarkRepository, never()).advance(any(UUID.class), anyString(),
+                    any(Instant.class));
         }
     }
 
@@ -280,7 +349,7 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
 
             // Assert
             assertThat(raised).isZero();
-            verifyNoInteractions(pullRequestApprovalCheckAlertRepository, obaIncidentReporter, transactionManager);
+            verifyNoInteractions(pullRequestApprovalCheckAlertRepository, obaIncidentReporter);
         }
 
         @Test
@@ -390,6 +459,26 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
             // Assert
             assertThat(thrown).isSameAs(failure);
             verifyNoInteractions(githubApprovalsClient, pullRequestApprovalCheckAlertRepository, obaIncidentReporter);
+            verify(pullRequestApprovalCheckMarkRepository, never()).advance(any(UUID.class), anyString(),
+                    any(Instant.class));
+        }
+
+        @Test
+        void closedPullRequestsCannotBeRead_throwsToTheCallerAndKeepsTheMark() {
+            // Arrange
+            BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
+            markAt(NOW.minus(Duration.ofMinutes(15)));
+            when(githubClient.listClosedPullRequestsUpdatedSince(eq(REPOSITORY), any(Instant.class)))
+                    .thenThrow(failure);
+
+            // Act
+            Throwable thrown = catchThrowable(() -> service.reconcileChecks(organizationId, REPOSITORY));
+
+            // Assert
+            assertThat(thrown).isSameAs(failure);
+            verifyNoInteractions(githubApprovalsClient, pullRequestApprovalCheckAlertRepository, obaIncidentReporter);
+            verify(pullRequestApprovalCheckMarkRepository, never()).advance(any(UUID.class), anyString(),
+                    any(Instant.class));
         }
 
         @Test
@@ -404,6 +493,162 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
 
             // Assert
             assertThat(thrown).isSameAs(failure);
+            verifyNoInteractions(pullRequestApprovalCheckAlertRepository, obaIncidentReporter);
+            verify(pullRequestApprovalCheckMarkRepository, never()).advance(any(UUID.class), anyString(),
+                    any(Instant.class));
+        }
+    }
+
+    @Nested
+    class ClosedPullRequests {
+
+        @Test
+        void mergedPullRequestWithAnUnexplainedPassingCheck_raisesOneIncidentAcrossRounds() {
+            // Arrange
+            closedPullRequests(mergedPullRequest(HEAD_SHA));
+            checkRunsOn(HEAD_SHA, passing(CHECK_RUN_ID, UUID.randomUUID().toString()));
+            claimLikeTheDatabase();
+            reportCreatesTicket();
+
+            // Act
+            int firstRound = service.reconcileChecks(organizationId, REPOSITORY);
+            int secondRound = service.reconcileChecks(organizationId, REPOSITORY);
+
+            // Assert
+            assertThat(firstRound).isEqualTo(1);
+            assertThat(secondRound).isZero();
+            verify(pullRequestApprovalCheckAlertRepository, times(2)).insertIfAbsent(CHECK_RUN_ID, REPOSITORY,
+                    PullRequestApprovalMocks.NUMBER, HEAD_SHA, organizationId);
+            verify(obaIncidentReporter, times(1)).report(any(UUID.class), anyString(), any(IncidentReport.class));
+        }
+
+        @Test
+        void headOfAnOpenAndAClosedPullRequest_isReadOnce() {
+            // Arrange
+            openPullRequests(PullRequestApprovalMocks.pullRequest(PullRequestApprovalMocks.AUTHOR_LOGIN, HEAD_SHA));
+            closedPullRequests(mergedPullRequest(HEAD_SHA));
+            checkRunsOn(HEAD_SHA);
+
+            // Act
+            service.reconcileChecks(organizationId, REPOSITORY);
+
+            // Assert
+            verify(githubApprovalsClient, times(1)).listApprovalCheckRuns(REPOSITORY, HEAD_SHA);
+        }
+
+        @Test
+        void markStored_readsTheClosedPullRequestsChangedSinceTheMarkLessTheOverlap() {
+            // Arrange
+            Instant checkedUntil = NOW.minus(Duration.ofMinutes(16));
+            markAt(checkedUntil);
+
+            // Act
+            service.reconcileChecks(organizationId, REPOSITORY);
+
+            // Assert
+            verify(githubClient).listClosedPullRequestsUpdatedSince(REPOSITORY,
+                    checkedUntil.minus(PullRequestApprovalCheckAlertConstant.CLOSED_READ_OVERLAP));
+        }
+
+        @Test
+        void noMarkYet_readsTheClosedPullRequestsOfTheDefaultLookbackOf24Hours() {
+            // Act
+            service.reconcileChecks(organizationId, REPOSITORY);
+
+            // Assert
+            verify(githubClient).listClosedPullRequestsUpdatedSince(REPOSITORY, NOW.minus(Duration.ofHours(24)));
+        }
+
+        @Test
+        void noMarkYet_readsTheClosedPullRequestsOfTheConfiguredLookback() {
+            // Arrange
+            properties.setCheckAlertInitialLookback(Duration.ofHours(6));
+
+            // Act
+            service.reconcileChecks(organizationId, REPOSITORY);
+
+            // Assert
+            verify(githubClient).listClosedPullRequestsUpdatedSince(REPOSITORY, NOW.minus(Duration.ofHours(6)));
+        }
+
+        @Test
+        void roundWithoutAnError_movesTheMarkToTheRoundStartUnderTheLowerCasedRepository() {
+            // Arrange
+            markAt(NOW.minus(Duration.ofMinutes(15)));
+
+            // Act
+            service.reconcileChecks(organizationId, REPOSITORY.toUpperCase(Locale.ROOT));
+
+            // Assert
+            verify(pullRequestApprovalCheckMarkRepository).findByOrganizationIdAndRepositoryFullName(organizationId,
+                    MARK_REPOSITORY);
+            verify(pullRequestApprovalCheckMarkRepository).advance(organizationId, MARK_REPOSITORY, NOW);
+        }
+    }
+
+    @Nested
+    class CheckRunsOverTheReadLimit {
+
+        private void incompleteCheckRunsOn(String headSha, GithubApprovalCheckRunPayload... checkRuns) {
+            when(githubApprovalsClient.listApprovalCheckRuns(REPOSITORY, headSha))
+                    .thenReturn(new GithubApprovalCheckRunListPayload(List.of(checkRuns), false));
+        }
+
+        @Test
+        void headWithMoreCheckRunsThanAreRead_raisesOneIncidentForTheHeadAcrossRounds() {
+            // Arrange
+            closedPullRequests(mergedPullRequest(HEAD_SHA));
+            incompleteCheckRunsOn(HEAD_SHA, new GithubApprovalCheckRunPayload(CHECK_RUN_ID, null, false));
+            claimHeadsLikeTheDatabase();
+            reportCreatesTicket();
+
+            // Act
+            int firstRound = service.reconcileChecks(organizationId, REPOSITORY);
+            int secondRound = service.reconcileChecks(organizationId, REPOSITORY);
+
+            // Assert
+            assertThat(firstRound).isEqualTo(1);
+            assertThat(secondRound).isZero();
+            verify(pullRequestApprovalCheckAlertRepository, times(2)).insertHeadIfAbsent(REPOSITORY,
+                    PullRequestApprovalMocks.NUMBER, HEAD_SHA, organizationId);
+            ArgumentCaptor<IncidentReport> report = ArgumentCaptor.forClass(IncidentReport.class);
+            verify(obaIncidentReporter, times(1)).report(eq(organizationId),
+                    eq(PullRequestApprovalCheckAlertConstant.INCIDENT_SYSTEM), report.capture());
+            assertThat(report.getValue().key())
+                    .isEqualTo(PullRequestApprovalCheckAlertConstant.LIMIT_INCIDENT_KEY_PREFIX + HEAD_SHA)
+                    .hasSizeLessThanOrEqualTo(64);
+            assertThat(report.getValue().title()).contains(REPOSITORY, "#" + PullRequestApprovalMocks.NUMBER);
+            assertThat(report.getValue().description()).contains(HEAD_SHA);
+        }
+
+        @Test
+        void unexplainedPassingCheckAmongTheRunsRead_raisesItsOwnIncidentBesideTheHeadIncident() {
+            // Arrange
+            openPullRequests(PullRequestApprovalMocks.pullRequest(PullRequestApprovalMocks.AUTHOR_LOGIN, HEAD_SHA));
+            incompleteCheckRunsOn(HEAD_SHA, passing(CHECK_RUN_ID, null));
+            claimHeadsLikeTheDatabase();
+            claimLikeTheDatabase();
+            reportCreatesTicket();
+
+            // Act
+            int raised = service.reconcileChecks(organizationId, REPOSITORY);
+
+            // Assert
+            assertThat(raised).isEqualTo(2);
+            verify(obaIncidentReporter, times(2)).report(eq(organizationId), anyString(), any(IncidentReport.class));
+        }
+
+        @Test
+        void completeCheckRunList_raisesNoHeadIncident() {
+            // Arrange
+            openPullRequests(PullRequestApprovalMocks.pullRequest(PullRequestApprovalMocks.AUTHOR_LOGIN, HEAD_SHA));
+            checkRunsOn(HEAD_SHA, new GithubApprovalCheckRunPayload(CHECK_RUN_ID, null, false));
+
+            // Act
+            int raised = service.reconcileChecks(organizationId, REPOSITORY);
+
+            // Assert
+            assertThat(raised).isZero();
             verifyNoInteractions(pullRequestApprovalCheckAlertRepository, obaIncidentReporter);
         }
     }

@@ -31,15 +31,16 @@ import static com.korur.oba.apps.kazan.pullrequestapproval.constant.scheduler.Pu
 
 /**
  * Looks, every 15 minutes, for "Kazan human approval" checks that no stored approval explains, on
- * the open pull requests of every repository listed for approvals, and raises one incident per
- * such check. A ruleset accepts that check from the approvals App whoever posts it, so a check
+ * the open pull requests of every repository listed for approvals and on those closed since the
+ * repository's last completed round, and raises one incident per such check. A ruleset accepts that check from the approvals App whoever posts it, so a check
  * without an approval means the App's key was used outside Kazan.
  *
  * The round runs only when the approvals App, the GitHub App that reads pull requests and at
  * least one repository are configured; which of them is missing is logged once at startup. A
- * repository whose checks cannot be read is logged as an error and read again on the next round;
- * the other repositories are read regardless. Every instance runs the round: the incident record
- * per check run, written with the ticket, keeps two instances from alerting twice.
+ * repository whose checks cannot be read is logged as an error and read again on the next round,
+ * from the same mark; the other repositories are read regardless. Every instance runs the round:
+ * the incident record per check run, written with the ticket, keeps two instances from alerting
+ * twice.
  */
 @Component
 @RequiredArgsConstructor

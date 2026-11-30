@@ -572,6 +572,38 @@ public class GithubClient {
         return List.copyOf(repositories);
     }
 
+    /**
+     * Lists a repository's closed pull requests, merged ones included, that changed at or after the
+     * given instant, each with the commit its head branch pointed at when it closed. GitHub is asked
+     * for the most recently changed first, and pages are read until a pull request changed before
+     * the instant, so the read costs one call per 100 such pull requests and none beyond them. No
+     * page limit applies: the caller bounds the instant, and a pull request it leaves unread could
+     * have merged unseen.
+     *
+     * @param fullName     the repository's "owner/name"
+     * @param updatedSince the earliest change to list
+     * @return the closed pull requests that changed since then, most recently changed first
+     */
+    public List<GithubPullRequestPayload> listClosedPullRequestsUpdatedSince(String fullName, Instant updatedSince) {
+        ensureConfigured(OPERATION_LIST_CLOSED_PULL_REQUESTS);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubPullRequestPayload> closed = new ArrayList<>();
+        int page = GithubConstant.FIRST_PAGE;
+        boolean morePages = true;
+        while (morePages) {
+            List<GithubApiPullRequest> pageItems = closedPullRequestPage(repositoryName, page);
+            for (GithubApiPullRequest pullRequest : pageItems) {
+                if (pullRequest.updatedAt() != null && pullRequest.updatedAt().isBefore(updatedSince)) {
+                    return closed;
+                }
+                closed.add(payloadMapper.toPullRequestPayload(pullRequest, fullName));
+            }
+            morePages = pageItems.size() == GithubConstant.ACTIVITY_PER_PAGE;
+            page++;
+        }
+        return closed;
+    }
+
     private GithubPullRequestPagePayload numberPage(String fullName, int number, int page) {
         if (page > GithubConstant.FIRST_PAGE) {
             return payloadMapper.toPagePayload(List.of(), page, false, false);
@@ -610,6 +642,22 @@ public class GithubClient {
                 restClient.get()
                         .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_PULL_REQUESTS)
                                 .queryParam(GithubConstant.PARAM_STATE, GithubConstant.STATE_OPEN)
+                                .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                                .queryParam(GithubConstant.PARAM_PAGE, page)
+                                .build(repositoryName.owner(), repositoryName.repo()))
+                        .headers(bearer(token))
+                        .retrieve()
+                        .body(PULL_REQUEST_LIST));
+        return pullRequests == null ? List.of() : pullRequests;
+    }
+
+    private List<GithubApiPullRequest> closedPullRequestPage(RepositoryName repositoryName, int page) {
+        List<GithubApiPullRequest> pullRequests = execute(OPERATION_LIST_CLOSED_PULL_REQUESTS, (String token) ->
+                restClient.get()
+                        .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_PULL_REQUESTS)
+                                .queryParam(GithubConstant.PARAM_STATE, GithubConstant.STATE_CLOSED)
+                                .queryParam(GithubConstant.PARAM_SORT, GithubConstant.SORT_UPDATED)
+                                .queryParam(GithubConstant.PARAM_DIRECTION, GithubConstant.ORDER_DESC)
                                 .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
                                 .queryParam(GithubConstant.PARAM_PAGE, page)
                                 .build(repositoryName.owner(), repositoryName.repo()))

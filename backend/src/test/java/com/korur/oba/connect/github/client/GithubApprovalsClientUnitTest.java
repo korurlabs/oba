@@ -42,6 +42,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.constant.client.GithubApprovalsClientLogConstant;
+import com.korur.oba.connect.github.dto.GithubApprovalCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubApprovalCheckRunPayload;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
@@ -461,10 +462,11 @@ class GithubApprovalsClientUnitTest {
                     completedCheckRun(8, "Another check", "approval-8", appId, "success"))));
 
             // Act
-            List<GithubApprovalCheckRunPayload> result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
+            GithubApprovalCheckRunListPayload result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
 
             // Assert
-            assertThat(result).containsExactly(
+            assertThat(result.complete()).isTrue();
+            assertThat(result.checkRuns()).containsExactly(
                     new GithubApprovalCheckRunPayload(1L, "approval-1", true),
                     new GithubApprovalCheckRunPayload(2L, "approval-2", true),
                     new GithubApprovalCheckRunPayload(3L, "approval-3", true),
@@ -483,10 +485,10 @@ class GithubApprovalsClientUnitTest {
                     + "\"conclusion\":\"success\",\"app\":{\"id\":" + GithubMocks.APPROVALS_APP_ID + "}}")));
 
             // Act
-            List<GithubApprovalCheckRunPayload> result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
+            GithubApprovalCheckRunListPayload result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
 
             // Assert
-            assertThat(result).containsExactly(new GithubApprovalCheckRunPayload(31L, null, true));
+            assertThat(result.checkRuns()).containsExactly(new GithubApprovalCheckRunPayload(31L, null, true));
             server.verify();
         }
 
@@ -497,10 +499,11 @@ class GithubApprovalsClientUnitTest {
             expectCheckRunPage(1, checkRunPage(List.of()));
 
             // Act
-            List<GithubApprovalCheckRunPayload> result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
+            GithubApprovalCheckRunListPayload result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
 
             // Assert
-            assertThat(result).isEmpty();
+            assertThat(result.checkRuns()).isEmpty();
+            assertThat(result.complete()).isTrue();
             server.verify();
         }
 
@@ -513,16 +516,18 @@ class GithubApprovalsClientUnitTest {
                     externalId, GithubMocks.APPROVALS_APP_ID, "success"))));
 
             // Act
-            List<GithubApprovalCheckRunPayload> result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
+            GithubApprovalCheckRunListPayload result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
 
             // Assert
-            assertThat(result).hasSize(GithubConstant.ACTIVITY_PER_PAGE + 1);
-            assertThat(result.getLast()).isEqualTo(new GithubApprovalCheckRunPayload(4343L, externalId, true));
+            assertThat(result.checkRuns()).hasSize(GithubConstant.ACTIVITY_PER_PAGE + 1);
+            assertThat(result.checkRuns().getLast())
+                    .isEqualTo(new GithubApprovalCheckRunPayload(4343L, externalId, true));
+            assertThat(result.complete()).isTrue();
             server.verify();
         }
 
         @Test
-        void fullPagesUpToTheLimit_stopsAndLogsThatLaterRunsAreNotRead() {
+        void fullPagesUpToTheLimit_stopsAndMarksTheListIncompleteAndLogsThatLaterRunsAreNotRead() {
             // Arrange
             expectToken();
             for (int page = 1; page <= GithubConstant.CHECK_RUNS_MAX_PAGES; page++) {
@@ -530,11 +535,12 @@ class GithubApprovalsClientUnitTest {
             }
 
             // Act
-            List<GithubApprovalCheckRunPayload> result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
+            GithubApprovalCheckRunListPayload result = client.listApprovalCheckRuns(FULL_NAME, HEAD_SHA);
 
             // Assert
             int listed = GithubConstant.ACTIVITY_PER_PAGE * GithubConstant.CHECK_RUNS_MAX_PAGES;
-            assertThat(result).hasSize(listed);
+            assertThat(result.checkRuns()).hasSize(listed);
+            assertThat(result.complete()).isFalse();
             verify(loggingService).warn(any(), eq(LogLayer.CLIENT),
                     eq(GithubApprovalsClientLogConstant.CHECK_RUN_LIST_CAPPED), eq(listed),
                     eq(GithubConstant.CHECK_RUNS_MAX_PAGES), eq(HEAD_SHA), eq(FULL_NAME));

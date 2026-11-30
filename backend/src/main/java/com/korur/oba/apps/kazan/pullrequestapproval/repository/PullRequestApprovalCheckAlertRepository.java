@@ -45,4 +45,27 @@ public interface PullRequestApprovalCheckAlertRepository extends JpaRepository<P
                        @Param("number") int number,
                        @Param("headSha") String headSha,
                        @Param("organizationId") UUID organizationId);
+
+    /**
+     * Records that a head commit is being alerted on because it carries more approval check runs
+     * than oba reads, unless it already was. A concurrent insert of the same head waits for the
+     * other transaction and then records nothing, so two instances never alert on one head.
+     *
+     * @param repositoryFullName repository as "owner/name"
+     * @param number             pull request number
+     * @param headSha            the head commit
+     * @param organizationId     organization that owns the GitHub integration
+     * @return 1 when the head was recorded now, 0 when it was recorded before
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO kazan.pull_request_approval_check_alerts
+                (id, check_run_id, repository_full_name, pr_number, head_sha, organization_id, created_at, updated_at)
+            VALUES (gen_random_uuid(), NULL, :repositoryFullName, :number, :headSha, :organizationId, now(), now())
+            ON CONFLICT (organization_id, repository_full_name, head_sha) WHERE check_run_id IS NULL DO NOTHING
+            """, nativeQuery = true)
+    int insertHeadIfAbsent(@Param("repositoryFullName") String repositoryFullName,
+                           @Param("number") int number,
+                           @Param("headSha") String headSha,
+                           @Param("organizationId") UUID organizationId);
 }
