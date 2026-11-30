@@ -103,6 +103,7 @@ export function AgentFormDialog({
     mode: "onChange",
   });
   const flow = useWatch({ control: form.control, name: "flow" });
+  const ownerUserId = useWatch({ control: form.control, name: "ownerUserId" });
 
   // useForm keeps the default values of its first render, and the dialog stays
   // mounted between openings. Every opening therefore starts from the agent as
@@ -176,6 +177,16 @@ export function AgentFormDialog({
   }, [open, agent, membersResponse, ownerOptions, form]);
 
   const isOwnerRequired = flow === "ROUTINE";
+  const isOfferedOwner = (userId: string | null | undefined) =>
+    !!userId && ownerOptions.some((option) => option.value === userId);
+  // The saved owner leaves the form without a trace in the picker, so the
+  // dialog says why until another owner is picked: a ROUTINE agent cannot be
+  // saved without one, and an API agent saved as it is loses its owner.
+  const hasOwnerLeft =
+    !!membersResponse &&
+    !!agent?.ownerUserId &&
+    !isOfferedOwner(agent.ownerUserId) &&
+    !isOfferedOwner(ownerUserId);
   const ownerPlaceholder = isMembersError
     ? t("form.ownersLoadError")
     : ownerOptions.length === 0 && !isMembersLoading
@@ -293,6 +304,12 @@ export function AgentFormDialog({
               clearable={!isOwnerRequired}
               disabled={isPending || isMembersError}
             />
+
+            {hasOwnerLeft && (
+              <p className="text-error text-sm" role="alert">
+                {isOwnerRequired ? t("form.ownerLeftRoutine") : t("form.ownerLeftApi")}
+              </p>
+            )}
 
             <SelectField
               name="role"

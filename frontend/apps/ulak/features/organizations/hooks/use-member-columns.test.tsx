@@ -73,10 +73,14 @@ function columns(canEdit: boolean): ColumnDef<OrganizationMemberRow, unknown>[] 
   return result!;
 }
 
-function renderLogin(row: OrganizationMemberRow): string {
-  const column = columns(true).find((candidate) => candidate.id === "githubLogin")!;
+function renderCell(columnId: string, row: OrganizationMemberRow): string {
+  const column = columns(true).find((candidate) => candidate.id === columnId)!;
   const Cell = column.cell as (context: { row: { original: OrganizationMemberRow } }) => ReactNode;
   return renderToStaticMarkup(<>{Cell({ row: { original: row } })}</>);
+}
+
+function renderLogin(row: OrganizationMemberRow): string {
+  return renderCell("githubLogin", row);
 }
 
 beforeEach(() => {
@@ -117,5 +121,28 @@ describe("useMemberColumns GitHub login", () => {
 
     expect(html).toBe("");
     expect(clicked).toEqual([]);
+  });
+});
+
+describe("useMemberColumns markup in member data", () => {
+  test("a name and a login holding markup are shown as text, never as elements", () => {
+    const row = member({
+      firstName: '<img src=x onerror="alert(1)">',
+      lastName: "<b>Lovelace</b>",
+      githubLogin: "<script>alert(1)</script>",
+    });
+
+    const name = renderCell("userId", row);
+    const login = renderLogin(row);
+
+    expect(name).toContain(
+      "&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &lt;b&gt;Lovelace&lt;/b&gt;"
+    );
+    expect(login).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    for (const html of [name, login]) {
+      expect(html).not.toContain("<img");
+      expect(html).not.toContain("<b>");
+      expect(html).not.toContain("<script");
+    }
   });
 });

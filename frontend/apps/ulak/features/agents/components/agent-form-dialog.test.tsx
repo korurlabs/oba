@@ -5,11 +5,13 @@ import { ApiError } from "@oba/shared/api/axios";
 import type { OrganizationMemberRow } from "@/features/organizations/schemas";
 import type { Agent, AgentFormValues } from "../schemas";
 
-// A static render cannot pick options or click, and the options of a select
-// sit in a closed popover. The dialog is driven through its seams: `useForm`
-// is wrapped to keep the form and the submit handler the dialog registers,
-// the select prints what it was given, and the two mutation hooks are
-// recorders that keep the options the dialog passes to `mutate`.
+// A static render cannot pick options or click, runs no effect, and the
+// options of a select sit in a closed popover. The dialog is driven through
+// its seams: `useForm` is wrapped to keep the form and the submit handler the
+// dialog registers, and to start from `heldValues`, the values an admin's
+// picks or the dialog's effects would have left in the form; the select
+// prints what it was given, and the two mutation hooks are recorders that
+// keep the options the dialog passes to `mutate`.
 type MutateOptions = { onSuccess?: () => void; onError?: (error: Error) => void };
 type FormLike = {
   control: { _formState: { errors: Record<string, { message?: string }> } };
@@ -26,6 +28,7 @@ type SelectProps = {
 
 let form: FormLike;
 let submitHandler: (values: AgentFormValues) => void;
+let heldValues: Partial<AgentFormValues>;
 let members: OrganizationMemberRow[];
 let membersError: boolean;
 const hookOptions: unknown[] = [];
@@ -48,7 +51,11 @@ mock.module("next-intl", () => ({
 mock.module("react-hook-form", () => ({
   ...actualHookForm,
   useForm: (...args: Parameters<typeof actualHookForm.useForm>) => {
-    const createdForm = actualHookForm.useForm(...args);
+    const [props] = args;
+    const createdForm = actualHookForm.useForm({
+      ...props,
+      defaultValues: { ...(props?.defaultValues as Partial<AgentFormValues>), ...heldValues },
+    });
     form = createdForm as unknown as FormLike;
     const handleSubmit = createdForm.handleSubmit;
     createdForm.handleSubmit = ((onValid: typeof submitHandler) => {
@@ -210,6 +217,7 @@ const routineValues: AgentFormValues = {
 };
 
 beforeEach(() => {
+  heldValues = {};
   members = [ada, grace, scout];
   membersError = false;
   hookOptions.length = 0;
@@ -309,5 +317,64 @@ describe("AgentFormDialog owner", () => {
     updated[0]!.options.onError!(new ApiError("boom", { status: 500, code: "GEN_API_002" }));
 
     expect(form.control._formState.errors.ownerUserId).toBeUndefined();
+  });
+});
+
+describe("AgentFormDialog owner who is no longer an active member", () => {
+  const routineOfGrace = { ...routineAgent, ownerUserId: grace.userId } as Agent;
+  const apiOfGrace = { ...apiAgent, ownerUserId: grace.userId } as Agent;
+
+  /** The notice the dialog shows below the owner picker, or "" without one. */
+  function noticeOf(html: string): string {
+    return html.match(/<p [^>]*role="alert"[^>]*>([^<]*)<\/p>/)?.[1] ?? "";
+  }
+
+  test("a ROUTINE agent says that its owner must be replaced", () => {
+    expect(noticeOf(render(routineOfGrace))).toBe("form.ownerLeftRoutine");
+  });
+
+  test("an API agent says that saving without a new owner removes it", () => {
+    expect(noticeOf(render(apiOfGrace))).toBe("form.ownerLeftApi");
+  });
+
+  test("an owner removed from the organization gets the same notice", () => {
+    members = [grace, scout];
+
+    expect(noticeOf(render(routineAgent))).toBe("form.ownerLeftRoutine");
+  });
+
+  test("the notice stays once the form has dropped the owner", () => {
+    heldValues = { ownerUserId: "" };
+
+    expect(noticeOf(render(routineOfGrace))).toBe("form.ownerLeftRoutine");
+    expect(noticeOf(render(apiOfGrace))).toBe("form.ownerLeftApi");
+  });
+
+  test("a new owner picked in its place ends the notice", () => {
+    heldValues = { ownerUserId: ADA_ID };
+
+    expect(noticeOf(render(routineOfGrace))).toBe("");
+    expect(noticeOf(render(apiOfGrace))).toBe("");
+  });
+
+  test("an active owner, an agent without owner and a new agent get no notice", () => {
+    expect(noticeOf(render(routineAgent))).toBe("");
+    expect(noticeOf(render(apiAgent))).toBe("");
+    expect(noticeOf(render(null))).toBe("");
+  });
+
+  test("members that fail to load leave the owner unjudged", () => {
+    membersError = true;
+
+    expect(noticeOf(render(routineOfGrace))).toBe("");
+  });
+
+  test("an API agent saved after the notice sends no owner", () => {
+    heldValues = { ownerUserId: "" };
+    render(apiOfGrace);
+
+    submitHandler({ ...routineValues, flow: "API", provider: "OPENAI", ownerUserId: "" });
+
+    expect(updated[0]!.variables).toMatchObject({ data: { ownerUserId: null } });
   });
 });

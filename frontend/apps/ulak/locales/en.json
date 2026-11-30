@@ -113,6 +113,8 @@
       "appsRequired": "Choose at least one app",
       "ownerRequired": "Choose an owner",
       "ownerInvalid": "Choose an active person of this organization as owner",
+      "ownerLeftRoutine": "The current owner is no longer an active member of this organization. Choose a new owner to save the agent.",
+      "ownerLeftApi": "The current owner is no longer an active member of this organization. Saving without a new owner removes the owner.",
       "create": "Create agent",
       "creating": "Creating...",
       "save": "Save",

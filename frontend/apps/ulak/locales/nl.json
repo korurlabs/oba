@@ -113,6 +113,8 @@
       "appsRequired": "Kies minstens één app",
       "ownerRequired": "Kies een eigenaar",
       "ownerInvalid": "Kies een actieve persoon van deze organisatie als eigenaar",
+      "ownerLeftRoutine": "De huidige eigenaar is geen actief lid meer van deze organisatie. Kies een nieuwe eigenaar om de agent op te slaan.",
+      "ownerLeftApi": "De huidige eigenaar is geen actief lid meer van deze organisatie. Opslaan zonder nieuwe eigenaar verwijdert de eigenaar.",
       "create": "Agent aanmaken",
       "creating": "Aanmaken...",
       "save": "Opslaan",

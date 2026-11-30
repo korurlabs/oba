@@ -113,6 +113,8 @@
       "appsRequired": "En az bir uygulama seçin",
       "ownerRequired": "Bir sahip seçin",
       "ownerInvalid": "Sahip olarak bu organizasyonun aktif bir kişisini seçin",
+      "ownerLeftRoutine": "Mevcut sahip artık bu organizasyonun aktif bir üyesi değil. Ajanı kaydetmek için yeni bir sahip seçin.",
+      "ownerLeftApi": "Mevcut sahip artık bu organizasyonun aktif bir üyesi değil. Yeni bir sahip seçmeden kaydederseniz sahip kaldırılır.",
       "create": "Ajan oluştur",
       "creating": "Oluşturuluyor...",
       "save": "Kaydet",
