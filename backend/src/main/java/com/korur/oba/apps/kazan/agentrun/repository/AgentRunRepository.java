@@ -322,4 +322,98 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
      */
     @Query("SELECT r.state FROM AgentRun r WHERE r.id = :id")
     Optional<AgentRunState> findStateById(@Param("id") UUID id);
+
+    /**
+     * Lists the runs in a state that were fired before a moment, for the sweeper that refires a run
+     * whose session never started it and ends one that was fired too often.
+     *
+     * @param state  QUEUED
+     * @param before the moment
+     * @return the runs, oldest fire first
+     */
+    List<AgentRun> findAllByStateAndFiredAtBeforeOrderByFiredAtAsc(AgentRunState state, Instant before);
+
+    /**
+     * Lists the runs in a state whose deadline passed.
+     *
+     * @param state  RUNNING
+     * @param before the moment
+     * @return the runs
+     */
+    List<AgentRun> findAllByStateAndDeadlineAtBefore(AgentRunState state, Instant before);
+
+    /**
+     * Lists every run in one of the states.
+     *
+     * @param states QUEUED and RUNNING
+     * @return the runs
+     */
+    List<AgentRun> findAllByStateIn(Collection<AgentRunState> states);
+
+    /**
+     * Lists the runs in a state that wait for no fire and no other ticket, for the sweeper that
+     * fires them once their agent has room again.
+     *
+     * @param state QUEUED
+     * @return the runs
+     */
+    List<AgentRun> findAllByStateAndFiredAtIsNullAndWaitingForTicketIdIsNull(AgentRunState state);
+
+    /**
+     * Lists the runs in a state that wait for the pull request of another ticket.
+     *
+     * @param waitingForTicketId the ticket they wait for
+     * @param state              QUEUED
+     * @return the runs
+     */
+    List<AgentRun> findAllByWaitingForTicketIdAndState(UUID waitingForTicketId, AgentRunState state);
+
+    /**
+     * Tells whether a ticket created a run of a kind after a moment, in any state.
+     *
+     * @param ticketId the ticket
+     * @param kind     the kind
+     * @param since    the moment
+     * @return true when such a run exists
+     */
+    boolean existsByTicketIdAndKindAndCreatedAtAfter(UUID ticketId, AgentRunKind kind, Instant since);
+
+    /**
+     * Makes a fired run unfired again, so the next fire claims it, unless it changed since it was
+     * read: a start, a cancel or another sweeper that came first keeps its change.
+     *
+     * @param id      the run
+     * @param queued  QUEUED
+     * @param firedAt the fire moment the sweeper read
+     * @param uncount 1 when the fire does not count toward the run's fires, because the vendor
+     *                refused it for its limit, else 0
+     * @param now     the moment of the change
+     * @return 1 when the run is unfired now, 0 when it changed meanwhile
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentRun r SET r.firedAt = NULL, r.fireStatus = NULL, r.fireCount = r.fireCount - :uncount,
+                                  r.updatedAt = :now
+            WHERE r.id = :id AND r.state = :queued AND r.firedAt = :firedAt
+            """)
+    int unfire(@Param("id") UUID id, @Param("queued") AgentRunState queued, @Param("firedAt") Instant firedAt,
+               @Param("uncount") int uncount, @Param("now") Instant now);
+
+    /**
+     * Ends the wait of a run for the pull request of another ticket, unless the run left the
+     * state or waits for another ticket by now.
+     *
+     * @param id                 the run
+     * @param waitingForTicketId the ticket it waited for
+     * @param queued             QUEUED
+     * @param now                the moment of the change
+     * @return 1 when the wait ended now, 0 otherwise
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentRun r SET r.waitingForTicketId = NULL, r.updatedAt = :now
+            WHERE r.id = :id AND r.state = :queued AND r.waitingForTicketId = :waitingForTicketId
+            """)
+    int endWait(@Param("id") UUID id, @Param("waitingForTicketId") UUID waitingForTicketId,
+                @Param("queued") AgentRunState queued, @Param("now") Instant now);
 }

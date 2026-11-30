@@ -147,13 +147,14 @@ public final class AgentRunConstant {
     public static final String PATH_SEPARATOR = "/";
 
     /**
-     * Top-level directory whose every file is agent configuration: the
-     * workflows and the repository's GitHub settings.
+     * Top-level directory that is agent configuration, with every file in it:
+     * the workflows and the repository's GitHub settings.
      */
     public static final String AGENT_CONFIG_ROOT_DIRECTORY = ".github";
 
     /**
-     * Directories whose files are agent configuration at any depth, in lower case.
+     * Directories that are agent configuration at any depth, with every file in
+     * them, in lower case.
      */
     public static final Set<String> AGENT_CONFIG_DIRECTORIES = Set.of(".agents", ".claude", ".kaya");
 

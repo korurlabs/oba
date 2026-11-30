@@ -208,6 +208,7 @@ public interface GithubPayloadMapper {
     @Mapping(target = "conclusion", source = "conclusion")
     @Mapping(target = "headSha", source = "headSha")
     @Mapping(target = "headBranch", source = "headBranch")
+    @Mapping(target = "headRepositoryFullName", source = "headRepository.fullName")
     @Mapping(target = "runAttempt", source = "runAttempt")
     @Mapping(target = "pullRequestNumbers", source = "pullRequests", qualifiedByName = "pullRequestNumbers")
     @Mapping(target = "htmlUrl", source = "htmlUrl")

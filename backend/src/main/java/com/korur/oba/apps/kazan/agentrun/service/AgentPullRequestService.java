@@ -1,0 +1,121 @@
+package com.korur.oba.apps.kazan.agentrun.service;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.shrine.identity.entity.User;
+
+/**
+ * Write operations of the loop on a pull request an agent run opened: the head, the end of the
+ * pull request, the review that counts, the CI verdict, and the FIX and CI_FIX runs Kazan queues
+ * by itself or holds.
+ *
+ * A change that arrives as a GitHub delivery is applied once: the delivery ID is recorded in the
+ * transaction that applies it, so a redelivery changes nothing. Every change locks the pull
+ * request's row first, so a delivery, the sweeper and a person's release never interleave.
+ *
+ * Before a FIX or CI_FIX run that Kazan queues by itself, the changed files are read on GitHub; a
+ * pull request that touches agent configuration, or whose files cannot be read in full, holds the
+ * run until a person reads the diff and releases it.
+ */
+public interface AgentPullRequestService {
+
+    /**
+     * Applies a push to the head of a pull request: the new head is stored and CI is watched again.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param deliveryId         GitHub's ID of the delivery
+     * @param repositoryFullName repository as "owner/name"
+     * @param number             pull request number
+     * @param headSha            the new head commit
+     * @return true when the pull request is an agent run's and the head changed now
+     */
+    boolean applyPush(UUID organizationId, String deliveryId, String repositoryFullName, int number, String headSha);
+
+    /**
+     * Applies the end of a pull request. A merge comments and ends the wait of builds on the same
+     * files; the ticket keeps its status, because DONE is a person's decision. A close without a
+     * merge also cancels the ticket's open run and moves the ticket back to TODO.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param deliveryId         GitHub's ID of the delivery
+     * @param repositoryFullName repository as "owner/name"
+     * @param number             pull request number
+     * @param merged             whether the pull request was merged
+     * @return true when the pull request is an agent run's and ended now
+     */
+    boolean applyClose(UUID organizationId, String deliveryId, String repositoryFullName, int number, boolean merged);
+
+    /**
+     * Records a review, a diff comment or a conversation comment that counts for the agent. No
+     * comment queues a run by itself; a person sends the review to the agent.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param deliveryId         GitHub's ID of the delivery
+     * @param event              the GitHub event of the delivery
+     * @param repositoryFullName repository as "owner/name"
+     * @param number             pull request number
+     * @param at                 when the review or comment was written
+     * @return true when the pull request is an agent run's and the moment was recorded now
+     */
+    boolean applyCountingEvent(UUID organizationId, String deliveryId, String event, String repositoryFullName,
+                               int number, Instant at);
+
+    /**
+     * Reads the CI verdict of each open pull request of an agent run whose head is the commit of
+     * a finished workflow run. Green or not run moves the ticket to IN_REVIEW; red queues a CI_FIX
+     * run while rounds are left, holds it on agent configuration, or ends the loop at the cap.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param deliveryId         GitHub's ID of the delivery
+     * @param repositoryFullName repository as "owner/name"
+     * @param headSha            the commit the workflow run ran on
+     */
+    void applyWorkflowRun(UUID organizationId, String deliveryId, String repositoryFullName, String headSha);
+
+    /**
+     * Reads an open pull request of an agent run on GitHub and applies what a lost delivery would
+     * have changed: its end, its head, the latest review that counts and its CI verdict; then
+     * queues the pending FIX run when one waits.
+     *
+     * @param pullRequestId the pull request's row
+     */
+    void reconcile(UUID pullRequestId);
+
+    /**
+     * Queues the FIX run a person sent while another run was open, once no run is open on the
+     * ticket: with the sent review as it read when it was sent, unless the pull request used its
+     * fix runs or the run must be held.
+     *
+     * @param pullRequestId the pull request's row
+     */
+    void queuePendingFix(UUID pullRequestId);
+
+    /**
+     * Queues the pending FIX runs of every open pull request of an organization whose ticket has no
+     * open run, for a run that just ended.
+     *
+     * @param organizationId the organization
+     */
+    void queuePendingFixes(UUID organizationId);
+
+    /**
+     * Releases the run held on the open pull request of a ticket and queues it, for a person who
+     * read the diff. The release skips the read of the changed files; a released CI_FIX run uses a
+     * CI round and a released FIX run carries the sent review. The caller checks the person's role
+     * on the board.
+     *
+     * @param caller         the person who releases
+     * @param organizationId the caller's organization
+     * @param ticketId       the ticket
+     * @return the queued run
+     */
+    AgentRun releaseHeldRun(User caller, UUID organizationId, UUID ticketId);
+}

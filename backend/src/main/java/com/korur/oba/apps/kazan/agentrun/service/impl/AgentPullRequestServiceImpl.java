@@ -1,0 +1,632 @@
+package com.korur.oba.apps.kazan.agentrun.service.impl;
+
+// 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestCiState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
+import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kazan.agentrun.helper.AgentConfigPathMatcher;
+import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketReporter;
+import com.korur.oba.apps.kazan.agentrun.helper.CiVerdict;
+import com.korur.oba.apps.kazan.agentrun.helper.ReviewEventFilter;
+import com.korur.oba.apps.kazan.agentrun.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestDeliveryRepository;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
+import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
+import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
+import com.korur.oba.apps.kazan.agentrun.validator.AgentPullRequestValidator;
+import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
+import com.korur.oba.connect.github.dto.GithubReviewPayload;
+import com.korur.oba.connect.github.enums.GithubPullRequestState;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
+import com.korur.oba.shrine.identity.entity.User;
+
+import static com.korur.oba.apps.kazan.agentrun.constant.service.AgentPullRequestServiceLogConstant.*;
+
+/**
+ * Implementation of the loop on the pull requests agent runs opened.
+ *
+ * GitHub is read outside any transaction, and each change is a short transaction that locks the
+ * pull request's row and checks again what the read assumed: the state, the head and that no run
+ * is open on the ticket. A change that no longer fits is dropped, and the next delivery or sweep
+ * reads the pull request again.
+ *
+ * CI is judged only while no run is open on the ticket, so a run's own pushes never move the
+ * ticket to review in the middle of the run, and a red head never queues a CI_FIX run that the
+ * one-open-run rule would refuse. The sweeper judges the head once the run has ended.
+ */
+@Service
+@RequiredArgsConstructor
+public class AgentPullRequestServiceImpl implements AgentPullRequestService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentPullRequestServiceImpl.class);
+
+    private final AgentPullRequestRepository agentPullRequestRepository;
+    private final AgentPullRequestDeliveryRepository agentPullRequestDeliveryRepository;
+    private final AgentRunRepository agentRunRepository;
+    private final AgentRunService agentRunService;
+    private final AgentPullRequestValidator agentPullRequestValidator;
+    private final AgentRunValidator agentRunValidator;
+    private final AgentValidator agentValidator;
+    private final AgentPullRequestProperties agentPullRequestProperties;
+    private final AgentConfigPathMatcher agentConfigPathMatcher;
+    private final ReviewEventFilter reviewEventFilter;
+    private final AgentRunTicketReporter agentRunTicketReporter;
+    private final AgentRoutineService agentRoutineService;
+    private final TicketQueryService ticketQueryService;
+    private final GithubClient githubClient;
+    private final ApplicationEventPublisher applicationEventPublisher;
+    private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
+    private final LoggingService loggingService;
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public boolean applyPush(UUID organizationId, String deliveryId, String repositoryFullName, int number,
+                             String headSha) {
+        Optional<UUID> id = agentPullRequestRepository.findIdOf(organizationId, repositoryFullName, number);
+        return id.isPresent() && movedHead(id.get(), deliveryId, headSha);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public boolean applyClose(UUID organizationId, String deliveryId, String repositoryFullName, int number,
+                              boolean merged) {
+        Optional<UUID> id = agentPullRequestRepository.findIdOf(organizationId, repositoryFullName, number);
+        return id.isPresent() && ended(id.get(), deliveryId, merged);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public boolean applyCountingEvent(UUID organizationId, String deliveryId, String event, String repositoryFullName,
+                                      int number, Instant at) {
+        Optional<UUID> id = agentPullRequestRepository.findIdOf(organizationId, repositoryFullName, number);
+        return id.isPresent() && recordedCountingEvent(id.get(), deliveryId, event, at);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void applyWorkflowRun(UUID organizationId, String deliveryId, String repositoryFullName, String headSha) {
+        if (headSha == null || !githubClient.isEnabledFor(organizationId)) {
+            return;
+        }
+        for (UUID id : agentPullRequestRepository.findIdsByHead(organizationId, repositoryFullName, headSha,
+                AgentPullRequestState.OPEN)) {
+            judgeCi(id, deliveryId);
+        }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void reconcile(UUID pullRequestId) {
+        Optional<AgentPullRequest> found = agentPullRequestRepository.findById(pullRequestId);
+        if (found.isEmpty() || found.get().getState() != AgentPullRequestState.OPEN
+                || !githubClient.isEnabledFor(found.get().getOrganizationId())) {
+            return;
+        }
+        AgentPullRequest snapshot = found.get();
+        Optional<GithubPullRequestPayload> onGithub =
+                githubClient.getPullRequest(snapshot.getRepositoryFullName(), snapshot.getNumber());
+        if (onGithub.isEmpty()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PULL_REQUEST_GONE_ON_GITHUB, pullRequestId,
+                    snapshot.getRepositoryFullName(), snapshot.getNumber());
+            return;
+        }
+        GithubPullRequestState state = onGithub.get().state();
+        if (state == GithubPullRequestState.MERGED || state == GithubPullRequestState.CLOSED) {
+            ended(pullRequestId, null, state == GithubPullRequestState.MERGED);
+            return;
+        }
+        String headSha = onGithub.get().headSha();
+        if (headSha != null && !headSha.equalsIgnoreCase(snapshot.getHeadSha())) {
+            movedHead(pullRequestId, null, headSha);
+        }
+        Instant latest = latestCountingEvent(snapshot);
+        if (latest != null) {
+            recordedCountingEvent(pullRequestId, null, null, latest);
+        }
+        judgeCi(pullRequestId, null);
+        queuePendingFix(pullRequestId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void queuePendingFix(UUID pullRequestId) {
+        Optional<AgentPullRequest> found = agentPullRequestRepository.findById(pullRequestId);
+        if (found.isEmpty() || !isPendingFixDue(found.get())
+                || !githubClient.isEnabledFor(found.get().getOrganizationId())) {
+            return;
+        }
+        AgentPullRequest snapshot = found.get();
+        boolean capReached = snapshot.getFixRunsUsed() >= agentPullRequestProperties.getMaxFixRuns();
+        Hold hold = capReached ? Hold.NONE : readHold(snapshot);
+        transactionTemplate.executeWithoutResult((TransactionStatus status) -> {
+            AgentPullRequest pullRequest = lockOpen(pullRequestId);
+            if (pullRequest == null || !isPendingFixDue(pullRequest)) {
+                return;
+            }
+            Optional<UUID> agentUserId = agentOf(pullRequest);
+            if (agentUserId.isEmpty()) {
+                return;
+            }
+            if (pullRequest.getFixRunsUsed() >= agentPullRequestProperties.getMaxFixRuns()) {
+                clearPendingFix(pullRequest);
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FIX_CAP_REACHED, pullRequestId,
+                        pullRequest.getNumber(), pullRequest.getFixRunsUsed());
+                agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId.get(),
+                        AgentPullRequestConstant.STATUSES_RESET_TO_TODO, TicketStatus.TODO);
+                agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId.get(),
+                        pullRequest.getTicketId(), String.format(AgentPullRequestConstant.COMMENT_FIX_RUNS_USED,
+                                pullRequest.getNumber(), pullRequest.getFixRunsUsed()));
+                return;
+            }
+            if (hold.held()) {
+                holdRun(pullRequest, AgentRunKind.FIX, hold, agentUserId.get());
+                return;
+            }
+            if (queueRun(pullRequest, AgentRunKind.FIX, agentUserId.get(), pullRequest.getPendingReviewComments(),
+                    pullRequest.getPendingSentByUserId()).isPresent()) {
+                clearPendingFix(pullRequest);
+            }
+        });
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void queuePendingFixes(UUID organizationId) {
+        for (AgentPullRequest pullRequest :
+                agentPullRequestRepository.findAllByStateOrderByCreatedAtAsc(AgentPullRequestState.OPEN)) {
+            if (!organizationId.equals(pullRequest.getOrganizationId()) || !pullRequest.isFixPending()) {
+                continue;
+            }
+            try {
+                queuePendingFix(pullRequest.getId());
+            } catch (RuntimeException e) {
+                // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the
+                // other pull requests must still be served, and the sweeper queues this one later.
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, PENDING_FIX_FAILED, e, pullRequest.getId());
+            }
+        }
+    }
+
+    @Override
+    @Transactional
+    public AgentRun releaseHeldRun(User caller, UUID organizationId, UUID ticketId) {
+        agentValidator.ensureCallerIsNotAgent(caller, AgentPullRequestConstant.ACTION_AGENT_RUN_RELEASE);
+        UUID pullRequestId = agentPullRequestRepository
+                .findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
+                .filter((AgentPullRequest candidate) -> organizationId.equals(candidate.getOrganizationId()))
+                .map(AgentPullRequest::getId)
+                .orElseThrow(() -> agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId));
+        AgentPullRequest pullRequest = lockOpen(pullRequestId);
+        if (pullRequest == null) {
+            throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
+        }
+        agentPullRequestValidator.ensureRunHeld(pullRequest);
+        agentRunValidator.ensureNoOpenRun(
+                agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES),
+                ticketId, caller.getId());
+        UUID agentUserId = agentOf(pullRequest)
+                .orElseThrow(() -> agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId));
+
+        AgentRunKind kind = pullRequest.getHeldRunKind();
+        pullRequest.setHeldRunKind(null);
+        pullRequest.setHeldPaths(null);
+        Optional<AgentRun> run = kind == AgentRunKind.FIX
+                ? queueRun(pullRequest, kind, agentUserId, pullRequest.getPendingReviewComments(),
+                        pullRequest.getPendingSentByUserId())
+                : queueRun(pullRequest, kind, agentUserId, null, null);
+        if (run.isEmpty()) {
+            throw agentPullRequestValidator.agentNotFireable(ticketId, agentUserId);
+        }
+        if (kind == AgentRunKind.FIX) {
+            clearPendingFix(pullRequest);
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HELD_RUN_RELEASED, pullRequestId, ticketId, kind,
+                caller.getId(), run.get().getId());
+        return run.get();
+    }
+
+    // ── Changes, each in its own transaction ────────────────────────────────
+
+    private boolean movedHead(UUID id, String deliveryId, String headSha) {
+        Boolean moved = transactionTemplate.execute((TransactionStatus status) -> {
+            AgentPullRequest pullRequest = lockOpen(id);
+            if (pullRequest == null || !isFirstDelivery(pullRequest, deliveryId, GithubConstant.EVENT_PULL_REQUEST)
+                    || headSha == null || headSha.equalsIgnoreCase(pullRequest.getHeadSha())) {
+                return false;
+            }
+            pullRequest.setHeadSha(headSha);
+            pullRequest.setHeadPushedAt(clock.instant());
+            pullRequest.setCiState(AgentPullRequestCiState.PENDING);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_MOVED, id, pullRequest.getNumber(), headSha);
+            return true;
+        });
+        return Boolean.TRUE.equals(moved);
+    }
+
+    private boolean ended(UUID id, String deliveryId, boolean merged) {
+        Boolean ended = transactionTemplate.execute((TransactionStatus status) -> {
+            AgentPullRequest pullRequest = lockOpen(id);
+            if (pullRequest == null
+                    || !isFirstDelivery(pullRequest, deliveryId, GithubConstant.EVENT_PULL_REQUEST)) {
+                return false;
+            }
+            pullRequest.setState(merged ? AgentPullRequestState.MERGED : AgentPullRequestState.CLOSED);
+            pullRequest.setHeldRunKind(null);
+            pullRequest.setHeldPaths(null);
+            clearPendingFix(pullRequest);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PULL_REQUEST_ENDED, id, pullRequest.getNumber(),
+                    pullRequest.getState(), pullRequest.getTicketId());
+
+            Optional<UUID> agentUserId = agentOf(pullRequest);
+            if (!merged) {
+                agentRunService.cancelOpenRuns(pullRequest.getTicketId(),
+                        AgentPullRequestConstant.REASON_PULL_REQUEST_CLOSED);
+            }
+            if (agentUserId.isPresent()) {
+                if (!merged) {
+                    agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId.get(),
+                            AgentPullRequestConstant.STATUSES_RESET_TO_TODO, TicketStatus.TODO);
+                }
+                agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId.get(),
+                        pullRequest.getTicketId(), String.format(merged ? AgentPullRequestConstant.COMMENT_MERGED
+                                : AgentPullRequestConstant.COMMENT_CLOSED, pullRequest.getNumber()));
+            }
+            endWaitsFor(pullRequest.getTicketId());
+            return true;
+        });
+        return Boolean.TRUE.equals(ended);
+    }
+
+    private boolean recordedCountingEvent(UUID id, String deliveryId, String event, Instant at) {
+        Boolean recorded = transactionTemplate.execute((TransactionStatus status) -> {
+            AgentPullRequest pullRequest = lockOpen(id);
+            if (pullRequest == null || !isFirstDelivery(pullRequest, deliveryId, event)) {
+                return false;
+            }
+            if (pullRequest.getLastCountingEventAt() != null && !at.isAfter(pullRequest.getLastCountingEventAt())) {
+                return false;
+            }
+            pullRequest.setLastCountingEventAt(at);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, COUNTING_EVENT_RECORDED, id, pullRequest.getNumber(), at);
+            return true;
+        });
+        return Boolean.TRUE.equals(recorded);
+    }
+
+    /**
+     * Judges the head of an open pull request once and acts on a red verdict: a PENDING head is read
+     * on GitHub, a RED head whose CI_FIX run is due is fixed or held.
+     */
+    private void judgeCi(UUID id, String deliveryId) {
+        Optional<AgentPullRequest> found = agentPullRequestRepository.findById(id);
+        if (found.isEmpty() || found.get().getState() != AgentPullRequestState.OPEN
+                || found.get().getHeadSha() == null) {
+            return;
+        }
+        AgentPullRequest snapshot = found.get();
+        if (hasOpenRun(snapshot.getTicketId())) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CI_DEFERRED_RUN_OPEN, id, snapshot.getTicketId());
+            return;
+        }
+        AgentPullRequestCiState observed = snapshot.getCiState();
+        String headSha = snapshot.getHeadSha();
+        CiVerdict verdict;
+        if (observed == AgentPullRequestCiState.PENDING) {
+            verdict = CiVerdict.of(githubClient.listWorkflowRuns(snapshot.getRepositoryFullName(), headSha), snapshot,
+                    pushedAt(snapshot), clock.instant(), agentPullRequestProperties.getCiMissingAfter());
+            if (verdict.state() == AgentPullRequestCiState.PENDING) {
+                return;
+            }
+        } else if (observed == AgentPullRequestCiState.RED && isCiFixDue(snapshot)) {
+            verdict = new CiVerdict(AgentPullRequestCiState.RED, List.of());
+        } else {
+            return;
+        }
+        Hold hold = verdict.state() == AgentPullRequestCiState.RED && isCiFixDue(snapshot)
+                ? readHold(snapshot) : Hold.NONE;
+        transactionTemplate.executeWithoutResult((TransactionStatus status) -> {
+            AgentPullRequest pullRequest = lockOpen(id);
+            if (pullRequest == null || pullRequest.getCiState() != observed
+                    || !headSha.equalsIgnoreCase(pullRequest.getHeadSha()) || hasOpenRun(pullRequest.getTicketId())
+                    || !isFirstDelivery(pullRequest, deliveryId, GithubConstant.EVENT_WORKFLOW_RUN)) {
+                return;
+            }
+            Optional<UUID> agentUserId = agentOf(pullRequest);
+            if (agentUserId.isEmpty()) {
+                return;
+            }
+            if (observed == AgentPullRequestCiState.PENDING) {
+                applyVerdict(pullRequest, verdict.state(), agentUserId.get());
+            }
+            if (verdict.state() == AgentPullRequestCiState.RED && isCiFixDue(pullRequest)) {
+                if (hold.held()) {
+                    holdRun(pullRequest, AgentRunKind.CI_FIX, hold, agentUserId.get());
+                } else {
+                    queueRun(pullRequest, AgentRunKind.CI_FIX, agentUserId.get(), null, null);
+                }
+            }
+        });
+    }
+
+    // ── Steps inside a transaction ──────────────────────────────────────────
+
+    private void applyVerdict(AgentPullRequest pullRequest, AgentPullRequestCiState verdict, UUID agentUserId) {
+        pullRequest.setCiState(verdict);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CI_VERDICT, pullRequest.getId(), pullRequest.getNumber(),
+                pullRequest.getHeadSha(), verdict, pullRequest.getCiRoundsUsed());
+        String comment;
+        if (verdict == AgentPullRequestCiState.GREEN) {
+            comment = String.format(AgentPullRequestConstant.COMMENT_CI_GREEN, pullRequest.getNumber());
+        } else if (verdict == AgentPullRequestCiState.NONE) {
+            comment = String.format(AgentPullRequestConstant.COMMENT_CI_NOT_RUN, pullRequest.getNumber(),
+                    agentPullRequestProperties.getCiMissingAfter().toMinutes());
+        } else if (!CiVerdict.hasFixRoundLeft(pullRequest.getCiRoundsUsed(), agentPullRequestProperties.getMaxCiRounds())) {
+            agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId,
+                    AgentPullRequestConstant.STATUSES_RESET_TO_TODO, TicketStatus.TODO);
+            agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
+                    String.format(AgentPullRequestConstant.COMMENT_CI_ROUNDS_USED, pullRequest.getCiRoundsUsed(),
+                            pullRequest.getNumber()));
+            return;
+        } else {
+            return;
+        }
+        agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId,
+                AgentPullRequestConstant.STATUSES_LEFT_FOR_REVIEW, TicketStatus.IN_REVIEW);
+        agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
+                comment);
+    }
+
+    private void holdRun(AgentPullRequest pullRequest, AgentRunKind kind, Hold hold, UUID agentUserId) {
+        pullRequest.setHeldRunKind(kind);
+        pullRequest.setHeldPaths(hold.paths().toArray(new String[0]));
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_HELD, pullRequest.getId(), pullRequest.getNumber(),
+                kind, hold.unreadable(), hold.paths());
+        String comment = hold.unreadable()
+                ? String.format(AgentPullRequestConstant.COMMENT_HELD_FILES_UNREADABLE, kind, pullRequest.getNumber())
+                : String.format(AgentPullRequestConstant.COMMENT_HELD_AGENT_CONFIG, kind, pullRequest.getNumber(),
+                        String.join(AgentPullRequestConstant.PATH_LIST_SEPARATOR, hold.paths()));
+        agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(), comment);
+    }
+
+    /**
+     * Stores a QUEUED run for the pull request and fires it after the commit. The caller checked
+     * under the row lock that no run is open on the ticket; a run another path queued meanwhile
+     * makes the one-open-run index refuse this one, which rolls the whole change back.
+     *
+     * @return the run, or empty when the ticket is gone or DONE or the agent cannot be fired
+     */
+    private Optional<AgentRun> queueRun(AgentPullRequest pullRequest, AgentRunKind kind, UUID agentUserId,
+                                        List<AgentReviewComment> reviewComments, UUID sentByUserId) {
+        Optional<Ticket> ticket = ticketQueryService.findEntityById(pullRequest.getTicketId());
+        if (ticket.isEmpty() || ticket.get().getStatus() == TicketStatus.DONE) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RUN_NOT_QUEUED_TICKET_CLOSED, pullRequest.getId(),
+                    pullRequest.getTicketId(), kind);
+            return Optional.empty();
+        }
+        Optional<UUID> ownerUserId = agentRoutineService.findFiringOwner(pullRequest.getOrganizationId(), agentUserId);
+        if (ownerUserId.isEmpty()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_NOT_QUEUED_NOT_FIREABLE, pullRequest.getId(),
+                    pullRequest.getTicketId(), agentUserId, kind);
+            return Optional.empty();
+        }
+        AgentRun run;
+        try {
+            run = agentRunRepository.saveAndFlush(AgentRun.builder()
+                    .organizationId(pullRequest.getOrganizationId())
+                    .ticketId(pullRequest.getTicketId())
+                    .agentUserId(agentUserId)
+                    .agentOwnerUserId(ownerUserId.get())
+                    .kind(kind)
+                    .planId(pullRequest.getPlanId())
+                    .reviewComments(reviewComments)
+                    .sentByUserId(sentByUserId)
+                    .build());
+        } catch (DataIntegrityViolationException exception) {
+            agentRunValidator.ensureNoParallelRun(exception, pullRequest.getTicketId(), agentUserId);
+            throw exception;
+        }
+        if (kind == AgentRunKind.CI_FIX) {
+            pullRequest.setCiRoundsUsed(pullRequest.getCiRoundsUsed() + 1);
+        } else {
+            pullRequest.setFixRunsUsed(pullRequest.getFixRunsUsed() + 1);
+        }
+        applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(pullRequest.getOrganizationId(),
+                agentUserId));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RUN_QUEUED, pullRequest.getId(), pullRequest.getTicketId(),
+                run.getId(), kind);
+        return Optional.of(run);
+    }
+
+    /**
+     * Ends the wait of the build runs that waited for this ticket's pull request because they
+     * share files with it, and fires them after the commit.
+     */
+    private void endWaitsFor(UUID ticketId) {
+        Instant now = clock.instant();
+        for (AgentRun run : agentRunRepository.findAllByWaitingForTicketIdAndState(ticketId, AgentRunState.QUEUED)) {
+            if (agentRunRepository.endWait(run.getId(), ticketId, AgentRunState.QUEUED, now) == 1) {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, WAIT_ENDED, run.getId(), ticketId);
+                applicationEventPublisher.publishEvent(
+                        new AgentRunFireRequestedEvent(run.getOrganizationId(), run.getAgentUserId()));
+            }
+        }
+    }
+
+    private boolean isFirstDelivery(AgentPullRequest pullRequest, String deliveryId, String event) {
+        if (deliveryId == null) {
+            return true;
+        }
+        boolean first = agentPullRequestDeliveryRepository.insertIfAbsent(deliveryId, event, clock.instant(),
+                pullRequest.getOrganizationId(), pullRequest.getId()) == 1;
+        if (!first) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DELIVERY_ALREADY_APPLIED, pullRequest.getId(),
+                    deliveryId, event);
+        }
+        return first;
+    }
+
+    private static void clearPendingFix(AgentPullRequest pullRequest) {
+        pullRequest.setFixPending(false);
+        pullRequest.setPendingReviewComments(null);
+        pullRequest.setPendingSentByUserId(null);
+    }
+
+    // ── Reads ───────────────────────────────────────────────────────────────
+
+    private AgentPullRequest lockOpen(UUID id) {
+        return agentPullRequestRepository.findByIdForUpdate(id)
+                .filter((AgentPullRequest pullRequest) -> pullRequest.getState() == AgentPullRequestState.OPEN)
+                .orElse(null);
+    }
+
+    /**
+     * The agent of the run that opened the pull request: the agent whose name the loop writes in and
+     * whose routine fires its fix runs.
+     */
+    private Optional<UUID> agentOf(AgentPullRequest pullRequest) {
+        Optional<UUID> agentUserId = agentRunRepository.findById(pullRequest.getAgentRunId())
+                .map(AgentRun::getAgentUserId);
+        if (agentUserId.isEmpty()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_OF_PULL_REQUEST_MISSING, pullRequest.getId(),
+                    pullRequest.getAgentRunId());
+        }
+        return agentUserId;
+    }
+
+    private boolean hasOpenRun(UUID ticketId) {
+        return agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES);
+    }
+
+    private boolean isPendingFixDue(AgentPullRequest pullRequest) {
+        return pullRequest.getState() == AgentPullRequestState.OPEN
+                && pullRequest.isFixPending()
+                && pullRequest.getHeldRunKind() == null
+                && !hasOpenRun(pullRequest.getTicketId());
+    }
+
+    /**
+     * A CI_FIX run is due on a red head while rounds are left, nothing is held and no CI_FIX run
+     * was queued since the head was pushed: a fix run that failed without a push, or that a person
+     * cancelled, is retried by a person, not again by Kazan.
+     */
+    private boolean isCiFixDue(AgentPullRequest pullRequest) {
+        return pullRequest.getHeldRunKind() == null
+                && CiVerdict.hasFixRoundLeft(pullRequest.getCiRoundsUsed(), agentPullRequestProperties.getMaxCiRounds())
+                && !agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(pullRequest.getTicketId(),
+                        AgentRunKind.CI_FIX, pushedAt(pullRequest));
+    }
+
+    private static Instant pushedAt(AgentPullRequest pullRequest) {
+        return pullRequest.getHeadPushedAt() != null ? pullRequest.getHeadPushedAt() : pullRequest.getCreatedAt();
+    }
+
+    /**
+     * Reads the changed files of the pull request on its current head. A failed or partial read
+     * holds the run, so a file list Kazan could not see in full never lets agent configuration
+     * through.
+     */
+    private Hold readHold(AgentPullRequest pullRequest) {
+        GithubPullRequestFileListPayload files;
+        try {
+            files = githubClient.listPullRequestFiles(pullRequest.getRepositoryFullName(), pullRequest.getNumber());
+        } catch (RuntimeException e) {
+            // rule-10-no-op -- reason: logged as an error, and the failure is surfaced as a held
+            // run with a comment on the ticket naming the unreadable file list; a person reads the
+            // diff and releases it.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, FILES_UNREADABLE, e,
+                    pullRequest.getRepositoryFullName(), pullRequest.getNumber());
+            return Hold.UNREADABLE;
+        }
+        if (!files.complete()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FILES_UNREADABLE, pullRequest.getRepositoryFullName(),
+                    pullRequest.getNumber());
+            return Hold.UNREADABLE;
+        }
+        List<String> paths = agentConfigPathMatcher.findAgentConfigPaths(files.files());
+        return paths.isEmpty() ? Hold.NONE : new Hold(true, false, List.copyOf(paths));
+    }
+
+    /**
+     * The newest review or comment on the pull request that counts for the agent, read on GitHub
+     * for the deliveries the webhook may have lost.
+     */
+    private Instant latestCountingEvent(AgentPullRequest pullRequest) {
+        String repository = pullRequest.getRepositoryFullName();
+        int number = pullRequest.getNumber();
+        Instant latest = null;
+        for (GithubReviewPayload review : githubClient.listReviews(repository, number)) {
+            if (reviewEventFilter.countsReview(review)) {
+                latest = later(latest, review.submittedAt());
+            }
+        }
+        for (GithubReviewCommentPayload comment : githubClient.listReviewComments(repository, number)) {
+            if (reviewEventFilter.countsReviewComment(comment)) {
+                latest = later(latest, comment.createdAt());
+            }
+        }
+        for (GithubIssueCommentPayload comment : githubClient.listIssueComments(repository, number)) {
+            if (reviewEventFilter.countsIssueComment(comment)) {
+                latest = later(latest, comment.createdAt());
+            }
+        }
+        return latest;
+    }
+
+    private static Instant later(Instant current, Instant candidate) {
+        if (candidate == null) {
+            return current;
+        }
+        return current == null || candidate.isAfter(current) ? candidate : current;
+    }
+
+    /**
+     * Whether a run must wait for a person, and why: the file list could not be read in full, or
+     * it names agent configuration paths.
+     */
+    private record Hold(boolean held, boolean unreadable, List<String> paths) {
+
+        private static final Hold NONE = new Hold(false, false, List.of());
+        private static final Hold UNREADABLE = new Hold(true, true, List.of());
+    }
+}

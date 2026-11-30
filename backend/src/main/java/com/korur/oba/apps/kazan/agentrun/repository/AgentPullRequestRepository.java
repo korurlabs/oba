@@ -2,15 +2,18 @@ package com.korur.oba.apps.kazan.agentrun.repository;
 
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
+import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -47,4 +50,63 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
             """)
     int resetCiRounds(@Param("ticketId") UUID ticketId, @Param("open") AgentPullRequestState open,
                       @Param("now") Instant now);
+
+    /**
+     * Reads a pull request row and locks it until the transaction ends, so two deliveries, a
+     * delivery and the sweeper, or a release never apply their changes to the row at once.
+     *
+     * @param id the row
+     * @return the locked row, or empty when it does not exist
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM AgentPullRequest p WHERE p.id = :id")
+    Optional<AgentPullRequest> findByIdForUpdate(@Param("id") UUID id);
+
+    /**
+     * Finds the row of a pull request. GitHub compares repository names ignoring case, so the
+     * spelling of the delivery does not matter.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param repositoryFullName repository as "owner/name"
+     * @param number             pull request number
+     * @return the row's ID, or empty when no agent run opened the pull request
+     */
+    @Query("""
+            SELECT p.id FROM AgentPullRequest p
+            WHERE p.organizationId = :organizationId
+              AND lower(p.repositoryFullName) = lower(:repositoryFullName)
+              AND p.number = :number
+            """)
+    Optional<UUID> findIdOf(@Param("organizationId") UUID organizationId,
+                            @Param("repositoryFullName") String repositoryFullName,
+                            @Param("number") int number);
+
+    /**
+     * Finds the rows of the pull requests in a state whose head is a commit.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param repositoryFullName repository as "owner/name"
+     * @param headSha            the head commit
+     * @param state              OPEN
+     * @return the rows' IDs
+     */
+    @Query("""
+            SELECT p.id FROM AgentPullRequest p
+            WHERE p.organizationId = :organizationId
+              AND lower(p.repositoryFullName) = lower(:repositoryFullName)
+              AND lower(p.headSha) = lower(:headSha)
+              AND p.state = :state
+            """)
+    List<UUID> findIdsByHead(@Param("organizationId") UUID organizationId,
+                             @Param("repositoryFullName") String repositoryFullName,
+                             @Param("headSha") String headSha,
+                             @Param("state") AgentPullRequestState state);
+
+    /**
+     * Lists the rows in a state, oldest first.
+     *
+     * @param state OPEN
+     * @return the rows
+     */
+    List<AgentPullRequest> findAllByStateOrderByCreatedAtAsc(AgentPullRequestState state);
 }

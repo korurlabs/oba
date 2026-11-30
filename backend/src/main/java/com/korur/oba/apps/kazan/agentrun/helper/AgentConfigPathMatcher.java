@@ -18,9 +18,10 @@ import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 
 /**
  * Finds the changed paths of a pull request that steer an agent working in
- * the repository: everything under the top-level .github directory, every
- * file inside a .agents, .claude or .kaya directory at any depth, and a file
- * named AGENTS.md, CLAUDE.md, CLAUDE.local.md or .mcp.json in any directory.
+ * the repository: the top-level .github directory and everything under it, a
+ * .agents, .claude or .kaya directory at any depth and every file inside it,
+ * and a file named AGENTS.md, CLAUDE.md, CLAUDE.local.md or .mcp.json in any
+ * directory.
  *
  * One list serves both places that guard against a branch steering its own
  * next run: the pull request approval view lists the matching paths, so the
@@ -28,6 +29,11 @@ import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
  * a fix run that oba would fire by itself on such a pull request waits for a
  * person instead. Two lists could drift apart, and a path missing from the
  * hold would let a run follow the changed text before anyone looked.
+ *
+ * The directory itself counts, not only the files below it, because GitHub
+ * lists a symbolic link or a submodule as one changed path: a link named
+ * .claude that points at an ordinary directory makes every file there agent
+ * configuration, while none of those files has a matching path.
  *
  * Names are compared ignoring case, because a checkout on a file system that
  * ignores case reads a differently cased file as the same one. A rename is
@@ -67,11 +73,11 @@ public class AgentConfigPathMatcher {
             return false;
         }
         String[] segments = path.toLowerCase(Locale.ROOT).split(AgentRunConstant.PATH_SEPARATOR);
-        if (segments.length > 1 && AgentRunConstant.AGENT_CONFIG_ROOT_DIRECTORY.equals(segments[0])) {
+        if (AgentRunConstant.AGENT_CONFIG_ROOT_DIRECTORY.equals(segments[0])) {
             return true;
         }
-        for (int i = 0; i < segments.length - 1; i++) {
-            if (AgentRunConstant.AGENT_CONFIG_DIRECTORIES.contains(segments[i])) {
+        for (String segment : segments) {
+            if (AgentRunConstant.AGENT_CONFIG_DIRECTORIES.contains(segment)) {
                 return true;
             }
         }

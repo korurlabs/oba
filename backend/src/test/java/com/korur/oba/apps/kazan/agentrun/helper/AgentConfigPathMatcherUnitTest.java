@@ -35,7 +35,12 @@ class AgentConfigPathMatcherUnitTest {
             ".mcp.json",
             "services/api/.mcp.json",
             "claude.md",
-            ".Claude/settings.json"
+            ".Claude/settings.json",
+            ".github",
+            ".claude",
+            ".kaya",
+            "docs/.agents",
+            "tools/.Claude"
     })
     void isAgentConfigPath_agentConfiguration_returnsTrue(String path) {
         // Act and Assert
@@ -50,8 +55,8 @@ class AgentConfigPathMatcherUnitTest {
             "src/claude.ts",
             "agents/AGENTS.md.bak",
             "docs/CLAUDE.md.txt",
-            ".claude",
-            ".github",
+            "docs/.github",
+            ".claude-old",
             "mcp.json",
             ".agentsrc"
     })
@@ -94,6 +99,20 @@ class AgentConfigPathMatcherUnitTest {
 
         // Assert
         assertThat(result).containsExactly("CLAUDE.md");
+    }
+
+    @Test
+    void findAgentConfigPaths_renameToOrFromAConfigDirectoryEntry_listsThatPath() {
+        // Arrange: a link named .claude renamed away, and another link renamed to tools/.kaya
+        List<GithubPullRequestFilePayload> files = List.of(
+                new GithubPullRequestFilePayload("notes", ".claude", "renamed"),
+                new GithubPullRequestFilePayload("tools/.kaya", "tools/kaya-old", "renamed"));
+
+        // Act
+        List<String> result = matcher.findAgentConfigPaths(files);
+
+        // Assert
+        assertThat(result).containsExactly(".claude", "tools/.kaya");
     }
 
     @Test

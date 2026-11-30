@@ -1,0 +1,462 @@
+package com.korur.oba.apps.kazan.agentrun.repository.integration;
+
+// 1. Framework-level
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
+
+// 2. Third-party
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+// 3. Java SDK
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestDeliveryRepository;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
+import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestPusherRepository;
+import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
+import com.korur.oba.support.ObaIntegrationTest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Runs the queries of the loop on agent pull requests and of the run sweep against the
+ * Flyway-migrated PostgreSQL schema: the delivery and pusher records that make a redelivery a
+ * no-op, the lookups of a pull request by number and by head, and the conditional updates a
+ * sweep makes, which change a run only while it is still in the state the sweep read.
+ *
+ * Each test creates its own organization, users, tickets and repository names with random ids and
+ * removes them in the cleanup. The sweep queries read every organization, so their results are
+ * narrowed to the rows of the test.
+ */
+class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
+
+    private static final int NUMBER = 7;
+    private static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private AgentRunRepository agentRunRepository;
+
+    @Autowired
+    private AgentPullRequestRepository agentPullRequestRepository;
+
+    @Autowired
+    private AgentPullRequestDeliveryRepository agentPullRequestDeliveryRepository;
+
+    @Autowired
+    private PullRequestPusherRepository pullRequestPusherRepository;
+
+    private final List<UUID> organizationIds = new ArrayList<>();
+    private final List<UUID> boardIds = new ArrayList<>();
+    private final List<UUID> userIds = new ArrayList<>();
+
+    @AfterEach
+    void cleanUp() {
+        for (UUID id : organizationIds) {
+            jdbc.update("DELETE FROM kazan.pull_request_pushers WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM kazan.ticket_agent_pull_requests WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM kazan.ticket_agent_plans WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM kazan.ticket_agent_runs WHERE organization_id = ?", id);
+        }
+        for (UUID id : boardIds) {
+            jdbc.update("DELETE FROM kazan.tickets WHERE board_id = ?", id);
+            jdbc.update("DELETE FROM kazan.boards WHERE id = ?", id);
+        }
+        for (UUID id : organizationIds) {
+            jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", id);
+        }
+        for (UUID id : userIds) {
+            jdbc.update("DELETE FROM shrine.users WHERE id = ?", id);
+        }
+    }
+
+    // ── Deliveries and pushers ─────────────────────────────────────────────
+
+    @Test
+    void insertDelivery_sameDeliveryIdTwice_storesOneRow() {
+        // Arrange
+        Fixture fixture = pullRequestFixture(repository());
+        String deliveryId = UUID.randomUUID().toString();
+
+        // Act
+        int first = inTransaction(() -> agentPullRequestDeliveryRepository.insertIfAbsent(deliveryId, "pull_request",
+                now(), fixture.organization(), fixture.pullRequest().getId()));
+        int again = inTransaction(() -> agentPullRequestDeliveryRepository.insertIfAbsent(deliveryId, "workflow_run",
+                now(), fixture.organization(), fixture.pullRequest().getId()));
+
+        // Assert
+        assertThat(first).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(count("SELECT count(*) FROM kazan.agent_pull_request_deliveries WHERE github_delivery_id = ?",
+                deliveryId)).isEqualTo(1);
+    }
+
+    @Test
+    void insertPusher_sameDeliveryIdTwice_storesOneRow() {
+        // Arrange
+        UUID organization = organization();
+        String repository = repository();
+        String deliveryId = UUID.randomUUID().toString();
+
+        // Act
+        int first = inTransaction(() -> pullRequestPusherRepository.insertIfAbsent(deliveryId, repository, NUMBER,
+                "OPENED", "ada-dev", HEAD_SHA, now(), organization));
+        int again = inTransaction(() -> pullRequestPusherRepository.insertIfAbsent(deliveryId, repository, NUMBER,
+                "SYNCHRONIZE", "mallory", HEAD_SHA, now(), organization));
+
+        // Assert
+        assertThat(first).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(jdbc.queryForList("SELECT sender_login FROM kazan.pull_request_pushers WHERE github_delivery_id = ?",
+                String.class, deliveryId)).containsExactly("ada-dev");
+    }
+
+    // ── Lookups of a pull request ──────────────────────────────────────────
+
+    @Test
+    void findIdOf_repositoryInAnyCase_findsThePullRequestOfTheOrganizationOnly() {
+        // Arrange
+        String repository = repository();
+        Fixture fixture = pullRequestFixture(repository);
+
+        // Act and Assert
+        assertThat(agentPullRequestRepository.findIdOf(fixture.organization(), repository.toUpperCase(), NUMBER))
+                .contains(fixture.pullRequest().getId());
+        assertThat(agentPullRequestRepository.findIdOf(organization(), repository, NUMBER)).isEmpty();
+        assertThat(agentPullRequestRepository.findIdOf(fixture.organization(), repository, NUMBER + 1)).isEmpty();
+    }
+
+    @Test
+    void findIdsByHead_openPullRequestOnTheHead_findsItAndSkipsAnEndedOne() {
+        // Arrange
+        String repository = repository();
+        Fixture open = pullRequestFixture(repository);
+        setHead(open.pullRequest(), HEAD_SHA, AgentPullRequestState.OPEN);
+        Fixture merged = pullRequestFixture(repository, open.organization(), NUMBER + 1);
+        setHead(merged.pullRequest(), HEAD_SHA, AgentPullRequestState.MERGED);
+
+        // Act
+        List<UUID> found = agentPullRequestRepository.findIdsByHead(open.organization(), repository,
+                HEAD_SHA.toUpperCase(), AgentPullRequestState.OPEN);
+
+        // Assert
+        assertThat(found).containsExactly(open.pullRequest().getId());
+        assertThat(agentPullRequestRepository.findIdsByHead(open.organization(), repository,
+                "f".repeat(40), AgentPullRequestState.OPEN)).isEmpty();
+    }
+
+    @Test
+    void findFirstByTicketIdAndState_openPullRequest_isFoundUntilItEnds() {
+        // Arrange
+        Fixture fixture = pullRequestFixture(repository());
+
+        // Act and Assert
+        assertThat(agentPullRequestRepository.findFirstByTicketIdAndState(fixture.ticket(), AgentPullRequestState.OPEN))
+                .map(AgentPullRequest::getId).contains(fixture.pullRequest().getId());
+        setHead(fixture.pullRequest(), HEAD_SHA, AgentPullRequestState.CLOSED);
+        assertThat(agentPullRequestRepository.findFirstByTicketIdAndState(fixture.ticket(), AgentPullRequestState.OPEN))
+                .isEmpty();
+    }
+
+    // ── Sweep reads and conditional updates ────────────────────────────────
+
+    @Test
+    void findStaleFires_queuedRunsFiredBeforeTheCutoff_oldestFirstAndNoFreshOne() {
+        // Arrange
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        Instant now = now();
+        AgentRun older = firedRun(organization, ticket(organization, owner), agent, owner, now.minus(Duration.ofMinutes(30)));
+        AgentRun newer = firedRun(organization, ticket(organization, owner), agent, owner, now.minus(Duration.ofMinutes(20)));
+        AgentRun fresh = firedRun(organization, ticket(organization, owner), agent, owner, now.minus(Duration.ofMinutes(1)));
+
+        // Act
+        List<UUID> stale = idsOf(agentRunRepository.findAllByStateAndFiredAtBeforeOrderByFiredAtAsc(AgentRunState.QUEUED,
+                now.minus(Duration.ofMinutes(5))), List.of(older.getId(), newer.getId(), fresh.getId()));
+
+        // Assert
+        assertThat(stale).containsExactly(older.getId(), newer.getId());
+    }
+
+    @Test
+    void findOverdueRuns_runningRunsPastTheirDeadline_skipsOneStillInTime() {
+        // Arrange
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        Instant now = now();
+        AgentRun overdue = runningRun(organization, ticket(organization, owner), agent, owner, now.minusSeconds(60));
+        AgentRun inTime = runningRun(organization, ticket(organization, owner), agent, owner, now.plusSeconds(3600));
+
+        // Act
+        List<UUID> found = idsOf(agentRunRepository.findAllByStateAndDeadlineAtBefore(AgentRunState.RUNNING, now),
+                List.of(overdue.getId(), inTime.getId()));
+
+        // Assert
+        assertThat(found).containsExactly(overdue.getId());
+    }
+
+    @Test
+    void unfire_secondSweepWithTheSameRead_changesNothing() {
+        // Arrange
+        UUID organization = organization();
+        UUID owner = human();
+        AgentRun run = firedRun(organization, ticket(organization, owner), agent(organization, owner), owner,
+                now().minus(Duration.ofMinutes(20)));
+
+        // Act
+        int first = inTransaction(() -> agentRunRepository.unfire(run.getId(), AgentRunState.QUEUED, run.getFiredAt(),
+                1, now()));
+        int again = inTransaction(() -> agentRunRepository.unfire(run.getId(), AgentRunState.QUEUED, run.getFiredAt(),
+                1, now()));
+
+        // Assert
+        assertThat(first).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(jdbc.queryForMap("SELECT fired_at, fire_status, fire_count FROM kazan.ticket_agent_runs WHERE id = ?",
+                run.getId())).containsEntry("fired_at", null).containsEntry("fire_status", null)
+                .containsEntry("fire_count", 0);
+    }
+
+    @Test
+    void end_secondSweepOnAnEndedRun_changesNothing() {
+        // Arrange
+        UUID organization = organization();
+        UUID owner = human();
+        AgentRun run = runningRun(organization, ticket(organization, owner), agent(organization, owner), owner,
+                now().minusSeconds(60));
+
+        // Act
+        int first = inTransaction(() -> agentRunRepository.end(run.getId(), AgentRunState.TIMED_OUT, "DEADLINE_PASSED",
+                null, List.of(AgentRunState.QUEUED, AgentRunState.RUNNING), now()));
+        int again = inTransaction(() -> agentRunRepository.end(run.getId(), AgentRunState.CANCELLED, "TICKET_DONE",
+                null, List.of(AgentRunState.QUEUED, AgentRunState.RUNNING), now()));
+
+        // Assert
+        assertThat(first).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(jdbc.queryForObject("SELECT state::text FROM kazan.ticket_agent_runs WHERE id = ?", String.class,
+                run.getId())).isEqualTo("TIMED_OUT");
+    }
+
+    @Test
+    void endWait_runWaitingForTheTicket_endsItsWaitOnce() {
+        // Arrange
+        UUID organization = organization();
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID blocking = ticket(organization, owner);
+        AgentRun waiting = agentRunRepository.save(AgentRun.builder()
+                .organizationId(organization)
+                .ticketId(ticket(organization, owner))
+                .agentUserId(agent)
+                .agentOwnerUserId(owner)
+                .kind(AgentRunKind.BUILD)
+                .state(AgentRunState.QUEUED)
+                .waitingForTicketId(blocking)
+                .build());
+
+        // Act
+        List<AgentRun> found = agentRunRepository.findAllByWaitingForTicketIdAndState(blocking, AgentRunState.QUEUED);
+        int first = inTransaction(() -> agentRunRepository.endWait(waiting.getId(), blocking, AgentRunState.QUEUED,
+                now()));
+        int again = inTransaction(() -> agentRunRepository.endWait(waiting.getId(), blocking, AgentRunState.QUEUED,
+                now()));
+
+        // Assert
+        assertThat(found).extracting(AgentRun::getId).containsExactly(waiting.getId());
+        assertThat(first).isEqualTo(1);
+        assertThat(again).isZero();
+        assertThat(agentRunRepository.findAllByWaitingForTicketIdAndState(blocking, AgentRunState.QUEUED)).isEmpty();
+    }
+
+    @Test
+    void existsByTicketIdAndKindAndCreatedAtAfter_ciFixRunSinceThePush_isFoundOnlyAfterIt() {
+        // Arrange
+        UUID organization = organization();
+        UUID owner = human();
+        UUID ticket = ticket(organization, owner);
+        Instant before = now().minusSeconds(60);
+        agentRunRepository.save(AgentRun.builder()
+                .organizationId(organization)
+                .ticketId(ticket)
+                .agentUserId(agent(organization, owner))
+                .agentOwnerUserId(owner)
+                .kind(AgentRunKind.CI_FIX)
+                .state(AgentRunState.FAILED)
+                .build());
+
+        // Act and Assert
+        assertThat(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticket, AgentRunKind.CI_FIX, before))
+                .isTrue();
+        assertThat(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticket, AgentRunKind.FIX, before))
+                .isFalse();
+        assertThat(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticket, AgentRunKind.CI_FIX,
+                now().plusSeconds(60))).isFalse();
+    }
+
+    // ── Fixtures ────────────────────────────────────────────────────────────
+
+    /** An organization's ticket with a build run that opened pull request NUMBER of the repository. */
+    private record Fixture(UUID organization, UUID ticket, AgentPullRequest pullRequest) {
+    }
+
+    private Fixture pullRequestFixture(String repository) {
+        return pullRequestFixture(repository, organization(), NUMBER);
+    }
+
+    private Fixture pullRequestFixture(String repository, UUID organization, int number) {
+        UUID owner = human();
+        UUID agent = agent(organization, owner);
+        UUID ticket = ticket(organization, owner);
+        AgentRun planRun = run(organization, ticket, agent, owner, AgentRunKind.PLAN, null);
+        UUID plan = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.ticket_agent_plans (id, organization_id, ticket_id, agent_user_id, run_id, version_number,
+                                                      repository_full_name, content, content_sha256, ticket_sha256, state)
+                VALUES (?, ?, ?, ?, ?, 1, ?, 'plan', ?, ?, 'APPROVED'::kazan_ticket_agent_plan_state_enum)
+                """, plan, organization, ticket, agent, planRun.getId(), repository, "a".repeat(64), "b".repeat(64));
+        AgentRun buildRun = run(organization, ticket, agent, owner, AgentRunKind.BUILD, plan);
+        AgentPullRequest pullRequest = agentPullRequestRepository.save(AgentPullRequest.builder()
+                .organizationId(organization)
+                .ticketId(ticket)
+                .planId(plan)
+                .agentRunId(buildRun.getId())
+                .repositoryFullName(repository)
+                .number(number)
+                .url("https://github.com/" + repository + "/pull/" + number)
+                .headBranch("claude/key-1")
+                .build());
+        return new Fixture(organization, ticket, pullRequest);
+    }
+
+    private AgentRun run(UUID organization, UUID ticket, UUID agent, UUID owner, AgentRunKind kind, UUID plan) {
+        return agentRunRepository.save(AgentRun.builder()
+                .organizationId(organization)
+                .ticketId(ticket)
+                .agentUserId(agent)
+                .agentOwnerUserId(owner)
+                .planId(plan)
+                .kind(kind)
+                .state(AgentRunState.SUCCEEDED)
+                .build());
+    }
+
+    private AgentRun firedRun(UUID organization, UUID ticket, UUID agent, UUID owner, Instant firedAt) {
+        return agentRunRepository.save(AgentRun.builder()
+                .organizationId(organization)
+                .ticketId(ticket)
+                .agentUserId(agent)
+                .agentOwnerUserId(owner)
+                .kind(AgentRunKind.PLAN)
+                .state(AgentRunState.QUEUED)
+                .fireStatus(RoutineFireStatus.FIRED)
+                .fireCount(1)
+                .firedAt(firedAt)
+                .build());
+    }
+
+    private AgentRun runningRun(UUID organization, UUID ticket, UUID agent, UUID owner, Instant deadlineAt) {
+        return agentRunRepository.save(AgentRun.builder()
+                .organizationId(organization)
+                .ticketId(ticket)
+                .agentUserId(agent)
+                .agentOwnerUserId(owner)
+                .kind(AgentRunKind.PLAN)
+                .state(AgentRunState.RUNNING)
+                .fireStatus(RoutineFireStatus.FIRED)
+                .fireCount(1)
+                .firedAt(deadlineAt.minus(Duration.ofHours(2)))
+                .startedAt(deadlineAt.minus(Duration.ofHours(2)))
+                .deadlineAt(deadlineAt)
+                .build());
+    }
+
+    private void setHead(AgentPullRequest pullRequest, String headSha, AgentPullRequestState state) {
+        jdbc.update("UPDATE kazan.ticket_agent_pull_requests SET head_sha = ?, "
+                + "state = ?::kazan_ticket_agent_pull_request_state_enum WHERE id = ?", headSha, state.name(),
+                pullRequest.getId());
+    }
+
+    private UUID organization() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO shrine.organizations (id, name, status) VALUES (?, 'itest organization', "
+                + "'ACTIVE'::shrine_organization_status_enum)", id);
+        organizationIds.add(id);
+        return id;
+    }
+
+    private UUID human() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO shrine.users (id, email) VALUES (?, ?)", id, id + "@example.test");
+        userIds.add(id);
+        return id;
+    }
+
+    private UUID agent(UUID organization, UUID ownerUserId) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO shrine.users (id, email, first_name, kind, agent_role, agent_flow, agent_provider,
+                                          agent_organization_id, agent_owner_user_id)
+                VALUES (?, ?, ?, 'AGENT'::shrine_identity_user_kind_enum,
+                        'CYBERSECURITY_ENGINEER'::shrine_identity_agent_role_enum,
+                        'ROUTINE'::shrine_identity_agent_flow_enum,
+                        'ANTHROPIC'::shrine_identity_agent_provider_enum, ?, ?)
+                """, id, id + "@example.test", "agent " + id, organization, ownerUserId);
+        userIds.add(id);
+        return id;
+    }
+
+    private UUID ticket(UUID organization, UUID creator) {
+        UUID boardId = UUID.randomUUID();
+        String prefix = "T" + boardId.toString().replace("-", "").substring(0, 8).toUpperCase();
+        jdbc.update("INSERT INTO kazan.boards (id, name, prefix, slug, organization_id) VALUES (?, ?, ?, ?, ?)",
+                boardId, "board " + prefix, prefix, "board-" + boardId, organization);
+        boardIds.add(boardId);
+        UUID ticketId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.tickets (id, title, key, type, mission_rank, board_id, created_by_id)
+                VALUES (?, 'ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'M'::kazan_mission_rank_enum, ?, ?)
+                """, ticketId, "KEY-" + ticketId, boardId, creator);
+        return ticketId;
+    }
+
+    private <T> T inTransaction(Supplier<T> work) {
+        return new TransactionTemplate(transactionManager).execute((TransactionStatus status) -> work.get());
+    }
+
+    private static List<UUID> idsOf(List<AgentRun> runs, List<UUID> ofTheTest) {
+        return runs.stream().map(AgentRun::getId).filter(ofTheTest::contains).toList();
+    }
+
+    private static String repository() {
+        return "example/" + UUID.randomUUID();
+    }
+
+    private static Instant now() {
+        return Instant.now().truncatedTo(ChronoUnit.MICROS);
+    }
+}

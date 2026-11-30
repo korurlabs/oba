@@ -1,0 +1,20 @@
+package com.korur.oba.apps.kazan.agentrun.constant;
+
+/**
+ * Exception log messages for the pull requests of agent runs.
+ *
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class AgentPullRequestExceptionLogConstant {
+
+    private AgentPullRequestExceptionLogConstant() {
+        // Private constructor to prevent instantiation
+    }
+
+    public static final String PULL_REQUEST_NOT_FOUND =
+            "Held run not released, the ticket has no open pull request of an agent run: ticketId={}, organizationId={}";
+    public static final String RUN_NOT_HELD =
+            "Held run not released, no run is held on the pull request: pullRequestId={}, ticketId={}";
+    public static final String AGENT_NOT_FIREABLE =
+            "Held run not released, the agent cannot be fired: ticketId={}, agentUserId={}";
+}

@@ -119,6 +119,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_VULNERABILITY_FOUND("KAZ_NOT_021", "Vulnerability not found.", ExceptionCategory.NOT),
     NOT_AGENT_RUN_FOUND("KAZ_NOT_022", "Agent run not found.", ExceptionCategory.NOT),
     NOT_AGENT_RUN_OPEN_PULL_REQUEST_FOUND("KAZ_NOT_023", "No open pull request found: GitHub reports this pull request closed or merged. A build run finishes with the open pull request it opened.", ExceptionCategory.NOT),
+    NOT_AGENT_PULL_REQUEST_FOUND("KAZ_NOT_030", "This ticket has no open pull request of an agent run.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -152,6 +153,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_AGENT_PLAN_STORED_IN_PARALLEL("KAZ_STA_029", "Another plan version of this ticket was stored at the same time. Submit the plan again.", ExceptionCategory.STA),
     STA_AGENT_PULL_REQUEST_ALREADY_LINKED("KAZ_STA_030", "This pull request, or another open pull request of the ticket, is already linked to an agent run.", ExceptionCategory.STA),
     STA_AGENT_WORKFLOW_NOT_PUBLISHED("KAZ_STA_031", "The workflow of this agent run has no published version, so the run failed. An organization admin must publish it first.", ExceptionCategory.STA),
+    STA_AGENT_RUN_NOT_HELD("KAZ_STA_035", "No agent run is held on the pull request of this ticket, so there is nothing to release.", ExceptionCategory.STA),
+    STA_AGENT_RUN_NOT_FIREABLE("KAZ_STA_036", "The agent of this ticket cannot be fired: it has no active owner or no routine. Fix the agent, then retry.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),
