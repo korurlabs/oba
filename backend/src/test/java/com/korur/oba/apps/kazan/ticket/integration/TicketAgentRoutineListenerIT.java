@@ -9,10 +9,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // 2. Third-party
+import com.jayway.jsonpath.JsonPath;
 import org.awaitility.Awaitility;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
@@ -37,9 +39,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Assigning a ticket to an agent fires the agent's routine once the assignment has committed, on the routine
- * executor, with the ticket key as the only input. The vendor client is a spy that answers instead of calling
- * Anthropic; everything else is the real application. An agent as reviewer is refused before anything commits,
+ * Assigning a ticket to an agent queues a PLAN run and fires the agent's routine for it once the assignment has
+ * committed, on the routine executor. The routine input is JSON naming the run, its kind and the ticket key,
+ * nothing the ticket's text could steer. The agent is owned by the tenant's OWNER, an ACTIVE person and member,
+ * without whom nothing fires. The vendor client is a spy that answers instead of calling Anthropic; everything
+ * else is the real application. An agent as reviewer is refused before anything commits,
  * and so is an agent that assigns another agent: only a person starts an agent. An agent also keeps a ticket's
  * title and description as a person approved them, while it still moves the ticket.
  */
@@ -66,6 +70,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         sprintId = read(mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/sprints"), ownerJwt(tenant),
                 "{\"name\":\"Sprint\"}")).andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
         agentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN");
+        giveAgentToTenantOwner(tenant, agentId);
         mockMvc.perform(in(tenant, put("/organizations/" + tenant.id() + "/agents/" + agentId + "/routine"),
                         ownerJwt(tenant), "{\"routineId\":\"" + ROUTINE_ID + "\",\"routineSecret\":\"" + SECRET + "\"}"))
                 .andExpect(status().isOk());
@@ -104,12 +109,18 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
     }
 
     @Test
-    void createTicket_agentAssignee_firesTheRoutineAfterCommitWithTheTicketKeyAndRecordsTheResult() throws Exception {
+    void createTicket_agentAssignee_firesTheRoutineAfterCommitWithTheRunAndTicketKeyAndRecordsTheResult()
+            throws Exception {
         String key = createTicketKey("assigneeIds", agentId);
 
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
         verify(anthropicRoutineClient, timeout(10_000)).fire(eq(ROUTINE_ID), eq(SECRET), text.capture());
-        assertTrue(text.getValue().contains(key), "The routine input names the ticket: " + text.getValue());
+        String runId = jdbcTemplate.queryForObject("SELECT r.id::text FROM kazan.ticket_agent_runs r "
+                + "JOIN kazan.tickets t ON t.id = r.ticket_id WHERE t.key = ? AND r.agent_user_id = ?::uuid",
+                String.class, key, agentId);
+        Map<String, Object> input = JsonPath.read(text.getValue(), "$");
+        assertEquals(Map.of("v", 1, "runId", runId, "kind", "PLAN", "ticket", key), input,
+                "The routine input is JSON naming the run and the ticket: " + text.getValue());
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals("FIRED", lastFireStatus()));
         assertEquals(SESSION_URL, jdbcTemplate.queryForObject(
                 "SELECT last_session_url FROM shrine.agent_routines WHERE user_id = ?::uuid", String.class, agentId));
@@ -153,6 +164,16 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         createTicketKey("assigneeIds", agentId);
 
         verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
+    }
+
+    @Test
+    void createTicket_agentWithoutAnOwner_isCreatedAndQueuesAndFiresNothing() throws Exception {
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = NULL WHERE id = ?::uuid", agentId);
+
+        createTicketKey("assigneeIds", agentId);
+
+        verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
+        assertEquals(0L, count("SELECT count(*) FROM kazan.ticket_agent_runs WHERE agent_user_id = ?::uuid", agentId));
     }
 
     @Test
