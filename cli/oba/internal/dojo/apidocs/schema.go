@@ -8,20 +8,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"strings"
-	"time"
 
-	"github.com/korurlabs/oba-cli/internal/dojo/httplog"
+	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-// Path is where springdoc serves the OpenAPI document. It is public: no token is sent.
+// Path is where springdoc serves the OpenAPI document.
 const Path = "/v3/api-docs"
 
 const (
-	fetchTimeout    = 30 * time.Second
-	maxDocBytes     = 20 * 1024 * 1024
 	suggestDistance = 3
 	schemaRefPrefix = "#/components/schemas/"
 	maxRefDepth     = 16
@@ -59,26 +54,13 @@ type node struct {
 	MaxLength  int               `json:"maxLength"`
 }
 
-// Fetch reads the OpenAPI document of the API at apiURL.
-func Fetch(apiURL string) (*Doc, error) {
-	url := strings.TrimRight(apiURL, "/") + Path
-	httpClient := &http.Client{Timeout: fetchTimeout, Transport: httplog.Transport}
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+// Fetch reads the OpenAPI document through c. The API serves it only to a signed-in caller,
+// so the request carries c's token like any other call; it stays out of the --json output,
+// which holds the command's own result.
+func Fetch(c *client.Client) (*Doc, error) {
+	body, err := c.Unrecorded().Get(Path)
 	if err != nil {
 		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxDocBytes))
-	if err != nil {
-		return nil, fmt.Errorf("failed to read the response: %w", err)
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the API answered %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 	return Parse(body)
 }

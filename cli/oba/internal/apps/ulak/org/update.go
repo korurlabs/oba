@@ -15,7 +15,7 @@ import (
 // because the API refuses a path id other than the one in the organization header. The bool
 // reports whether a call was sent: when every given key already has its value, nothing is.
 func Update(c *client.Client, given map[string]json.RawMessage) (client.OrganizationProfile, bool, error) {
-	fields, err := LoadFields(c.BaseURL, UpdateFields)
+	fields, err := LoadFields(c, UpdateFields)
 	if err != nil {
 		return client.OrganizationProfile{}, false, err
 	}

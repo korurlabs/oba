@@ -66,7 +66,7 @@ func runCreate(cmd *cobra.Command, campaignID, legalEntityID string) error {
 	if err != nil {
 		return err
 	}
-	fields, err := content.LoadFields(c.BaseURL)
+	fields, err := content.LoadFields(c)
 	if err != nil {
 		return err
 	}

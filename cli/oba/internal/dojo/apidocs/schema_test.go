@@ -1,11 +1,14 @@
 package apidocs
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
 const doc = `{"components":{"schemas":{
@@ -144,13 +147,13 @@ func TestSuggest(t *testing.T) {
 
 func TestFetch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != Path || r.Header.Get("Authorization") != "" {
+		if r.URL.Path != Path || r.Header.Get("Authorization") != "Bearer tok" {
 			t.Errorf("unexpected request %s auth=%q", r.URL.Path, r.Header.Get("Authorization"))
 		}
 		_, _ = w.Write([]byte(doc))
 	}))
 	defer srv.Close()
-	d, err := Fetch(srv.URL + "/")
+	d, err := Fetch(client.NewWithToken(srv.URL, "", "tok"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +165,9 @@ func TestFetch(t *testing.T) {
 		http.Error(w, "x", http.StatusNotFound)
 	}))
 	defer bad.Close()
-	if _, err := Fetch(bad.URL); err == nil || !strings.Contains(err.Error(), "404") {
+	_, err = Fetch(client.NewWithToken(bad.URL, "", "tok"))
+	var apiErr *client.APIError
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
 		t.Errorf("err = %v", err)
 	}
 }

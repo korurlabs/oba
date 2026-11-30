@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
+	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
 // FieldSource lists the fields a command accepts from the API document.
@@ -44,26 +45,26 @@ func UpdateFields(doc *apidocs.Doc) ([]apidocs.Field, error) {
 	return append(extra, fields...), nil
 }
 
-func loadFields(apiURL string, source FieldSource) ([]apidocs.Field, error) {
-	doc, err := apidocs.FetchDoc(apiURL)
+func loadFields(c *client.Client, source FieldSource) ([]apidocs.Field, error) {
+	doc, err := apidocs.FetchDoc(c)
 	if err != nil {
 		return nil, err
 	}
 	fields, err := source(doc)
 	if err != nil {
-		return nil, apidocs.FieldListError(apiURL, err)
+		return nil, apidocs.FieldListError(c.BaseURL, err)
 	}
 	return fields, nil
 }
 
-// FieldSection is the help section that lists the fields of the API at apiURL as a template.
+// FieldSection is the help section that lists the fields of the API, read through c, as a template.
 // Without the API it gives the reason instead, so that help still prints.
-func FieldSection(apiURL string, source FieldSource, markRequired bool) string {
-	fields, err := loadFields(apiURL, source)
+func FieldSection(c *client.Client, source FieldSource, markRequired bool) string {
+	fields, err := loadFields(c, source)
 	if err != nil {
 		return fmt.Sprintf("Fields unavailable: %v.", err)
 	}
-	heading := fmt.Sprintf("Fields, from %s%s:", strings.TrimRight(apiURL, "/"), apidocs.Path)
+	heading := fmt.Sprintf("Fields, from %s%s:", strings.TrimRight(c.BaseURL, "/"), apidocs.Path)
 	if !markRequired {
 		heading += " give only the ones to change."
 	}

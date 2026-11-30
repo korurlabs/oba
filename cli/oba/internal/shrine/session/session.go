@@ -7,7 +7,6 @@ import (
 	"errors"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
-	"github.com/korurlabs/oba-cli/internal/dojo/config"
 	"github.com/korurlabs/oba-cli/internal/shrine/auth"
 )
 
@@ -56,20 +55,6 @@ func CurrentUser() (auth.Credentials, client.User, error) {
 		s.creds.DefaultOrgID = *u.DefaultOrganizationID
 	}
 	return s.creds, u, nil
-}
-
-// APIURL is the API a command reads without needing a session, such as help: the stored
-// session's, else the environment or the default. Only the absence of a session falls back; an
-// unreadable store is reported.
-func APIURL() (string, error) {
-	s, err := load()
-	if errors.Is(err, auth.ErrNotLoggedIn) {
-		return config.Resolve(config.Endpoints{}).APIURL, nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return config.Resolve(config.Endpoints{APIURL: s.creds.APIURL, Issuer: s.creds.IssuerURL, ClientID: s.creds.ClientID}).APIURL, nil
 }
 
 // OrganizationName returns the name of the organization with the given id among the signed-in
