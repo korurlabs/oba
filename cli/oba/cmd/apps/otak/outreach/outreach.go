@@ -1,5 +1,5 @@
 // Package outreach builds oba otak outreach: prepare reach-outs to a contact of a relation, list
-// them and record a WhatsApp message or a call as done.
+// them, send a mail from a mail sender and record a WhatsApp message or a call as done.
 package outreach
 
 import (
@@ -21,8 +21,8 @@ mail address of a MAIL and the phone of a WHATSAPP or CALL; SENT is "done" for t
 	outreachCreateHelp = `Prepares one reach-out to one contact of a relation and stores it as a DRAFT. Nothing is
 sent. --type is the channel: mail, whatsapp or call.
 
-A MAIL is sent from the lead page in the Otak web app, where you choose the mailbox. Its mail
-comes from exactly one of:
+A MAIL is sent with 'oba otak outreach send <outreachId> --sender <mailAddress>' ('oba otak
+mail-sender list' lists the senders). Its mail comes from exactly one of:
   --template <mailTemplateId>  a mail template ('oba otak mail-template list'); the API copies
                                it into the outreach's own mail
   --mail-file <file.md>        a mail written for this outreach: the subject on the first line,
@@ -43,8 +43,8 @@ contacts.
   oba otak outreach create --relation <relationId> --contact <contactId> --type call \
     --title "Intro call"`
 	outreachCompleteHelp = `Records a DRAFT WHATSAPP or CALL outreach as done: it becomes SENT, now, to the contact's
-phone. A MAIL is sent from the Otak web app instead (OTK_VAL_014); an outreach already done is
-refused with OTK_STA_011, and a contact without a phone with OTK_VAL_015.
+phone. A MAIL is sent with 'oba otak outreach send' instead (OTK_VAL_014); an outreach already
+done is refused with OTK_STA_011, and a contact without a phone with OTK_VAL_015.
 
   oba otak outreach complete <outreachId>`
 )
@@ -53,7 +53,7 @@ refused with OTK_STA_011, and a contact without a phone with OTK_VAL_015.
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "outreach",
-		Short: "Prepare, list and complete reach-outs to the contacts of a relation",
+		Short: "Prepare, list, send and complete reach-outs to the contacts of a relation",
 	}
 
 	var listRelation, listStatus, listCampaign string
@@ -109,7 +109,7 @@ func NewCmd() *cobra.Command {
 		},
 	}
 
-	cmd.AddCommand(listCmd, createCmd, completeCmd)
+	cmd.AddCommand(listCmd, createCmd, newSendCmd(), completeCmd)
 	return cmd
 }
 
