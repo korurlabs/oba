@@ -76,6 +76,13 @@ public final class PullRequestApprovalConstant {
      */
     public static final String HEAD_SHA_REGEX = "^[0-9a-f]{40}$";
 
+    // ── Constraints ─────────────────────────────────────────────────────────
+
+    /**
+     * Unique constraint of one approval per pull request and head commit.
+     */
+    public static final String APPROVAL_UNIQUE_CONSTRAINT = "pull_request_approvals_repository_pr_number_head_sha_uk";
+
     // ── Configuration ───────────────────────────────────────────────────────
 
     /**

@@ -1,10 +1,12 @@
 package com.korur.oba.apps.kazan.pullrequestapproval.validator;
 
 // 1. Framework-level
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
 import java.util.List;
@@ -19,17 +21,20 @@ import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApproval
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestApprovalReview;
 import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestApprovalRefusal;
 import com.korur.oba.apps.kazan.pullrequestapproval.properties.PullRequestApprovalProperties;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubCommitListPayload;
 import com.korur.oba.connect.github.dto.GithubCommitPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.enums.ExceptionStateError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -51,8 +56,9 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * by a login stated in another organization.
  *
  * Every refusal here answers a request the approver may not make, an
- * expected 4xx and no server fault, so it is logged at warn. GitHub's own
- * failures are logged at error by the GitHub client.
+ * expected 4xx and no server fault, so it is logged at warn. A blank key of
+ * the approvals App is a server fault and is logged at error, as GitHub's own
+ * failures are by the GitHub clients.
  */
 @Component
 @RequiredArgsConstructor
@@ -61,6 +67,7 @@ public class PullRequestApprovalValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(PullRequestApprovalValidator.class);
 
     private final GithubClient githubClient;
+    private final GithubApprovalsClient githubApprovalsClient;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final PullRequestApprovalProperties pullRequestApprovalProperties;
     private final LoggingService loggingService;
@@ -137,6 +144,22 @@ public class PullRequestApprovalValidator {
                 PullRequestApprovalExceptionLogConstant.REPOSITORY_NOT_LISTED, repository);
         throw new ValidationException(ExceptionValidationError.VALIDATION,
                 Map.of(PullRequestApprovalConstant.FIELD_REPOSITORY, repository));
+    }
+
+    /**
+     * Ensures the approvals App can post the check before anything is read
+     * or stored, so an approval is never stored that GitHub cannot see.
+     *
+     * @param repositoryFullName the repository as the approval list spells it
+     * @param number             the pull request number
+     * @throws InternalServerErrorException INT_GITHUB_NOT_CONFIGURED when a key of the approvals App is blank
+     */
+    public void ensureApprovalsAppConfigured(String repositoryFullName, int number) {
+        if (!githubApprovalsClient.isConfigured()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    PullRequestApprovalExceptionLogConstant.APPROVALS_APP_NOT_CONFIGURED, repositoryFullName, number);
+            throw new InternalServerErrorException(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED);
+        }
     }
 
     /**
@@ -269,6 +292,37 @@ public class PullRequestApprovalValidator {
                         number, approverUserId);
                 throw refused(refusal.get());
             }
+        }
+    }
+
+    /**
+     * Refuses a store that failed on the one-approval-per-head constraint. A
+     * parallel approval of the same head can be stored after
+     * {@link #ensureApprovable} passed, so the constraint gives the same 409;
+     * the caller passes any other integrity failure on.
+     *
+     * @param exception          the failure of the store
+     * @param repositoryFullName the repository as the approval list spells it
+     * @param number             the pull request number
+     * @param headSha            the head commit
+     * @throws ConflictException DUPLICATE_ENTITY naming the head when the violated constraint is that one
+     */
+    public void ensureNoParallelApproval(DataIntegrityViolationException exception, String repositoryFullName,
+                                         int number, String headSha) {
+        Throwable cause = exception;
+        while (cause != null) {
+            if (cause instanceof ConstraintViolationException violation) {
+                if (PullRequestApprovalConstant.APPROVAL_UNIQUE_CONSTRAINT
+                        .equalsIgnoreCase(violation.getConstraintName())) {
+                    loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                            PullRequestApprovalExceptionLogConstant.APPROVED_IN_PARALLEL, repositoryFullName, number,
+                            headSha);
+                    throw new ConflictException(ExceptionStateError.DUPLICATE_ENTITY,
+                            Map.of(PullRequestApprovalConstant.FIELD_HEAD_SHA, headSha));
+                }
+                return;
+            }
+            cause = cause.getCause();
         }
     }
 

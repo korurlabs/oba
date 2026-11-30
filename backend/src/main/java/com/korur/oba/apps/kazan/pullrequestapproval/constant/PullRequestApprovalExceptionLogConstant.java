@@ -56,4 +56,14 @@ public final class PullRequestApprovalExceptionLogConstant {
      * Log message for when the head is approved already.
      */
     public static final String ALREADY_APPROVED = "Pull request approval refused, head approved already: repository={}, number={}, headSha={}";
+
+    /**
+     * Log message for when the approvals App has no credentials, so no check can be posted.
+     */
+    public static final String APPROVALS_APP_NOT_CONFIGURED = "Pull request approval refused, the approvals App is not configured: repository={}, number={}";
+
+    /**
+     * Log message for when a parallel approval of the same head was stored first.
+     */
+    public static final String APPROVED_IN_PARALLEL = "Pull request approval refused, the head was approved in parallel: repository={}, number={}, headSha={}";
 }

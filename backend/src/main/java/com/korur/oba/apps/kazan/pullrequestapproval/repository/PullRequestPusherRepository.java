@@ -25,7 +25,10 @@ public interface PullRequestPusherRepository extends JpaRepository<PullRequestPu
 
     /**
      * Lists the GitHub logins that opened or pushed to one pull request, each
-     * once, as GitHub wrote them.
+     * once, as GitHub wrote them. The repository is compared ignoring case,
+     * as GitHub compares names: a delivery names it as GitHub spells it, the
+     * approval list as an administrator typed it, and a pusher missed over a
+     * difference in case would pass the four-eyes check.
      *
      * @param organizationId     ID of the organization that owns the GitHub integration
      * @param repositoryFullName repository as "owner/name"
@@ -35,7 +38,7 @@ public interface PullRequestPusherRepository extends JpaRepository<PullRequestPu
     @Query(value = """
             SELECT DISTINCT p.sender_login FROM kazan.pull_request_pushers p
             WHERE p.organization_id = :organizationId
-              AND p.repository_full_name = :repositoryFullName
+              AND lower(p.repository_full_name) = lower(:repositoryFullName)
               AND p.pr_number = :number
             ORDER BY p.sender_login
             """, nativeQuery = true)

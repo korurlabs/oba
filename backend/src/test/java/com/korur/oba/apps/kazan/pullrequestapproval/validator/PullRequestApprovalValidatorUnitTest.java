@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -17,7 +18,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+// 2. Third-party
+import org.hibernate.exception.ConstraintViolationException;
+
 // 3. Java SDK
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,11 +36,13 @@ import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
 import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestApprovalRefusal;
 import com.korur.oba.apps.kazan.pullrequestapproval.mock_data.PullRequestApprovalMocks;
 import com.korur.oba.apps.kazan.pullrequestapproval.properties.PullRequestApprovalProperties;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubCommitListPayload;
 import com.korur.oba.connect.github.dto.GithubCommitPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.enums.ExceptionError;
 import com.korur.oba.dojo.exception.enums.ExceptionStateError;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
@@ -44,6 +51,7 @@ import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
@@ -53,6 +61,8 @@ class PullRequestApprovalValidatorUnitTest {
 
     @Mock
     private GithubClient githubClient;
+    @Mock
+    private GithubApprovalsClient githubApprovalsClient;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
 
@@ -65,8 +75,8 @@ class PullRequestApprovalValidatorUnitTest {
     @BeforeEach
     void setUp() {
         properties.setRepositories(List.of(PullRequestApprovalMocks.REPOSITORY_FULL_NAME));
-        validator = new PullRequestApprovalValidator(githubClient, organizationMemberQueryService, properties,
-                new LoggingService());
+        validator = new PullRequestApprovalValidator(githubClient, githubApprovalsClient,
+                organizationMemberQueryService, properties, new LoggingService());
     }
 
     private static void assertRefusal(Throwable thrown, Class<? extends ApplicationException> type,
@@ -349,6 +359,15 @@ class PullRequestApprovalValidatorUnitTest {
         }
 
         @Test
+        void approverAuthoredACommitUnderALoginInAnotherCase_returnsCommitAuthor() {
+            // Act and Assert
+            assertThat(refusalFor(reviewOf(PullRequestApprovalMocks.AUTHOR_LOGIN,
+                    PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN,
+                            "reviewer-one"), List.of(), null)))
+                    .contains(PullRequestApprovalRefusal.COMMIT_AUTHOR);
+        }
+
+        @Test
         void approverOwnsTheAgentOfTheLinkedRun_returnsAgentOwner() {
             // Arrange
             PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241", approverId);
@@ -392,6 +411,31 @@ class PullRequestApprovalValidatorUnitTest {
 
             // Act and Assert
             assertThat(refusalFor(review)).contains(PullRequestApprovalRefusal.ALREADY_APPROVED);
+        }
+
+        @Test
+        void headApprovedWithoutACheckOnGithub_isPendingAndNoRefusal() {
+            // Arrange
+            PullRequestApprovalReview review = PullRequestApprovalMocks.reviewWithApproval(
+                    PullRequestApprovalMocks.pendingApproval(organizationId,
+                            PullRequestApprovalMocks.user("Alan", "Turing")));
+
+            // Act and Assert
+            assertThat(refusalFor(review)).isEmpty();
+        }
+
+        @Test
+        void headApprovedWithoutACheckAndTheApproverWroteACommit_returnsCommitAuthor() {
+            // Arrange
+            PullRequestApprovalReview review = PullRequestApprovalMocks.review(
+                    PullRequestApprovalMocks.pullRequest(PullRequestApprovalMocks.AUTHOR_LOGIN,
+                            PullRequestApprovalMocks.HEAD_SHA),
+                    PullRequestApprovalMocks.commits(PullRequestApprovalMocks.APPROVER_LOGIN), List.of(), null,
+                    PullRequestApprovalMocks.pendingApproval(organizationId,
+                            PullRequestApprovalMocks.user("Alan", "Turing")));
+
+            // Act and Assert
+            assertThat(refusalFor(review)).contains(PullRequestApprovalRefusal.COMMIT_AUTHOR);
         }
 
         @Test
@@ -497,6 +541,86 @@ class PullRequestApprovalValidatorUnitTest {
             assertRefusal(thrown, ConflictException.class, ExceptionStateError.DUPLICATE_ENTITY);
             assertThat(errorValues(thrown)).containsEntry(PullRequestApprovalConstant.FIELD_HEAD_SHA,
                     PullRequestApprovalMocks.HEAD_SHA);
+        }
+
+        @Test
+        void headApprovedWithoutACheckOnGithub_passes() {
+            // Arrange
+            PullRequestApprovalReview review = PullRequestApprovalMocks.reviewWithApproval(
+                    PullRequestApprovalMocks.pendingApproval(organizationId,
+                            PullRequestApprovalMocks.user("Alan", "Turing")));
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureApprovable(review, PullRequestApprovalMocks.APPROVER_LOGIN,
+                    approverId)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    class EnsureApprovalsAppConfigured {
+
+        @Test
+        void configured_passes() {
+            // Arrange
+            when(githubApprovalsClient.isConfigured()).thenReturn(true);
+
+            // Act and Assert
+            assertThatCode(() -> validator.ensureApprovalsAppConfigured(PullRequestApprovalMocks.REPOSITORY_FULL_NAME,
+                    PullRequestApprovalMocks.NUMBER)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void notConfigured_throwsInternalGithubNotConfigured() {
+            // Arrange
+            when(githubApprovalsClient.isConfigured()).thenReturn(false);
+
+            // Act
+            Throwable thrown = catchThrowable(() -> validator.ensureApprovalsAppConfigured(
+                    PullRequestApprovalMocks.REPOSITORY_FULL_NAME, PullRequestApprovalMocks.NUMBER));
+
+            // Assert
+            assertRefusal(thrown, InternalServerErrorException.class,
+                    ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED);
+        }
+    }
+
+    @Nested
+    class EnsureNoParallelApproval {
+
+        private DataIntegrityViolationException violationOf(String constraintName) {
+            return new DataIntegrityViolationException("insert failed",
+                    new ConstraintViolationException("duplicate key", new SQLException("duplicate key"),
+                            constraintName));
+        }
+
+        @Test
+        void approvalConstraint_throwsConflictDuplicateNamingTheHead() {
+            // Act
+            Throwable thrown = catchThrowable(() -> validator.ensureNoParallelApproval(
+                    violationOf(PullRequestApprovalConstant.APPROVAL_UNIQUE_CONSTRAINT),
+                    PullRequestApprovalMocks.REPOSITORY_FULL_NAME, PullRequestApprovalMocks.NUMBER,
+                    PullRequestApprovalMocks.HEAD_SHA));
+
+            // Assert
+            assertRefusal(thrown, ConflictException.class, ExceptionStateError.DUPLICATE_ENTITY);
+            assertThat(errorValues(thrown))
+                    .containsEntry(PullRequestApprovalConstant.FIELD_HEAD_SHA, PullRequestApprovalMocks.HEAD_SHA);
+        }
+
+        @Test
+        void otherConstraint_returnsSoTheCallerPassesTheFailureOn() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureNoParallelApproval(violationOf("some_other_fk"),
+                    PullRequestApprovalMocks.REPOSITORY_FULL_NAME, PullRequestApprovalMocks.NUMBER,
+                    PullRequestApprovalMocks.HEAD_SHA)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void noConstraintViolationInTheCauses_returns() {
+            // Act and Assert
+            assertThatCode(() -> validator.ensureNoParallelApproval(new DataIntegrityViolationException("x"),
+                    PullRequestApprovalMocks.REPOSITORY_FULL_NAME, PullRequestApprovalMocks.NUMBER,
+                    PullRequestApprovalMocks.HEAD_SHA)).doesNotThrowAnyException();
         }
     }
 }
