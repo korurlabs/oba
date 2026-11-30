@@ -95,8 +95,8 @@ var cloudDenyRules = []string{
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // RefuseRoot fails for the effective user id 0. Every file install writes belongs to the
-// developer, and the drop-in only needs root for one copy by a system binary, so oba never writes
-// as root and a binary the developer can replace never gains root. Only the print forms of
+// developer, and the drop-in only needs root for one copy by a system binary, so install never
+// writes as root and a binary the developer can replace never gains root. Only the print forms of
 // install, which write nothing, run as root, for the setup script of a cloud environment.
 func RefuseRoot(euid int) error {
 	if euid != 0 {

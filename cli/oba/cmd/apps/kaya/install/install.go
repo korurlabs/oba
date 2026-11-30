@@ -47,7 +47,8 @@ func NewCmd() *cobra.Command {
 			"admin settings: merge, no attribution, and Kaya's hooks. Every hook there runs " + install.CloudObaPath +
 			" only where the setup script wrote " + install.CloudMarkerPath + ", so on a laptop it does nothing. Both " +
 			"print JSON only, write nothing, and run as root too.\n\n" +
-			"Run it as your own user: it refuses to run as root, and oba never writes the managed settings folder.",
+			"Run it as your own user: every form that writes refuses to run as root, and oba never writes the managed " +
+			"settings folder.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if printServerManaged {
