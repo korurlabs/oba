@@ -12,6 +12,7 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
@@ -32,12 +33,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * Each accepted start writes one AGENT_RUN_STARTED entry on the agent's user audit trail, naming the run
  * and the session, so a start made with a leaked token can be traced; a refused start writes none.
+ *
+ * A start records the organization's active version of the run's workflow and the brief serves that
+ * version's text, so the session follows the workflow Kazan holds and never one from its checkout. With no
+ * published version the run fails and the start answers 409.
  */
 class AgentRunControllerIT extends AbstractAgentRunIT {
 
     private static final String RUNS = "/kazan/agent-runs/";
     private static final String RUN_NOT_FOUND = "KAZ_NOT_022";
     private static final String RUN_OF_ANOTHER_AGENT = "KAZ_SEC_013";
+    private static final String WORKFLOW_NOT_PUBLISHED = "KAZ_STA_031";
 
     private String agentId;
     private String token;
@@ -164,6 +170,45 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals(List.of("session-first", "session-second"),
                 startEntryDetails(AgentRunConstant.FIELD_SESSION_ID).stream().sorted().toList());
         assertEquals("QUEUED", run(busyRunId).get("state"));
+    }
+
+    @Test
+    void startRun_workflowNotPublished_answers409AndKeepsTheRunFailed() throws Exception {
+        unpublishAgentWorkflows();
+
+        startAsAgent(token, "session-unpublished")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value(WORKFLOW_NOT_PUBLISHED))
+                .andExpect(jsonPath("$.error.errorValues.runId").value(runId))
+                .andExpect(jsonPath("$.error.errorValues.workflow").value(AgentWorkflowConstant.WORKFLOW_PLAN));
+
+        Map<String, Object> stored = run(runId);
+        assertEquals("FAILED", stored.get("state"));
+        assertEquals(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, stored.get("failure_reason"));
+        assertNull(stored.get("session_id"));
+        assertNull(stored.get("started_at"));
+        assertNull(stored.get("workflow_version_id"));
+        assertEquals(0L, auditCount(agentId, "AGENT_RUN_STARTED"));
+    }
+
+    @Test
+    void startRun_publishedWorkflow_recordsTheActiveVersionAndServesItsTextInTheBrief() throws Exception {
+        String content = "Follow the second plan loop.";
+        mockMvc.perform(in(tenant, post("/kazan/agent-workflows"), ownerJwt(tenant),
+                        workflowBody(AgentWorkflowConstant.WORKFLOW_PLAN, content)))
+                .andExpect(status().isCreated());
+        String versionId = activeWorkflowVersionId(AgentWorkflowConstant.WORKFLOW_PLAN);
+        String sha256 = jdbcTemplate.queryForObject("SELECT content_sha256 FROM kazan.agent_workflow_versions "
+                + "WHERE id = ?::uuid", String.class, versionId);
+
+        startAsAgent(token, "session-workflow")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.workflow.name").value(AgentWorkflowConstant.WORKFLOW_PLAN))
+                .andExpect(jsonPath("$.data.workflow.versionNumber").value(2))
+                .andExpect(jsonPath("$.data.workflow.content").value(content))
+                .andExpect(jsonPath("$.data.workflow.sha256").value(sha256));
+
+        assertEquals(versionId, run(runId).get("workflow_version_id"));
     }
 
     /** The start, plan, finish and fail of the run, each called with the given agent token. */

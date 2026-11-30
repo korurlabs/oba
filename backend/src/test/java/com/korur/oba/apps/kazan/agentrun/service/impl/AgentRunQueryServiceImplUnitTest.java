@@ -26,7 +26,7 @@ import com.korur.oba.apps.kazan.agentrun.mapper.AgentRunMapper;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
-import com.korur.oba.apps.kazan.agentrun.repository.AgentWorkflowVersionRepository;
+import com.korur.oba.apps.kazan.agentrun.service.AgentWorkflowVersionQueryService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
@@ -47,7 +47,7 @@ class AgentRunQueryServiceImplUnitTest {
     @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
-    private AgentWorkflowVersionRepository agentWorkflowVersionRepository;
+    private AgentWorkflowVersionQueryService agentWorkflowVersionQueryService;
     @Mock
     private AgentRunMapper agentRunMapper;
     @Mock
@@ -66,7 +66,7 @@ class AgentRunQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentRunQueryServiceImpl(agentRunRepository, agentPlanRepository, agentPullRequestRepository,
-                agentWorkflowVersionRepository, agentRunMapper, ticketQueryService, userQueryService,
+                agentWorkflowVersionQueryService, agentRunMapper, ticketQueryService, userQueryService,
                 new AgentRunValidator(loggingService));
     }
 

@@ -33,8 +33,8 @@ import com.korur.oba.apps.kazan.agentrun.mapper.AgentRunMapper;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
-import com.korur.oba.apps.kazan.agentrun.repository.AgentWorkflowVersionRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunQueryService;
+import com.korur.oba.apps.kazan.agentrun.service.AgentWorkflowVersionQueryService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
@@ -52,7 +52,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final AgentRunRepository agentRunRepository;
     private final AgentPlanRepository agentPlanRepository;
     private final AgentPullRequestRepository agentPullRequestRepository;
-    private final AgentWorkflowVersionRepository agentWorkflowVersionRepository;
+    private final AgentWorkflowVersionQueryService agentWorkflowVersionQueryService;
     private final AgentRunMapper agentRunMapper;
     private final TicketQueryService ticketQueryService;
     private final UserQueryService userQueryService;
@@ -109,6 +109,9 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
      * A plan run serves every earlier version of the ticket with its decision, so a replan answers the
      * rejection. A build or fix run serves the approved plan, its repository and the run's branch, and a
      * fix run also the pull request and what to fix in it.
+     *
+     * Every run is served the workflow version its start recorded, read within the run's organization, so
+     * a later publish never changes what a session already follows.
      */
     @Override
     public AgentRunBriefResponse getBrief(User agent, UUID runId) {
@@ -116,7 +119,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         Ticket ticket = ticketQueryService.findEntityById(run.getTicketId())
                 .orElseThrow(() -> agentRunValidator.ticketClosed(run));
         AgentWorkflowRef workflow = Optional.ofNullable(run.getWorkflowVersionId())
-                .flatMap(agentWorkflowVersionRepository::findById)
+                .flatMap((UUID versionId) -> agentWorkflowVersionQueryService.findById(run.getOrganizationId(),
+                        versionId))
                 .map(agentRunMapper::toWorkflowRef)
                 .orElse(null);
         User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
