@@ -3,7 +3,7 @@ import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createContext, useContext, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { cleanup, renderLive } from "@oba/shared/testing/live-render";
+import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import { KayaApiError } from "@/lib/api/errors";
 import { hasRole, type OrganizationRole } from "@/lib/identity/schemas";
 
@@ -16,7 +16,9 @@ import type { MachineAgent, MachineCreatedResponse, MachineResponse } from "../s
 // row menu and the dialogs are Radix portals that need a browser, so their
 // parts render in place: a dialog's content shows only while it is open, and
 // its trigger opens it. The page, the table, the actions, the register dialog
-// and the key reveal themselves are real.
+// and the key reveal themselves are real. The machine list answers with
+// `listed` at each render, so drawing the page again after changing `listed`
+// is a reload of the list.
 let role: OrganizationRole = "MEMBER";
 type AgentsState = {
   data: ApiResponse<MachineAgent[]> | undefined;
@@ -24,11 +26,9 @@ type AgentsState = {
 };
 let agents: AgentsState = { data: undefined, error: null };
 let agentReads: boolean[] = [];
-type CreateCallbacks = {
-  onSuccess: (response: ApiResponse<MachineCreatedResponse>) => void;
-  onError: (failure: unknown) => void;
-};
-let createMachine: (data: unknown, callbacks: CreateCallbacks) => void = () => undefined;
+/** What registering answers; by default a request that never answers. */
+let createMachine: (data: unknown) => Promise<ApiResponse<MachineCreatedResponse>> = () =>
+  new Promise(() => undefined);
 let listed: MachineResponse[] = [];
 const DialogState = createContext<{ open: boolean; set: (open: boolean) => void }>({
   open: false,
@@ -63,7 +63,7 @@ mock.module("../hooks/use-machines", () => ({
   },
   useCreateMachine: () => ({
     isPending: false,
-    mutate: (data: unknown, callbacks: CreateCallbacks) => createMachine(data, callbacks),
+    mutateAsync: (data: unknown) => createMachine(data),
   }),
   useRotateMachineToken: mutation,
   useRevokeMachineToken: mutation,
@@ -118,7 +118,7 @@ afterEach(async () => {
   role = "MEMBER";
   agents = { data: undefined, error: null };
   agentReads = [];
-  createMachine = () => undefined;
+  createMachine = () => new Promise(() => undefined);
   listed = [];
 });
 
@@ -170,12 +170,26 @@ function viewAs(viewer: OrganizationRole) {
   agents = { data: { success: true, data: [AGENT] }, error: null };
 }
 
-function renderPage(): string {
-  return renderToStaticMarkup(
+function page() {
+  return (
     <NuqsTestingAdapter>
       <MachinesPage />
     </NuqsTestingAdapter>
   );
+}
+
+function renderPage(): string {
+  return renderToStaticMarkup(page());
+}
+
+/** The dialog triggers that carry this label, the toolbar's first. */
+function triggers(screen: Screen, label: string) {
+  return screen.byAttribute("data-trigger", "").filter((handle) => handle.text === label);
+}
+
+/** What registering answers for a machine: the machine, without its token, and the plaintext. */
+function created(subject: MachineResponse): ApiResponse<MachineCreatedResponse> {
+  return { success: true, data: { machine: { ...subject, token: null }, token: "kyt_plaintext" } };
 }
 
 /** The menu entries of one row in order, as "label" or "label (destructive)". */
@@ -303,7 +317,7 @@ describe("register and rotate a cloud key", () => {
     expect(html).not.toContain("New cloud key");
     expect(html).toContain("New machine");
     expect(menuEntries(html)).toEqual([]);
-    expect(renderToStaticMarkup(<NewCloudKeyDialog />)).toBe("");
+    expect(renderToStaticMarkup(<NewCloudKeyDialog onCreated={() => undefined} />)).toBe("");
   });
 
   test("an admin still does not rotate a person's machine", () => {
@@ -317,16 +331,14 @@ describe("register and rotate a cloud key", () => {
 
   test("registering sends the chosen agent and shows the key once, without the personal command", async () => {
     viewAs("ADMIN");
+    listed = [machine()];
     const sent: unknown[] = [];
-    createMachine = (data: unknown, { onSuccess }: CreateCallbacks) => {
+    createMachine = async (data: unknown) => {
       sent.push(data);
-      onSuccess({
-        success: true,
-        data: { machine: { ...CLOUD_KEY, token: null }, token: "kyt_plaintext" },
-      });
+      return created(CLOUD_KEY);
     };
-    const screen = await renderLive(<NewCloudKeyDialog />);
-    await screen.byAttribute("data-trigger", "")[0]?.click();
+    const screen = await renderLive(page());
+    await triggers(screen, "New cloud key")[0]?.click();
     await screen.byTag("select")[0]?.change(AGENT.id);
     await screen.byTag("input")[0]?.change(" cloud ");
     await screen.byTag("form")[0]?.submit();
@@ -347,7 +359,7 @@ describe("register and rotate a cloud key", () => {
       },
       error: null,
     };
-    const screen = await renderLive(<NewCloudKeyDialog />);
+    const screen = await renderLive(<NewCloudKeyDialog onCreated={() => undefined} />);
     await screen.byAttribute("data-trigger", "")[0]?.click();
     const options = screen.byTag("option").map((option) => option.text);
     expect(options).toEqual(["Choose an agent", "Pentest agent"]);
@@ -381,7 +393,7 @@ describe("cloud key error states", () => {
   test("the register dialog shows why the agents could not be loaded", async () => {
     role = "ADMIN";
     agents = { data: undefined, error: new Error("Network Error") };
-    const screen = await renderLive(<NewCloudKeyDialog />);
+    const screen = await renderLive(<NewCloudKeyDialog onCreated={() => undefined} />);
     await screen.byAttribute("data-trigger", "")[0]?.click();
     expect(screen.text()).toContain("The agents could not be loaded: Network Error");
     expect(screen.byTag("select")[0]?.disabled).toBe(true);
@@ -392,8 +404,9 @@ describe("cloud key error states", () => {
     let calls = 0;
     createMachine = () => {
       calls += 1;
+      return new Promise(() => undefined);
     };
-    const screen = await renderLive(<NewCloudKeyDialog />);
+    const screen = await renderLive(<NewCloudKeyDialog onCreated={() => undefined} />);
     await screen.byAttribute("data-trigger", "")[0]?.click();
     await screen.byTag("input")[0]?.change("cloud");
     await screen.byTag("form")[0]?.submit();
@@ -403,16 +416,130 @@ describe("cloud key error states", () => {
 
   test("the register dialog shows a refusal and reveals no key", async () => {
     viewAs("ADMIN");
-    createMachine = (_data: unknown, { onError }: CreateCallbacks) =>
-      onError(new KayaApiError("conflict", 409, "KAY_VAL_006"));
-    const screen = await renderLive(<NewCloudKeyDialog />);
-    await screen.byAttribute("data-trigger", "")[0]?.click();
+    listed = [machine()];
+    createMachine = async () => {
+      throw new KayaApiError("conflict", 409, "KAY_VAL_006");
+    };
+    const screen = await renderLive(page());
+    await triggers(screen, "New cloud key")[0]?.click();
     await screen.byTag("select")[0]?.change(AGENT.id);
     await screen.byTag("input")[0]?.change("cloud");
     await screen.byTag("form")[0]?.submit();
+    await screen.settle();
     expect(screen.byAttribute("role", "alert")[0]?.text).toBe(
       "This user already has an active machine with that name."
     );
     expect(screen.byText("Cloud key for Pentest agent")).toBeNull();
   });
+});
+
+/** A request that answers when the test says so. */
+function pending<T>(): { promise: Promise<T>; answer: (value: T) => void } {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, answer: (value: T) => resolve(value) };
+}
+
+/** One way to register from the empty state, and what its reveal shows. */
+type RegisterPath = {
+  name: string;
+  viewer: OrganizationRole;
+  trigger: string;
+  fill: (screen: Screen) => Promise<void>;
+  machine: MachineResponse;
+  title: string;
+  stored: string;
+  /** Whether the reveal gives the command that stores the token in the viewer's own environment. */
+  personal: boolean;
+};
+
+const REGISTER_PATHS: RegisterPath[] = [
+  {
+    name: "an agent's cloud key",
+    viewer: "ADMIN",
+    trigger: "New cloud key",
+    fill: async (screen: Screen) => {
+      await screen.byTag("select")[0]?.change(AGENT.id);
+      await screen.byTag("input")[0]?.change("cloud");
+    },
+    machine: CLOUD_KEY,
+    title: "Cloud key for Pentest agent",
+    stored: "I stored the key",
+    personal: false,
+  },
+  {
+    name: "a person's machine token",
+    viewer: "MEMBER",
+    trigger: "New machine",
+    fill: async (screen: Screen) => {
+      await screen.byTag("input")[0]?.change("work-laptop");
+    },
+    machine: machine({
+      id: "m-3",
+      userId: "user-admin",
+      userDisplayName: "Sam Member",
+      machineName: "work-laptop",
+    }),
+    title: "Machine token for work-laptop",
+    stored: "I stored the token",
+    personal: true,
+  },
+];
+
+/** Whether registering answers before or after the reloaded list is drawn; either happens. */
+const ANSWER_ORDERS = ["before", "after"] as const;
+
+/**
+ * Registers from the empty state's button and reloads the list with the new
+ * machine, which swaps the empty state, and the dialog in it, for the table.
+ */
+async function registerFromEmptyState(
+  path: RegisterPath,
+  answer: (typeof ANSWER_ORDERS)[number]
+): Promise<Screen> {
+  viewAs(path.viewer);
+  const request = pending<ApiResponse<MachineCreatedResponse>>();
+  createMachine = () => request.promise;
+  const screen = await renderLive(page());
+  expect(screen.text()).toContain("No machines yet");
+  const buttons = triggers(screen, path.trigger);
+  // The toolbar's button, then the empty state's.
+  expect(buttons).toHaveLength(2);
+  await buttons[1]?.click();
+  await path.fill(screen);
+  await screen.byTag("form")[0]?.submit();
+
+  const reload = async () => {
+    listed = [path.machine];
+    await screen.rerender(page());
+  };
+  if (answer === "after") await reload();
+  await screen.act(() => request.answer(created(path.machine)));
+  if (answer === "before") await reload();
+  await screen.settle();
+  expect(screen.text()).not.toContain("No machines yet");
+  return screen;
+}
+
+describe("a token registered from the empty state", () => {
+  for (const path of REGISTER_PATHS) {
+    test.each(ANSWER_ORDERS)(
+      `shows ${path.name} once when registering answers %s the reloaded list is drawn`,
+      async (answer) => {
+        const screen = await registerFromEmptyState(path, answer);
+        expect(screen.byText(path.title)).not.toBeNull();
+        expect(screen.text().split("kyt_plaintext")).toHaveLength(2);
+        expect(screen.text().includes("kagi secrets set")).toBe(path.personal);
+      }
+    );
+
+    test(`clears ${path.name} from the page once its reveal closes`, async () => {
+      const screen = await registerFromEmptyState(path, "after");
+      await screen.byText(path.stored)?.click();
+      expect(screen.byText(path.title)).toBeNull();
+      expect(screen.text()).not.toContain("kyt_plaintext");
+    });
+  }
 });

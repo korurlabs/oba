@@ -22,7 +22,7 @@ import { Field, Input, NativeSelect } from "@oba/ui/sky/field";
 
 import { useCreateMachine } from "../hooks/use-machines";
 import { machineCreateRequestSchema } from "../schemas";
-import { TokenReveal } from "./token-reveal";
+import type { IssuedToken } from "./token-reveal";
 
 /** The select value for "the signed-in user". */
 const SELF = "";
@@ -65,22 +65,29 @@ function UserSelect({ value, onChange }: { value: string; onChange: (value: stri
   );
 }
 
+export type NewMachineDialogProps = {
+  /** Receives the new machine's token, which the caller shows once. */
+  onCreated: (issued: IssuedToken) => void;
+};
+
 /**
- * Registers a machine and shows its recorder token once. A
+ * Registers a machine and hands its recorder token to `onCreated`. A
  * member registers their own machines; an admin may pick another user.
  */
-export function NewMachineDialog() {
+export function NewMachineDialog({ onCreated }: NewMachineDialogProps) {
   const { can, me } = useIdentity();
   const create = useCreateMachine();
   const [open, setOpen] = useState(false);
   const [machineName, setMachineName] = useState("");
   const [user, setUser] = useState(SELF);
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<{ token: string; machineName: string } | null>(null);
   const isAdmin = can("ADMIN");
   const forOther = user !== SELF && user !== me.id;
 
-  const submit = (event: FormEvent) => {
+  // mutateAsync, not mutate: the list reload after a registration can unmount
+  // this dialog before the answer arrives, and TanStack Query drops the
+  // per-call callbacks of an unmounted mutate, which would lose the token.
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     const parsed = machineCreateRequestSchema.safeParse({
       machineName,
@@ -91,83 +98,76 @@ export function NewMachineDialog() {
       return;
     }
     setError(null);
-    create.mutate(parsed.data, {
-      onSuccess: (response) => {
-        const data = response.data;
-        if (data === null || data === undefined) {
-          setError(
-            "Kaya registered the machine but sent no token. Rotate the token on the machine's page."
-          );
-          return;
-        }
-        setOpen(false);
-        setMachineName("");
-        setCreated({ token: data.token, machineName: data.machine.machineName });
-      },
-      onError: (failure: unknown) => setError(describeError(failure)),
-    });
+    try {
+      const response = await create.mutateAsync(parsed.data);
+      const data = response.data;
+      if (data === null || data === undefined) {
+        setError(
+          "Kaya registered the machine but sent no token. Rotate the token on the machine's page."
+        );
+        return;
+      }
+      setOpen(false);
+      setMachineName("");
+      onCreated({ token: data.token, machineName: data.machine.machineName, agentName: null });
+    } catch (failure: unknown) {
+      setError(describeError(failure));
+    }
   };
 
   return (
-    <>
-      <Dialog
-        open={open}
-        onOpenChange={(next: boolean) => {
-          setOpen(next);
-          if (!next) setError(null);
-        }}
-      >
-        <DialogTrigger asChild>
-          <Button>
-            <Plus className="size-4" aria-hidden />
-            New machine
-          </Button>
-        </DialogTrigger>
-        <DialogContent>
-          <form onSubmit={submit} className="flex flex-col gap-4">
-            <DialogHeader>
-              <DialogTitle>New machine</DialogTitle>
-              <DialogDescription>
-                A machine is one Claude Code installation on one computer. The name is a label you
-                choose to recognize the machine, such as &quot;Work MacBook&quot;.
-              </DialogDescription>
-            </DialogHeader>
-            <Field label="Machine name">
-              <Input
-                value={machineName}
-                maxLength={255}
-                autoFocus
-                placeholder="Work MacBook"
-                onChange={(event) => setMachineName(event.target.value)}
-              />
-            </Field>
-            {isAdmin && <UserSelect value={user} onChange={setUser} />}
-            {error !== null && (
-              <p className="text-error text-sm" role="alert">
-                {error}
-              </p>
-            )}
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setOpen(false)}
-                disabled={create.isPending}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={create.isPending}>
-                Register
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-      <TokenReveal
-        token={created?.token ?? null}
-        machineName={created?.machineName ?? ""}
-        onClose={() => setCreated(null)}
-      />
-    </>
+    <Dialog
+      open={open}
+      onOpenChange={(next: boolean) => {
+        setOpen(next);
+        if (!next) setError(null);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button>
+          <Plus className="size-4" aria-hidden />
+          New machine
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>New machine</DialogTitle>
+            <DialogDescription>
+              A machine is one Claude Code installation on one computer. The name is a label you
+              choose to recognize the machine, such as &quot;Work MacBook&quot;.
+            </DialogDescription>
+          </DialogHeader>
+          <Field label="Machine name">
+            <Input
+              value={machineName}
+              maxLength={255}
+              autoFocus
+              placeholder="Work MacBook"
+              onChange={(event) => setMachineName(event.target.value)}
+            />
+          </Field>
+          {isAdmin && <UserSelect value={user} onChange={setUser} />}
+          {error !== null && (
+            <p className="text-error text-sm" role="alert">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setOpen(false)}
+              disabled={create.isPending}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={create.isPending}>
+              Register
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

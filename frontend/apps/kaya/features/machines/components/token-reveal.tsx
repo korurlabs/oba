@@ -57,6 +57,14 @@ function CopyBlock({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A token or cloud key just issued, which its reveal shows once. */
+export type IssuedToken = {
+  token: string;
+  machineName: string;
+  /** The agent whose cloud key it is; null for a person's machine. */
+  agentName: string | null;
+};
+
 export type TokenRevealProps = {
   /** The plaintext token, or null while there is nothing to show. */
   token: string | null;
