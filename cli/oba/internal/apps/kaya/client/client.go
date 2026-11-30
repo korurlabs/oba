@@ -49,11 +49,30 @@ func (e *APIError) Error() string {
 	if e.Code == "" {
 		text = fmt.Sprintf("Kaya API answered %d: %s", e.Status, e.Message)
 	}
-	if e.Status == http.StatusUnauthorized && e.ProxyHost != "" {
+	if e.NetworkSecretRefused() {
 		// No credential is held in the VM, so the only one to fix is the network secret.
-		text += "; Kaya refused the network secret of this environment for " + e.ProxyHost
+		text += "; " + RefusedNetworkSecret(e.ProxyHost)
 	}
 	return text
+}
+
+// NetworkSecretRefused reports whether Kaya refused the network secret that the egress proxy of a
+// cloud run added to the call.
+func (e *APIError) NetworkSecretRefused() bool {
+	return e.Status == http.StatusUnauthorized && e.ProxyHost != ""
+}
+
+// RefusedNetworkSecret says that Kaya refused the network secret the egress proxy of a cloud run
+// adds for host. A cloud run holds no credential of its own, so its messages name this secret
+// where a laptop's name the machine token.
+func RefusedNetworkSecret(host string) string {
+	return "Kaya refused the network secret of this environment for " + host
+}
+
+// FixNetworkSecret says how a cloud run gets a credential Kaya accepts: the network secret lives
+// in the settings of the cloud environment, not in the VM.
+func FixNetworkSecret(host string) string {
+	return "set a valid machine token as the network secret for " + host + " in the settings of this cloud environment"
 }
 
 // IsCode reports whether err is an APIError with this code.
@@ -217,10 +236,15 @@ func (c *Client) refusal(apiErr *APIError) *APIError {
 	if !c.proxied {
 		return apiErr
 	}
-	// A base URL that does not parse still says where the call went.
-	apiErr.ProxyHost = c.baseURL
-	if parsed, err := url.Parse(c.baseURL); err == nil && parsed.Host != "" {
-		apiErr.ProxyHost = parsed.Host
-	}
+	apiErr.ProxyHost = Host(c.baseURL)
 	return apiErr
+}
+
+// Host is the host of a Kaya base URL, the name a cloud run's network secret is set for. A base
+// URL that names no host is returned as it is, so a message still says where the call went.
+func Host(baseURL string) string {
+	if parsed, err := url.Parse(baseURL); err == nil && parsed.Host != "" {
+		return parsed.Host
+	}
+	return baseURL
 }

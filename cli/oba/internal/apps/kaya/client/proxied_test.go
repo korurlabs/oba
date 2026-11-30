@@ -142,3 +142,47 @@ func TestProxiedClient_otherRefusalsKeepTheirText(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestAPIError_onlyAProxied401IsARefusedNetworkSecret(t *testing.T) {
+	for _, tc := range []struct {
+		err  APIError
+		want bool
+	}{
+		{APIError{Status: http.StatusUnauthorized, ProxyHost: "kaya.example.com"}, true},
+		{APIError{Status: http.StatusUnauthorized}, false},
+		{APIError{Status: http.StatusForbidden, ProxyHost: "kaya.example.com"}, false},
+	} {
+		if got := tc.err.NetworkSecretRefused(); got != tc.want {
+			t.Errorf("%+v: NetworkSecretRefused() = %v, want %v", tc.err, got, tc.want)
+		}
+	}
+	refused := &APIError{Status: http.StatusUnauthorized, Code: "KAY_SEC_003", Message: "Invalid machine token", ProxyHost: "kaya.example.com"}
+	if want := "Kaya API answered 401 KAY_SEC_003: Invalid machine token; " + RefusedNetworkSecret("kaya.example.com"); refused.Error() != want {
+		t.Fatalf("Error() = %q, want %q", refused.Error(), want)
+	}
+}
+
+func TestNetworkSecretTexts_nameTheHostAndNoLaptopCredential(t *testing.T) {
+	for _, text := range []string{RefusedNetworkSecret("kaya.example.com"), FixNetworkSecret("kaya.example.com")} {
+		if !strings.Contains(text, "network secret") || !strings.Contains(text, "kaya.example.com") {
+			t.Errorf("%q does not name the network secret for the host", text)
+		}
+		if strings.Contains(text, "KAYA_RECORDER_TOKEN") || strings.Contains(strings.ToLower(text), "kagi") {
+			t.Errorf("%q names the credential of a laptop", text)
+		}
+	}
+}
+
+func TestHost_isTheHostOfTheBaseURLElseTheURLItself(t *testing.T) {
+	for baseURL, want := range map[string]string{
+		"https://kaya.example.com":       "kaya.example.com",
+		"https://kaya.example.com:8443/": "kaya.example.com:8443",
+		"http://127.0.0.1:8080/kaya":     "127.0.0.1:8080",
+		"kaya.example.com":               "kaya.example.com",
+		"":                               "",
+	} {
+		if got := Host(baseURL); got != want {
+			t.Errorf("Host(%q) = %q, want %q", baseURL, got, want)
+		}
+	}
+}

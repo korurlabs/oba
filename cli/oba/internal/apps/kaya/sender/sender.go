@@ -37,7 +37,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -250,12 +249,12 @@ func Run(ctx context.Context, cfg Config) error {
 	if proxied {
 		// The proxy's secret never reaches this process, so the Kaya host stands for it: a refusal
 		// holds until the run sends to another host.
-		s.proxyHost = apiHost(cfg.APIURL)
+		s.proxyHost = client.Host(cfg.APIURL)
 		s.tokenFP = "proxy:" + s.proxyHost
 	}
 	if refused, _ := s.readState()["refusedFingerprint"].(string); refused == s.tokenFP {
 		if proxied {
-			s.log("Kaya refused the network secret of this environment for %s before; the queue is kept", s.proxyHost)
+			s.log("%s before; the queue is kept", client.RefusedNetworkSecret(s.proxyHost))
 		} else {
 			s.log("%s was refused before; set a new token", tokenEnv)
 		}
@@ -276,15 +275,6 @@ func Run(ctx context.Context, cfg Config) error {
 	return s.loop(ctx, cfg.Once, sleep)
 }
 
-// apiHost is the host of apiURL, or apiURL itself when it names none, as the label of a cloud run's
-// network secret.
-func apiHost(apiURL string) string {
-	if parsed, err := url.Parse(apiURL); err == nil && parsed.Host != "" {
-		return parsed.Host
-	}
-	return apiURL
-}
-
 func (s *run) loop(ctx context.Context, once bool, sleep func(context.Context, time.Duration) error) error {
 	backoff := backoffMin
 	lastSent := s.now()
@@ -295,7 +285,7 @@ func (s *run) loop(ctx context.Context, once bool, sleep func(context.Context, t
 		switch {
 		case errors.As(err, &stop):
 			if s.proxyHost != "" {
-				s.log("stopped: %s; the queue is kept: set a valid machine token as the network secret for %s in the settings of this cloud environment", stop.reason, s.proxyHost)
+				s.log("stopped: %s; the queue is kept: %s", stop.reason, client.FixNetworkSecret(s.proxyHost))
 			} else {
 				s.log("stopped: %s; set a new token", stop.reason)
 			}
@@ -524,7 +514,7 @@ func (s *run) sendSession(ctx context.Context, dir, sessionID string) (bool, err
 			code = strconv.Itoa(apiErr.Status)
 		}
 		if s.proxyHost != "" {
-			return false, &stopError{reason: fmt.Sprintf("Kaya refused the network secret of this environment for %s (%s)", s.proxyHost, code)}
+			return false, &stopError{reason: fmt.Sprintf("%s (%s)", client.RefusedNetworkSecret(s.proxyHost), code)}
 		}
 		return false, &stopError{reason: fmt.Sprintf("Kaya refused the token (%s)", code)}
 	case parkStatuses[apiErr.Status]:
