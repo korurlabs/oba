@@ -69,9 +69,12 @@ const CloudObaPath = "/usr/local/bin/oba"
 // entries do nothing on a laptop, where the drop-in registers Kaya's hooks.
 const CloudMarkerPath = "/etc/oba-kaya/cloud"
 
-// cloudRecordTimeouts are the record hook timeouts in seconds that differ in a cloud
-// environment, by event. They leave the record hook time to send the session's queue at Stop and
-// SessionEnd, before the environment can be reclaimed with the last events unsent.
+// cloudRecordTimeouts are the record hook timeouts in seconds of a cloud environment at Stop and
+// SessionEnd, where the record hook sends the session's queue before the environment can be
+// reclaimed with the last events unsent. Stop gets 25 seconds instead of recordTimeout. SessionEnd
+// has the 5 seconds of recordTimeout, named here so that they stay when recordTimeout changes:
+// Claude Code gives the SessionEnd hooks together 1.5 seconds unless one of them sets a longer
+// timeout, so this value is the most the end of a session waits for the queue.
 var cloudRecordTimeouts = map[string]int{"Stop": 25, "SessionEnd": 5}
 
 // cloudStopEvents are the events at which exit status 2 of a hook keeps Claude or a subagent from
