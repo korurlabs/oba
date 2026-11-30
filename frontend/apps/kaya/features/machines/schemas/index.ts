@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { userStatusSchema } from "@oba/shared/features/users/schema";
+import { userKindSchema, userStatusSchema } from "@oba/shared/features/users/schema";
 
 import { AccountProviderSchema } from "@/features/accounts/schemas/provider";
 
@@ -85,7 +85,14 @@ export const machineUsageResponseSchema = z.object({
 export const machineResponseSchema = z.object({
   id: z.string(),
   userId: z.string(),
+  /** For an agent's machine this is the agent's name. */
   userDisplayName: z.string().nullish(),
+  /**
+   * Whether the machine's user is a person or an agent, which every member may
+   * read. Optional because an older API leaves it out; the machine is then
+   * told apart through the organization's agent list.
+   */
+  userKind: userKindSchema.optional(),
   machineName: z.string(),
   claudeCodeVersion: z.string().nullish(),
   account: machineAccountSchema.nullish(),

@@ -126,6 +126,17 @@ describe("machineResponseSchema", () => {
     expect(parsed.usage?.state).toBe("NO_SNAPSHOT");
   });
 
+  test("reads whether the machine's user is a person or an agent", () => {
+    expect(machineResponseSchema.parse({ ...MACHINE, userKind: "AGENT" }).userKind).toBe("AGENT");
+    expect(machineResponseSchema.parse({ ...MACHINE, userKind: "HUMAN" }).userKind).toBe("HUMAN");
+    expect(machineResponseSchema.safeParse({ ...MACHINE, userKind: "ROBOT" }).success).toBe(false);
+  });
+
+  test("still reads a machine from an API that does not name the user's kind", () => {
+    const parsed = machineResponseSchema.parse(MACHINE);
+    expect(parsed.userKind).toBeUndefined();
+  });
+
   test("refuses an unknown status and a missing session count", () => {
     expect(machineResponseSchema.safeParse({ ...MACHINE, status: "PAUSED" }).success).toBe(false);
     expect(machineResponseSchema.safeParse({ ...MACHINE, sessionCount: undefined }).success).toBe(
