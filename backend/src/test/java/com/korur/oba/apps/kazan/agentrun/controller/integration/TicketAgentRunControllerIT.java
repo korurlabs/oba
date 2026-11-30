@@ -14,6 +14,7 @@ import com.korur.oba.shrine.agent.constant.AgentConstant;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -23,8 +24,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * usage and acts on the repository, so only a person controls it: an agent's token is refused with 403
  * AGT_SEC_002, even on its own run, and nothing is queued or ended for it.
  *
- * A retry queues the kind that failed again: a BUILD on the plan a person approved. A cancel ends the open
- * run as CANCELLED and keeps the ticket's status; a run that has ended keeps its end.
+ * A retry queues the kind that failed again: a BUILD on the plan a person approved. When the ticket's open
+ * pull request holds a FIX or CI_FIX run because it changes agent configuration, a person's retry releases
+ * that run and queues the held kind; an agent's retry leaves the hold in place. A cancel ends the open run
+ * as CANCELLED and keeps the ticket's status; a run that has ended keeps its end.
  *
  * Sessions start and end their runs over HTTP with the agent's token, so each test walks the run the way a
  * session and a person do.
@@ -114,6 +117,51 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
                 ownerUserId(tenant)), retried);
         assertEquals("FAILED", run(build.runId()).get("state"), "the failed run keeps its end");
         awaitFired(retriedRunId);
+    }
+
+    @Test
+    void retryRun_pullRequestHoldsACiFixRun_releasesTheHoldAndQueuesTheCiFixRun() throws Exception {
+        BuildRun build = queuedBuildRun(agentId);
+        jdbcTemplate.update("UPDATE kazan.ticket_agent_runs SET state = 'SUCCEEDED'::kazan_ticket_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        String pullRequestId = jdbcTemplate.queryForObject("""
+                INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                              repository_full_name, number, url, head_branch,
+                                                              ci_state, held_run_kind, held_paths)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, 7, ?, 'claude/held',
+                        'RED'::kazan_ticket_agent_pull_request_ci_state_enum,
+                        'CI_FIX'::kazan_ticket_agent_run_kind_enum, ARRAY['.claude/settings.json'])
+                RETURNING id::text
+                """, String.class, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
+                "https://github.com/" + APPROVAL_REPOSITORY + "/pull/7");
+
+        mockMvc.perform(asAgent(token, post(runsOf(build.ticketId()) + "/retry"), null))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED));
+        assertEquals("CI_FIX", heldRunKind(pullRequestId), "an agent's retry leaves the hold in place");
+
+        String releasedRunId = read(mockMvc.perform(in(tenant, post(runsOf(build.ticketId()) + "/retry"),
+                        ownerJwt(tenant), null))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.kind").value("CI_FIX"))
+                .andExpect(jsonPath("$.data.state").value("QUEUED"))
+                .andExpect(jsonPath("$.data.planId").value(build.planId()))
+                .andExpect(jsonPath("$.data.agentUserId").value(agentId))
+                .andReturn(), "$.data.id");
+
+        Map<String, Object> pullRequest = jdbcTemplate.queryForMap("SELECT held_run_kind::text AS held_run_kind, "
+                + "held_paths, ci_rounds_used FROM kazan.ticket_agent_pull_requests WHERE id = ?::uuid", pullRequestId);
+        assertNull(pullRequest.get("held_run_kind"));
+        assertNull(pullRequest.get("held_paths"));
+        assertEquals(1, pullRequest.get("ci_rounds_used"), "a released CI fix run uses a CI round");
+        assertEquals(3L, runCount(build.ticketId()), "the plan and build runs and the released run");
+        assertEquals("SUCCEEDED", run(build.runId()).get("state"), "the build keeps its end");
+        awaitFired(releasedRunId);
+    }
+
+    private String heldRunKind(String pullRequestId) {
+        return jdbcTemplate.queryForObject("SELECT held_run_kind::text FROM kazan.ticket_agent_pull_requests "
+                + "WHERE id = ?::uuid", String.class, pullRequestId);
     }
 
     @Test

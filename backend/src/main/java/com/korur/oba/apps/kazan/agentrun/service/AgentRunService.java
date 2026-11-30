@@ -173,6 +173,10 @@ public interface AgentRunService {
      * with the same review comments. A CI_FIX retry gives the open pull request its CI rounds back, and a
      * PLAN retry counts against the ticket's PLAN runs of the day. The run is fired after the commit.
      *
+     * When the open pull request of a ticket that is not DONE holds a FIX or CI_FIX run because it changes
+     * agent configuration, the retry releases that run instead, through
+     * {@link AgentPullRequestService#releaseHeldRun}, and queues the held kind.
+     *
      * @param user           the person; an agent is refused
      * @param organizationId the organization of the board
      * @param boardId        the board
@@ -188,6 +192,9 @@ public interface AgentRunService {
      *         VAL_AGENT_RUN_AGENT_NOT_STARTABLE when the agent is no longer assigned or cannot be fired
      * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException GEN_API_004 when a
      *         PLAN retry finds the ticket's PLAN runs of the day used
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_HELD when
+     *         a concurrent release took the held run first; STA_AGENT_RUN_NOT_FIREABLE when the held run's
+     *         agent cannot be fired, which keeps the hold
      */
     AgentRunResponse retry(User user, UUID organizationId, UUID boardId, UUID ticketId);
 

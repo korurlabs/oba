@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.agentrun.service.impl;
 
 // 1. Framework-level
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -54,6 +55,7 @@ import com.korur.oba.apps.kazan.agentrun.properties.AgentRunProperties;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
+import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentWorkflowVersionQueryService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
@@ -118,6 +120,12 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final AgentValidator agentValidator;
     private final UserAuditRecorder userAuditRecorder;
     private final GithubClient githubClient;
+
+    /**
+     * Resolved when a retry releases a held run: the pull request service cancels a ticket's runs through
+     * this service, so a constructor reference to it would be a cycle.
+     */
+    private final ObjectProvider<AgentPullRequestService> agentPullRequestServiceProvider;
 
     @Override
     @Transactional
@@ -328,6 +336,12 @@ public class AgentRunServiceImpl implements AgentRunService {
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
         boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
         Ticket ticket = ticketOfBoard(boardId, ticketId);
+        // A FIX or CI_FIX run Kazan held because the pull request changes agent configuration waits for a
+        // person who read the diff; their retry releases it through the hold's own release.
+        if (ticket.getStatus() != TicketStatus.DONE && hasHeldRun(ticketId)) {
+            return agentRunMapper.toResponse(
+                    agentPullRequestServiceProvider.getObject().releaseHeldRun(user, organizationId, ticketId));
+        }
 
         AgentRun last = agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId)
                 .orElseThrow(() -> agentRunValidator.nothingToRetry(ticketId));
@@ -722,6 +736,12 @@ public class AgentRunServiceImpl implements AgentRunService {
                 .filter((AgentRun candidate) -> candidate.getServedSha256() != null)
                 .orElseThrow(() -> agentRunValidator.planTextMissing(run));
         return new ServedText(planRun.getServedTitle(), planRun.getServedDescription(), planRun.getServedSha256());
+    }
+
+    private boolean hasHeldRun(UUID ticketId) {
+        return agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
+                .map(AgentPullRequest::getHeldRunKind)
+                .isPresent();
     }
 
     private Optional<Ticket> findTicket(AgentRun run) {

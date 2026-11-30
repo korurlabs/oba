@@ -12,6 +12,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -73,6 +74,7 @@ import com.korur.oba.apps.kazan.agentrun.properties.AgentRunProperties;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
+import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentWorkflowVersionQueryService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentWorkflowVersionValidator;
@@ -154,6 +156,10 @@ class AgentRunServiceImplUnitTest {
     private UserAuditRecorder userAuditRecorder;
     @Mock
     private GithubClient githubClient;
+    @Mock
+    private ObjectProvider<AgentPullRequestService> agentPullRequestServiceProvider;
+    @Mock
+    private AgentPullRequestService agentPullRequestService;
 
     private AgentRunServiceImpl service;
 
@@ -170,7 +176,7 @@ class AgentRunServiceImplUnitTest {
                 new AgentWorkflowVersionValidator(organizationMemberQueryService, loggingService), new AgentRunProperties(), agentRoutineService, ticketQueryService, ticketService, commentService,
                 userQueryService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, boardAccessService, agentValidator, userAuditRecorder,
-                githubClient);
+                githubClient, agentPullRequestServiceProvider);
     }
 
     // ---------- fixtures ----------
@@ -1491,6 +1497,53 @@ class AgentRunServiceImplUnitTest {
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
             verify(agentPullRequestRepository, never()).resetCiRounds(any(), any(), any());
             verify(agentRunRepository, never()).countByTicketIdAndKindAndCreatedAtAfter(any(), any(), any());
+        }
+
+        private void openPullRequestHolds(AgentRunKind kind) {
+            when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
+                    .thenReturn(Optional.of(AgentPullRequest.builder().ticketId(ticketId).heldRunKind(kind).build()));
+        }
+
+        // A person who read the diff releases the held run with Retry; the hold's release queues it, so the
+        // retry stores nothing itself and gives no CI rounds back.
+        @Test
+        void retry_openPullRequestHoldsARun_releasesItThroughTheHoldAndQueuesNothingElse() {
+            User person = person();
+            Ticket ticket = ticketWith(TicketStatus.IN_REVIEW, agentId);
+            openPullRequestHolds(AgentRunKind.CI_FIX);
+            AgentRun released = run(AgentRunKind.CI_FIX, AgentRunState.QUEUED);
+            when(agentPullRequestServiceProvider.getObject()).thenReturn(agentPullRequestService);
+            when(agentPullRequestService.releaseHeldRun(person, organizationId, ticketId)).thenReturn(released);
+            AgentRunResponse response = new AgentRunResponse(released.getId(), ticketId, agentId, AgentRunKind.CI_FIX,
+                    AgentRunState.QUEUED, null, null, null, released.getCreatedAt(), null, null, null);
+            when(agentRunMapper.toResponse(released)).thenReturn(response);
+
+            AgentRunResponse result = service.retry(person, organizationId, ticket.getBoard().getId(), ticketId);
+
+            assertThat(result).isSameAs(response);
+            verify(boardAccessService).verifyBoardAccess(organizationId, ticket.getBoard().getId(), personId,
+                    BoardMemberRole.MEMBER);
+            verify(agentRunRepository, never()).findFirstByTicketIdOrderByCreatedAtDesc(any());
+            verify(agentRunRepository, never()).saveAndFlush(any());
+            verify(agentPullRequestRepository, never()).resetCiRounds(any(), any(), any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        // A DONE ticket is a person's decision that the work is over, so a hold left on it is not released.
+        @Test
+        void retry_doneTicketWhosePullRequestHoldsARun_throwsConflictAndReleasesNothing() {
+            Ticket ticket = ticketWith(TicketStatus.DONE, agentId);
+            lenient().when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId,
+                    AgentPullRequestState.OPEN)).thenReturn(Optional.of(AgentPullRequest.builder().ticketId(ticketId)
+                    .heldRunKind(AgentRunKind.FIX).build()));
+            lastRun(AgentRunKind.FIX, AgentRunState.SUCCEEDED);
+            noOpenRun();
+
+            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoard().getId(), ticketId))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_STA_028"));
+            verifyNoInteractions(agentPullRequestServiceProvider);
+            verify(agentRunRepository, never()).saveAndFlush(any());
         }
 
         // A run spends its owner's session usage, so only a person starts one again.

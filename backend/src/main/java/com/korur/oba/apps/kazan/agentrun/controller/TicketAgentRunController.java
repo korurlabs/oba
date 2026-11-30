@@ -37,7 +37,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * REST controller for a person's control of the agent runs of a ticket: Retry queues the ticket's failed,
- * timed-out or cancelled run again, and Cancel ends an open run.
+ * timed-out or cancelled run again, or releases the fix run held on a pull request that changes agent
+ * configuration, and Cancel ends an open run.
  *
  * Every call needs the MEMBER role on the board. An agent is refused with 403 AGT_SEC_002 whatever its
  * role, because a run spends its owner's session usage and works in the repository, so a session steered
@@ -55,22 +56,24 @@ public class TicketAgentRunController {
     private final LoggingService loggingService;
 
     /**
-     * Queues the ticket's newest run again.
+     * Queues the ticket's newest run again, or releases the fix run held on the ticket's pull request.
      */
     @PostMapping("/retry")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Retry agent run",
             description = "Queues the ticket's newest run again when it FAILED, TIMED_OUT or was CANCELLED: the "
                     + "same kind for the same agent and plan. A CI fix retry gives the pull request its CI rounds "
-                    + "back")
+                    + "back. When the ticket's open pull request holds a FIX or CI_FIX run because it changes agent "
+                    + "configuration, Retry releases that run instead and queues the held kind")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), or the caller is "
                     + "not a MEMBER of the board"),
             @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004)"),
-            @ApiResponse(responseCode = "409", description = "The ticket has an open run (KAZ_STA_021), or "
-                    + "nothing to retry (KAZ_STA_028)"),
+            @ApiResponse(responseCode = "409", description = "The ticket has an open run (KAZ_STA_021), "
+                    + "nothing to retry (KAZ_STA_028), another release took the held run first (KAZ_STA_035), or "
+                    + "the held run's agent cannot be fired and the hold stays (KAZ_STA_036)"),
             @ApiResponse(responseCode = "422", description = "The agent is no longer assigned or cannot be "
                     + "started (KAZ_VAL_066)"),
             @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day "
