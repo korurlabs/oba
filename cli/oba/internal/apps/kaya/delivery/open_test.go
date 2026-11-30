@@ -15,6 +15,7 @@ import (
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/machinetest"
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
 )
 
@@ -44,12 +45,19 @@ func proxiedKaya(t *testing.T, secretValid bool, remotes ...string) (string, *at
 	return server.URL, &signed
 }
 
-// cloudRun makes the test a cloud run by CLAUDE_CODE_REMOTE, against apiURL, with a laptop token
-// in the environment and a kagi on PATH that leaves a file behind when it runs; it returns that
-// file's path.
-func cloudRun(t *testing.T, apiURL string) string {
+// cloudModes are the two ways a run is a cloud run: CLAUDE_CODE_REMOTE, or the cloud marker the
+// setup script of the environment writes, here without a Kaya host, so OBA_API_URL chooses it.
+var cloudModes = map[string]func(t *testing.T){
+	"by the variable": func(t *testing.T) { t.Setenv(machine.EnvRemote, "true") },
+	"by the marker":   func(t *testing.T) { machinetest.Cloud(t, "0.7.0\n") },
+}
+
+// cloudRun makes the test a cloud run by mode, against apiURL, with a laptop token in the
+// environment and a kagi on PATH that leaves a file behind when it runs; it returns that file's
+// path.
+func cloudRun(t *testing.T, mode func(t *testing.T), apiURL string) string {
 	t.Helper()
-	t.Setenv(machine.EnvRemote, "true")
+	mode(t)
 	t.Setenv(config.EnvAPIURL, apiURL)
 	t.Setenv(machine.EnvToken, "kyt_ok")
 	dir := t.TempDir()
@@ -61,51 +69,59 @@ func cloudRun(t *testing.T, apiURL string) string {
 }
 
 func TestConnectMachine_aCloudRunSendsNoTokenAndNeverRunsKagi(t *testing.T) {
-	isolateConfig(t)
-	apiURL, signed := proxiedKaya(t, true, "github.com/example/app")
-	kagiRan := cloudRun(t, apiURL)
-	m, err := ConnectMachine(context.Background())
-	if err != nil || m.API == nil || m.Err != nil {
-		t.Fatalf("ConnectMachine = %+v, %v; want a client", m, err)
-	}
-	list, err := m.RefreshRepositoryList(context.Background())
-	if err != nil || !list.Has("github.com/example/app") {
-		t.Fatalf("list = %+v, %v; want Kaya's list", list, err)
-	}
-	if n := signed.Load(); n != 0 {
-		t.Fatalf("%d requests carried an Authorization header, want none", n)
-	}
-	if _, err := os.Stat(kagiRan); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("kagi ran in a cloud run (%v)", err)
+	for name, mode := range cloudModes {
+		t.Run(name, func(t *testing.T) {
+			isolateConfig(t)
+			apiURL, signed := proxiedKaya(t, true, "github.com/example/app")
+			kagiRan := cloudRun(t, mode, apiURL)
+			m, err := ConnectMachine(context.Background())
+			if err != nil || m.API == nil || m.Err != nil {
+				t.Fatalf("ConnectMachine = %+v, %v; want a client", m, err)
+			}
+			list, err := m.RefreshRepositoryList(context.Background())
+			if err != nil || !list.Has("github.com/example/app") {
+				t.Fatalf("list = %+v, %v; want Kaya's list", list, err)
+			}
+			if n := signed.Load(); n != 0 {
+				t.Fatalf("%d requests carried an Authorization header, want none", n)
+			}
+			if _, err := os.Stat(kagiRan); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("kagi ran in a cloud run (%v)", err)
+			}
+		})
 	}
 }
 
 func TestConnectMachine_aRefusedNetworkSecretKeepsTheCacheAndNamesTheSecret(t *testing.T) {
-	isolateConfig(t)
-	listRemotes(t, testOrg, "github.com/example/app")
-	apiURL, signed := proxiedKaya(t, false)
-	cloudRun(t, apiURL)
-	parsed, err := url.Parse(apiURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	m, err := ConnectMachine(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	list, err := m.RefreshRepositoryList(context.Background())
-	var apiErr *client.APIError
-	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusUnauthorized {
-		t.Fatalf("err = %v, want the 401", err)
-	}
-	if want := "network secret of this environment for " + parsed.Host; !strings.Contains(err.Error(), want) {
-		t.Errorf("err = %q, want it to contain %q", err.Error(), want)
-	}
-	if !list.Has("github.com/example/app") {
-		t.Fatalf("list = %+v, want the cached one", list)
-	}
-	if n := signed.Load(); n != 0 {
-		t.Fatalf("%d requests carried an Authorization header, want none", n)
+	for name, mode := range cloudModes {
+		t.Run(name, func(t *testing.T) {
+			isolateConfig(t)
+			listRemotes(t, testOrg, "github.com/example/app")
+			apiURL, signed := proxiedKaya(t, false)
+			cloudRun(t, mode, apiURL)
+			parsed, err := url.Parse(apiURL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m, err := ConnectMachine(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			list, err := m.RefreshRepositoryList(context.Background())
+			var apiErr *client.APIError
+			if !errors.As(err, &apiErr) || apiErr.Status != http.StatusUnauthorized {
+				t.Fatalf("err = %v, want the 401", err)
+			}
+			if want := "network secret of this environment for " + parsed.Host; !strings.Contains(err.Error(), want) {
+				t.Errorf("err = %q, want it to contain %q", err.Error(), want)
+			}
+			if !list.Has("github.com/example/app") {
+				t.Fatalf("list = %+v, want the cached one", list)
+			}
+			if n := signed.Load(); n != 0 {
+				t.Fatalf("%d requests carried an Authorization header, want none", n)
+			}
+		})
 	}
 }
 

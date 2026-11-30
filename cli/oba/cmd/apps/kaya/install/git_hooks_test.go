@@ -16,6 +16,7 @@ import (
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/githook"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/kayatest"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/machinetest"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
 )
 
@@ -23,11 +24,13 @@ import (
 // commands of this tree.
 const runAsOba = "OBA_TEST_RUN_AS_OBA"
 
+// TestMain runs the tests, and the oba that git starts from them, as on a laptop, also inside a
+// cloud session.
 func TestMain(m *testing.M) {
 	if os.Getenv(runAsOba) == "1" {
-		os.Exit(runOba(os.Args[1:]))
+		os.Exit(machinetest.AsLaptop(func() int { return runOba(os.Args[1:]) }))
 	}
-	os.Exit(m.Run())
+	os.Exit(machinetest.AsLaptop(m.Run))
 }
 
 // runOba runs args as the oba binary runs oba kaya git-hook, and returns its exit status.

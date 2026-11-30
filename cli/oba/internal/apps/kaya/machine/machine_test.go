@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/internal/cloudmarker"
 	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
 )
@@ -31,9 +32,7 @@ func laptop(t *testing.T) {
 // useMarker points the cloud marker at path for the test.
 func useMarker(t *testing.T, path string) {
 	t.Helper()
-	previous := cloudMarker
-	cloudMarker = path
-	t.Cleanup(func() { cloudMarker = previous })
+	t.Cleanup(cloudmarker.Move(path))
 }
 
 // writeMarker writes a cloud marker with content and points the test at it.

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/internal/cloudmarker"
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
 )
 
@@ -47,13 +48,6 @@ const (
 	maxMarkerBytes = 4 << 10
 )
 
-// cloudMarker is the file the setup script of a cloud environment writes as its last step, after
-// oba, the git hooks and the settings are in place. It holds the oba version on its first line
-// and, when the Kaya calls go to a host other than the default one, a line kaya_host=<host>. Its
-// presence alone turns cloud mode on, so a session that changes CLAUDE_CODE_REMOTE cannot turn it
-// off. Tests point it elsewhere.
-var cloudMarker = "/etc/oba-kaya/cloud"
-
 // hostPattern is a host name or an IPv4 address, with an optional port: no scheme, path or user.
 var hostPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?$`)
 
@@ -65,14 +59,14 @@ var (
 	ignoredTokenWarned atomic.Bool
 )
 
-// Cloud reports whether this is a cloud run: CLAUDE_CODE_REMOTE is true or the cloud marker is
-// present. A marker whose presence cannot be checked counts as present, so an unreadable marker
-// is reported as an error instead of the laptop token being read.
+// Cloud reports whether this is a cloud run: CLAUDE_CODE_REMOTE is true or the cloud marker
+// (cloudmarker.DefaultPath) is present. A marker whose presence cannot be checked counts as
+// present, so an unreadable marker is reported as an error instead of the laptop token being read.
 func Cloud() bool {
 	if strings.EqualFold(strings.TrimSpace(os.Getenv(EnvRemote)), "true") {
 		return true
 	}
-	_, err := os.Lstat(cloudMarker)
+	_, err := os.Lstat(cloudmarker.Path())
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
@@ -109,6 +103,7 @@ func resolveAPIURL() (string, error) {
 // markerHost is the Kaya host the cloud marker names, empty when the marker names none or is
 // absent; an absent marker leaves the host to the default, as on a laptop.
 func markerHost() (string, error) {
+	cloudMarker := cloudmarker.Path()
 	if _, err := os.Lstat(cloudMarker); errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
