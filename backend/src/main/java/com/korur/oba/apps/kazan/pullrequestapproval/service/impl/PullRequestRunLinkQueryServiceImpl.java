@@ -8,10 +8,16 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.dto.projection.AgentRunOfPullRequestProjection;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunQueryService;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
 import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestRunLinkQueryService;
@@ -19,14 +25,16 @@ import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestRunLinkQu
 /**
  * Implementation of the agent run lookup of a pull request.
  *
- * The link comes from the run that the agent's pull request record names,
- * so the owner check refuses the owner of the agent that opened the pull
- * request, also when that agent is not the one that made the plan. It
- * carries the owner the run recorded when it was created and the agent's
- * current owner, so giving the agent to another person does not let either
- * of them approve. A pull
- * request no agent run opened has no link: the owner check then has nothing
- * to compare, while the author, pusher and commit author checks still apply.
+ * The runs are the one the agent's pull request record names, so the owner
+ * check refuses the owner of the agent that opened the pull request also when
+ * that agent is not the one that made the plan, and every other run of the
+ * ticket, so a later fix that pushed to the pull request counts as well. Of
+ * every run it keeps the owner the run recorded when it was created and the
+ * agent's current owner, so giving an agent to another person does not let
+ * any of them approve. An agent without a current owner adds no one from
+ * that side. A pull request no agent run opened has no link: the owner check
+ * then has nothing to compare, while the author, pusher and commit author
+ * checks still apply.
  */
 @Service
 @RequiredArgsConstructor
@@ -37,8 +45,16 @@ public class PullRequestRunLinkQueryServiceImpl implements PullRequestRunLinkQue
 
     @Override
     public Optional<PullRequestRunLink> findRunLink(UUID organizationId, String repositoryFullName, int number) {
-        return agentRunQueryService.findRunOfPullRequest(organizationId, repositoryFullName, number)
-                .map(run -> new PullRequestRunLink(run.getTicketId(), run.getTicketKey(), run.getRunAgentOwnerUserId(),
-                        run.getCurrentAgentOwnerUserId()));
+        List<AgentRunOfPullRequestProjection> runs = agentRunQueryService.findRunsOfPullRequest(organizationId,
+                repositoryFullName, number);
+        if (runs.isEmpty()) {
+            return Optional.empty();
+        }
+        Set<UUID> agentOwnerUserIds = runs.stream()
+                .flatMap(run -> Stream.of(run.getRunAgentOwnerUserId(), run.getCurrentAgentOwnerUserId()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toUnmodifiableSet());
+        AgentRunOfPullRequestProjection first = runs.getFirst();
+        return Optional.of(new PullRequestRunLink(first.getTicketId(), first.getTicketKey(), agentOwnerUserIds));
     }
 }

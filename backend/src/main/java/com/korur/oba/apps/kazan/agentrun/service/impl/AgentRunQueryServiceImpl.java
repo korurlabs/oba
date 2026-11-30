@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -36,9 +37,9 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final AgentRunValidator agentRunValidator;
 
     @Override
-    public Optional<AgentRunOfPullRequestProjection> findRunOfPullRequest(UUID organizationId,
-                                                                          String repositoryFullName, int number) {
-        return agentRunRepository.findRunOfPullRequest(organizationId, repositoryFullName, number);
+    public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
+                                                                       String repositoryFullName, int number) {
+        return agentRunRepository.findRunsOfPullRequest(organizationId, repositoryFullName, number);
     }
 
     @Override

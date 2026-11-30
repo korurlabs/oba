@@ -27,6 +27,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -372,49 +373,34 @@ class PullRequestApprovalValidatorUnitTest {
                     .contains(PullRequestApprovalRefusal.COMMIT_AUTHOR);
         }
 
-        private Optional<PullRequestApprovalRefusal> refusalForRunOwnedBy(UUID ownerAtRun, UUID currentOwner) {
-            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241", ownerAtRun,
-                    currentOwner);
+        private Optional<PullRequestApprovalRefusal> refusalForRunsOwnedBy(UUID... agentOwnerUserIds) {
+            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241",
+                    Set.of(agentOwnerUserIds));
             return refusalFor(reviewOf(PullRequestApprovalMocks.AUTHOR_LOGIN,
                     PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN), List.of(), runLink));
         }
 
         @Test
-        void approverOwnsTheAgentOfTheLinkedRunNowAndAtTheRun_returnsAgentOwner() {
+        void approverIsTheOnlyOwnerOfTheRunsAgent_returnsAgentOwner() {
             // Act and Assert
-            assertThat(refusalForRunOwnedBy(approverId, approverId)).contains(PullRequestApprovalRefusal.AGENT_OWNER);
+            assertThat(refusalForRunsOwnedBy(approverId)).contains(PullRequestApprovalRefusal.AGENT_OWNER);
         }
 
         @Test
-        void approverOwnedTheAgentWhenTheRunWasCreatedAndGaveItAway_returnsAgentOwner() {
+        void approverOwnedTheAgentOfALaterFixRunOnly_returnsAgentOwner() {
+            // Arrange
+            UUID openerOwnerAtTheRun = UUID.randomUUID();
+            UUID openerOwnerNow = UUID.randomUUID();
+
             // Act and Assert
-            assertThat(refusalForRunOwnedBy(approverId, UUID.randomUUID()))
+            assertThat(refusalForRunsOwnedBy(openerOwnerAtTheRun, openerOwnerNow, approverId))
                     .contains(PullRequestApprovalRefusal.AGENT_OWNER);
         }
 
         @Test
-        void approverWasGivenTheAgentAfterTheRunWasCreated_returnsAgentOwner() {
+        void thirdPersonBesideEveryOwnerOfTheRuns_returnsEmpty() {
             // Act and Assert
-            assertThat(refusalForRunOwnedBy(UUID.randomUUID(), approverId))
-                    .contains(PullRequestApprovalRefusal.AGENT_OWNER);
-        }
-
-        @Test
-        void thirdPersonOwnedAndOwnsTheAgentOfTheLinkedRun_returnsEmpty() {
-            // Act and Assert
-            assertThat(refusalForRunOwnedBy(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
-        }
-
-        @Test
-        void agentWithoutCurrentOwnerAndAnotherOwnerAtTheRun_returnsEmpty() {
-            // Act and Assert
-            assertThat(refusalForRunOwnedBy(UUID.randomUUID(), null)).isEmpty();
-        }
-
-        @Test
-        void agentWithoutCurrentOwnerAndTheApproverAsOwnerAtTheRun_returnsAgentOwner() {
-            // Act and Assert
-            assertThat(refusalForRunOwnedBy(approverId, null)).contains(PullRequestApprovalRefusal.AGENT_OWNER);
+            assertThat(refusalForRunsOwnedBy(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())).isEmpty();
         }
 
         @Test
@@ -527,7 +513,7 @@ class PullRequestApprovalValidatorUnitTest {
                     ? PullRequestApprovalMocks.commits(PullRequestApprovalMocks.APPROVER_LOGIN)
                     : PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN);
             PullRequestRunLink runLink = reason == PullRequestApprovalRefusal.AGENT_OWNER
-                    ? new PullRequestRunLink(UUID.randomUUID(), "ACME-241", approverId, approverId) : null;
+                    ? new PullRequestRunLink(UUID.randomUUID(), "ACME-241", Set.of(approverId)) : null;
             PullRequestApprovalReview review = PullRequestApprovalMocks.review(
                     PullRequestApprovalMocks.pullRequest(author, PullRequestApprovalMocks.HEAD_SHA), commits, pushers,
                     runLink, null);

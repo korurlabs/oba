@@ -5,26 +5,30 @@ package com.korur.oba.apps.kazan.pullrequestapproval.dto;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 
 /**
- * The agent run that opened a pull request, as far as an approval needs it.
+ * The agent runs of a pull request, as far as an approval needs them: the
+ * run that opened it and every other run of its ticket, such as a fix that
+ * pushed to it later.
  *
- * Both owners are kept because an agent can be given to another owner after
- * its run opened the pull request: the person who owned it then and the
- * person who owns it now are both refused.
+ * The owners hold, for every one of those runs, the person who owned its
+ * agent when the run was created and the person who owns that agent now. An
+ * agent can be given to another person between the run that opened the pull
+ * request and a later run that pushed to it, and after the last run, so each
+ * of those people is refused.
  *
- * @param ticketId                the run's ticket
- * @param ticketKey               the ticket's key, for the approval view
- * @param runAgentOwnerUserId     the person who owned the run's agent when the run was created, never null
- * @param currentAgentOwnerUserId the person who owns the run's agent now, null when the agent has no owner
+ * @param ticketId          the pull request's ticket
+ * @param ticketKey         the ticket's key, for the approval view
+ * @param agentOwnerUserIds every person who owned the agent of one of the runs when that run was created or owns
+ *                          it now; never empty, since every run records its agent's owner
  */
 public record PullRequestRunLink(
         UUID ticketId,
         String ticketKey,
-        UUID runAgentOwnerUserId,
-        UUID currentAgentOwnerUserId
+        Set<UUID> agentOwnerUserIds
 ) {
 }

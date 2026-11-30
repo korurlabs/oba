@@ -10,15 +10,15 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * The agent run that opened a pull request, with its ticket, the person who
- * owned its agent when the run was created and the agent's current owner, a
- * row of
- * {@link com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository#findRunOfPullRequest}.
+ * One agent run of a pull request, the run that opened it or another run of
+ * its ticket, with the pull request's ticket, the person who owned the run's
+ * agent when the run was created and the agent's current owner, a row of
+ * {@link com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository#findRunsOfPullRequest}.
  */
 public interface AgentRunOfPullRequestProjection {
 
     /**
-     * @return the ID of the run that opened the pull request
+     * @return the ID of the run
      */
     UUID getRunId();
 

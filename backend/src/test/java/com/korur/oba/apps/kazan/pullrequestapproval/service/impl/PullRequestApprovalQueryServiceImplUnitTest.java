@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -117,8 +118,8 @@ class PullRequestApprovalQueryServiceImplUnitTest {
                     PullRequestApprovalMocks.HEAD_SHA), commits, files(false, "src/App.java", "AGENTS.md"));
             when(pullRequestPusherRepository.findSenderLogins(organizationId, REPOSITORY, NUMBER))
                     .thenReturn(List.of(PullRequestApprovalMocks.PUSHER_LOGIN));
-            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "KAZ-7", UUID.randomUUID(),
-                    UUID.randomUUID());
+            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "KAZ-7",
+                    Set.of(UUID.randomUUID(), UUID.randomUUID()));
             when(pullRequestRunLinkQueryService.findRunLink(organizationId, REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(runLink));
             when(pullRequestApprovalRepository.findByOrganizationIdAndRepositoryFullNameAndNumberAndHeadSha(

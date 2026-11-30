@@ -34,11 +34,16 @@ import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     /**
-     * Finds the run that opened one pull request of the organization, through the run the
-     * pull request row names, with the pull request's ticket, the person who owned the run's
-     * agent when the run was created and the agent's current owner. Both owners are returned
-     * because an agent can be given to another owner after its run opened the pull request,
-     * and neither of them may approve it alone.
+     * Finds every run of one pull request of the organization, with the pull request's ticket, the
+     * person who owned the run's agent when the run was created and the agent's current owner. A run
+     * of the pull request is the run the pull request row names, which opened it, and every other run
+     * of its ticket: a fix of review comments or of a failed check names no pull request, so the
+     * ticket is what ties it to the pull request it pushes to. Every owner is returned because an
+     * agent can change hands between the run that opened the pull request and a later run that
+     * pushed to it, and none of those owners may approve it alone. The ticket's plan runs and the
+     * runs of an earlier pull request of the ticket count as well: a run that never pushed to this
+     * pull request only refuses one more person, while a run that did and was left out would let
+     * the owner of its agent approve.
      *
      * The repository is compared ignoring case, as GitHub compares names: the approval list
      * spells it as an administrator typed it, a run records it as GitHub wrote it, and a run
@@ -51,8 +56,8 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
      * @param organizationId     ID of the organization that owns the GitHub integration
      * @param repositoryFullName repository as "owner/name"
      * @param number             pull request number
-     * @return the run with its ticket and both agent owners; empty when no run of the
-     *         organization opened the pull request
+     * @return one row per run with its ticket and both agent owners, oldest run first; empty when no
+     *         run of the organization opened the pull request
      */
     @Query(value = """
             SELECT r.id AS runId,
@@ -62,16 +67,17 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
                    r.agent_owner_user_id AS runAgentOwnerUserId,
                    u.agent_owner_user_id AS currentAgentOwnerUserId
             FROM kazan.ticket_agent_pull_requests p
-            JOIN kazan.ticket_agent_runs r ON r.id = p.agent_run_id
             JOIN kazan.tickets t ON t.id = p.ticket_id
+            JOIN kazan.ticket_agent_runs r ON r.id = p.agent_run_id OR r.ticket_id = p.ticket_id
             JOIN shrine.users u ON u.id = r.agent_user_id
             WHERE p.organization_id = :organizationId
               AND lower(p.repository_full_name) = lower(:repositoryFullName)
               AND p.number = :number
+            ORDER BY r.created_at, r.id
             """, nativeQuery = true)
-    Optional<AgentRunOfPullRequestProjection> findRunOfPullRequest(@Param("organizationId") UUID organizationId,
-                                                                   @Param("repositoryFullName") String repositoryFullName,
-                                                                   @Param("number") int number);
+    List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(@Param("organizationId") UUID organizationId,
+                                                                @Param("repositoryFullName") String repositoryFullName,
+                                                                @Param("number") int number);
 
     /**
      * @param organizationId the organization

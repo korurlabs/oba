@@ -13,7 +13,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -38,11 +37,12 @@ import com.korur.oba.support.ObaIntegrationTest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Runs the agent work entities and the lookup of the run that opened a pull request against the
+ * Runs the agent work entities and the lookup of the runs of a pull request against the
  * Flyway-migrated PostgreSQL schema. The round trips prove that every column maps, the JSON
  * snapshot of review comments and the text arrays included. The lookup is what the approval check
- * reads to refuse the owner of the agent whose run opened a pull request, both the owner the run
- * recorded when it was created and the agent's current owner.
+ * reads to refuse the owners of the agents of the run that opened a pull request and of every
+ * other run of its ticket, both the owner each run recorded when it was created and the agent's
+ * current owner.
  *
  * Each test creates its own organization, users, tickets and repository names with random ids and
  * removes them in the cleanup, so a database shared with a running backend is not disturbed.
@@ -417,8 +417,31 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(read.isActive()).isFalse();
     }
 
+    /**
+     * The row of one run among the runs of a pull request.
+     */
+    private static AgentRunOfPullRequestProjection rowOf(List<AgentRunOfPullRequestProjection> rows, AgentRun run) {
+        return rows.stream()
+                .filter(row -> row.getRunId().equals(run.getId()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no row of run " + run.getId() + " among " + rows.size()));
+    }
+
+    private static List<UUID> runIdsOf(List<AgentRunOfPullRequestProjection> rows) {
+        return rows.stream().map(AgentRunOfPullRequestProjection::getRunId).toList();
+    }
+
+    private AgentRun planRunOf(AgentRun buildRun) {
+        UUID planRunId = agentPlanRepository.findById(buildRun.getPlanId()).orElseThrow().getRunId();
+        return agentRunRepository.findById(planRunId).orElseThrow();
+    }
+
+    private void giveAgentTo(UUID agent, UUID ownerUserId) {
+        jdbc.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?", ownerUserId, agent);
+    }
+
     @Test
-    void findRunOfPullRequest_buildRunOfAnotherAgentThanPlan_returnsTheBuildRunWithItsTicketAndOwner() {
+    void findRunsOfPullRequest_buildRunOfAnotherAgentThanPlan_returnsThePlanAndBuildRunsWithTheirTicketAndOwners() {
         // Arrange
         UUID organization = organization();
         UUID plannerOwner = human();
@@ -429,23 +452,68 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         UUID ticket = ticket(organization, plannerOwner, key);
         String repository = repository();
         AgentRun buildRun = openedByBuildRun(organization, ticket, planner, builder, repository);
+        AgentRun planRun = planRunOf(buildRun);
 
         // Act
-        Optional<AgentRunOfPullRequestProjection> found = agentRunRepository.findRunOfPullRequest(organization,
+        List<AgentRunOfPullRequestProjection> rows = agentRunRepository.findRunsOfPullRequest(organization,
                 repository, NUMBER);
 
         // Assert
-        assertThat(found).isPresent();
-        assertThat(found.get().getRunId()).isEqualTo(buildRun.getId());
-        assertThat(found.get().getAgentUserId()).isEqualTo(builder);
-        assertThat(found.get().getTicketId()).isEqualTo(ticket);
-        assertThat(found.get().getTicketKey()).isEqualTo(key);
-        assertThat(found.get().getRunAgentOwnerUserId()).isEqualTo(builderOwner);
-        assertThat(found.get().getCurrentAgentOwnerUserId()).isEqualTo(builderOwner);
+        assertThat(runIdsOf(rows)).containsExactlyInAnyOrder(planRun.getId(), buildRun.getId());
+        AgentRunOfPullRequestProjection build = rowOf(rows, buildRun);
+        assertThat(build.getAgentUserId()).isEqualTo(builder);
+        assertThat(build.getTicketId()).isEqualTo(ticket);
+        assertThat(build.getTicketKey()).isEqualTo(key);
+        assertThat(build.getRunAgentOwnerUserId()).isEqualTo(builderOwner);
+        assertThat(build.getCurrentAgentOwnerUserId()).isEqualTo(builderOwner);
+        AgentRunOfPullRequestProjection plan = rowOf(rows, planRun);
+        assertThat(plan.getAgentUserId()).isEqualTo(planner);
+        assertThat(plan.getTicketId()).isEqualTo(ticket);
+        assertThat(plan.getRunAgentOwnerUserId()).isEqualTo(plannerOwner);
     }
 
     @Test
-    void findRunOfPullRequest_agentGivenToAnotherOwnerSince_returnsTheOwnerAtTheRunAndTheCurrentOwner() {
+    void findRunsOfPullRequest_fixAndCiFixRunsAfterTheAgentChangedHands_returnsEveryRunWithItsOwnerAtTheRun() {
+        // Arrange
+        UUID organization = organization();
+        UUID openerOwner = human();
+        UUID fixOwner = human();
+        UUID ciFixOwner = human();
+        UUID ownerNow = human();
+        UUID agent = agent(organization, openerOwner);
+        UUID ticket = ticket(organization, openerOwner, key());
+        String repository = repository();
+        AgentRun buildRun = openedByBuildRun(organization, ticket, agent, agent, repository);
+        giveAgentTo(agent, fixOwner);
+        AgentRun fixRun = run(organization, ticket, agent, buildRun.getPlanId(), AgentRunKind.FIX,
+                AgentRunState.SUCCEEDED);
+        giveAgentTo(agent, ciFixOwner);
+        AgentRun ciFixRun = run(organization, ticket, agent, buildRun.getPlanId(), AgentRunKind.CI_FIX,
+                AgentRunState.RUNNING);
+        giveAgentTo(agent, ownerNow);
+        UUID otherTicket = ticket(organization, openerOwner, key());
+        AgentRun runOfOtherTicket = run(organization, otherTicket, agent, null, AgentRunKind.PLAN,
+                AgentRunState.QUEUED);
+
+        // Act
+        List<AgentRunOfPullRequestProjection> rows = agentRunRepository.findRunsOfPullRequest(organization,
+                repository, NUMBER);
+
+        // Assert
+        assertThat(runIdsOf(rows)).containsExactlyInAnyOrder(planRunOf(buildRun).getId(), buildRun.getId(),
+                fixRun.getId(), ciFixRun.getId());
+        assertThat(runIdsOf(rows)).doesNotContain(runOfOtherTicket.getId());
+        assertThat(rowOf(rows, buildRun).getRunAgentOwnerUserId()).isEqualTo(openerOwner);
+        assertThat(rowOf(rows, fixRun).getRunAgentOwnerUserId()).isEqualTo(fixOwner);
+        assertThat(rowOf(rows, ciFixRun).getRunAgentOwnerUserId()).isEqualTo(ciFixOwner);
+        assertThat(rows).allSatisfy(row -> {
+            assertThat(row.getTicketId()).isEqualTo(ticket);
+            assertThat(row.getCurrentAgentOwnerUserId()).isEqualTo(ownerNow);
+        });
+    }
+
+    @Test
+    void findRunsOfPullRequest_agentGivenToAnotherOwnerSince_returnsTheOwnerAtTheRunAndTheCurrentOwner() {
         // Arrange
         UUID organization = organization();
         UUID ownerAtTheRun = human();
@@ -454,21 +522,20 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         UUID ticket = ticket(organization, ownerAtTheRun, key());
         String repository = repository();
         AgentRun buildRun = openedByBuildRun(organization, ticket, agent, agent, repository);
-        jdbc.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?", ownerNow, agent);
+        giveAgentTo(agent, ownerNow);
 
         // Act
-        Optional<AgentRunOfPullRequestProjection> found = agentRunRepository.findRunOfPullRequest(organization,
+        List<AgentRunOfPullRequestProjection> rows = agentRunRepository.findRunsOfPullRequest(organization,
                 repository, NUMBER);
 
         // Assert
-        assertThat(found).isPresent();
-        assertThat(found.get().getRunId()).isEqualTo(buildRun.getId());
-        assertThat(found.get().getRunAgentOwnerUserId()).isEqualTo(ownerAtTheRun);
-        assertThat(found.get().getCurrentAgentOwnerUserId()).isEqualTo(ownerNow);
+        AgentRunOfPullRequestProjection build = rowOf(rows, buildRun);
+        assertThat(build.getRunAgentOwnerUserId()).isEqualTo(ownerAtTheRun);
+        assertThat(build.getCurrentAgentOwnerUserId()).isEqualTo(ownerNow);
     }
 
     @Test
-    void findRunOfPullRequest_repositorySpelledInAnotherCase_returnsTheRun() {
+    void findRunsOfPullRequest_repositorySpelledInAnotherCase_returnsTheRuns() {
         // Arrange
         UUID organization = organization();
         UUID owner = human();
@@ -478,17 +545,16 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         AgentRun buildRun = openedByBuildRun(organization, ticket, agent, agent, repository);
 
         // Act
-        Optional<AgentRunOfPullRequestProjection> found = agentRunRepository.findRunOfPullRequest(organization,
+        List<AgentRunOfPullRequestProjection> rows = agentRunRepository.findRunsOfPullRequest(organization,
                 repository.toLowerCase(), NUMBER);
 
         // Assert
-        assertThat(found).isPresent();
-        assertThat(found.get().getRunId()).isEqualTo(buildRun.getId());
-        assertThat(found.get().getCurrentAgentOwnerUserId()).isEqualTo(owner);
+        assertThat(runIdsOf(rows)).containsExactlyInAnyOrder(planRunOf(buildRun).getId(), buildRun.getId());
+        assertThat(rowOf(rows, buildRun).getCurrentAgentOwnerUserId()).isEqualTo(owner);
     }
 
     @Test
-    void findRunOfPullRequest_noRunOpenedThePullRequest_returnsEmpty() {
+    void findRunsOfPullRequest_noRunOpenedThePullRequest_returnsEmpty() {
         // Arrange
         UUID organization = organization();
         UUID owner = human();
@@ -498,9 +564,9 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         openedByBuildRun(organization, ticket, agent, agent, repository);
 
         // Act
-        Optional<AgentRunOfPullRequestProjection> otherNumber = agentRunRepository.findRunOfPullRequest(organization,
+        List<AgentRunOfPullRequestProjection> otherNumber = agentRunRepository.findRunsOfPullRequest(organization,
                 repository, NUMBER + 1);
-        Optional<AgentRunOfPullRequestProjection> otherRepository = agentRunRepository.findRunOfPullRequest(
+        List<AgentRunOfPullRequestProjection> otherRepository = agentRunRepository.findRunsOfPullRequest(
                 organization, repository(), NUMBER);
 
         // Assert
@@ -509,7 +575,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
-    void findRunOfPullRequest_pullRequestWithTheSameNumberInAnotherOrganization_returnsOnlyTheOwnRun() {
+    void findRunsOfPullRequest_pullRequestWithTheSameNumberInAnotherOrganization_returnsOnlyTheOwnRuns() {
         // Arrange
         UUID organization = organization();
         UUID otherOrganization = organization();
@@ -525,28 +591,26 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
                 otherAgent, otherAgent, otherRepository);
 
         // Act
-        Optional<AgentRunOfPullRequestProjection> own = agentRunRepository.findRunOfPullRequest(organization,
+        List<AgentRunOfPullRequestProjection> own = agentRunRepository.findRunsOfPullRequest(organization,
                 repository, NUMBER);
-        Optional<AgentRunOfPullRequestProjection> other = agentRunRepository.findRunOfPullRequest(otherOrganization,
+        List<AgentRunOfPullRequestProjection> other = agentRunRepository.findRunsOfPullRequest(otherOrganization,
                 otherRepository, NUMBER);
-        Optional<AgentRunOfPullRequestProjection> ownAskedByOther = agentRunRepository.findRunOfPullRequest(
+        List<AgentRunOfPullRequestProjection> ownAskedByOther = agentRunRepository.findRunsOfPullRequest(
                 otherOrganization, repository, NUMBER);
-        Optional<AgentRunOfPullRequestProjection> otherAskedByOwn = agentRunRepository.findRunOfPullRequest(
+        List<AgentRunOfPullRequestProjection> otherAskedByOwn = agentRunRepository.findRunsOfPullRequest(
                 organization, otherRepository, NUMBER);
 
         // Assert
-        assertThat(own).isPresent();
-        assertThat(own.get().getRunId()).isEqualTo(ownRun.getId());
-        assertThat(own.get().getCurrentAgentOwnerUserId()).isEqualTo(owner);
-        assertThat(other).isPresent();
-        assertThat(other.get().getRunId()).isEqualTo(otherRun.getId());
-        assertThat(other.get().getCurrentAgentOwnerUserId()).isEqualTo(otherOwner);
+        assertThat(runIdsOf(own)).containsExactlyInAnyOrder(planRunOf(ownRun).getId(), ownRun.getId());
+        assertThat(own).allSatisfy(row -> assertThat(row.getCurrentAgentOwnerUserId()).isEqualTo(owner));
+        assertThat(runIdsOf(other)).containsExactlyInAnyOrder(planRunOf(otherRun).getId(), otherRun.getId());
+        assertThat(other).allSatisfy(row -> assertThat(row.getCurrentAgentOwnerUserId()).isEqualTo(otherOwner));
         assertThat(ownAskedByOther).isEmpty();
         assertThat(otherAskedByOwn).isEmpty();
     }
 
     @Test
-    void findRunOfPullRequest_ticketAndAgentDeletedSince_stillReturnsTheKeyAndTheOwner() {
+    void findRunsOfPullRequest_ticketAndAgentDeletedSince_stillReturnsTheKeyAndTheOwner() {
         // Arrange
         UUID organization = organization();
         UUID owner = human();
@@ -559,19 +623,18 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         jdbc.update("UPDATE shrine.users SET deleted = TRUE WHERE id = ?", agent);
 
         // Act
-        Optional<AgentRunOfPullRequestProjection> found = agentRunRepository.findRunOfPullRequest(organization,
+        List<AgentRunOfPullRequestProjection> rows = agentRunRepository.findRunsOfPullRequest(organization,
                 repository, NUMBER);
 
         // Assert
-        assertThat(found).isPresent();
-        assertThat(found.get().getRunId()).isEqualTo(buildRun.getId());
-        assertThat(found.get().getTicketKey()).isEqualTo(key);
-        assertThat(found.get().getRunAgentOwnerUserId()).isEqualTo(owner);
-        assertThat(found.get().getCurrentAgentOwnerUserId()).isEqualTo(owner);
+        AgentRunOfPullRequestProjection build = rowOf(rows, buildRun);
+        assertThat(build.getTicketKey()).isEqualTo(key);
+        assertThat(build.getRunAgentOwnerUserId()).isEqualTo(owner);
+        assertThat(build.getCurrentAgentOwnerUserId()).isEqualTo(owner);
     }
 
     @Test
-    void findRunOfPullRequest_agentOwnerRemovedSince_returnsTheOwnerAtTheRunAndNoCurrentOwner() {
+    void findRunsOfPullRequest_agentOwnerRemovedSince_returnsTheOwnerAtTheRunAndNoCurrentOwner() {
         // Arrange
         UUID organization = organization();
         UUID owner = human();
@@ -579,16 +642,15 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         UUID ticket = ticket(organization, owner, key());
         String repository = repository();
         AgentRun buildRun = openedByBuildRun(organization, ticket, agent, agent, repository);
-        jdbc.update("UPDATE shrine.users SET agent_owner_user_id = NULL WHERE id = ?", agent);
+        giveAgentTo(agent, null);
 
         // Act
-        Optional<AgentRunOfPullRequestProjection> found = agentRunRepository.findRunOfPullRequest(organization,
+        List<AgentRunOfPullRequestProjection> rows = agentRunRepository.findRunsOfPullRequest(organization,
                 repository, NUMBER);
 
         // Assert
-        assertThat(found).isPresent();
-        assertThat(found.get().getRunId()).isEqualTo(buildRun.getId());
-        assertThat(found.get().getRunAgentOwnerUserId()).isEqualTo(owner);
-        assertThat(found.get().getCurrentAgentOwnerUserId()).isNull();
+        AgentRunOfPullRequestProjection build = rowOf(rows, buildRun);
+        assertThat(build.getRunAgentOwnerUserId()).isEqualTo(owner);
+        assertThat(build.getCurrentAgentOwnerUserId()).isNull();
     }
 }
