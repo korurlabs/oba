@@ -43,9 +43,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Base of the agent run integration tests: per test an organization with a board and a sprint, agents
- * that may be fired (a routine, and the tenant's OWNER as their ACTIVE human owner), tickets created and
- * changed through the real endpoints as the OWNER, and the run rows read back from the database.
+ * Base of the agent run integration tests: per test an organization with a board and a sprint, a
+ * published version of every loop workflow, agents that may be fired (a routine, and the tenant's OWNER
+ * as their ACTIVE human owner), tickets created and changed through the real endpoints as the OWNER,
+ * and the run rows read back from the database.
  *
  * The vendor client is a spy that answers every fire as started with {@link #SESSION_URL}, so no test
  * calls Anthropic; everything else is the real application, the fire after the commit on the routine
@@ -82,6 +83,7 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
                 "{\"name\":\"Sprint\"}")).andExpect(status().is2xxSuccessful()).andReturn(), "$.data.id");
         doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_URL))
                 .when(anthropicRoutineClient).fire(anyString(), anyString(), anyString());
+        publishAgentWorkflows(tenant);
     }
 
     /** A ROUTINE agent with a routine, owned by the tenant's OWNER, so a person's assignment fires it. */
@@ -143,8 +145,29 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     protected Map<String, Object> run(String runId) {
         return jdbcTemplate.queryForMap("SELECT state::text AS state, fire_status::text AS fire_status, fired_at, "
                 + "fire_count, session_id, session_url, started_at, deadline_at, finished_at, failure_reason, "
-                + "served_title, served_description, served_sha256 FROM kazan.ticket_agent_runs WHERE id = ?::uuid",
+                + "served_title, served_description, served_sha256, workflow_version_id::text AS workflow_version_id "
+                + "FROM kazan.ticket_agent_runs WHERE id = ?::uuid",
                 runId);
+    }
+
+    /**
+     * Removes the tenant's published workflow versions, as in an organization that never published one.
+     * Only for a test whose runs have not recorded a version yet.
+     */
+    protected void unpublishAgentWorkflows() {
+        jdbcTemplate.update("DELETE FROM kazan.agent_workflow_versions WHERE organization_id = ?::uuid", tenant.id());
+    }
+
+    /** The id of the tenant's active version of the workflow. */
+    protected String activeWorkflowVersionId(String name) {
+        return jdbcTemplate.queryForObject("SELECT id::text FROM kazan.agent_workflow_versions "
+                + "WHERE organization_id = ?::uuid AND name = ? AND active", String.class, tenant.id(), name);
+    }
+
+    /** The number of comments the agent wrote on the ticket that contain the text. */
+    protected long agentCommentsContaining(String ticketId, String agentId, String text) {
+        return count("SELECT count(*) FROM kazan.comments WHERE ticket_id = ?::uuid AND author_id = ?::uuid "
+                + "AND strpos(content, ?) > 0", ticketId, agentId, text);
     }
 
     protected String ticketStatus(String ticketId) {

@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.pullrequestapproval.helper;
+package com.korur.oba.apps.kazan.agentrun.helper;
 
 // 1. Framework-level
 import org.springframework.stereotype.Component;
@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.Set;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 
 /**
@@ -21,8 +21,13 @@ import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
  * the repository: everything under the top-level .github directory, every
  * file inside a .agents, .claude or .kaya directory at any depth, and a file
  * named AGENTS.md, CLAUDE.md, CLAUDE.local.md or .mcp.json in any directory.
- * The approval view lists them, so the approver sees that the pull request
- * changes what the next agent reads.
+ *
+ * One list serves both places that guard against a branch steering its own
+ * next run: the pull request approval view lists the matching paths, so the
+ * approver sees that the pull request changes what the next agent reads, and
+ * a fix run that oba would fire by itself on such a pull request waits for a
+ * person instead. Two lists could drift apart, and a path missing from the
+ * hold would let a run follow the changed text before anyone looked.
  *
  * Names are compared ignoring case, because a checkout on a file system that
  * ignores case reads a differently cased file as the same one. A rename is
@@ -61,15 +66,15 @@ public class AgentConfigPathMatcher {
         if (path == null || path.isEmpty()) {
             return false;
         }
-        String[] segments = path.toLowerCase(Locale.ROOT).split(PullRequestApprovalConstant.PATH_SEPARATOR);
-        if (segments.length > 1 && PullRequestApprovalConstant.AGENT_CONFIG_ROOT_DIRECTORY.equals(segments[0])) {
+        String[] segments = path.toLowerCase(Locale.ROOT).split(AgentRunConstant.PATH_SEPARATOR);
+        if (segments.length > 1 && AgentRunConstant.AGENT_CONFIG_ROOT_DIRECTORY.equals(segments[0])) {
             return true;
         }
         for (int i = 0; i < segments.length - 1; i++) {
-            if (PullRequestApprovalConstant.AGENT_CONFIG_DIRECTORIES.contains(segments[i])) {
+            if (AgentRunConstant.AGENT_CONFIG_DIRECTORIES.contains(segments[i])) {
                 return true;
             }
         }
-        return PullRequestApprovalConstant.AGENT_CONFIG_FILE_NAMES.contains(segments[segments.length - 1]);
+        return AgentRunConstant.AGENT_CONFIG_FILE_NAMES.contains(segments[segments.length - 1]);
     }
 }

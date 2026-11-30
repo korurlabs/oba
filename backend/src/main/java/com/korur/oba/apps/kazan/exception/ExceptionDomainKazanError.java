@@ -135,6 +135,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_AGENT_RUN_OPEN("KAZ_STA_021", "This ticket already has a queued or running agent run. Wait for it to end or cancel it first.", ExceptionCategory.STA),
     STA_AGENT_RUN_NOT_QUEUED("KAZ_STA_022", "This agent run is not queued, so it cannot start.", ExceptionCategory.STA),
     STA_AGENT_RUN_TICKET_CLOSED("KAZ_STA_023", "The ticket of this agent run is gone, done or no longer assigned to its agent, so the run was cancelled.", ExceptionCategory.STA),
+    STA_AGENT_WORKFLOW_NOT_PUBLISHED("KAZ_STA_031", "The workflow of this agent run has no published version, so the run failed. An organization admin must publish it first.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

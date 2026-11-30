@@ -75,6 +75,11 @@ public final class AgentConstant {
     public static final String ACTION_AGENT_RUN_CONTROL = "AGENT_RUN_CONTROL";
     public static final String ACTION_PULL_REQUEST_APPROVE = "PULL_REQUEST_APPROVE";
     public static final String ACTION_LESSON_DECIDE = "LESSON_DECIDE";
+    // Nor does an agent publish a loop workflow or list the published ones: a published version is the text
+    // every run of the organization follows, so a steered run that published one would steer all the others,
+    // and a run reads its own workflow only in its brief, pinned to the version it was served.
+    public static final String ACTION_AGENT_WORKFLOW_PUBLISH = "AGENT_WORKFLOW_PUBLISH";
+    public static final String ACTION_AGENT_WORKFLOW_LIST = "AGENT_WORKFLOW_LIST";
     // Nor does an agent set a person's GitHub login, and no agent holds one: the pull request approval
     // compares that login with the logins GitHub reports for the pull request, so it must stay the person's
     // own account as an administrator recorded it. The same name marks the refusal of an agent target.

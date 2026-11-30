@@ -11,6 +11,7 @@ import tools.jackson.databind.json.JsonMapper;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -25,6 +26,7 @@ import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -109,6 +111,23 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
         assertEquals(runId, text.get("runId").stringValue());
         assertEquals("PLAN", text.get("kind").stringValue());
         assertEquals(key, text.get("ticket").stringValue());
+    }
+
+    // A fire would start a session with no workflow to follow, so the run fails before it is fired.
+    @Test
+    void claimNextFire_workflowNotPublished_failsTheRunUnfiredAndCommentsOnItsTicket() throws Exception {
+        String ticketId = createTicket(personId());
+        String runId = insertRun(ticketId, "QUEUED");
+        unpublishAgentWorkflows();
+
+        Optional<AgentRunFireClaim> claim = agentRunService.claimNextFire(organizationId, agentUserId);
+
+        assertTrue(claim.isEmpty(), "nothing is fired: " + claim);
+        Map<String, Object> stored = run(runId);
+        assertEquals("FAILED", stored.get("state"));
+        assertEquals("WORKFLOW_NOT_PUBLISHED", stored.get("failure_reason"));
+        assertNull(stored.get("fired_at"));
+        assertEquals(1L, agentCommentsContaining(ticketId, agentId, "the workflow agent-run-plan has no published"));
     }
 
     /**

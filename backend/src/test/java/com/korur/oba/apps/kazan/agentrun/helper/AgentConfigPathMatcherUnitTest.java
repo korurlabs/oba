@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kazan.pullrequestapproval.helper;
+package com.korur.oba.apps.kazan.agentrun.helper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.Test;

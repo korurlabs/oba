@@ -76,6 +76,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
                 .andExpect(status().isOk());
         doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_URL))
                 .when(anthropicRoutineClient).fire(eq(ROUTINE_ID), eq(SECRET), anyString());
+        publishAgentWorkflows(tenant);
     }
 
     private String ticketBody(String field, String userId, String status) {

@@ -23,11 +23,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.service.AgentRunServiceLogConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.service.AgentWorkflowServiceLogConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireText;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentWorkflowVersion;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
@@ -38,7 +41,9 @@ import com.korur.oba.apps.kazan.agentrun.properties.AgentRunProperties;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
+import com.korur.oba.apps.kazan.agentrun.service.AgentWorkflowVersionQueryService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
+import com.korur.oba.apps.kazan.agentrun.validator.AgentWorkflowVersionValidator;
 import com.korur.oba.apps.kazan.comment.service.CommentService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
@@ -75,6 +80,8 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final AgentRunRepository agentRunRepository;
     private final AgentPlanRepository agentPlanRepository;
     private final AgentRunValidator agentRunValidator;
+    private final AgentWorkflowVersionQueryService agentWorkflowVersionQueryService;
+    private final AgentWorkflowVersionValidator agentWorkflowVersionValidator;
     private final AgentRunProperties agentRunProperties;
     private final AgentRoutineService agentRoutineService;
     private final TicketQueryService ticketQueryService;
@@ -154,6 +161,9 @@ public class AgentRunServiceImpl implements AgentRunService {
                 cancel(run, AgentRunConstant.REASON_TICKET_DELETED);
                 continue;
             }
+            if (activeWorkflowOrFail(run).isEmpty()) {
+                continue;
+            }
             if (agentRunRepository.claimForFire(run.getId(), AgentRunState.QUEUED, now) == 0) {
                 continue;
             }
@@ -207,6 +217,8 @@ public class AgentRunServiceImpl implements AgentRunService {
             cancel(run, AgentRunConstant.REASON_TICKET_CLOSED);
             throw agentRunValidator.ticketClosed(run);
         }
+        AgentWorkflowVersion workflow = activeWorkflowOrFail(run).orElseThrow(() -> agentWorkflowVersionValidator
+                .workflowNotPublished(run, AgentWorkflowConstant.WORKFLOW_OF_KIND.get(run.getKind())));
 
         ServedText served = servedTextOf(run, ticket.get());
         Instant now = Instant.now(clock);
@@ -217,6 +229,7 @@ public class AgentRunServiceImpl implements AgentRunService {
             // Another start or a cancel came first; the update cleared the loaded run, so read it again.
             throw agentRunValidator.notQueued(agentRunRepository.findById(runId).orElse(run));
         }
+        agentRunRepository.recordWorkflowVersion(runId, workflow.getId());
 
         Set<TicketStatus> leftStatuses = run.getKind() == AgentRunKind.FIX || run.getKind() == AgentRunKind.CI_FIX
                 ? AgentRunConstant.STATUSES_LEFT_ON_FIX_START
@@ -339,6 +352,33 @@ public class AgentRunServiceImpl implements AgentRunService {
     private int end(AgentRun run, AgentRunState state, String reason) {
         return agentRunRepository.end(run.getId(), state, reason, null, AgentRunConstant.OPEN_STATES,
                 Instant.now(clock));
+    }
+
+    /**
+     * The active version of the workflow a run of this kind follows, which its brief serves. A session never
+     * reads its workflow from its own checkout, which the branch it works on may have changed, so a run whose
+     * workflow has no published version cannot start: it ends as FAILED, its ticket goes back to TODO with a
+     * comment that names the workflow, and a run that was fired frees its agent's slot for the next run.
+     *
+     * @return the active version; empty when there is none, whether the run failed now or had ended before
+     */
+    private Optional<AgentWorkflowVersion> activeWorkflowOrFail(AgentRun run) {
+        Optional<AgentWorkflowVersion> workflow =
+                agentWorkflowVersionQueryService.findActive(run.getOrganizationId(), run.getKind());
+        if (workflow.isPresent()
+                || end(run, AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED) == 0) {
+            return workflow;
+        }
+        String workflowName = AgentWorkflowConstant.WORKFLOW_OF_KIND.get(run.getKind());
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentWorkflowServiceLogConstant.RUN_WORKFLOW_NOT_PUBLISHED,
+                run.getId(), run.getTicketId(), run.getAgentUserId(), workflowName);
+        reportFailure(run, String.format(AgentWorkflowConstant.COMMENT_WORKFLOW_NOT_PUBLISHED, run.getKind(),
+                workflowName));
+        if (run.getFiredAt() != null) {
+            applicationEventPublisher.publishEvent(
+                    new AgentRunFireRequestedEvent(run.getOrganizationId(), run.getAgentUserId()));
+        }
+        return workflow;
     }
 
     /**

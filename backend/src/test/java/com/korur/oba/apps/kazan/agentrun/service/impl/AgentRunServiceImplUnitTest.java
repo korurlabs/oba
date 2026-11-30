@@ -44,10 +44,12 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireText;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentWorkflowVersion;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
@@ -56,7 +58,9 @@ import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketText;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentRunProperties;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
+import com.korur.oba.apps.kazan.agentrun.service.AgentWorkflowVersionQueryService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
+import com.korur.oba.apps.kazan.agentrun.validator.AgentWorkflowVersionValidator;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.comment.service.CommentService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
@@ -77,6 +81,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class AgentRunServiceImplUnitTest {
@@ -92,6 +97,10 @@ class AgentRunServiceImplUnitTest {
     private AgentRunRepository agentRunRepository;
     @Mock
     private AgentPlanRepository agentPlanRepository;
+    @Mock
+    private AgentWorkflowVersionQueryService agentWorkflowVersionQueryService;
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
     private AgentRoutineService agentRoutineService;
     @Mock
@@ -117,7 +126,8 @@ class AgentRunServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentRunServiceImpl(agentRunRepository, agentPlanRepository, new AgentRunValidator(loggingService),
-                new AgentRunProperties(), agentRoutineService, ticketQueryService, ticketService, commentService,
+                agentWorkflowVersionQueryService,
+                new AgentWorkflowVersionValidator(organizationMemberQueryService, loggingService), new AgentRunProperties(), agentRoutineService, ticketQueryService, ticketService, commentService,
                 userQueryService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
     }
 
@@ -158,6 +168,21 @@ class AgentRunServiceImplUnitTest {
                 .kind(UserKind.AGENT)
                 .agentDetail(UserAgentDetail.builder().organizationId(organizationId).ownerUserId(ownerId).build())
                 .build();
+    }
+
+    /**
+     * Publishes a version of every workflow of the organization.
+     */
+    private AgentWorkflowVersion workflowsPublished() {
+        AgentWorkflowVersion version = AgentWorkflowVersion.builder()
+                .id(UUID.randomUUID())
+                .organizationId(organizationId)
+                .versionNumber(1)
+                .active(true)
+                .build();
+        when(agentWorkflowVersionQueryService.findActive(eq(organizationId), any(AgentRunKind.class)))
+                .thenReturn(Optional.of(version));
+        return version;
     }
 
     private void endsNow(UUID runId, AgentRunState state, String reason, int rows) {
@@ -416,6 +441,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun fix = run(AgentRunKind.FIX, AgentRunState.QUEUED);
             AgentRun ciFix = run(AgentRunKind.CI_FIX, AgentRunState.QUEUED);
             queued(plan, build, fix, ciFix);
+            workflowsPublished();
             when(ticketQueryService.findEntityById(ticketId))
                     .thenReturn(Optional.of(ticket(TicketStatus.IN_REVIEW, organizationId)));
             when(agentRunRepository.claimForFire(ciFix.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
@@ -431,6 +457,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun older = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             AgentRun newer = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             queued(older, newer);
+            workflowsPublished();
             when(ticketQueryService.findEntityById(ticketId))
                     .thenReturn(Optional.of(ticket(TicketStatus.TODO, organizationId)));
             when(agentRunRepository.claimForFire(older.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
@@ -444,6 +471,7 @@ class AgentRunServiceImplUnitTest {
             slotsAndBudgetFree();
             AgentRun plan = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             queued(plan);
+            workflowsPublished();
             when(ticketQueryService.findEntityById(ticketId))
                     .thenReturn(Optional.of(ticket(TicketStatus.TODO, organizationId)));
             when(agentRunRepository.claimForFire(plan.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
@@ -462,6 +490,7 @@ class AgentRunServiceImplUnitTest {
             orphan.setTicketId(null);
             AgentRun plan = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             queued(orphan, plan);
+            workflowsPublished();
             endsNow(orphan.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_TICKET_DELETED, 1);
             when(ticketQueryService.findEntityById(ticketId))
                     .thenReturn(Optional.of(ticket(TicketStatus.TODO, organizationId)));
@@ -480,6 +509,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun first = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             AgentRun second = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             queued(first, second);
+            workflowsPublished();
             when(ticketQueryService.findEntityById(ticketId))
                     .thenReturn(Optional.of(ticket(TicketStatus.TODO, organizationId)));
             when(agentRunRepository.claimForFire(first.getId(), AgentRunState.QUEUED, NOW)).thenReturn(0);
@@ -487,6 +517,35 @@ class AgentRunServiceImplUnitTest {
 
             assertThat(service.claimNextFire(organizationId, agentId)).map(AgentRunFireClaim::runId)
                     .contains(second.getId());
+        }
+
+        // A fire would start a session that has no workflow to follow, so the run fails before it.
+        @Test
+        void runWhoseWorkflowIsNotPublished_failsUnfiredReportsItAndTheNextRunIsClaimed() {
+            slotsAndBudgetFree();
+            AgentRun build = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
+            AgentRun plan = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
+            queued(plan, build);
+            Ticket ticket = ticket(TicketStatus.IN_PROGRESS, organizationId, agentId);
+            User agent = agent();
+            when(ticketQueryService.findEntityById(ticketId)).thenReturn(Optional.of(ticket));
+            when(agentWorkflowVersionQueryService.findActive(organizationId, AgentRunKind.BUILD))
+                    .thenReturn(Optional.empty());
+            when(agentWorkflowVersionQueryService.findActive(organizationId, AgentRunKind.PLAN))
+                    .thenReturn(Optional.of(AgentWorkflowVersion.builder().id(UUID.randomUUID()).build()));
+            endsNow(build.getId(), AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, 1);
+            when(userQueryService.findAgent(organizationId, agentId)).thenReturn(Optional.of(agent));
+            when(agentRunRepository.claimForFire(plan.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
+
+            assertThat(service.claimNextFire(organizationId, agentId)).map(AgentRunFireClaim::runId)
+                    .contains(plan.getId());
+            verify(agentRunRepository, never()).claimForFire(eq(build.getId()), any(), any());
+            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
+                    TicketStatus.TODO);
+            verify(commentService).createAgentComment(agent, ticket, String.format(
+                    AgentWorkflowConstant.COMMENT_WORKFLOW_NOT_PUBLISHED, AgentRunKind.BUILD, "agent-run-build"));
+            // The failed run was never fired, so it held no slot and asks for no further fire.
+            verifyNoInteractions(applicationEventPublisher);
         }
     }
 
@@ -630,8 +689,51 @@ class AgentRunServiceImplUnitTest {
         }
 
         @Test
+        void queuedRun_recordsTheActiveWorkflowVersionItIsServed() {
+            AgentRun run = queuedRun(AgentRunKind.PLAN);
+            AgentWorkflowVersion version = workflowsPublished();
+            when(ticketQueryService.findEntityById(ticketId))
+                    .thenReturn(Optional.of(ticket(TicketStatus.TODO, organizationId, agentId)));
+            startsAndReloads(run, Duration.ofHours(2), TITLE, DESCRIPTION, AgentRunTicketText.sha256(TITLE, DESCRIPTION));
+
+            service.start(agent(), run.getId(), SESSION_ID, SESSION_URL);
+
+            verify(agentRunRepository).recordWorkflowVersion(run.getId(), version.getId());
+        }
+
+        // The fired run held a slot of its agent; its failure lets the agent's next queued run be fired.
+        @Test
+        void workflowNotPublished_failsTheRunReportsItAndThrows409() {
+            AgentRun run = queuedRun(AgentRunKind.FIX);
+            run.setFiredAt(NOW.minus(Duration.ofMinutes(1)));
+            Ticket ticket = ticket(TicketStatus.IN_REVIEW, organizationId, agentId);
+            User agent = agent();
+            when(ticketQueryService.findEntityById(ticketId)).thenReturn(Optional.of(ticket));
+            when(agentWorkflowVersionQueryService.findActive(organizationId, AgentRunKind.FIX))
+                    .thenReturn(Optional.empty());
+            endsNow(run.getId(), AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, 1);
+            when(userQueryService.findAgent(organizationId, agentId)).thenReturn(Optional.of(agent));
+
+            assertThatThrownBy(() -> service.start(agent, run.getId(), SESSION_ID, SESSION_URL))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAZ_STA_031");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(AgentWorkflowConstant.FIELD_WORKFLOW, "agent-run-fix");
+                    });
+            verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                    any());
+            verify(agentRunRepository, never()).recordWorkflowVersion(any(), any());
+            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
+                    TicketStatus.TODO);
+            verify(commentService).createAgentComment(agent, ticket, String.format(
+                    AgentWorkflowConstant.COMMENT_WORKFLOW_NOT_PUBLISHED, AgentRunKind.FIX, "agent-run-fix"));
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        @Test
         void queuedPlanRun_startsWithTheCurrentTicketTextAndMovesTheTicketToInProgress() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
+            workflowsPublished();
             when(ticketQueryService.findEntityById(ticketId))
                     .thenReturn(Optional.of(ticket(TicketStatus.TODO, organizationId, agentId)));
             startsAndReloads(run, Duration.ofHours(2), TITLE, DESCRIPTION, AgentRunTicketText.sha256(TITLE, DESCRIPTION));
@@ -647,6 +749,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void queuedBuildRun_servesTheTextOfTheApprovedPlansRun() {
             AgentRun run = queuedRun(AgentRunKind.BUILD);
+            workflowsPublished();
             UUID planId = UUID.randomUUID();
             run.setPlanId(planId);
             AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
@@ -669,6 +772,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void queuedFixRun_movesTheTicketOutOfReviewToo() {
             AgentRun run = queuedRun(AgentRunKind.FIX);
+            workflowsPublished();
             UUID planId = UUID.randomUUID();
             run.setPlanId(planId);
             AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
@@ -690,6 +794,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void buildRunWhosePlanTextIsMissing_throwsAndStartsNothing() {
             AgentRun run = queuedRun(AgentRunKind.BUILD);
+            workflowsPublished();
             UUID planId = UUID.randomUUID();
             run.setPlanId(planId);
             when(agentPlanRepository.findById(planId)).thenReturn(Optional.empty());
@@ -751,6 +856,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void secondStartLosesTheRace_throws409AndMovesNoTicket() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
+            workflowsPublished();
             when(ticketQueryService.findEntityById(ticketId))
                     .thenReturn(Optional.of(ticket(TicketStatus.TODO, organizationId, agentId)));
             when(agentRunRepository.start(eq(run.getId()), eq(AgentRunState.QUEUED), eq(AgentRunState.RUNNING), eq(NOW),

@@ -16,8 +16,9 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 
 /**
  * Constants for agent runs, plans, their pull requests and workflow versions:
- * the column lengths the tables allow, the field names of error values, the
- * failure reasons a run records and the comments it writes on its ticket.
+ * the column lengths the tables allow, the agent configuration paths of a pull
+ * request, the field names of error values, the failure reasons a run records
+ * and the comments it writes on its ticket.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -92,6 +93,30 @@ public final class AgentRunConstant {
      * Version of the fire text format.
      */
     public static final int FIRE_TEXT_VERSION = 1;
+
+    // ── Agent configuration paths ───────────────────────────────────────────
+
+    /**
+     * Separator of the directories in a path GitHub reports.
+     */
+    public static final String PATH_SEPARATOR = "/";
+
+    /**
+     * Top-level directory whose every file is agent configuration: the
+     * workflows and the repository's GitHub settings.
+     */
+    public static final String AGENT_CONFIG_ROOT_DIRECTORY = ".github";
+
+    /**
+     * Directories whose files are agent configuration at any depth, in lower case.
+     */
+    public static final Set<String> AGENT_CONFIG_DIRECTORIES = Set.of(".agents", ".claude", ".kaya");
+
+    /**
+     * File names that are agent configuration in any directory, in lower case.
+     */
+    public static final Set<String> AGENT_CONFIG_FILE_NAMES = Set.of("agents.md", "claude.md", "claude.local.md",
+            ".mcp.json");
 
     // ── States, kinds and ticket moves ──────────────────────────────────────
 

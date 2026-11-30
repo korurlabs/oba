@@ -16,6 +16,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketText;
@@ -25,8 +26,12 @@ import com.korur.oba.shrine.identity.entity.User;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * A session's start of a run on the real database. The start is one conditional update from QUEUED to
@@ -35,7 +40,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * the one the fire stored.
  *
  * The run comes from a person's assignment and its fire, through the real endpoints and the routine
- * executor, so it holds the session URL of the fire as a started run would.
+ * executor, so it holds the session URL of the fire as a started run would. A start records the active
+ * version of the run's workflow, which the run keeps after a later publish; a run whose workflow has no
+ * published version fails at its start, and the failure is kept although the start answers 409.
  */
 class AgentRunStartIT extends AbstractAgentRunIT {
 
@@ -107,6 +114,37 @@ class AgentRunStartIT extends AbstractAgentRunIT {
         Map<String, Object> stored = run(runId);
         assertEquals("RUNNING", stored.get("state"));
         assertEquals(sessionUrl, stored.get("session_url"));
+    }
+
+    @Test
+    void start_publishedWorkflow_recordsTheActiveVersionAndKeepsItAfterALaterPublish() throws Exception {
+        String served = activeWorkflowVersionId(AgentWorkflowConstant.WORKFLOW_PLAN);
+
+        agentRunService.start(agent, UUID.fromString(runId), "session-workflow", null);
+        mockMvc.perform(in(tenant, post("/kazan/agent-workflows"), ownerJwt(tenant),
+                        workflowBody(AgentWorkflowConstant.WORKFLOW_PLAN, "Follow the changed plan loop.")))
+                .andExpect(status().isCreated());
+
+        assertEquals(served, run(runId).get("workflow_version_id"));
+        assertNotEquals(served, activeWorkflowVersionId(AgentWorkflowConstant.WORKFLOW_PLAN));
+    }
+
+    @Test
+    void start_workflowNotPublished_failsTheRunKeepsTheFailureAndAnswers409() {
+        unpublishAgentWorkflows();
+
+        ConflictException refused = assertThrows(ConflictException.class,
+                () -> agentRunService.start(agent, UUID.fromString(runId), "session-unpublished", null));
+
+        assertEquals("KAZ_STA_031", refused.getErrorCode());
+        assertEquals(Map.of("runId", runId, "workflow", AgentWorkflowConstant.WORKFLOW_PLAN), refused.getErrorValues());
+        Map<String, Object> stored = run(runId);
+        assertEquals("FAILED", stored.get("state"));
+        assertEquals("WORKFLOW_NOT_PUBLISHED", stored.get("failure_reason"));
+        assertNull(stored.get("started_at"));
+        assertNull(stored.get("workflow_version_id"));
+        assertEquals("TODO", ticketStatus(ticketId));
+        assertEquals(1L, agentCommentsContaining(ticketId, agentId, "the workflow agent-run-plan has no published"));
     }
 
     /** The run a start returned, or the failure it threw. */

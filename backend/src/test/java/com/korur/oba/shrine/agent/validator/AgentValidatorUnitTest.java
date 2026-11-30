@@ -69,11 +69,12 @@ class AgentValidatorUnitTest {
         assertEquals(AgentConstant.ACTION_TICKET_DONE, exception.getErrorValues().get(AgentConstant.FIELD_ACTION));
     }
 
-    // An agent never decides on agent work: plans, runs, pull request approvals and lessons are a
-    // person's call, and so is a person's GitHub login.
+    // An agent never decides on agent work: plans, runs, pull request approvals, lessons and the published
+    // loop workflows are a person's call, and so is a person's GitHub login.
     @ParameterizedTest
     @ValueSource(strings = {AgentConstant.ACTION_AGENT_PLAN_DECIDE, AgentConstant.ACTION_AGENT_RUN_CONTROL,
             AgentConstant.ACTION_PULL_REQUEST_APPROVE, AgentConstant.ACTION_LESSON_DECIDE,
+            AgentConstant.ACTION_AGENT_WORKFLOW_PUBLISH, AgentConstant.ACTION_AGENT_WORKFLOW_LIST,
             AgentConstant.ACTION_MEMBER_GITHUB_LOGIN})
     void ensureCallerIsNotAgent_agentDecidingAgentWork_throwsForbiddenAgentActionRefused(String action) {
         User agent = user(UserKind.AGENT);
@@ -89,6 +90,7 @@ class AgentValidatorUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {AgentConstant.ACTION_AGENT_PLAN_DECIDE, AgentConstant.ACTION_AGENT_RUN_CONTROL,
             AgentConstant.ACTION_PULL_REQUEST_APPROVE, AgentConstant.ACTION_LESSON_DECIDE,
+            AgentConstant.ACTION_AGENT_WORKFLOW_PUBLISH, AgentConstant.ACTION_AGENT_WORKFLOW_LIST,
             AgentConstant.ACTION_MEMBER_GITHUB_LOGIN})
     void ensureCallerIsNotAgent_personDecidingAgentWork_passes(String action) {
         assertDoesNotThrow(() -> agentValidator.ensureCallerIsNotAgent(user(UserKind.HUMAN), action));
