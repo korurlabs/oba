@@ -48,4 +48,6 @@ export const API_ROUTES = {
     list: "/invitations",
     detail: (invitationId: string) => `/invitations/${invitationId}`,
   },
+  /** Kazan's app settings of the organization in `X-Organization-ID`. */
+  kazanVulnerabilitySettings: "/kazan/vulnerability-settings",
 } as const;

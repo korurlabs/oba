@@ -529,5 +529,44 @@
     "clearSearch": "Aramayı temizle",
     "filteredDescription": "Başka bir arama veya filtre deneyin ya da filtreleri temizleyin.",
     "clearFilters": "Filtreleri temizle"
+  },
+  "settingsTabs": {
+    "label": "Organizasyon ayarları sayfaları",
+    "organization": "Organizasyon",
+    "apps": "Uygulamalar"
+  },
+  "appSettings": {
+    "back": "Uygulama ayarları",
+    "loadingSettings": "Ayarlar yükleniyor...",
+    "loadError": "Ayarlar yüklenemedi.",
+    "retry": "Tekrar dene",
+    "noAccess": {
+      "title": "Kazan erişimi yok",
+      "description": "Bu organizasyonda Kazan erişiminiz yok, bu yüzden ayarları gösterilmiyor.",
+      "action": "Erişimi aç"
+    },
+    "overview": {
+      "title": "Uygulama ayarları",
+      "description": "Bu organizasyonun uygulamaları, onları kimlerin açabildiği ve ayarları.",
+      "loading": "Uygulamalar yükleniyor...",
+      "granted": "Verildi",
+      "notGranted": "Verilmedi",
+      "grantedTo": "{count, plural, one {# erişim} other {# erişim}} ile verildi.",
+      "ownersOnly": "Henüz kimseye verilmedi. Yalnızca sahipler açabilir.",
+      "grantAccess": "Erişim ver",
+      "noSettings": "Henüz ayar yok.",
+      "openSettings": "Ayarları aç"
+    },
+    "kazan": {
+      "title": "Kazan ayarları",
+      "keysTitle": "Zafiyet anahtarları",
+      "vulnerabilityKeyPrefix": "Zafiyet anahtarı öneki",
+      "vulnerabilityKeyPrefixRule": "Harfle başlayan 2 ile 10 arası harf veya rakam. Büyük harfle kaydedilir.",
+      "vulnerabilityKeyPrefixInvalid": "Bu önek yukarıdaki kurala uymuyor.",
+      "example": "Sonraki anahtar şöyle görünür",
+      "existingKeys": "Mevcut zafiyetler KVE-07 gibi anahtarlarını korur. Yeni önek yalnızca yeni zafiyetlere verilir ve numaraları devam eder.",
+      "updateSuccess": "Kazan ayarları kaydedildi.",
+      "updateError": "Kazan ayarları kaydedilemedi."
+    }
   }
 }

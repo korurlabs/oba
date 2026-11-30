@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { Link } from "@oba/shared/libs/i18n/navigation";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
@@ -17,6 +18,9 @@ import { GroupsTab } from "@/features/organizations/components/organization-grou
 import { AccessTab } from "@/features/organizations/components/organization-access-tab";
 import { AgentsTab } from "@/features/agents/components/organization-agents-tab";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
+import { AppSettingsOverview } from "@/features/app-settings/components/app-settings-overview";
+import { KazanSettingsSection } from "@/features/app-settings/components/kazan-settings-section";
+import { SettingsTabs } from "@/components/layout/settings-tabs";
 import { useOrganizationId } from "@/hooks/use-organization-id";
 
 /** The Ulak pages that administer one part of the current organization. */
@@ -27,7 +31,9 @@ export type OrganizationSection =
   | "legalEntities"
   | "access"
   | "invitations"
-  | "settings";
+  | "settings"
+  | "appSettings"
+  | "kazanSettings";
 
 /** Menu label of each section, under the `sidebar` messages. */
 const SECTION_TITLE_KEYS = {
@@ -38,6 +44,8 @@ const SECTION_TITLE_KEYS = {
   access: "access",
   invitations: "invitations",
   settings: "organizationSettings",
+  appSettings: "organizationSettings",
+  kazanSettings: "organizationSettings",
 } as const satisfies Record<OrganizationSection, string>;
 
 /**
@@ -45,18 +53,40 @@ const SECTION_TITLE_KEYS = {
  * menu label alone does not tell.
  */
 const SECTION_DESCRIPTION_KEYS: Partial<
-  Record<OrganizationSection, "agents.description" | "organization.access.description">
+  Record<
+    OrganizationSection,
+    "agents.description" | "organization.access.description" | "appSettings.overview.description"
+  >
 > = {
   agents: "agents.description",
   access: "organization.access.description",
+  appSettings: "appSettings.overview.description",
 };
+
+/**
+ * The heading of a section that is one page below its menu entry, in place of
+ * the menu label, such as one app's settings below Organization settings.
+ */
+const SECTION_HEADING_KEYS: Partial<Record<OrganizationSection, "appSettings.kazan.title">> = {
+  kazanSettings: "appSettings.kazan.title",
+};
+
+/** The page a section below its menu entry leads back to, and the back link's text. */
+const SECTION_BACK: Partial<
+  Record<OrganizationSection, { href: string; labelKey: "appSettings.back" }>
+> = {
+  kazanSettings: { href: "/settings/apps", labelKey: "appSettings.back" },
+};
+
+/** The sections under the Organization settings tab row, one tab each. */
+const TABBED_SECTIONS: ReadonlySet<OrganizationSection> = new Set(["settings", "appSettings"]);
 
 /**
  * One section of the organization chosen in the header, under a heading with
  * the page's name, the organization's name, and for some sections a line on
  * what the section holds.
  *
- * OWNER and ADMIN get edit controls. Agents, Groups and Access answer not found to
+ * OWNER and ADMIN get edit controls. Agents, Groups, Access and App settings answer not found to
  * anyone else, and Legal entities to a GUEST, because the API lets only those
  * roles read them. The role comes from the current-user ("me") query: while it
  * loads the skeleton shows, and when no user could be loaded an error with a
@@ -105,16 +135,24 @@ export function CurrentOrganizationPage({ section }: { section: OrganizationSect
 
   const isHidden =
     !hasNoUser &&
-    (((section === "agents" || section === "groups" || section === "access") && !canEdit) ||
+    (((section === "agents" ||
+      section === "groups" ||
+      section === "access" ||
+      section === "appSettings") &&
+      !canEdit) ||
       (section === "legalEntities" && !canReadLegalEntities));
 
   const descriptionKey = SECTION_DESCRIPTION_KEYS[section];
+  const headingKey = SECTION_HEADING_KEYS[section];
+  const back = SECTION_BACK[section];
   const showsBody = !hasNoUser && !isHidden;
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        title={t(`sidebar.${SECTION_TITLE_KEYS[section]}`)}
+        title={headingKey ? t(headingKey) : t(`sidebar.${SECTION_TITLE_KEYS[section]}`)}
+        back={back ? { href: back.href, label: t(back.labelKey) } : undefined}
+        linkComponent={Link}
         description={
           <div className="flex flex-col gap-1">
             {organization.name && <p className="text-muted-foreground">{organization.name}</p>}
@@ -124,6 +162,8 @@ export function CurrentOrganizationPage({ section }: { section: OrganizationSect
           </div>
         }
       />
+
+      {TABBED_SECTIONS.has(section) && <SettingsTabs />}
 
       {hasNoUser ? (
         <OrganizationLoadError onRetry={() => void refetchMe()} />
@@ -185,5 +225,9 @@ function SectionBody({
           canEdit={canEdit}
         />
       );
+    case "appSettings":
+      return <AppSettingsOverview organizationId={organizationId} />;
+    case "kazanSettings":
+      return <KazanSettingsSection organizationId={organizationId} canEdit={canEdit} />;
   }
 }
