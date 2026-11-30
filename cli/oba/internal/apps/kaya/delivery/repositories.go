@@ -141,6 +141,69 @@ func RefreshRepositories(ctx context.Context, timeout time.Duration) (Repository
 	return m.RefreshRepositoryList(ctx)
 }
 
+const (
+	// absentListRetry is how long a failed fetch of an absent repository list keeps the next hooks
+	// from fetching it again, so that a Kaya out of reach does not hold up every hook of a run.
+	absentListRetry = 30 * time.Second
+	// absentListFailedFile, beside the repository list, holds in its modification time when a
+	// fetch of the absent list last failed.
+	absentListFailedFile = "repositories.fetch-failed"
+)
+
+// FetchAbsentRepositoryList fetches the repository list, within onlineTimeout, in a cloud run
+// that has none cached. A cloud VM starts without the list, and without it no checkout is
+// recognised, so its hooks would neither record nor deliver anything. fetched is true when the
+// list was fetched and saved. A cached list, even one with no remotes, is never fetched here, and
+// a laptop never fetches here: its list comes from the launcher and oba kaya sync. After a failed
+// fetch the next ones wait absentListRetry, and until then the error says so.
+func FetchAbsentRepositoryList(ctx context.Context) (fetched bool, err error) {
+	if !machine.Cloud() {
+		return false, nil
+	}
+	path, err := RepositoryListPath()
+	if err != nil {
+		return false, err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return false, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("inspect %s: %w", path, err)
+	}
+	failed := filepath.Join(filepath.Dir(path), absentListFailedFile)
+	info, err := os.Stat(failed)
+	switch {
+	case err == nil:
+		if age := time.Since(info.ModTime()); age >= 0 && age < absentListRetry {
+			return false, fmt.Errorf("no repository list is cached yet: fetching it failed %s ago, and it is fetched again %s after a failure",
+				age.Round(time.Second), absentListRetry)
+		}
+	case !errors.Is(err, fs.ErrNotExist):
+		return false, fmt.Errorf("inspect %s: %w", failed, err)
+	}
+	if _, err := RefreshRepositories(ctx, onlineTimeout); err != nil {
+		if markErr := markFetchFailed(failed); markErr != nil {
+			return false, fmt.Errorf("%w; %w", err, markErr)
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+// markFetchFailed stamps the time of a failed fetch on path.
+func markFetchFailed(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	now := time.Now()
+	if err := os.Chtimes(path, now, now); err != nil {
+		return fmt.Errorf("stamp %s: %w", path, err)
+	}
+	return nil
+}
+
 // refreshFailed names why Kaya's list was not taken; a refused credential is named as such, since
 // only a new one fixes it: the machine token on a laptop, the network secret of the environment in
 // a cloud run.

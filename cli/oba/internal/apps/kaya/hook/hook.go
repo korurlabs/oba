@@ -76,7 +76,7 @@ func Run(ctx context.Context, name string, stdin io.Reader, w, stderr io.Writer)
 	if name == "record" {
 		// The capture reads the event as it is, so a field of an unexpected type costs
 		// that field, not the event.
-		return recordHook(raw, stderr)
+		return recordHook(ctx, raw, stderr)
 	}
 	var in hookInput
 	if err := json.Unmarshal(raw, &in); err != nil {
@@ -128,17 +128,33 @@ func hookDir(in hookInput) (string, error) {
 	return wd, nil
 }
 
-func hookCheckout(in hookInput) (*delivery.Checkout, error) {
+func hookCheckout(ctx context.Context, in hookInput) (*delivery.Checkout, error) {
 	dir, err := hookDir(in)
 	if err != nil {
 		return nil, err
+	}
+	return findCheckout(ctx, dir)
+}
+
+// findCheckout recognises the checkout of dir as delivery.FindCheckout does. A cloud VM starts
+// without the repository list, under which no checkout is recognised, so in a cloud run a
+// checkout found unrecognised without a cached list is recognised again once the list is fetched.
+// A list that could not be fetched leaves it unrecognised, and the error says why.
+func findCheckout(ctx context.Context, dir string) (*delivery.Checkout, error) {
+	checkout, err := delivery.FindCheckout(dir)
+	if err != nil || checkout.Kind != delivery.NotKaya {
+		return checkout, err
+	}
+	fetched, err := delivery.FetchAbsentRepositoryList(ctx)
+	if err != nil || !fetched {
+		return checkout, err
 	}
 	return delivery.FindCheckout(dir)
 }
 
 // sessionStart reports the session's release to Claude Code and to the recorder.
 func sessionStart(ctx context.Context, in hookInput, w io.Writer) error {
-	checkout, err := hookCheckout(in)
+	checkout, err := hookCheckout(ctx, in)
 	if err != nil || checkout.Kind != delivery.Delivered {
 		return err
 	}
@@ -417,7 +433,7 @@ func inboxFeedback(ctx context.Context, in hookInput, event string, w io.Writer)
 	if !delivery.ValidSessionID(in.SessionID) {
 		return nil
 	}
-	checkout, err := hookCheckout(in)
+	checkout, err := hookCheckout(ctx, in)
 	if err != nil || checkout.Kind != delivery.Delivered {
 		return err
 	}
@@ -626,7 +642,7 @@ func writeSessionContext(w io.Writer, lines, changes []string, feedback []client
 // sessionEnd forgets the session and activates a staged release once no other session of the
 // checkout runs, so a start without the launcher still gets it next time.
 func sessionEnd(ctx context.Context, in hookInput) error {
-	checkout, err := hookCheckout(in)
+	checkout, err := hookCheckout(ctx, in)
 	if err != nil || checkout.Kind != delivery.Delivered {
 		return err
 	}
@@ -661,7 +677,7 @@ func sessionEnd(ctx context.Context, in hookInput) error {
 // preToolUse is the guard: it refuses guarded tools without a verified release and edits of
 // delivered paths, then runs the checkout's dispatcher where the project settings do not.
 func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writer) error {
-	checkout, err := hookCheckout(in)
+	checkout, err := hookCheckout(ctx, in)
 	if err != nil {
 		// The checkout's own hooks still run when only its recognition failed.
 		_ = hookFailed(stderr, err)

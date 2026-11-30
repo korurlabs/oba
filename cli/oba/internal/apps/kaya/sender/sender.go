@@ -203,23 +203,49 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	lockPath := filepath.Join(stateDir, lockFile)
-	lock, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- fixed name in the state directory
-	if err != nil {
-		return fmt.Errorf("open %s: %w", lockPath, err)
+	lock, free, err := tryLock(filepath.Join(stateDir, lockFile))
+	if err != nil || !free {
+		return err
 	}
 	defer func() { _ = lock.Close() }()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil { // #nosec G115 -- a file descriptor fits an int
-		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil
-		}
-		return fmt.Errorf("lock %s: %w", lockPath, err)
-	}
 	// A sender that runs resets the hooks' start back-off.
 	if err := writeAtomic(filepath.Join(stateDir, capture.SenderStartedFile), []byte("0\n")); err != nil {
 		return err
 	}
 
+	s := newRun(stateDir, cfg)
+	sleep := cfg.Sleep
+	if sleep == nil {
+		sleep = sleepContext
+	}
+	switch reason, missing := s.connect(ctx, cfg); {
+	case missing:
+		return s.writeState(map[string]any{"token": tokenMissing})
+	case reason != "":
+		return nil
+	}
+	return s.loop(ctx, cfg.Once, sleep)
+}
+
+// tryLock takes sender.lock at path without waiting. free is false when another process holds
+// it; the lock is held until the returned file is closed.
+func tryLock(path string) (lock *os.File, free bool, err error) {
+	lock, err = os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- fixed name in the state directory
+	if err != nil {
+		return nil, false, fmt.Errorf("open %s: %w", path, err)
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil { // #nosec G115 -- a file descriptor fits an int
+		_ = lock.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, false, nil
+		}
+		return nil, false, fmt.Errorf("lock %s: %w", path, err)
+	}
+	return lock, true, nil
+}
+
+// newRun is a sender run over the queue in stateDir, before it has read its token.
+func newRun(stateDir string, cfg Config) *run {
 	s := &run{stateDir: stateDir, version: cfg.Version, now: cfg.Now, hostname: cfg.Hostname, resolver: cfg.Resolver, reported: map[string]bool{}, retries: map[string]sessionRetry{}, failing: map[string]bool{}, unresolvedHosts: map[string]bool{}}
 	if s.now == nil {
 		s.now = time.Now
@@ -230,20 +256,25 @@ func Run(ctx context.Context, cfg Config) error {
 	if s.resolver == nil {
 		s.resolver = seed.NewRemoteResolver()
 	}
-	sleep := cfg.Sleep
-	if sleep == nil {
-		sleep = sleepContext
-	}
+	return s
+}
 
+// connect reads the token and builds the client. reason is why the run cannot send, already
+// logged; missing marks a token that is absent or malformed, which the sender reports in
+// state.json.
+func (s *run) connect(ctx context.Context, cfg Config) (reason string, missing bool) {
+	cannotSend := func(message string) string {
+		s.log("%s", message)
+		return message
+	}
 	token, tokenErr := cfg.Token(ctx)
 	proxied := tokenErr == nil && token == machinetoken.ProxyCredential
 	if tokenErr != nil || (!proxied && !tokenPattern.MatchString(token)) {
-		reason := "it does not have the form kyt_ and 43 characters"
+		why := "it does not have the form kyt_ and 43 characters"
 		if tokenErr != nil {
-			reason = tokenErr.Error()
+			why = tokenErr.Error()
 		}
-		s.log("no valid %s (%s); the queue is kept until one is set", tokenEnv, reason)
-		return s.writeState(map[string]any{"token": tokenMissing})
+		return cannotSend(fmt.Sprintf("no valid %s (%s); the queue is kept until one is set", tokenEnv, why)), true
 	}
 	s.token, s.tokenFP = token, fingerprint(token)
 	if proxied {
@@ -254,15 +285,12 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	if refused, _ := s.readState()["refusedFingerprint"].(string); refused == s.tokenFP {
 		if proxied {
-			s.log("%s before; the queue is kept", client.RefusedNetworkSecret(s.proxyHost))
-		} else {
-			s.log("%s was refused before; set a new token", tokenEnv)
+			return cannotSend(client.RefusedNetworkSecret(s.proxyHost) + " before; the queue is kept"), false
 		}
-		return nil
+		return cannotSend(tokenEnv + " was refused before; set a new token"), false
 	}
 	if err := machinetoken.CheckTransport(cfg.APIURL); err != nil {
-		s.log("%v", err)
-		return nil
+		return cannotSend(err.Error()), false
 	}
 	switch {
 	case cfg.Client != nil:
@@ -272,7 +300,18 @@ func Run(ctx context.Context, cfg Config) error {
 	default:
 		s.client = client.NewIngest(cfg.APIURL, func(context.Context) (string, error) { return token, nil })
 	}
-	return s.loop(ctx, cfg.Once, sleep)
+	return "", false
+}
+
+// halt records that Kaya refused the credential, which holds every sender back until it changes,
+// and returns what to do about it.
+func (s *run) halt(stop *stopError) (string, error) {
+	message := stop.reason + "; set a new token"
+	if s.proxyHost != "" {
+		message = stop.reason + "; the queue is kept: " + client.FixNetworkSecret(s.proxyHost)
+	}
+	s.log("stopped: %s", message)
+	return message, s.writeState(map[string]any{"token": tokenRefused, "refusedFingerprint": s.tokenFP})
 }
 
 func (s *run) loop(ctx context.Context, once bool, sleep func(context.Context, time.Duration) error) error {
@@ -284,12 +323,8 @@ func (s *run) loop(ctx context.Context, once bool, sleep func(context.Context, t
 		var retry *retryError
 		switch {
 		case errors.As(err, &stop):
-			if s.proxyHost != "" {
-				s.log("stopped: %s; the queue is kept: %s", stop.reason, client.FixNetworkSecret(s.proxyHost))
-			} else {
-				s.log("stopped: %s; set a new token", stop.reason)
-			}
-			return s.writeState(map[string]any{"token": tokenRefused, "refusedFingerprint": s.tokenFP})
+			_, err := s.halt(stop)
+			return err
 		case errors.As(err, &retry):
 			wait := backoff
 			if retry.newFailure {
@@ -377,6 +412,11 @@ func (s *run) sendRound(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	return s.sendSessions(ctx, ids)
+}
+
+// sendSessions is a round over the queued sessions ids, as sendRound describes it.
+func (s *run) sendSessions(ctx context.Context, ids []string) (int, error) {
 	// A session that left the queue waits for nothing and no longer counts as failing.
 	for id := range s.retries {
 		if !slices.Contains(ids, id) {
