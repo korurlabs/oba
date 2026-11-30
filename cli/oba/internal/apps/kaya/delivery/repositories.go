@@ -141,11 +141,15 @@ func RefreshRepositories(ctx context.Context, timeout time.Duration) (Repository
 	return m.RefreshRepositoryList(ctx)
 }
 
-// refreshFailed names why Kaya's list was not taken; a refused machine token is named as such,
-// since only a new token fixes it.
+// refreshFailed names why Kaya's list was not taken; a refused credential is named as such, since
+// only a new one fixes it: the machine token on a laptop, the network secret of the environment in
+// a cloud run.
 func refreshFailed(err error) error {
 	var apiErr *client.APIError
-	if errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized {
+	switch {
+	case errors.As(err, &apiErr) && apiErr.NetworkSecretRefused():
+		return fmt.Errorf("the repository list was not refreshed: %s: %w", client.FixNetworkSecret(apiErr.ProxyHost), err)
+	case errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized:
 		return fmt.Errorf("the repository list was not refreshed: Kaya refused the machine token; set a valid one in %s "+
 			"or your Kagi personal environment: %w", machine.EnvToken, err)
 	}

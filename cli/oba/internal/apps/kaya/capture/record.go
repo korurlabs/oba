@@ -17,7 +17,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 )
 
 const (
@@ -180,7 +182,8 @@ func apply(dir, sessionID string, event, in map[string]any, cwd, root string, no
 }
 
 // tokenWarning warns once per session, on SessionStart, when the sender reported that it has no
-// usable token or never reported at all, so the session is recorded on this machine only.
+// usable token or never reported at all, so the session is recorded on this machine only. A cloud
+// run holds no token, so its warning names the network secret of the environment instead.
 func tokenWarning(sessionID string, now time.Time, warn func(string, ...any)) error {
 	stateDir, err := delivery.RecorderStateDir()
 	if err != nil {
@@ -208,16 +211,37 @@ func tokenWarning(sessionID string, now time.Time, warn func(string, ...any)) er
 		}
 	}
 	reason := fmt.Sprintf("the sender has not reported (see %s)", filepath.Join(stateDir, LogFile))
-	switch token {
-	case "missing":
-		reason = "no KAYA_RECORDER_TOKEN"
-	case "refused":
-		reason = "Kaya refused KAYA_RECORDER_TOKEN"
+	if machine.Cloud() {
+		warn("%s", cloudTokenWarning(token, reason))
+	} else {
+		switch token {
+		case "missing":
+			reason = "no KAYA_RECORDER_TOKEN"
+		case "refused":
+			reason = "Kaya refused KAYA_RECORDER_TOKEN"
+		}
+		warn("%s: this session is recorded on this machine only and sent once a valid token is set "+
+			"(kagi secrets set --personal --path /kaya/recorder --from-file /dev/stdin, then enter KAYA_RECORDER_TOKEN=<token> and Ctrl-D)", reason)
 	}
-	warn("%s: this session is recorded on this machine only and sent once a valid token is set "+
-		"(kagi secrets set --personal --path /kaya/recorder --from-file /dev/stdin, then enter KAYA_RECORDER_TOKEN=<token> and Ctrl-D)", reason)
 	if err := os.WriteFile(marker, nil, 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", marker, err)
 	}
 	return nil
+}
+
+// cloudTokenWarning is the token warning of a cloud run for the sender's token state, with
+// notReported as the reason when the sender did not report a refusal; a cloud run never reports a
+// missing token. It names the Kaya host machine chose, whose network secret is the one to fix;
+// when the cloud marker leaves no host, the sender's log says why.
+func cloudTokenWarning(token any, notReported string) string {
+	host := client.Host(machine.APIURL())
+	if host == "" {
+		return notReported + ": this session is recorded on this machine only and sent once the sender reaches Kaya"
+	}
+	reason := notReported
+	if token == "refused" {
+		reason = client.RefusedNetworkSecret(host)
+	}
+	return reason + ": this session is recorded on this machine only and sent once Kaya accepts the network secret (" +
+		client.FixNetworkSecret(host) + ")"
 }

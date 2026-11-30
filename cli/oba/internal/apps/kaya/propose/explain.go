@@ -109,6 +109,9 @@ func Explain(err error, release int) error {
 	case apiErr.Code == codeOtherOrg:
 		refusal.Summary = "The request named another organization" + valueSuffix(values, "OrganizationId", " (%s)") + " than the one your machine token belongs to, and a machine token acts only in its own organization."
 		refusal.Hint = "Propose with the machine token of that organization, or register this machine in it and store the new token."
+		if apiErr.ProxyHost != "" {
+			refusal.Hint = "Register a machine in that organization in Kaya and " + client.FixNetworkSecret(apiErr.ProxyHost) + "."
+		}
 	case apiErr.Code == codeNotMember:
 		refusal.Summary = "The user behind your machine token is not a member of this organization in Kaya, or its membership is not active."
 		refusal.Hint = "Ask an ADMIN of the organization to add you, or to enable your membership."
@@ -121,6 +124,10 @@ func Explain(err error, release int) error {
 	case apiErr.Code == codeNoAppAccess:
 		refusal.Summary = "The user behind your machine token is a member of this organization but has no access to Kaya, and only a user with Kaya access proposes."
 		refusal.Hint = "Ask an ADMIN of the organization to grant you Kaya in the Ulak web app."
+	case (apiErr.Code == codeTokenRefused || apiErr.Status == http.StatusUnauthorized) && apiErr.ProxyHost != "":
+		// A cloud run holds no token: the egress proxy added the network secret of the environment.
+		refusal.Summary = client.RefusedNetworkSecret(apiErr.ProxyHost) + ": the machine token it holds is unknown, revoked or expired, or its machine is retired."
+		refusal.Hint = "Register the machine again in Kaya and " + client.FixNetworkSecret(apiErr.ProxyHost) + "."
 	case apiErr.Code == codeTokenRefused || apiErr.Status == http.StatusUnauthorized:
 		refusal.Summary = "Kaya refused the machine token (KAYA_RECORDER_TOKEN): it is unknown, revoked or expired, or its machine is retired."
 		refusal.Hint = "Register the machine again in Kaya and store the new token."

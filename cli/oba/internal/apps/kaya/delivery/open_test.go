@@ -112,8 +112,13 @@ func TestConnectMachine_aRefusedNetworkSecretKeepsTheCacheAndNamesTheSecret(t *t
 			if !errors.As(err, &apiErr) || apiErr.Status != http.StatusUnauthorized {
 				t.Fatalf("err = %v, want the 401", err)
 			}
-			if want := "network secret of this environment for " + parsed.Host; !strings.Contains(err.Error(), want) {
-				t.Errorf("err = %q, want it to contain %q", err.Error(), want)
+			for _, want := range []string{client.RefusedNetworkSecret(parsed.Host), client.FixNetworkSecret(parsed.Host)} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("err = %q, want it to contain %q", err.Error(), want)
+				}
+			}
+			if strings.Contains(err.Error(), machine.EnvToken) || strings.Contains(err.Error(), "Kagi") {
+				t.Errorf("err = %q, want no laptop advice in a cloud run", err.Error())
 			}
 			if !list.Has("github.com/example/app") {
 				t.Fatalf("list = %+v, want the cached one", list)
@@ -136,5 +141,21 @@ func TestConnectMachine_aLaptopStillSendsTheMachineToken(t *testing.T) {
 	}
 	if list, err := m.RefreshRepositoryList(context.Background()); err != nil || !list.Has("github.com/example/app") {
 		t.Fatalf("list = %+v, %v; want the list for the token kyt_ok", list, err)
+	}
+}
+
+func TestRefreshFailed_namesTheMachineTokenOnALaptopAndTheNetworkSecretInACloudRun(t *testing.T) {
+	refused := client.APIError{Status: http.StatusUnauthorized, Code: "KAY_SEC_003", Message: "Invalid machine token"}
+	laptop := refused
+	if got, want := refreshFailed(&laptop).Error(), "the repository list was not refreshed: Kaya refused the machine token; set a valid one in "+
+		"KAYA_RECORDER_TOKEN or your Kagi personal environment: Kaya API answered 401 KAY_SEC_003: Invalid machine token"; got != want {
+		t.Errorf("laptop: %q\nwant      %q", got, want)
+	}
+	cloud := refused
+	cloud.ProxyHost = "kaya.example.com"
+	if got, want := refreshFailed(&cloud).Error(), "the repository list was not refreshed: set a valid machine token as the network secret for "+
+		"kaya.example.com in the settings of this cloud environment: Kaya API answered 401 KAY_SEC_003: Invalid machine token; "+
+		"Kaya refused the network secret of this environment for kaya.example.com"; got != want {
+		t.Errorf("cloud run: %q\nwant         %q", got, want)
 	}
 }
