@@ -34,7 +34,12 @@ func NewCmd() *cobra.Command {
 			"'oba login'. " +
 			"The commands that run in sessions and in the background (sync, refresh, launch, watch, hook, " +
 			"sender, lessons, propose) send the machine token instead: " + machine.EnvToken + ", else the one " +
-			"in your Kagi personal environment. They call OBA_API_URL, else the production API.",
+			"in your Kagi personal environment. They call OBA_API_URL, else the production API.\n\n" +
+			"In a cloud run (" + machine.EnvRemote + "=true, or the marker /etc/oba-kaya/cloud) they send no token: " +
+			"the egress proxy of the cloud environment adds the environment's network secret. They call the host " +
+			"of the marker's kaya_host= line, else OBA_API_URL, else the production API. At Stop the record hook " +
+			"waits up to 20 seconds for the session's last events to reach Kaya. A 401 names the network secret " +
+			"instead of the machine token, and the sender keeps the queue.",
 	}
 	cmd.AddCommand(delivery.NewCmds()...)
 	cmd.AddCommand(

@@ -36,7 +36,7 @@ func NewCmd() *cobra.Command {
 	var senderCmd = &cobra.Command{
 		Use:    "sender",
 		Short:  "Send the queued sessions to Kaya (started by oba kaya hook record)",
-		Long:   "Sends the session queue that oba kaya hook record writes to Kaya as the machine token (KAYA_RECORDER_TOKEN, else from the Kagi personal environment). One sender runs per machine; it logs to recorder.log in the state directory and exits after ten idle minutes. --once sends one round.",
+		Long:   "Sends the session queue that oba kaya hook record writes to Kaya as the machine token (KAYA_RECORDER_TOKEN, else from the Kagi personal environment). In a cloud run (CLAUDE_CODE_REMOTE=true, or the marker /etc/oba-kaya/cloud) it sends no token: the egress proxy of the cloud environment adds the environment's network secret, and a 401 stops the sender, keeps the queue and names that network secret. One sender runs per machine; it logs to recorder.log in the state directory and exits after ten idle minutes. --once sends one round.",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
