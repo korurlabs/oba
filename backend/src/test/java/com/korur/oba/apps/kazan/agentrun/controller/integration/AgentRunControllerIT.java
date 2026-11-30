@@ -9,6 +9,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 // 3. Java SDK
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
@@ -220,14 +221,16 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         jdbcTemplate.update("UPDATE kazan.ticket_agent_runs SET state = 'SUCCEEDED'::kazan_ticket_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
         String runUrl = "https://github.com/" + APPROVAL_REPOSITORY + "/actions/runs/11";
+        // A pull request number is unique per repository across every test class, so each test draws its own.
+        int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
         jdbcTemplate.update("""
                 INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                               repository_full_name, number, url, head_branch,
                                                               ci_state, ci_failures)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, 7, ?, 'claude/red',
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/red',
                         'RED'::kazan_ticket_agent_pull_request_ci_state_enum, ?::jsonb)
-                """, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
-                "https://github.com/" + APPROVAL_REPOSITORY + "/pull/7",
+                """, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY, number,
+                "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
                 "[{\"workflowName\":\"backend-ci\",\"url\":\"" + runUrl + "\"}]");
         String ciFixRunId = jdbcTemplate.queryForObject("""
                 INSERT INTO kazan.ticket_agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
@@ -239,7 +242,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(asAgent(token, post(RUNS + ciFixRunId + "/start"), startBody("session-ci-fix")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.kind").value("CI_FIX"))
-                .andExpect(jsonPath("$.data.pullRequest.number").value(7))
+                .andExpect(jsonPath("$.data.pullRequest.number").value(number))
                 .andExpect(jsonPath("$.data.ciFailures.length()").value(1))
                 .andExpect(jsonPath("$.data.ciFailures[0].workflowName").value("backend-ci"))
                 .andExpect(jsonPath("$.data.ciFailures[0].url").value(runUrl));

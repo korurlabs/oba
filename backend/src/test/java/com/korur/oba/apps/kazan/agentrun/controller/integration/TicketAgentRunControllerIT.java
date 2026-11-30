@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
@@ -124,16 +125,18 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         BuildRun build = queuedBuildRun(agentId);
         jdbcTemplate.update("UPDATE kazan.ticket_agent_runs SET state = 'SUCCEEDED'::kazan_ticket_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        // A pull request number is unique per repository across every test class, so each test draws its own.
+        int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
         String pullRequestId = jdbcTemplate.queryForObject("""
                 INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                               repository_full_name, number, url, head_branch,
                                                               ci_state, held_run_kind, held_paths)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, 7, ?, 'claude/held',
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/held',
                         'RED'::kazan_ticket_agent_pull_request_ci_state_enum,
                         'CI_FIX'::kazan_ticket_agent_run_kind_enum, ARRAY['.claude/settings.json'])
                 RETURNING id::text
                 """, String.class, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
-                "https://github.com/" + APPROVAL_REPOSITORY + "/pull/7");
+                number, "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number);
 
         mockMvc.perform(asAgent(token, post(runsOf(build.ticketId()) + "/retry"), null))
                 .andExpect(status().isForbidden())
