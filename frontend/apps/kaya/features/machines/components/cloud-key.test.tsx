@@ -11,7 +11,8 @@ import type { ApiResponse } from "@/types/api";
 import type { MachineAgent, MachineCreatedResponse, MachineResponse } from "../schemas";
 
 // The viewer, the machine queries and mutations are replaced. The agent list
-// answers only an OWNER or ADMIN, as the real query runs only for them. The
+// answers only an OWNER or ADMIN, and only when its caller enables it, as the
+// real query runs only then; `agentReads` records each render's choice. The
 // row menu and the dialogs are Radix portals that need a browser, so their
 // parts render in place: a dialog's content shows only while it is open, and
 // its trigger opens it. The page, the table, the actions, the register dialog
@@ -22,6 +23,7 @@ type AgentsState = {
   error: unknown;
 };
 let agents: AgentsState = { data: undefined, error: null };
+let agentReads: boolean[] = [];
 type CreateCallbacks = {
   onSuccess: (response: ApiResponse<MachineCreatedResponse>) => void;
   onError: (failure: unknown) => void;
@@ -54,8 +56,11 @@ mock.module("../hooks/use-machines", () => ({
   ...actualHooks,
   useMachines: () => ({ data: { success: true, data: listed }, error: null, refetch }),
   useMachine: () => ({ data: { success: true, data: listed[0] }, error: null, refetch }),
-  useAgents: () =>
-    hasRole(role, "ADMIN") ? { ...agents, refetch } : { data: undefined, error: null, refetch },
+  useAgents: (options: { enabled?: boolean } = {}) => {
+    const read = (options.enabled ?? true) && hasRole(role, "ADMIN");
+    agentReads.push(read);
+    return read ? { ...agents, refetch } : { data: undefined, error: null, refetch };
+  },
   useCreateMachine: () => ({
     isPending: false,
     mutate: (data: unknown, callbacks: CreateCallbacks) => createMachine(data, callbacks),
@@ -112,6 +117,7 @@ afterEach(async () => {
   await cleanup();
   role = "MEMBER";
   agents = { data: undefined, error: null };
+  agentReads = [];
   createMachine = () => undefined;
   listed = [];
 });
@@ -128,6 +134,7 @@ function machine(overrides: Partial<MachineResponse> = {}): MachineResponse {
     id: "m-1",
     userId: "user-ada",
     userDisplayName: "Ada Lovelace",
+    userKind: "HUMAN",
     machineName: "ada-laptop",
     claudeCodeVersion: "2.1.0",
     account: null,
@@ -151,8 +158,12 @@ const CLOUD_KEY = machine({
   id: "m-2",
   userId: AGENT.id,
   userDisplayName: AGENT.name,
+  userKind: "AGENT",
   machineName: "cloud",
 });
+
+/** The agent's machine as an older API sends it, without its user's kind. */
+const KINDLESS_CLOUD_KEY: MachineResponse = { ...CLOUD_KEY, userKind: undefined };
 
 function viewAs(viewer: OrganizationRole) {
   role = viewer;
@@ -197,12 +208,78 @@ describe("an agent's machine", () => {
     expect(html).toContain(">Key<");
   });
 
-  test("stays a machine for a member, whom the agent list does not answer", () => {
+  test("is the agent's cloud key for a member too, with no rotate and no register", () => {
+    viewAs("MEMBER");
+    listed = [CLOUD_KEY, machine()];
+    const html = renderPage();
+    expect(html).toContain("Cloud key · Claude Code 2.1.0");
+    expect(html).toContain("<span>Pentest agent</span>");
+    expect(html).toContain(">Agent</span>");
+    expect(html.match(/Cloud key ·/g)).toHaveLength(1);
+    expect(html).not.toContain("New cloud key");
+    expect(menuEntries(html)).toEqual([]);
+  });
+
+  test("is the agent's cloud key on its own page for a member, with no action", () => {
     viewAs("MEMBER");
     listed = [CLOUD_KEY];
+    const html = renderToStaticMarkup(<MachineDetail machineId="m-2" />);
+    expect(html).toContain("Cloud key of the agent");
+    expect(html).toContain("Pentest agent");
+    expect(html).not.toContain("Rotate key");
+    expect(html).not.toContain("Revoke key");
+  });
+
+  test("is named by the machine, so the list reads no agents and warns of no failure", () => {
+    viewAs("ADMIN");
+    agents = { data: undefined, error: new Error("Network Error") };
+    listed = [CLOUD_KEY, machine()];
+    const html = renderPage();
+    expect(html).toContain("Cloud key · Claude Code 2.1.0");
+    expect(html).toContain("<span>Pentest agent</span>");
+    expect(html).not.toContain("could not be loaded");
+    expect(agentReads).toContain(false);
+    expect(agentReads).not.toContain(true);
+  });
+});
+
+describe("a person's machine", () => {
+  test.each(["MEMBER", ...ADMINS] as OrganizationRole[])(
+    "is never a cloud key for an %s",
+    (viewer) => {
+      viewAs(viewer);
+      listed = [machine()];
+      const html = renderPage();
+      expect(html).not.toContain("Cloud key ·");
+      expect(html).not.toContain(">Agent</span>");
+      expect(html).toContain("Ada Lovelace");
+      expect(renderToStaticMarkup(<MachineDetail machineId="m-1" />)).toContain("Machine of");
+    }
+  );
+});
+
+describe("a machine from an API that leaves out its user's kind", () => {
+  test.each(ADMINS)("is a cloud key for an %s through the agent list", (viewer) => {
+    viewAs(viewer);
+    listed = [KINDLESS_CLOUD_KEY];
+    const html = renderPage();
+    expect(agentReads).toContain(true);
+    expect(html).toContain("Cloud key · Claude Code 2.1.0");
+    expect(html).toContain("<span>Pentest agent</span>");
+    expect(menuEntries(html)).toEqual([
+      "Rotate key",
+      "Revoke key (destructive)",
+      "Retire (destructive)",
+    ]);
+  });
+
+  test("stays a machine for a member, whom the agent list does not answer", () => {
+    viewAs("MEMBER");
+    listed = [KINDLESS_CLOUD_KEY];
     const html = renderPage();
     expect(html).not.toContain("Cloud key");
     expect(html).toContain("Pentest agent");
+    expect(menuEntries(html)).toEqual([]);
   });
 });
 
@@ -278,10 +355,10 @@ describe("register and rotate a cloud key", () => {
 });
 
 describe("cloud key error states", () => {
-  test("the list says when the agents could not be loaded and shows the keys as machines", () => {
+  test("without the user's kind, the list says when the agents could not be loaded and shows the keys as machines", () => {
     role = "ADMIN";
     agents = { data: undefined, error: new Error("Network Error") };
-    listed = [CLOUD_KEY];
+    listed = [KINDLESS_CLOUD_KEY];
     const html = renderPage();
     expect(html).toContain(
       "The agents could not be loaded, so their cloud keys show as machines: Network Error"
@@ -293,7 +370,7 @@ describe("cloud key error states", () => {
   test("the key's page says so too", () => {
     role = "ADMIN";
     agents = { data: undefined, error: new Error("Network Error") };
-    listed = [CLOUD_KEY];
+    listed = [KINDLESS_CLOUD_KEY];
     const html = renderToStaticMarkup(<MachineDetail machineId="m-2" />);
     expect(html).toContain(
       "The agents could not be loaded, so a cloud key shows as a machine: Network Error"

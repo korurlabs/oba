@@ -34,16 +34,25 @@ const { useAgents } = await import("./use-machines");
 type AgentQueryOptions = { queryKey: unknown[]; enabled: boolean };
 
 /** Hands the agent query's options to the test. */
-function AgentQueryProbe({ onOptions }: { onOptions: (options: AgentQueryOptions) => void }) {
-  onOptions(useAgents() as unknown as AgentQueryOptions);
+function AgentQueryProbe({
+  enabled,
+  onOptions,
+}: {
+  enabled?: boolean;
+  onOptions: (options: AgentQueryOptions) => void;
+}) {
+  onOptions(useAgents({ enabled }) as unknown as AgentQueryOptions);
   return null;
 }
 
-function agentQueryOf(viewer: OrganizationRole): AgentQueryOptions {
+function agentQueryOf(viewer: OrganizationRole, enabled?: boolean): AgentQueryOptions {
   role = viewer;
   const seen: AgentQueryOptions[] = [];
   renderToStaticMarkup(
-    <AgentQueryProbe onOptions={(options: AgentQueryOptions) => void seen.push(options)} />
+    <AgentQueryProbe
+      enabled={enabled}
+      onOptions={(options: AgentQueryOptions) => void seen.push(options)}
+    />
   );
   const [options] = seen;
   if (options === undefined) throw new Error("The probe rendered no agent query");
@@ -57,6 +66,12 @@ describe("useAgents", () => {
 
   test("never asks for them as a MEMBER, whom the platform refuses", () => {
     expect(agentQueryOf("MEMBER").enabled).toBe(false);
+    expect(agentQueryOf("MEMBER", true).enabled).toBe(false);
+  });
+
+  test("holds the read while its caller does not need them", () => {
+    expect(agentQueryOf("OWNER", false).enabled).toBe(false);
+    expect(agentQueryOf("ADMIN", true).enabled).toBe(true);
   });
 
   test("keeps them under the organization's machines, so a machine change reloads them", () => {

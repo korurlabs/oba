@@ -8,6 +8,7 @@ import {
   cloudKeyAgent,
   cloudKeyAgentOptions,
   machinePermissions,
+  needsAgentList,
 } from "./machine-text";
 
 const TOKEN = { id: "t", tokenPrefix: "kyt_abcdefgh", createdAt: "x", expiresAt: "y" };
@@ -73,11 +74,32 @@ describe("an agent's cloud key", () => {
     expect(machinePermissions(machine, "admin", true).rotate).toBe(false);
   });
 
-  test("is found by the machine's user among the agents", () => {
+  test("is the machine of an AGENT user, named by the machine without the agent list", () => {
+    const key = { userId: "agent", userDisplayName: "Pentest agent", userKind: "AGENT" as const };
+    expect(cloudKeyAgent(key, agentsByUserId([]))).toEqual({ id: "agent", name: "Pentest agent" });
+    expect(cloudKeyAgent({ ...key, userDisplayName: null }, agentsByUserId([]))).toEqual({
+      id: "agent",
+      name: "agent",
+    });
+  });
+
+  test("is never the machine of a HUMAN user, even one the agent list names", () => {
+    const agents = agentsByUserId([AGENT]);
+    expect(cloudKeyAgent({ userId: "agent", userKind: "HUMAN" }, agents)).toBeNull();
+    expect(cloudKeyAgent({ userId: "ada", userKind: "HUMAN" }, agents)).toBeNull();
+  });
+
+  test("without the user's kind, is found by the machine's user among the agents", () => {
     const agents = agentsByUserId([AGENT, DISABLED]);
     expect(cloudKeyAgent({ userId: "agent" }, agents)).toEqual(AGENT);
     expect(cloudKeyAgent({ userId: "ada" }, agents)).toBeNull();
     expect(cloudKeyAgent({ userId: "agent" }, agentsByUserId([]))).toBeNull();
+  });
+
+  test("needs the agent list only while a machine leaves out its user's kind", () => {
+    expect(needsAgentList([{ userKind: "HUMAN" }, { userKind: "AGENT" }])).toBe(false);
+    expect(needsAgentList([{ userKind: "HUMAN" }, {}])).toBe(true);
+    expect(needsAgentList([])).toBe(false);
   });
 
   test("is registered only for an active agent", () => {
