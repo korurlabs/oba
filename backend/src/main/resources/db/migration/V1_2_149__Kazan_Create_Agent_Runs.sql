@@ -16,10 +16,13 @@
 -- version, immutable apart from its decision. At most one version of a ticket
 -- is APPROVED.
 --
--- kazan.ticket_agent_pull_requests is the pull request a build opened, with its
--- check state, the counters that cap the automatic rounds, the review comments
--- waiting to be sent to the agent and the hold that keeps oba from firing a run
--- itself. At most one pull request of a ticket is OPEN.
+-- kazan.ticket_agent_pull_requests is the pull request a build opened, with the
+-- run that opened it, its check state, the counters that cap the automatic
+-- rounds, the review comments waiting to be sent to the agent and the hold that
+-- keeps oba from firing a run itself. At most one pull request of a ticket is
+-- OPEN. The run names exactly which agent opened the pull request, so the
+-- approval check can refuse the owner of that agent without inferring the
+-- agent from the plan.
 --
 -- ticket_agent_runs and ticket_agent_plans reference each other (a run belongs
 -- to a plan it builds, a plan comes from a run), so the key from the run to the
@@ -33,14 +36,18 @@
 --   ticket_agent_runs.waiting_for_ticket_id ON DELETE SET NULL: the run stops
 --       waiting when the ticket it waited for is gone.
 --   ticket_agent_runs.plan_id ON DELETE SET NULL: a run keeps its history when
---       its plan is deleted with the ticket.
+--       its plan is deleted.
 --   ticket_agent_runs.workflow_version_id has no delete rule (the default
 --       refuses the delete): a version that a run followed is never deleted.
---   ticket_agent_plans.ticket_id and ticket_agent_pull_requests.ticket_id
---       ON DELETE CASCADE: a plan and a pull request link only mean something
---       with their ticket.
---   ticket_agent_pull_requests.plan_id ON DELETE CASCADE: the link goes with
---       the plan it was built from.
+--   ticket_agent_plans.ticket_id and ticket_agent_pull_requests.ticket_id have
+--       no delete rule: a plan with its decision and a pull request link are
+--       the audit trail of what an agent was allowed to build and what it
+--       opened, so a ticket that has them cannot be hard deleted. Tickets are
+--       soft deleted, which keeps both.
+--   ticket_agent_plans.run_id, ticket_agent_pull_requests.plan_id and
+--       ticket_agent_pull_requests.agent_run_id have no delete rule: a plan
+--       keeps the run that proposed it, and a pull request link keeps the plan
+--       it was built from and the run that opened it.
 --   Every foreign key to shrine.users has no delete rule: users are soft
 --       deleted, and an agent run, a plan decision and a publish are audit
 --       records that keep their actor.
@@ -57,9 +64,14 @@
 --   ticket_agent_plans_ticket_id_approved_uk  one APPROVED version per ticket.
 --   ticket_agent_plans_<column>_idx  every other foreign key.
 --   ticket_agent_pull_requests_repository_full_name_number_uk  one row per
---       pull request, and the lookup from a GitHub event.
+--       pull request, the lookup from a GitHub event and the lookup of the run
+--       that opened a pull request.
 --   ticket_agent_pull_requests_ticket_id_open_uk  one OPEN pull request per
 --       ticket.
+--   ticket_agent_pull_requests_ticket_id_idx  the pull requests of a ticket in
+--       every state, and the check that refuses a ticket delete.
+--   ticket_agent_pull_requests_agent_run_id_idx  the pull requests of a run,
+--       and the check that refuses a run delete.
 --   ticket_agent_pull_requests_<column>_idx  every other foreign key.
 --   agent_workflow_versions_organization_id_name_version_number_uk  one row
 --       per version of a workflow.
@@ -146,7 +158,7 @@ CREATE TABLE kazan.ticket_agent_plans (
     repository_full_name VARCHAR(200) NOT NULL,
     content TEXT NOT NULL,
     content_sha256 CHAR(64) NOT NULL,
-    ticket_sha256 CHAR(64),
+    ticket_sha256 CHAR(64) NOT NULL,
     file_scope TEXT[] NOT NULL DEFAULT '{}',
     state kazan_ticket_agent_plan_state_enum NOT NULL DEFAULT 'PROPOSED',
     decided_at TIMESTAMP WITH TIME ZONE,
@@ -162,7 +174,7 @@ CREATE TABLE kazan.ticket_agent_plans (
     CONSTRAINT ticket_agent_plans_ticket_id_version_number_uk UNIQUE (ticket_id, version_number),
     CONSTRAINT ticket_agent_plans_version_number_ck CHECK (version_number >= 1),
     CONSTRAINT ticket_agent_plans_organization_id_fk FOREIGN KEY (organization_id) REFERENCES shrine.organizations(id) ON DELETE CASCADE,
-    CONSTRAINT ticket_agent_plans_ticket_id_fk FOREIGN KEY (ticket_id) REFERENCES kazan.tickets(id) ON DELETE CASCADE,
+    CONSTRAINT ticket_agent_plans_ticket_id_fk FOREIGN KEY (ticket_id) REFERENCES kazan.tickets(id),
     CONSTRAINT ticket_agent_plans_agent_user_id_fk FOREIGN KEY (agent_user_id) REFERENCES shrine.users(id),
     CONSTRAINT ticket_agent_plans_run_id_fk FOREIGN KEY (run_id) REFERENCES kazan.ticket_agent_runs(id),
     CONSTRAINT ticket_agent_plans_decided_by_user_id_fk FOREIGN KEY (decided_by_user_id) REFERENCES shrine.users(id)
@@ -192,6 +204,7 @@ CREATE TABLE kazan.ticket_agent_pull_requests (
     organization_id UUID NOT NULL,
     ticket_id UUID NOT NULL,
     plan_id UUID NOT NULL,
+    agent_run_id UUID NOT NULL,
     pending_sent_by_user_id UUID,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -200,8 +213,9 @@ CREATE TABLE kazan.ticket_agent_pull_requests (
     CONSTRAINT ticket_agent_pull_requests_ci_rounds_used_ck CHECK (ci_rounds_used >= 0),
     CONSTRAINT ticket_agent_pull_requests_fix_runs_used_ck CHECK (fix_runs_used >= 0),
     CONSTRAINT ticket_agent_pull_requests_organization_id_fk FOREIGN KEY (organization_id) REFERENCES shrine.organizations(id) ON DELETE CASCADE,
-    CONSTRAINT ticket_agent_pull_requests_ticket_id_fk FOREIGN KEY (ticket_id) REFERENCES kazan.tickets(id) ON DELETE CASCADE,
-    CONSTRAINT ticket_agent_pull_requests_plan_id_fk FOREIGN KEY (plan_id) REFERENCES kazan.ticket_agent_plans(id) ON DELETE CASCADE,
+    CONSTRAINT ticket_agent_pull_requests_ticket_id_fk FOREIGN KEY (ticket_id) REFERENCES kazan.tickets(id),
+    CONSTRAINT ticket_agent_pull_requests_plan_id_fk FOREIGN KEY (plan_id) REFERENCES kazan.ticket_agent_plans(id),
+    CONSTRAINT ticket_agent_pull_requests_agent_run_id_fk FOREIGN KEY (agent_run_id) REFERENCES kazan.ticket_agent_runs(id),
     CONSTRAINT ticket_agent_pull_requests_pending_sent_by_user_id_fk FOREIGN KEY (pending_sent_by_user_id) REFERENCES shrine.users(id)
 );
 
@@ -228,6 +242,8 @@ CREATE INDEX ticket_agent_plans_run_id_idx ON kazan.ticket_agent_plans USING btr
 CREATE INDEX ticket_agent_plans_decided_by_user_id_idx ON kazan.ticket_agent_plans USING btree (decided_by_user_id) WHERE decided_by_user_id IS NOT NULL;
 
 CREATE UNIQUE INDEX ticket_agent_pull_requests_ticket_id_open_uk ON kazan.ticket_agent_pull_requests USING btree (ticket_id) WHERE state = 'OPEN';
+CREATE INDEX ticket_agent_pull_requests_ticket_id_idx ON kazan.ticket_agent_pull_requests USING btree (ticket_id);
+CREATE INDEX ticket_agent_pull_requests_agent_run_id_idx ON kazan.ticket_agent_pull_requests USING btree (agent_run_id);
 CREATE INDEX ticket_agent_pull_requests_organization_id_idx ON kazan.ticket_agent_pull_requests USING btree (organization_id);
 CREATE INDEX ticket_agent_pull_requests_plan_id_idx ON kazan.ticket_agent_pull_requests USING btree (plan_id);
 CREATE INDEX ticket_agent_pull_requests_pending_sent_by_user_id_idx ON kazan.ticket_agent_pull_requests USING btree (pending_sent_by_user_id) WHERE pending_sent_by_user_id IS NOT NULL;
