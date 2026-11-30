@@ -155,7 +155,7 @@ public class CyberscoreCheckServiceImpl implements CyberscoreCheckService {
 
     @Override
     @Transactional
-    public CyberscoreCheckResponse setCheckStatus(User user, UUID organizationId, UUID checkId,
+    public CyberscoreCheckResponse setCheckStatus(UUID organizationId, UUID checkId,
             CyberscoreCheckStatusRequest request) {
         // No recalculation follows, but the lock still orders this write after a
         // concurrent scoring change, whose outcome it would otherwise overwrite.

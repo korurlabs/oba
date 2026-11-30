@@ -243,7 +243,7 @@ function BacklogView({
           sections={sections}
           keyExtractor={(ticket) => ticket.id}
           ListHeaderComponent={
-            selecting ? null : (
+            selecting ? undefined : (
               <BoardChips
                 state={state}
                 meId={meId}

@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.invitation.dto.response.InvitationResponse;
 import com.korur.oba.shrine.invitation.entity.Invitation;
 
@@ -23,7 +22,7 @@ public interface InvitationQueryService {
      * user is at least ADMIN of the organization, through
      * {@link com.korur.oba.dojo.security.annotation.RequiredUserAccess}.
      */
-    List<InvitationResponse> listPendingInvitations(User user, UUID organizationId);
+    List<InvitationResponse> listPendingInvitations(UUID organizationId);
 
     /**
      * Lists pending invitations for a user by email, filtering out expired ones and those of deleted

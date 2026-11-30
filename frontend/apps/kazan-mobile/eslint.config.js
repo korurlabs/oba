@@ -15,6 +15,21 @@ module.exports = [
     },
   },
   {
+    // eslint-config-expo 58 brings eslint-plugin-react-hooks 7, whose
+    // recommended set adds the React Compiler rules below as errors. The app
+    // does not run the React Compiler, and the code they flag (refs read
+    // during render, state set in effects) works as written today, so they
+    // warn until that code is reworked and tested on devices; rewriting it in
+    // the same change as an SDK upgrade would hide which of the two broke a
+    // screen.
+    rules: {
+      "react-hooks/refs": "warn",
+      "react-hooks/immutability": "warn",
+      "react-hooks/set-state-in-effect": "warn",
+      "react-hooks/preserve-manual-memoization": "warn",
+    },
+  },
+  {
     files: ["**/*.ts", "**/*.tsx", "**/*.d.ts"],
     rules: {
       "@typescript-eslint/no-unused-vars": [
@@ -27,6 +42,15 @@ module.exports = [
           caughtErrorsIgnorePattern: "^_",
         },
       ],
+    },
+  },
+  {
+    // The import resolver reads expo-notifications' compiled declarations, in
+    // which it misses the exported enums AndroidImportance and
+    // IosAuthorizationStatus. tsc still checks every member used here.
+    files: ["lib/push.ts"],
+    rules: {
+      "import/namespace": "off",
     },
   },
   {

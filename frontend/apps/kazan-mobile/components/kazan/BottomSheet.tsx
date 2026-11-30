@@ -5,9 +5,8 @@ import GorhomBottomSheet, {
   type BottomSheetBackdropProps,
   type BottomSheetScrollViewMethods,
 } from "@gorhom/bottom-sheet";
-import type { NativeStackNavigationOptions } from "@react-navigation/native-stack";
-import { usePreventRemove } from "@react-navigation/native";
-import { useNavigation } from "expo-router";
+import { useNavigation, usePreventRemove } from "expo-router";
+import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import * as React from "react";
 import {
   ActivityIndicator,
@@ -22,6 +21,7 @@ import {
   type KeyboardEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ScrollViewInstance,
 } from "react-native";
 import { initialWindowMetrics, useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -198,17 +198,13 @@ function BottomSheet({
   const { t } = useTranslation();
   const navigation = useNavigation();
   const sheetRef = React.useRef<GorhomBottomSheet>(null);
-  // Set once the user has chosen to leave: the next removal goes through.
-  const leaving = React.useRef(false);
+  // Set once the user has chosen to leave, which lifts the guard below.
+  const [leaving, setLeaving] = React.useState<boolean>(false);
 
-  usePreventRemove(dirty, ({ data }) => {
-    if (leaving.current) {
-      navigation.dispatch(data.action);
-      return;
-    }
+  const allowRemove = usePreventRemove(dirty && !leaving, ({ repeat }) => {
     confirmDiscardChanges(() => {
-      leaving.current = true;
-      navigation.dispatch(data.action);
+      setLeaving(true);
+      repeat();
     });
   });
 
@@ -217,22 +213,23 @@ function BottomSheet({
   }, [navigation]);
 
   const dismiss = React.useCallback(() => {
-    leaving.current = true;
+    setLeaving(true);
+    allowRemove();
     if (Platform.OS === "android" && sheetRef.current) {
       sheetRef.current.close();
     } else {
       closeRoute();
     }
-  }, [closeRoute]);
+  }, [allowRemove, closeRoute]);
 
   const requestCancel = React.useCallback(() => {
     const close = () => {
       onCancel?.();
       dismiss();
     };
-    if (dirty && !leaving.current) confirmDiscardChanges(close);
+    if (dirty && !leaving) confirmDiscardChanges(close);
     else close();
-  }, [dirty, dismiss, onCancel]);
+  }, [dirty, dismiss, leaving, onCancel]);
 
   const context = React.useMemo(() => ({ dismiss }), [dismiss]);
   const resolvedCancel = cancelLabel ?? t("kitCancel");
@@ -268,7 +265,8 @@ function BottomSheet({
           confirmLoading={confirmLoading}
           onCancel={requestCancel}
           onClosed={() => {
-            leaving.current = true;
+            setLeaving(true);
+            allowRemove();
             closeRoute();
           }}
           detent={detent}
@@ -340,7 +338,7 @@ function IosSheet({
   const bottomInset: number = useIosSheetBottomInset();
   const keyboardHeight: number = useIosKeyboardHeight(avoidKeyboard);
   const colors = useThemeColors();
-  const scrollRef = React.useRef<ScrollView>(null);
+  const scrollRef = React.useRef<ScrollViewInstance>(null);
   useScrollToTopOnKey(scrollRef, scrollKey);
   const [scrolled, setScrolled] = React.useState<boolean>(false);
   const onScroll = React.useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {

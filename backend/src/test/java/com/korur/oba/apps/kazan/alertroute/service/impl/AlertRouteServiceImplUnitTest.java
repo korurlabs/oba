@@ -386,7 +386,7 @@ class AlertRouteServiceImplUnitTest {
                     .thenReturn(Optional.of(foreign));
             when(alertRouteRepository.findBoardRouteById(organizationId, routeId)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.deleteAlertRoute(user, organizationId, routeId))
+            assertThatThrownBy(() -> service.deleteAlertRoute(organizationId, routeId))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAZ_NOT_012"));
 
@@ -398,7 +398,7 @@ class AlertRouteServiceImplUnitTest {
             UUID routeId = UUID.randomUUID();
             when(alertRouteRepository.findBoardRouteById(organizationId, routeId)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.deleteAlertRoute(user, organizationId, routeId))
+            assertThatThrownBy(() -> service.deleteAlertRoute(organizationId, routeId))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAZ_NOT_012"));
 
@@ -413,7 +413,7 @@ class AlertRouteServiceImplUnitTest {
             when(existing.getBoardId()).thenReturn(UUID.randomUUID());
             when(alertRouteRepository.findBoardRouteById(organizationId, routeId)).thenReturn(Optional.of(existing));
 
-            service.deleteAlertRoute(user, organizationId, routeId);
+            service.deleteAlertRoute(organizationId, routeId);
 
             verify(alertRouteRepository).deleteRouteById(organizationId, routeId);
             verify(alertRouteRepository, never()).findById(any());

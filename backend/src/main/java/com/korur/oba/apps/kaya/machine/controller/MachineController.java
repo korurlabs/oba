@@ -81,7 +81,6 @@ public class MachineController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<MachineResponse>>> getMachines(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject MachineQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MachineControllerLogConstant.MACHINE_LIST_REQUEST, organizationId);
@@ -106,7 +105,6 @@ public class MachineController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<MachineResponse>> getMachine(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID id) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, MachineControllerLogConstant.MACHINE_GET_REQUEST, id, organizationId);

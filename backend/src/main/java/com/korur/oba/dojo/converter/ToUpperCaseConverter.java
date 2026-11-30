@@ -1,6 +1,6 @@
 package com.korur.oba.dojo.converter;
 
-import com.fasterxml.jackson.databind.util.StdConverter;
+import tools.jackson.databind.util.StdConverter;
 import com.korur.oba.dojo.annotation.ToUpperCase;
 
 public class ToUpperCaseConverter extends StdConverter<String, String> {

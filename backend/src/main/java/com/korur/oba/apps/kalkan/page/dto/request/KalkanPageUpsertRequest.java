@@ -46,7 +46,8 @@ public record KalkanPageUpsertRequest(
                 requiredMode = Schema.RequiredMode.REQUIRED)
         List<@Valid @NotNull(message = "A translation must not be null") KalkanPageTranslationRequest> translations,
 
-        @Schema(description = "Write even when the page was changed in Kalkan since the last push", example = "false")
+        @Schema(description = "Write even when the page was changed in Kalkan since the last push",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "false")
         boolean force
 ) {
 }

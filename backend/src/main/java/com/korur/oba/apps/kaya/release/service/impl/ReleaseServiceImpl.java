@@ -5,8 +5,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -176,7 +176,7 @@ public class ReleaseServiceImpl implements ReleaseService {
     private String writeJson(UUID repositoryId, int number, List<?> rows) {
         try {
             return objectMapper.writeValueAsString(rows);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.RELEASE_MANIFEST_WRITE_FAILED, e,
                     number, repositoryId);
             throw new InternalServerErrorException(ExceptionInternalError.JSON_SERIALIZATION);

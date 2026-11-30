@@ -1,5 +1,5 @@
 import * as Haptics from "expo-haptics";
-import type { View } from "react-native";
+import type { ViewInstance } from "react-native";
 
 import type { Rect } from "@/components/boards/ticketMoveModel";
 
@@ -10,7 +10,7 @@ import type { Rect } from "@/components/boards/ticketMoveModel";
  */
 
 /** The view's box in window coordinates, or null when it is not mounted. */
-export function measure(view: View | null): Promise<Rect | null> {
+export function measure(view: ViewInstance | null): Promise<Rect | null> {
   return new Promise((resolve) => {
     if (!view) {
       resolve(null);

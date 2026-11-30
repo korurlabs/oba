@@ -129,7 +129,7 @@ public class OrganizationServiceImpl implements OrganizationService {
      */
     @Override
     @Transactional
-    public OrganizationDetailResponse updateOrganization(User user, UUID organizationId, OrganizationUpdateRequest request) {
+    public OrganizationDetailResponse updateOrganization(UUID organizationId, OrganizationUpdateRequest request) {
         Organization organization = organizationValidator.ensureOrganizationExists(organizationId);
 
         // Apply the full update: every request field is written, and a null optional field clears it.

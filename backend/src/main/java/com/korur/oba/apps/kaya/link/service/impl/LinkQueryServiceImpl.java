@@ -137,7 +137,7 @@ public class LinkQueryServiceImpl implements LinkQueryService {
         List<UUID> scopeVersionIds = versions.stream().map(Version::getId).toList();
         Set<DependencyEmbeddedResponse> linksTo = new HashSet<>();
         Set<DependencyEmbeddedResponse> usedBy = new HashSet<>();
-        addMarkdownLinks(path, self, scope, linksTo, usedBy);
+        addMarkdownLinks(path, scope, linksTo, usedBy);
 
         // Pack files are stored at repository paths, so no folder is needed to classify them.
         Optional<DeliveryPath> delivery = DeliveryPaths.classify(path, null);
@@ -177,7 +177,7 @@ public class LinkQueryServiceImpl implements LinkQueryService {
      * The Markdown links of the file, and the Markdown files of the scope that link to it. A
      * directory link does not count as a use of each file below it.
      */
-    private void addMarkdownLinks(String path, ScopeFile self, NavigableMap<String, ScopeFile> scope,
+    private void addMarkdownLinks(String path, NavigableMap<String, ScopeFile> scope,
                                   Set<DependencyEmbeddedResponse> linksTo, Set<DependencyEmbeddedResponse> usedBy) {
         Map<String, byte[]> sources = new TreeMap<>();
         scope.forEach((sourcePath, source) -> {

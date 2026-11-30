@@ -9,7 +9,8 @@ import org.springframework.stereotype.Component;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -80,7 +81,7 @@ public class CustomAuthenticationEntryPoint implements AuthenticationEntryPoint 
 
         try {
             objectMapper.writeValue(response.getWriter(), responseBody);
-        } catch (IOException ex) {
+        } catch (IOException | JacksonException ex) {
             throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED, Map.of(ExceptionConstant.MESSAGE, ex.getMessage()));
         }
     }

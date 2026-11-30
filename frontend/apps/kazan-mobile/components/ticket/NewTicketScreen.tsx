@@ -1,9 +1,8 @@
-import { usePreventRemove } from "@react-navigation/native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { File } from "expo-file-system";
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
 import * as React from "react";
-import { Keyboard, type TextInput } from "react-native";
+import { Keyboard, type TextInputInstance } from "react-native";
 
 import { HeaderSaveButton } from "@/components/account/HeaderSaveButton";
 import { canWriteBoard, flattenBoardTree, type BoardRow } from "@/components/boards/boardModel";
@@ -214,7 +213,6 @@ function useSaveCreatedDescription() {
 export function NewTicketScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const navigation = useNavigation();
   const fail = useWriteFailure();
   const askIncidentClose = useIncidentCloseGuard();
   const online = useOnlineWriteGuard();
@@ -276,7 +274,7 @@ export function NewTicketScreen() {
   // Bumped after "Create another", so the title field remounts empty and focused.
   const [round, setRound] = React.useState<number>(0);
   const form = React.useRef<TicketFormHandle>(null);
-  const titleRef = React.useRef<TextInput>(null);
+  const titleRef = React.useRef<TextInputInstance>(null);
 
   const sprintList: Sprint[] = React.useMemo(() => openSprints(sprints.data ?? []), [sprints.data]);
   const placement: string = onBoard(
@@ -391,15 +389,12 @@ export function NewTicketScreen() {
     created === null &&
     phase !== "finishing" &&
     (title.trim() !== "" || description.trim() !== "" || stagedFiles.length > 0);
-  const leaving = React.useRef<boolean>(false);
-  usePreventRemove(dirty, ({ data }) => {
-    if (leaving.current) {
-      navigation.dispatch(data.action);
-      return;
-    }
+  // Set once the user has chosen to leave, which lifts the guard below.
+  const [leaving, setLeaving] = React.useState<boolean>(false);
+  usePreventRemove(dirty && !leaving, ({ repeat }) => {
     confirmDiscardChanges(() => {
-      leaving.current = true;
-      navigation.dispatch(data.action);
+      setLeaving(true);
+      repeat();
     });
   });
 

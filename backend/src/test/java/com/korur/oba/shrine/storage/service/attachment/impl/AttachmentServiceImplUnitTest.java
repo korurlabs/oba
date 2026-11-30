@@ -166,8 +166,7 @@ class AttachmentServiceImplUnitTest {
                     .thenAnswer(invocation -> fakeHashFor(invocation.getArgument(0)));
             doThrow(new ValidationException(ExceptionDomainStorageError.VAL_FILE_ALREADY_EXISTS))
                     .when(attachmentValidator)
-                    .ensureFileNotDuplicate(eq(organizationId), any(MultipartFile.class), any(AttachmentCreateRequest.class),
-                            anyString(), any());
+                    .ensureFileNotDuplicate(eq(organizationId), any(AttachmentCreateRequest.class), anyString(), any());
 
             // Act & Assert
             assertThrows(ValidationException.class,
@@ -197,8 +196,7 @@ class AttachmentServiceImplUnitTest {
             doNothing()
                     .doThrow(new ValidationException(ExceptionDomainStorageError.VAL_FILE_ALREADY_EXISTS))
                     .when(attachmentValidator)
-                    .ensureFileNotDuplicate(eq(organizationId), any(MultipartFile.class), any(AttachmentCreateRequest.class),
-                            anyString(), any());
+                    .ensureFileNotDuplicate(eq(organizationId), any(AttachmentCreateRequest.class), anyString(), any());
 
             // Act & Assert
             assertThrows(ValidationException.class,
@@ -394,7 +392,7 @@ class AttachmentServiceImplUnitTest {
             assertThrows(ForbiddenException.class, () ->
                     attachmentServiceImpl.uploadAttachments(user, organizationId, List.of(request), List.of(file)));
             verifyNoInteractions(attachmentHashHelper, azureBlobStorageService, attachmentRepository);
-            verify(attachmentValidator, never()).ensureFileNotDuplicate(any(), any(), any(), anyString(), any());
+            verify(attachmentValidator, never()).ensureFileNotDuplicate(any(), any(), anyString(), any());
         }
 
         @Test

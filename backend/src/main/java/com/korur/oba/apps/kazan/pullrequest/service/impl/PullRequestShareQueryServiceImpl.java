@@ -68,15 +68,14 @@ public class PullRequestShareQueryServiceImpl implements PullRequestShareQuerySe
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<GithubRepositoryResponse> listGithubRepositories(User user, UUID organizationId) {
+    public List<GithubRepositoryResponse> listGithubRepositories(UUID organizationId) {
         pullRequestShareValidator.ensureGithubEnabled(organizationId);
         return pullRequestShareMapper.toRepositoryResponses(githubClient.listRepositories());
     }
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public List<GithubContributorResponse> listGithubContributors(User user, UUID organizationId,
-                                                                  long githubRepositoryId) {
+    public List<GithubContributorResponse> listGithubContributors(UUID organizationId, long githubRepositoryId) {
         pullRequestShareValidator.ensureGithubEnabled(organizationId);
         GithubRepositoryPayload repository = pullRequestShareValidator.ensureRepositoryExists(githubRepositoryId);
         return pullRequestShareMapper.toContributorResponses(githubClient.listContributors(repository.fullName()));
@@ -84,8 +83,7 @@ public class PullRequestShareQueryServiceImpl implements PullRequestShareQuerySe
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public GithubPullRequestPageResponse listGithubPullRequests(User user, UUID organizationId,
-                                                                long githubRepositoryId,
+    public GithubPullRequestPageResponse listGithubPullRequests(UUID organizationId, long githubRepositoryId,
                                                                 GithubPullRequestQueryRequest request) {
         pullRequestShareValidator.ensureGithubEnabled(organizationId);
         pullRequestShareValidator.ensurePickerQueryValid(request.getSearch(), request.getAuthors(),

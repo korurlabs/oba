@@ -29,8 +29,8 @@ import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 // 2. Third-party
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.exc.InvalidFormatException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolation;
@@ -179,7 +179,7 @@ public class GlobalExceptionHandler {
      *             path with {@link ExceptionConstant#MSG_INVALID_VALUE}.</li>
      *         <li><b>Nested fields:</b> e.g., {@code {"organization": {"contact": {"email": 123}}}} —
      *             the field path is built as {@code "organization.contact.email"} using Jackson's
-     *             {@link JsonMappingException.Reference} chain.</li>
+     *             {@link JacksonException.Reference} chain.</li>
      *       </ul>
      *       The outer message is {@link ExceptionConstant#MSG_INVALID_FIELD_VALUE}.</li>
      *
@@ -209,12 +209,12 @@ public class GlobalExceptionHandler {
 
                     if (!ife.getPath().isEmpty()) {
                         StringBuilder pathBuilder = new StringBuilder();
-                        for (JsonMappingException.Reference ref : ife.getPath()) {
-                            if (ref.getFieldName() != null) {
+                        for (JacksonException.Reference ref : ife.getPath()) {
+                            if (ref.getPropertyName() != null) {
                                 if (!pathBuilder.isEmpty()) {
                                     pathBuilder.append(".");
                                 }
-                                pathBuilder.append(ref.getFieldName());
+                                pathBuilder.append(ref.getPropertyName());
                             } else if (ref.getIndex() >= 0) {
                                 pathBuilder.append("[").append(ref.getIndex()).append("]");
                             }

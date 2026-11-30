@@ -1,5 +1,10 @@
 import * as React from "react";
-import { View, type LayoutChangeEvent, type ScrollViewProps } from "react-native";
+import {
+  View,
+  type LayoutChangeEvent,
+  type ScrollViewProps,
+  type ViewInstance,
+} from "react-native";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
 
@@ -74,7 +79,7 @@ const ListDragRow = React.memo(function ListDragRow({
   );
 
   const setRef = React.useCallback(
-    (view: View | null) => handlers.setRowRef(ticket.id, view),
+    (view: ViewInstance | null) => handlers.setRowRef(ticket.id, view),
     [handlers, ticket.id]
   );
 

@@ -153,7 +153,6 @@ public class OrganizationController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update organization")
     public ResponseEntity<CustomResponse<OrganizationDetailResponse>> updateOrganization(
-            @Parameter(hidden = true) @GetUser User user,
             @PathVariable UUID organizationId,
             @RequestBody @Valid OrganizationUpdateRequest request) {
         // Log the incoming update request.
@@ -163,7 +162,7 @@ public class OrganizationController {
                 OrganizationControllerLogConstant.ORG_UPDATE_REQUEST);
 
         // Delegate update to the service layer.
-        OrganizationDetailResponse response = organizationService.updateOrganization(user, organizationId, request);
+        OrganizationDetailResponse response = organizationService.updateOrganization(organizationId, request);
 
         // Log the completed update operation.
         loggingService.observe(

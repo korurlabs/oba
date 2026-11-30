@@ -68,41 +68,6 @@ secrets:
       deployment supplies its own connection string.
 
 vulnerabilities:
-  # The three Spring Framework advisories below are fixed in open source only
-  # in Spring Framework 7.0.9, which needs Spring Boot 4. The 6.2 line that
-  # Spring Boot 3.5 uses has no open-source fix.
-
-  # https://spring.io/security/cve-2026-47884
-  - id: CVE-2026-47884
-    purls:
-      - pkg:maven/org.springframework/spring-webmvc
-    expired_at: 2026-12-31
-    statement: >-
-      Needs an XsltView that renders a view for a "/**" mapping without an
-      explicit view name. Oba defines no XsltView. The fix is the move to
-      Spring Boot 4.
-
-  # https://spring.io/security/cve-2026-47890
-  - id: CVE-2026-47890
-    purls:
-      - pkg:maven/org.springframework/spring-webmvc
-      - pkg:maven/org.springframework/spring-webflux
-    expired_at: 2026-12-31
-    statement: >-
-      Needs view fragments sent over Server-Sent Events. Oba's only event
-      stream sends JSON data, never view fragments. The fix is the move to
-      Spring Boot 4.
-
-  # https://spring.io/security/cve-2026-47892
-  - id: CVE-2026-47892
-    purls:
-      - pkg:maven/org.springframework/spring-webflux
-    expired_at: 2026-12-31
-    statement: >-
-      Needs WebFlux functional endpoints. Oba defines no RouterFunction; its
-      API is served by annotated Spring MVC controllers. The fix is the move
-      to Spring Boot 4.
-
   # decode-uri-component 0.2.2 reaches the lock file only through
   # query-string 7, a dependency of expo-router in the kazan-mobile app. The
   # fixed 0.5 line is published as an ES module only, which query-string 7

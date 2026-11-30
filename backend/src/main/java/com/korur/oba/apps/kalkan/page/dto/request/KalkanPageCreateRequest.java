@@ -39,7 +39,8 @@ public record KalkanPageCreateRequest(
                 example = "0")
         Integer position,
 
-        @Schema(description = "Whether the page is a compliance document", example = "false")
+        @Schema(description = "Whether the page is a compliance document",
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "false")
         boolean compliance,
 
         @NotEmpty(message = "At least one translation is required")

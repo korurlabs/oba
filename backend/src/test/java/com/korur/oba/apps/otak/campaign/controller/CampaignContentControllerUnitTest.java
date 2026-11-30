@@ -35,7 +35,6 @@ import com.korur.oba.apps.otak.campaign.service.CampaignContentService;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 @ExtendWith(MockitoExtension.class)
@@ -52,14 +51,10 @@ class CampaignContentControllerUnitTest {
 
     private CampaignContentController controller;
 
-    private User user;
-
     @BeforeEach
     void setUp() {
         controller = new CampaignContentController(campaignContentService, campaignContentQueryService,
                 new LoggingService());
-        user = User.builder().build();
-        user.setId(UUID.randomUUID());
     }
 
     @Test
@@ -105,7 +100,7 @@ class CampaignContentControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<List<CampaignContentResponse>>> response =
-                controller.listContents(user, organizationId, campaignId);
+                controller.listContents(organizationId, campaignId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -124,7 +119,7 @@ class CampaignContentControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<CampaignContentResponse>> response =
-                controller.createContent(user, organizationId, campaignId, request);
+                controller.createContent(organizationId, campaignId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -143,7 +138,7 @@ class CampaignContentControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<CampaignContentResponse>> response =
-                controller.updateContent(user, organizationId, campaignId, contentId, request);
+                controller.updateContent(organizationId, campaignId, contentId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -159,7 +154,7 @@ class CampaignContentControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<Void>> response =
-                controller.deleteContent(user, organizationId, campaignId, contentId);
+                controller.deleteContent(organizationId, campaignId, contentId);
 
         // Assert
         verify(campaignContentService).delete(organizationId, campaignId, contentId);

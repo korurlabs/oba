@@ -31,7 +31,6 @@ import com.korur.oba.apps.otak.relation.dto.response.RelationListResponse;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 @ExtendWith(MockitoExtension.class)
@@ -44,13 +43,9 @@ class BattlefieldControllerUnitTest {
 
     private BattlefieldController controller;
 
-    private User user;
-
     @BeforeEach
     void setUp() {
         controller = new BattlefieldController(battlefieldQueryService, new LoggingService());
-        user = User.builder().build();
-        user.setId(UUID.randomUUID());
     }
 
     @Test
@@ -89,7 +84,7 @@ class BattlefieldControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<List<RelationListResponse>>> response =
-                controller.getBattlefield(user, organizationId);
+                controller.getBattlefield(organizationId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);

@@ -58,17 +58,17 @@ class KalkanPageRecentRequestUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1", "100"})
-    void limitAtTheBounds_isValid(String limit) {
+    @ValueSource(ints = {1, 100})
+    void limitAtTheBounds_isValid(int limit) {
         // Arrange
         KalkanPageRecentRequest query = new KalkanPageRecentRequest();
 
         // Act
-        BindingResult result = bind(query, params("limit", limit));
+        BindingResult result = bind(query, params("limit", String.valueOf(limit)));
 
         // Assert
         assertThat(result.hasErrors()).isFalse();
-        assertThat(query.getLimit()).isEqualTo(Integer.parseInt(limit));
+        assertThat(query.getLimit()).isEqualTo(limit);
         assertThat(validator.validate(query)).isEmpty();
     }
 

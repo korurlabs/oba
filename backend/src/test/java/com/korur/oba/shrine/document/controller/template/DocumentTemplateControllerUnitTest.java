@@ -109,7 +109,7 @@ class DocumentTemplateControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<List<DocumentTemplateListResponse>>> response =
-                controller.listDocumentTemplates(user, organizationId, request);
+                controller.listDocumentTemplates(organizationId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -145,7 +145,7 @@ class DocumentTemplateControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<DocumentTemplateDetailResponse>> response =
-                controller.getDocumentTemplate(user, organizationId, templateId);
+                controller.getDocumentTemplate(organizationId, templateId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -200,7 +200,7 @@ class DocumentTemplateControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<Void>> response =
-                controller.deleteDocumentTemplate(user, organizationId, templateId);
+                controller.deleteDocumentTemplate(organizationId, templateId);
 
         // Assert
         verify(documentTemplateService).delete(organizationId, templateId);

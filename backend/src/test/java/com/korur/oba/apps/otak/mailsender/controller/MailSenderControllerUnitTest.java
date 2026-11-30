@@ -98,7 +98,7 @@ class MailSenderControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<List<MailSenderListResponse>>> response =
-                controller.listMailSenders(user, organizationId);
+                controller.listMailSenders(organizationId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -131,7 +131,7 @@ class MailSenderControllerUnitTest {
         UUID mailSenderId = UUID.randomUUID();
 
         // Act
-        ResponseEntity<CustomResponse<Void>> response = controller.deleteMailSender(user, organizationId, mailSenderId);
+        ResponseEntity<CustomResponse<Void>> response = controller.deleteMailSender(organizationId, mailSenderId);
 
         // Assert
         verify(mailSenderService).delete(organizationId, mailSenderId);

@@ -84,7 +84,6 @@ public class CampaignController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<CampaignListResponse>>> listCampaigns(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject CampaignQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, CampaignControllerLogConstant.CAMPAIGN_LIST_REQUEST);
@@ -147,7 +146,6 @@ public class CampaignController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<CampaignDetailResponse>> getCampaign(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID campaignId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, CampaignControllerLogConstant.CAMPAIGN_GET_REQUEST);
@@ -181,7 +179,6 @@ public class CampaignController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<CampaignDetailResponse>> updateCampaign(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID campaignId,
             @RequestBody @Valid CampaignUpdateRequest request) {
@@ -213,7 +210,6 @@ public class CampaignController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteCampaign(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID campaignId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, CampaignControllerLogConstant.CAMPAIGN_DELETE_REQUEST);

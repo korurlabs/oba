@@ -31,13 +31,13 @@ class FakeFile {
     return sizes.get(this.uri) ?? 0;
   }
 
-  copy(target: FakeFile): void {
+  async copy(target: FakeFile): Promise<void> {
     if (failingCopies.has(this.uri)) throw new Error(`cannot copy ${this.uri}`);
     copies.push({ from: this.uri, to: target.uri });
     sizes.set(target.uri, sizes.get(this.uri) ?? 0);
   }
 
-  write(content: string, options?: { encoding?: string }): void {
+  async write(content: string, options?: { encoding?: string }): Promise<void> {
     writes.push({ uri: this.uri, content, encoding: options?.encoding });
     sizes.set(this.uri, content.length);
   }

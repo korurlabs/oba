@@ -6,8 +6,8 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
 // 2. Third-party
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -111,7 +111,7 @@ public abstract class AbstractIngestIT extends AbstractTenantIT {
                 .content(json(body)));
     }
 
-    protected String json(Object value) throws JsonProcessingException {
+    protected String json(Object value) throws JacksonException {
         return objectMapper.writeValueAsString(value);
     }
 

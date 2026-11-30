@@ -1,7 +1,7 @@
 package com.korur.oba.dojo.annotation;
 
 import com.fasterxml.jackson.annotation.JacksonAnnotationsInside;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import com.korur.oba.dojo.converter.ToUpperCaseConverter;
 
 import java.lang.annotation.Documented;

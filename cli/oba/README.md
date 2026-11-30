@@ -1,6 +1,6 @@
 # Oba CLI
 
-`oba` works with the Oba apps from a terminal. The command path picks the app (`oba otak ...`). This version signs a user in, chooses the organization, lists Otak relations (leads, customers and suppliers) with their ids (`oba otak relation list`), creates, updates and deletes them and their contact persons (`oba otak contact`) from one JSON object on stdin, manages ICPs (also worked out with Claude Code in `oba otak icp brainstorm`) and events (`oba otak event`), finds new leads for an ICP, each with up to two business contacts, with Claude Code, prepares outreaches and manages the attachments of an outreach's mail or a relation (`oba otak outreach`, `attachment`). `oba legal-entity` keeps the companies in whose name the organization issues documents, and `oba document` creates a relation's documents and the organization's document templates from HTML files, renders their PDF locally, and attaches a document's PDF to a mail. `oba kalkan` reads and writes the Kalkan pages of the organization and their attachments, and uploads a directory of Markdown pages (see Kalkan pages). `oba kaya` delivers the organization's agent config to Claude Code as signed releases and records its sessions (see Kaya).
+`oba` works with the Oba apps from a terminal. The command path picks the app (`oba otak ...`). This version signs a user in, chooses the organization, lists Otak relations (leads, customers and suppliers) with their ids (`oba otak relation list`), creates, updates and deletes them and their contact persons (`oba otak contact`) from one JSON object on stdin, manages ICPs (also worked out with Claude Code in `oba otak icp brainstorm`) and events (`oba otak event`), finds new leads for an ICP, each with up to two business contacts, with Claude Code, prepares outreaches and manages the attachments of an outreach's mail or a relation (`oba otak outreach`, `attachment`). `oba legal-entity` keeps the companies in whose name the organization issues documents, and `oba document` creates a relation's documents and the organization's document templates from HTML files, renders their PDF locally, and attaches a document's PDF to a mail. `oba kalkan` reads and writes the Kalkan pages of the organization and their attachments, uploads a directory of Markdown pages, and manages who holds which level on a root page (see Kalkan pages). `oba kaya` delivers the organization's agent config to Claude Code as signed releases and records its sessions (see Kaya).
 
 ## Install
 
@@ -125,6 +125,20 @@ On create and upload the local images of the HTML (`<img src="../../images/logo-
 - `document template create` needs `--file`, `--type` and `--language`; the name defaults to the file name without extension unless `--name` gives one, and is unique per language in the organization (`DOC_STA_001`). `--legal-entity` binds it to one legal entity. It sends `POST /document-templates`, then `PUT .../{id}/files`; when the files fail, the error names the new id and the `oba document template upload` command that finishes it. Name, type, language and legal entity of an existing template are edited in the Otak web app.
 
 Documents need the MEMBER role and access to Otak, since every document belongs to an Otak relation; attaching to a mail needs the ADMIN role. Templates are read by any member; their writes need ADMIN.
+
+## Arguments, stdin and flags
+
+A new command takes its input the way the Otak, Ulak and Kalkan commands do:
+
+1. The record the command acts on (an id, an e-mail, a key or a path) is a required positional argument: `oba otak relation delete <id>`, `oba ulak member role <email|userId> <ROLE>`, `oba otak contact delete <relationId> <contactId>`.
+2. The fields of a record on create and update come as one JSON object on stdin. `update` changes only the given keys, and `--help` lists the fields from the live API: `oba ulak org update < patch.json`.
+3. Flags carry everything else:
+   - list filters: `--search`, `--type`, `--stage`, `--period`, `--event`;
+   - optional values with a default and links to another record: `--role`, `--name`, `--legal-entity`, `--file`, `--output`;
+   - behaviour switches: `--yes`, `--force`.
+4. The global flags of the next section work on every command.
+
+`oba legal-entity create` and `update` and `oba document create` take their fields as flags; they are older than this convention and are no model for new commands.
 
 ## Global flags and OBA_TOKEN
 
@@ -537,6 +551,20 @@ Both subcommands need `--page`, the path of the page, checked before any call; a
 
 Listing needs the VIEW level on the page's root, adding EDIT. An attachment of a Kalkan page is kept as a record and is never deleted, so there is no `delete`: the API refuses every delete with `KLK_SEC_002`.
 
+## Kalkan permissions
+
+```sh
+oba kalkan permission list isms                                         # NAME, LEVEL, USER ID
+oba kalkan permission grant teknoloji --user ana@example.com --level view
+oba kalkan permission revoke teknoloji --user ana@example.com --yes
+```
+
+Grants sit on root pages only and reach every page below them: `view` reads, `edit` also writes pages, `manage` also changes the grants. `<root>` is one slug; a path below a root fails with exit 1 before any call, and a root you cannot see exits 2. Every subcommand needs MANAGE on the root (else 403, exit 3). An organization owner holds MANAGE on every root without a grant and is not listed; whoever creates a root is granted MANAGE on it. A guest holds at most `view` (`KLK_VAL_003`, exit 1). `--user` takes an email or a user id.
+
+- `grant` gives a member a level or changes the one they hold. A member who already holds the level is left as is and nothing is sent, so a script can run the same grant again.
+- `revoke` asks for confirmation; without a terminal it needs `--yes`. A member who holds no grant is reported on stderr, nothing is sent and the run exits 0. The API keeps a revoked grant on record.
+- The API replaces the complete grant list in one call, so `grant` and `revoke` read the list, change one entry and send it back. With `--json` the result is the list after the change.
+
 ## Kaya
 
 `oba kaya` keeps the agent config of Claude Code with Kaya: it seeds an organization's agent config from its repositories (`seed`), makes every repository of the organization compose a pack (`pack required`), delivers that config to Claude Code sessions as signed releases (`install`, `launch`, `sync`, `refresh`, `status`, `watch`, `hook`), checks that delivery on the machine and in a checkout (`doctor`), proposes changes of that config for review (`propose`), shares lessons between sessions and repositories (`lessons`), and records Claude Code sessions for Kaya (`hook record`, `sender`, `statusline`).
@@ -720,9 +748,9 @@ The packages are grouped as in the Oba backend: `dojo` is the technical foundati
 | `cmd/` | the root command; it adds the platform commands and one command group per app, and `oba ulak` |
 | `cmd/shrine/` | the platform commands `login`, `logout`, `org`, `legal-entity` and `document` (with `document template`) |
 | `cmd/apps/<app>/` | `NewCmd()` builds `oba <app>` and adds the commands of each domain (`cmd/apps/otak/`, `cmd/apps/kalkan/`, `cmd/apps/kaya/`) |
-| `cmd/apps/<app>/<domain>/` | the commands of one domain, one file per command; `NewCmd()` builds `oba <app> <domain>` (`cmd/apps/otak/relation/`, `contact/`, `icp/`, `event/`, `find/`, `mailtemplate/`, `outreach/`, `attachment/`; `cmd/apps/kalkan/page/`, `upload/`, `attachment/`; `cmd/apps/ulak/org/`, `member/`, `invite/`, `settings/`; `cmd/apps/kaya/delivery/` (sync, refresh, status, launch, watch, doctor), `hook/`, `githook/`, `statusline/`, `install/`, `seed/`, `pack/`, `propose/`, `lessons/`, `sender/`, `signingkey/`) |
+| `cmd/apps/<app>/<domain>/` | the commands of one domain, one file per command; `NewCmd()` builds `oba <app> <domain>` (`cmd/apps/otak/relation/`, `contact/`, `icp/`, `event/`, `find/`, `mailtemplate/`, `outreach/`, `attachment/`; `cmd/apps/kalkan/page/`, `upload/`, `attachment/`, `permission/`; `cmd/apps/ulak/org/`, `member/`, `invite/`, `settings/`; `cmd/apps/kaya/delivery/` (sync, refresh, status, launch, watch, doctor), `hook/`, `githook/`, `statusline/`, `install/`, `seed/`, `pack/`, `propose/`, `lessons/`, `sender/`, `signingkey/`) |
 | `internal/apps/<app>/<domain>/` | the logic of one domain of an app (`internal/apps/otak/relation/`, `contact/`, `icp/`, `event/`, `find/`, `mailtemplate/`, `outreach/`, `attachment/`; `internal/apps/ulak/org/`, `member/`, `invite/`, `settings/` (the supported-apps table), and `role/`, the role check that `invite` and `member` share) |
-| `internal/apps/kalkan/<domain>/` | the logic of Kalkan's domains: `page/` (the tree, a page and its translations, the upsert from a file or stdin, delete), `upload/` (`kalkan.yaml`, reading a directory into pages with their front matter, links and linked files, the run with its outcomes, report and exit status) and `attachment/` (the page an attachment belongs to and the files to add) |
+| `internal/apps/kalkan/<domain>/` | the logic of Kalkan's domains: `page/` (the tree, a page and its translations, the upsert from a file or stdin, delete), `upload/` (`kalkan.yaml`, reading a directory into pages with their front matter, links and linked files, the run with its outcomes, report and exit status) `attachment/` (the page an attachment belongs to and the files to add) and `permission/` (the root a grant sits on, the level, and the grant and revoke over the complete grant list) |
 | `internal/apps/kaya/<domain>/` | the logic of Kaya's domains: `delivery/` (trusted keys, manifests, the blob cache, versions and the switch, sessions, the launcher and the watcher, the outcome texts, the repository list and recognition, the exclude block, the release floors), `hook/`, `githook/` (the global git hooks), `statusline/`, `install/`, `seed/`, `propose/`, `lessons/`, `capture/` (one hook event into the local queue) and `sender/` (the queue to Kaya) |
 | `internal/apps/kaya/client/` | the Kaya API client: every call takes a context, user calls are signed through `internal/shrine/session`, the others with the machine token |
 | `internal/apps/kaya/machine/` | the machine token (`KAYA_RECORDER_TOKEN`, else Kagi), the API URL of the machine calls (`OBA_API_URL`, else production, never the stored session), the https-or-loopback check and a client with the token |
@@ -736,7 +764,7 @@ The packages are grouped as in the Oba backend: `dojo` is the technical foundati
 | `internal/shrine/session/` | the signed-in client for the current organization, the bearer (API URL, organization, refreshing token) of a client of its own such as Kaya's, the current user and its id, the organization name and the API URL |
 | `internal/connect/claude/` | running Claude Code headless and reading its stream-json output; returns the result as JSON |
 | `internal/dojo/config/` | API URL, issuer and client id resolution, `config.json` and the current organization |
-| `internal/dojo/client/` | the API client: the `CustomResponse` envelope, `APIError`, refresh and retry (`ErrSessionExpired` when a session cannot be refreshed), the Kalkan page calls and path rules, paged lists, exit codes, multipart uploads with a Content-Type per part, and downloads from signed URLs without the token |
+| `internal/dojo/client/` | the API client: the `CustomResponse` envelope, `APIError`, refresh and retry (`ErrSessionExpired` when a session cannot be refreshed), the Kalkan page and permission calls and path rules, paged lists, exit codes, multipart uploads with a Content-Type per part, and downloads from signed URLs without the token |
 | `internal/dojo/pdf/` | inlining local images as data URIs and rendering HTML to PDF with `weasyprint` |
 | `internal/dojo/docfile/` | the file forms the document, template, mail-template and outreach commands share: the MAIL file, the language and type values, the extension check, loading and rendering an HTML file, and writing a download |
 | `internal/dojo/attachment/` | the attachments of any storage parent that Otak, Kazan and Kalkan share: reading and checking local files, list, table, find, upload and delete |

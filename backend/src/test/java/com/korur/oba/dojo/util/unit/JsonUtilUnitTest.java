@@ -3,15 +3,14 @@ package com.korur.oba.dojo.util.unit;
 // 1. Framework-level
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 2. Third-party
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.exc.InvalidFormatException;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -49,10 +48,9 @@ class JsonUtilUnitTest {
     @Nested
     class SpringBootMapperReads {
 
-        // Mirrors the Spring Boot default mapper the REST API binds request bodies with.
-        private final ObjectMapper mapper = Jackson2ObjectMapperBuilder.json()
-                .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .build();
+        // Mirrors the Spring Boot default mapper the REST API binds request bodies with: Jackson 3
+        // defaults, which read and write java.time values as ISO text without extra configuration.
+        private final ObjectMapper mapper = JsonMapper.builder().build();
 
         @Test
         void readInstant_withZ_returnsUtcMoment() throws Exception {

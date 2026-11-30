@@ -28,7 +28,7 @@ public interface InvitationService {
     /**
      * Revokes a pending invitation.
      */
-    void revokeInvitation(User user, UUID organizationId, UUID invitationId);
+    void revokeInvitation(UUID organizationId, UUID invitationId);
 
     /**
      * Processes an invitation decision (accept or decline) by the invited user.

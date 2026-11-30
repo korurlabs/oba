@@ -109,7 +109,7 @@ class OutreachControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<List<OutreachListResponse>>> response =
-                controller.listOutreaches(user, organizationId, request);
+                controller.listOutreaches(organizationId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -146,7 +146,7 @@ class OutreachControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<OutreachDetailResponse>> response =
-                controller.updateOutreach(user, organizationId, outreachId, request);
+                controller.updateOutreach(organizationId, outreachId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -164,7 +164,7 @@ class OutreachControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<OutreachDetailResponse>> response =
-                controller.getOutreach(user, organizationId, outreachId);
+                controller.getOutreach(organizationId, outreachId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -179,7 +179,7 @@ class OutreachControllerUnitTest {
         UUID outreachId = UUID.randomUUID();
 
         // Act
-        ResponseEntity<CustomResponse<Void>> response = controller.deleteOutreach(user, organizationId, outreachId);
+        ResponseEntity<CustomResponse<Void>> response = controller.deleteOutreach(organizationId, outreachId);
 
         // Assert
         verify(outreachService).delete(organizationId, outreachId);
@@ -198,7 +198,7 @@ class OutreachControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<OutreachDetailResponse>> response =
-                controller.sendOutreach(user, organizationId, outreachId, request);
+                controller.sendOutreach(organizationId, outreachId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);

@@ -68,12 +68,12 @@ class GithubPullRequestControllerUnitTest {
         // Arrange
         GithubRepositoryResponse repository = new GithubRepositoryResponse(PullRequestMocks.GITHUB_REPOSITORY_ID,
                 PullRequestMocks.REPOSITORY_FULL_NAME, true);
-        when(pullRequestShareQueryService.listGithubRepositories(user, organizationId))
+        when(pullRequestShareQueryService.listGithubRepositories(organizationId))
                 .thenReturn(List.of(repository));
 
         // Act
         ResponseEntity<CustomResponse<List<GithubRepositoryResponse>>> response =
-                controller.listGithubRepositories(user, organizationId);
+                controller.listGithubRepositories(organizationId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -86,11 +86,11 @@ class GithubPullRequestControllerUnitTest {
     @Test
     void listGithubRepositories_githubNotConnected_propagatesNotFound() {
         // Arrange
-        when(pullRequestShareQueryService.listGithubRepositories(user, organizationId)).thenThrow(
+        when(pullRequestShareQueryService.listGithubRepositories(organizationId)).thenThrow(
                 new NotFoundException(ExceptionDomainKazanError.NOT_GITHUB_NOT_CONFIGURED));
 
         // Act and assert
-        assertThatThrownBy(() -> controller.listGithubRepositories(user, organizationId))
+        assertThatThrownBy(() -> controller.listGithubRepositories(organizationId))
                 .isInstanceOf(NotFoundException.class);
     }
 
@@ -104,12 +104,12 @@ class GithubPullRequestControllerUnitTest {
                 new GithubPullRequestSummaryResponse(379, "Mobile menu", GithubPullRequestState.OPEN, "ada-dev",
                         Instant.parse("2026-10-27T08:00:00Z"), "https://github.com/senseylabs/fabrikam/pull/379")),
                 2, true, false);
-        when(pullRequestShareQueryService.listGithubPullRequests(user, organizationId,
+        when(pullRequestShareQueryService.listGithubPullRequests(organizationId,
                 PullRequestMocks.GITHUB_REPOSITORY_ID, query)).thenReturn(page);
 
         // Act
         ResponseEntity<CustomResponse<GithubPullRequestPageResponse>> response =
-                controller.listGithubPullRequests(user, organizationId, PullRequestMocks.GITHUB_REPOSITORY_ID, query);
+                controller.listGithubPullRequests(organizationId, PullRequestMocks.GITHUB_REPOSITORY_ID, query);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -144,12 +144,12 @@ class GithubPullRequestControllerUnitTest {
         // Arrange
         List<GithubContributorResponse> contributors = List.of(new GithubContributorResponse("ada-dev"),
                 new GithubContributorResponse("github-actions[bot]"));
-        when(pullRequestShareQueryService.listGithubContributors(user, organizationId,
+        when(pullRequestShareQueryService.listGithubContributors(organizationId,
                 PullRequestMocks.GITHUB_REPOSITORY_ID)).thenReturn(contributors);
 
         // Act
         ResponseEntity<CustomResponse<List<GithubContributorResponse>>> response =
-                controller.listGithubContributors(user, organizationId, PullRequestMocks.GITHUB_REPOSITORY_ID);
+                controller.listGithubContributors(organizationId, PullRequestMocks.GITHUB_REPOSITORY_ID);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -162,11 +162,11 @@ class GithubPullRequestControllerUnitTest {
     @Test
     void listGithubContributors_serviceRefuses_propagatesTheError() {
         // Arrange
-        when(pullRequestShareQueryService.listGithubContributors(user, organizationId, 999L)).thenThrow(
+        when(pullRequestShareQueryService.listGithubContributors(organizationId, 999L)).thenThrow(
                 new NotFoundException(ExceptionDomainKazanError.NOT_GITHUB_REPOSITORY_FOUND));
 
         // Act and assert
-        assertThatThrownBy(() -> controller.listGithubContributors(user, organizationId, 999L))
+        assertThatThrownBy(() -> controller.listGithubContributors(organizationId, 999L))
                 .isInstanceOf(NotFoundException.class);
     }
 
@@ -175,12 +175,12 @@ class GithubPullRequestControllerUnitTest {
         // Arrange
         GithubPullRequestQueryRequest query = new GithubPullRequestQueryRequest();
         GithubPullRequestPageResponse page = new GithubPullRequestPageResponse(List.of(), 1, false, true);
-        when(pullRequestShareQueryService.listGithubPullRequests(user, organizationId,
+        when(pullRequestShareQueryService.listGithubPullRequests(organizationId,
                 PullRequestMocks.GITHUB_REPOSITORY_ID, query)).thenReturn(page);
 
         // Act
         ResponseEntity<CustomResponse<GithubPullRequestPageResponse>> response =
-                controller.listGithubPullRequests(user, organizationId, PullRequestMocks.GITHUB_REPOSITORY_ID, query);
+                controller.listGithubPullRequests(organizationId, PullRequestMocks.GITHUB_REPOSITORY_ID, query);
 
         // Assert
         assertThat(response.getBody().data().resultsLimited()).isTrue();

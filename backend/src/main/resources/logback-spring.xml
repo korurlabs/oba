@@ -25,13 +25,13 @@
         The <includeMdcKeyName> whitelist below restricts which MDC keys appear in output,
         preventing accidental leakage of unexpected MDC entries.
 
-        Pretty-printed JSON is enabled via PrettyPrintingJsonGeneratorDecorator,
+        Pretty-printed JSON is enabled via PrettyPrintingDecorator,
           so output is human-readable without external tools.
     -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder class="net.logstash.logback.encoder.LogstashEncoder">
 
-            <jsonGeneratorDecorator class="net.logstash.logback.decorate.PrettyPrintingJsonGeneratorDecorator"/>
+            <decorator class="net.logstash.logback.decorate.PrettyPrintingDecorator"/>
 
             <!-- Blank line between JSON blocks for visual separation -->
             <lineSeparator>&#10;&#10;</lineSeparator>

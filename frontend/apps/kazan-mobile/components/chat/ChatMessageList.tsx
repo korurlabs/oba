@@ -572,7 +572,7 @@ export function ChatMessageList({
         ListHeaderComponent={
           isFetchingNextPage ? (
             <ActivityIndicator className="py-3" color={colors.mutedForeground} />
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={
           isFetchPreviousPageError ? (
@@ -590,7 +590,7 @@ export function ChatMessageList({
             />
           ) : isFetchingPreviousPage ? (
             <ActivityIndicator className="py-3" color={colors.mutedForeground} />
-          ) : hasPreviousPage ? null : (
+          ) : hasPreviousPage || header === null ? undefined : (
             header
           )
         }

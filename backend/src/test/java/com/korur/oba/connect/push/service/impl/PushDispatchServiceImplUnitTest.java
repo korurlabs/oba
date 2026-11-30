@@ -303,7 +303,9 @@ class PushDispatchServiceImplUnitTest {
             when(expoPushClient.send(anyList())).thenAnswer(invocation -> {
                 List<?> chunk = invocation.getArgument(0);
                 List<ExpoPushTicket> tickets = new ArrayList<>();
-                chunk.forEach(message -> tickets.add(ok(UUID.randomUUID().toString())));
+                for (int i = 0; i < chunk.size(); i++) {
+                    tickets.add(ok(UUID.randomUUID().toString()));
+                }
                 return tickets;
             });
 

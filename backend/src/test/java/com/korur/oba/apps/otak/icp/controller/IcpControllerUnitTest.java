@@ -118,7 +118,7 @@ class IcpControllerUnitTest {
 
         // Act
         ResponseEntity<CustomResponse<IcpDetailResponse>> response =
-                controller.updateIcp(user, organizationId, icpId, request);
+                controller.updateIcp(organizationId, icpId, request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -134,7 +134,7 @@ class IcpControllerUnitTest {
         when(icpQueryService.get(organizationId, icpId)).thenReturn(detail);
 
         // Act
-        ResponseEntity<CustomResponse<IcpDetailResponse>> response = controller.getIcp(user, organizationId, icpId);
+        ResponseEntity<CustomResponse<IcpDetailResponse>> response = controller.getIcp(organizationId, icpId);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -148,7 +148,7 @@ class IcpControllerUnitTest {
         UUID icpId = UUID.randomUUID();
 
         // Act
-        ResponseEntity<CustomResponse<Void>> response = controller.deleteIcp(user, organizationId, icpId);
+        ResponseEntity<CustomResponse<Void>> response = controller.deleteIcp(organizationId, icpId);
 
         // Assert
         verify(icpService).delete(organizationId, icpId);

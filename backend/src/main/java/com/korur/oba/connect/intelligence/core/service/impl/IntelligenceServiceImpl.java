@@ -140,7 +140,7 @@ public class IntelligenceServiceImpl implements IntelligenceService {
             // Apply runtime model override when provided. Falls back to the provider's default model
             // configured via spring.ai.<provider>.chat.options.model when null/blank.
             if (model != null && !model.isBlank()) {
-                ChatOptions options = ChatOptions.builder().model(model).build();
+                ChatOptions.Builder<?> options = ChatOptions.builder().model(model);
                 request = request.options(options);
             }
 

@@ -1,5 +1,4 @@
-import { usePreventRemove } from "@react-navigation/native";
-import { Stack, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
 import { GitBranch, Plus, Users } from "lucide-react-native";
 import * as React from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
@@ -92,7 +91,6 @@ interface PullRequestFacts {
 export default function SharePullRequestScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const navigation = useNavigation();
   const params = useLocalSearchParams<{ shareId?: string; messageId?: string }>();
   const shareId: string | null = params.shareId || null;
   const messageId: string | null = params.messageId || null;
@@ -133,16 +131,13 @@ export default function SharePullRequestScreen() {
   );
   const blocked: boolean = Object.keys(problems).length > 0 || (editing && !share);
   const dirty: boolean = picked !== null || touched;
-  const leaving = React.useRef<boolean>(false);
+  // Set once the user has chosen to leave, which lifts the guard below.
+  const [leaving, setLeaving] = React.useState<boolean>(false);
 
-  usePreventRemove(dirty, ({ data }) => {
-    if (leaving.current) {
-      navigation.dispatch(data.action);
-      return;
-    }
+  const allowRemove = usePreventRemove(dirty && !leaving, ({ repeat }) => {
     confirmDiscardChanges(() => {
-      leaving.current = true;
-      navigation.dispatch(data.action);
+      setLeaving(true);
+      repeat();
     });
   });
 
@@ -151,7 +146,8 @@ export default function SharePullRequestScreen() {
   };
 
   const finish = (message: string): void => {
-    leaving.current = true;
+    setLeaving(true);
+    allowRemove();
     toast.success(message);
     close();
   };
