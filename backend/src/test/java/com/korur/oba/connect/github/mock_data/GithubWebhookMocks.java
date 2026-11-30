@@ -65,9 +65,9 @@ public final class GithubWebhookMocks {
         return body.getBytes(StandardCharsets.UTF_8);
     }
 
-    private static String envelope(String action, long installationId, String parts) {
+    private static String envelope(String action, String installationId, String parts) {
         return """
-                {"action":"%s","installation":{"id":%d,"node_id":"MDIz"},
+                {"action":"%s","installation":{"id":%s,"node_id":"MDIz"},
                  "repository":{"id":42,"full_name":"%s","private":true,"default_branch":"main"},
                  "sender":{"login":"ada-dev","type":"User","id":7},
                  %s}
@@ -84,15 +84,15 @@ public final class GithubWebhookMocks {
     }
 
     public static String pullRequest(String action, String mergedAt) {
-        return envelope(action, Long.parseLong(INSTALLATION_ID), "\"number\":17," + pullRequestPart(mergedAt));
+        return envelope(action, INSTALLATION_ID, "\"number\":17," + pullRequestPart(mergedAt));
     }
 
     public static String pullRequestOfInstallation(long installationId) {
-        return envelope("opened", installationId, "\"number\":17," + pullRequestPart(null));
+        return envelope("opened", Long.toString(installationId), "\"number\":17," + pullRequestPart(null));
     }
 
     public static String review() {
-        return envelope("submitted", Long.parseLong(INSTALLATION_ID), """
+        return envelope("submitted", INSTALLATION_ID, """
                 "review":{"id":901,"user":{"login":"reviewer-one","type":"User"},"body":"Please rename it",
                  "state":"changes_requested","commit_id":"head-sha-1",
                  "html_url":"https://github.com/acme/shop/pull/17#pullrequestreview-901",
@@ -101,7 +101,7 @@ public final class GithubWebhookMocks {
     }
 
     public static String reviewComment() {
-        return envelope("created", Long.parseLong(INSTALLATION_ID), """
+        return envelope("created", INSTALLATION_ID, """
                 "comment":{"id":5001,"pull_request_review_id":901,"in_reply_to_id":null,
                  "user":{"login":"reviewer-one","type":"User"},"body":"Off by one here","path":"src/menu.ts",
                  "line":12,"commit_id":"head-sha-1",
@@ -114,7 +114,7 @@ public final class GithubWebhookMocks {
         String pullRequest = onPullRequest
                 ? ",\"pull_request\":{\"url\":\"https://api.github.com/repos/x/pulls/17\",\"merged_at\":null}"
                 : "";
-        return envelope("created", Long.parseLong(INSTALLATION_ID), """
+        return envelope("created", INSTALLATION_ID, """
                 "issue":{"number":17,"title":"Fix the menu","state":"open","updated_at":"2026-11-29T09:00:00Z",
                  "user":{"login":"kazan-agent","type":"User"}%s},
                 "comment":{"id":7001,"user":{"login":"github-actions[bot]","type":"Bot"},"body":"Deployed",
@@ -124,7 +124,7 @@ public final class GithubWebhookMocks {
     }
 
     public static String workflowRun() {
-        return envelope("completed", Long.parseLong(INSTALLATION_ID), """
+        return envelope("completed", INSTALLATION_ID, """
                 "workflow_run":{"id":30433642,"name":"CI","path":".github/workflows/ci.yml","event":"pull_request",
                  "status":"completed","conclusion":"failure","head_sha":"head-sha-1",
                  "head_branch":"fix/ACME-17-menu","run_attempt":2,
