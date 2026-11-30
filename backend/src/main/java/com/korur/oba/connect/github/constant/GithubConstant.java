@@ -6,6 +6,7 @@ package com.korur.oba.connect.github.constant;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 // 4. Internal
@@ -109,7 +110,8 @@ public final class GithubConstant {
     // GitHub's search serves only the first 1000 hits, whatever total_count says.
     public static final int SEARCH_MAX_RESULTS = 1000;
     public static final int FIRST_PAGE = 1;
-    // GitHub's largest page for the review, comment, commit, file, workflow run and job lists.
+    // GitHub's largest page for the open and closed pull request, review, comment, commit, file, workflow
+    // run and job lists.
     public static final int ACTIVITY_PER_PAGE = 100;
     // 1000 reviews or comments of one pull request; a longer thread is read up to there.
     public static final int ACTIVITY_MAX_PAGES = 10;
@@ -121,6 +123,8 @@ public final class GithubConstant {
     // 300 human approval check runs of the approvals App on one commit; one approval of a commit
     // posts one, so more is not expected.
     public static final int CHECK_RUNS_MAX_PAGES = 3;
+    // 300 open pull requests of one repository; a repository with more is read up to there.
+    public static final int OPEN_PULL_REQUESTS_MAX_PAGES = 3;
 
     // ── Job logs ────────────────────────────────────────────────────────────
     // A run's own output fills its log, so the read is bounded however much it printed: a longer
@@ -206,6 +210,12 @@ public final class GithubConstant {
     public static final String CHECK_RUN_STATUS_COMPLETED = "completed";
 
     public static final String CHECK_RUN_CONCLUSION_SUCCESS = "success";
+
+    // The conclusions with which a check satisfies a required check: "Required status checks must have
+    // a successful, skipped, or neutral status"
+    // (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+    public static final Set<String> PASSING_CHECK_RUN_CONCLUSIONS =
+            Set.of(CHECK_RUN_CONCLUSION_SUCCESS, "neutral", "skipped");
 
     // Shown on the check's page. It names no person, because the repository may be public.
     public static final String APPROVAL_CHECK_RUN_TITLE = "Approved in Kazan";

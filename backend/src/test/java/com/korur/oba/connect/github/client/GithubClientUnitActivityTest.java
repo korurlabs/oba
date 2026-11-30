@@ -41,10 +41,12 @@ import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
 import com.korur.oba.connect.github.dto.GithubJobLogPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.dto.GithubWorkflowJobPayload;
 import com.korur.oba.connect.github.dto.GithubWorkflowRunPayload;
+import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.mapper.GithubPayloadMapperImpl;
 import com.korur.oba.connect.github.mock_data.GithubMocks;
@@ -55,8 +57,8 @@ import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorE
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * The pull request activity calls: reviews, comments, commits, files, workflow runs, jobs and job
- * logs. Each asks for a token with only the permission its endpoint requires: Pull requests read for
+ * The pull request activity calls: open and closed pull requests, reviews, comments, commits, files,
+ * workflow runs, jobs and job logs. Each asks for a token with only the permission its endpoint requires: Pull requests read for
  * the pull request reads, Actions read for the GitHub Actions reads.
  */
 @ExtendWith(MockitoExtension.class)
@@ -459,6 +461,172 @@ class GithubClientUnitActivityTest {
     }
 
     @Nested
+    class OpenPullRequests {
+
+        private static final String OPEN_URL = REPO + "/pulls?state=open&per_page=100&page=";
+
+        private static String openPull(int number, boolean draft) {
+            return "{\"number\":" + number + ",\"title\":\"Change " + number + "\",\"state\":\"open\","
+                    + "\"draft\":" + draft + ",\"merged_at\":null,\"updated_at\":\"2026-11-29T09:00:00Z\","
+                    + "\"user\":" + user("octo", "User") + ","
+                    + "\"head\":{\"ref\":\"feat/change-" + number + "\",\"sha\":\"head-sha-" + number + "\"},"
+                    + "\"base\":{\"ref\":\"main\",\"sha\":\"base-sha\"}}";
+        }
+
+        @Test
+        void listOpenPullRequests_onePage_asksForOpenOnesWithAPullRequestsTokenAndMapsTheHeadCommit() {
+            // Arrange
+            expectToken(PULL_REQUESTS_PERMISSIONS);
+            expectGet(OPEN_URL + 1, "[" + openPull(17, false) + "," + openPull(18, true) + "]");
+
+            // Act
+            List<GithubPullRequestPayload> result = client.listOpenPullRequests(FULL_NAME);
+
+            // Assert
+            assertThat(result).extracting(GithubPullRequestPayload::number).containsExactly(17, 18);
+            assertThat(result).extracting(GithubPullRequestPayload::headSha)
+                    .containsExactly("head-sha-17", "head-sha-18");
+            assertThat(result).extracting(GithubPullRequestPayload::state)
+                    .containsExactly(GithubPullRequestState.OPEN, GithubPullRequestState.DRAFT);
+            assertThat(result.getFirst().url()).isEqualTo("https://github.com/acme/shop/pull/17");
+            server.verify();
+        }
+
+        @Test
+        void listOpenPullRequests_fullFirstPage_readsTheNextPage() {
+            // Arrange
+            expectToken(PULL_REQUESTS_PERMISSIONS);
+            expectGet(OPEN_URL + 1, array(100, (Integer number) -> openPull(number, false)));
+            expectGet(OPEN_URL + 2, "[" + openPull(101, false) + "]");
+
+            // Act
+            List<GithubPullRequestPayload> result = client.listOpenPullRequests(FULL_NAME);
+
+            // Assert
+            assertThat(result).hasSize(101);
+            assertThat(result.getLast().headSha()).isEqualTo("head-sha-101");
+            server.verify();
+        }
+
+        @Test
+        void listOpenPullRequests_threeFullPages_stopsAfterTheThirdPage() {
+            // Arrange
+            expectToken(PULL_REQUESTS_PERMISSIONS);
+            for (int page = 1; page <= 3; page++) {
+                expectGet(OPEN_URL + page, array(100, (Integer number) -> openPull(number, false)));
+            }
+
+            // Act
+            List<GithubPullRequestPayload> result = client.listOpenPullRequests(FULL_NAME);
+
+            // Assert
+            assertThat(result).hasSize(300);
+            server.verify();
+        }
+
+        @Test
+        void listOpenPullRequests_serverError_throwsUnreachable() {
+            // Arrange
+            expectToken(PULL_REQUESTS_PERMISSIONS);
+            server.expect(requestTo(OPEN_URL + 1)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+            // Act
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.listOpenPullRequests(FULL_NAME));
+
+            // Assert
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
+    class ClosedPullRequests {
+
+        private static final String CLOSED_URL =
+                REPO + "/pulls?state=closed&sort=updated&direction=desc&per_page=100&page=";
+        private static final Instant SINCE = Instant.parse("2026-11-29T08:45:00Z");
+        private static final String CHANGED_SINCE = "2026-11-29T09:00:00Z";
+
+        private static String mergedPull(int number, String updatedAt) {
+            return "{\"number\":" + number + ",\"title\":\"Change " + number + "\",\"state\":\"closed\","
+                    + "\"draft\":false,\"merged_at\":\"" + updatedAt + "\",\"updated_at\":\"" + updatedAt + "\","
+                    + "\"user\":" + user("octo", "User") + ","
+                    + "\"head\":{\"ref\":\"feat/change-" + number + "\",\"sha\":\"head-sha-" + number + "\"},"
+                    + "\"base\":{\"ref\":\"main\",\"sha\":\"base-sha\"}}";
+        }
+
+        @Test
+        void listClosedPullRequestsUpdatedSince_onePage_asksForTheMostRecentlyChangedFirstAndMapsTheHeadCommit() {
+            // Arrange
+            expectToken(PULL_REQUESTS_PERMISSIONS);
+            expectGet(CLOSED_URL + 1, "[" + mergedPull(17, CHANGED_SINCE) + ","
+                    + mergedPull(16, SINCE.toString()) + "]");
+
+            // Act
+            List<GithubPullRequestPayload> result = client.listClosedPullRequestsUpdatedSince(FULL_NAME, SINCE);
+
+            // Assert
+            assertThat(result).extracting(GithubPullRequestPayload::number).containsExactly(17, 16);
+            assertThat(result).extracting(GithubPullRequestPayload::headSha)
+                    .containsExactly("head-sha-17", "head-sha-16");
+            assertThat(result).extracting(GithubPullRequestPayload::state)
+                    .containsExactly(GithubPullRequestState.MERGED, GithubPullRequestState.MERGED);
+            server.verify();
+        }
+
+        @Test
+        void listClosedPullRequestsUpdatedSince_pullRequestChangedBefore_isNotReadAndEndsThePaging() {
+            // Arrange
+            expectToken(PULL_REQUESTS_PERMISSIONS);
+            expectGet(CLOSED_URL + 1, array(100, (Integer number) ->
+                    mergedPull(number, number < 100 ? CHANGED_SINCE : "2026-11-29T08:44:59Z")));
+
+            // Act
+            List<GithubPullRequestPayload> result = client.listClosedPullRequestsUpdatedSince(FULL_NAME, SINCE);
+
+            // Assert
+            assertThat(result).hasSize(99);
+            assertThat(result).extracting(GithubPullRequestPayload::number).doesNotContain(100);
+            server.verify();
+        }
+
+        @Test
+        void listClosedPullRequestsUpdatedSince_fullPagesChangedSince_readsOnWithoutAPageLimit() {
+            // Arrange
+            expectToken(PULL_REQUESTS_PERMISSIONS);
+            for (int page = 1; page <= 4; page++) {
+                expectGet(CLOSED_URL + page, array(100, (Integer number) -> mergedPull(number, CHANGED_SINCE)));
+            }
+            expectGet(CLOSED_URL + 5, "[" + mergedPull(401, CHANGED_SINCE) + "]");
+
+            // Act
+            List<GithubPullRequestPayload> result = client.listClosedPullRequestsUpdatedSince(FULL_NAME, SINCE);
+
+            // Assert
+            assertThat(result).hasSize(401);
+            server.verify();
+        }
+
+        @Test
+        void listClosedPullRequestsUpdatedSince_serverError_throwsUnreachable() {
+            // Arrange
+            expectToken(PULL_REQUESTS_PERMISSIONS);
+            server.expect(requestTo(CLOSED_URL + 1)).andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+            // Act
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.listClosedPullRequestsUpdatedSince(FULL_NAME, SINCE));
+
+            // Assert
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE.getCode());
+            server.verify();
+        }
+    }
+
+    @Nested
     class Gate {
 
         @Test
@@ -468,6 +636,8 @@ class GithubClientUnitActivityTest {
 
             // Act and assert
             List<Runnable> calls = List.of(
+                    () -> client.listOpenPullRequests(FULL_NAME),
+                    () -> client.listClosedPullRequestsUpdatedSince(FULL_NAME, Instant.EPOCH),
                     () -> client.listReviews(FULL_NAME, 1),
                     () -> client.listReviewComments(FULL_NAME, 1),
                     () -> client.listIssueComments(FULL_NAME, 1),

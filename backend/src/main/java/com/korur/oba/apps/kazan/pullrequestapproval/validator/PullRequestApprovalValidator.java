@@ -19,8 +19,10 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalConstant;
 import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalExceptionLogConstant;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestApprovalReview;
+import com.korur.oba.apps.kazan.pullrequestapproval.dto.projection.PullRequestApprovalCheckProjection;
 import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestApprovalRefusal;
 import com.korur.oba.apps.kazan.pullrequestapproval.properties.PullRequestApprovalProperties;
+import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestApprovalRepository;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
@@ -69,6 +71,7 @@ public class PullRequestApprovalValidator {
     private final GithubClient githubClient;
     private final GithubApprovalsClient githubApprovalsClient;
     private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final PullRequestApprovalRepository pullRequestApprovalRepository;
     private final PullRequestApprovalProperties pullRequestApprovalProperties;
     private final LoggingService loggingService;
 
@@ -296,34 +299,66 @@ public class PullRequestApprovalValidator {
     }
 
     /**
-     * Refuses a store that failed on the one-approval-per-head constraint. A
-     * parallel approval of the same head can be stored after
-     * {@link #ensureApprovable} passed, so the constraint gives the same 409;
-     * the caller passes any other integrity failure on.
+     * Refuses a store that failed on the one-approval-per-head constraint; the
+     * caller passes any other integrity failure on. A parallel approval of the
+     * same head can be stored after {@link #ensureApprovable} passed, and it
+     * is read again, in the request's organization, to choose the answer.
+     *
+     * Only a parallel approval whose check GitHub holds has approved the head,
+     * so only that one gets the same 409 as {@link #ensureApprovable}. One
+     * still pending is removed again if GitHub refuses its check, and one
+     * removed already approves nothing, so both get a conflict without the
+     * current head, which tells the client to try again: the retry completes a
+     * pending approval under its first approver, or stores a new one.
      *
      * @param exception          the failure of the store
+     * @param organizationId     the organization that owns the GitHub integration
      * @param repositoryFullName the repository as the approval list spells it
      * @param number             the pull request number
      * @param headSha            the head commit
-     * @throws ConflictException DUPLICATE_ENTITY naming the head when the violated constraint is that one
+     * @throws ConflictException DUPLICATE_ENTITY naming the head when the parallel approval holds a check;
+     *                           CONFLICT naming only the head when it is pending or removed again
      */
-    public void ensureNoParallelApproval(DataIntegrityViolationException exception, String repositoryFullName,
-                                         int number, String headSha) {
+    public void ensureNoParallelApproval(DataIntegrityViolationException exception, UUID organizationId,
+                                         String repositoryFullName, int number, String headSha) {
+        if (!violatesApprovalUniqueConstraint(exception)) {
+            return;
+        }
+        Optional<PullRequestApprovalCheckProjection> parallel = pullRequestApprovalRepository.findCheck(
+                organizationId, repositoryFullName, number, headSha);
+        if (parallel.isPresent() && parallel.get().getCheckRunId() != null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    PullRequestApprovalExceptionLogConstant.APPROVED_IN_PARALLEL, repositoryFullName, number, headSha);
+            throw new ConflictException(ExceptionStateError.DUPLICATE_ENTITY,
+                    Map.of(PullRequestApprovalConstant.FIELD_HEAD_SHA, headSha));
+        }
+        if (parallel.isPresent()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    PullRequestApprovalExceptionLogConstant.PARALLEL_APPROVAL_PENDING, repositoryFullName, number,
+                    headSha, parallel.get().getId());
+        } else {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    PullRequestApprovalExceptionLogConstant.PARALLEL_APPROVAL_REMOVED, repositoryFullName, number,
+                    headSha);
+        }
+        throw new ConflictException(ExceptionStateError.CONFLICT,
+                Map.of(PullRequestApprovalConstant.FIELD_HEAD_SHA, headSha));
+    }
+
+    /**
+     * Whether a store failed on the one-approval-per-head constraint. The
+     * first constraint violation among the causes names the constraint.
+     */
+    private static boolean violatesApprovalUniqueConstraint(DataIntegrityViolationException exception) {
         Throwable cause = exception;
         while (cause != null) {
             if (cause instanceof ConstraintViolationException violation) {
-                if (PullRequestApprovalConstant.APPROVAL_UNIQUE_CONSTRAINT
-                        .equalsIgnoreCase(violation.getConstraintName())) {
-                    loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
-                            PullRequestApprovalExceptionLogConstant.APPROVED_IN_PARALLEL, repositoryFullName, number,
-                            headSha);
-                    throw new ConflictException(ExceptionStateError.DUPLICATE_ENTITY,
-                            Map.of(PullRequestApprovalConstant.FIELD_HEAD_SHA, headSha));
-                }
-                return;
+                return PullRequestApprovalConstant.APPROVAL_UNIQUE_CONSTRAINT
+                        .equalsIgnoreCase(violation.getConstraintName());
             }
             cause = cause.getCause();
         }
+        return false;
     }
 
     private static Optional<GithubCommitPayload> findCommitWithoutLogin(GithubCommitListPayload commits) {

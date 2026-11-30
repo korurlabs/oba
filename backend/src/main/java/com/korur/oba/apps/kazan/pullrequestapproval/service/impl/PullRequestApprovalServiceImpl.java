@@ -101,7 +101,8 @@ public class PullRequestApprovalServiceImpl implements PullRequestApprovalServic
     /**
      * Stores the approval of the reviewed head. Flushed at once, so a
      * parallel approval of the same head fails on the unique constraint here
-     * and is answered 409.
+     * and is answered 409: as approved already when that approval holds its
+     * check, else as a conflict to retry.
      */
     private PullRequestApproval store(PullRequestApprovalReview review, UUID organizationId, User approver) {
         PullRequestApproval approval = pullRequestApprovalMapper.toEntity(review, organizationId, clock.instant());
@@ -109,8 +110,8 @@ public class PullRequestApprovalServiceImpl implements PullRequestApprovalServic
         try {
             return pullRequestApprovalRepository.saveAndFlush(approval);
         } catch (DataIntegrityViolationException exception) {
-            pullRequestApprovalValidator.ensureNoParallelApproval(exception, review.repositoryFullName(),
-                    review.pullRequest().number(), review.pullRequest().headSha());
+            pullRequestApprovalValidator.ensureNoParallelApproval(exception, organizationId,
+                    review.repositoryFullName(), review.pullRequest().number(), review.pullRequest().headSha());
             throw exception;
         }
     }

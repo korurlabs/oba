@@ -262,7 +262,7 @@ class PullRequestApprovalServiceImplUnitTest {
             ConflictException duplicate = new ConflictException(ExceptionStateError.DUPLICATE_ENTITY,
                     Map.of(PullRequestApprovalConstant.FIELD_HEAD_SHA, PullRequestApprovalMocks.HEAD_SHA));
             doThrow(duplicate).when(pullRequestApprovalValidator).ensureNoParallelApproval(violation,
-                    PullRequestApprovalMocks.REPOSITORY_FULL_NAME, PullRequestApprovalMocks.NUMBER,
+                    organizationId, PullRequestApprovalMocks.REPOSITORY_FULL_NAME, PullRequestApprovalMocks.NUMBER,
                     PullRequestApprovalMocks.HEAD_SHA);
 
             // Act

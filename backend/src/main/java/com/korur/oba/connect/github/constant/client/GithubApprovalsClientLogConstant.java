@@ -12,6 +12,7 @@ public final class GithubApprovalsClientLogConstant {
 
     public static final String OPERATION_CREATE_APPROVAL_CHECK_RUN = "create the human approval check run";
     public static final String OPERATION_FIND_APPROVAL_CHECK_RUN = "find the human approval check run";
+    public static final String OPERATION_LIST_APPROVAL_CHECK_RUNS = "list the human approval check runs of a commit";
 
     public static final String CALL_REFUSED_NOT_CONFIGURED =
             "GitHub approvals App call refused: one of the oba.integrations.github-approvals keys is blank. "
@@ -29,5 +30,8 @@ public final class GithubApprovalsClientLogConstant {
             "No human approval check run with external ID {} on {} of {}";
     public static final String CHECK_RUN_LOOKUP_CAPPED =
             "Stopped looking for the human approval check run with external ID {} after {} pages. Head: {}, "
+                    + "Repository: {}";
+    public static final String CHECK_RUN_LIST_CAPPED =
+            "Listed {} human approval check runs and stopped after {} pages; later ones are not read. Head: {}, "
                     + "Repository: {}";
 }

@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 // 3. Java SDK
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,4 +32,11 @@ public class PullRequestApprovalProperties {
      * these repositories carry the "Kazan approvals" App, which posts the check.
      */
     private List<String> repositories = new ArrayList<>();
+
+    /**
+     * How far back the first round of the approval check alerts reads a
+     * repository's closed pull requests, before the repository has a mark.
+     * Later rounds read from the mark, however long oba was down.
+     */
+    private Duration checkAlertInitialLookback = Duration.ofHours(24);
 }

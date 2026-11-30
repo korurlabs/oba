@@ -12,12 +12,15 @@ import org.springframework.web.util.UriBuilder;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubApprovalCheckRunListPayload;
+import com.korur.oba.connect.github.dto.GithubApprovalCheckRunPayload;
 import com.korur.oba.connect.github.dto.api.GithubApiCheckRun;
 import com.korur.oba.connect.github.dto.api.GithubApiCheckRunList;
 import com.korur.oba.connect.github.dto.api.GithubApiCheckRunRequest;
@@ -35,8 +38,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.connect.github.constant.client.GithubApprovalsClientLogConstant.*;
 
 /**
- * Posts the "Kazan human approval" check run as the approvals GitHub App, the only App a ruleset
- * accepts that check from. It is kept apart from {@link GithubClient}, which reads pull requests
+ * Posts and lists the "Kazan human approval" check runs as the approvals GitHub App, the only App a
+ * ruleset accepts that check from. It is kept apart from {@link GithubClient}, which reads pull requests
  * as another App, so the key that satisfies the required check is used for nothing else and the
  * reading App's key cannot post it. Each token it asks for holds Checks write and Metadata read
  * only ({@link GithubTokenScope#CHECKS}).
@@ -139,22 +142,10 @@ public class GithubApprovalsClient {
         String[] repositoryName = splitFullName(fullName);
         String appId = properties.getAppId().trim();
         for (int page = GithubConstant.FIRST_PAGE; page <= GithubConstant.CHECK_RUNS_MAX_PAGES; page++) {
-            int requestedPage = page;
-            GithubApiCheckRunList list = execute(OPERATION_FIND_APPROVAL_CHECK_RUN, false, (String token) ->
-                    restClient.get()
-                            .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_COMMIT_CHECK_RUNS)
-                                    .queryParam(GithubConstant.PARAM_CHECK_NAME, GithubConstant.APPROVAL_CHECK_RUN_NAME)
-                                    .queryParam(GithubConstant.PARAM_APP_ID, appId)
-                                    .queryParam(GithubConstant.PARAM_FILTER, GithubConstant.FILTER_ALL)
-                                    .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
-                                    .queryParam(GithubConstant.PARAM_PAGE, requestedPage)
-                                    .build(repositoryName[0], repositoryName[1], headSha))
-                            .headers((HttpHeaders headers) -> headers.setBearerAuth(token))
-                            .retrieve()
-                            .body(GithubApiCheckRunList.class));
-            List<GithubApiCheckRun> checkRuns = list == null || list.checkRuns() == null ? List.of() : list.checkRuns();
+            List<GithubApiCheckRun> checkRuns =
+                    readCheckRunPage(OPERATION_FIND_APPROVAL_CHECK_RUN, repositoryName, appId, headSha, page);
             for (GithubApiCheckRun checkRun : checkRuns) {
-                if (isApprovalCheckRun(checkRun, appId, externalId)) {
+                if (isApprovalCheckRunOfThisApp(checkRun, appId) && externalId.equals(checkRun.externalId())) {
                     loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_FOUND, checkRun.id(), externalId,
                             headSha, fullName);
                     return Optional.of(checkRun.id());
@@ -170,13 +161,73 @@ public class GithubApprovalsClient {
         return Optional.empty();
     }
 
-    private static boolean isApprovalCheckRun(GithubApiCheckRun checkRun, String appId, String externalId) {
+    /**
+     * Lists every "Kazan human approval" check run this App holds on one commit, whoever posted it
+     * with the App's key, so a check Kazan did not post can be told apart from the approvals Kazan
+     * stored. GitHub is asked for every run of that name by this App, not only the newest, and the
+     * name and the App are compared again on each run, so a check of another App is never listed.
+     * At most {@link GithubConstant#CHECK_RUNS_MAX_PAGES} pages are read; reaching the limit is
+     * logged and marks the list incomplete, because later runs are then not listed.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param headSha  the commit
+     * @return the check runs, without any when this App holds none on the commit
+     */
+    public GithubApprovalCheckRunListPayload listApprovalCheckRuns(String fullName, String headSha) {
+        ensureConfigured(OPERATION_LIST_APPROVAL_CHECK_RUNS);
+        String[] repositoryName = splitFullName(fullName);
+        String appId = properties.getAppId().trim();
+        List<GithubApprovalCheckRunPayload> approvalCheckRuns = new ArrayList<>();
+        for (int page = GithubConstant.FIRST_PAGE; page <= GithubConstant.CHECK_RUNS_MAX_PAGES; page++) {
+            List<GithubApiCheckRun> checkRuns =
+                    readCheckRunPage(OPERATION_LIST_APPROVAL_CHECK_RUNS, repositoryName, appId, headSha, page);
+            for (GithubApiCheckRun checkRun : checkRuns) {
+                if (isApprovalCheckRunOfThisApp(checkRun, appId)) {
+                    approvalCheckRuns.add(new GithubApprovalCheckRunPayload(checkRun.id(), checkRun.externalId(),
+                            isPassing(checkRun)));
+                }
+            }
+            if (checkRuns.size() < GithubConstant.ACTIVITY_PER_PAGE) {
+                return new GithubApprovalCheckRunListPayload(approvalCheckRuns, true);
+            }
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_LIST_CAPPED, approvalCheckRuns.size(),
+                GithubConstant.CHECK_RUNS_MAX_PAGES, headSha, fullName);
+        return new GithubApprovalCheckRunListPayload(approvalCheckRuns, false);
+    }
+
+    /**
+     * Reads one page of the "Kazan human approval" check runs this App holds on a commit, every run
+     * of that name and not only the newest.
+     */
+    private List<GithubApiCheckRun> readCheckRunPage(String operation, String[] repositoryName, String appId,
+                                                     String headSha, int page) {
+        GithubApiCheckRunList list = execute(operation, false, (String token) ->
+                restClient.get()
+                        .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_COMMIT_CHECK_RUNS)
+                                .queryParam(GithubConstant.PARAM_CHECK_NAME, GithubConstant.APPROVAL_CHECK_RUN_NAME)
+                                .queryParam(GithubConstant.PARAM_APP_ID, appId)
+                                .queryParam(GithubConstant.PARAM_FILTER, GithubConstant.FILTER_ALL)
+                                .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                                .queryParam(GithubConstant.PARAM_PAGE, page)
+                                .build(repositoryName[0], repositoryName[1], headSha))
+                        .headers((HttpHeaders headers) -> headers.setBearerAuth(token))
+                        .retrieve()
+                        .body(GithubApiCheckRunList.class));
+        return list == null || list.checkRuns() == null ? List.of() : list.checkRuns();
+    }
+
+    private static boolean isApprovalCheckRunOfThisApp(GithubApiCheckRun checkRun, String appId) {
         return checkRun.id() != null
                 && GithubConstant.APPROVAL_CHECK_RUN_NAME.equals(checkRun.name())
-                && externalId.equals(checkRun.externalId())
                 && checkRun.app() != null
                 && checkRun.app().id() != null
                 && appId.equals(String.valueOf(checkRun.app().id()));
+    }
+
+    private static boolean isPassing(GithubApiCheckRun checkRun) {
+        return checkRun.conclusion() != null
+                && GithubConstant.PASSING_CHECK_RUN_CONCLUSIONS.contains(checkRun.conclusion());
     }
 
     /**

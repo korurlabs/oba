@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.pullrequestapproval.dto.projection.PullRequestApprovalCheckProjection;
 import com.korur.oba.apps.kazan.pullrequestapproval.entity.PullRequestApproval;
 
 /**
@@ -35,6 +36,24 @@ public interface PullRequestApprovalRepository extends JpaRepository<PullRequest
      */
     Optional<PullRequestApproval> findByOrganizationIdAndRepositoryFullNameAndNumberAndHeadSha(
             UUID organizationId, String repositoryFullName, Integer number, String headSha);
+
+    /**
+     * Reads whether the approval of one pull request at one head commit holds
+     * a check run ID, without loading the approval or its approver.
+     *
+     * @param organizationId     ID of the organization that owns the GitHub integration
+     * @param repositoryFullName repository as "owner/name"
+     * @param number             pull request number
+     * @param headSha            head commit SHA
+     * @return the approval's ID and check run ID; empty when that head is not approved
+     */
+    @Query("SELECT a.id AS id, a.checkRunId AS checkRunId FROM PullRequestApproval a "
+            + "WHERE a.organizationId = :organizationId AND a.repositoryFullName = :repositoryFullName "
+            + "AND a.number = :number AND a.headSha = :headSha")
+    Optional<PullRequestApprovalCheckProjection> findCheck(@Param("organizationId") UUID organizationId,
+                                                           @Param("repositoryFullName") String repositoryFullName,
+                                                           @Param("number") Integer number,
+                                                           @Param("headSha") String headSha);
 
     /**
      * Removes an approval only while it is pending, without a check run ID.
