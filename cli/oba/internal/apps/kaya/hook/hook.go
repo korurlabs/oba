@@ -427,8 +427,10 @@ func ackBranchFeedback(ctx context.Context, checkout *delivery.Checkout, src del
 }
 
 // inboxFeedback adds the feedback oba kaya watch put in the session's inbox to its context and
-// queues what it added for the watcher to acknowledge. It reads only local files: a session
-// without an inbox gets no output, and the hook never waits on the network.
+// queues what it added for the watcher to acknowledge. The feedback comes from local files only,
+// and a session without an inbox gets no output. The one wait on the network is the recognition
+// of the checkout: in a cloud run without a cached repository list, hookCheckout fetches that list
+// first, for at most 3 seconds, and after a failed fetch the next hooks skip it for 30 seconds.
 func inboxFeedback(ctx context.Context, in hookInput, event string, w io.Writer) error {
 	if !delivery.ValidSessionID(in.SessionID) {
 		return nil

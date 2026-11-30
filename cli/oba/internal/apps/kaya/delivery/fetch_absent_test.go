@@ -147,3 +147,44 @@ func TestFetchAbsentRepositoryList_aLaptopNeverFetches(t *testing.T) {
 		t.Fatalf("a laptop asked Kaya %d times or cached a list, want neither", n)
 	}
 }
+
+func TestFetchAbsentRepositoryList_aLinkAtTheMarkerIsReplacedAndItsTargetKept(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv(machine.EnvRemote, "true")
+	countingKaya(t, http.StatusServiceUnavailable)
+	path, err := RepositoryListPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(t.TempDir(), "precious")
+	if err := os.WriteFile(target, []byte("keep me\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The target is old, so the link does not hold the fetch back.
+	old := time.Now().Add(-absentListRetry - time.Second)
+	if err := os.Chtimes(target, old, old); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(filepath.Dir(path), absentListFailedFile)
+	if err := os.Symlink(target, marker); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := FetchAbsentRepositoryList(context.Background()); err == nil || !strings.Contains(err.Error(), "the repository list was not refreshed") {
+		t.Fatalf("fetch = %v; want the failure of the fetch", err)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil || string(data) != "keep me\n" {
+		t.Fatalf("the link's target holds %q, %v after a failed fetch; want it untouched", data, err)
+	}
+	info, err := os.Lstat(marker)
+	if err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("the marker = %v, %v; want a regular file in place of the link", info, err)
+	}
+	if _, err := FetchAbsentRepositoryList(context.Background()); err == nil || !strings.Contains(err.Error(), "fetching it failed") {
+		t.Fatalf("fetch right after the failure = %v; want the new marker to hold it back", err)
+	}
+}

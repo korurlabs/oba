@@ -189,19 +189,14 @@ func FetchAbsentRepositoryList(ctx context.Context) (fetched bool, err error) {
 	return true, nil
 }
 
-// markFetchFailed stamps the time of a failed fetch on path.
+// markFetchFailed stamps the time of a failed fetch on path, as the modification time of a new
+// file. It writes by rename, as the list itself is written, so that a link planted at path is
+// replaced and its target is never truncated.
 func markFetchFailed(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
 	}
-	if err := os.WriteFile(path, nil, 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	now := time.Now()
-	if err := os.Chtimes(path, now, now); err != nil {
-		return fmt.Errorf("stamp %s: %w", path, err)
-	}
-	return nil
+	return writeFileAtomic(path, nil, 0o600)
 }
 
 // refreshFailed names why Kaya's list was not taken; a refused credential is named as such, since

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
@@ -67,5 +69,15 @@ func TestRecord_aSessionWithoutARemoteSessionIDRecordsNone(t *testing.T) {
 				t.Fatalf("%v carries remote_session_id without %s set", fields["event"], machine.EnvRemoteSessionID)
 			}
 		}
+	}
+}
+
+func TestRecord_anAbsurdRemoteSessionIDIsCutToTheLimit(t *testing.T) {
+	t.Setenv(machine.EnvRemoteSessionID, strings.Repeat("é", remoteSessionIDLimit+100))
+	events := recordedEvents(t)
+	start, _ := events[0].(map[string]any)
+	got, _ := start["remote_session_id"].(string)
+	if want := strings.Repeat("é", remoteSessionIDLimit); got != want {
+		t.Fatalf("SessionStart remote_session_id has %d characters, want the first %d", utf8.RuneCountInString(got), remoteSessionIDLimit)
 	}
 }

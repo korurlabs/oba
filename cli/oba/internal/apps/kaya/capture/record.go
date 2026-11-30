@@ -29,6 +29,9 @@ const (
 	senderRestartSeconds = 30
 	// SenderStartedFile is written by the hook each time it starts a sender.
 	SenderStartedFile = "sender.started"
+	// remoteSessionIDLimit is the most characters of the id of a session on the web that are
+	// recorded, far above the length of a real id.
+	remoteSessionIDLimit = 256
 )
 
 // rescanTools and rescanEvents trigger a look at the handoff directories the session's briefs
@@ -95,9 +98,11 @@ func Record(in map[string]any, remote string, now time.Time, warnings io.Writer)
 	}
 	if name == sessionStart {
 		// A session on the web carries its own id, which links the recording to the run that made
-		// it, also when the run ends before its last events reach Kaya.
+		// it, also when the run ends before its last events reach Kaya. It is cut to
+		// remoteSessionIDLimit, so that an absurd value cannot make Kaya refuse the batch as too
+		// large, a refusal on which the sender parks the session.
 		if remoteID := strings.TrimSpace(os.Getenv(machine.EnvRemoteSessionID)); remoteID != "" {
-			event["remote_session_id"] = remoteID
+			event["remote_session_id"] = cutRunes(remoteID, remoteSessionIDLimit)
 		}
 	}
 	if err := enqueue(sessionID, event, in, cwd, root, remote, now, warn); err != nil {
