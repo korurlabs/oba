@@ -53,7 +53,8 @@
           {
             "type": "command",
             "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook pre-tool-use",
-            "timeout": 60
+            "timeout": 60,
+            "onFailure": "block"
           }
         ]
       },
@@ -63,7 +64,8 @@
           {
             "type": "command",
             "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
-            "timeout": 5
+            "timeout": 5,
+            "onFailure": "block"
           }
         ]
       }
@@ -74,7 +76,8 @@
           {
             "type": "command",
             "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook user-prompt-submit",
-            "timeout": 5
+            "timeout": 5,
+            "onFailure": "block"
           }
         ]
       },
@@ -83,7 +86,8 @@
           {
             "type": "command",
             "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
-            "timeout": 5
+            "timeout": 5,
+            "onFailure": "block"
           }
         ]
       }
@@ -116,7 +120,8 @@
           {
             "type": "command",
             "command": "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; exec /usr/local/bin/oba kaya hook record",
-            "timeout": 5
+            "timeout": 5,
+            "onFailure": "block"
           }
         ]
       }

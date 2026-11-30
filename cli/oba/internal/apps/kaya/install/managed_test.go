@@ -389,8 +389,8 @@ func compactJSON(t *testing.T, raw json.RawMessage) string {
 
 // cloudHookEntry is one hook entry of the cloud settings, flattened.
 type cloudHookEntry struct {
-	event, matcher, command string
-	timeout                 int
+	event, matcher, command, onFailure string
+	timeout                            int
 }
 
 func cloudHookEntries(t *testing.T, content []byte) []cloudHookEntry {
@@ -411,7 +411,10 @@ func cloudHookEntries(t *testing.T, content []byte) []cloudHookEntry {
 			if len(group.Hooks) != 1 || group.Hooks[0].Type != "command" {
 				t.Fatalf("%s holds the group %+v, want one command hook", event, group)
 			}
-			entries = append(entries, cloudHookEntry{event: event, matcher: group.Matcher, command: group.Hooks[0].Command, timeout: group.Hooks[0].Timeout})
+			handler := group.Hooks[0]
+			entries = append(entries, cloudHookEntry{
+				event: event, matcher: group.Matcher, command: handler.Command, onFailure: handler.OnFailure, timeout: handler.Timeout,
+			})
 		}
 	}
 	return entries
@@ -435,6 +438,9 @@ func TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts(t *te
 			"exec /usr/local/bin/oba kaya hook " + subcommand
 		if subcommand == "record" && entry.event == "Stop" {
 			entry.timeout = 25
+		}
+		if entry.event == "PreToolUse" || entry.event == "UserPromptSubmit" || entry.event == "UserPromptExpansion" {
+			entry.onFailure = "block"
 		}
 		want = append(want, entry)
 	}
@@ -465,6 +471,40 @@ func TestCloudSettings_giveTheStopAndSessionEndRecordHooks25And5Seconds(t *testi
 			}
 			if timeouts["Stop"] != 25 || timeouts["SessionEnd"] != 5 {
 				t.Fatalf("record timeouts = %v, want Stop 25 and SessionEnd 5", timeouts)
+			}
+		})
+	}
+}
+
+func TestCloudSettings_blockTheToolCallThePromptAndTheExpansionWhenAHookFails(t *testing.T) {
+	blocking := map[string]bool{"PreToolUse": true, "UserPromptSubmit": true, "UserPromptExpansion": true}
+	for _, renderer := range cloudRenderers {
+		t.Run(renderer.name, func(t *testing.T) {
+			var settings struct {
+				Hooks map[string][]struct {
+					Hooks []map[string]json.RawMessage `json:"hooks"`
+				} `json:"hooks"`
+			}
+			if err := json.Unmarshal(render(t, renderer.render), &settings); err != nil {
+				t.Fatal(err)
+			}
+			for event, groups := range settings.Hooks {
+				for _, group := range groups {
+					for _, handler := range group.Hooks {
+						onFailure, set := handler["onFailure"]
+						switch {
+						case blocking[event] && string(onFailure) != `"block"`:
+							t.Fatalf("%s sets onFailure %s, want \"block\"", event, onFailure)
+						case !blocking[event] && set:
+							t.Fatalf("%s sets onFailure %s, want it left out", event, onFailure)
+						}
+					}
+				}
+			}
+			for _, event := range []string{"PreToolUse", "UserPromptSubmit", "UserPromptExpansion", "Stop", "SubagentStop", "SessionEnd"} {
+				if len(settings.Hooks[event]) == 0 {
+					t.Fatalf("no %s entry", event)
+				}
 			}
 		})
 	}

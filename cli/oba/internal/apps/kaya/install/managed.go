@@ -83,6 +83,14 @@ var cloudRecordTimeouts = map[string]int{"Stop": 25, "SessionEnd": 5}
 // not one of them: status 2 there blocks nothing and only shows stderr.
 var cloudStopEvents = map[string]bool{"Stop": true, "SubagentStop": true}
 
+// cloudBlockOnFailureEvents are the events at which a cloud hook entry that fails blocks the
+// action, as exit status 2 does there: the tool call, the prompt, or the expansion of a typed
+// command. Claude Code otherwise treats a hook that crashes, times out or cannot start as a
+// non-blocking error, and an unattended cloud session would act without Kaya's hooks and go
+// unrecorded. The other events of the entries cannot be blocked, except Stop and SubagentStop,
+// where blocking would keep the session running and Claude Code ignores onFailure.
+var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptSubmit": true, "UserPromptExpansion": true}
+
 // cloudDenyRules refuse a cloud session the commands that review or merge a pull request, change
 // a ruleset or force a push. They match command text only, so they add depth to the limits
 // outside the session and are no seal on their own.
@@ -164,6 +172,7 @@ func RenderManaged(obaPath string) ([]byte, error) {
 	hooks, err := renderHooks(
 		func(_, subcommand string) string { return oba + " kaya hook " + subcommand },
 		func(string) int { return recordTimeout },
+		func(string) string { return "" },
 	)
 	if err != nil {
 		return nil, err
@@ -179,9 +188,11 @@ func RenderManaged(obaPath string) ([]byte, error) {
 }
 
 // renderHooks renders the hooks object of Kaya's delivery hooks and its record hook, in the order
-// of hookEvents and recordEvents. Each entry of an event runs command(event, subcommand), and the
-// record entry of an event waits recordTimeoutOf(event) seconds.
-func renderHooks(command func(event, subcommand string) string, recordTimeoutOf func(event string) int) (*jsonedit.Object, error) {
+// of hookEvents and recordEvents. Each entry of an event runs command(event, subcommand) and sets
+// onFailureOf(event) as its onFailure, which an empty value leaves out, and the record entry of an
+// event waits recordTimeoutOf(event) seconds.
+func renderHooks(command func(event, subcommand string) string, recordTimeoutOf func(event string) int,
+	onFailureOf func(event string) string) (*jsonedit.Object, error) {
 	var events []string
 	groups := map[string][]hookGroup{}
 	add := func(event, matcher, subcommand string, timeout int) {
@@ -190,7 +201,9 @@ func renderHooks(command func(event, subcommand string) string, recordTimeoutOf 
 		}
 		groups[event] = append(groups[event], hookGroup{
 			Matcher: matcher,
-			Hooks:   []hookHandler{{Type: "command", Command: command(event, subcommand), Timeout: timeout}},
+			Hooks: []hookHandler{{
+				Type: "command", Command: command(event, subcommand), Timeout: timeout, OnFailure: onFailureOf(event),
+			}},
 		})
 	}
 	for _, event := range hookEvents {
@@ -227,7 +240,8 @@ func cloudHookCommand(markerPath, obaPath, event, subcommand string) string {
 }
 
 // renderCloudHooks renders Kaya's hook entries for a cloud environment: every entry wrapped by
-// cloudHookCommand around the oba of the setup script, with the cloud record timeouts.
+// cloudHookCommand around the oba of the setup script, with the cloud record timeouts, and with
+// onFailure block at the events of cloudBlockOnFailureEvents.
 func renderCloudHooks() (*jsonedit.Object, error) {
 	return renderHooks(
 		func(event, subcommand string) string {
@@ -238,6 +252,12 @@ func renderCloudHooks() (*jsonedit.Object, error) {
 				return timeout
 			}
 			return recordTimeout
+		},
+		func(event string) string {
+			if cloudBlockOnFailureEvents[event] {
+				return "block"
+			}
+			return ""
 		},
 	)
 }
