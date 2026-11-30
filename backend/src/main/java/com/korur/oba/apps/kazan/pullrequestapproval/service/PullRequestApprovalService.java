@@ -53,8 +53,9 @@ public interface PullRequestApprovalService {
      *         VALIDATION naming the repository when it is not in the approval list, the commit whose author has no
      *         GitHub login, or the commit limit when GitHub lists only part of the commits
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
-     *         CONFLICT when the head moved since the approver looked; DUPLICATE_ENTITY when the head is approved
-     *         already and GitHub holds its check
+     *         CONFLICT naming the current head when the head moved since the approver looked; CONFLICT naming only
+     *         the head when another approval of it was stored at the same time and is not complete, so the request
+     *         can be repeated; DUPLICATE_ENTITY when the head is approved already and GitHub holds its check
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException
      *         INT_GITHUB_NOT_CONFIGURED when a key of the approvals App is blank
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException

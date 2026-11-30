@@ -63,7 +63,17 @@ public final class PullRequestApprovalExceptionLogConstant {
     public static final String APPROVALS_APP_NOT_CONFIGURED = "Pull request approval refused, the approvals App is not configured: repository={}, number={}";
 
     /**
-     * Log message for when a parallel approval of the same head was stored first.
+     * Log message for when a parallel approval of the same head was stored first and GitHub holds its check.
      */
     public static final String APPROVED_IN_PARALLEL = "Pull request approval refused, the head was approved in parallel: repository={}, number={}, headSha={}";
+
+    /**
+     * Log message for when a parallel approval of the same head was stored first and is still pending.
+     */
+    public static final String PARALLEL_APPROVAL_PENDING = "Pull request approval refused until a retry, a parallel approval of the head is still being completed: repository={}, number={}, headSha={}, approvalId={}";
+
+    /**
+     * Log message for when a parallel approval of the same head was stored first and removed again.
+     */
+    public static final String PARALLEL_APPROVAL_REMOVED = "Pull request approval refused until a retry, a parallel approval of the head was removed again: repository={}, number={}, headSha={}";
 }

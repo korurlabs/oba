@@ -130,8 +130,9 @@ public class PullRequestApprovalController {
                     + "GitHub is not connected for this organization (KAZ_NOT_016), or GitHub has no such pull "
                     + "request (KAZ_NOT_018)"),
             @ApiResponse(responseCode = "409", description = "The head moved since the approver looked "
-                    + "(GEN_STA_001, with headSha and currentHeadSha), or the head is approved already "
-                    + "(GEN_STA_004)"),
+                    + "(GEN_STA_001, with headSha and currentHeadSha), another approval of the head stored at "
+                    + "the same time is not complete, so try again (GEN_STA_001, with headSha only), or the head "
+                    + "is approved already (GEN_STA_004)"),
             @ApiResponse(responseCode = "422", description = "Missing field or a headSha that is not 40 lower-case "
                     + "hexadecimal characters, a repository not in the approval list, a commit whose author has no "
                     + "GitHub login (commitSha), or more commits than GitHub lists (commitLimit) (GEN_VAL_001)"),
