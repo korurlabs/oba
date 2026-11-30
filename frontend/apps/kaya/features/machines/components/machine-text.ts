@@ -1,4 +1,4 @@
-import type { MachineAccount, MachineResponse } from "../schemas";
+import type { MachineAccount, MachineAgent, MachineResponse } from "../schemas";
 
 /** The text for a value the machine never sent. */
 export const NOT_REPORTED = "Not reported";
@@ -23,20 +23,44 @@ export const TOKEN_COMMAND =
 /** What the developer types into TOKEN_COMMAND before pasting the token. */
 export const TOKEN_LINE_START = "KAYA_RECORDER_TOKEN=";
 
+/** What an agent's machine is called: the key its hosted runs record with. */
+export const CLOUD_KEY_LABEL = "Cloud key";
+
+/** The agents by their user id, which is the `userId` of their machines. */
+export function agentsByUserId(agents: readonly MachineAgent[]): ReadonlyMap<string, MachineAgent> {
+  return new Map(agents.map((agent: MachineAgent) => [agent.id, agent]));
+}
+
+/** The agent whose cloud key the machine is, or null for a person's machine. */
+export function cloudKeyAgent(
+  machine: Pick<MachineResponse, "userId">,
+  agents: ReadonlyMap<string, MachineAgent>
+): MachineAgent | null {
+  return agents.get(machine.userId) ?? null;
+}
+
+/** The agents a cloud key may be registered for: the active ones. */
+export function cloudKeyAgentOptions(agents: readonly MachineAgent[]): MachineAgent[] {
+  return agents.filter((agent: MachineAgent) => agent.status === "ACTIVE");
+}
+
 /**
  * What a user may do to a machine. "Self" is the machine's user being the
  * signed-in user. Rotation hands out a plaintext token, so only the machine's
- * own user rotates; that user or an admin revokes and retires.
+ * own user rotates a person's machine. An agent never mints a credential, so
+ * an admin rotates the agent's cloud key. The machine's user or an admin
+ * revokes and retires.
  */
 export function machinePermissions(
   machine: Pick<MachineResponse, "userId" | "status" | "token">,
   myUserId: string | null | undefined,
-  isAdmin: boolean
+  isAdmin: boolean,
+  isCloudKey = false
 ) {
   const self = myUserId !== null && myUserId !== undefined && machine.userId === myUserId;
   const active = machine.status === "ACTIVE";
   return {
-    rotate: self && active,
+    rotate: (self || (isAdmin && isCloudKey)) && active,
     revoke: (self || isAdmin) && active && machine.token !== null && machine.token !== undefined,
     retire: (self || isAdmin) && active,
   };

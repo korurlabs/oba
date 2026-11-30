@@ -6,29 +6,35 @@ import { Badge } from "@oba/ui/sky/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@oba/ui/sky/table";
 import { ageText } from "@/lib/format-time";
 
-import type { MachineResponse } from "../schemas";
+import type { MachineAgent, MachineResponse } from "../schemas";
 import { accountPlanText } from "./machine-account";
 import { MachineActions } from "./machine-actions";
-import { NOT_REPORTED } from "./machine-text";
+import { CLOUD_KEY_LABEL, cloudKeyAgent, NOT_REPORTED } from "./machine-text";
 import { MachineUsageCompact } from "./machine-usage";
 
 function Missing() {
   return <span className="text-muted-foreground">{NOT_REPORTED}</span>;
 }
 
+/** No agents: what a viewer who may not list them, or a list still loading, gives. */
+const NO_AGENTS: ReadonlyMap<string, MachineAgent> = new Map();
+
 export type MachinesTableProps = {
   machines: readonly MachineResponse[];
   now: number;
+  /** The organization's agents by user id, which mark their machines as cloud keys. */
+  agents?: ReadonlyMap<string, MachineAgent>;
 };
 
 /**
  * One row per machine: name with its Claude Code version, user, account with
  * its subscription, usage, last seen, sessions and status, with the actions
- * the viewer may take in a row menu. Every cell holds at most two short lines,
- * so rows keep one height; a long name, email or subscription is cut and shown
- * whole on hover.
+ * the viewer may take in a row menu. An agent's machine is shown as the
+ * agent's cloud key, with the agent as its user. Every cell holds at most two
+ * short lines, so rows keep one height; a long name, email or subscription is
+ * cut and shown whole on hover.
  */
-export function MachinesTable({ machines, now }: MachinesTableProps) {
+export function MachinesTable({ machines, now, agents = NO_AGENTS }: MachinesTableProps) {
   return (
     <Table>
       <TableHeader>
@@ -49,6 +55,16 @@ export function MachinesTable({ machines, now }: MachinesTableProps) {
         {machines.map((machine: MachineResponse) => {
           const email = machine.account?.accountEmail;
           const plan = accountPlanText(machine.account);
+          const agent = cloudKeyAgent(machine, agents);
+          const version = machine.claudeCodeVersion
+            ? `Claude Code ${machine.claudeCodeVersion}`
+            : null;
+          const subtitle =
+            agent === null
+              ? version
+              : [CLOUD_KEY_LABEL, version]
+                  .filter((part: string | null): part is string => part !== null)
+                  .join(" · ");
           return (
             <TableRow key={machine.id} className="h-13">
               <TableCell>
@@ -60,15 +76,20 @@ export function MachinesTable({ machines, now }: MachinesTableProps) {
                   >
                     {machine.machineName}
                   </Link>
-                  {machine.claudeCodeVersion && (
-                    <span className="text-muted-foreground truncate text-xs">
-                      Claude Code {machine.claudeCodeVersion}
-                    </span>
+                  {subtitle !== null && (
+                    <span className="text-muted-foreground truncate text-xs">{subtitle}</span>
                   )}
                 </div>
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                {machine.userDisplayName ?? machine.userId}
+                {agent === null ? (
+                  (machine.userDisplayName ?? machine.userId)
+                ) : (
+                  <div className="flex flex-col">
+                    <span>{agent.name}</span>
+                    <span className="text-muted-foreground text-xs">Agent</span>
+                  </div>
+                )}
               </TableCell>
               <TableCell>
                 {machine.account ? (
@@ -107,7 +128,7 @@ export function MachinesTable({ machines, now }: MachinesTableProps) {
                 </Badge>
               </TableCell>
               <TableCell className="text-right">
-                <MachineActions machine={machine} layout="menu" />
+                <MachineActions machine={machine} agent={agent} layout="menu" />
               </TableCell>
             </TableRow>
           );

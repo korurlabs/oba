@@ -61,38 +61,55 @@ export type TokenRevealProps = {
   /** The plaintext token, or null while there is nothing to show. */
   token: string | null;
   machineName: string;
+  /** The agent whose cloud key this is; null or left out for a person's machine. */
+  agentName?: string | null;
   onClose: () => void;
 };
 
 /**
  * Shows a new recorder token once. Kaya keeps only its hash, so no one,
  * admins included, can read it again; a lost token is replaced by a rotation.
+ * A person stores it in their own Kagi environment. An agent's cloud key is
+ * stored by the admin with the agent's runs instead, so the personal command
+ * is left out there.
  */
-export function TokenReveal({ token, machineName, onClose }: TokenRevealProps) {
+export function TokenReveal({ token, machineName, agentName = null, onClose }: TokenRevealProps) {
+  const cloudKey = agentName !== null;
   return (
     <Dialog open={token !== null} onOpenChange={(open: boolean) => !open && onClose()}>
       <DialogContent onInteractOutside={(event) => event.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <KeyRound className="size-5" aria-hidden />
-            Machine token for {machineName}
+            {cloudKey ? `Cloud key for ${agentName}` : `Machine token for ${machineName}`}
           </DialogTitle>
-          <DialogDescription>
-            Copy it now: Kaya shows this token only once. On {machineName}, run the command in any
-            directory, type <code className="font-mono break-all">{TOKEN_LINE_START}</code>, paste
-            the token, and press Enter and then Ctrl-D. kagi stores it in your personal Kagi
-            environment and reads it from the terminal, so it stays out of your shell history and
-            out of the process list.
-          </DialogDescription>
+          {cloudKey ? (
+            <DialogDescription>
+              Copy it now: Kaya shows this key only once. Store it as a secret of the environment
+              that {agentName}&apos;s runs start in, never in a repository or a file. The runs
+              record their sessions with it as {agentName}.
+            </DialogDescription>
+          ) : (
+            <DialogDescription>
+              Copy it now: Kaya shows this token only once. On {machineName}, run the command in any
+              directory, type <code className="font-mono break-all">{TOKEN_LINE_START}</code>, paste
+              the token, and press Enter and then Ctrl-D. kagi stores it in your personal Kagi
+              environment and reads it from the terminal, so it stays out of your shell history and
+              out of the process list.
+            </DialogDescription>
+          )}
         </DialogHeader>
-        {token !== null && (
-          <>
-            <CopyBlock label="Token" value={token} />
-            <CopyBlock label="Command" value={TOKEN_COMMAND} />
-          </>
-        )}
+        {token !== null &&
+          (cloudKey ? (
+            <CopyBlock label="Key" value={token} />
+          ) : (
+            <>
+              <CopyBlock label="Token" value={token} />
+              <CopyBlock label="Command" value={TOKEN_COMMAND} />
+            </>
+          ))}
         <DialogFooter>
-          <Button onClick={onClose}>I stored the token</Button>
+          <Button onClick={onClose}>{cloudKey ? "I stored the key" : "I stored the token"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

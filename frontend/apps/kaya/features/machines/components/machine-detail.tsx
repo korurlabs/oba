@@ -14,9 +14,15 @@ import { ageText, dateTimeText } from "@/lib/format-time";
 import { EmptyState, LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { useNow } from "@/lib/use-now";
 
-import { useMachine } from "../hooks/use-machines";
+import { useAgents, useMachine } from "../hooks/use-machines";
 import { MachineActions } from "./machine-actions";
-import { accountSubscriptionText, NOT_REPORTED } from "./machine-text";
+import {
+  accountSubscriptionText,
+  agentsByUserId,
+  CLOUD_KEY_LABEL,
+  cloudKeyAgent,
+  NOT_REPORTED,
+} from "./machine-text";
 import { MachineUsage } from "./machine-usage";
 import { USAGE_TICK_MS } from "./usage-data";
 
@@ -33,9 +39,13 @@ function orMissing(value: string | null | undefined): ReactNode {
   return value ?? <span className="text-muted-foreground">{NOT_REPORTED}</span>;
 }
 
-/** One machine: what it reported, its token, its usage and its actions. */
+/**
+ * One machine: what it reported, its token, its usage and its actions. An
+ * agent's machine is shown to an admin as the agent's cloud key.
+ */
 export function MachineDetail({ machineId }: { machineId: string }) {
   const machine = useMachine(machineId);
+  const agents = useAgents();
   const now = useNow(USAGE_TICK_MS);
   const data = machine.data?.data ?? null;
 
@@ -63,6 +73,7 @@ export function MachineDetail({ machineId }: { machineId: string }) {
   if (data === null) return <TableLoading label="Loading the machine" />;
 
   const subscription = accountSubscriptionText(data.account);
+  const agent = cloudKeyAgent(data, agentsByUserId(agents.data?.data ?? []));
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
@@ -73,10 +84,16 @@ export function MachineDetail({ machineId }: { machineId: string }) {
             <Badge variant={data.status === "ACTIVE" ? "success" : "muted"}>
               {data.status === "ACTIVE" ? "Active" : "Retired"}
             </Badge>
-            <p className="text-muted-foreground">
-              Machine of{" "}
-              <span className="text-foreground">{data.userDisplayName ?? data.userId}</span>
-            </p>
+            {agent === null ? (
+              <p className="text-muted-foreground">
+                Machine of{" "}
+                <span className="text-foreground">{data.userDisplayName ?? data.userId}</span>
+              </p>
+            ) : (
+              <p className="text-muted-foreground">
+                {CLOUD_KEY_LABEL} of the agent <span className="text-foreground">{agent.name}</span>
+              </p>
+            )}
           </div>
         }
         actions={
@@ -87,10 +104,16 @@ export function MachineDetail({ machineId }: { machineId: string }) {
                 {data.sessionCount} sessions
               </Link>
             </Button>
-            <MachineActions machine={data} />
+            <MachineActions machine={data} agent={agent} />
           </>
         }
       />
+      {agents.error !== null && (
+        <p className="text-warning-text text-sm" role="status">
+          The agents could not be loaded, so a cloud key shows as a machine:{" "}
+          {describeError(agents.error)}
+        </p>
+      )}
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <Card>
           <CardHeader>
@@ -106,7 +129,7 @@ export function MachineDetail({ machineId }: { machineId: string }) {
                   ? `${ageText(data.lastSeenAt, now)} (${dateTimeText(data.lastSeenAt)})`
                   : "Never"}
               </Row>
-              <Row label="Token">
+              <Row label={agent === null ? "Token" : "Key"}>
                 {data.token ? (
                   <span>
                     <code className="font-mono">{data.token.tokenPrefix}…</code>, last used{" "}
@@ -114,7 +137,9 @@ export function MachineDetail({ machineId }: { machineId: string }) {
                     {dateTimeText(data.token.expiresAt)}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground">No live token</span>
+                  <span className="text-muted-foreground">
+                    {agent === null ? "No live token" : "No live key"}
+                  </span>
                 )}
               </Row>
               <Row label="Registered">{dateTimeText(data.createdAt)}</Row>
