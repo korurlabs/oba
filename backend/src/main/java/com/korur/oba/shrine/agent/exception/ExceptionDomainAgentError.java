@@ -23,7 +23,8 @@ public enum ExceptionDomainAgentError implements ExceptionDomainError {
     // ── Validation (AGT_VAL) ─────────────────────────────────────────────────
     VAL_AGENT_TARGET_REFUSED("AGT_VAL_001", "This action does not apply to an agent.", ExceptionCategory.VAL),
     VAL_ROUTINE_ID_FORMAT("AGT_VAL_002", "The routine id does not have the format of the agent's provider.", ExceptionCategory.VAL),
-    VAL_FLOW_PROVIDER_UNSUPPORTED("AGT_VAL_003", "The agent's flow does not support this provider or this action.", ExceptionCategory.VAL);
+    VAL_FLOW_PROVIDER_UNSUPPORTED("AGT_VAL_003", "The agent's flow does not support this provider or this action.", ExceptionCategory.VAL),
+    VAL_OWNER_INVALID("AGT_VAL_004", "A routine agent needs an owner, and an owner must be an active person in the agent's organization.", ExceptionCategory.VAL);
 
     private final String code;
     private final String message;

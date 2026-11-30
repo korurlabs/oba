@@ -81,15 +81,20 @@ public class AgentHelper {
     }
 
     /**
-     * Describes the role and apps of an agent for an audit entry.
+     * Describes the role, owner and apps of an agent for an audit entry.
      *
      * @param agent the agent user
      * @param apps  the agent's apps
-     * @return the role and the app names in name order, in a map the caller may extend
+     * @return the role, the owner's user id when the agent has one, and the app names in name order, in a
+     *         map the caller may extend
      */
     public Map<String, Object> describe(User agent, Collection<App> apps) {
         Map<String, Object> values = new HashMap<>();
         values.put(AgentConstant.FIELD_ROLE, agent.getAgentDetail().getRole().name());
+        UUID ownerUserId = agent.getAgentDetail().getOwnerUserId();
+        if (ownerUserId != null) {
+            values.put(AgentConstant.FIELD_OWNER_USER_ID, ownerUserId.toString());
+        }
         List<String> appNames = new ArrayList<>();
         for (App app : apps) {
             appNames.add(app.name());

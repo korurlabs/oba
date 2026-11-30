@@ -28,7 +28,8 @@ import com.korur.oba.shrine.identity.enums.AgentRole;
  * all null as null, and the database check on the users table keeps role, flow, provider and
  * organization either all set (kind AGENT) or all null (kind HUMAN).
  *
- * The organization and the creator are plain ids, not relations, so loading any user adds no join.
+ * The organization, the creator and the owner are plain ids, not relations, so loading any user adds no
+ * join.
  * The organization stays on the row although an agent has one membership, because the unique agent
  * name per organization and the check need it there, and the default organization of a user can
  * change or be cleared.
@@ -76,4 +77,12 @@ public class UserAgentDetail {
      */
     @Column(name = "agent_created_by_user_id", nullable = true, updatable = false)
     private UUID createdByUserId;
+
+    /**
+     * The person the agent works for and who answers for it, who may differ from the person who registered
+     * it. Required for a ROUTINE agent by the agent service, not by the database, so agents registered
+     * before owners existed keep loading; null on such an agent until an administrator names one.
+     */
+    @Column(name = "agent_owner_user_id", nullable = true)
+    private UUID ownerUserId;
 }

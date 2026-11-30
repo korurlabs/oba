@@ -27,6 +27,18 @@ public abstract class AbstractAgentIT extends AbstractTenantIT {
                 + "\",\"role\":\"CYBERSECURITY_ENGINEER\",\"apps\":[" + apps + "]}";
     }
 
+    /** A create body that names the person the agent works for. */
+    protected static String createBody(String name, String flow, String provider, String apps, String ownerUserId) {
+        return "{\"name\":\"" + name + "\",\"flow\":\"" + flow + "\",\"provider\":\"" + provider
+                + "\",\"role\":\"CYBERSECURITY_ENGINEER\",\"apps\":[" + apps + "],\"ownerUserId\":\"" + ownerUserId
+                + "\"}";
+    }
+
+    /** The user id of the tenant's OWNER, an ACTIVE person who may own the tenant's agents. */
+    protected static String ownerUserId(Tenant tenant) {
+        return tenant.owner().getUser().getId().toString();
+    }
+
     /** Issues the token of an agent as the OWNER and returns the plaintext, shown once. */
     protected String issueToken(Tenant tenant, String agentId) throws Exception {
         return read(mockMvc.perform(in(tenant, post("/organizations/" + tenant.id() + "/agents/" + agentId + "/token"),

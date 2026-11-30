@@ -34,6 +34,7 @@ public enum ExceptionDomainOrganizationError implements ExceptionDomainError {
     STA_MEMBER_NOT_SOFT_DELETED("ORG_STA_004", "Organization member is not soft-deleted.", ExceptionCategory.STA),
     STA_ORG_ALREADY_DISABLED("ORG_STA_005", "Organization is already disabled.", ExceptionCategory.STA),
     STA_ORG_NOT_DISABLED("ORG_STA_006", "Organization is not disabled.", ExceptionCategory.STA),
+    STA_GITHUB_LOGIN_TAKEN("ORG_STA_007", "Another member of this organization already has this GitHub login.", ExceptionCategory.STA),
     // ── Not Found (ORG_NOT) ──────────────────────────────────────────────────
     NOT_ORGANIZATION_FOUND("ORG_NOT_001", "Organization not found.", ExceptionCategory.NOT),
     NOT_ORGANIZATION_MEMBER_FOUND("ORG_NOT_002", "Organization member not found.", ExceptionCategory.NOT),

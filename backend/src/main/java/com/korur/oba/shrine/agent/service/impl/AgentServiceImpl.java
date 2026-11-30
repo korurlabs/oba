@@ -108,6 +108,7 @@ public class AgentServiceImpl implements AgentService {
                     Map.of(AgentConstant.FIELD_FLOW, request.flow().name(),
                             AgentConstant.FIELD_PROVIDER, request.provider().name()));
         }
+        ensureOwnerAllowed(organizationId, request.flow(), request.ownerUserId());
         String name = request.name().strip();
         agentValidator.ensureNameFree(organizationId, name, null);
 
@@ -117,6 +118,7 @@ public class AgentServiceImpl implements AgentService {
                 .provider(request.provider())
                 .organizationId(organizationId)
                 .createdByUserId(actor.getId())
+                .ownerUserId(request.ownerUserId())
                 .build();
         String email = AgentConstant.AGENT_EMAIL_PREFIX + UUID.randomUUID() + AgentConstant.AGENT_EMAIL_DOMAIN;
         User agent = saveName(organizationId, null, () -> userService.createAgentUser(email, name, agentDetail));
@@ -147,6 +149,7 @@ public class AgentServiceImpl implements AgentService {
     @Transactional
     public AgentResponse updateAgent(User actor, UUID organizationId, UUID agentId, AgentUpdateRequest request) {
         User agent = agentQueryService.getAgentEntity(organizationId, agentId);
+        ensureOwnerAllowed(organizationId, agent.getAgentDetail().getFlow(), request.ownerUserId());
         String name = request.name().strip();
         agentValidator.ensureNameFree(organizationId, name, agentId);
 
@@ -154,6 +157,7 @@ public class AgentServiceImpl implements AgentService {
         Map<String, Object> oldValues = agentHelper.describe(agent, currentGrants.values());
 
         saveName(organizationId, agentId, () -> userService.updateAgentUser(agent, name, request.role(), null));
+        userService.updateAgentOwner(agent, request.ownerUserId());
 
         Set<App> apps = EnumSet.copyOf(request.apps());
         for (Map.Entry<UUID, App> grant : currentGrants.entrySet()) {
@@ -295,6 +299,18 @@ public class AgentServiceImpl implements AgentService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentServiceLogConstant.AGENT_TOKEN_REVOKED,
                 organizationId, agentId, revoked.get().getId());
+    }
+
+    /**
+     * Checks the owner a create or update names against the agent's organization. Only a membership of
+     * that organization can make someone an owner, so a person of another organization is no member here
+     * and is refused like a disabled member.
+     */
+    private void ensureOwnerAllowed(UUID organizationId, AgentFlow flow, UUID ownerUserId) {
+        OrganizationMember ownerMember = ownerUserId == null
+                ? null
+                : organizationMemberQueryService.findMember(organizationId, ownerUserId).orElse(null);
+        agentValidator.ensureOwnerAllowed(organizationId, flow, ownerUserId, ownerMember);
     }
 
     /**

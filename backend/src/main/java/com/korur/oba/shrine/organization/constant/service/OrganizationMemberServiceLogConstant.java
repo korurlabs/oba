@@ -30,6 +30,9 @@ public final class OrganizationMemberServiceLogConstant {
     public static final String ORG_MEMBER_ROLE_CHANGED =
             "Organization member role changed";
 
+    public static final String ORG_MEMBER_GITHUB_LOGIN_CHANGED =
+            "Organization member GitHub login changed: organizationId={}, memberId={}, set={}";
+
     // Audit constants
     public static final String AUDIT_ENTITY_TYPE = "OrganizationMember";
     public static final String AUDIT_ACTION_MEMBER_REMOVED = "MEMBER_REMOVED";
@@ -37,4 +40,6 @@ public final class OrganizationMemberServiceLogConstant {
     public static final String AUDIT_ACTION_MEMBER_DISABLED = "MEMBER_DISABLED";
     public static final String AUDIT_ACTION_MEMBER_ENABLED = "MEMBER_ENABLED";
     public static final String AUDIT_ACTION_MEMBER_LEFT = "MEMBER_LEFT";
+    public static final String AUDIT_ACTION_MEMBER_GITHUB_LOGIN_CHANGED = "MEMBER_GITHUB_LOGIN_CHANGED";
+    public static final String AUDIT_FIELD_GITHUB_LOGIN = "githubLogin";
 }

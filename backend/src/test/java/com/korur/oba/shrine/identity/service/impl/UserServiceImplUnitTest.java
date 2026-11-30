@@ -25,6 +25,8 @@ import java.util.UUID;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.repository.UserRepository;
 import com.korur.oba.shrine.identity.validator.UserValidator;
@@ -63,6 +65,26 @@ class UserServiceImplUnitTest {
     }
 
     // ── Tests ────────────────────────────────────────────────────────────────
+
+    @Nested
+    class UpdateAgentOwner {
+
+        @Test
+        void owner_setsOwnerAndFlushes() {
+            // Arrange
+            UUID ownerUserId = UUID.randomUUID();
+            User agent = User.builder().id(UUID.randomUUID()).kind(UserKind.AGENT)
+                    .agentDetail(UserAgentDetail.builder().build()).build();
+            when(userRepository.saveAndFlush(agent)).thenReturn(agent);
+
+            // Act
+            User saved = userServiceImpl.updateAgentOwner(agent, ownerUserId);
+
+            // Assert
+            assertSame(agent, saved);
+            assertEquals(ownerUserId, agent.getAgentDetail().getOwnerUserId());
+        }
+    }
 
     @Nested
     class ApplyOrganizationDeletion {

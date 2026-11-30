@@ -64,6 +64,12 @@ public record OrganizationMemberResponse(
 
         // The vendor behind an agent; null for a person.
         @Schema(description = "Agent provider; null for a person", nullable = true)
-        AgentProvider agentProvider
+        AgentProvider agentProvider,
+
+        // The person's GitHub login in this organization, set by its administrator; null while unset and
+        // always null for an agent.
+        @Schema(description = "GitHub login in this organization; null while unset and for an agent", nullable = true,
+                example = "octocat")
+        String githubLogin
 ) {
 }

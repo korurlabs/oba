@@ -44,6 +44,7 @@ import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.enums.AppGrantTargetType;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.access.service.AppAccessService;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.request.AgentCreateRequest;
 import com.korur.oba.shrine.agent.dto.request.AgentStatusUpdateRequest;
 import com.korur.oba.shrine.agent.dto.request.AgentUpdateRequest;
@@ -148,8 +149,9 @@ class AgentServiceImplUnitTest {
 
     @Test
     void createAgent_routineWithAnthropic_createsUserMemberAndGrants() {
+        User owner = activeOwner();
         AgentCreateRequest request = new AgentCreateRequest("  Pentest agent ", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
-                AgentRole.CYBERSECURITY_ENGINEER, Set.of(App.KAZAN, App.KALKAN));
+                AgentRole.CYBERSECURITY_ENGINEER, Set.of(App.KAZAN, App.KALKAN), owner.getId());
         User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC);
         when(userService.createAgentUser(anyString(), eq("Pentest agent"), any(UserAgentDetail.class))).thenReturn(agent);
         AgentResponse expected = response(agent.getId());
@@ -167,6 +169,7 @@ class AgentServiceImplUnitTest {
         assertEquals(AgentRole.CYBERSECURITY_ENGINEER, detail.getValue().getRole());
         assertEquals(organizationId, detail.getValue().getOrganizationId());
         assertEquals(actor.getId(), detail.getValue().getCreatedByUserId());
+        assertEquals(owner.getId(), detail.getValue().getOwnerUserId());
 
         ArgumentCaptor<OrganizationMember> member = ArgumentCaptor.forClass(OrganizationMember.class);
         verify(organizationMemberService).saveMember(member.capture());
@@ -186,7 +189,7 @@ class AgentServiceImplUnitTest {
     @EnumSource(value = AgentProvider.class, names = {"OPENAI", "XAI", "DEEPSEEK"})
     void createAgent_routineWithProviderWithoutRoutine_throwsFlowProviderUnsupported(AgentProvider provider) {
         AgentCreateRequest request = new AgentCreateRequest("Agent", AgentFlow.ROUTINE, provider,
-                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN));
+                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null);
 
         ValidationException exception = assertThrows(ValidationException.class,
                 () -> agentService.createAgent(actor, organizationId, request));
@@ -199,7 +202,7 @@ class AgentServiceImplUnitTest {
     @EnumSource(AgentProvider.class)
     void createAgent_apiWithAnyProvider_createsAgent(AgentProvider provider) {
         AgentCreateRequest request = new AgentCreateRequest("Agent", AgentFlow.API, provider,
-                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN));
+                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null);
         User agent = agent(AgentFlow.API, provider);
         when(userService.createAgentUser(anyString(), eq("Agent"), any(UserAgentDetail.class))).thenReturn(agent);
 
@@ -212,7 +215,7 @@ class AgentServiceImplUnitTest {
     @Test
     void createAgent_nameTaken_throwsNameTaken() {
         AgentCreateRequest request = new AgentCreateRequest("Agent", AgentFlow.API, AgentProvider.XAI,
-                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN));
+                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null);
         when(userQueryService.existsAgentName(organizationId, "Agent", null)).thenReturn(true);
 
         ConflictException exception = assertThrows(ConflictException.class,
@@ -225,7 +228,7 @@ class AgentServiceImplUnitTest {
     @Test
     void createAgent_nameIndexViolatedByParallelRequest_throwsNameTaken() {
         AgentCreateRequest request = new AgentCreateRequest("Agent", AgentFlow.API, AgentProvider.XAI,
-                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN));
+                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null);
         when(userService.createAgentUser(anyString(), eq("Agent"), any(UserAgentDetail.class)))
                 .thenThrow(integrityViolation("users_agent_organization_id_first_name_uk"));
 
@@ -239,7 +242,7 @@ class AgentServiceImplUnitTest {
     @Test
     void createAgent_otherIntegrityViolation_rethrows() {
         AgentCreateRequest request = new AgentCreateRequest("Agent", AgentFlow.API, AgentProvider.XAI,
-                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN));
+                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null);
         DataIntegrityViolationException violation = integrityViolation("users_email_uk");
         when(userService.createAgentUser(anyString(), eq("Agent"), any(UserAgentDetail.class))).thenThrow(violation);
 
@@ -247,6 +250,133 @@ class AgentServiceImplUnitTest {
                 () -> agentService.createAgent(actor, organizationId, request));
 
         assertSame(violation, thrown);
+    }
+
+    // ---------- owner ----------
+
+    @Test
+    void createAgent_routineWithoutOwner_throwsOwnerInvalidAndCreatesNothing() {
+        AgentCreateRequest request = new AgentCreateRequest("Agent", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
+                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null);
+
+        ValidationException exception = assertThrows(ValidationException.class,
+                () -> agentService.createAgent(actor, organizationId, request));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+        verifyNoInteractions(userService, organizationMemberService, appAccessService, auditService);
+    }
+
+    @Test
+    void createAgent_routineWithOwnerOutsideTheOrganization_throwsOwnerInvalid() {
+        UUID strangerId = UUID.randomUUID();
+        when(organizationMemberQueryService.findMember(organizationId, strangerId)).thenReturn(Optional.empty());
+        AgentCreateRequest request = new AgentCreateRequest("Agent", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
+                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), strangerId);
+
+        ValidationException exception = assertThrows(ValidationException.class,
+                () -> agentService.createAgent(actor, organizationId, request));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+        verifyNoInteractions(userService, organizationMemberService, appAccessService, auditService);
+    }
+
+    @Test
+    void createAgent_routineWithAgentAsOwner_throwsOwnerInvalid() {
+        User otherAgent = agent(AgentFlow.API, AgentProvider.OPENAI);
+        when(organizationMemberQueryService.findMember(organizationId, otherAgent.getId())).thenReturn(Optional.of(
+                OrganizationMember.builder().organization(organization).user(otherAgent)
+                        .role(OrganizationMemberRole.MEMBER).status(OrganizationMemberStatus.ACTIVE).build()));
+        AgentCreateRequest request = new AgentCreateRequest("Agent", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
+                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), otherAgent.getId());
+
+        ValidationException exception = assertThrows(ValidationException.class,
+                () -> agentService.createAgent(actor, organizationId, request));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void createAgent_apiWithoutOwner_createsAgentWithoutOwner() {
+        AgentCreateRequest request = new AgentCreateRequest("Agent", AgentFlow.API, AgentProvider.OPENAI,
+                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null);
+        User agent = agent(AgentFlow.API, AgentProvider.OPENAI);
+        when(userService.createAgentUser(anyString(), eq("Agent"), any(UserAgentDetail.class))).thenReturn(agent);
+
+        agentService.createAgent(actor, organizationId, request);
+
+        ArgumentCaptor<UserAgentDetail> detail = ArgumentCaptor.forClass(UserAgentDetail.class);
+        verify(userService).createAgentUser(anyString(), eq("Agent"), detail.capture());
+        assertEquals(null, detail.getValue().getOwnerUserId());
+        verifyNoInteractions(organizationMemberQueryService);
+    }
+
+    @Test
+    void createAgent_apiWithDisabledOwner_throwsOwnerInvalid() {
+        User owner = activeOwner();
+        when(organizationMemberQueryService.findMember(organizationId, owner.getId())).thenReturn(Optional.of(
+                OrganizationMember.builder().organization(organization).user(owner)
+                        .role(OrganizationMemberRole.MEMBER).status(OrganizationMemberStatus.DISABLED).build()));
+        AgentCreateRequest request = new AgentCreateRequest("Agent", AgentFlow.API, AgentProvider.OPENAI,
+                AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), owner.getId());
+
+        ValidationException exception = assertThrows(ValidationException.class,
+                () -> agentService.createAgent(actor, organizationId, request));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void updateAgent_routineWithoutOwner_throwsOwnerInvalidAndChangesNothing() {
+        User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC);
+        when(agentQueryService.getAgentEntity(organizationId, agent.getId())).thenReturn(agent);
+
+        ValidationException exception = assertThrows(ValidationException.class, () -> agentService.updateAgent(actor,
+                organizationId, agent.getId(),
+                new AgentUpdateRequest("Renamed", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null)));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+        verifyNoInteractions(userService, appAccessService, auditService);
+    }
+
+    @Test
+    void updateAgent_ownerOutsideTheOrganization_throwsOwnerInvalidAndChangesNothing() {
+        User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC);
+        UUID strangerId = UUID.randomUUID();
+        when(agentQueryService.getAgentEntity(organizationId, agent.getId())).thenReturn(agent);
+        when(organizationMemberQueryService.findMember(organizationId, strangerId)).thenReturn(Optional.empty());
+
+        ValidationException exception = assertThrows(ValidationException.class, () -> agentService.updateAgent(actor,
+                organizationId, agent.getId(),
+                new AgentUpdateRequest("Renamed", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), strangerId)));
+
+        assertEquals("AGT_VAL_004", exception.getErrorCode());
+        assertEquals(strangerId.toString(), exception.getErrorValues().get(AgentConstant.FIELD_OWNER_USER_ID));
+        verifyNoInteractions(userService, appAccessService, auditService);
+    }
+
+    @Test
+    void updateAgent_newOwner_savesOwnerAndAuditsIt() {
+        User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC);
+        User owner = activeOwner();
+        when(agentQueryService.getAgentEntity(organizationId, agent.getId())).thenReturn(agent);
+        when(appAccessQueryService.listGrants(actor, organizationId)).thenReturn(List.of(
+                grant(UUID.randomUUID(), App.KAZAN, agent.getId())));
+        when(userService.updateAgentOwner(agent, owner.getId())).thenAnswer(invocation -> {
+            agent.getAgentDetail().setOwnerUserId(owner.getId());
+            return agent;
+        });
+
+        agentService.updateAgent(actor, organizationId, agent.getId(),
+                new AgentUpdateRequest("Renamed", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), owner.getId()));
+
+        verify(userService).updateAgentOwner(agent, owner.getId());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> newValues = ArgumentCaptor.forClass(Map.class);
+        verify(auditLogMapper).toRequest(eq(organizationId), eq(actor.getId()), eq("AGENT_UPDATED"), eq("Agent"),
+                eq(agent.getId()), any(), newValues.capture());
+        assertEquals(owner.getId().toString(), newValues.getValue().get("ownerUserId"));
     }
 
     // ---------- update ----------
@@ -261,7 +391,8 @@ class AgentServiceImplUnitTest {
                 grant(kazanGrantId, App.KAZAN, agent.getId()),
                 grant(kalkanGrantId, App.KALKAN, agent.getId()),
                 grant(UUID.randomUUID(), App.OTAK, UUID.randomUUID())));
-        AgentUpdateRequest request = new AgentUpdateRequest("Renamed", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN, App.OTAK));
+        AgentUpdateRequest request = new AgentUpdateRequest("Renamed", AgentRole.SALES_ENGINEER,
+                Set.of(App.KAZAN, App.OTAK), activeOwner().getId());
 
         agentService.updateAgent(actor, organizationId, agent.getId(), request);
 
@@ -284,7 +415,7 @@ class AgentServiceImplUnitTest {
                 grant(kayaGrantId, App.KAYA, agent.getId())));
 
         agentService.updateAgent(actor, organizationId, agent.getId(),
-                new AgentUpdateRequest("Renamed", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN)));
+                new AgentUpdateRequest("Renamed", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), activeOwner().getId()));
 
         // The revoke publishes the lost Kaya access, and the Kaya listener retires the machines in the
         // same transaction, so the update itself does not retire them a second time.
@@ -299,7 +430,7 @@ class AgentServiceImplUnitTest {
         when(userQueryService.existsAgentName(organizationId, "Taken", agent.getId())).thenReturn(true);
 
         ConflictException exception = assertThrows(ConflictException.class, () -> agentService.updateAgent(actor,
-                organizationId, agent.getId(), new AgentUpdateRequest("Taken", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN))));
+                organizationId, agent.getId(), new AgentUpdateRequest("Taken", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null)));
 
         assertEquals("AGT_STA_001", exception.getErrorCode());
         verify(userService, never()).updateAgentUser(any(), any(), any(), any());
@@ -312,7 +443,7 @@ class AgentServiceImplUnitTest {
         when(agentQueryService.getAgentEntity(organizationId, agentId)).thenThrow(notFound);
 
         assertSame(notFound, assertThrows(NotFoundException.class, () -> agentService.updateAgent(actor, organizationId,
-                agentId, new AgentUpdateRequest("Name", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN)))));
+                agentId, new AgentUpdateRequest("Name", AgentRole.SALES_ENGINEER, Set.of(App.KAZAN), null))));
     }
 
     // ---------- status ----------
@@ -527,9 +658,21 @@ class AgentServiceImplUnitTest {
                 .build();
     }
 
+    /**
+     * An ACTIVE person who is an ACTIVE member of the organization, the only kind of user who may own an
+     * agent; the membership lookup is stubbed for that person.
+     */
+    private User activeOwner() {
+        User owner = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).status(UserStatus.ACTIVE).build();
+        when(organizationMemberQueryService.findMember(organizationId, owner.getId())).thenReturn(Optional.of(
+                OrganizationMember.builder().organization(organization).user(owner)
+                        .role(OrganizationMemberRole.MEMBER).status(OrganizationMemberStatus.ACTIVE).build()));
+        return owner;
+    }
+
     private static AgentResponse response(UUID agentId) {
         return new AgentResponse(agentId, "Pentest agent", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
-                AgentRole.CYBERSECURITY_ENGINEER, List.of(App.KAZAN), UserStatus.ACTIVE,
+                AgentRole.CYBERSECURITY_ENGINEER, null, List.of(App.KAZAN), UserStatus.ACTIVE,
                 null, null, null, null, null, null, null, null);
     }
 

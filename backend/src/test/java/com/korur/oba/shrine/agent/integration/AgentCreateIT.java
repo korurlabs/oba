@@ -34,14 +34,15 @@ class AgentCreateIT extends AbstractAgentIT {
         String name = uniqueAgentName();
 
         String agentId = read(mockMvc.perform(in(tenant, post(agentsPath(tenant)), ownerJwt(tenant),
-                        createBody(name, "ROUTINE", "ANTHROPIC", "\"KAZAN\",\"KAYA\"")))
+                        createBody(name, "ROUTINE", "ANTHROPIC", "\"KAZAN\",\"KAYA\"", ownerUserId(tenant))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.flow").value("ROUTINE"))
                 .andExpect(jsonPath("$.data.provider").value("ANTHROPIC"))
                 .andReturn(), "$.data.id");
 
         assertEquals(1L, count("SELECT count(*) FROM shrine.users WHERE id = ?::uuid AND kind = 'AGENT' "
-                + "AND agent_organization_id = ?::uuid", agentId, tenant.id()));
+                + "AND agent_organization_id = ?::uuid AND agent_owner_user_id = ?::uuid",
+                agentId, tenant.id(), ownerUserId(tenant)));
         assertEquals(1L, count("SELECT count(*) FROM shrine.organization_members WHERE user_id = ?::uuid "
                 + "AND organization_id = ?::uuid AND role = 'MEMBER' AND status = 'ACTIVE'", agentId, tenant.id()));
         assertEquals(2L, count("SELECT count(*) FROM shrine.organization_app_grants WHERE user_id = ?::uuid "

@@ -9,6 +9,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
@@ -33,6 +34,14 @@ public interface OrganizationMemberService {
     void restoreMember(User actor, UUID organizationId, UUID userId);
 
     /**
+     * Brings back a removed membership without the GitHub login it held. The removed member released the
+     * login, so another member may hold it by now; an administrator states it again after the person returns.
+     * When the membership held a login, its clearing is audited as a login change by the actor. Checks no
+     * access: the restore endpoint and an accepted invitation call it after their own checks.
+     */
+    void restoreMemberWithoutGithubLogin(User actor, UUID organizationId, OrganizationMember deletedMember);
+
+    /**
      * Updates a member's lifecycle status (enable/disable).
      * DISABLED: suspends the member's access.
      * ACTIVE: reactivates a disabled member.
@@ -52,6 +61,21 @@ public interface OrganizationMemberService {
      */
     OrganizationMemberResponse changeMemberRole(User user, UUID organizationId, UUID userId,
             OrganizationMemberRoleUpdateRequest request);
+
+    /**
+     * Sets or clears the GitHub login of a person's membership of the organization; a null login clears it.
+     * Only that membership changes, so the login counts in this organization only. The caller is a person,
+     * never an agent, and holds ADMIN or OWNER here, and only a person holds a login.
+     *
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 when the actor
+     *         is an agent, checked first; GEN_SEC_003 when the actor holds neither ADMIN nor OWNER
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException AGT_VAL_001 when the
+     *         member is an agent
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException ORG_STA_007 when another
+     *         live member of the organization holds the login, ignoring case
+     */
+    OrganizationMemberResponse updateMemberGithubLogin(User actor, UUID organizationId, UUID userId,
+            OrganizationMemberGithubLoginUpdateRequest request);
 
     /**
      * Persists an organization member entity.

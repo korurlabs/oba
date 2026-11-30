@@ -17,4 +17,8 @@ public final class AgentValidatorLogConstant {
             "Agent target refused: agentId={}, action={}";
     public static final String AGENT_NAME_TAKEN =
             "Agent name taken: organizationId={}, agentId={}";
+    public static final String AGENT_OWNER_MISSING =
+            "Agent owner missing: organizationId={}, flow={}";
+    public static final String AGENT_OWNER_REFUSED =
+            "Agent owner refused, not an active person of the organization: organizationId={}, ownerUserId={}";
 }

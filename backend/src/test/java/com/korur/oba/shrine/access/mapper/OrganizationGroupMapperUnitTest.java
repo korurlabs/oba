@@ -130,7 +130,7 @@ class OrganizationGroupMapperUnitTest {
             UUID userId = UUID.randomUUID();
             OrganizationMemberResponse member = new OrganizationMemberResponse(UUID.randomUUID(), userId,
                     "ada@example.com", " Ada ", "Lovelace", OrganizationMemberRole.ADMIN,
-                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null);
+                    OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
 
             OrganizationGroupMemberResponse response = organizationGroupMapper.toMemberResponse(member);
 
@@ -142,7 +142,7 @@ class OrganizationGroupMapperUnitTest {
         @Test
         void toMemberResponse_memberWithoutName_fallsBackToEmail() {
             OrganizationMemberResponse member = new OrganizationMemberResponse(UUID.randomUUID(), UUID.randomUUID(),
-                    "ada@example.com", " ", null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null);
+                    "ada@example.com", " ", null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
 
             assertEquals("ada@example.com", organizationGroupMapper.toMemberResponse(member).fullName());
         }

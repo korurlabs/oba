@@ -2,6 +2,7 @@ package com.korur.oba.shrine.organization.service.impl;
 
 // 1. Framework-level
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -34,6 +36,7 @@ import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.exception.ExceptionDomainIdentityError;
 import com.korur.oba.shrine.identity.repository.UserRepository;
 import com.korur.oba.shrine.organization.constant.service.OrganizationMemberServiceLogConstant;
+import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
@@ -57,6 +60,9 @@ import com.korur.oba.shrine.organization.validator.OrganizationValidator;
  *
  * An agent's membership is managed on the Agents page, so remove, restore, status and role refuse an
  * agent target, and an agent cannot leave on its own; see {@link AgentValidator}.
+ *
+ * A GitHub login belongs to one membership: an administrator sets it for their own organization only, a
+ * removed member releases it, and a restored membership comes back without it.
  */
 @Service
 @RequiredArgsConstructor
@@ -133,7 +139,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         OrganizationMember actorMember = organizationValidator.ensureMemberExists(organizationId, actor.getId());
         organizationValidator.ensureAdminCannotModifyOwner(actorMember.getRole(), deletedMember);
 
-        organizationMemberRepository.restoreById(deletedMember.getId());
+        restoreMemberWithoutGithubLogin(actor, organizationId, deletedMember);
 
         auditService.log(auditLogMapper.toRequest(organizationId, actor.getId(),
                 OrganizationMemberServiceLogConstant.AUDIT_ACTION_MEMBER_RESTORED,
@@ -144,6 +150,17 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 OrganizationMemberServiceLogConstant.ORG_MEMBER_RESTORED,
                 organizationId, deletedMember.getId());
+    }
+
+    @Override
+    @Transactional
+    public void restoreMemberWithoutGithubLogin(User actor, UUID organizationId, OrganizationMember deletedMember) {
+        // Read before the restore: the statement clears the column, not the loaded entity.
+        String clearedLogin = deletedMember.getGithubLogin();
+        organizationMemberRepository.restoreByIdWithoutGithubLogin(deletedMember.getId());
+        if (clearedLogin != null) {
+            auditGithubLoginChange(actor, organizationId, deletedMember.getId(), clearedLogin, null);
+        }
     }
 
     @Override
@@ -261,6 +278,62 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
     @Transactional
     public OrganizationMember saveMember(OrganizationMember member) {
         return organizationMemberRepository.save(member);
+    }
+
+    @Override
+    @Transactional
+    public OrganizationMemberResponse updateMemberGithubLogin(User actor, UUID organizationId, UUID userId,
+            OrganizationMemberGithubLoginUpdateRequest request) {
+        // Before the role check, so an agent is refused as an agent whatever role its membership holds.
+        agentValidator.ensureCallerIsNotAgent(actor, AgentConstant.ACTION_MEMBER_GITHUB_LOGIN);
+        organizationValidator.ensureMemberRoleAtLeast(organizationId, actor.getId(), OrganizationMemberRole.ADMIN);
+        OrganizationMember member = organizationValidator.ensureMemberExists(organizationId, userId);
+        agentValidator.ensureTargetIsNotAgent(member.getUser(), AgentConstant.ACTION_MEMBER_GITHUB_LOGIN);
+
+        String githubLogin = request.githubLogin();
+        if (githubLogin != null) {
+            organizationValidator.ensureGithubLoginFree(organizationId, githubLogin, member.getId());
+        }
+        String oldLogin = member.getGithubLogin();
+        member.setGithubLogin(githubLogin);
+        OrganizationMember saved;
+        try {
+            // Flushed, so a parallel request that took the login after the check fails on the index here.
+            saved = organizationMemberRepository.saveAndFlush(member);
+        } catch (DataIntegrityViolationException exception) {
+            organizationValidator.ensureNoGithubLoginConflict(exception, organizationId, githubLogin, member.getId());
+            throw exception;
+        }
+
+        auditGithubLoginChange(actor, organizationId, saved.getId(), oldLogin, githubLogin);
+
+        return organizationMemberMapper.toResponse(saved);
+    }
+
+    /**
+     * Audits and logs a change of a membership's GitHub login, whether an administrator set or cleared it or
+     * a restore cleared it, so every change of the login an approval trusts names who made it.
+     */
+    private void auditGithubLoginChange(User actor, UUID organizationId, UUID memberId, String oldLogin,
+            String newLogin) {
+        auditService.log(auditLogMapper.toRequest(organizationId, actor.getId(),
+                OrganizationMemberServiceLogConstant.AUDIT_ACTION_MEMBER_GITHUB_LOGIN_CHANGED,
+                OrganizationMemberServiceLogConstant.AUDIT_ENTITY_TYPE, memberId,
+                githubLoginValues(oldLogin), githubLoginValues(newLogin)));
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                OrganizationMemberServiceLogConstant.ORG_MEMBER_GITHUB_LOGIN_CHANGED,
+                organizationId, memberId, newLogin != null);
+    }
+
+    /**
+     * The audit values of a GitHub login: the login itself, kept as a null value when unset, so the entry
+     * shows a cleared login as well as a set one.
+     */
+    private static Map<String, Object> githubLoginValues(String githubLogin) {
+        Map<String, Object> values = new HashMap<>();
+        values.put(OrganizationMemberServiceLogConstant.AUDIT_FIELD_GITHUB_LOGIN, githubLogin);
+        return values;
     }
 
     private void publishAccessRevoked(UUID userId, UUID organizationId) {
