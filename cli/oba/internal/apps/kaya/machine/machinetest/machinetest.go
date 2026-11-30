@@ -18,12 +18,12 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/internal/cloudmarker"
 )
 
-// AsLaptop runs run as on a developer's laptop and returns its exit code: CLAUDE_CODE_REMOTE is
-// unset and package machine finds no cloud marker, whatever the machine running it has. Both are
-// put back afterwards. A TestMain passes m.Run; a test of a cloud run then turns cloud mode on
-// itself, with Cloud or with t.Setenv of CLAUDE_CODE_REMOTE. A test binary that runs itself as oba
-// in a child process calls AsLaptop around that run as well: the child inherits the unset
-// variable, but not the absent marker.
+// AsLaptop runs run as on a developer's laptop and returns its exit code: CLAUDE_CODE_REMOTE and
+// CLAUDE_CODE_REMOTE_SESSION_ID are unset and package machine finds no cloud marker, whatever the
+// machine running it has. All are put back afterwards. A TestMain passes m.Run; a test of a cloud
+// run then turns cloud mode on itself, with Cloud or with t.Setenv of CLAUDE_CODE_REMOTE. A test
+// binary that runs itself as oba in a child process calls AsLaptop around that run as well: the
+// child inherits the unset variables, but not the absent marker.
 func AsLaptop(run func() int) int {
 	dir, err := os.MkdirTemp("", "machinetest-")
 	if err != nil {
@@ -38,19 +38,31 @@ func AsLaptop(run func() int) int {
 	restoreMarker := cloudmarker.Move(filepath.Join(dir, "absent"))
 	defer restoreMarker()
 
-	remote, wasSet := os.LookupEnv(machine.EnvRemote)
-	if err := os.Unsetenv(machine.EnvRemote); err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "machinetest: unset %s: %v\n", machine.EnvRemote, err)
-		return 1
-	}
-	if wasSet {
-		defer func() {
-			if err := os.Setenv(machine.EnvRemote, remote); err != nil {
-				_, _ = fmt.Fprintf(os.Stderr, "machinetest: restore %s: %v\n", machine.EnvRemote, err)
-			}
-		}()
+	for _, name := range []string{machine.EnvRemote, machine.EnvRemoteSessionID} {
+		restore, err := unset(name)
+		if err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "machinetest: %v\n", err)
+			return 1
+		}
+		defer restore()
 	}
 	return run()
+}
+
+// unset removes the variable name from the environment and returns what puts it back.
+func unset(name string) (restore func(), err error) {
+	value, wasSet := os.LookupEnv(name)
+	if err := os.Unsetenv(name); err != nil {
+		return nil, fmt.Errorf("unset %s: %w", name, err)
+	}
+	return func() {
+		if !wasSet {
+			return
+		}
+		if err := os.Setenv(name, value); err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "machinetest: restore %s: %v\n", name, err)
+		}
+	}, nil
 }
 
 // Cloud makes the test a cloud run by its cloud marker, a file that holds marker as the setup

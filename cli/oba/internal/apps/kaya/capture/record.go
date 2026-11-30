@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
@@ -59,7 +60,7 @@ func Record(in map[string]any, remote string, now time.Time, warnings io.Writer)
 	warn := func(format string, args ...any) {
 		_, _ = fmt.Fprintf(warnings, "kaya recorder: "+format+"\n", args...)
 	}
-	sessionID := sessionIDOf(in)
+	sessionID := SessionIDOf(in)
 	if sessionID == "" {
 		return false, errors.New("the event has no session_id")
 	}
@@ -91,6 +92,13 @@ func Record(in map[string]any, remote string, now time.Time, warnings io.Writer)
 	}
 	if model := eventModel(in); model != "" {
 		event["model"] = model
+	}
+	if name == sessionStart {
+		// A session on the web carries its own id, which links the recording to the run that made
+		// it, also when the run ends before its last events reach Kaya.
+		if remoteID := strings.TrimSpace(os.Getenv(machine.EnvRemoteSessionID)); remoteID != "" {
+			event["remote_session_id"] = remoteID
+		}
 	}
 	if err := enqueue(sessionID, event, in, cwd, root, remote, now, warn); err != nil {
 		return false, fmt.Errorf("not queued for Kaya: %w", err)

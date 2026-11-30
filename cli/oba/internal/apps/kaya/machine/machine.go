@@ -37,6 +37,8 @@ const (
 
 	// EnvRemote is true in a Claude Code session on the web.
 	EnvRemote = "CLAUDE_CODE_REMOTE"
+	// EnvRemoteSessionID is the id of a Claude Code session on the web, by which its run is found.
+	EnvRemoteSessionID = "CLAUDE_CODE_REMOTE_SESSION_ID"
 	// ProxyCredential is what Token returns in a cloud run. It is no token: NewClient builds a
 	// client that sends no Authorization header for it, and the egress proxy adds the network
 	// secret. Its NUL byte cannot occur in an environment variable or in the output of kagi, so no
