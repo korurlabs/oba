@@ -1,5 +1,5 @@
--- Oba Database Schema - Kazan Add Agent Pull Request Ci Failures
--- V1_2_157__Kazan_Add_Agent_Pull_Request_Ci_Failures.sql
+-- Oba Database Schema - Kazan Add Agent Pull Request Ci Failures And Held Head
+-- V1_2_157__Kazan_Add_Agent_Pull_Request_Ci_Failures_And_Held_Head.sql
 --
 -- kazan.ticket_agent_pull_requests.ci_failures holds the GitHub Actions
 -- workflow runs that failed on the head of an agent run's pull request when
@@ -18,10 +18,11 @@
 -- not RED; a CI_FIX brief then serves an empty list.
 --
 -- kazan.ticket_agent_pull_requests.held_head_sha holds the head commit a FIX
--- or CI_FIX run was held on, the head whose changed files held_paths names.
--- A person's release on a later head reads the files of that head again and
--- holds the run again when they change agent configuration or cannot be
--- read, so a release never lets through files the person did not see. The
+-- or CI_FIX run was held on: the head whose changed files held_paths names.
+-- A person's release compares it with the head Kazan has recorded since. When they differ, the release reads the
+-- pull request's changed files on GitHub again and holds the run again,
+-- on the newer head, when they change agent configuration or cannot be read
+-- in full; when the head moves again during that read, the hold stays. The
 -- column is NULL on every existing row and whenever no run is held.
 
 -- =====================================================
