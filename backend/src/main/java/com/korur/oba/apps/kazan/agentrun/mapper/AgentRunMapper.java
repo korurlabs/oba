@@ -26,6 +26,7 @@ import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentWorkflowVersion;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.shrine.identity.constant.UserConstant;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 
@@ -35,11 +36,6 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface AgentRunMapper {
-
-    /**
-     * The separator between a person's first and last name.
-     */
-    String NAME_SEPARATOR = " ";
 
     // -------------Responses-----------//
 
@@ -166,7 +162,7 @@ public interface AgentRunMapper {
         String firstName = profile == null ? null : nameOrNull(profile.getFirstName());
         String lastName = profile == null ? null : nameOrNull(profile.getLastName());
         if (firstName != null && lastName != null) {
-            return firstName + NAME_SEPARATOR + lastName;
+            return firstName + UserConstant.FULL_NAME_SEPARATOR + lastName;
         }
         if (firstName != null) {
             return firstName;
