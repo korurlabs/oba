@@ -422,7 +422,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
      */
     private static AgentRunOfPullRequestProjection rowOf(List<AgentRunOfPullRequestProjection> rows, AgentRun run) {
         return rows.stream()
-                .filter(row -> row.getRunId().equals(run.getId()))
+                .filter((AgentRunOfPullRequestProjection row) -> row.getRunId().equals(run.getId()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no row of run " + run.getId() + " among " + rows.size()));
     }
@@ -506,7 +506,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(rowOf(rows, buildRun).getRunAgentOwnerUserId()).isEqualTo(openerOwner);
         assertThat(rowOf(rows, fixRun).getRunAgentOwnerUserId()).isEqualTo(fixOwner);
         assertThat(rowOf(rows, ciFixRun).getRunAgentOwnerUserId()).isEqualTo(ciFixOwner);
-        assertThat(rows).allSatisfy(row -> {
+        assertThat(rows).allSatisfy((AgentRunOfPullRequestProjection row) -> {
             assertThat(row.getTicketId()).isEqualTo(ticket);
             assertThat(row.getCurrentAgentOwnerUserId()).isEqualTo(ownerNow);
         });
@@ -602,9 +602,11 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
 
         // Assert
         assertThat(runIdsOf(own)).containsExactlyInAnyOrder(planRunOf(ownRun).getId(), ownRun.getId());
-        assertThat(own).allSatisfy(row -> assertThat(row.getCurrentAgentOwnerUserId()).isEqualTo(owner));
+        assertThat(own).allSatisfy((AgentRunOfPullRequestProjection row) ->
+                assertThat(row.getCurrentAgentOwnerUserId()).isEqualTo(owner));
         assertThat(runIdsOf(other)).containsExactlyInAnyOrder(planRunOf(otherRun).getId(), otherRun.getId());
-        assertThat(other).allSatisfy(row -> assertThat(row.getCurrentAgentOwnerUserId()).isEqualTo(otherOwner));
+        assertThat(other).allSatisfy((AgentRunOfPullRequestProjection row) ->
+                assertThat(row.getCurrentAgentOwnerUserId()).isEqualTo(otherOwner));
         assertThat(ownAskedByOther).isEmpty();
         assertThat(otherAskedByOwn).isEmpty();
     }

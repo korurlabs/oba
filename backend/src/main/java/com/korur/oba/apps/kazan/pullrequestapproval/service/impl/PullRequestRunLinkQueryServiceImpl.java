@@ -51,7 +51,8 @@ public class PullRequestRunLinkQueryServiceImpl implements PullRequestRunLinkQue
             return Optional.empty();
         }
         Set<UUID> agentOwnerUserIds = runs.stream()
-                .flatMap(run -> Stream.of(run.getRunAgentOwnerUserId(), run.getCurrentAgentOwnerUserId()))
+                .flatMap((AgentRunOfPullRequestProjection run) -> Stream.of(run.getRunAgentOwnerUserId(),
+                        run.getCurrentAgentOwnerUserId()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toUnmodifiableSet());
         AgentRunOfPullRequestProjection first = runs.getFirst();
