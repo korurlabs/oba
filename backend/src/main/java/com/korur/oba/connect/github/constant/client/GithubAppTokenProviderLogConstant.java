@@ -13,7 +13,7 @@ public final class GithubAppTokenProviderLogConstant {
 
     public static final String TOKEN_REFUSED_NOT_CONFIGURED =
             "GitHub installation token refused: the integration is not configured";
-    public static final String TOKEN_FETCHED = "Fetched a GitHub installation token, expires at {}";
+    public static final String TOKEN_FETCHED = "Fetched a GitHub installation token of scope {}, expires at {}";
     public static final String TOKEN_DROPPED = "Dropped the cached GitHub installation token after GitHub rejected it";
     public static final String TOKEN_FETCH_FAILED_STATUS = "Fetching a GitHub installation token failed. Status: {}";
     public static final String TOKEN_FETCH_FAILED_IO = "Fetching a GitHub installation token failed without an answer";

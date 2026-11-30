@@ -59,6 +59,7 @@ Top level: `nameOverride`, `fullnameOverride`, `imagePullSecrets` and `commonLab
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY`, `GROK_API_KEY` | no | AI providers. |
 | `MS_GRAPH_CLIENT_ID`, `MS_GRAPH_CLIENT_SECRET`, `MS_GRAPH_TENANT_ID` | no | Microsoft Graph, for Outlook mail. |
 | `KAZAN_GITHUB_APP_ID`, `KAZAN_GITHUB_INSTALLATION_ID`, `KAZAN_GITHUB_ORGANIZATION_ID`, `KAZAN_GITHUB_PRIVATE_KEY` | no | Credentials of the GitHub App that links repositories and pull requests. |
+| `KAZAN_GITHUB_WEBHOOK_SECRET` | no | The secret the GitHub App signs its webhook deliveries with, for example `openssl rand -hex 32`. Turns on `POST /kazan/integrations/github`; needs `KAZAN_GITHUB_INSTALLATION_ID` and `KAZAN_GITHUB_ORGANIZATION_ID`. |
 | `KAZAN_ALERTMANAGER_ORGANIZATION_ID`, `KAZAN_ALERTMANAGER_WEBHOOK_TOKEN` | no | The Alertmanager webhook that files incident tickets. |
 | `KAZAN_EXPO_ACCESS_TOKEN` | no | Push notifications to the mobile app. |
 | `KAYA_SESSION_RETENTION_CRON` | no | Schedule of the Kaya session clean-up, default `0 30 3 * * *`. |

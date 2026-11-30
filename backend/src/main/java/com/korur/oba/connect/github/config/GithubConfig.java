@@ -4,6 +4,7 @@ package com.korur.oba.connect.github.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -87,14 +88,35 @@ public class GithubConfig {
         } else {
             loggingService.info(LOG_PREFIX, LogLayer.CONFIG, INTEGRATION_DISABLED);
         }
-        return new GithubClient(githubRestClient(restClientBuilder), tokenProvider, properties, payloadMapper,
-                clock, loggingService);
+        RestClient restClient = githubRestClient(restClientBuilder.clone());
+        RestClient logRestClient = jobLogRestClient(restClientBuilder.clone());
+        return new GithubClient(restClient, logRestClient, tokenProvider, properties, payloadMapper, clock,
+                loggingService);
+    }
+
+    /**
+     * Builds the client that reads job logs. It follows no redirect, so the job log's download
+     * address is read from GitHub's answer and fetched without the installation token instead of the
+     * token travelling along, and it waits longer for a log than for an API answer.
+     *
+     * @param restClientBuilder a REST client builder of its own
+     * @return the job log client
+     */
+    RestClient jobLogRestClient(RestClient.Builder restClientBuilder) {
+        return githubRestClient(restClientBuilder, HttpClientSettings.defaults()
+                .withConnectTimeout(GithubConstant.CONNECT_TIMEOUT)
+                .withReadTimeout(GithubConstant.JOB_LOG_READ_TIMEOUT)
+                .withRedirects(HttpRedirects.DONT_FOLLOW));
     }
 
     private RestClient githubRestClient(RestClient.Builder restClientBuilder) {
-        HttpClientSettings settings = HttpClientSettings.defaults()
+        return githubRestClient(restClientBuilder, HttpClientSettings.defaults()
                 .withConnectTimeout(GithubConstant.CONNECT_TIMEOUT)
-                .withReadTimeout(GithubConstant.READ_TIMEOUT);
+                .withReadTimeout(GithubConstant.READ_TIMEOUT));
+    }
+
+    private RestClient githubRestClient(RestClient.Builder restClientBuilder,
+                                        HttpClientSettings settings) {
         return restClientBuilder
                 .baseUrl(GithubConstant.API_BASE_URL)
                 .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))

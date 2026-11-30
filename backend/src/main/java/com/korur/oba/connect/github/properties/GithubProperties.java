@@ -35,6 +35,9 @@ public class GithubProperties {
     // The only organization allowed to use the installation.
     private UUID organizationId;
 
+    // The secret GitHub signs every webhook delivery of the App with. Never logged.
+    private String webhookSecret;
+
     /**
      * Tells whether every key is set.
      *
@@ -55,5 +58,18 @@ public class GithubProperties {
      */
     public boolean isEnabledFor(UUID candidateOrganizationId) {
         return isConfigured() && organizationId.equals(candidateOrganizationId);
+    }
+
+    /**
+     * Tells whether webhook deliveries are accepted. A delivery is checked against the secret
+     * alone and reports what happened in the installation, so the App's private key is not needed
+     * to receive it.
+     *
+     * @return true when the webhook secret, the installation and the organization are set
+     */
+    public boolean isWebhookConfigured() {
+        return StringUtils.hasText(webhookSecret)
+                && StringUtils.hasText(installationId)
+                && organizationId != null;
     }
 }

@@ -11,7 +11,8 @@ import java.util.regex.Pattern;
 // 4. Internal
 
 /**
- * GitHub REST API addresses, headers, limits and token lifetimes of the GitHub App.
+ * GitHub REST API addresses, headers, limits and token lifetimes of the GitHub App, and the headers,
+ * signature and events of its webhook.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class GithubConstant {
@@ -36,6 +37,16 @@ public final class GithubConstant {
     public static final String PATH_PULL_REQUEST = "/repos/{owner}/{repo}/pulls/{number}";
     public static final String PATH_SEARCH_ISSUES = "/search/issues";
     public static final String PATH_CONTRIBUTORS = "/repos/{owner}/{repo}/contributors";
+    public static final String PATH_PULL_REQUEST_REVIEWS = "/repos/{owner}/{repo}/pulls/{number}/reviews";
+    public static final String PATH_PULL_REQUEST_REVIEW_COMMENTS = "/repos/{owner}/{repo}/pulls/{number}/comments";
+    // Every pull request is an issue, so its conversation comments are the comments of the issue with its number.
+    public static final String PATH_ISSUE_COMMENTS = "/repos/{owner}/{repo}/issues/{number}/comments";
+    public static final String PATH_PULL_REQUEST_COMMITS = "/repos/{owner}/{repo}/pulls/{number}/commits";
+    public static final String PATH_PULL_REQUEST_FILES = "/repos/{owner}/{repo}/pulls/{number}/files";
+    public static final String PATH_WORKFLOW_RUNS = "/repos/{owner}/{repo}/actions/runs";
+    public static final String PATH_WORKFLOW_RUN_JOBS = "/repos/{owner}/{repo}/actions/runs/{runId}/jobs";
+    // Answers 302 with a Location that serves the plain text log for one minute.
+    public static final String PATH_JOB_LOGS = "/repos/{owner}/{repo}/actions/jobs/{jobId}/logs";
 
     // ── Headers ─────────────────────────────────────────────────────────────
     public static final String MEDIA_TYPE_GITHUB_JSON = "application/vnd.github+json";
@@ -55,6 +66,7 @@ public final class GithubConstant {
     public static final String PARAM_DIRECTION = "direction";
     public static final String PARAM_ORDER = "order";
     public static final String PARAM_QUERY = "q";
+    public static final String PARAM_HEAD_SHA = "head_sha";
     // Classic search answers a query with OR with zero rows and no error, so a query that holds
     // OR needs this switch; every other query stays a classic one.
     public static final String PARAM_ADVANCED_SEARCH = "advanced_search";
@@ -81,6 +93,25 @@ public final class GithubConstant {
     // GitHub's search serves only the first 1000 hits, whatever total_count says.
     public static final int SEARCH_MAX_RESULTS = 1000;
     public static final int FIRST_PAGE = 1;
+    // GitHub's largest page for the review, comment, commit, file, workflow run and job lists.
+    public static final int ACTIVITY_PER_PAGE = 100;
+    // 1000 reviews or comments of one pull request; a longer thread is read up to there.
+    public static final int ACTIVITY_MAX_PAGES = 10;
+    // GitHub lists at most 250 commits and 3000 files of a pull request, so a list of that size may be cut.
+    public static final int PULL_REQUEST_COMMITS_MAX = 250;
+    public static final int PULL_REQUEST_FILES_MAX = 3000;
+    // 300 workflow runs of one commit, or 300 jobs of one run; more is not expected for one commit.
+    public static final int WORKFLOW_MAX_PAGES = 3;
+
+    // ── Job logs ────────────────────────────────────────────────────────────
+    // A run's own output fills its log, so the read is bounded however much it printed: a longer
+    // line is cut, and the read stops after this many characters, keeping the last lines read.
+    public static final int JOB_LOG_MAX_LINE_CHARS = 2_000;
+    public static final long JOB_LOG_MAX_CHARS = 32L * 1024 * 1024;
+    public static final int JOB_LOG_READ_BUFFER_CHARS = 8_192;
+    // The log is downloaded from where GitHub's answer points, without the installation token, and
+    // only over https.
+    public static final String JOB_LOG_SCHEME = "https";
 
     // ── Search ──────────────────────────────────────────────────────────────
     public static final String SEARCH_QUALIFIER_REPOSITORY = "repo:";
@@ -117,6 +148,8 @@ public final class GithubConstant {
     // ── Timeouts and caches ─────────────────────────────────────────────────
     public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     public static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
+    // A job log is streamed from its storage location, which takes longer than an API answer.
+    public static final Duration JOB_LOG_READ_TIMEOUT = Duration.ofSeconds(60);
     public static final Duration REPOSITORY_CACHE_TTL = Duration.ofMinutes(5);
     // GitHub's own contributor list can already lag by hours, so a shorter time buys no fresher data.
     public static final Duration CONTRIBUTOR_CACHE_TTL = Duration.ofHours(1);
@@ -132,6 +165,7 @@ public final class GithubConstant {
 
     public static final String BODY_PERMISSIONS = "permissions";
     public static final String PERMISSION_PULL_REQUESTS = "pull_requests";
+    public static final String PERMISSION_ACTIONS = "actions";
     public static final String PERMISSION_METADATA = "metadata";
     public static final String PERMISSION_READ = "read";
 
@@ -139,4 +173,32 @@ public final class GithubConstant {
     public static final String PEM_PKCS8_HEADER = "-----BEGIN PRIVATE KEY-----";
     public static final String PEM_PKCS8_FOOTER = "-----END PRIVATE KEY-----";
     public static final String KEY_ALGORITHM_RSA = "RSA";
+
+    // ── Webhook ─────────────────────────────────────────────────────────────
+    // Delivery headers, as https://docs.github.com/en/webhooks/webhook-events-and-payloads names them.
+    public static final String HEADER_EVENT = "X-GitHub-Event";
+    public static final String HEADER_DELIVERY = "X-GitHub-Delivery";
+    // GitHub documents the delivery header as "A globally unique identifier (GUID) to identify the
+    // event", for example 72d3162e-cc78-11e3-81ab-4c9367dc0958. The signature does not cover it, and
+    // it is what tells a redelivery from a new event, so only that form passes; the form also fixes
+    // its length at 36 characters.
+    public static final Pattern DELIVERY_ID_PATTERN =
+            Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+    // "sha256=" and the HMAC-SHA256 hex digest of the raw body under the webhook secret
+    // (https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries).
+    public static final String HEADER_SIGNATURE_256 = "X-Hub-Signature-256";
+    public static final String SIGNATURE_PREFIX = "sha256=";
+    public static final Pattern SIGNATURE_PATTERN = Pattern.compile("^sha256=[0-9a-fA-F]{64}$");
+    public static final String HMAC_ALGORITHM = "HmacSHA256";
+    public static final String WEBHOOK_SECRET_WITHOUT_INSTALLATION = PROPERTIES_PREFIX
+            + ".webhook-secret is set without installation-id and organization-id: a delivery reports the "
+            + "activity of that installation for that organization";
+    public static final String HMAC_UNAVAILABLE = "HmacSHA256 is not available in this Java runtime";
+
+    // The events the App subscribes to; every other event, ping included, is acknowledged and ignored.
+    public static final String EVENT_PULL_REQUEST = "pull_request";
+    public static final String EVENT_PULL_REQUEST_REVIEW = "pull_request_review";
+    public static final String EVENT_PULL_REQUEST_REVIEW_COMMENT = "pull_request_review_comment";
+    public static final String EVENT_ISSUE_COMMENT = "issue_comment";
+    public static final String EVENT_WORKFLOW_RUN = "workflow_run";
 }
