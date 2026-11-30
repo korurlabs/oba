@@ -125,6 +125,9 @@ export const API_ROUTES = {
     detail: (shareId: string) => `/kazan/pull-request-shares/${shareId}`,
     approval: (shareId: string) => `/kazan/pull-request-shares/${shareId}/approval`,
   },
+  pullRequestApprovals: {
+    list: "/kazan/pull-request-approvals",
+  },
   chat: {
     channels: "/kazan/chat/channels",
     channel: (channelId: string) => `/kazan/chat/channels/${channelId}`,
