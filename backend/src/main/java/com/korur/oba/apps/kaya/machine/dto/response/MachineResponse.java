@@ -14,6 +14,7 @@ import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineAccountEmbed
 import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineTokenEmbeddedResponse;
 import com.korur.oba.apps.kaya.machine.dto.response.embedded.MachineUsageResponse;
 import com.korur.oba.apps.kaya.machine.enums.MachineStatus;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 @Schema(description = "A machine: one Claude Code installation on one computer of a user")
 public record MachineResponse(
@@ -25,6 +26,9 @@ public record MachineResponse(
 
         @Schema(description = "Display name of the user", example = "Ada Lovelace")
         String userDisplayName,
+
+        @Schema(description = "Whether the user is a person or an agent", example = "HUMAN")
+        UserKind userKind,
 
         @Schema(description = "Display label of the machine", example = "ada-macbook")
         String machineName,
