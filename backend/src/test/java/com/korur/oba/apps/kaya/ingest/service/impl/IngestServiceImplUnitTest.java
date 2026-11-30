@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -26,6 +27,7 @@ import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.account.service.AccountService;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.UserGitEmailQueryService;
 import com.korur.oba.apps.kaya.ingest.constant.helper.IngestTextSanitizerLogConstant;
 import com.korur.oba.apps.kaya.ingest.constant.service.IngestServiceLogConstant;
@@ -47,12 +49,15 @@ import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryService;
 import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionIngestService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -80,6 +85,8 @@ class IngestServiceImplUnitTest {
     @Mock
     private UserGitEmailQueryService userGitEmailQueryService;
     @Mock
+    private KayaUserQueryService kayaUserQueryService;
+    @Mock
     private SessionIngestService sessionIngestService;
     @Mock
     private PlanIngestService planIngestService;
@@ -98,7 +105,7 @@ class IngestServiceImplUnitTest {
         // The real sanitizer: a batch without U+0000 passes it unchanged, as the stubs below expect.
         IngestTextSanitizer ingestTextSanitizer = new IngestTextSanitizer(loggingService);
         service = new IngestServiceImpl(ingestRateLimiter, ingestTextSanitizer, repositoryService, machineService, accountService,
-                userGitEmailQueryService, sessionIngestService, planIngestService, ingestMapper,
+                userGitEmailQueryService, kayaUserQueryService, sessionIngestService, planIngestService, ingestMapper,
                 Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
         principal = new MachinePrincipal(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 MACHINE_NAME);
@@ -112,6 +119,18 @@ class IngestServiceImplUnitTest {
         Map<String, Object> event = Map.of("seq", 1, "at", NOW.toString(), "event", "SessionStart");
         return new IngestBatchRequest(SESSION_ID, new IngestRepositoryRequest(REMOTE_URL, REPOSITORY_NAME),
                 new IngestMachineRequest(MACHINE_NAME, null, null), summary, List.of(event), null, null, null);
+    }
+
+    /** Stubs the user of the machine token as a person or an agent. */
+    private void stubTokenUser(UserKind kind) {
+        when(kayaUserQueryService.getEntityById(principal.userId()))
+                .thenReturn(User.builder().id(principal.userId()).kind(kind).build());
+    }
+
+    /** Stubs the git email of the batch as one that the given user of the organization holds. */
+    private void stubGitEmailHolder(UUID holderId) {
+        when(userGitEmailQueryService.findUserIdByEmail(principal.organizationId(), GIT_EMAIL))
+                .thenReturn(Optional.of(holderId));
     }
 
     /**
@@ -146,14 +165,15 @@ class IngestServiceImplUnitTest {
             verify(loggingService).debug(any(), eq(LogLayer.SERVICE), eq(IngestServiceLogConstant.GIT_EMAIL_UNKNOWN),
                     eq(SESSION_ID), eq(principal.machineId()), eq(principal.organizationId()));
             verify(loggingService, never()).warn(any(), any(), any(String.class), any(Object[].class));
+            verifyNoInteractions(kayaUserQueryService);
         }
 
         @Test
-        void gitEmailOfAnotherMember_isAcceptedForTheTokensUserAndFlagsThatMember() {
+        void gitEmailOfAnotherMemberOnAPersonsBatch_isAcceptedForThePersonAndFlagsThatMember() {
             IngestBatchRequest request = batch(GIT_EMAIL);
             UUID otherMemberId = UUID.randomUUID();
-            when(userGitEmailQueryService.findUserIdByEmail(principal.organizationId(), GIT_EMAIL))
-                    .thenReturn(Optional.of(otherMemberId));
+            stubGitEmailHolder(otherMemberId);
+            stubTokenUser(UserKind.HUMAN);
             IngestBatchResponse expected = stubAcceptedBatch(request, otherMemberId);
 
             IngestBatchResponse response = service.ingestBatch(principal, request);
@@ -166,13 +186,13 @@ class IngestServiceImplUnitTest {
         @Test
         void gitEmailOfTheTokensUser_isNoConflict() {
             IngestBatchRequest request = batch(GIT_EMAIL);
-            when(userGitEmailQueryService.findUserIdByEmail(principal.organizationId(), GIT_EMAIL))
-                    .thenReturn(Optional.of(principal.userId()));
+            stubGitEmailHolder(principal.userId());
             IngestBatchResponse expected = stubAcceptedBatch(request, null);
 
             IngestBatchResponse response = service.ingestBatch(principal, request);
 
             assertSame(expected, response);
+            verifyNoInteractions(kayaUserQueryService);
         }
 
         @Test
@@ -183,7 +203,40 @@ class IngestServiceImplUnitTest {
             IngestBatchResponse response = service.ingestBatch(principal, request);
 
             assertSame(expected, response);
-            verifyNoInteractions(userGitEmailQueryService);
+            verifyNoInteractions(userGitEmailQueryService, kayaUserQueryService);
+        }
+
+        @Test
+        void gitEmailOfAMemberOnAnAgentsBatch_opensTheSessionForTheAgentNotForThatMember() {
+            IngestBatchRequest request = batch(GIT_EMAIL);
+            UUID personId = UUID.randomUUID();
+            stubGitEmailHolder(personId);
+            stubTokenUser(UserKind.AGENT);
+            IngestBatchResponse expected = stubAcceptedBatch(request, null);
+
+            IngestBatchResponse response = service.ingestBatch(principal, request);
+
+            assertSame(expected, response);
+            verify(sessionIngestService).openSession(principal.organizationId(), repository.getId(), principal.userId(),
+                    principal.machineId(), SESSION_ID, NOW);
+            verify(sessionIngestService, never()).openSession(any(), any(), eq(personId), any(), any(), any());
+        }
+
+        @Test
+        void gitEmailOfAMemberOnAnAgentsBatch_isPassedOnToBeStoredAndFlagsNoConflict() {
+            IngestBatchRequest request = batch(GIT_EMAIL);
+            stubGitEmailHolder(UUID.randomUUID());
+            stubTokenUser(UserKind.AGENT);
+            IngestBatchResponse expected = stubAcceptedBatch(request, null);
+
+            IngestBatchResponse response = service.ingestBatch(principal, request);
+
+            assertSame(expected, response);
+            ArgumentCaptor<IngestBatchRequest> applied = ArgumentCaptor.forClass(IngestBatchRequest.class);
+            verify(sessionIngestService).applyBatch(eq(session), applied.capture(), isNull(), isNull());
+            assertEquals(GIT_EMAIL, applied.getValue().summary().gitAuthorEmail());
+            verify(loggingService, never()).info(any(), any(), eq(IngestServiceLogConstant.IDENTITY_CONFLICT),
+                    any(Object[].class));
         }
     }
 

@@ -41,3 +41,30 @@ describe("TokenReveal", () => {
     expect(html).not.toContain(`KAYA_RECORDER_TOKEN=${TOKEN}`);
   });
 });
+
+describe("TokenReveal for an agent's cloud key", () => {
+  function renderKey(): string {
+    return renderToStaticMarkup(
+      <TokenReveal
+        token={TOKEN}
+        machineName="cloud"
+        agentName="Pentest agent"
+        onClose={() => undefined}
+      />
+    );
+  }
+
+  test("names the agent and shows the key once", () => {
+    const html = renderKey();
+    expect(html).toContain("Cloud key for Pentest agent");
+    expect(html).toContain("Kaya shows this key only once");
+    expect(html.split(TOKEN)).toHaveLength(2);
+    expect(html).toContain("I stored the key");
+  });
+
+  test("leaves out the personal Kagi command, which would store the key for the admin", () => {
+    const html = renderKey();
+    expect(html).not.toContain("kagi secrets set");
+    expect(html).not.toContain("KAYA_RECORDER_TOKEN=");
+  });
+});

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { userKindSchema, userStatusSchema } from "@oba/shared/features/users/schema";
+
 import { AccountProviderSchema } from "@/features/accounts/schemas/provider";
 
 // ── Enum Schemas ───────────────────────────────────────────────────
@@ -20,6 +22,14 @@ export const machineCreateRequestSchema = z.object({
     .min(1, "Enter the machine name.")
     .max(255, "A machine name has at most 255 characters."),
   userId: z.string().optional(),
+});
+
+/**
+ * `POST /machines` for an agent's cloud key: the same body, with the agent
+ * always named, because an agent never registers a key for itself.
+ */
+export const cloudKeyCreateRequestSchema = machineCreateRequestSchema.extend({
+  userId: z.string().min(1, "Choose the agent."),
 });
 
 export const machineQueryRequestSchema = z.object({
@@ -75,7 +85,14 @@ export const machineUsageResponseSchema = z.object({
 export const machineResponseSchema = z.object({
   id: z.string(),
   userId: z.string(),
+  /** For an agent's machine this is the agent's name. */
   userDisplayName: z.string().nullish(),
+  /**
+   * Whether the machine's user is a person or an agent, which every member may
+   * read. Optional because an older API leaves it out; the machine is then
+   * told apart through the organization's agent list.
+   */
+  userKind: userKindSchema.optional(),
   machineName: z.string(),
   claudeCodeVersion: z.string().nullish(),
   account: machineAccountSchema.nullish(),
@@ -100,7 +117,20 @@ export const machineTokenCreatedResponseSchema = z.object({
   expiresAt: z.string(),
 });
 
+/**
+ * An agent of the organization as the platform lists it, read only for what
+ * Kaya needs: its id, which is its user's id, its name and its status. The
+ * platform lists agents apart from the people, and only to an OWNER or ADMIN.
+ */
+export const machineAgentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  status: userStatusSchema,
+});
+
 // ── Inferred Types ──────────────────────────────────────────────────
+export type CloudKeyCreateRequest = z.infer<typeof cloudKeyCreateRequestSchema>;
+export type MachineAgent = z.infer<typeof machineAgentSchema>;
 export type MachineCreateRequest = z.infer<typeof machineCreateRequestSchema>;
 export type MachineQueryRequest = z.infer<typeof machineQueryRequestSchema>;
 export type MachineAccount = z.infer<typeof machineAccountSchema>;
