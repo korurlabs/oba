@@ -25,10 +25,12 @@ export const PULL_REQUEST_APPROVAL_ERROR_CODES = {
   /** The caller is below MEMBER in the organization (403). */
   roleRefused: "ORG_SEC_003",
   /**
-   * The head moved since the approver looked (409). `errorValues` holds the
-   * `headSha` that was sent and the `currentHeadSha`.
+   * The approval met a changed state (409). With `errorValues.currentHeadSha`
+   * the head moved since the approver looked, and `errorValues.headSha` holds
+   * the head that was sent. Without it another approval of the same head is
+   * being completed, so trying again in a moment settles it.
    */
-  headMoved: "GEN_STA_001",
+  conflict: "GEN_STA_001",
   /** The head is approved already, possibly by a parallel approval (409). */
   alreadyApproved: "GEN_STA_004",
   /**
@@ -61,6 +63,7 @@ export const PULL_REQUEST_APPROVAL_ERROR_VALUES = {
   commitSha: "commitSha",
   commitLimit: "commitLimit",
   repository: "repository",
+  currentHeadSha: "currentHeadSha",
 } as const;
 
 // ── Enum Schemas ────────────────────────────────────────────────────

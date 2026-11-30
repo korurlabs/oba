@@ -2289,6 +2289,7 @@
       "agentRefused": "An agent cannot approve pull requests. A person approves them.",
       "roleRefused": "You need the Member role or higher in this organization to approve pull requests.",
       "headMoved": "The pull request got a new head commit after you opened it. The view now shows the new head: review it, then approve again.",
+      "approvalInProgress": "Another approval of this head commit is being completed. Try again in a moment.",
       "alreadyApproved": "This head commit was approved already, possibly by someone else at the same moment.",
       "commitWithoutLogin": "Commit {commitSha} has an author email that belongs to no GitHub account, so its author is unknown and the pull request cannot be approved in Kazan.",
       "commitsIncomplete": "This pull request has more commits than GitHub lists ({limit}), so not every author is known and it cannot be approved in Kazan.",

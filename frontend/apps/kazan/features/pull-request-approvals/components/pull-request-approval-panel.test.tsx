@@ -8,6 +8,7 @@ import type { PullRequestApprovalViewResponse } from "../schemas";
 // The view the server answered and the state of the approval are stand-ins;
 // the panel, the screen, the error words and the messages are real.
 const HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
+const OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98";
 
 interface ViewState {
   data: PullRequestApprovalViewResponse | undefined;
@@ -231,7 +232,16 @@ describe("PullRequestApprovalPanel approve", () => {
       messages.reasons.PUSHER,
     ],
     ["a 403 for an agent", new ApiError("Forbidden", { status: 403, code: "AGT_SEC_002" }), messages.errors.agentRefused],
-    ["a 409 head moved", new ApiError("Conflict", { status: 409, code: "GEN_STA_001" }), messages.errors.headMoved],
+    [
+      "a 409 head moved",
+      new ApiError("Conflict", { status: 409, code: "GEN_STA_001", errorValues: { currentHeadSha: OTHER_SHA } }),
+      messages.errors.headMoved,
+    ],
+    [
+      "a 409 parallel approval",
+      new ApiError("Conflict", { status: 409, code: "GEN_STA_001" }),
+      messages.errors.approvalInProgress,
+    ],
     [
       "a 409 already approved",
       new ApiError("Conflict", { status: 409, code: "GEN_STA_004" }),

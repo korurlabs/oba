@@ -13,6 +13,7 @@ export type PullRequestApprovalErrorKey =
   | "agentRefused"
   | "roleRefused"
   | "headMoved"
+  | "approvalInProgress"
   | "alreadyApproved"
   | "commitWithoutLogin"
   | "commitsIncomplete"
@@ -39,7 +40,6 @@ export type PullRequestApprovalErrorMessage =
 const FIXED_KEYS: ReadonlyMap<string, PullRequestApprovalErrorKey> = new Map([
   [PULL_REQUEST_APPROVAL_ERROR_CODES.agentRefused, "agentRefused"],
   [PULL_REQUEST_APPROVAL_ERROR_CODES.roleRefused, "roleRefused"],
-  [PULL_REQUEST_APPROVAL_ERROR_CODES.headMoved, "headMoved"],
   [PULL_REQUEST_APPROVAL_ERROR_CODES.alreadyApproved, "alreadyApproved"],
   [PULL_REQUEST_APPROVAL_ERROR_CODES.githubNotConfigured, "notConnected"],
   [PULL_REQUEST_APPROVAL_ERROR_CODES.pullRequestNotFound, "pullRequestNotFound"],
@@ -71,6 +71,12 @@ export function pullRequestApprovalErrorMessage(
       const reason = PullRequestApprovalRefusalSchema.safeParse(values[PULL_REQUEST_APPROVAL_ERROR_VALUES.reason]);
       return reason.success ? { key: `reasons.${reason.data}` } : { key: "errors.refused" };
     }
+    case PULL_REQUEST_APPROVAL_ERROR_CODES.conflict:
+      // Only a moved head names the current one; without it the same head is
+      // being approved by another request that has not finished yet.
+      return typeof values[PULL_REQUEST_APPROVAL_ERROR_VALUES.currentHeadSha] === "string"
+        ? { key: "errors.headMoved" }
+        : { key: "errors.approvalInProgress" };
     case PULL_REQUEST_APPROVAL_ERROR_CODES.validation:
       return validationMessage(values, repository);
     case PULL_REQUEST_APPROVAL_ERROR_CODES.githubUnreachable:

@@ -31,7 +31,6 @@ describe("pullRequestApprovalErrorMessage", () => {
   test.each([
     [403, "AGT_SEC_002", "errors.agentRefused"],
     [403, "ORG_SEC_003", "errors.roleRefused"],
-    [409, "GEN_STA_001", "errors.headMoved"],
     [409, "GEN_STA_004", "errors.alreadyApproved"],
     [404, "KAZ_NOT_016", "errors.notConnected"],
     [404, "KAZ_NOT_018", "errors.pullRequestNotFound"],
@@ -42,6 +41,17 @@ describe("pullRequestApprovalErrorMessage", () => {
     expect(pullRequestApprovalErrorMessage(apiError(status, code), "approve", "acme/api")).toEqual({
       key,
     } as PullRequestApprovalErrorMessage);
+  });
+
+  test("a 409 conflict names a moved head only when the server names the current head", () => {
+    const moved = apiError(409, "GEN_STA_001", {
+      headSha: "0123456789abcdef0123456789abcdef01234567",
+      currentHeadSha: "fedcba9876543210fedcba9876543210fedcba98",
+    });
+    expect(pullRequestApprovalErrorMessage(moved, "approve", "acme/api")).toEqual({ key: "errors.headMoved" });
+    expect(pullRequestApprovalErrorMessage(apiError(409, "GEN_STA_001"), "approve", "acme/api")).toEqual({
+      key: "errors.approvalInProgress",
+    });
   });
 
   test("GitHub unreachable asks to approve again after an approval, and to retry after a read", () => {
@@ -93,6 +103,7 @@ describe("pullRequestApprovalErrorMessage", () => {
       apiError(403, "AGT_SEC_002"),
       apiError(403, "ORG_SEC_003"),
       apiError(409, "GEN_STA_001"),
+      apiError(409, "GEN_STA_001", { currentHeadSha: "fedcba9876543210fedcba9876543210fedcba98" }),
       apiError(409, "GEN_STA_004"),
       apiError(422, "GEN_VAL_001", { commitSha: "abc" }),
       apiError(422, "GEN_VAL_001", { commitLimit: 250 }),

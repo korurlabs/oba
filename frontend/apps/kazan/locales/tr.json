@@ -2289,6 +2289,7 @@
       "agentRefused": "Bir ajan pull request onaylayamaz. Onları bir kişi onaylar.",
       "roleRefused": "Pull request onaylamak için bu organizasyonda Üye veya daha yüksek bir role sahip olmanız gerekir.",
       "headMoved": "Siz açtıktan sonra pull request'e yeni bir head commit geldi. Görünüm artık yeni head'i gösteriyor: inceleyin, sonra tekrar onaylayın.",
+      "approvalInProgress": "Bu head commit için başka bir onay tamamlanıyor. Biraz sonra tekrar deneyin.",
       "alreadyApproved": "Bu head commit zaten onaylanmış, belki aynı anda başka biri tarafından.",
       "commitWithoutLogin": "{commitSha} commit'inin yazar e-postası hiçbir GitHub hesabına ait değil, bu yüzden yazarı bilinmiyor ve pull request Kazan'da onaylanamaz.",
       "commitsIncomplete": "Bu pull request'te GitHub'ın listelediğinden ({limit}) fazla commit var, bu yüzden her yazar bilinmiyor ve Kazan'da onaylanamaz.",

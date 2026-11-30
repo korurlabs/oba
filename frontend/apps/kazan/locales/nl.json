@@ -2289,6 +2289,7 @@
       "agentRefused": "Een agent kan geen pull requests goedkeuren. Dat doet een persoon.",
       "roleRefused": "Je hebt in deze organisatie de rol Lid of hoger nodig om pull requests goed te keuren.",
       "headMoved": "De pull request kreeg een nieuwe head-commit nadat je hem opende. Hier staat nu de nieuwe head: bekijk die en keur daarna opnieuw goed.",
+      "approvalInProgress": "Er wordt al een andere goedkeuring van deze head-commit afgerond. Probeer het zo opnieuw.",
       "alreadyApproved": "Deze head-commit was al goedgekeurd, misschien op hetzelfde moment door iemand anders.",
       "commitWithoutLogin": "Commit {commitSha} heeft een auteursmail die bij geen GitHub-account hoort, dus de auteur is onbekend en de pull request kan niet in Kazan worden goedgekeurd.",
       "commitsIncomplete": "Deze pull request heeft meer commits dan GitHub geeft ({limit}), dus niet elke auteur is bekend en hij kan niet in Kazan worden goedgekeurd.",
