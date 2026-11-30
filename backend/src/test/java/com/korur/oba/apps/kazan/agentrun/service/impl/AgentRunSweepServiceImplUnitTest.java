@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -51,6 +52,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -125,7 +127,12 @@ class AgentRunSweepServiceImplUnitTest {
             assertEquals(1, service.recoverFires());
 
             verify(agentRunRepository, never()).unfire(any(), any(), any(), anyInt(), any());
-            verify(agentRunTicketReporter).reportEnd(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+            // The ticket row is taken before the run row, so a person's change of the ticket never deadlocks.
+            InOrder order = inOrder(ticketQueryService, agentRunRepository, agentRunTicketReporter);
+            order.verify(ticketQueryService).lockForUpdate(TICKET_ID);
+            order.verify(agentRunRepository).end(run.getId(), AgentRunState.FAILED,
+                    AgentPullRequestConstant.REASON_FIRE_LOST, null, AgentRunConstant.OPEN_STATES, AT);
+            order.verify(agentRunTicketReporter).reportEnd(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_FIRE_LOST, AgentRunKind.BUILD, MAX_FIRES_PER_RUN,
                             AgentRunConstant.NO_SESSION_URL));
         }
@@ -186,7 +193,12 @@ class AgentRunSweepServiceImplUnitTest {
 
             assertEquals(1, service.endOverdueRuns());
 
-            verify(agentRunTicketReporter).reportEnd(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+            // The ticket row is taken before the run row, so a person's change of the ticket never deadlocks.
+            InOrder order = inOrder(ticketQueryService, agentRunRepository, agentRunTicketReporter);
+            order.verify(ticketQueryService).lockForUpdate(TICKET_ID);
+            order.verify(agentRunRepository).end(run.getId(), AgentRunState.TIMED_OUT,
+                    AgentPullRequestConstant.REASON_DEADLINE_PASSED, null, AgentRunConstant.OPEN_STATES, AT);
+            order.verify(agentRunTicketReporter).reportEnd(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_TIMED_OUT, AgentRunKind.BUILD,
                             "https://claude.ai/code/session_overdue"));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(ORGANIZATION_ID,

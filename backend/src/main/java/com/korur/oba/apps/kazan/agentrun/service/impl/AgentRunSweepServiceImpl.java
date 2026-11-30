@@ -209,6 +209,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     }
 
     private boolean loseFire(AgentRun run, Instant now) {
+        lockTicketBeforeTheRun(run);
         if (agentRunRepository.end(run.getId(), AgentRunState.FAILED, AgentPullRequestConstant.REASON_FIRE_LOST, null,
                 AgentRunConstant.OPEN_STATES, now) == 0) {
             return false;
@@ -224,6 +225,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     }
 
     private boolean timeOut(AgentRun run) {
+        lockTicketBeforeTheRun(run);
         if (agentRunRepository.end(run.getId(), AgentRunState.TIMED_OUT, AgentPullRequestConstant.REASON_DEADLINE_PASSED,
                 null, AgentRunConstant.OPEN_STATES, clock.instant()) == 0) {
             return false;
@@ -273,6 +275,18 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
             }
         }
         return AgentRunConstant.REASON_AGENT_UNASSIGNED;
+    }
+
+    /**
+     * Takes the ticket row before the run row, the order a start and every other call that ends a run
+     * keep. A time-out and a lost fire write the ticket after the run ends; without this lock a person's
+     * change of the ticket, which takes the ticket row and then cancels its runs, would wait for the run
+     * while the sweep waits for the ticket: a deadlock. A run whose ticket is gone has no row to lock.
+     */
+    private void lockTicketBeforeTheRun(AgentRun run) {
+        if (run.getTicketId() != null) {
+            ticketQueryService.lockForUpdate(run.getTicketId());
+        }
     }
 
     private static String sessionUrlOf(AgentRun run) {

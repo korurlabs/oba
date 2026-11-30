@@ -601,6 +601,10 @@ class AgentRunServiceImplUnitTest {
             assertThat(service.claimNextFire(organizationId, agentId)).map(AgentRunFireClaim::runId)
                     .contains(plan.getId());
             verify(agentRunRepository, never()).claimForFire(eq(build.getId()), any(), any());
+            InOrder order = inOrder(ticketQueryService, agentRunRepository);
+            order.verify(ticketQueryService).lockForUpdate(ticketId);
+            order.verify(agentRunRepository).end(eq(build.getId()), eq(AgentRunState.FAILED),
+                    eq(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED), isNull(), any(), any());
             verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
                     TicketStatus.TODO);
             verify(commentService).createAgentComment(agent, ticket, String.format(
@@ -649,7 +653,10 @@ class AgentRunServiceImplUnitTest {
 
             service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
 
-            verify(agentRunRepository).recordFire(run.getId(), RoutineFireStatus.UNAUTHORIZED, null, NOW);
+            // The end writes the ticket, so its row is taken before the record takes the run row.
+            InOrder order = inOrder(ticketQueryService, agentRunRepository);
+            order.verify(ticketQueryService).lockForUpdate(ticketId);
+            order.verify(agentRunRepository).recordFire(run.getId(), RoutineFireStatus.UNAUTHORIZED, null, NOW);
             verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
                     TicketStatus.TODO);
             verify(commentService).createAgentComment(agent, ticket,
@@ -666,7 +673,9 @@ class AgentRunServiceImplUnitTest {
 
             service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
 
-            verifyNoInteractions(ticketService, commentService, ticketQueryService);
+            // The ticket row is locked before the end is tried, but the ticket is neither read nor written.
+            verify(ticketQueryService, never()).findEntityById(any());
+            verifyNoInteractions(ticketService, commentService);
         }
 
         @Test
@@ -713,6 +722,10 @@ class AgentRunServiceImplUnitTest {
 
             service.failUnfireable(run.getId());
 
+            InOrder order = inOrder(ticketQueryService, agentRunRepository);
+            order.verify(ticketQueryService).lockForUpdate(ticketId);
+            order.verify(agentRunRepository).end(eq(run.getId()), eq(AgentRunState.FAILED),
+                    eq(AgentRunConstant.REASON_FIRE_SKIPPED), isNull(), any(), any());
             verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
                     TicketStatus.TODO);
             verify(commentService).createAgentComment(agent, ticket,

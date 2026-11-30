@@ -214,12 +214,18 @@ public class AgentRunServiceImpl implements AgentRunService {
     @Override
     @Transactional
     public void recordFire(UUID runId, RoutineFireResult result) {
+        // A refused secret stays refused until an ADMIN rotates it, so the run ends now instead of waiting
+        // for a refire that would meet the same answer. That end writes the ticket, so the ticket row is
+        // taken before the record takes the run row.
+        boolean refused = result.status() == RoutineFireStatus.UNAUTHORIZED;
+        if (refused) {
+            agentRunRepository.findById(runId)
+                    .ifPresent((AgentRun run) -> lockTicketBeforeItsRuns(run.getTicketId()));
+        }
         agentRunRepository.recordFire(runId, result.status(), result.sessionUrl(), Instant.now(clock));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FIRE_RECORDED,
                 runId, result.status(), result.httpStatus());
-        // A refused secret stays refused until an ADMIN rotates it, so the run ends now instead of waiting
-        // for a refire that would meet the same answer.
-        if (result.status() == RoutineFireStatus.UNAUTHORIZED) {
+        if (refused) {
             failClaimedRun(runId, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, AgentRunConstant.COMMENT_FIRE_UNAUTHORIZED);
         }
     }
@@ -425,7 +431,8 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     /**
      * Takes the ticket row before any of its runs, the order a start keeps, and so does every call that
-     * ends a run: a session's finish or fail and a person's cancel. A ticket change writes its row only when
+     * ends a run: a session's finish or fail, a person's cancel, a fire the vendor refused and a run whose
+     * workflow has no published version. A ticket change writes its row only when
      * it flushes, so without this lock it would cancel the run first and then wait for the ticket row, while
      * a start holding that row waits for the run: a deadlock. A fail writes the ticket after the run, so
      * without the lock it would hold the run row while it waits for a ticket change that waits for the run.
@@ -638,6 +645,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private void failClaimedRun(UUID runId, String reason, String commentFormat) {
         AgentRun run = agentRunRepository.findById(runId)
                 .orElseThrow(() -> agentRunValidator.runNotFound(runId, null));
+        lockTicketBeforeItsRuns(run.getTicketId());
         if (end(run, AgentRunState.FAILED, reason) == 0) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_ENDED_BEFORE_FIRE_RECORDED,
                     runId, reason);
@@ -703,8 +711,11 @@ public class AgentRunServiceImpl implements AgentRunService {
     private Optional<AgentWorkflowVersion> activeWorkflowOrFail(AgentRun run) {
         Optional<AgentWorkflowVersion> workflow =
                 agentWorkflowVersionQueryService.findActive(run.getOrganizationId(), run.getKind());
-        if (workflow.isPresent()
-                || end(run, AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED) == 0) {
+        if (workflow.isPresent()) {
+            return workflow;
+        }
+        lockTicketBeforeItsRuns(run.getTicketId());
+        if (end(run, AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED) == 0) {
             return workflow;
         }
         String workflowName = AgentWorkflowConstant.WORKFLOW_OF_KIND.get(run.getKind());
