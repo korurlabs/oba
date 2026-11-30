@@ -116,6 +116,8 @@ export function MachineActions({ machine, agent = null, layout = "buttons" }: Ma
           throw new Error("Kaya issued the token but sent no value. Rotate again.");
         }
         setToken(plaintext);
+        // The reveal holds the only copy of the token from here on.
+        rotate.reset();
       },
     });
   }

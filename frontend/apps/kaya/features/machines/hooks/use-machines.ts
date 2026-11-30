@@ -68,22 +68,34 @@ export function useAgents(options: { enabled?: boolean } = {}) {
  * mutation reloads users, machines and sessions. Errors are shown by the dialog
  * that ran the mutation, from its `error`.
  */
-function useMachineMutation<TArgs, TResult>(mutationFn: (args: TArgs) => Promise<TResult>) {
+function useMachineMutation<TArgs, TResult>(
+  mutationFn: (args: TArgs) => Promise<TResult>,
+  options: { gcTime?: number } = {}
+) {
   const queryClient = useQueryClient();
   const { organization } = useIdentity();
   return useMutation({
     mutationFn,
+    gcTime: options.gcTime,
     onSuccess: () => invalidatePeopleQueries(queryClient, organization.organizationId),
     onError: (error: unknown) => console.warn("[machines] Change refused", error),
   });
 }
 
+/**
+ * A mutation that answers with a plaintext token leaves the mutation cache as
+ * soon as no component observes it, instead of after the default five minutes.
+ * Its caller resets it once the reveal holds the token, so the reveal keeps the
+ * only copy and closing it lets the value go.
+ */
+const TOKEN_ANSWER = { gcTime: 0 } as const;
+
 export function useCreateMachine() {
-  return useMachineMutation((data: MachineCreateRequest) => createMachine(data));
+  return useMachineMutation((data: MachineCreateRequest) => createMachine(data), TOKEN_ANSWER);
 }
 
 export function useRotateMachineToken() {
-  return useMachineMutation((id: string) => rotateMachineToken(id));
+  return useMachineMutation((id: string) => rotateMachineToken(id), TOKEN_ANSWER);
 }
 
 export function useRevokeMachineToken() {

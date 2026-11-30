@@ -110,6 +110,8 @@ export function NewMachineDialog({ onCreated }: NewMachineDialogProps) {
       setOpen(false);
       setMachineName("");
       onCreated({ token: data.token, machineName: data.machine.machineName, agentName: null });
+      // The page holds the only copy of the token from here on.
+      create.reset();
     } catch (failure: unknown) {
       setError(describeError(failure));
     }

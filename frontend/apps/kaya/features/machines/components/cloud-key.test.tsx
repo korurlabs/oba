@@ -29,6 +29,8 @@ let agentReads: boolean[] = [];
 /** What registering answers; by default a request that never answers. */
 let createMachine: (data: unknown) => Promise<ApiResponse<MachineCreatedResponse>> = () =>
   new Promise(() => undefined);
+/** How often a register dialog reset its mutation, which drops the key the mutation holds. */
+let creationResets = 0;
 let listed: MachineResponse[] = [];
 const DialogState = createContext<{ open: boolean; set: (open: boolean) => void }>({
   open: false,
@@ -64,6 +66,9 @@ mock.module("../hooks/use-machines", () => ({
   useCreateMachine: () => ({
     isPending: false,
     mutateAsync: (data: unknown) => createMachine(data),
+    reset: () => {
+      creationResets += 1;
+    },
   }),
   useRotateMachineToken: mutation,
   useRevokeMachineToken: mutation,
@@ -119,6 +124,7 @@ afterEach(async () => {
   agents = { data: undefined, error: null };
   agentReads = [];
   createMachine = () => new Promise(() => undefined);
+  creationResets = 0;
   listed = [];
 });
 
@@ -348,6 +354,7 @@ describe("register and rotate a cloud key", () => {
     expect(screen.text().split("kyt_plaintext")).toHaveLength(2);
     expect(screen.text()).not.toContain("kagi secrets set");
     expect(screen.byText("I stored the key")).not.toBeNull();
+    expect(creationResets).toBe(1);
   });
 
   test("the agent select offers only active agents", async () => {
@@ -532,6 +539,8 @@ describe("a token registered from the empty state", () => {
         expect(screen.byText(path.title)).not.toBeNull();
         expect(screen.text().split("kyt_plaintext")).toHaveLength(2);
         expect(screen.text().includes("kagi secrets set")).toBe(path.personal);
+        // The dialog let go of its copy once the page held the token.
+        expect(creationResets).toBe(1);
       }
     );
 

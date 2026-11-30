@@ -109,6 +109,8 @@ export function NewCloudKeyDialog({ onCreated }: NewCloudKeyDialogProps) {
         // The machine's user is the agent, so its display name is the agent's name.
         agentName: data.machine.userDisplayName ?? data.machine.userId,
       });
+      // The page holds the only copy of the key from here on.
+      create.reset();
     } catch (failure: unknown) {
       setError(describeError(failure));
     }

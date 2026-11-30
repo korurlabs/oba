@@ -3,8 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { hasRole, type OrganizationRole } from "@/lib/identity/schemas";
 
-// The query and the viewer are replaced: useQuery hands back the options it
-// was given, so the test reads whether the agent list would be fetched.
+// The query, the mutations and the viewer are replaced: useQuery and
+// useMutation hand back the options they were given, so the test reads
+// whether the agent list would be fetched and how long a mutation is kept.
 let role: OrganizationRole = "MEMBER";
 
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
@@ -14,6 +15,8 @@ const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
 mock.module("@tanstack/react-query", () => ({
   ...actualQuery,
   useQuery: (options: unknown) => options,
+  useMutation: (options: unknown) => options,
+  useQueryClient: () => ({}),
 }));
 mock.module("@/lib/identity/identity-context", () => ({
   ...actualIdentity,
@@ -29,7 +32,13 @@ afterAll(() => {
   mock.module("@/lib/identity/identity-context", () => actualIdentity);
 });
 
-const { useAgents } = await import("./use-machines");
+const {
+  useAgents,
+  useCreateMachine,
+  useRetireMachine,
+  useRevokeMachineToken,
+  useRotateMachineToken,
+} = await import("./use-machines");
 
 type AgentQueryOptions = { queryKey: unknown[]; enabled: boolean };
 
@@ -76,5 +85,32 @@ describe("useAgents", () => {
 
   test("keeps them under the organization's machines, so a machine change reloads them", () => {
     expect(agentQueryOf("ADMIN").queryKey).toEqual(["machines", "org-1", "agents"]);
+  });
+});
+
+type MutationOptions = { gcTime?: number };
+
+/** Hands a machine mutation's options to the test. */
+function mutationOf(useMachineChange: () => unknown): MutationOptions {
+  const seen: MutationOptions[] = [];
+  function Probe() {
+    seen.push(useMachineChange() as MutationOptions);
+    return null;
+  }
+  renderToStaticMarkup(<Probe />);
+  const [options] = seen;
+  if (options === undefined) throw new Error("The probe rendered no mutation");
+  return options;
+}
+
+describe("the machine mutations", () => {
+  test("drop a plaintext token from the mutation cache as soon as nothing observes it", () => {
+    expect(mutationOf(useCreateMachine).gcTime).toBe(0);
+    expect(mutationOf(useRotateMachineToken).gcTime).toBe(0);
+  });
+
+  test("keep the default for the changes that answer with no token", () => {
+    expect(mutationOf(useRevokeMachineToken).gcTime).toBeUndefined();
+    expect(mutationOf(useRetireMachine).gcTime).toBeUndefined();
   });
 });
