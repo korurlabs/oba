@@ -21,6 +21,7 @@ const actualMemberColumns = { ...(await import("../hooks/use-member-columns")) }
 const actualInvitationColumns = { ...(await import("../hooks/use-invitation-columns")) };
 const actualTable = { ...(await import("@/components/data-table")) };
 const actualDialog = { ...(await import("./create-organization-invitation-dialog")) };
+const actualLoginDialog = { ...(await import("./member-github-login-dialog")) };
 
 const mutation = { isPending: false, mutate: () => undefined };
 
@@ -38,6 +39,7 @@ mock.module("../hooks/use-organization-members", () => ({
   useUpdateMemberRole: () => mutation,
   useUpdateMemberStatus: () => mutation,
   useRemoveMember: () => mutation,
+  useUpdateMemberGithubLogin: () => mutation,
 }));
 mock.module("../hooks/use-invitations", () => ({
   ...actualInvitations,
@@ -68,6 +70,10 @@ mock.module("./create-organization-invitation-dialog", () => ({
   ...actualDialog,
   CreateInvitationDialog: () => <p>invite-dialog</p>,
 }));
+mock.module("./member-github-login-dialog", () => ({
+  ...actualLoginDialog,
+  MemberGithubLoginDialog: () => <p>github-login-dialog</p>,
+}));
 
 afterAll(() => {
   mock.module("next-intl", () => actualIntl);
@@ -78,6 +84,7 @@ afterAll(() => {
   mock.module("../hooks/use-invitation-columns", () => actualInvitationColumns);
   mock.module("@/components/data-table", () => actualTable);
   mock.module("./create-organization-invitation-dialog", () => actualDialog);
+  mock.module("./member-github-login-dialog", () => actualLoginDialog);
 });
 
 const { MembersTab } = await import("./organization-members-tab");
@@ -126,6 +133,11 @@ beforeEach(() => {
 });
 
 describe("MembersTab", () => {
+  test("only an OWNER or ADMIN gets the GitHub login dialog", () => {
+    expect(renderMembers(true)).toContain("github-login-dialog");
+    expect(renderMembers(false)).not.toContain("github-login-dialog");
+  });
+
   test("an OWNER or ADMIN gets the search, the filter and the invite button", () => {
     const html = renderMembers(true);
 

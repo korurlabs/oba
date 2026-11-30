@@ -32,11 +32,12 @@ import {
 import {
   OrganizationMemberStatusSchema,
   OrganizationRoleSchema,
-  type OrganizationMember,
   type OrganizationMemberStatus,
   type OrganizationRole,
 } from "@oba/shared/features/organizations/schemas";
+import type { OrganizationMemberRow } from "../schemas";
 import { CreateInvitationDialog } from "./create-organization-invitation-dialog";
+import { MemberGithubLoginDialog } from "./member-github-login-dialog";
 
 interface MembersTabProps {
   organizationId: string;
@@ -47,7 +48,7 @@ interface MembersTabProps {
  * The people of the organization, with a search on name and email and role
  * and status filters in the URL; the API answers with every member, so the
  * list is narrowed here. Every member reads and searches the list; only an
- * OWNER or ADMIN invites, edits and removes.
+ * OWNER or ADMIN invites, edits, sets GitHub logins and removes.
  */
 export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
   const t = useTranslations("organization");
@@ -74,11 +75,19 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
   const { mutate: removeMember, isPending: isRemoving } = useRemoveMember(organizationId);
 
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [githubLoginOpen, setGithubLoginOpen] = useState(false);
+  // The last person the login dialog was opened for, kept while the dialog
+  // closes so its content does not vanish under the closing animation.
+  const [githubLoginUserId, setGithubLoginUserId] = useState<string | null>(null);
 
   const members = useMemo(
     () => filterMembers(membersResponse?.data ?? [], filters),
     [membersResponse?.data, filters]
   );
+  // Read from the list on every render, so the dialog shows the login as the
+  // last refetch returned it.
+  const githubLoginMember =
+    membersResponse?.data?.find((member) => member.userId === githubLoginUserId) ?? null;
 
   // The handlers are dependencies of the column memo. A new identity rebuilds
   // every column and remounts every cell, which closes an open row menu or
@@ -108,6 +117,11 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
     setEditingUserId((prev) => (prev === userId ? null : userId));
   }, []);
 
+  const handleEditGithubLogin = useCallback((member: OrganizationMemberRow) => {
+    setGithubLoginUserId(member.userId);
+    setGithubLoginOpen(true);
+  }, []);
+
   const columns = useMemberColumns({
     canEdit,
     currentUserId,
@@ -117,6 +131,7 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
     onRoleChange: handleRoleChange,
     onStatusChange: handleStatusChange,
     onRemove: handleRemove,
+    onEditGithubLogin: handleEditGithubLogin,
     isUpdating: isUpdatingRole || isUpdatingStatus,
     isRemoving,
   });
@@ -180,12 +195,12 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
         create={inviteButton}
       />
 
-      <DataTable<OrganizationMember>
+      <DataTable<OrganizationMemberRow>
         columns={columns}
         data={members}
         isLoading={isLoading}
         loadingLabel={t("members.loading")}
-        getRowId={(member: OrganizationMember) => member.userId}
+        getRowId={(member: OrganizationMemberRow) => member.userId}
         emptyMessage={
           <ListEmptyState
             filtered={hasActiveMemberFilter(filters)}
@@ -202,6 +217,15 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
           currentUserRole={currentUserRole}
           open={inviteOpen}
           onOpenChange={setInviteOpen}
+        />
+      )}
+
+      {canEdit && (
+        <MemberGithubLoginDialog
+          organizationId={organizationId}
+          member={githubLoginMember}
+          open={githubLoginOpen}
+          onOpenChange={setGithubLoginOpen}
         />
       )}
     </div>
