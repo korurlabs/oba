@@ -22,6 +22,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/install"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
 )
 
@@ -761,23 +762,26 @@ func sessionEnd(ctx context.Context, in hookInput) error {
 	return errors.Join(problems...)
 }
 
-// preToolUse is the guard: it refuses guarded tools without a verified release and edits of
-// delivered paths, then runs the checkout's dispatcher where the project settings do not. In a
-// checkout that is not cut over it does neither.
+// preToolUse is the guard: in a delivered checkout it refuses guarded tools without a verified
+// release and edits of delivered paths. It then runs the checkout's dispatcher where neither the
+// project settings nor the user-level launcher do, except in a cloud run in a checkout Kaya did
+// not deliver. Kaya itself refuses nothing in a checkout that is not cut over; on a laptop the
+// checkout's own guards still can.
 func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writer) error {
 	checkout, err := hookCheckout(ctx, in)
 	if err != nil {
-		// The checkout's own hooks still run when only its recognition failed.
+		// On a laptop the checkout's own hooks still run when only its recognition failed.
 		_ = hookFailed(stderr, err)
 		if checkout == nil {
 			return nil
 		}
 	}
-	if checkout.Kind == delivery.NotCutOver {
-		// Nothing is delivered here, and the agent config the checkout tracks runs as it does for
-		// members without Kaya. Its dispatcher is a tracked file that any branch can change, so
-		// this hook does not run it: a cloud run, which lets only managed hooks run, would
-		// otherwise run the branch's own hooks through it.
+	if checkout.Kind != delivery.Delivered && machine.Cloud() {
+		// The dispatcher of a checkout Kaya did not deliver is a tracked file that any branch can
+		// change, and a cloud run lets only managed hooks run, so this hook does not run it there.
+		// On a laptop it does, as the launcher would: Claude Code reads project hooks only from
+		// the folder a session starts in, so a session started below the checkout's root would
+		// otherwise run none of the checkout's guards.
 		return nil
 	}
 	if checkout.Kind == delivery.Delivered {

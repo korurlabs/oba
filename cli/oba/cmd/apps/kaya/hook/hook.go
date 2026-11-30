@@ -19,7 +19,8 @@ func NewCmd() *cobra.Command {
 			"in a checkout not cut over it only names the repository's lessons new since the last session there and writes nothing; " +
 			"session-end activates a staged release once the checkout has no other " +
 			"session; pre-tool-use refuses tools without a verified release and edits of delivered paths, and " +
-			"runs the checkout's hook dispatcher when the project settings do not, except in a checkout not cut over; post-tool-use and " +
+			"runs the checkout's hook dispatcher when neither the project settings nor the user-level guard launcher do, in a cloud run " +
+			"only in a checkout Kaya delivers to, and refuses nothing of its own in a checkout not cut over; post-tool-use and " +
 			"user-prompt-submit add the plan feedback oba kaya watch fetched for the session; record queues the event for Kaya in a " +
 			"checkout one of whose remotes is on the organization's repository list, as this machine last fetched it. " +
 			"Only session-start calls Kaya (without oba kaya launch to sync, and " +

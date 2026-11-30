@@ -11,12 +11,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/githook"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/kayatest"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
+	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
 )
 
 // The context of a checkout that is not cut over, as the session reads it.
@@ -165,30 +168,57 @@ func TestNotCutOver_aFailedFetchStoresNoMarkAndTheNextStartNamesEveryTitle(t *te
 	assertUntouched(t, own)
 }
 
-func TestNotCutOver_nothingIsEnforcedWhileTheDeliveredCheckoutStaysGuarded(t *testing.T) {
-	_, kaya, delivered, own := setupBothCheckouts(t)
-	// The checkout's own tracked hook dispatcher refuses everything.
-	dispatch := filepath.Join(own, ".agents", "hooks", "dispatch.sh")
+// trackRefusingDispatcher commits to root a hook dispatcher that refuses every event, as any
+// branch of the checkout can.
+func trackRefusingDispatcher(t *testing.T, root string) {
+	t.Helper()
+	dispatch := filepath.Join(root, ".agents", "hooks", "dispatch.sh")
 	if err := os.MkdirAll(filepath.Dir(dispatch), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(dispatch, []byte("#!/bin/sh\necho refused >&2\nexit 2\n"), 0o700); err != nil { // #nosec G306 -- a hook script must be executable
 		t.Fatal(err)
 	}
-	kayatest.Git(t, own, "add", "--", ".agents/hooks/dispatch.sh")
-	kayatest.Git(t, own, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "hooks")
+	kayatest.Git(t, root, "add", "--", ".agents/hooks/dispatch.sh")
+	kayatest.Git(t, root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "hooks")
+}
+
+// toolCalls are PreToolUse events in root that Kaya's guard refuses in a delivered checkout: a
+// guarded tool without a release, and edits of a delivered path, of Kaya's output and of the
+// record of managed files.
+func toolCalls(root string) []map[string]any {
+	calls := []map[string]any{
+		{"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}},
+		{"tool_name": "Edit", "tool_input": map[string]any{"file_path": filepath.Join(root, "AGENTS.md")}},
+		{"tool_name": "Write", "tool_input": map[string]any{"file_path": filepath.Join(root, ".kaya", "lessons.md")}},
+		{"tool_name": "Edit", "tool_input": map[string]any{"file_path": filepath.Join(root, ".agents", ".managed.json")}},
+	}
+	for _, call := range calls {
+		call["cwd"], call["session_id"], call["hook_event_name"] = root, "own-1", "PreToolUse"
+	}
+	return calls
+}
+
+// assertDispatcherRefused fails unless the hook's answer is the tracked dispatcher's refusal
+// alone: exit 2 with its stderr, and no refusal of Kaya's own on stdout.
+func assertDispatcherRefused(t *testing.T, what any, stdout, stderr string, err error) {
+	t.Helper()
+	var exit *exitcode.Error
+	if !errors.As(err, &exit) || exit.Code != 2 || stdout != "" || stderr != "refused\n" {
+		t.Fatalf("%v: err = %v, stdout = %q, stderr = %q; want only the dispatcher's exit 2", what, err, stdout, stderr)
+	}
+}
+
+func TestNotCutOver_onALaptopKayaRefusesNothingAndTheTrackedDispatcherStillRuns(t *testing.T) {
+	_, kaya, delivered, own := setupBothCheckouts(t)
+	trackRefusingDispatcher(t, own)
 	requests := kaya.Requests.Load()
 
-	for _, call := range []map[string]any{
-		{"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}},
-		{"tool_name": "Edit", "tool_input": map[string]any{"file_path": filepath.Join(own, "AGENTS.md")}},
-		{"tool_name": "Write", "tool_input": map[string]any{"file_path": filepath.Join(own, ".kaya", "lessons.md")}},
-		{"tool_name": "Edit", "tool_input": map[string]any{"file_path": filepath.Join(own, ".agents", ".managed.json")}},
-	} {
-		call["cwd"], call["session_id"], call["hook_event_name"] = own, "own-1", "PreToolUse"
-		if stdout, stderr, err := runHook(t, "pre-tool-use", call); err != nil || stdout != "" || stderr != "" {
-			t.Fatalf("%v: err = %v, stdout = %q, stderr = %q; want nothing refused", call["tool_input"], err, stdout, stderr)
-		}
+	// Neither the project settings nor the user settings run the dispatcher here, as in a session
+	// started below the checkout's root without the user-level launcher.
+	for _, call := range toolCalls(own) {
+		stdout, stderr, err := runHook(t, "pre-tool-use", call)
+		assertDispatcherRefused(t, call["tool_input"], stdout, stderr, err)
 	}
 	stdout, stderr, err := runHook(t, "session-end", map[string]any{"cwd": own, "session_id": "own-1", "reason": "logout"})
 	if err != nil || stdout != "" || stderr != "" {
@@ -214,6 +244,77 @@ func TestNotCutOver_nothingIsEnforcedWhileTheDeliveredCheckoutStaysGuarded(t *te
 	var gitStderr bytes.Buffer
 	if code := githook.Run(context.Background(), githook.PreCommit, nil, &gitStderr); code != 0 || gitStderr.Len() != 0 {
 		t.Fatalf("pre-commit: exit %d, stderr %q", code, gitStderr.String())
+	}
+}
+
+func TestNotCutOver_aCloudRunRunsNoTrackedDispatcher(t *testing.T) {
+	for name, mode := range cloudModes {
+		t.Run(name, func(t *testing.T) {
+			_, kaya, _, own := setupBothCheckouts(t)
+			trackRefusingDispatcher(t, own)
+			mode(t)
+			requests := kaya.Requests.Load()
+
+			for _, call := range toolCalls(own) {
+				if stdout, stderr, err := runHook(t, "pre-tool-use", call); err != nil || stdout != "" || stderr != "" {
+					t.Fatalf("%v: err = %v, stdout = %q, stderr = %q; want nothing run", call["tool_input"], err, stdout, stderr)
+				}
+			}
+			stdout, stderr, err := runHook(t, "session-end", map[string]any{"cwd": own, "session_id": "own-1", "reason": "logout"})
+			if err != nil || stdout != "" || stderr != "" {
+				t.Fatalf("session end: err = %v, stdout = %q, stderr = %q", err, stdout, stderr)
+			}
+			if n := kaya.Requests.Load() - requests; n != 0 {
+				t.Fatalf("the hooks called the delivery API: %v", kaya.PathsSince(requests))
+			}
+			assertUntouched(t, own)
+		})
+	}
+}
+
+func TestPreToolUse_aCheckoutLeftUnrecognisedRunsItsTrackedDispatcherOnlyOnALaptop(t *testing.T) {
+	modes := map[string]func(t *testing.T){"on a laptop": func(*testing.T) {}}
+	for name, mode := range cloudModes {
+		modes["in a cloud run "+name] = mode
+	}
+	for name, mode := range modes {
+		t.Run(name, func(t *testing.T) {
+			repo, _ := recordEnv(t, true)
+			kayatest.NotCutOver(t, repo)
+			trackRefusingDispatcher(t, repo)
+			withoutList(t)
+			mode(t)
+			t.Setenv(machine.EnvToken, "kyt_ok")
+			var lists atomic.Int32
+			failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				lists.Add(1)
+				http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			}))
+			t.Cleanup(failing.Close)
+			t.Setenv(config.EnvAPIURL, failing.URL)
+			call := map[string]any{"cwd": repo, "session_id": "fresh-1", "hook_event_name": "PreToolUse",
+				"tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}}
+
+			stdout, stderr, err := runHook(t, "pre-tool-use", call)
+
+			if kind := kayatest.CheckoutOf(t, repo).Kind; kind != delivery.NotKaya {
+				t.Fatalf("kind = %v, want NotKaya", kind)
+			}
+			if name == "on a laptop" {
+				assertDispatcherRefused(t, call["tool_input"], stdout, stderr, err)
+				if n := lists.Load(); n != 0 {
+					t.Fatalf("a laptop fetched the list %d times, want never", n)
+				}
+				return
+			}
+			// The failed fetch is reported, and the branch's dispatcher does not run.
+			if err != nil || stdout != "" || !oneLine(stderr) || !strings.HasPrefix(stderr, "oba kaya hook: ") || strings.Contains(stderr, "refused") {
+				t.Fatalf("err = %v, stdout = %q, stderr = %q; want only the failed fetch reported", err, stdout, stderr)
+			}
+			if n := lists.Load(); n != 1 {
+				t.Fatalf("the list was asked for %d times, want once", n)
+			}
+		})
 	}
 }
 
