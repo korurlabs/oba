@@ -4,6 +4,9 @@ import {
   TOKEN_COMMAND,
   TOKEN_LINE_START,
   accountSubscriptionText,
+  agentsByUserId,
+  cloudKeyAgent,
+  cloudKeyAgentOptions,
   machinePermissions,
 } from "./machine-text";
 
@@ -41,6 +44,44 @@ describe("machinePermissions", () => {
     expect(
       machinePermissions({ userId: "me", status: "ACTIVE", token: null }, "me", false).revoke
     ).toBe(false);
+  });
+});
+
+describe("an agent's cloud key", () => {
+  const AGENT = { id: "agent", name: "Pentest agent", status: "ACTIVE" as const };
+  const DISABLED = { id: "old", name: "Old agent", status: "DISABLED" as const };
+
+  test("an admin rotates it, since the agent never mints its own key", () => {
+    const key = { userId: "agent", status: "ACTIVE" as const, token: TOKEN };
+    expect(machinePermissions(key, "admin", true, true)).toEqual({
+      rotate: true,
+      revoke: true,
+      retire: true,
+    });
+    expect(machinePermissions(key, "member", false, true)).toEqual({
+      rotate: false,
+      revoke: false,
+      retire: false,
+    });
+    expect(
+      machinePermissions({ ...key, status: "RETIRED", token: null }, "admin", true, true).rotate
+    ).toBe(false);
+  });
+
+  test("a person's machine is not a cloud key, so an admin still does not rotate it", () => {
+    const machine = { userId: "ada", status: "ACTIVE" as const, token: TOKEN };
+    expect(machinePermissions(machine, "admin", true).rotate).toBe(false);
+  });
+
+  test("is found by the machine's user among the agents", () => {
+    const agents = agentsByUserId([AGENT, DISABLED]);
+    expect(cloudKeyAgent({ userId: "agent" }, agents)).toEqual(AGENT);
+    expect(cloudKeyAgent({ userId: "ada" }, agents)).toBeNull();
+    expect(cloudKeyAgent({ userId: "agent" }, agentsByUserId([]))).toBeNull();
+  });
+
+  test("is registered only for an active agent", () => {
+    expect(cloudKeyAgentOptions([AGENT, DISABLED])).toEqual([AGENT]);
   });
 });
 
