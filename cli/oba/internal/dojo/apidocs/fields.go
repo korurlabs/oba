@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
 // CheckKeys refuses the first unknown key, in sorted order so that the error is stable, with
@@ -71,11 +73,11 @@ func FieldListError(apiURL string, err error) error {
 	return fmt.Errorf("Could not read the field list from %s%s: %w", strings.TrimRight(apiURL, "/"), Path, err) //nolint:staticcheck // ST1005: shown to the user verbatim
 }
 
-// FetchDoc reads the document of the API at apiURL; a failure is a FieldListError.
-func FetchDoc(apiURL string) (*Doc, error) {
-	doc, err := Fetch(apiURL)
+// FetchDoc reads the document through c; a failure is a FieldListError.
+func FetchDoc(c *client.Client) (*Doc, error) {
+	doc, err := Fetch(c)
 	if err != nil {
-		return nil, FieldListError(apiURL, err)
+		return nil, FieldListError(c.BaseURL, err)
 	}
 	return doc, nil
 }

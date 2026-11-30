@@ -12,7 +12,7 @@ import (
 // current values, null included, and sends every request field with PUT, since the API
 // replaces them all.
 func Update(c *client.Client, id string, given map[string]json.RawMessage) (client.Icp, error) {
-	fields, err := LoadFields(c.BaseURL, UpdateFields)
+	fields, err := LoadFields(c, UpdateFields)
 	if err != nil {
 		return client.Icp{}, err
 	}

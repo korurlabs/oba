@@ -146,7 +146,7 @@ func runEventCreate(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	fields, err := event.LoadFields(c.BaseURL, event.CreateFields)
+	fields, err := event.LoadFields(c, event.CreateFields)
 	if err != nil {
 		return err
 	}
@@ -224,10 +224,10 @@ func eventStdin(cmd *cobra.Command) (io.Reader, error) {
 func eventFieldHelp(intro string, source event.FieldSource, markRequired bool) func(*cobra.Command, []string) {
 	return func(cmd *cobra.Command, args []string) {
 		section := "Fields unavailable: "
-		if apiURL, err := session.APIURL(); err != nil {
+		if c, err := session.UserClient(); err != nil {
 			section += err.Error() + "."
 		} else {
-			section = event.FieldSection(apiURL, source, markRequired)
+			section = event.FieldSection(c, source, markRequired)
 		}
 		cmd.Long = intro + "\n\n" + section
 		cmd.Root().HelpFunc()(cmd, args)

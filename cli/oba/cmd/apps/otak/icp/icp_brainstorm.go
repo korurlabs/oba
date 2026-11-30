@@ -89,7 +89,7 @@ func runIcpBrainstorm(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	fields, err := icp.LoadFields(c.BaseURL, icp.CreateFields)
+	fields, err := icp.LoadFields(c, icp.CreateFields)
 	if err != nil {
 		return err
 	}

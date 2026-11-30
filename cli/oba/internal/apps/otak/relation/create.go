@@ -12,7 +12,7 @@ import (
 // parsed from, as the body. encoding/json only compacts a RawMessage, so every value reaches the
 // API as it was typed.
 func Create(c *client.Client, data []byte, obj map[string]json.RawMessage) (client.Relation, error) {
-	fields, err := loadFields(c.BaseURL, CreateFields)
+	fields, err := loadFields(c, CreateFields)
 	if err != nil {
 		return client.Relation{}, err
 	}

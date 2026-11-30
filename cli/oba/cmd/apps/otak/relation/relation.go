@@ -295,8 +295,8 @@ func commandStdin(cmd *cobra.Command) (io.Reader, error) {
 }
 
 // fieldHelp returns a help function that appends the live field template to the command's
-// help. Help works without a session: the API URL then comes from the environment or the
-// default. Without the API it prints the usage and the reason, and still succeeds.
+// help. The API serves its document only to a signed-in caller, so without a session, as
+// without the API, it prints the usage and the reason, and still succeeds.
 func fieldHelp(intro string, source relation.FieldSource, markRequired bool) func(*cobra.Command, []string) {
 	return func(cmd *cobra.Command, args []string) {
 		cmd.Long = intro + "\n\n" + fieldSection(source, markRequired)
@@ -305,9 +305,9 @@ func fieldHelp(intro string, source relation.FieldSource, markRequired bool) fun
 }
 
 func fieldSection(source relation.FieldSource, markRequired bool) string {
-	apiURL, err := session.APIURL()
+	c, err := session.UserClient()
 	if err != nil {
 		return fmt.Sprintf("Fields unavailable: %v.", err)
 	}
-	return relation.FieldSection(apiURL, source, markRequired)
+	return relation.FieldSection(c, source, markRequired)
 }

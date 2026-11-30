@@ -23,7 +23,7 @@ func Update(c *client.Client, relationID, contactID string, given map[string]jso
 	if _, ok := given[fieldSourceURL]; ok {
 		return client.Contact{}, false, ErrSourceURLOnCreateOnly
 	}
-	fields, err := LoadFields(c.BaseURL, UpdateFields)
+	fields, err := LoadFields(c, UpdateFields)
 	if err != nil {
 		return client.Contact{}, false, err
 	}

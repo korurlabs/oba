@@ -16,7 +16,7 @@ import (
 // The bool reports whether a call was sent: when every given key already has its value, nothing
 // is, and the settings as read are returned.
 func Update(c *client.Client, app App, given map[string]json.RawMessage) (map[string]json.RawMessage, bool, error) {
-	fields, err := LoadFields(c.BaseURL, app)
+	fields, err := LoadFields(c, app)
 	if err != nil {
 		return nil, false, err
 	}

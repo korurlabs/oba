@@ -434,7 +434,7 @@ func TestDeleteExitCodes(t *testing.T) {
 }
 
 func TestHelpWithAPI(t *testing.T) {
-	relationFixture(t)
+	api := relationFixture(t)
 	out, _, err := runCLI(t, "", "otak", "relation", "create", "--help")
 	if err != nil {
 		t.Fatal(err)
@@ -445,6 +445,11 @@ func TestHelpWithAPI(t *testing.T) {
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("create help lacks %q:\n%s", want, out)
+		}
+	}
+	for _, r := range api.Requests() {
+		if r.Path == "/v3/api-docs" && r.Auth != "Bearer access-token" {
+			t.Errorf("docs fetched with Authorization %q, want the session's bearer token", r.Auth)
 		}
 	}
 	out, _, err = runCLI(t, "", "otak", "relation", "update", "--help")
@@ -461,6 +466,21 @@ func TestHelpWithoutAPI(t *testing.T) {
 	clitest.SetupHome(t)
 	api := clitest.NewMockAPI(t)
 	api.Respond("GET /v3/api-docs", http.StatusInternalServerError, "down")
+	clitest.LoginTo(t, api.URL(), clitest.OrgIDAcme)
+	out, _, err := runCLI(t, "", "otak", "relation", "create", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "Fields unavailable: ") || !strings.Contains(out, "Creates one lead") {
+		t.Errorf("help:\n%s", out)
+	}
+}
+
+// The API serves its document only to a signed-in caller, so help without a session names the
+// reason instead of the fields and still succeeds.
+func TestHelpWithoutSession(t *testing.T) {
+	clitest.SetupHome(t)
+	api := clitest.NewMockAPI(t)
 	t.Setenv("OBA_API_URL", api.URL())
 	out, _, err := runCLI(t, "", "otak", "relation", "create", "--help")
 	if err != nil {
@@ -468,6 +488,9 @@ func TestHelpWithoutAPI(t *testing.T) {
 	}
 	if !strings.Contains(out, "Fields unavailable: ") || !strings.Contains(out, "Creates one lead") {
 		t.Errorf("help:\n%s", out)
+	}
+	if reqs := api.Requests(); len(reqs) != 0 {
+		t.Errorf("help without a session called the API: %+v", reqs)
 	}
 }
 

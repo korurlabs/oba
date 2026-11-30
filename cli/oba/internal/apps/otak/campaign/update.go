@@ -15,7 +15,7 @@ const fieldOwnerUserID = "ownerUserId"
 // over its current values, null included, and sends every request field with PUT, since the API
 // replaces them all. The contents are not part of the campaign body and stay as they are.
 func Update(c *client.Client, id string, given map[string]json.RawMessage) (client.Campaign, error) {
-	fields, err := LoadFields(c.BaseURL, UpdateFields)
+	fields, err := LoadFields(c, UpdateFields)
 	if err != nil {
 		return client.Campaign{}, err
 	}
