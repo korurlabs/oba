@@ -1,0 +1,124 @@
+package delivery
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
+	"github.com/korurlabs/oba-cli/internal/dojo/config"
+)
+
+// proxiedKaya stands for Kaya behind the egress proxy of a cloud run: the proxy adds the network
+// secret, so a request must arrive without an Authorization header of its own. secretValid says
+// whether Kaya accepts the secret the proxy adds. The returned counter holds the requests that
+// carried a header.
+func proxiedKaya(t *testing.T, secretValid bool, remotes ...string) (string, *atomic.Int32) {
+	t.Helper()
+	var signed atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			signed.Add(1)
+		}
+		if !secretValid {
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": map[string]any{"code": "KAY_SEC_003", "message": "Invalid machine token"}})
+			return
+		}
+		repositories := []map[string]string{}
+		for _, remote := range remotes {
+			repositories = append(repositories, map[string]string{"remoteUrl": remote})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "data": map[string]any{"organizationId": testOrg, "repositories": repositories}})
+	}))
+	t.Cleanup(server.Close)
+	return server.URL, &signed
+}
+
+// cloudRun makes the test a cloud run by CLAUDE_CODE_REMOTE, against apiURL, with a laptop token
+// in the environment and a kagi on PATH that leaves a file behind when it runs; it returns that
+// file's path.
+func cloudRun(t *testing.T, apiURL string) string {
+	t.Helper()
+	t.Setenv(machine.EnvRemote, "true")
+	t.Setenv(config.EnvAPIURL, apiURL)
+	t.Setenv(machine.EnvToken, "kyt_ok")
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "kagi"), []byte("#!/bin/sh\n: > \"$0.ran\"\nprintf %s kyt_ok\n"), 0o700); err != nil { // #nosec G306 -- an executable test double
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	return filepath.Join(dir, "kagi.ran")
+}
+
+func TestConnectMachine_aCloudRunSendsNoTokenAndNeverRunsKagi(t *testing.T) {
+	isolateConfig(t)
+	apiURL, signed := proxiedKaya(t, true, "github.com/example/app")
+	kagiRan := cloudRun(t, apiURL)
+	m, err := ConnectMachine(context.Background())
+	if err != nil || m.API == nil || m.Err != nil {
+		t.Fatalf("ConnectMachine = %+v, %v; want a client", m, err)
+	}
+	list, err := m.RefreshRepositoryList(context.Background())
+	if err != nil || !list.Has("github.com/example/app") {
+		t.Fatalf("list = %+v, %v; want Kaya's list", list, err)
+	}
+	if n := signed.Load(); n != 0 {
+		t.Fatalf("%d requests carried an Authorization header, want none", n)
+	}
+	if _, err := os.Stat(kagiRan); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("kagi ran in a cloud run (%v)", err)
+	}
+}
+
+func TestConnectMachine_aRefusedNetworkSecretKeepsTheCacheAndNamesTheSecret(t *testing.T) {
+	isolateConfig(t)
+	listRemotes(t, testOrg, "github.com/example/app")
+	apiURL, signed := proxiedKaya(t, false)
+	cloudRun(t, apiURL)
+	parsed, err := url.Parse(apiURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := ConnectMachine(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := m.RefreshRepositoryList(context.Background())
+	var apiErr *client.APIError
+	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusUnauthorized {
+		t.Fatalf("err = %v, want the 401", err)
+	}
+	if want := "network secret of this environment for " + parsed.Host; !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %q, want it to contain %q", err.Error(), want)
+	}
+	if !list.Has("github.com/example/app") {
+		t.Fatalf("list = %+v, want the cached one", list)
+	}
+	if n := signed.Load(); n != 0 {
+		t.Fatalf("%d requests carried an Authorization header, want none", n)
+	}
+}
+
+func TestConnectMachine_aLaptopStillSendsTheMachineToken(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv(machine.EnvRemote, "")
+	t.Setenv(config.EnvAPIURL, listServerURL(t, testOrg, "github.com/example/app"))
+	t.Setenv(machine.EnvToken, "kyt_ok")
+	m, err := ConnectMachine(context.Background())
+	if err != nil || m.API == nil {
+		t.Fatalf("ConnectMachine = %+v, %v", m, err)
+	}
+	if list, err := m.RefreshRepositoryList(context.Background()); err != nil || !list.Has("github.com/example/app") {
+		t.Fatalf("list = %+v, %v; want the list for the token kyt_ok", list, err)
+	}
+}
