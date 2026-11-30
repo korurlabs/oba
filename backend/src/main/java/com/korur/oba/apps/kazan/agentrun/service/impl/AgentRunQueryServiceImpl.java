@@ -9,19 +9,37 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kazan.agentrun.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentCiFailureRef;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionRef;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPullRequestRef;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunBriefResponse;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentWorkflowRef;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketText;
+import com.korur.oba.apps.kazan.agentrun.mapper.AgentRunMapper;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentWorkflowVersionRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunQueryService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Implementation of agent run read operations.
@@ -33,7 +51,11 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
 
     private final AgentRunRepository agentRunRepository;
     private final AgentPlanRepository agentPlanRepository;
+    private final AgentPullRequestRepository agentPullRequestRepository;
+    private final AgentWorkflowVersionRepository agentWorkflowVersionRepository;
+    private final AgentRunMapper agentRunMapper;
     private final TicketQueryService ticketQueryService;
+    private final UserQueryService userQueryService;
     private final AgentRunValidator agentRunValidator;
 
     @Override
@@ -53,5 +75,102 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         }
         String now = AgentRunTicketText.sha256(ticket.get().getTitle(), ticket.get().getDescription());
         return !now.equals(plan.getTicketSha256());
+    }
+
+    @Override
+    public AgentRunState getStoredState(AgentRun run) {
+        return agentRunRepository.findStateById(run.getId())
+                .orElseThrow(() -> agentRunValidator.runNotFound(run.getId(), run.getOrganizationId()));
+    }
+
+    @Override
+    public AgentRun getRunOfAgent(User agent, UUID runId) {
+        UUID organizationId = organizationOf(agent);
+        Optional<AgentRun> found = organizationId == null ? Optional.empty()
+                : agentRunRepository.findByIdAndOrganizationId(runId, organizationId);
+        AgentRun run = found.orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
+        agentRunValidator.ensureRunOfCaller(run, agent.getId());
+        return run;
+    }
+
+    @Override
+    public Optional<AgentRunResponse> findNext(User agent) {
+        UUID organizationId = organizationOf(agent);
+        if (organizationId == null) {
+            return Optional.empty();
+        }
+        return agentRunRepository
+                .findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
+                        organizationId, agent.getId(), AgentRunState.QUEUED)
+                .map(agentRunMapper::toResponse);
+    }
+
+    /**
+     * A plan run serves every earlier version of the ticket with its decision, so a replan answers the
+     * rejection. A build or fix run serves the approved plan, its repository and the run's branch, and a
+     * fix run also the pull request and what to fix in it.
+     */
+    @Override
+    public AgentRunBriefResponse getBrief(User agent, UUID runId) {
+        AgentRun run = getRunOfAgent(agent, runId);
+        Ticket ticket = ticketQueryService.findEntityById(run.getTicketId())
+                .orElseThrow(() -> agentRunValidator.ticketClosed(run));
+        AgentWorkflowRef workflow = Optional.ofNullable(run.getWorkflowVersionId())
+                .flatMap(agentWorkflowVersionRepository::findById)
+                .map(agentRunMapper::toWorkflowRef)
+                .orElse(null);
+        User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
+        boolean planRun = run.getKind() == AgentRunKind.PLAN;
+        boolean fixRun = run.getKind() == AgentRunKind.FIX || run.getKind() == AgentRunKind.CI_FIX;
+
+        AgentPlan approvedPlan = planRun ? null : Optional.ofNullable(run.getPlanId())
+                .flatMap(agentPlanRepository::findById)
+                .orElseThrow(() -> agentRunValidator.planTextMissing(run));
+        List<AgentPlanVersionRef> earlierPlans = planRun
+                ? agentRunMapper.toPlanVersionRefs(agentPlanRepository.findAllByTicketIdOrderByVersionNumberAsc(
+                        run.getTicketId()))
+                : List.of();
+        List<AgentReviewComment> reviewComments = run.getKind() == AgentRunKind.FIX && run.getReviewComments() != null
+                ? run.getReviewComments()
+                : List.of();
+        // The CI failures of the head are read from GitHub when a CI fix run is queued; until a run holds
+        // them, a CI fix run's brief serves none.
+        List<AgentCiFailureRef> ciFailures = List.of();
+        AgentPullRequestRef pullRequest = fixRun
+                ? agentPullRequestRepository.findFirstByTicketIdAndState(run.getTicketId(), AgentPullRequestState.OPEN)
+                        .map(agentRunMapper::toPullRequestRef)
+                        .orElse(null)
+                : null;
+
+        return new AgentRunBriefResponse(
+                run.getId(),
+                run.getKind(),
+                run.getDeadlineAt(),
+                agent.getId(),
+                agentRunMapper.toDisplayName(agent),
+                agentRunMapper.toDisplayName(owner),
+                workflow,
+                agentRunMapper.toTicketRef(ticket, run),
+                approvedPlan == null ? null : approvedPlan.getRepositoryFullName(),
+                planRun ? null : branchOf(ticket),
+                approvedPlan == null ? null : agentRunMapper.toPlanVersionRef(approvedPlan),
+                earlierPlans,
+                reviewComments,
+                ciFailures,
+                pullRequest);
+    }
+
+    /**
+     * The branch every build and fix run of a ticket pushes to.
+     *
+     * @param ticket the run's ticket
+     * @return the prefix and the ticket key in lower case
+     */
+    static String branchOf(Ticket ticket) {
+        return AgentRunConstant.BRANCH_PREFIX + ticket.getKey().toLowerCase(Locale.ROOT);
+    }
+
+    private static UUID organizationOf(User agent) {
+        return agent.getAgentDetail() == null ? null : agent.getAgentDetail().getOrganizationId();
     }
 }

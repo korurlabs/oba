@@ -24,6 +24,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     SEC_CANNOT_REMOVE_CHANNEL_MEMBER("KAZ_SEC_011", "Only an organization owner or admin can remove another member from a channel.", ExceptionCategory.SEC),
     SEC_PULL_REQUEST_APPROVAL_REFUSED("KAZ_SEC_012", "You cannot approve this pull request. An approver needs a GitHub login on their membership and must not have opened it, pushed to it, authored a commit of it or own the agent that opened it.", ExceptionCategory.SEC),
     SEC_AGENT_RUN_OF_ANOTHER_AGENT("KAZ_SEC_013", "This agent run belongs to another agent.", ExceptionCategory.SEC),
+    SEC_AGENT_RUN_PULL_REQUEST_FROM_FORK("KAZ_SEC_014", "The pull request comes from a fork, or from a repository GitHub no longer has. An agent run links only a pull request whose branch is in the repository itself.", ExceptionCategory.SEC),
 
     // ── Validation (KAZ_VAL) ─────────────────────────────────────────────────
     VAL_SPRINT_NOT_PLANNED("KAZ_VAL_003", "Sprint must be in PLANNED status to start.", ExceptionCategory.VAL),
@@ -86,6 +87,13 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_SPRINT_NEXT_SPRINT_UNAVAILABLE("KAZ_VAL_061", "Only a sprint of a repeating series with a board can move its unfinished tickets to the next sprint.", ExceptionCategory.VAL),
     VAL_TICKET_BACKLOG_STATUS("KAZ_VAL_062", "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.", ExceptionCategory.VAL),
     VAL_INCIDENT_CLOSE_REQUIRES_RCA("KAZ_VAL_063", "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.", ExceptionCategory.VAL),
+    VAL_AGENT_RUN_REPOSITORY_NOT_ALLOWED("KAZ_VAL_064", "Agent runs may not work in this repository. Choose one of the repositories the organization allows for agent runs.", ExceptionCategory.VAL),
+    VAL_AGENT_RUN_PULL_REQUEST_REPORT("KAZ_VAL_065", "A build run finishes with the URL of the pull request it opened, and no other run reports a pull request.", ExceptionCategory.VAL),
+    VAL_AGENT_RUN_AGENT_NOT_STARTABLE("KAZ_VAL_066", "The agent of this run is no longer assigned to the ticket, or it can no longer be started, so the run cannot be retried.", ExceptionCategory.VAL),
+    VAL_AGENT_RUN_PULL_REQUEST_URL_INVALID("KAZ_VAL_067", "The pull request URL must read https://github.com/{owner}/{repository}/pull/{number}.", ExceptionCategory.VAL),
+    VAL_AGENT_RUN_PULL_REQUEST_REPOSITORY_MISMATCH("KAZ_VAL_068", "The pull request is in another repository than the approved plan names.", ExceptionCategory.VAL),
+    VAL_AGENT_RUN_PULL_REQUEST_BRANCH_MISMATCH("KAZ_VAL_069", "The pull request comes from another branch than the run's brief names.", ExceptionCategory.VAL),
+    VAL_AGENT_PLAN_FILE_SCOPE_INVALID("KAZ_VAL_070", "Each file scope entry is a path or directory prefix relative to the repository root: no leading slash, no backslash, no '.' or '..' segment and no control character.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -110,6 +118,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_CHECK_FOUND("KAZ_NOT_020", "Cyberscore check not found.", ExceptionCategory.NOT),
     NOT_VULNERABILITY_FOUND("KAZ_NOT_021", "Vulnerability not found.", ExceptionCategory.NOT),
     NOT_AGENT_RUN_FOUND("KAZ_NOT_022", "Agent run not found.", ExceptionCategory.NOT),
+    NOT_AGENT_RUN_OPEN_PULL_REQUEST_FOUND("KAZ_NOT_023", "No open pull request found: GitHub reports this pull request closed or merged. A build run finishes with the open pull request it opened.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -135,6 +144,13 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_AGENT_RUN_OPEN("KAZ_STA_021", "This ticket already has a queued or running agent run. Wait for it to end or cancel it first.", ExceptionCategory.STA),
     STA_AGENT_RUN_NOT_QUEUED("KAZ_STA_022", "This agent run is not queued, so it cannot start.", ExceptionCategory.STA),
     STA_AGENT_RUN_TICKET_CLOSED("KAZ_STA_023", "The ticket of this agent run is gone, done or no longer assigned to its agent, so the run was cancelled.", ExceptionCategory.STA),
+    STA_AGENT_RUN_NOT_RUNNING("KAZ_STA_024", "This agent run is not running, so it cannot take this call.", ExceptionCategory.STA),
+    STA_AGENT_RUN_AGENT_BUSY("KAZ_STA_025", "This agent already runs as many runs as it may. The run stays queued and starts when one of them ends.", ExceptionCategory.STA),
+    STA_AGENT_RUN_PLAN_NOT_SUBMITTED("KAZ_STA_026", "A plan run finishes only after it submitted a plan.", ExceptionCategory.STA),
+    STA_AGENT_RUN_NOT_PLAN_RUN("KAZ_STA_027", "Only a plan run submits a plan.", ExceptionCategory.STA),
+    STA_AGENT_RUN_NOTHING_TO_RETRY("KAZ_STA_028", "This ticket has no failed, timed-out or cancelled agent run to retry, or the ticket is done.", ExceptionCategory.STA),
+    STA_AGENT_PLAN_STORED_IN_PARALLEL("KAZ_STA_029", "Another plan version of this ticket was stored at the same time. Submit the plan again.", ExceptionCategory.STA),
+    STA_AGENT_PULL_REQUEST_ALREADY_LINKED("KAZ_STA_030", "This pull request, or another open pull request of the ticket, is already linked to an agent run.", ExceptionCategory.STA),
     STA_AGENT_WORKFLOW_NOT_PUBLISHED("KAZ_STA_031", "The workflow of this agent run has no published version, so the run failed. An organization admin must publish it first.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────

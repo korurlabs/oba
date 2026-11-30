@@ -16,40 +16,59 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
+import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
+import com.korur.oba.apps.kaya.identity.enums.UserAuditActorKind;
+import com.korur.oba.apps.kaya.identity.service.UserAuditRecorder;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.service.AgentWorkflowServiceLogConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireText;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunFailRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunFinishRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentWorkflowVersion;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketText;
 import com.korur.oba.apps.kazan.agentrun.listener.AgentRunFireListener;
+import com.korur.oba.apps.kazan.agentrun.mapper.AgentRunMapper;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentRunProperties;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentWorkflowVersionQueryService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentWorkflowVersionValidator;
+import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
+import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.comment.service.CommentService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -57,7 +76,9 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.JsonUtil;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -91,6 +112,12 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final Clock clock;
     private final LoggingService loggingService;
+    private final AgentPullRequestRepository agentPullRequestRepository;
+    private final AgentRunMapper agentRunMapper;
+    private final BoardAccessService boardAccessService;
+    private final AgentValidator agentValidator;
+    private final UserAuditRecorder userAuditRecorder;
+    private final GithubClient githubClient;
 
     @Override
     @Transactional
@@ -198,25 +225,34 @@ public class AgentRunServiceImpl implements AgentRunService {
     /**
      * Keeps the cancel of a run whose ticket closed: the refusal tells the session to stop, and the run
      * must not stay QUEUED for the next pickup.
+     *
+     * The locks are taken in one order: the agent's fire lock, which a fire claim also takes, then the
+     * ticket row, as a ticket update does before it cancels the ticket's runs, then the run row through
+     * the conditional update. So the RUNNING count read under the fire lock holds until the commit, and a
+     * start never waits on a ticket update that waits on the start's run.
      */
     @Override
     @Transactional(noRollbackFor = ConflictException.class)
     public AgentRun start(User agent, UUID runId, String sessionId, String sessionUrl) {
-        UUID organizationId = agent.getAgentDetail() == null ? null : agent.getAgentDetail().getOrganizationId();
-        Optional<AgentRun> found = organizationId == null ? Optional.empty()
-                : agentRunRepository.findByIdAndOrganizationId(runId, organizationId);
-        AgentRun run = found.orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
-        agentRunValidator.ensureRunOfCaller(run, agent.getId());
+        AgentRun run = runOfAgent(agent, runId);
+        UUID organizationId = run.getOrganizationId();
         if (run.getState() != AgentRunState.QUEUED) {
             throw agentRunValidator.notQueued(run);
         }
 
-        Optional<Ticket> ticket = findTicket(run);
+        agentRunRepository.lockFires(AgentRunConstant.FIRE_LOCK_KEY_PREFIX + agent.getId());
+        boolean ticketLive = run.getTicketId() != null && ticketQueryService.lockForUpdate(run.getTicketId());
+        Optional<Ticket> ticket = ticketLive ? findTicket(run) : Optional.empty();
         if (ticket.isEmpty() || ticket.get().getStatus() == TicketStatus.DONE
                 || !isAssignee(ticket.get(), agent.getId())) {
             cancel(run, AgentRunConstant.REASON_TICKET_CLOSED);
             throw agentRunValidator.ticketClosed(run);
         }
+        // Only RUNNING runs count: the run being started is fired and QUEUED, so counting fired runs too
+        // would count it against itself.
+        agentRunValidator.ensureAgentNotBusy(
+                agentRunRepository.countByAgentUserIdAndState(agent.getId(), AgentRunState.RUNNING),
+                agentRunProperties.getMaxBusyRunsPerAgent(), run);
         AgentWorkflowVersion workflow = activeWorkflowOrFail(run).orElseThrow(() -> agentWorkflowVersionValidator
                 .workflowNotPublished(run, AgentWorkflowConstant.WORKFLOW_OF_KIND.get(run.getKind())));
 
@@ -235,14 +271,128 @@ public class AgentRunServiceImpl implements AgentRunService {
                 ? AgentRunConstant.STATUSES_LEFT_ON_FIX_START
                 : AgentRunConstant.STATUSES_LEFT_ON_START;
         ticketService.moveForAgentRun(run.getTicketId(), agent.getId(), leftStatuses, TicketStatus.IN_PROGRESS);
+        AgentRun startedRun = agentRunRepository.findById(runId)
+                .orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
+        recordStart(agent, startedRun);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_STARTED,
                 runId, agent.getId(), run.getKind(), sessionId);
-        return agentRunRepository.findById(runId).orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
+        return startedRun;
+    }
+
+    @Override
+    @Transactional
+    public AgentRunResponse finish(User agent, UUID runId, AgentRunFinishRequest request) {
+        AgentRun run = runOfAgent(agent, runId);
+        agentRunValidator.ensureRunning(run);
+        String pullRequestUrl = request == null || request.pullRequestUrl() == null ? null
+                : request.pullRequestUrl().trim();
+        agentRunValidator.ensurePullRequestReport(run, pullRequestUrl);
+        if (run.getKind() == AgentRunKind.PLAN) {
+            agentRunValidator.ensurePlanSubmitted(agentPlanRepository.existsByRunId(runId), run);
+        }
+        // GitHub is read before any row is locked, so no ticket change waits while GitHub answers.
+        PullRequestOnGithub pullRequest = run.getKind() == AgentRunKind.BUILD
+                ? readPullRequest(run, pullRequestOf(run, pullRequestUrl))
+                : null;
+
+        lockTicketBeforeItsRuns(run.getTicketId());
+        if (pullRequest != null) {
+            linkPullRequest(run, pullRequest);
+        }
+        endForCall(run, AgentRunState.SUCCEEDED, null, null, AgentRunConstant.RUNNING_STATES);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FINISHED,
+                runId, run.getTicketId(), run.getAgentUserId(), run.getKind());
+        return responseOf(run);
+    }
+
+    @Override
+    @Transactional
+    public AgentRunResponse fail(User agent, UUID runId, AgentRunFailRequest request) {
+        AgentRun run = runOfAgent(agent, runId);
+        agentRunValidator.ensureRunning(run);
+
+        lockTicketBeforeItsRuns(run.getTicketId());
+        endForCall(run, AgentRunState.FAILED, request.reason(), request.detail(), AgentRunConstant.RUNNING_STATES);
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FAILED_BY_SESSION,
+                runId, run.getTicketId(), run.getAgentUserId(), request.reason());
+        String sessionUrl = run.getSessionUrl() == null ? AgentRunConstant.NO_SESSION_URL : run.getSessionUrl();
+        reportFailure(run, String.format(AgentRunConstant.COMMENT_RUN_FAILED, run.getKind(), request.reason(),
+                sessionUrl));
+        return responseOf(run);
+    }
+
+    @Override
+    @Transactional
+    public AgentRunResponse retry(User user, UUID organizationId, UUID boardId, UUID ticketId) {
+        // A run spends its owner's session usage and acts on the repository, so only a person starts one.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
+        boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
+        Ticket ticket = ticketOfBoard(boardId, ticketId);
+
+        AgentRun last = agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId)
+                .orElseThrow(() -> agentRunValidator.nothingToRetry(ticketId));
+        agentRunValidator.ensureNoOpenRun(
+                agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES),
+                ticketId, last.getAgentUserId());
+        if (ticket.getStatus() == TicketStatus.DONE || !AgentRunConstant.RETRYABLE_STATES.contains(last.getState())) {
+            throw agentRunValidator.nothingToRetry(ticketId);
+        }
+        // Work after a plan is built on the plan a person approved, never on one that lost its approval.
+        if (last.getKind() != AgentRunKind.PLAN && (last.getPlanId() == null
+                || agentPlanRepository.findByIdAndState(last.getPlanId(), AgentPlanState.APPROVED).isEmpty())) {
+            throw agentRunValidator.nothingToRetry(ticketId);
+        }
+        Optional<UUID> ownerUserId = isAssignee(ticket, last.getAgentUserId())
+                ? agentRoutineService.findFiringOwner(organizationId, last.getAgentUserId())
+                : Optional.empty();
+        if (ownerUserId.isEmpty()) {
+            throw agentRunValidator.agentNotStartable(ticketId, last.getAgentUserId());
+        }
+        if (last.getKind() == AgentRunKind.PLAN) {
+            ensurePlanRunCapNotReached(ticketId, last.getAgentUserId());
+        }
+        if (last.getKind() == AgentRunKind.CI_FIX) {
+            agentPullRequestRepository.resetCiRounds(ticketId, AgentPullRequestState.OPEN, Instant.now(clock));
+        }
+
+        AgentRun run = storeQueued(AgentRun.builder()
+                .organizationId(organizationId)
+                .ticketId(ticketId)
+                .agentUserId(last.getAgentUserId())
+                .agentOwnerUserId(ownerUserId.get())
+                .kind(last.getKind())
+                .planId(last.getPlanId())
+                .reviewComments(last.getReviewComments() == null ? null : new ArrayList<>(last.getReviewComments()))
+                .sentByUserId(last.getSentByUserId())
+                .build());
+        applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(organizationId, last.getAgentUserId()));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_RETRIED,
+                organizationId, ticketId, last.getAgentUserId(), last.getId(), run.getId(), run.getKind(), user.getId());
+        return agentRunMapper.toResponse(run);
+    }
+
+    @Override
+    @Transactional
+    public AgentRunResponse cancelByUser(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID runId) {
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
+        boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
+        ticketOfBoard(boardId, ticketId);
+        AgentRun run = agentRunRepository.findByIdAndOrganizationId(runId, organizationId)
+                .filter((AgentRun candidate) -> ticketId.equals(candidate.getTicketId()))
+                .orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
+
+        lockTicketBeforeItsRuns(ticketId);
+        endForCall(run, AgentRunState.CANCELLED, AgentRunConstant.REASON_CANCELLED_BY_USER, null,
+                AgentRunConstant.OPEN_STATES);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_CANCELLED_BY_USER,
+                runId, ticketId, user.getId());
+        return responseOf(run);
     }
 
     @Override
     @Transactional
     public void cancelOpenRunsOf(UUID ticketId, Collection<UUID> agentUserIds, String reason) {
+        lockTicketBeforeItsRuns(ticketId);
         for (AgentRun run : agentRunRepository.findAllByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES)) {
             if (agentUserIds.contains(run.getAgentUserId())) {
                 cancel(run, reason);
@@ -253,9 +403,183 @@ public class AgentRunServiceImpl implements AgentRunService {
     @Override
     @Transactional
     public void cancelOpenRuns(UUID ticketId, String reason) {
+        lockTicketBeforeItsRuns(ticketId);
         for (AgentRun run : agentRunRepository.findAllByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES)) {
             cancel(run, reason);
         }
+    }
+
+    /**
+     * Takes the ticket row before any of its runs, the order a start keeps, and so does every call that
+     * ends a run: a session's finish or fail and a person's cancel. A ticket change writes its row only when
+     * it flushes, so without this lock it would cancel the run first and then wait for the ticket row, while
+     * a start holding that row waits for the run: a deadlock. A fail writes the ticket after the run, so
+     * without the lock it would hold the run row while it waits for a ticket change that waits for the run.
+     * A ticket deleted in the same transaction is not returned, but its row is already locked by that
+     * change; a run whose ticket is gone has no row to lock.
+     */
+    private void lockTicketBeforeItsRuns(UUID ticketId) {
+        if (ticketId != null) {
+            ticketQueryService.lockForUpdate(ticketId);
+        }
+    }
+
+    /**
+     * Writes the start on the agent's user audit trail, in the start's transaction, with the session that
+     * started it, so a start made with a leaked agent token can be traced to its session.
+     */
+    private void recordStart(User agent, AgentRun run) {
+        Map<String, Object> details = new HashMap<>();
+        details.put(AgentRunConstant.FIELD_RUN_ID, run.getId().toString());
+        details.put(AgentRunConstant.FIELD_KIND, run.getKind().name());
+        details.put(AgentRunConstant.FIELD_SESSION_ID, run.getSessionId());
+        details.put(AgentRunConstant.FIELD_SESSION_URL, run.getSessionUrl());
+        userAuditRecorder.record(UserAuditEntry.builder()
+                .organizationId(run.getOrganizationId())
+                .user(agent)
+                .actorKind(UserAuditActorKind.USER)
+                .actorId(agent.getId())
+                .action(UserAuditAction.AGENT_RUN_STARTED)
+                .details(details)
+                .build());
+    }
+
+    /**
+     * Finds a run of the calling agent in the agent's own organization, so a person, who has no agent
+     * organization, and an agent of another organization never find it.
+     */
+    private AgentRun runOfAgent(User agent, UUID runId) {
+        UUID organizationId = agent.getAgentDetail() == null ? null : agent.getAgentDetail().getOrganizationId();
+        Optional<AgentRun> found = organizationId == null ? Optional.empty()
+                : agentRunRepository.findByIdAndOrganizationId(runId, organizationId);
+        AgentRun run = found.orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
+        agentRunValidator.ensureRunOfCaller(run, agent.getId());
+        return run;
+    }
+
+    /**
+     * Finds a live ticket of the board, so a person with access to one board never acts on another board's
+     * ticket through its id.
+     */
+    private Ticket ticketOfBoard(UUID boardId, UUID ticketId) {
+        return ticketQueryService.findEntityById(ticketId)
+                .filter((Ticket ticket) -> ticket.getBoard() != null && boardId.equals(ticket.getBoard().getId()))
+                .orElseThrow(() -> agentRunValidator.ticketNotInBoard(boardId, ticketId));
+    }
+
+    /**
+     * Reads the repository and number of the pull request a BUILD run reports, and refuses one outside the
+     * repository of the approved plan, so a build never links work in a repository nobody approved.
+     */
+    private PullRequestCoordinates pullRequestOf(AgentRun run, String pullRequestUrl) {
+        Matcher matcher = AgentRunConstant.PULL_REQUEST_URL.matcher(pullRequestUrl);
+        if (!matcher.matches()) {
+            throw agentRunValidator.pullRequestUrlInvalid(run, pullRequestUrl);
+        }
+        String repository = matcher.group(1) + AgentRunConstant.REPOSITORY_SEPARATOR + matcher.group(2);
+        AgentPlan plan = Optional.ofNullable(run.getPlanId())
+                .flatMap(agentPlanRepository::findById)
+                .orElseThrow(() -> agentRunValidator.planTextMissing(run));
+        agentRunValidator.ensurePullRequestRepository(run, repository, plan.getRepositoryFullName());
+        return new PullRequestCoordinates(repository, Integer.parseInt(matcher.group(3)), plan);
+    }
+
+    /**
+     * Reads the pull request a BUILD run reports from GitHub, so the link stores only what GitHub answered:
+     * the repository as the GitHub installation spells it, the head branch and commit and the author. The
+     * installation lists only the repositories of the GitHub organization it is installed on, so a
+     * repository it does not list is refused. A pull request GitHub does not know, one that is closed or
+     * merged, a head branch in a fork or other than the run's and a failed GitHub call refuse the finish as
+     * well, so a row is never stored from the URL alone, and the run stays RUNNING for the session to finish
+     * again.
+     *
+     * GitHub is read before any row is locked or written, so no row lock is held while GitHub answers;
+     * {@link #linkPullRequest} stores the link once the ticket row is locked.
+     */
+    private PullRequestOnGithub readPullRequest(AgentRun run, PullRequestCoordinates coordinates) {
+        UUID organizationId = run.getOrganizationId();
+        if (!githubClient.isEnabledFor(organizationId)) {
+            throw agentRunValidator.githubNotConfigured(run, organizationId);
+        }
+        String repository = githubClient.listRepositories().stream()
+                .map(GithubRepositoryPayload::fullName)
+                .filter((String fullName) -> fullName.equalsIgnoreCase(coordinates.repository()))
+                .findFirst()
+                .orElseThrow(() -> agentRunValidator.githubRepositoryNotFound(run, coordinates.repository()));
+        GithubPullRequestPayload pullRequest = githubClient.getPullRequest(repository, coordinates.number())
+                .orElseThrow(() -> agentRunValidator.pullRequestNotFound(run, repository, coordinates.number()));
+        agentRunValidator.ensurePullRequestNotFromFork(run, pullRequest.headRepository(), repository);
+        agentRunValidator.ensurePullRequestOpen(run, pullRequest.state(), repository, coordinates.number());
+        return new PullRequestOnGithub(repository, coordinates, pullRequest);
+    }
+
+    /**
+     * Links the pull request GitHub answered to the run's ticket. The caller holds the ticket row, so the
+     * link and the run's end never wait on a ticket change that waits on them.
+     */
+    private void linkPullRequest(AgentRun run, PullRequestOnGithub found) {
+        UUID organizationId = run.getOrganizationId();
+        String repository = found.repository();
+        PullRequestCoordinates coordinates = found.coordinates();
+        GithubPullRequestPayload pullRequest = found.pullRequest();
+        // Deleting the ticket cancels its open runs in the same transaction, so a ticket gone now means the
+        // run ended meanwhile.
+        Ticket ticket = findTicket(run).orElseThrow(
+                () -> agentRunValidator.notRunning(agentRunRepository.findById(run.getId()).orElse(run)));
+        agentRunValidator.ensurePullRequestBranch(run, pullRequest.headRef(),
+                AgentRunQueryServiceImpl.branchOf(ticket));
+
+        AgentPullRequest linked = AgentPullRequest.builder()
+                .organizationId(organizationId)
+                .ticketId(ticket.getId())
+                .planId(coordinates.plan().getId())
+                .agentRunId(run.getId())
+                .repositoryFullName(repository)
+                .number(coordinates.number())
+                .url(pullRequest.url())
+                .headBranch(pullRequest.headRef())
+                .headSha(pullRequest.headSha())
+                .authorLogin(pullRequest.authorLogin())
+                // Only an open pull request is linked, a draft included.
+                .state(AgentPullRequestState.OPEN)
+                .build();
+        try {
+            agentPullRequestRepository.saveAndFlush(linked);
+        } catch (DataIntegrityViolationException exception) {
+            agentRunValidator.ensurePullRequestNotLinked(exception, run, repository, coordinates.number());
+            throw exception;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PULL_REQUEST_LINKED,
+                run.getId(), ticket.getId(), repository, coordinates.number());
+    }
+
+    /**
+     * Ends a run for a call that answers with it. A run that held one of its agent's slots, RUNNING or
+     * fired and waiting for its session, frees that slot, so the agent's next queued run is fired after the
+     * commit.
+     *
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_RUNNING
+     *         when the run was in none of the states, also when another call ended it first
+     */
+    private void endForCall(AgentRun run, AgentRunState state, String reason, String detail,
+                            Collection<AgentRunState> fromStates) {
+        int ended = agentRunRepository.endAndClear(run.getId(), state, reason, detail, fromStates, Instant.now(clock));
+        if (ended == 0) {
+            throw agentRunValidator.notRunning(agentRunRepository.findById(run.getId()).orElse(run));
+        }
+        if (run.getState() == AgentRunState.RUNNING || run.getFiredAt() != null) {
+            applicationEventPublisher.publishEvent(
+                    new AgentRunFireRequestedEvent(run.getOrganizationId(), run.getAgentUserId()));
+        }
+    }
+
+    /**
+     * The run as stored now; the end cleared the loaded one.
+     */
+    private AgentRunResponse responseOf(AgentRun run) {
+        return agentRunRepository.findById(run.getId())
+                .map(agentRunMapper::toResponse)
+                .orElseThrow(() -> agentRunValidator.runNotFound(run.getId(), run.getOrganizationId()));
     }
 
     /**
@@ -423,6 +747,19 @@ public class AgentRunServiceImpl implements AgentRunService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.NO_RUN_TO_FIRE,
                 organizationId, agentUserId, reason);
         return Optional.empty();
+    }
+
+    /**
+     * The pull request a BUILD run reports, read from its URL, with the approved plan it must belong to.
+     */
+    /**
+     * A pull request as GitHub answered for a finish, with the repository as the installation spells it.
+     */
+    private record PullRequestOnGithub(String repository, PullRequestCoordinates coordinates,
+                                       GithubPullRequestPayload pullRequest) {
+    }
+
+    private record PullRequestCoordinates(String repository, int number, AgentPlan plan) {
     }
 
     /**

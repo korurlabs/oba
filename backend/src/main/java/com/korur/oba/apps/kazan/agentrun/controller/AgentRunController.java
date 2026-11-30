@@ -1,0 +1,253 @@
+package com.korur.oba.apps.kazan.agentrun.controller;
+
+// 1. Framework-level
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.agentrun.constant.controller.AgentRunControllerLogConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.controller.AgentRunControllerResponseConstant;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentPlanSubmitRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunFailRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunFinishRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunStartRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionResponse;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunBriefResponse;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kazan.agentrun.service.AgentPlanService;
+import com.korur.oba.apps.kazan.agentrun.service.AgentRunQueryService;
+import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
+import com.korur.oba.dojo.dto.CustomResponse;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.annotation.GetUser;
+import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
+import com.korur.oba.dojo.util.ResponseUtil;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+
+/**
+ * REST controller for an agent's hosted session working on its runs: the next run to start, the start
+ * that serves the brief, the plan of a PLAN run, and the finish or failure that ends a run.
+ *
+ * Every call carries the agent token and the X-Organization-ID header of the agent's organization, which
+ * the access check reads. A run is found only in the caller's own organization and only for the agent it
+ * belongs to: a person's credentials find no run, and another agent's token is refused with 403, so a
+ * session steered by text it read cannot act on a run that is not its own.
+ */
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/kazan/agent-runs")
+@Tag(name = "Agent Runs", description = "An agent session's own runs: next, start, plan, finish and fail")
+public class AgentRunController {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentRunController.class);
+
+    private final AgentRunService agentRunService;
+    private final AgentRunQueryService agentRunQueryService;
+    private final AgentPlanService agentPlanService;
+    private final LoggingService loggingService;
+
+    /**
+     * Returns the caller's oldest run a session may start, for a session started without a run id.
+     */
+    @GetMapping("/next")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Get next agent run",
+            description = "Returns the caller's oldest QUEUED run that waits for no other ticket, or 204 when "
+                    + "none waits or the caller is not an agent")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "204", description = "No run waits"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Membership or organization disabled"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentRunResponse>> getNextRun(
+            @Parameter(hidden = true) @GetUser User user) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.NEXT_RUN_REQUEST);
+
+        Optional<AgentRunResponse> response = agentRunQueryService.findNext(user);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.NEXT_RUN_COMPLETED);
+
+        return response.isPresent()
+                ? ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_NEXT_RUN_RETRIEVED, response.get())
+                : ResponseUtil.noContent();
+    }
+
+    /**
+     * Starts a QUEUED run for the calling session and serves its brief.
+     */
+    @PostMapping("/{runId}/start")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Start agent run",
+            description = "Moves the caller's QUEUED run to RUNNING with the session's id and URL, moves the "
+                    + "ticket to IN_PROGRESS in the agent's name and returns the brief. Of two starts that race, "
+                    + "the second gets 409 and its session ends")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header or "
+                    + "malformed body"),
+            @ApiResponse(responseCode = "403", description = "The run belongs to another agent (KAZ_SEC_013)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAZ_NOT_022)"),
+            @ApiResponse(responseCode = "409", description = "The run is not QUEUED (KAZ_STA_022), its ticket is "
+                    + "closed and the run was cancelled (KAZ_STA_023), or the agent runs as many runs as it may "
+                    + "(KAZ_STA_025)"),
+            @ApiResponse(responseCode = "422", description = "Missing session id, or a session URL that is not "
+                    + "an HTTPS URL (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentRunBriefResponse>> startRun(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody @Valid AgentRunStartRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.START_RUN_REQUEST);
+
+        agentRunService.start(user, runId, request.sessionId(), request.sessionUrl());
+        AgentRunBriefResponse response = agentRunQueryService.getBrief(user, runId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.START_RUN_COMPLETED);
+
+        return ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_RUN_STARTED, response);
+    }
+
+    /**
+     * Stores the plan a RUNNING PLAN run proposes.
+     */
+    @PostMapping("/{runId}/plan")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Submit agent plan",
+            description = "Stores the plan as the ticket's next version in state PROPOSED, marks earlier "
+                    + "PROPOSED versions SUPERSEDED and comments in the agent's name that it waits for approval")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header or "
+                    + "malformed body"),
+            @ApiResponse(responseCode = "403", description = "The run belongs to another agent (KAZ_SEC_013)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAZ_NOT_022)"),
+            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAZ_STA_024), is not a PLAN "
+                    + "run (KAZ_STA_027), or another version of the ticket was stored at the same time "
+                    + "(KAZ_STA_029)"),
+            @ApiResponse(responseCode = "422", description = "A field out of its limits (GEN_VAL_001), a "
+                    + "repository agent runs may not work in (KAZ_VAL_064), or a file scope entry that is not a "
+                    + "repository path (KAZ_VAL_070)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentPlanVersionResponse>> submitPlan(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody @Valid AgentPlanSubmitRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SUBMIT_PLAN_REQUEST);
+
+        AgentPlanVersionResponse response = agentPlanService.submit(user, runId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SUBMIT_PLAN_COMPLETED);
+
+        return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_PLAN_SUBMITTED, response);
+    }
+
+    /**
+     * Ends a RUNNING run as SUCCEEDED.
+     */
+    @PostMapping("/{runId}/finish")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Finish agent run",
+            description = "Ends the caller's RUNNING run as SUCCEEDED. A PLAN run must have submitted a plan; a "
+                    + "BUILD run reports the pull request it opened in the approved plan's repository, and no "
+                    + "other run reports one. That pull request is read from GitHub and linked to the ticket "
+                    + "when its repository is the GitHub organization's and its head branch is the run's, in that "
+                    + "repository and not in a fork. The body may be left out for a run that reports no pull "
+                    + "request")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header or "
+                    + "malformed body"),
+            @ApiResponse(responseCode = "403", description = "The run belongs to another agent (KAZ_SEC_013), or "
+                    + "the pull request comes from a fork or from a repository GitHub no longer has "
+                    + "(KAZ_SEC_014)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAZ_NOT_022); the organization does not own the GitHub "
+                    + "integration (KAZ_NOT_016); the GitHub installation does not list the repository "
+                    + "(KAZ_NOT_017); GitHub has no such pull request (KAZ_NOT_018); GitHub reports the pull "
+                    + "request closed or merged (KAZ_NOT_023)"),
+            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAZ_STA_024), a PLAN run "
+                    + "submitted no plan (KAZ_STA_026), or the pull request or another open one of the ticket is "
+                    + "linked already (KAZ_STA_030)"),
+            @ApiResponse(responseCode = "422", description = "A pull request report that does not fit the kind "
+                    + "(KAZ_VAL_065), a URL that is not a GitHub pull request (KAZ_VAL_067), a pull request in "
+                    + "another repository than the approved plan's (KAZ_VAL_068), or from another branch than the "
+                    + "run's (KAZ_VAL_069)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error"),
+            @ApiResponse(responseCode = "502", description = "GitHub unreachable (GHB_UPS_001) or refused the App's "
+                    + "credentials (GHB_UPS_002); nothing is stored and the run stays RUNNING"),
+            @ApiResponse(responseCode = "503", description = "GitHub rate limit reached (GHB_UPS_003); nothing is "
+                    + "stored and the run stays RUNNING")
+    })
+    public ResponseEntity<CustomResponse<AgentRunResponse>> finishRun(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody(required = false) @Valid AgentRunFinishRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.FINISH_RUN_REQUEST);
+
+        AgentRunResponse response = agentRunService.finish(user, runId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.FINISH_RUN_COMPLETED);
+
+        return ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_RUN_FINISHED, response);
+    }
+
+    /**
+     * Ends a RUNNING run as FAILED with the session's reason.
+     */
+    @PostMapping("/{runId}/fail")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Fail agent run",
+            description = "Ends the caller's RUNNING run as FAILED, moves the ticket back to TODO and comments the "
+                    + "kind, the reason and the session URL in the agent's name")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header or "
+                    + "malformed body"),
+            @ApiResponse(responseCode = "403", description = "The run belongs to another agent (KAZ_SEC_013)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAZ_NOT_022)"),
+            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAZ_STA_024)"),
+            @ApiResponse(responseCode = "422", description = "Missing reason, or a reason or detail out of its "
+                    + "limits (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentRunResponse>> failRun(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody @Valid AgentRunFailRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.FAIL_RUN_REQUEST);
+
+        AgentRunResponse response = agentRunService.fail(user, runId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.FAIL_RUN_COMPLETED);
+
+        return ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_RUN_FAILED, response);
+    }
+}

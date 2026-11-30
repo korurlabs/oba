@@ -22,7 +22,11 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.connect.github.enums.GithubPullRequestState;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -82,5 +86,46 @@ class AgentRunValidatorUnitTest {
                 .isInstanceOfSatisfying(TooManyRequestsException.class, (TooManyRequestsException exception) ->
                         assertThat(exception.getRetryAfter())
                                 .isEqualTo(Duration.ofMinutes(90)));
+    }
+
+    @Test
+    void ensurePullRequestNotFromFork_headRepositorySpelledInAnotherCase_passes() {
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
+
+        assertThatCode(() -> validator.ensurePullRequestNotFromFork(run, "korurlabs/sandbox", "korurlabs/Sandbox"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void ensurePullRequestNotFromFork_forkOfTheRepository_throws403() {
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
+
+        assertThatThrownBy(() -> validator.ensurePullRequestNotFromFork(run, "outsider/Sandbox", "korurlabs/Sandbox"))
+                .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
+                        assertThat(exception.getErrorCode()).isEqualTo("KAZ_SEC_014"));
+    }
+
+    @Test
+    void ensurePullRequestOpen_openOrDraft_passes() {
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
+
+        assertThatCode(() -> validator.ensurePullRequestOpen(run, GithubPullRequestState.OPEN, "korurlabs/sandbox", 42))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> validator.ensurePullRequestOpen(run, GithubPullRequestState.DRAFT, "korurlabs/sandbox", 42))
+                .doesNotThrowAnyException();
+    }
+
+    // A state GitHub did not report is refused like a closed one: the link needs an open pull request.
+    @Test
+    void ensurePullRequestOpen_closedMergedOrUnknown_throwsNotFound() {
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
+
+        for (GithubPullRequestState state : new GithubPullRequestState[] {
+                GithubPullRequestState.CLOSED, GithubPullRequestState.MERGED, null}) {
+            assertThatThrownBy(() -> validator.ensurePullRequestOpen(run, state, "korurlabs/sandbox", 42))
+                    .as("state %s", state)
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_NOT_023"));
+        }
     }
 }

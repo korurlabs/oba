@@ -3,6 +3,8 @@ package com.korur.oba.apps.kazan.agentrun.service.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.servlet.MvcResult;
 
 // 3. Java SDK
 import java.util.ArrayList;
@@ -16,10 +18,12 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketText;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
 import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.shrine.identity.entity.User;
@@ -43,6 +47,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * executor, so it holds the session URL of the fire as a started run would. A start records the active
  * version of the run's workflow, which the run keeps after a later publish; a run whose workflow has no
  * published version fails at its start, and the failure is kept although the start answers 409.
+ *
+ * A start counts the agent's RUNNING runs under the agent's fire lock, so two starts at once never take an
+ * agent past its two sessions. It locks the ticket row before the run row, the order a ticket update keeps,
+ * so a start and a person's change of the same ticket never wait on each other.
  */
 class AgentRunStartIT extends AbstractAgentRunIT {
 
@@ -50,6 +58,9 @@ class AgentRunStartIT extends AbstractAgentRunIT {
     private String ticketId;
     private String runId;
     private User agent;
+
+    @Autowired
+    private AgentRunRepository agentRunRepository;
 
     @BeforeEach
     void setUpFiredRun() throws Exception {
@@ -145,6 +156,82 @@ class AgentRunStartIT extends AbstractAgentRunIT {
         assertNull(stored.get("workflow_version_id"));
         assertEquals("TODO", ticketStatus(ticketId));
         assertEquals(1L, agentCommentsContaining(ticketId, agentId, "the workflow agent-run-plan has no published"));
+    }
+
+    /**
+     * The agent already runs one session and has two more runs QUEUED on other tickets. A transaction of the
+     * test holds the agent's fire lock until both starts wait on it, so each counts the RUNNING runs only once
+     * the other has finished: the first finds one and starts, the second finds two and is refused.
+     */
+    @Test
+    void start_twoStartsWhileTheAgentRunsOneSession_startsOneAndRefusesTheOtherAsBusy() throws Exception {
+        agentRunService.start(agent, UUID.fromString(runId), "session-first", null);
+        BuildRun second = queuedBuildRun(agentId);
+        BuildRun third = queuedBuildRun(agentId);
+        awaitFireRoundsDone();
+        ExecutorService executor = pool(2);
+        List<Object> outcomes = new ArrayList<>();
+        try {
+            Holder fireLock = hold(executor,
+                    () -> agentRunRepository.lockFires(AgentRunConstant.FIRE_LOCK_KEY_PREFIX + agentId), false);
+            List<Future<AgentRun>> starts = startAll(executor, List.<Callable<AgentRun>>of(
+                    () -> agentRunService.start(agent, UUID.fromString(second.runId()), "session-second", null),
+                    () -> agentRunService.start(agent, UUID.fromString(third.runId()), "session-third", null)));
+            awaitBlockedSessions(2);
+            fireLock.end();
+            for (Future<AgentRun> start : starts) {
+                outcomes.add(outcomeOf(start));
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        List<AgentRun> started = outcomes.stream().filter(AgentRun.class::isInstance).map(AgentRun.class::cast).toList();
+        List<ConflictException> refused = outcomes.stream().filter(ConflictException.class::isInstance)
+                .map(ConflictException.class::cast).toList();
+        assertEquals(1, started.size(), "exactly one start wins: " + outcomes);
+        assertEquals(1, refused.size(), "the other start is refused: " + outcomes);
+        assertEquals("KAZ_STA_025", refused.get(0).getErrorCode());
+        assertEquals(2L, count("SELECT count(*) FROM kazan.ticket_agent_runs WHERE agent_user_id = ?::uuid "
+                + "AND state = 'RUNNING'::kazan_ticket_agent_run_state_enum", agentId));
+        String refusedRunId = started.get(0).getId().toString().equals(second.runId()) ? third.runId() : second.runId();
+        assertEquals("QUEUED", run(refusedRunId).get("state"), "the refused run waits QUEUED");
+        assertNull(run(refusedRunId).get("session_id"));
+    }
+
+    /**
+     * A transaction of the test holds the ticket row until the session's start of the run and the person's
+     * move of the ticket to DONE both wait on it. The start holds the agent's fire lock and takes the ticket
+     * row before the run row; the update writes the ticket row before it cancels the run. Whichever goes
+     * first, the other waits for its commit instead of holding a row the first needs, so both finish and
+     * the run ends CANCELLED.
+     */
+    @Test
+    void start_whileAPersonMovesItsTicketToDone_bothFinishWithoutADeadlock() throws Exception {
+        awaitFireRoundsDone();
+        ExecutorService executor = pool(2);
+        Object startOutcome;
+        MvcResult update;
+        try {
+            Holder ticketRow = hold(executor, () -> jdbcTemplate.queryForList(
+                    "SELECT id FROM kazan.tickets WHERE id = ?::uuid FOR UPDATE", ticketId), false);
+            Future<AgentRun> start = executor.submit(
+                    () -> agentRunService.start(agent, UUID.fromString(runId), "session-locks", null));
+            Future<MvcResult> moveToDone = executor.submit(() -> updateTicket(ticketId, "{\"status\":\"DONE\"}"));
+            awaitBlockedSessions(2);
+            ticketRow.end();
+            startOutcome = outcomeOf(start);
+            update = moveToDone.get(60, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals(200, update.getResponse().getStatus(), update.getResponse().getContentAsString());
+        if (startOutcome instanceof ConflictException refused) {
+            assertEquals("KAZ_STA_023", refused.getErrorCode(), "a start after the move finds its ticket closed");
+        }
+        assertEquals("DONE", ticketStatus(ticketId));
+        assertEquals("CANCELLED", run(runId).get("state"));
     }
 
     /** The run a start returned, or the failure it threw. */

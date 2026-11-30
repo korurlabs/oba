@@ -6,13 +6,19 @@ package com.korur.oba.apps.kazan.agentrun.service;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunBriefResponse;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
+import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Read operations on agent runs for other domains.
+ * Read operations on agent runs: for the agent's own session and for other domains.
  */
 public interface AgentRunQueryService {
 
@@ -44,4 +50,50 @@ public interface AgentRunQueryService {
      *         organization has no such plan version
      */
     boolean isTicketChangedSincePlan(UUID organizationId, UUID planId);
+
+    /**
+     * Finds a run of the calling agent. The run is looked up in the agent's own organization only, so a
+     * person, who has no agent organization, and an agent of another organization never find it.
+     *
+     * @param agent the calling agent
+     * @param runId the run
+     * @return the run
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
+     *         agent's organization has no such run, or the caller is not an agent
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SEC_AGENT_RUN_OF_ANOTHER_AGENT
+     *         when the run belongs to another agent
+     */
+    AgentRun getRunOfAgent(User agent, UUID runId);
+
+    /**
+     * Reads a run's state as stored now, not as the caller's transaction loaded it, so a caller that holds
+     * the run's ticket row sees an end another call committed before it took that row.
+     *
+     * @param run the run as the caller loaded it
+     * @return the run's stored state
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
+     *         run is gone
+     */
+    AgentRunState getStoredState(AgentRun run);
+
+    /**
+     * Finds the calling agent's oldest run a session may start: QUEUED and not waiting for another
+     * ticket's pull request. A session started without a run id, as the daily schedule does, starts this
+     * run or ends when there is none.
+     *
+     * @param agent the calling agent
+     * @return the run, or empty when none waits or the caller is not an agent
+     */
+    Optional<AgentRunResponse> findNext(User agent);
+
+    /**
+     * Builds the brief of the calling agent's run: the workflow, the ticket text the run serves, the
+     * repository and branch, the plans, the review comments or CI failures to handle, the linked pull
+     * request, and the names of the agent and of the person it works for.
+     *
+     * @param agent the calling agent
+     * @param runId the run, started by the agent's session
+     * @return the brief
+     */
+    AgentRunBriefResponse getBrief(User agent, UUID runId);
 }

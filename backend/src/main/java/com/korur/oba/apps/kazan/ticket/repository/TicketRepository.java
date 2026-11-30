@@ -465,4 +465,19 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
             """, nativeQuery = true)
     List<SprintListRootProjection> findSprintListRoots(@Param("sprintId") UUID sprintId,
                                                        @Param("boardIds") Collection<UUID> boardIds);
+
+    /**
+     * Locks the row of a ticket that is not deleted until the transaction ends. A writer that changes a
+     * ticket together with rows that hang off it, such as its agent runs, takes this lock before it
+     * touches those rows, the order a ticket update keeps, so the two never wait on each other.
+     *
+     * @param ticketId the ticket to lock
+     * @return the ticket ID, or empty when the ticket does not exist or is deleted
+     */
+    @Query(value = """
+            SELECT id FROM kazan.tickets
+            WHERE id = :ticketId AND deleted = FALSE
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<UUID> lockById(@Param("ticketId") UUID ticketId);
 }

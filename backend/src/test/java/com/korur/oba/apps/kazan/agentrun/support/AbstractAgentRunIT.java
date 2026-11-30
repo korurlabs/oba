@@ -3,8 +3,13 @@ package com.korur.oba.apps.kazan.agentrun.support;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -19,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -26,8 +32,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketText;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
 import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
+import com.korur.oba.connect.routine.core.constant.RoutineConstant;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.shrine.agent.support.AbstractAgentIT;
@@ -35,6 +43,7 @@ import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
@@ -67,6 +76,10 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
 
     @Autowired
     protected PlatformTransactionManager transactionManager;
+
+    @Autowired
+    @Qualifier(RoutineConstant.EXECUTOR_BEAN_NAME)
+    protected Executor routineExecutor;
 
     protected Tenant tenant;
     protected String boardId;
@@ -129,6 +142,65 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     /** Replaces the ticket's assignees as the OWNER and returns the answer, whatever it is. */
     protected MvcResult assign(String ticketId, String... assigneeIds) throws Exception {
         return updateTicket(ticketId, "{\"assigneeIds\":" + jsonIds(assigneeIds) + "}");
+    }
+
+    /** A BUILD run of an agent: its ticket, the APPROVED plan it builds and the run. */
+    protected record BuildRun(String ticketId, String planId, String runId) {
+    }
+
+    /**
+     * A QUEUED BUILD run of the agent on a new ticket, on an APPROVED plan for {@link #APPROVAL_REPOSITORY}
+     * written by a PLAN run that succeeded and was served the ticket's text, which the build is served too. The agent is assigned through the real endpoint after the plan
+     * was approved, so the assignment queues no PLAN run and sends no fire; the BUILD run is stored unfired,
+     * which a start accepts.
+     */
+    protected BuildRun queuedBuildRun(String agentId) throws Exception {
+        String ticketId = createTicket(new String[] {personId()});
+        String servedSha256 = AgentRunTicketText.sha256(TITLE, null);
+        String planRunId = jdbcTemplate.queryForObject("""
+                INSERT INTO kazan.ticket_agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                                     kind, state, finished_at, served_title, served_sha256)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 'PLAN'::kazan_ticket_agent_run_kind_enum,
+                        'SUCCEEDED'::kazan_ticket_agent_run_state_enum, now(), ?, ?)
+                RETURNING id::text
+                """, String.class, tenant.id(), ticketId, agentId, ownerUserId(tenant), TITLE, servedSha256);
+        String planId = jdbcTemplate.queryForObject("""
+                INSERT INTO kazan.ticket_agent_plans (organization_id, ticket_id, agent_user_id, run_id, version_number,
+                                                      repository_full_name, content, content_sha256, ticket_sha256,
+                                                      state)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 1, ?, 'plan', ?, ?,
+                        'APPROVED'::kazan_ticket_agent_plan_state_enum)
+                RETURNING id::text
+                """, String.class, tenant.id(), ticketId, agentId, planRunId, APPROVAL_REPOSITORY, "a".repeat(64),
+                servedSha256);
+        assertEquals(200, assign(ticketId, personId(), agentId).getResponse().getStatus());
+        String runId = jdbcTemplate.queryForObject("""
+                INSERT INTO kazan.ticket_agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                                     plan_id, kind)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, 'BUILD'::kazan_ticket_agent_run_kind_enum)
+                RETURNING id::text
+                """, String.class, tenant.id(), ticketId, agentId, ownerUserId(tenant), planId);
+        return new BuildRun(ticketId, planId, runId);
+    }
+
+    /**
+     * Adds the agent token, the organization header and, when a body is given, the JSON content type: a call
+     * of the agent's hosted session.
+     */
+    protected <B extends AbstractMockHttpServletRequestBuilder<B>> B asAgent(String token, B builder, String body) {
+        B prepared = builder.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .header("X-Organization-ID", tenant.id());
+        return body == null ? prepared : prepared.contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    /**
+     * Waits until the routine executor runs and holds no fire round, so a lock a race test holds never also
+     * blocks a fire claim that its setup sent after a commit.
+     */
+    protected void awaitFireRoundsDone() {
+        ThreadPoolTaskExecutor executor = assertInstanceOf(ThreadPoolTaskExecutor.class, routineExecutor);
+        Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> executor.getActiveCount() == 0
+                && executor.getThreadPoolExecutor().getQueue().isEmpty());
     }
 
     protected static String jsonIds(String... ids) {

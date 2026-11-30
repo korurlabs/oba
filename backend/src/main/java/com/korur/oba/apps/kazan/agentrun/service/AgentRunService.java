@@ -11,6 +11,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireClaim;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunFailRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunFinishRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.shrine.identity.entity.User;
@@ -90,7 +93,10 @@ public interface AgentRunService {
      * The ticket moves from TODO to IN_PROGRESS in the agent's name.
      *
      * A run whose ticket is gone, DONE or no longer assigned to its agent is cancelled instead, and the
-     * cancel is kept although the start is refused.
+     * cancel is kept although the start is refused. An agent that already has as many RUNNING runs as it
+     * may is refused, and the run stays QUEUED. The agent's fire lock, then the ticket row, then the run
+     * row are locked, in that order. An accepted start writes an AGENT_RUN_STARTED entry on the agent's
+     * user audit trail with the run and its session.
      *
      * @param agent      the calling agent
      * @param runId      the run
@@ -102,13 +108,111 @@ public interface AgentRunService {
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SEC_AGENT_RUN_OF_ANOTHER_AGENT
      *         when the run belongs to another agent
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_QUEUED when
-     *         the run is not QUEUED; STA_AGENT_RUN_TICKET_CLOSED when its ticket is closed
+     *         the run is not QUEUED; STA_AGENT_RUN_TICKET_CLOSED when its ticket is closed;
+     *         STA_AGENT_RUN_AGENT_BUSY when the agent runs as many runs as it may
      */
     AgentRun start(User agent, UUID runId, String sessionId, String sessionUrl);
 
     /**
+     * Ends the agent's RUNNING run as SUCCEEDED for its session, which frees one of the agent's slots, so
+     * its next queued run is fired after the commit. The ticket keeps its status: the pull request's CI
+     * moves it on.
+     *
+     * A PLAN run must have submitted a plan. A BUILD run reports the pull request it opened, which must be
+     * a GitHub pull request in the repository of the approved plan, and no other run reports one. The pull
+     * request is read from GitHub and linked to the ticket only when the organization owns the GitHub
+     * integration, the repository is one of the GitHub organization's and the head branch is the run's, in
+     * that repository and not in a fork; the link stores the repository as GitHub spells it. Any refusal leaves the run RUNNING and stores nothing.
+     *
+     * @param agent   the calling agent
+     * @param runId   the run
+     * @param request the pull request the run opened, or null for a run that opens none
+     * @return the SUCCEEDED run
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
+     *         agent's organization has no such run, or the caller is not an agent; NOT_GITHUB_NOT_CONFIGURED
+     *         when the organization does not own the GitHub integration; NOT_GITHUB_REPOSITORY_FOUND when the
+     *         GitHub installation does not list the repository; NOT_GITHUB_PULL_REQUEST_FOUND when GitHub has
+     *         no such pull request
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SEC_AGENT_RUN_OF_ANOTHER_AGENT
+     *         when the run belongs to another agent; SEC_AGENT_RUN_PULL_REQUEST_FROM_FORK when the pull
+     *         request's head branch is in a fork or in a repository GitHub no longer has
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_RUNNING
+     *         when the run is not RUNNING; STA_AGENT_RUN_PLAN_NOT_SUBMITTED for a PLAN run without a plan;
+     *         STA_AGENT_PULL_REQUEST_ALREADY_LINKED when the pull request, or another open one of the ticket,
+     *         is linked already
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
+     *         VAL_AGENT_RUN_PULL_REQUEST_REPORT when the report does not fit the kind;
+     *         VAL_AGENT_RUN_PULL_REQUEST_URL_INVALID, VAL_AGENT_RUN_PULL_REQUEST_REPOSITORY_MISMATCH or
+     *         VAL_AGENT_RUN_PULL_REQUEST_BRANCH_MISMATCH for a BUILD run's pull request
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException UPS_GITHUB_UNREACHABLE,
+     *         UPS_GITHUB_CREDENTIALS_REFUSED or UPS_GITHUB_RATE_LIMITED when the GitHub read fails
+     */
+    AgentRunResponse finish(User agent, UUID runId, AgentRunFinishRequest request);
+
+    /**
+     * Ends the agent's RUNNING run as FAILED with the reason its session gives, moves the ticket back to
+     * TODO and comments the kind, the reason and the session URL in the agent's name. The end frees one
+     * of the agent's slots, so its next queued run is fired after the commit.
+     *
+     * @param agent   the calling agent
+     * @param runId   the run
+     * @param request the reason code and an optional detail
+     * @return the FAILED run
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
+     *         agent's organization has no such run, or the caller is not an agent
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SEC_AGENT_RUN_OF_ANOTHER_AGENT
+     *         when the run belongs to another agent
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_RUNNING
+     *         when the run is not RUNNING
+     */
+    AgentRunResponse fail(User agent, UUID runId, AgentRunFailRequest request);
+
+    /**
+     * Queues the ticket's newest run again for a person, when it FAILED, TIMED_OUT or was CANCELLED: the
+     * same kind for the same agent, a BUILD, FIX or CI_FIX run on the same APPROVED plan and a FIX run
+     * with the same review comments. A CI_FIX retry gives the open pull request its CI rounds back, and a
+     * PLAN retry counts against the ticket's PLAN runs of the day. The run is fired after the commit.
+     *
+     * @param user           the person; an agent is refused
+     * @param organizationId the organization of the board
+     * @param boardId        the board
+     * @param ticketId       the ticket
+     * @return the QUEUED run
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent caller
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_TICKET_FOUND when the
+     *         board has no such ticket
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_OPEN when the
+     *         ticket has an open run; STA_AGENT_RUN_NOTHING_TO_RETRY when the ticket is DONE, never had a
+     *         run, its newest run succeeded, or its plan is no longer APPROVED
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
+     *         VAL_AGENT_RUN_AGENT_NOT_STARTABLE when the agent is no longer assigned or cannot be fired
+     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException GEN_API_004 when a
+     *         PLAN retry finds the ticket's PLAN runs of the day used
+     */
+    AgentRunResponse retry(User user, UUID organizationId, UUID boardId, UUID ticketId);
+
+    /**
+     * Cancels a QUEUED or RUNNING run of a ticket for a person. A run that held one of its agent's slots
+     * frees it, so the agent's next queued run is fired after the commit. The ticket keeps its status.
+     *
+     * @param user           the person; an agent is refused
+     * @param organizationId the organization of the board
+     * @param boardId        the board
+     * @param ticketId       the ticket
+     * @param runId          the run
+     * @return the CANCELLED run
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent caller
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_TICKET_FOUND when the
+     *         board has no such ticket; NOT_AGENT_RUN_FOUND when the ticket has no such run
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_RUNNING
+     *         when the run had ended
+     */
+    AgentRunResponse cancelByUser(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID runId);
+
+    /**
      * Cancels the open run of the given agents on a ticket, in the caller's transaction: the agents
-     * were removed from the ticket's assignees.
+     * were removed from the ticket's assignees. The ticket row is locked before any run row, as a start
+     * does.
      *
      * @param ticketId     the ticket
      * @param agentUserIds the removed assignees; a person among them has no run
@@ -118,7 +222,7 @@ public interface AgentRunService {
 
     /**
      * Cancels the open run of a ticket, whichever agent it belongs to, in the caller's transaction: the
-     * ticket was moved to DONE or deleted.
+     * ticket was moved to DONE or deleted. The ticket row is locked before any run row, as a start does.
      *
      * @param ticketId the ticket
      * @param reason   the reason code the run records

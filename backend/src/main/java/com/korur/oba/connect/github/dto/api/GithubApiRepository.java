@@ -11,7 +11,8 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 // 4. Internal
 
 /**
- * One repository as GitHub returns it in the installation's repository list.
+ * One repository as GitHub returns it in the installation's repository list and as the repository of a
+ * pull request's branch.
  *
  * @param id                GitHub's numeric repository ID, stable across renames
  * @param fullName          "owner/name"

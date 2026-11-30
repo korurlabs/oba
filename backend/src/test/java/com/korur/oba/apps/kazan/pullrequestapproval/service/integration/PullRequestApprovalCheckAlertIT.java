@@ -109,7 +109,7 @@ class PullRequestApprovalCheckAlertIT extends AbstractAgentIT {
     private static GithubPullRequestPayload pullRequest(int number, String headSha) {
         return new GithubPullRequestPayload(number, "Sidebar refactor", GithubPullRequestState.OPEN, "pr-author",
                 Instant.parse("2026-11-30T08:00:00Z"), "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
-                "feature/sidebar", "main", headSha);
+                "feature/sidebar", "main", headSha, APPROVAL_REPOSITORY);
     }
 
     private UUID storeApproval(int number, String headSha) {

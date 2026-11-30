@@ -19,14 +19,20 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketText;
+import com.korur.oba.apps.kazan.agentrun.mapper.AgentRunMapper;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentWorkflowVersionRepository;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class AgentRunQueryServiceImplUnitTest {
@@ -39,7 +45,15 @@ class AgentRunQueryServiceImplUnitTest {
     @Mock
     private AgentPlanRepository agentPlanRepository;
     @Mock
+    private AgentPullRequestRepository agentPullRequestRepository;
+    @Mock
+    private AgentWorkflowVersionRepository agentWorkflowVersionRepository;
+    @Mock
+    private AgentRunMapper agentRunMapper;
+    @Mock
     private TicketQueryService ticketQueryService;
+    @Mock
+    private UserQueryService userQueryService;
     @Mock
     private LoggingService loggingService;
 
@@ -51,7 +65,8 @@ class AgentRunQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new AgentRunQueryServiceImpl(agentRunRepository, agentPlanRepository, ticketQueryService,
+        service = new AgentRunQueryServiceImpl(agentRunRepository, agentPlanRepository, agentPullRequestRepository,
+                agentWorkflowVersionRepository, agentRunMapper, ticketQueryService, userQueryService,
                 new AgentRunValidator(loggingService));
     }
 
@@ -100,5 +115,26 @@ class AgentRunQueryServiceImplUnitTest {
 
         assertThatThrownBy(() -> service.isTicketChangedSincePlan(organizationId, planId))
                 .isInstanceOf(NotFoundException.class);
+    }
+
+    // A caller that loaded the run earlier in its transaction must see an end committed since.
+    @Test
+    void getStoredState_runEndedSinceItWasLoaded_returnsTheStoredState() {
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                .state(AgentRunState.RUNNING).build();
+        when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.CANCELLED));
+
+        assertThat(service.getStoredState(run)).isEqualTo(AgentRunState.CANCELLED);
+    }
+
+    @Test
+    void getStoredState_runGone_throwsNotFound() {
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                .state(AgentRunState.RUNNING).build();
+        when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.getStoredState(run))
+                .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                        assertThat(exception.getErrorCode()).isEqualTo("KAZ_NOT_022"));
     }
 }

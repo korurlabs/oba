@@ -1,0 +1,186 @@
+package com.korur.oba.apps.kazan.agentrun.controller.integration;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Map;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
+import com.korur.oba.shrine.identity.enums.AgentProvider;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * The agent session's endpoints over HTTP with the agent's real token. A run is answered only to the agent
+ * it belongs to: the agent's own token starts it and reads it as its next run, another agent's token of the
+ * same organization is refused with 403 KAZ_SEC_013, and a person, who has no agent organization, finds no
+ * run at all (404 KAZ_NOT_022), so a leaked or steered credential never acts on a run that is not its own.
+ * Every refusal leaves the run QUEUED.
+ *
+ * Each accepted start writes one AGENT_RUN_STARTED entry on the agent's user audit trail, naming the run
+ * and the session, so a start made with a leaked token can be traced; a refused start writes none.
+ */
+class AgentRunControllerIT extends AbstractAgentRunIT {
+
+    private static final String RUNS = "/kazan/agent-runs/";
+    private static final String RUN_NOT_FOUND = "KAZ_NOT_022";
+    private static final String RUN_OF_ANOTHER_AGENT = "KAZ_SEC_013";
+
+    private String agentId;
+    private String token;
+    private String ticketId;
+    private String runId;
+
+    @BeforeEach
+    void setUpFiredRun() throws Exception {
+        agentId = fireableAgent();
+        token = issueToken(tenant, agentId);
+        ticketId = createTicket(agentId);
+        runId = runIdOf(ticketId, agentId);
+        awaitFired(runId);
+    }
+
+    private static String startBody(String sessionId) {
+        return "{\"sessionId\":\"" + sessionId + "\"}";
+    }
+
+    private static String planBody() {
+        return "{\"repository\":\"" + APPROVAL_REPOSITORY + "\",\"content\":\"plan\",\"fileScope\":[\"src/\"]}";
+    }
+
+    private static String failBody() {
+        return "{\"reason\":\"VERIFICATION_FAILED\"}";
+    }
+
+    private ResultActions startAsAgent(String agentToken, String sessionId) throws Exception {
+        return mockMvc.perform(asAgent(agentToken, post(RUNS + runId + "/start"), startBody(sessionId)));
+    }
+
+    /** The values of one detail field of the agent's AGENT_RUN_STARTED audit entries. */
+    private List<String> startEntryDetails(String field) {
+        return jdbcTemplate.queryForList("SELECT details ->> ? FROM kaya.user_audit_entries WHERE user_id = ?::uuid "
+                + "AND action::text = 'AGENT_RUN_STARTED'", String.class, field, agentId);
+    }
+
+    private void assertStillQueued() {
+        Map<String, Object> stored = run(runId);
+        assertEquals("QUEUED", stored.get("state"));
+        assertNull(stored.get("session_id"));
+        assertNull(stored.get("started_at"));
+    }
+
+    @Test
+    void startRun_agentsOwnToken_startsTheRunAndServesItsBrief() throws Exception {
+        startAsAgent(token, "session-own")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.runId").value(runId))
+                .andExpect(jsonPath("$.data.kind").value("PLAN"))
+                .andExpect(jsonPath("$.data.agentUserId").value(agentId))
+                .andExpect(jsonPath("$.data.ticket.id").value(ticketId));
+
+        Map<String, Object> stored = run(runId);
+        assertEquals("RUNNING", stored.get("state"));
+        assertEquals("session-own", stored.get("session_id"));
+    }
+
+    @Test
+    void getNextRun_agentsOwnToken_answersItsQueuedRun() throws Exception {
+        mockMvc.perform(asAgent(token, get(RUNS + "next"), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(runId))
+                .andExpect(jsonPath("$.data.state").value("QUEUED"));
+    }
+
+    @Test
+    void agentEndpoints_anotherAgentsToken_answer403RunOfAnotherAgentAndLeaveTheRunQueued() throws Exception {
+        String otherAgentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
+                "KAZAN");
+        String otherToken = issueToken(tenant, otherAgentId);
+
+        for (MockHttpServletRequestBuilder call : agentCalls(otherToken)) {
+            mockMvc.perform(call)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value(RUN_OF_ANOTHER_AGENT));
+        }
+        mockMvc.perform(asAgent(otherToken, get(RUNS + "next"), null))
+                .andExpect(status().isNoContent());
+
+        assertStillQueued();
+    }
+
+    @Test
+    void agentEndpoints_person_answer404RunNotFoundAndLeaveTheRunQueued() throws Exception {
+        for (MockHttpServletRequestBuilder call : personCalls()) {
+            mockMvc.perform(call)
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value(RUN_NOT_FOUND));
+        }
+        mockMvc.perform(in(tenant, get(RUNS + "next"), ownerJwt(tenant), null))
+                .andExpect(status().isNoContent());
+
+        assertStillQueued();
+    }
+
+    @Test
+    void startRun_acceptedThenRepeated_writesOneAgentRunStartedEntryForTheAcceptedStart() throws Exception {
+        startAsAgent(token, "session-audited").andExpect(status().isOk());
+
+        startAsAgent(token, "session-repeated")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_022"));
+
+        assertEquals(1L, auditCount(agentId, "AGENT_RUN_STARTED"));
+        assertEquals(List.of(runId), startEntryDetails(AgentRunConstant.FIELD_RUN_ID));
+        assertEquals(List.of("session-audited"), startEntryDetails(AgentRunConstant.FIELD_SESSION_ID));
+        assertEquals(List.of("PLAN"), startEntryDetails(AgentRunConstant.FIELD_KIND));
+    }
+
+    @Test
+    void startRun_refusedAsBusy_writesNoAgentRunStartedEntryForIt() throws Exception {
+        startAsAgent(token, "session-first").andExpect(status().isOk());
+        String secondRunId = queuedBuildRun(agentId).runId();
+        mockMvc.perform(asAgent(token, post(RUNS + secondRunId + "/start"), startBody("session-second")))
+                .andExpect(status().isOk());
+        String busyRunId = queuedBuildRun(agentId).runId();
+
+        mockMvc.perform(asAgent(token, post(RUNS + busyRunId + "/start"), startBody("session-busy")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_025"));
+
+        assertEquals(2L, auditCount(agentId, "AGENT_RUN_STARTED"));
+        assertEquals(List.of("session-first", "session-second"),
+                startEntryDetails(AgentRunConstant.FIELD_SESSION_ID).stream().sorted().toList());
+        assertEquals("QUEUED", run(busyRunId).get("state"));
+    }
+
+    /** The start, plan, finish and fail of the run, each called with the given agent token. */
+    private List<MockHttpServletRequestBuilder> agentCalls(String agentToken) {
+        return List.of(
+                asAgent(agentToken, post(RUNS + runId + "/start"), startBody("session-other")),
+                asAgent(agentToken, post(RUNS + runId + "/plan"), planBody()),
+                asAgent(agentToken, post(RUNS + runId + "/finish"), null),
+                asAgent(agentToken, post(RUNS + runId + "/fail"), failBody()));
+    }
+
+    /** The start, plan, finish and fail of the run, each called by the tenant's OWNER, the agent's owner. */
+    private List<MockHttpServletRequestBuilder> personCalls() {
+        return List.of(
+                in(tenant, post(RUNS + runId + "/start"), ownerJwt(tenant), startBody("session-person")),
+                in(tenant, post(RUNS + runId + "/plan"), ownerJwt(tenant), planBody()),
+                in(tenant, post(RUNS + runId + "/finish"), ownerJwt(tenant), null),
+                in(tenant, post(RUNS + runId + "/fail"), ownerJwt(tenant), failBody()));
+    }
+}

@@ -23,6 +23,19 @@ public final class AgentRunServiceLogConstant {
             "Agent run failed: runId={}, ticketId={}, agentUserId={}, reason={}";
     public static final String RUN_FAILURE_NOT_COMMENTED =
             "Agent run failure not commented, its agent is gone: runId={}, ticketId={}, agentUserId={}";
+    public static final String RUN_FINISHED =
+            "Agent run finished: runId={}, ticketId={}, agentUserId={}, kind={}";
+    public static final String RUN_FAILED_BY_SESSION =
+            "Agent run failed by its session: runId={}, ticketId={}, agentUserId={}, reason={}";
+    public static final String RUN_RETRIED =
+            "Agent run retried: organizationId={}, ticketId={}, agentUserId={}, failedRunId={}, runId={}, kind={}, "
+                    + "userId={}";
+    public static final String RUN_CANCELLED_BY_USER =
+            "Agent run cancelled by a person: runId={}, ticketId={}, userId={}";
+    public static final String PULL_REQUEST_LINKED =
+            "Agent run pull request linked: runId={}, ticketId={}, repository={}, number={}";
+    public static final String PLAN_SUBMITTED =
+            "Agent plan submitted: runId={}, ticketId={}, planId={}, versionNumber={}, superseded={}";
 
     // Skips: nothing is wrong, the change starts nothing.
     public static final String ENQUEUE_SKIPPED =

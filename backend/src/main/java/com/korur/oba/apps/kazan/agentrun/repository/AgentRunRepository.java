@@ -264,4 +264,62 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     int end(@Param("id") UUID id, @Param("state") AgentRunState state, @Param("reason") String reason,
             @Param("detail") String detail, @Param("openStates") Collection<AgentRunState> openStates,
             @Param("now") Instant now);
+
+    /**
+     * Ends a run as {@link #end} does and clears the persistence context, so a caller that answers with
+     * the run reads its end state. Only for a call that changes no other entity before it, because the
+     * clear drops unflushed changes of loaded entities after flushing them.
+     *
+     * @param id         the run
+     * @param state      the end state
+     * @param reason     the reason code, or null
+     * @param detail     the detail, or null
+     * @param fromStates the states the run may end from
+     * @param now        the moment the run ends
+     * @return 1 when the run ended now, 0 when it was in none of the states
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE AgentRun r SET r.state = :state, r.finishedAt = :now, r.failureReason = :reason,
+                                  r.failureDetail = :detail, r.updatedAt = :now
+            WHERE r.id = :id AND r.state IN :fromStates
+            """)
+    int endAndClear(@Param("id") UUID id, @Param("state") AgentRunState state, @Param("reason") String reason,
+                    @Param("detail") String detail, @Param("fromStates") Collection<AgentRunState> fromStates,
+                    @Param("now") Instant now);
+
+    /**
+     * @param agentUserId the agent
+     * @param state       the state to count
+     * @return the agent's runs in the state, in every organization
+     */
+    long countByAgentUserIdAndState(UUID agentUserId, AgentRunState state);
+
+    /**
+     * Finds the agent's oldest run that a session may start: QUEUED and not waiting for another ticket's
+     * pull request.
+     *
+     * @param organizationId the agent's organization
+     * @param agentUserId    the agent
+     * @param state          {@link AgentRunState#QUEUED}
+     * @return the oldest such run, or empty when none waits
+     */
+    Optional<AgentRun> findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
+            UUID organizationId, UUID agentUserId, AgentRunState state);
+
+    /**
+     * @param ticketId the ticket
+     * @return the ticket's newest run, or empty when it never had one
+     */
+    Optional<AgentRun> findFirstByTicketIdOrderByCreatedAtDesc(UUID ticketId);
+
+    /**
+     * Reads a run's state from the database, never from the persistence context, so a caller that loaded
+     * the run earlier in its transaction sees an end another transaction committed since.
+     *
+     * @param id the run
+     * @return the run's stored state, or empty when the run is gone
+     */
+    @Query("SELECT r.state FROM AgentRun r WHERE r.id = :id")
+    Optional<AgentRunState> findStateById(@Param("id") UUID id);
 }
