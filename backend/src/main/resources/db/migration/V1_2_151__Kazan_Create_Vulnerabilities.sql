@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Create Vulnerabilities
--- V1_2_145__Kazan_Create_Vulnerabilities.sql
+-- V1_2_151__Kazan_Create_Vulnerabilities.sql
 --
 -- Every organization keeps one list of vulnerabilities (kazan.vulnerabilities), each
 -- with a key such as KVE-01, an impact score from 0.0 to 10.0 and a workflow status.
