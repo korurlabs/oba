@@ -22,7 +22,9 @@ public record AgentPullRequestRef(
         String url,
         @Schema(description = "Head branch", example = "claude/kagi-412")
         String headBranch,
-        @Schema(description = "Head commit as last recorded; null before GitHub reported one", nullable = true,
+        @Schema(description = "Head commit whose changed files Kazan read for agent configuration before the"
+                + " fire; the session checks out exactly this commit, not a later push to the head branch",
+                nullable = true,
                 example = "0123456789abcdef0123456789abcdef01234567")
         String headSha
 ) {

@@ -113,6 +113,12 @@ public final class AgentPullRequestConstant {
     public static final String REASON_FIRE_LOST = "FIRE_LOST";
 
     /**
+     * The pull request's head moved before the fix run fired, and the new head changes agent
+     * configuration or its files could not be read, so the run is held on the pull request instead.
+     */
+    public static final String REASON_HELD_BEFORE_FIRE = "HELD_BEFORE_FIRE";
+
+    /**
      * The run did not finish before its deadline.
      */
     public static final String REASON_DEADLINE_PASSED = "DEADLINE_PASSED";

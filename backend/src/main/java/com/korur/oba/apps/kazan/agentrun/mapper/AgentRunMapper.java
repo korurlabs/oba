@@ -104,16 +104,17 @@ public interface AgentRunMapper {
     AgentWorkflowRef toWorkflowRef(AgentWorkflowVersion version);
 
     /**
-     * Maps a linked pull request as a fix run's brief serves it.
+     * Maps a linked pull request as a fix run's brief serves it, with the head the run builds on.
      *
      * @param pullRequest the linked pull request
+     * @param headSha     the head whose changed files were read for the run, not the head recorded last
      */
-    @Mapping(target = "repository", source = "repositoryFullName")
-    @Mapping(target = "number", source = "number")
-    @Mapping(target = "url", source = "url")
-    @Mapping(target = "headBranch", source = "headBranch")
+    @Mapping(target = "repository", source = "pullRequest.repositoryFullName")
+    @Mapping(target = "number", source = "pullRequest.number")
+    @Mapping(target = "url", source = "pullRequest.url")
+    @Mapping(target = "headBranch", source = "pullRequest.headBranch")
     @Mapping(target = "headSha", source = "headSha")
-    AgentPullRequestRef toPullRequestRef(AgentPullRequest pullRequest);
+    AgentPullRequestRef toPullRequestRef(AgentPullRequest pullRequest, String headSha);
 
     /**
      * Maps a failed workflow run of the pull request's head as a CI fix run's brief serves it. Kazan stores

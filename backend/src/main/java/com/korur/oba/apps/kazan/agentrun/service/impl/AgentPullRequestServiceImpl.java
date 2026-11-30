@@ -207,7 +207,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 return;
             }
             if (queueRun(pullRequest, AgentRunKind.FIX, agentUserId.get(), pullRequest.getPendingReviewComments(),
-                    pullRequest.getPendingSentByUserId()).isPresent()) {
+                    pullRequest.getPendingSentByUserId(), snapshot.getHeadSha()).isPresent()) {
                 clearPendingFix(pullRequest);
             }
         });
@@ -295,8 +295,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         pullRequest.setHeldHeadSha(null);
         Optional<AgentRun> run = kind == AgentRunKind.FIX
                 ? queueRun(pullRequest, kind, agentUserId, pullRequest.getPendingReviewComments(),
-                        pullRequest.getPendingSentByUserId())
-                : queueRun(pullRequest, kind, agentUserId, null, null);
+                        pullRequest.getPendingSentByUserId(), pullRequest.getHeadSha())
+                : queueRun(pullRequest, kind, agentUserId, null, null, pullRequest.getHeadSha());
         if (run.isEmpty()) {
             throw agentPullRequestValidator.agentNotFireable(ticketId, agentUserId);
         }
@@ -306,6 +306,70 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HELD_RUN_RELEASED, pullRequest.getId(), ticketId, kind,
                 caller.getId(), run.get().getId());
         return new Release(run, pullRequest);
+    }
+
+    @Override
+    @Transactional
+    public boolean holdBeforeFire(AgentRun run) {
+        if (run.getKind() != AgentRunKind.FIX && run.getKind() != AgentRunKind.CI_FIX) {
+            return false;
+        }
+        Optional<AgentPullRequest> found = agentPullRequestRepository
+                .findFirstByTicketIdAndState(run.getTicketId(), AgentPullRequestState.OPEN);
+        if (found.isEmpty()) {
+            return false;
+        }
+        AgentPullRequest snapshot = found.get();
+        String headSha = readHeadSha(snapshot);
+        if (headSha != null && sameHead(headSha, run.getClassifiedHeadSha())) {
+            return false;
+        }
+        Hold hold = headSha == null ? Hold.UNREADABLE : readHold(snapshot);
+        if (!hold.held()) {
+            // The file list names no commit, so it belongs to the head only when the head did not move
+            // during the read.
+            if (sameHead(headSha, readHeadSha(snapshot))) {
+                agentRunRepository.recordClassifiedHead(run.getId(), headSha, AgentRunState.QUEUED);
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_CLASSIFIED_BEFORE_FIRE, run.getId(),
+                        snapshot.getId(), run.getClassifiedHeadSha(), headSha);
+                return false;
+            }
+            hold = Hold.UNREADABLE;
+        }
+        return holdInsteadOfFire(run, snapshot.getId(), hold, headSha);
+    }
+
+    /**
+     * Holds a queued fix run on the pull request instead of firing it. The run never ran, so its round
+     * is given back, and a FIX run's review comments become the pull request's pending fix again, which
+     * the release queues.
+     *
+     * @return true: the run is held, or it or the pull request ended meanwhile
+     */
+    private boolean holdInsteadOfFire(AgentRun run, UUID pullRequestId, Hold hold, String headSha) {
+        AgentPullRequest pullRequest = lockOpen(pullRequestId);
+        if (pullRequest == null) {
+            // The pull request ended meanwhile, and its end cancelled the ticket's open runs.
+            return true;
+        }
+        ticketQueryService.lockForUpdate(run.getTicketId());
+        if (agentRunRepository.end(run.getId(), AgentRunState.CANCELLED, AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE,
+                null, AgentRunConstant.QUEUED_STATES, clock.instant()) == 0) {
+            return true;
+        }
+        if (run.getKind() == AgentRunKind.CI_FIX) {
+            pullRequest.setCiRoundsUsed(Math.max(0, pullRequest.getCiRoundsUsed() - 1));
+        } else {
+            pullRequest.setFixRunsUsed(Math.max(0, pullRequest.getFixRunsUsed() - 1));
+            if (!pullRequest.isFixPending()) {
+                pullRequest.setFixPending(true);
+                pullRequest.setPendingReviewComments(run.getReviewComments());
+                pullRequest.setPendingSentByUserId(run.getSentByUserId());
+            }
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_HELD_BEFORE_FIRE, run.getId(), pullRequestId, headSha);
+        holdRun(pullRequest, run.getKind(), hold, run.getAgentUserId(), headSha);
+        return true;
     }
 
     // ── Changes, each in its own transaction ────────────────────────────────
@@ -428,7 +492,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 if (hold.held()) {
                     holdRun(pullRequest, AgentRunKind.CI_FIX, hold, agentUserId.get(), headSha);
                 } else {
-                    queueRun(pullRequest, AgentRunKind.CI_FIX, agentUserId.get(), null, null);
+                    queueRun(pullRequest, AgentRunKind.CI_FIX, agentUserId.get(), null, null, headSha);
                 }
             }
         });
@@ -487,10 +551,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * under the row lock that no run is open on the ticket; a run another path queued meanwhile
      * makes the one-open-run index refuse this one, which rolls the whole change back.
      *
+     * @param classifiedHeadSha the head whose changed files were read for agent configuration before
+     *                          the run was queued, which the check before the fire compares with GitHub
      * @return the run, or empty when the ticket is gone or DONE or the agent cannot be fired
      */
     private Optional<AgentRun> queueRun(AgentPullRequest pullRequest, AgentRunKind kind, UUID agentUserId,
-                                        List<AgentReviewComment> reviewComments, UUID sentByUserId) {
+                                        List<AgentReviewComment> reviewComments, UUID sentByUserId,
+                                        String classifiedHeadSha) {
         Optional<Ticket> ticket = ticketQueryService.findEntityById(pullRequest.getTicketId());
         if (ticket.isEmpty() || ticket.get().getStatus() == TicketStatus.DONE) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RUN_NOT_QUEUED_TICKET_CLOSED, pullRequest.getId(),
@@ -514,6 +581,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     .planId(pullRequest.getPlanId())
                     .reviewComments(reviewComments)
                     .sentByUserId(sentByUserId)
+                    .classifiedHeadSha(classifiedHeadSha)
                     .build());
         } catch (DataIntegrityViolationException exception) {
             agentRunValidator.ensureNoParallelRun(exception, pullRequest.getTicketId(), agentUserId);
@@ -646,6 +714,30 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         }
         List<String> paths = agentConfigPathMatcher.findAgentConfigPaths(files.files());
         return paths.isEmpty() ? Hold.NONE : new Hold(true, false, List.copyOf(paths));
+    }
+
+    /**
+     * The pull request's head on GitHub now; null when GitHub cannot be read or names no head, which
+     * holds the run, as an unreadable file list does.
+     */
+    private String readHeadSha(AgentPullRequest pullRequest) {
+        Optional<GithubPullRequestPayload> onGithub;
+        try {
+            onGithub = githubClient.getPullRequest(pullRequest.getRepositoryFullName(), pullRequest.getNumber());
+        } catch (RuntimeException e) {
+            // rule-10-no-op -- reason: logged as an error, and the failure is surfaced as a held run with
+            // a comment on the ticket naming the unreadable file list; a person reads the diff and
+            // releases it.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, HEAD_UNREADABLE, e,
+                    pullRequest.getRepositoryFullName(), pullRequest.getNumber());
+            return null;
+        }
+        String headSha = onGithub.map(GithubPullRequestPayload::headSha).orElse(null);
+        if (headSha == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, HEAD_UNREADABLE, pullRequest.getRepositoryFullName(),
+                    pullRequest.getNumber());
+        }
+        return headSha;
     }
 
     /**

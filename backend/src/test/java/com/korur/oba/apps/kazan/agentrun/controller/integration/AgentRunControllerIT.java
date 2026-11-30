@@ -220,6 +220,8 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         BuildRun build = queuedBuildRun(agentId);
         jdbcTemplate.update("UPDATE kazan.ticket_agent_runs SET state = 'SUCCEEDED'::kazan_ticket_agent_run_state_enum, "
                 + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        // A fire round still running would check the CI_FIX run's head on GitHub, which this test does not stub.
+        awaitFireRoundsDone();
         String runUrl = "https://github.com/" + APPROVAL_REPOSITORY + "/actions/runs/11";
         // A pull request number is unique per repository across every test class, so each test draws its own.
         int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);

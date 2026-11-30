@@ -126,4 +126,21 @@ public interface AgentPullRequestService {
      *         longer APPROVED
      */
     AgentRun releaseHeldRun(User caller, UUID organizationId, UUID ticketId);
+
+    /**
+     * Checks a queued FIX or CI_FIX run right before its fire against the pull request's head on
+     * GitHub. When that head is the one whose changed files were read for the run, the run fires on
+     * it. When it moved, its changed files are read again: clean files make it the run's head, which
+     * the brief serves; agent configuration, a file list that could not be read in full, or a head
+     * that moved again during the read hold the run on the pull request instead, as a hold at queueing
+     * does. A held run ends CANCELLED, gives its round back and comments on the ticket, and a person's
+     * release queues it again.
+     *
+     * Runs inside the fire claim, under the agent's fire lock, and reads GitHub before it locks the
+     * pull request row; it then locks the pull request row, the ticket and the run, in that order.
+     *
+     * @param run the QUEUED run about to be claimed for a fire
+     * @return true when the run must not be fired: it was held, or it ended meanwhile
+     */
+    boolean holdBeforeFire(AgentRun run);
 }

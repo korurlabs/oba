@@ -147,7 +147,9 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                         .map(agentRunMapper::toCiFailureRefs)
                         .orElse(List.of())
                 : List.of();
-        AgentPullRequestRef pullRequest = openPullRequest.map(agentRunMapper::toPullRequestRef).orElse(null);
+        AgentPullRequestRef pullRequest = openPullRequest
+                .map((AgentPullRequest found) -> agentRunMapper.toPullRequestRef(found, run.getClassifiedHeadSha()))
+                .orElse(null);
 
         return new AgentRunBriefResponse(
                 run.getId(),

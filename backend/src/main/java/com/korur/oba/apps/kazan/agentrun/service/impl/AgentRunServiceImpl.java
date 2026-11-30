@@ -199,6 +199,11 @@ public class AgentRunServiceImpl implements AgentRunService {
             if (activeWorkflowOrFail(run).isEmpty()) {
                 continue;
             }
+            // A fix run builds on its pull request's head, which may have moved since the run was queued.
+            boolean fixRun = run.getKind() == AgentRunKind.FIX || run.getKind() == AgentRunKind.CI_FIX;
+            if (fixRun && agentPullRequestServiceProvider.getObject().holdBeforeFire(run)) {
+                continue;
+            }
             if (agentRunRepository.claimForFire(run.getId(), AgentRunState.QUEUED, now) == 0) {
                 continue;
             }

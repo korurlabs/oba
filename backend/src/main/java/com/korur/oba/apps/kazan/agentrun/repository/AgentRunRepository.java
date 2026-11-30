@@ -245,6 +245,20 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     int recordWorkflowVersion(@Param("id") UUID id, @Param("workflowVersionId") UUID workflowVersionId);
 
     /**
+     * Records the head whose changed files were read again right before a fix run's fire, while the
+     * run is still QUEUED.
+     *
+     * @param id      the run
+     * @param headSha the head the files were read on
+     * @param queued  the state the run must still be in
+     * @return 1 when the run was still QUEUED
+     */
+    @Modifying
+    @Query("UPDATE AgentRun r SET r.classifiedHeadSha = :headSha WHERE r.id = :id AND r.state = :queued")
+    int recordClassifiedHead(@Param("id") UUID id, @Param("headSha") String headSha,
+                             @Param("queued") AgentRunState queued);
+
+    /**
      * Ends an open run as CANCELLED, FAILED or TIMED_OUT with its reason.
      *
      * @param id         the run

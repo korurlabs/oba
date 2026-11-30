@@ -1,21 +1,34 @@
 package com.korur.oba.apps.kazan.agentrun.controller.integration;
 
 // 1. Framework-level
+import org.springframework.beans.factory.annotation.Autowired;
+
+// 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -36,6 +49,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TicketAgentRunControllerIT extends AbstractAgentRunIT {
 
     private static final String AGENT_ACTION_REFUSED = "AGT_SEC_002";
+    private static final String AGENT_CONFIG_PATH = ".claude/settings.json";
+
+    @Autowired
+    private GithubClient githubClient;
 
     private String agentId;
     private String token;
@@ -123,20 +140,10 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
     @Test
     void retryRun_pullRequestHoldsACiFixRun_releasesTheHoldAndQueuesTheCiFixRun() throws Exception {
         BuildRun build = queuedBuildRun(agentId);
-        jdbcTemplate.update("UPDATE kazan.ticket_agent_runs SET state = 'SUCCEEDED'::kazan_ticket_agent_run_state_enum, "
-                + "finished_at = now() WHERE id = ?::uuid", build.runId());
-        // A pull request number is unique per repository across every test class, so each test draws its own.
         int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
-        String pullRequestId = jdbcTemplate.queryForObject("""
-                INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
-                                                              repository_full_name, number, url, head_branch,
-                                                              ci_state, held_run_kind, held_paths)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/held',
-                        'RED'::kazan_ticket_agent_pull_request_ci_state_enum,
-                        'CI_FIX'::kazan_ticket_agent_run_kind_enum, ARRAY['.claude/settings.json'])
-                RETURNING id::text
-                """, String.class, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
-                number, "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number);
+        String headSha = randomSha();
+        String pullRequestId = heldCiFixPullRequest(build, number, headSha);
+        stubHeadOnGithub(number, headSha);
 
         mockMvc.perform(asAgent(token, post(runsOf(build.ticketId()) + "/retry"), null))
                 .andExpect(status().isForbidden())
@@ -159,7 +166,84 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals(1, pullRequest.get("ci_rounds_used"), "a released CI fix run uses a CI round");
         assertEquals(3L, runCount(build.ticketId()), "the plan and build runs and the released run");
         assertEquals("SUCCEEDED", run(build.runId()).get("state"), "the build keeps its end");
+        // The head on GitHub is the one the person released, so the run fires and its brief serves that head.
         awaitFired(releasedRunId);
+        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + releasedRunId + "/start"),
+                        "{\"sessionId\":\"session-ci-fix\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pullRequest.number").value(number))
+                .andExpect(jsonPath("$.data.pullRequest.headSha").value(headSha));
+    }
+
+    /**
+     * A push after the release adds agent configuration. The check before the fire reads the new head, holds
+     * the run on it instead of firing it, and gives the CI round back.
+     */
+    @Test
+    void retryRun_headMovesToAgentConfigurationBeforeTheFire_holdsTheRunAndFiresNothing() throws Exception {
+        BuildRun build = queuedBuildRun(agentId);
+        int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
+        String releasedHead = randomSha();
+        String pushedHead = randomSha();
+        String pullRequestId = heldCiFixPullRequest(build, number, releasedHead);
+        stubHeadOnGithub(number, pushedHead);
+        doReturn(new GithubPullRequestFileListPayload(List.of(
+                new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified"),
+                new GithubPullRequestFilePayload(AGENT_CONFIG_PATH, null, "added")), true))
+                .when(githubClient).listPullRequestFiles(APPROVAL_REPOSITORY, number);
+
+        String releasedRunId = read(mockMvc.perform(in(tenant, post(runsOf(build.ticketId()) + "/retry"),
+                        ownerJwt(tenant), null))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.state").value("QUEUED"))
+                .andReturn(), "$.data.id");
+        awaitFireRoundsDone();
+
+        Map<String, Object> run = run(releasedRunId);
+        assertEquals("CANCELLED", run.get("state"));
+        assertEquals("HELD_BEFORE_FIRE", run.get("failure_reason"));
+        assertNull(run.get("fired_at"), "the routine was never fired for the run");
+        Map<String, Object> pullRequest = jdbcTemplate.queryForMap("SELECT held_run_kind::text AS held_run_kind, "
+                + "held_head_sha, array_to_string(held_paths, ',') AS held_paths, ci_rounds_used "
+                + "FROM kazan.ticket_agent_pull_requests WHERE id = ?::uuid", pullRequestId);
+        assertEquals("CI_FIX", pullRequest.get("held_run_kind"));
+        assertEquals(pushedHead, pullRequest.get("held_head_sha"));
+        assertEquals(AGENT_CONFIG_PATH, pullRequest.get("held_paths"));
+        assertEquals(0, pullRequest.get("ci_rounds_used"), "a run that never ran gives its CI round back");
+    }
+
+    /**
+     * Ends the build run and links a pull request whose CI_FIX run is held on the given head, the head the
+     * person reads when they release it.
+     */
+    private String heldCiFixPullRequest(BuildRun build, int number, String headSha) {
+        jdbcTemplate.update("UPDATE kazan.ticket_agent_runs SET state = 'SUCCEEDED'::kazan_ticket_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        // A pull request number is unique per repository across every test class, so each test draws its own.
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                              repository_full_name, number, url, head_branch,
+                                                              head_sha, ci_state, held_run_kind, held_paths,
+                                                              held_head_sha)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/held', ?,
+                        'RED'::kazan_ticket_agent_pull_request_ci_state_enum,
+                        'CI_FIX'::kazan_ticket_agent_run_kind_enum, ARRAY['.claude/settings.json'], ?)
+                RETURNING id::text
+                """, String.class, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
+                number, "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, headSha, headSha);
+    }
+
+    private void stubHeadOnGithub(int number, String headSha) {
+        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, "agent-bot",
+                Instant.parse("2026-11-30T08:00:00Z"), "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
+                "claude/held", "main", headSha, APPROVAL_REPOSITORY)))
+                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+    }
+
+    private static String randomSha() {
+        byte[] bytes = new byte[20];
+        ThreadLocalRandom.current().nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
     }
 
     private String heldRunKind(String pullRequestId) {

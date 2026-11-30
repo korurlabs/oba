@@ -506,10 +506,48 @@ class AgentRunServiceImplUnitTest {
             when(ticketQueryService.findEntityById(ticketId))
                     .thenReturn(Optional.of(ticket(TicketStatus.IN_REVIEW, organizationId)));
             when(agentRunRepository.claimForFire(ciFix.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
+            when(agentPullRequestServiceProvider.getObject()).thenReturn(agentPullRequestService);
 
             Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
 
             assertThat(claim).map(AgentRunFireClaim::runId).contains(ciFix.getId());
+            verify(agentPullRequestService).holdBeforeFire(ciFix);
+        }
+
+        // The head of the fix run's pull request moved and the new head holds the run, so the next run fires.
+        @Test
+        void fixRunHeldBeforeItsFire_isNotClaimedAndTheNextRunIsClaimed() {
+            slotsAndBudgetFree();
+            AgentRun ciFix = run(AgentRunKind.CI_FIX, AgentRunState.QUEUED);
+            AgentRun build = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
+            queued(build, ciFix);
+            workflowsPublished();
+            when(ticketQueryService.findEntityById(ticketId))
+                    .thenReturn(Optional.of(ticket(TicketStatus.IN_REVIEW, organizationId)));
+            when(agentPullRequestServiceProvider.getObject()).thenReturn(agentPullRequestService);
+            when(agentPullRequestService.holdBeforeFire(ciFix)).thenReturn(true);
+            when(agentRunRepository.claimForFire(build.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
+
+            Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
+
+            assertThat(claim).map(AgentRunFireClaim::runId).contains(build.getId());
+            verify(agentRunRepository, never()).claimForFire(ciFix.getId(), AgentRunState.QUEUED, NOW);
+        }
+
+        // Only a fix run builds on a pull request's head, so a plan or build run is fired without a GitHub read.
+        @Test
+        void buildRun_isClaimedWithoutAHeadCheck() {
+            slotsAndBudgetFree();
+            AgentRun build = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
+            queued(build);
+            workflowsPublished();
+            when(ticketQueryService.findEntityById(ticketId))
+                    .thenReturn(Optional.of(ticket(TicketStatus.IN_PROGRESS, organizationId)));
+            when(agentRunRepository.claimForFire(build.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
+
+            assertThat(service.claimNextFire(organizationId, agentId)).map(AgentRunFireClaim::runId)
+                    .contains(build.getId());
+            verifyNoInteractions(agentPullRequestServiceProvider);
         }
 
         @Test

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -56,6 +57,8 @@ import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
@@ -82,6 +85,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -616,6 +620,117 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentPullRequestRepository.findFirstByTicketIdAndState(TICKET_ID, AgentPullRequestState.OPEN))
                     .thenReturn(Optional.of(pullRequest));
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+        }
+    }
+
+    @Nested
+    class HoldBeforeFire {
+
+        // A push after the queueing that adds agent configuration never reaches a session.
+        @Test
+        void headMovedAndTheNewHeadAddsAgentConfiguration_holdsTheRunInsteadOfFiringIt() {
+            AgentRun ciFix = queuedFixRun(AgentRunKind.CI_FIX);
+            pullRequest.setCiRoundsUsed(1);
+            stubOpen();
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            stubHeadOnGithub(OTHER_SHA);
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts"), file(AGENT_CONFIG_PATH)), true),
+                    List.of(AGENT_CONFIG_PATH));
+            when(agentRunRepository.end(ciFix.getId(), AgentRunState.CANCELLED,
+                    AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE, null, AgentRunConstant.QUEUED_STATES, AT))
+                    .thenReturn(1);
+
+            boolean held = service.holdBeforeFire(ciFix);
+
+            assertTrue(held);
+            assertEquals(AgentRunKind.CI_FIX, pullRequest.getHeldRunKind());
+            assertEquals(OTHER_SHA, pullRequest.getHeldHeadSha());
+            assertArrayEquals(new String[] {AGENT_CONFIG_PATH}, pullRequest.getHeldPaths());
+            assertEquals(0, pullRequest.getCiRoundsUsed(), "a run that never ran gives its round back");
+            InOrder order = inOrder(ticketQueryService, agentRunRepository);
+            order.verify(ticketQueryService).lockForUpdate(TICKET_ID);
+            order.verify(agentRunRepository).end(ciFix.getId(), AgentRunState.CANCELLED,
+                    AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE, null, AgentRunConstant.QUEUED_STATES, AT);
+            verify(agentRunTicketReporter).comment(eq(ORGANIZATION_ID), eq(AGENT_USER_ID), eq(TICKET_ID),
+                    contains(AGENT_CONFIG_PATH));
+            verify(agentRunRepository, never()).recordClassifiedHead(any(), any(), any());
+        }
+
+        @Test
+        void headUnchanged_firesWithoutReadingTheFiles() {
+            AgentRun ciFix = queuedFixRun(AgentRunKind.CI_FIX);
+            stubOpen();
+            stubHeadOnGithub(HEAD_SHA);
+
+            boolean held = service.holdBeforeFire(ciFix);
+
+            assertFalse(held);
+            assertNull(pullRequest.getHeldRunKind());
+            verify(githubClient, never()).listPullRequestFiles(anyString(), anyInt());
+            verify(agentPullRequestRepository, never()).findByIdForUpdate(any());
+            verify(agentRunRepository, never()).recordClassifiedHead(any(), any(), any());
+        }
+
+        // The brief serves the recorded head, so the session checks out the commit whose files were read.
+        @Test
+        void headMovedAndTheNewHeadIsClean_recordsItAsTheRunsHeadAndFires() {
+            AgentRun fix = queuedFixRun(AgentRunKind.FIX);
+            stubOpen();
+            stubHeadOnGithub(OTHER_SHA);
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts")), true), List.of());
+
+            boolean held = service.holdBeforeFire(fix);
+
+            assertFalse(held);
+            verify(agentRunRepository).recordClassifiedHead(fix.getId(), OTHER_SHA, AgentRunState.QUEUED);
+            assertNull(pullRequest.getHeldRunKind());
+        }
+
+        // The release queues a FIX run from the pending fix, so a held FIX run hands its comments back to it.
+        @Test
+        void fixRunHeldOnAnUnreadableHead_givesItsReviewCommentsBackToThePendingFix() {
+            AgentRun fix = queuedFixRun(AgentRunKind.FIX);
+            List<AgentReviewComment> comments = List.of(new AgentReviewComment(12L,
+                    "https://github.com/" + REPOSITORY + "/pull/7#discussion_r12", "reviewer-one", "src/menu.ts", 3,
+                    "Rename it"));
+            fix.setReviewComments(comments);
+            fix.setSentByUserId(OWNER_USER_ID);
+            pullRequest.setFixRunsUsed(1);
+            stubOpen();
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            when(githubClient.getPullRequest(REPOSITORY, 7)).thenThrow(new IllegalStateException("GitHub is down"));
+            when(agentRunRepository.end(fix.getId(), AgentRunState.CANCELLED,
+                    AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE, null, AgentRunConstant.QUEUED_STATES, AT))
+                    .thenReturn(1);
+
+            boolean held = service.holdBeforeFire(fix);
+
+            assertTrue(held);
+            assertEquals(AgentRunKind.FIX, pullRequest.getHeldRunKind());
+            assertNull(pullRequest.getHeldHeadSha());
+            assertEquals(0, pullRequest.getFixRunsUsed());
+            assertTrue(pullRequest.isFixPending());
+            assertEquals(comments, pullRequest.getPendingReviewComments());
+            assertEquals(OWNER_USER_ID, pullRequest.getPendingSentByUserId());
+            verify(githubClient, never()).listPullRequestFiles(anyString(), anyInt());
+        }
+
+        /** A fix run queued on the pull request's recorded head, about to be claimed for a fire. */
+        private AgentRun queuedFixRun(AgentRunKind kind) {
+            AgentRun run = run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, kind, AgentRunState.QUEUED);
+            run.setClassifiedHeadSha(HEAD_SHA);
+            return run;
+        }
+
+        private void stubOpen() {
+            when(agentPullRequestRepository.findFirstByTicketIdAndState(TICKET_ID, AgentPullRequestState.OPEN))
+                    .thenReturn(Optional.of(pullRequest));
+        }
+
+        private void stubHeadOnGithub(String headSha) {
+            when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(Optional.of(new GithubPullRequestPayload(7,
+                    "Build", GithubPullRequestState.OPEN, "agent-bot", AT, null, "claude/loop", "main", headSha,
+                    REPOSITORY)));
         }
     }
 

@@ -60,6 +60,8 @@ public interface AgentRunService {
      * run is the QUEUED run that was never fired and waits for nothing, ordered CI_FIX, FIX, BUILD, PLAN,
      * then oldest first. Nothing is claimed while the agent has as many busy runs as it may, or its
      * routine used its fires of the hour. A run whose ticket was deleted meanwhile is cancelled instead.
+     * A FIX or CI_FIX run whose pull request's head moved since it was queued is checked again first,
+     * and held instead of fired when the new head changes agent configuration.
      *
      * @param organizationId the organization of the agent
      * @param agentUserId    the agent

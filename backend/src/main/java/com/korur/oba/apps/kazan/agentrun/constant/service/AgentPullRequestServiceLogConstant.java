@@ -43,6 +43,12 @@ public final class AgentPullRequestServiceLogConstant {
             "The run that opened an agent pull request is gone, nothing is written in its name: pullRequestId={}, runId={}";
     public static final String PULL_REQUEST_GONE_ON_GITHUB =
             "Agent pull request not found on GitHub, left as it is: pullRequestId={}, repository={}, number={}";
+    public static final String HEAD_UNREADABLE =
+            "Head of an agent pull request could not be read on GitHub before a fix run fired, the run is held: repository={}, number={}";
+    public static final String HEAD_CLASSIFIED_BEFORE_FIRE =
+            "Head of an agent pull request moved before a fix run fired, its files are clean: runId={}, pullRequestId={}, queuedOnHead={}, headSha={}";
+    public static final String RUN_HELD_BEFORE_FIRE =
+            "Fix run held instead of fired, the head of its pull request moved: runId={}, pullRequestId={}, headSha={}";
     public static final String PENDING_FIX_FAILED =
             "Pending fix run could not be queued: pullRequestId={}";
 }
