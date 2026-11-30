@@ -42,9 +42,9 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * a record of what the agent did, so ticketId becomes null when the ticket
  * row is removed.
  *
- * Organization, ticket, agent, plan and workflow version are plain ids, not
- * relations: a run is read and changed alone, and loads no ticket or user,
- * whose soft-deleted rows a relation could not load.
+ * Organization, ticket, agent, agent owner, plan and workflow version are
+ * plain ids, not relations: a run is read and changed alone, and loads no
+ * ticket or user, whose soft-deleted rows a relation could not load.
  */
 @Entity
 @Table(name = "ticket_agent_runs", schema = "kazan")
@@ -74,6 +74,15 @@ public class AgentRun extends BaseEntity {
      */
     @Column(name = "agent_user_id", nullable = false, updatable = false)
     private UUID agentUserId;
+
+    /**
+     * Person who owned the agent when the run was created. An agent can be
+     * given to another owner later; the approval check refuses this person
+     * as well as the current owner, so handing the agent over does not let
+     * its owner at the time approve the run's pull request alone.
+     */
+    @Column(name = "agent_owner_user_id", nullable = false, updatable = false)
+    private UUID agentOwnerUserId;
 
     /**
      * What the run does.

@@ -18,14 +18,15 @@ public interface AgentRunQueryService {
 
     /**
      * Finds the agent run that opened a pull request of the organization, with the pull
-     * request's ticket and the owner of the run's agent. The repository is compared ignoring
-     * case, and a ticket or agent deleted since still counts.
+     * request's ticket, the person who owned the run's agent when the run was created and the
+     * agent's current owner. The repository is compared ignoring case, and a ticket or agent
+     * deleted since still counts.
      *
      * @param organizationId     ID of the organization that owns the GitHub integration
      * @param repositoryFullName repository as "owner/name"
      * @param number             pull request number
-     * @return the run with its ticket and agent owner; empty when no run of the organization
-     *         opened the pull request
+     * @return the run with its ticket and both agent owners; empty when no run of the
+     *         organization opened the pull request
      */
     Optional<AgentRunOfPullRequestProjection> findRunOfPullRequest(UUID organizationId, String repositoryFullName,
                                                                    int number);

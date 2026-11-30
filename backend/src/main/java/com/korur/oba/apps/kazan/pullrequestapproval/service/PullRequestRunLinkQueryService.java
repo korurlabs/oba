@@ -23,7 +23,8 @@ public interface PullRequestRunLinkQueryService {
      * @param organizationId     the organization that owns the GitHub integration
      * @param repositoryFullName the repository as "owner/name"
      * @param number             the pull request number
-     * @return the run's ticket and agent owner; empty when no agent run opened the pull request
+     * @return the run's ticket, the agent's owner when the run was created and its current owner; empty when no
+     *         agent run opened the pull request
      */
     Optional<PullRequestRunLink> findRunLink(UUID organizationId, String repositoryFullName, int number);
 }

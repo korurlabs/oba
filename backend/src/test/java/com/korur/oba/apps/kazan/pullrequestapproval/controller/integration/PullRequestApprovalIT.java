@@ -85,8 +85,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * approval whose check GitHub did not clearly confirm stays pending, and the next approval of the head
  * completes it under its first approver. Agents,
  * people without a GitHub login on their membership of that organization, anyone who opened,
- * pushed to or wrote a commit of the pull request, and the owner of the agent whose run opened it are
- * refused, and nothing is stored or posted for them. Another organization is answered as if GitHub
+ * pushed to or wrote a commit of the pull request, and the owner of the agent whose run opened it, at
+ * the run and now, are refused, and nothing is stored or posted for them. Another organization is answered as if GitHub
  * were not connected.
  */
 class PullRequestApprovalIT extends AbstractAgentIT {
@@ -177,15 +177,26 @@ class PullRequestApprovalIT extends AbstractAgentIT {
     }
 
     /**
-     * Records that a build run opened the pull request for a ticket of the tenant's organization. The run's
-     * agent is owned by the given person, the plan is by another agent, so only the run names the owner the
-     * approval check must refuse. Returns the ticket, whose key is {@link #ticketKey}.
+     * Records that a build run opened the pull request for a ticket of the tenant's organization, by an agent
+     * the given person owned when the run was created and still owns. Returns the ticket.
      */
     private UUID openedByAgentRun(UUID agentOwnerUserId) {
+        return openedByAgentRun(agentOwnerUserId, agentOwnerUserId);
+    }
+
+    /**
+     * Records that a build run opened the pull request for a ticket of the tenant's organization. The run
+     * records the first person as its agent's owner when it was created; the agent is owned by the second
+     * now. The plan is by another agent of the tenant's owner, so only the run names the owners the approval
+     * check must refuse. Returns the ticket, whose key is {@link #ticketKey}.
+     */
+    private UUID openedByAgentRun(UUID ownerAtTheRun, UUID ownerNow) {
         UUID organizationId = tenant.organization().getId();
+        UUID plannerOwner = tenant.owner().getUser().getId();
         UUID planner = insertAgent(tenant, uniqueAgentName()).getId();
         UUID builder = insertAgent(tenant, uniqueAgentName()).getId();
-        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?", agentOwnerUserId, builder);
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?", plannerOwner, planner);
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?", ownerNow, builder);
         UUID boardId = UUID.randomUUID();
         String prefix = "T" + boardId.toString().replace("-", "").substring(0, 8).toUpperCase();
         jdbcTemplate.update("INSERT INTO kazan.boards (id, name, prefix, slug, organization_id) VALUES (?, ?, ?, ?, ?)",
@@ -197,9 +208,10 @@ class PullRequestApprovalIT extends AbstractAgentIT {
                 """, ticketId, ticketKey(ticketId), boardId, tenant.owner().getUser().getId());
         UUID planRunId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, kind, state)
-                VALUES (?, ?, ?, ?, 'PLAN'::kazan_ticket_agent_run_kind_enum, 'SUCCEEDED'::kazan_ticket_agent_run_state_enum)
-                """, planRunId, organizationId, ticketId, planner);
+                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                                     kind, state)
+                VALUES (?, ?, ?, ?, ?, 'PLAN'::kazan_ticket_agent_run_kind_enum, 'SUCCEEDED'::kazan_ticket_agent_run_state_enum)
+                """, planRunId, organizationId, ticketId, planner, plannerOwner);
         UUID planId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO kazan.ticket_agent_plans (id, organization_id, ticket_id, agent_user_id, run_id, version_number,
@@ -209,9 +221,10 @@ class PullRequestApprovalIT extends AbstractAgentIT {
                 "b".repeat(64));
         UUID buildRunId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, plan_id, kind, state)
-                VALUES (?, ?, ?, ?, ?, 'BUILD'::kazan_ticket_agent_run_kind_enum, 'SUCCEEDED'::kazan_ticket_agent_run_state_enum)
-                """, buildRunId, organizationId, ticketId, builder, planId);
+                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                                     plan_id, kind, state)
+                VALUES (?, ?, ?, ?, ?, ?, 'BUILD'::kazan_ticket_agent_run_kind_enum, 'SUCCEEDED'::kazan_ticket_agent_run_state_enum)
+                """, buildRunId, organizationId, ticketId, builder, ownerAtTheRun, planId);
         jdbcTemplate.update("""
                 INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                               repository_full_name, number, url, head_branch)
@@ -447,6 +460,24 @@ class PullRequestApprovalIT extends AbstractAgentIT {
     void approve_byOwnerOfTheAgentWhoseRunOpenedThePullRequest_answers403AgentOwnerAndTheViewSaysWhy()
             throws Exception {
         UUID ticketId = openedByAgentRun(approver.getId());
+
+        view(jwtOf(approver))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.canApprove").value(false))
+                .andExpect(jsonPath("$.data.reason").value("AGENT_OWNER"))
+                .andExpect(jsonPath("$.data.linkedTicketKey").value(ticketKey(ticketId)));
+        approve(jwtOf(approver), headSha)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_012"))
+                .andExpect(jsonPath("$.error.errorValues.reason").value("AGENT_OWNER"));
+
+        assertEquals(0L, approvals());
+        verifyNoCheckRunPosted();
+    }
+
+    @Test
+    void approve_byOwnerWhoGaveTheAgentAwayAfterItsRunOpenedThePullRequest_answers403AgentOwner() throws Exception {
+        UUID ticketId = openedByAgentRun(approver.getId(), tenant.owner().getUser().getId());
 
         view(jwtOf(approver))
                 .andExpect(status().isOk())

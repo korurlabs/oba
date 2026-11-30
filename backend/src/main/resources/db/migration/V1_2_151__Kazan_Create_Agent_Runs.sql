@@ -11,6 +11,10 @@
 -- a fix of review comments or a fix of a failed check. A run waits QUEUED,
 -- is RUNNING while the agent works and ends in one final state. At most one
 -- run of a ticket is QUEUED or RUNNING, so a ticket never has two writers.
+-- A run records the person who owned its agent when the run was created. An
+-- agent can be given to another owner later, and the approval check refuses
+-- both that person and the agent's current owner, so handing the agent over
+-- does not let its owner at the time approve the run's work alone.
 --
 -- kazan.ticket_agent_plans holds each plan an agent proposes, one row per
 -- version, immutable apart from its decision. At most one version of a ticket
@@ -50,7 +54,7 @@
 --       it was built from and the run that opened it.
 --   Every foreign key to shrine.users has no delete rule: users are soft
 --       deleted, and an agent run, a plan decision and a publish are audit
---       records that keep their actor.
+--       records that keep their actor, a run also the owner of its agent.
 --
 -- Indexes:
 --   ticket_agent_runs_ticket_id_active_uk  the lock: one QUEUED or RUNNING run
@@ -64,8 +68,12 @@
 --   ticket_agent_plans_ticket_id_approved_uk  one APPROVED version per ticket.
 --   ticket_agent_plans_<column>_idx  every other foreign key.
 --   ticket_agent_pull_requests_repository_full_name_number_uk  one row per
---       pull request, the lookup from a GitHub event and the lookup of the run
---       that opened a pull request.
+--       pull request. It is on lower(repository_full_name), because GitHub
+--       compares repository names ignoring case: two rows that differ only in
+--       case would be the same pull request, and the lookup of the run that
+--       opened it, which compares the name ignoring case, would find both and
+--       fail. Every lookup that compares lower(repository_full_name) and the
+--       number uses it.
 --   ticket_agent_pull_requests_ticket_id_open_uk  one OPEN pull request per
 --       ticket.
 --   ticket_agent_pull_requests_ticket_id_idx  the pull requests of a ticket in
@@ -136,6 +144,7 @@ CREATE TABLE kazan.ticket_agent_runs (
     organization_id UUID NOT NULL,
     ticket_id UUID,
     agent_user_id UUID NOT NULL,
+    agent_owner_user_id UUID NOT NULL,
     plan_id UUID,
     workflow_version_id UUID,
     sent_by_user_id UUID,
@@ -147,6 +156,7 @@ CREATE TABLE kazan.ticket_agent_runs (
     CONSTRAINT ticket_agent_runs_organization_id_fk FOREIGN KEY (organization_id) REFERENCES shrine.organizations(id) ON DELETE CASCADE,
     CONSTRAINT ticket_agent_runs_ticket_id_fk FOREIGN KEY (ticket_id) REFERENCES kazan.tickets(id) ON DELETE SET NULL,
     CONSTRAINT ticket_agent_runs_agent_user_id_fk FOREIGN KEY (agent_user_id) REFERENCES shrine.users(id),
+    CONSTRAINT ticket_agent_runs_agent_owner_user_id_fk FOREIGN KEY (agent_owner_user_id) REFERENCES shrine.users(id),
     CONSTRAINT ticket_agent_runs_workflow_version_id_fk FOREIGN KEY (workflow_version_id) REFERENCES kazan.agent_workflow_versions(id),
     CONSTRAINT ticket_agent_runs_sent_by_user_id_fk FOREIGN KEY (sent_by_user_id) REFERENCES shrine.users(id),
     CONSTRAINT ticket_agent_runs_waiting_for_ticket_id_fk FOREIGN KEY (waiting_for_ticket_id) REFERENCES kazan.tickets(id) ON DELETE SET NULL
@@ -209,7 +219,6 @@ CREATE TABLE kazan.ticket_agent_pull_requests (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT ticket_agent_pull_requests_pk PRIMARY KEY (id),
-    CONSTRAINT ticket_agent_pull_requests_repository_full_name_number_uk UNIQUE (repository_full_name, number),
     CONSTRAINT ticket_agent_pull_requests_ci_rounds_used_ck CHECK (ci_rounds_used >= 0),
     CONSTRAINT ticket_agent_pull_requests_fix_runs_used_ck CHECK (fix_runs_used >= 0),
     CONSTRAINT ticket_agent_pull_requests_organization_id_fk FOREIGN KEY (organization_id) REFERENCES shrine.organizations(id) ON DELETE CASCADE,
@@ -230,6 +239,7 @@ CREATE UNIQUE INDEX ticket_agent_runs_ticket_id_active_uk ON kazan.ticket_agent_
 CREATE INDEX ticket_agent_runs_agent_user_id_state_idx ON kazan.ticket_agent_runs USING btree (agent_user_id, state);
 CREATE INDEX ticket_agent_runs_ticket_id_kind_created_at_idx ON kazan.ticket_agent_runs USING btree (ticket_id, kind, created_at);
 CREATE INDEX ticket_agent_runs_organization_id_idx ON kazan.ticket_agent_runs USING btree (organization_id);
+CREATE INDEX ticket_agent_runs_agent_owner_user_id_idx ON kazan.ticket_agent_runs USING btree (agent_owner_user_id);
 CREATE INDEX ticket_agent_runs_plan_id_idx ON kazan.ticket_agent_runs USING btree (plan_id) WHERE plan_id IS NOT NULL;
 CREATE INDEX ticket_agent_runs_workflow_version_id_idx ON kazan.ticket_agent_runs USING btree (workflow_version_id) WHERE workflow_version_id IS NOT NULL;
 CREATE INDEX ticket_agent_runs_sent_by_user_id_idx ON kazan.ticket_agent_runs USING btree (sent_by_user_id) WHERE sent_by_user_id IS NOT NULL;
@@ -241,6 +251,7 @@ CREATE INDEX ticket_agent_plans_agent_user_id_idx ON kazan.ticket_agent_plans US
 CREATE INDEX ticket_agent_plans_run_id_idx ON kazan.ticket_agent_plans USING btree (run_id);
 CREATE INDEX ticket_agent_plans_decided_by_user_id_idx ON kazan.ticket_agent_plans USING btree (decided_by_user_id) WHERE decided_by_user_id IS NOT NULL;
 
+CREATE UNIQUE INDEX ticket_agent_pull_requests_repository_full_name_number_uk ON kazan.ticket_agent_pull_requests USING btree (lower(repository_full_name), number);
 CREATE UNIQUE INDEX ticket_agent_pull_requests_ticket_id_open_uk ON kazan.ticket_agent_pull_requests USING btree (ticket_id) WHERE state = 'OPEN';
 CREATE INDEX ticket_agent_pull_requests_ticket_id_idx ON kazan.ticket_agent_pull_requests USING btree (ticket_id);
 CREATE INDEX ticket_agent_pull_requests_agent_run_id_idx ON kazan.ticket_agent_pull_requests USING btree (agent_run_id);

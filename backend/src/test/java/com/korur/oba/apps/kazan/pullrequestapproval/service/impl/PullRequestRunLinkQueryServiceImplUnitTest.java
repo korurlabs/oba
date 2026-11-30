@@ -41,11 +41,13 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
         service = new PullRequestRunLinkQueryServiceImpl(agentRunQueryService);
     }
 
-    private static AgentRunOfPullRequestProjection run(UUID ticketId, String ticketKey, UUID agentOwnerUserId) {
+    private static AgentRunOfPullRequestProjection run(UUID ticketId, String ticketKey, UUID runAgentOwnerUserId,
+                                                       UUID currentAgentOwnerUserId) {
         AgentRunOfPullRequestProjection run = mock(AgentRunOfPullRequestProjection.class);
         when(run.getTicketId()).thenReturn(ticketId);
         when(run.getTicketKey()).thenReturn(ticketKey);
-        when(run.getAgentOwnerUserId()).thenReturn(agentOwnerUserId);
+        when(run.getRunAgentOwnerUserId()).thenReturn(runAgentOwnerUserId);
+        when(run.getCurrentAgentOwnerUserId()).thenReturn(currentAgentOwnerUserId);
         return run;
     }
 
@@ -53,11 +55,12 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
     class FindRunLink {
 
         @Test
-        void pullRequestOpenedByAgentRun_linksTheTicketAndTheOwnerOfTheRunsAgent() {
+        void pullRequestOpenedByAgentRun_linksTheTicketTheOwnerAtTheRunAndTheCurrentOwner() {
             // Arrange
             UUID ticketId = UUID.randomUUID();
-            UUID ownerId = UUID.randomUUID();
-            AgentRunOfPullRequestProjection run = run(ticketId, "ACME-241", ownerId);
+            UUID ownerAtRunId = UUID.randomUUID();
+            UUID currentOwnerId = UUID.randomUUID();
+            AgentRunOfPullRequestProjection run = run(ticketId, "ACME-241", ownerAtRunId, currentOwnerId);
             when(agentRunQueryService.findRunOfPullRequest(organizationId, REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(run));
 
@@ -65,14 +68,15 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
             Optional<PullRequestRunLink> link = service.findRunLink(organizationId, REPOSITORY, NUMBER);
 
             // Assert
-            assertThat(link).contains(new PullRequestRunLink(ticketId, "ACME-241", ownerId));
+            assertThat(link).contains(new PullRequestRunLink(ticketId, "ACME-241", ownerAtRunId, currentOwnerId));
         }
 
         @Test
-        void agentWithoutOwner_linksTheTicketWithoutAnOwner() {
+        void agentWithoutCurrentOwner_linksTheTicketWithOnlyTheOwnerAtTheRun() {
             // Arrange
             UUID ticketId = UUID.randomUUID();
-            AgentRunOfPullRequestProjection run = run(ticketId, "ACME-241", null);
+            UUID ownerAtRunId = UUID.randomUUID();
+            AgentRunOfPullRequestProjection run = run(ticketId, "ACME-241", ownerAtRunId, null);
             when(agentRunQueryService.findRunOfPullRequest(organizationId, REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(run));
 
@@ -80,7 +84,7 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
             Optional<PullRequestRunLink> link = service.findRunLink(organizationId, REPOSITORY, NUMBER);
 
             // Assert
-            assertThat(link).contains(new PullRequestRunLink(ticketId, "ACME-241", null));
+            assertThat(link).contains(new PullRequestRunLink(ticketId, "ACME-241", ownerAtRunId, null));
         }
 
         @Test

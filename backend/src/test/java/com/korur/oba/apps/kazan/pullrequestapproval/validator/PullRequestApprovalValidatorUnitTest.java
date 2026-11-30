@@ -372,37 +372,49 @@ class PullRequestApprovalValidatorUnitTest {
                     .contains(PullRequestApprovalRefusal.COMMIT_AUTHOR);
         }
 
-        @Test
-        void approverOwnsTheAgentOfTheLinkedRun_returnsAgentOwner() {
-            // Arrange
-            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241", approverId);
+        private Optional<PullRequestApprovalRefusal> refusalForRunOwnedBy(UUID ownerAtRun, UUID currentOwner) {
+            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241", ownerAtRun,
+                    currentOwner);
+            return refusalFor(reviewOf(PullRequestApprovalMocks.AUTHOR_LOGIN,
+                    PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN), List.of(), runLink));
+        }
 
+        @Test
+        void approverOwnsTheAgentOfTheLinkedRunNowAndAtTheRun_returnsAgentOwner() {
             // Act and Assert
-            assertThat(refusalFor(reviewOf(PullRequestApprovalMocks.AUTHOR_LOGIN,
-                    PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN), List.of(), runLink)))
+            assertThat(refusalForRunOwnedBy(approverId, approverId)).contains(PullRequestApprovalRefusal.AGENT_OWNER);
+        }
+
+        @Test
+        void approverOwnedTheAgentWhenTheRunWasCreatedAndGaveItAway_returnsAgentOwner() {
+            // Act and Assert
+            assertThat(refusalForRunOwnedBy(approverId, UUID.randomUUID()))
                     .contains(PullRequestApprovalRefusal.AGENT_OWNER);
         }
 
         @Test
-        void anotherPersonOwnsTheAgentOfTheLinkedRun_returnsEmpty() {
-            // Arrange
-            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241", UUID.randomUUID());
-
+        void approverWasGivenTheAgentAfterTheRunWasCreated_returnsAgentOwner() {
             // Act and Assert
-            assertThat(refusalFor(reviewOf(PullRequestApprovalMocks.AUTHOR_LOGIN,
-                    PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN), List.of(), runLink)))
-                    .isEmpty();
+            assertThat(refusalForRunOwnedBy(UUID.randomUUID(), approverId))
+                    .contains(PullRequestApprovalRefusal.AGENT_OWNER);
         }
 
         @Test
-        void linkedRunOfAnAgentWithoutOwner_returnsEmpty() {
-            // Arrange
-            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241", null);
-
+        void thirdPersonOwnedAndOwnsTheAgentOfTheLinkedRun_returnsEmpty() {
             // Act and Assert
-            assertThat(refusalFor(reviewOf(PullRequestApprovalMocks.AUTHOR_LOGIN,
-                    PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN), List.of(), runLink)))
-                    .isEmpty();
+            assertThat(refusalForRunOwnedBy(UUID.randomUUID(), UUID.randomUUID())).isEmpty();
+        }
+
+        @Test
+        void agentWithoutCurrentOwnerAndAnotherOwnerAtTheRun_returnsEmpty() {
+            // Act and Assert
+            assertThat(refusalForRunOwnedBy(UUID.randomUUID(), null)).isEmpty();
+        }
+
+        @Test
+        void agentWithoutCurrentOwnerAndTheApproverAsOwnerAtTheRun_returnsAgentOwner() {
+            // Act and Assert
+            assertThat(refusalForRunOwnedBy(approverId, null)).contains(PullRequestApprovalRefusal.AGENT_OWNER);
         }
 
         @Test
@@ -515,7 +527,7 @@ class PullRequestApprovalValidatorUnitTest {
                     ? PullRequestApprovalMocks.commits(PullRequestApprovalMocks.APPROVER_LOGIN)
                     : PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN);
             PullRequestRunLink runLink = reason == PullRequestApprovalRefusal.AGENT_OWNER
-                    ? new PullRequestRunLink(UUID.randomUUID(), "ACME-241", approverId) : null;
+                    ? new PullRequestRunLink(UUID.randomUUID(), "ACME-241", approverId, approverId) : null;
             PullRequestApprovalReview review = PullRequestApprovalMocks.review(
                     PullRequestApprovalMocks.pullRequest(author, PullRequestApprovalMocks.HEAD_SHA), commits, pushers,
                     runLink, null);

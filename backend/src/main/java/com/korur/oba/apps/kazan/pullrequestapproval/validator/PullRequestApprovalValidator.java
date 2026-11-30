@@ -19,6 +19,7 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalConstant;
 import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalExceptionLogConstant;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestApprovalReview;
+import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.projection.PullRequestApprovalCheckProjection;
 import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestApprovalRefusal;
 import com.korur.oba.apps.kazan.pullrequestapproval.properties.PullRequestApprovalProperties;
@@ -239,7 +240,7 @@ public class PullRequestApprovalValidator {
         if (containsIgnoringCase(review.commitAuthorLogins(), approverLogin)) {
             return Optional.of(PullRequestApprovalRefusal.COMMIT_AUTHOR);
         }
-        if (review.runLink() != null && approverUserId.equals(review.runLink().agentOwnerUserId())) {
+        if (review.runLink() != null && ownsTheAgentOfTheRun(review.runLink(), approverUserId)) {
             return Optional.of(PullRequestApprovalRefusal.AGENT_OWNER);
         }
         if (review.approval() != null && review.approval().getCheckRunId() != null) {
@@ -257,6 +258,7 @@ public class PullRequestApprovalValidator {
      * @throws ValidationException VALIDATION naming the commit limit or the commit whose author has no GitHub login
      * @throws ForbiddenException  SEC_PULL_REQUEST_APPROVAL_REFUSED naming the reason when the approver has no
      *                             login, opened, pushed to or wrote the pull request, or owns the agent that opened it
+     *                             or owned it when its run was created
      * @throws ConflictException   DUPLICATE_ENTITY naming the head when the head is approved already and GitHub
      *                             holds its check
      */
@@ -377,6 +379,17 @@ public class PullRequestApprovalValidator {
             }
         }
         return false;
+    }
+
+    /**
+     * Whether the person owned the run's agent when the run was created or
+     * owns it now. Both count, so giving the agent to another person after
+     * its run opened the pull request lets neither of them approve it alone.
+     * An agent without a current owner leaves only the owner at the run.
+     */
+    private static boolean ownsTheAgentOfTheRun(PullRequestRunLink runLink, UUID approverUserId) {
+        return approverUserId.equals(runLink.runAgentOwnerUserId())
+                || approverUserId.equals(runLink.currentAgentOwnerUserId());
     }
 
     private static ForbiddenException refused(PullRequestApprovalRefusal reason) {

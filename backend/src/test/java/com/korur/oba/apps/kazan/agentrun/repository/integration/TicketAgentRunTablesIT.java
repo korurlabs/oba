@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 // 2. Third-party
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
@@ -26,7 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Runs the constraints of the agent work tables of Kazan against the Flyway-migrated PostgreSQL
  * schema: one active run per ticket, one approved plan per ticket, one open pull request per ticket,
- * one row per pull request and per workflow version, and one active version per workflow. It also
+ * one row per pull request whatever the case of its repository name, one row per workflow version,
+ * one active version per workflow, and the agent owner every run records. It also
  * proves the delete rules that keep plans and pull request links as an audit trail, and the lookup of
  * the run that opened a pull request, which the approval check needs to refuse the owner of that
  * run's agent.
@@ -51,6 +53,14 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     private final List<UUID> organizationIds = new ArrayList<>();
     private final List<UUID> boardIds = new ArrayList<>();
     private final List<UUID> userIds = new ArrayList<>();
+
+    /** The person every run of a test records as its agent's owner when it was created. */
+    private UUID agentOwner;
+
+    @BeforeEach
+    void setUp() {
+        agentOwner = user();
+    }
 
     @AfterEach
     void cleanUp() {
@@ -107,18 +117,20 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     private UUID run(UUID organization, UUID ticket, UUID agent, String kind, String state) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, kind, state)
-                VALUES (?, ?, ?, ?, ?::kazan_ticket_agent_run_kind_enum, ?::kazan_ticket_agent_run_state_enum)
-                """, id, organization, ticket, agent, kind, state);
+                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                                     kind, state)
+                VALUES (?, ?, ?, ?, ?, ?::kazan_ticket_agent_run_kind_enum, ?::kazan_ticket_agent_run_state_enum)
+                """, id, organization, ticket, agent, agentOwner, kind, state);
         return id;
     }
 
     private UUID runOfPlan(UUID organization, UUID ticket, UUID agent, UUID plan, String kind, String state) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, plan_id, kind, state)
-                VALUES (?, ?, ?, ?, ?, ?::kazan_ticket_agent_run_kind_enum, ?::kazan_ticket_agent_run_state_enum)
-                """, id, organization, ticket, agent, plan, kind, state);
+                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                                     plan_id, kind, state)
+                VALUES (?, ?, ?, ?, ?, ?, ?::kazan_ticket_agent_run_kind_enum, ?::kazan_ticket_agent_run_state_enum)
+                """, id, organization, ticket, agent, agentOwner, plan, kind, state);
         return id;
     }
 
@@ -323,6 +335,43 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
 
         assertThrows(DataIntegrityViolationException.class,
                 () -> pullRequest(organization, secondTicket, secondPlan, secondBuildRun, repository, 7, "OPEN"));
+    }
+
+    @Test
+    void insertPullRequest_sameNumberOfTheRepositorySpelledInAnotherCase_isRefusedByTheUniqueIndex() {
+        UUID organization = organization();
+        UUID agent = user();
+        UUID firstTicket = ticket(organization, agent);
+        UUID secondTicket = ticket(organization, agent);
+        UUID firstPlanRun = run(organization, firstTicket, agent, "PLAN", "SUCCEEDED");
+        UUID secondPlanRun = run(organization, secondTicket, agent, "PLAN", "SUCCEEDED");
+        UUID firstPlan = plan(organization, firstTicket, agent, firstPlanRun, 1, "APPROVED");
+        UUID secondPlan = plan(organization, secondTicket, agent, secondPlanRun, 1, "APPROVED");
+        UUID firstBuildRun = runOfPlan(organization, firstTicket, agent, firstPlan, "BUILD", "SUCCEEDED");
+        UUID secondBuildRun = runOfPlan(organization, secondTicket, agent, secondPlan, "BUILD", "SUCCEEDED");
+        String repository = "Example/Repository-" + UUID.randomUUID();
+        pullRequest(organization, firstTicket, firstPlan, firstBuildRun, repository, 7, "OPEN");
+
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> pullRequest(organization, secondTicket, secondPlan, secondBuildRun, repository.toLowerCase(), 7,
+                        "OPEN"));
+
+        assertTrue(thrown.getMostSpecificCause().getMessage()
+                .contains("ticket_agent_pull_requests_repository_full_name_number_uk"));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.ticket_agent_pull_requests "
+                + "WHERE lower(repository_full_name) = lower(?) AND number = 7", Integer.class, repository));
+    }
+
+    @Test
+    void insertRun_withoutAgentOwner_isRefused() {
+        UUID organization = organization();
+        UUID agent = user();
+        UUID ticket = ticket(organization, agent);
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                INSERT INTO kazan.ticket_agent_runs (organization_id, ticket_id, agent_user_id, kind)
+                VALUES (?, ?, ?, 'PLAN'::kazan_ticket_agent_run_kind_enum)
+                """, organization, ticket, agent));
     }
 
     @Test

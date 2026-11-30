@@ -45,7 +45,7 @@ public interface PullRequestApprovalService {
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException
      *         SEC_AGENT_ACTION_REFUSED for an agent caller; SEC_PULL_REQUEST_APPROVAL_REFUSED naming the reason when
      *         the membership holds no GitHub login, or the approver opened, pushed to or wrote a commit of the pull
-     *         request, or owns the agent whose run opened it
+     *         request, or owns the agent whose run opened it or owned it when that run was created
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         NOT_GITHUB_NOT_CONFIGURED for another organization, NOT_GITHUB_PULL_REQUEST_FOUND when GitHub has no
      *         such pull request
