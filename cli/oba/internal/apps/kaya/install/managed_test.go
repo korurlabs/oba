@@ -312,9 +312,12 @@ func settingsKeys(t *testing.T, content []byte) []string {
 var cloudRenderers = []struct {
 	name   string
 	render func() ([]byte, error)
+	// blocksOnFailure is whether the entries at PreToolUse, UserPromptSubmit and
+	// UserPromptExpansion set onFailure block.
+	blocksOnFailure bool
 }{
 	{name: "server-managed settings", render: RenderServerManaged},
-	{name: "cloud policy", render: RenderCloudPolicy},
+	{name: "cloud policy", render: RenderCloudPolicy, blocksOnFailure: true},
 }
 
 func render(t *testing.T, renderer func() ([]byte, error)) []byte {
@@ -426,26 +429,29 @@ func TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	var want []cloudHookEntry
-	for _, entry := range cloudHookEntries(t, laptop) {
-		subcommand := strings.TrimPrefix(entry.command, oba+" kaya hook ")
-		missingStatus := "2"
-		if entry.event == "Stop" || entry.event == "SubagentStop" {
-			missingStatus = "1"
-		}
-		entry.command = "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; " +
-			"the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit " + missingStatus + "; }; " +
-			"exec /usr/local/bin/oba kaya hook " + subcommand
-		if subcommand == "record" && entry.event == "Stop" {
-			entry.timeout = 25
-		}
-		if entry.event == "PreToolUse" || entry.event == "UserPromptSubmit" || entry.event == "UserPromptExpansion" {
-			entry.onFailure = "block"
-		}
-		want = append(want, entry)
-	}
+	laptopEntries := cloudHookEntries(t, laptop)
 	for _, renderer := range cloudRenderers {
 		t.Run(renderer.name, func(t *testing.T) {
+			var want []cloudHookEntry
+			for _, entry := range laptopEntries {
+				subcommand := strings.TrimPrefix(entry.command, oba+" kaya hook ")
+				missingStatus := "2"
+				if entry.event == "Stop" || entry.event == "SubagentStop" {
+					missingStatus = "1"
+				}
+				entry.command = "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; " +
+					"the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit " + missingStatus + "; }; " +
+					"exec /usr/local/bin/oba kaya hook " + subcommand
+				if subcommand == "record" && entry.event == "Stop" {
+					entry.timeout = 25
+				}
+				if renderer.blocksOnFailure &&
+					(entry.event == "PreToolUse" || entry.event == "UserPromptSubmit" || entry.event == "UserPromptExpansion") {
+					entry.onFailure = "block"
+				}
+				want = append(want, entry)
+			}
+
 			got := cloudHookEntries(t, render(t, renderer.render))
 
 			if len(got) != len(want) {
@@ -476,37 +482,65 @@ func TestCloudSettings_giveTheStopAndSessionEndRecordHooks25And5Seconds(t *testi
 	}
 }
 
-func TestCloudSettings_blockTheToolCallThePromptAndTheExpansionWhenAHookFails(t *testing.T) {
+// handlerFields returns every hook handler of the rendered settings by event, each with its
+// fields as written, so a test can tell a field left out from one set to its zero value.
+func handlerFields(t *testing.T, content []byte) map[string][]map[string]json.RawMessage {
+	t.Helper()
+	var settings struct {
+		Hooks map[string][]struct {
+			Hooks []map[string]json.RawMessage `json:"hooks"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(content, &settings); err != nil {
+		t.Fatal(err)
+	}
+	handlers := map[string][]map[string]json.RawMessage{}
+	for event, groups := range settings.Hooks {
+		for _, group := range groups {
+			handlers[event] = append(handlers[event], group.Hooks...)
+		}
+	}
+	for _, event := range []string{"PreToolUse", "UserPromptSubmit", "UserPromptExpansion", "Stop", "SubagentStop", "SessionEnd"} {
+		if len(handlers[event]) == 0 {
+			t.Fatalf("no %s entry", event)
+		}
+	}
+	return handlers
+}
+
+func TestRenderCloudPolicy_blocksTheToolCallThePromptAndTheExpansionWhenAHookFails(t *testing.T) {
 	blocking := map[string]bool{"PreToolUse": true, "UserPromptSubmit": true, "UserPromptExpansion": true}
-	for _, renderer := range cloudRenderers {
-		t.Run(renderer.name, func(t *testing.T) {
-			var settings struct {
-				Hooks map[string][]struct {
-					Hooks []map[string]json.RawMessage `json:"hooks"`
-				} `json:"hooks"`
+
+	handlers := handlerFields(t, render(t, RenderCloudPolicy))
+
+	for event, eventHandlers := range handlers {
+		for _, handler := range eventHandlers {
+			onFailure, set := handler["onFailure"]
+			switch {
+			case blocking[event] && string(onFailure) != `"block"`:
+				t.Fatalf("%s sets onFailure %s, want \"block\"", event, onFailure)
+			case !blocking[event] && set:
+				t.Fatalf("%s sets onFailure %s, want it left out", event, onFailure)
 			}
-			if err := json.Unmarshal(render(t, renderer.render), &settings); err != nil {
-				t.Fatal(err)
+		}
+	}
+}
+
+// TestRenderServerManaged_setsNoOnFailure guards the laptops: the server-managed settings reach
+// every one of them, where onFailure block would turn an entry the shell cannot run into a
+// blocked prompt.
+func TestRenderServerManaged_setsNoOnFailure(t *testing.T) {
+	content := render(t, RenderServerManaged)
+
+	for event, eventHandlers := range handlerFields(t, content) {
+		for _, handler := range eventHandlers {
+			if onFailure, set := handler["onFailure"]; set {
+				t.Fatalf("%s sets onFailure %s, want it left out", event, onFailure)
 			}
-			for event, groups := range settings.Hooks {
-				for _, group := range groups {
-					for _, handler := range group.Hooks {
-						onFailure, set := handler["onFailure"]
-						switch {
-						case blocking[event] && string(onFailure) != `"block"`:
-							t.Fatalf("%s sets onFailure %s, want \"block\"", event, onFailure)
-						case !blocking[event] && set:
-							t.Fatalf("%s sets onFailure %s, want it left out", event, onFailure)
-						}
-					}
-				}
-			}
-			for _, event := range []string{"PreToolUse", "UserPromptSubmit", "UserPromptExpansion", "Stop", "SubagentStop", "SessionEnd"} {
-				if len(settings.Hooks[event]) == 0 {
-					t.Fatalf("no %s entry", event)
-				}
-			}
-		})
+		}
+	}
+	if bytes.Contains(content, []byte("onFailure")) {
+		t.Fatalf("the server-managed settings name onFailure:\n%s", content)
 	}
 }
 

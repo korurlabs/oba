@@ -88,7 +88,11 @@ var cloudStopEvents = map[string]bool{"Stop": true, "SubagentStop": true}
 // command. Claude Code otherwise treats a hook that crashes, times out or cannot start as a
 // non-blocking error, and an unattended cloud session would act without Kaya's hooks and go
 // unrecorded. The other events of the entries cannot be blocked, except Stop and SubagentStop,
-// where blocking would keep the session running and Claude Code ignores onFailure.
+// where blocking would keep the session running and Claude Code ignores onFailure. Only the cloud
+// policy sets it, because only a cloud environment's setup script installs that drop-in. The
+// server-managed settings reach every member's laptop too, where an entry is meant to do nothing:
+// a laptop whose shell cannot run it, as PowerShell runs it on Windows without Git Bash, would
+// then have every prompt blocked.
 var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptSubmit": true, "UserPromptExpansion": true}
 
 // cloudDenyRules refuse a cloud session the commands that review or merge a pull request, change
@@ -240,9 +244,9 @@ func cloudHookCommand(markerPath, obaPath, event, subcommand string) string {
 }
 
 // renderCloudHooks renders Kaya's hook entries for a cloud environment: every entry wrapped by
-// cloudHookCommand around the oba of the setup script, with the cloud record timeouts, and with
-// onFailure block at the events of cloudBlockOnFailureEvents.
-func renderCloudHooks() (*jsonedit.Object, error) {
+// cloudHookCommand around the oba of the setup script, with the cloud record timeouts, and, when
+// blockOnFailure is set, with onFailure block at the events of cloudBlockOnFailureEvents.
+func renderCloudHooks(blockOnFailure bool) (*jsonedit.Object, error) {
 	return renderHooks(
 		func(event, subcommand string) string {
 			return cloudHookCommand(CloudMarkerPath, CloudObaPath, event, subcommand)
@@ -254,7 +258,7 @@ func renderCloudHooks() (*jsonedit.Object, error) {
 			return recordTimeout
 		},
 		func(event string) string {
-			if cloudBlockOnFailureEvents[event] {
+			if blockOnFailure && cloudBlockOnFailureEvents[event] {
 				return "block"
 			}
 			return ""
@@ -278,10 +282,11 @@ var noAttribution = attribution{Commit: "", PR: "", SessionURL: false}
 // RenderServerManaged renders the server-managed settings an Owner pastes into the Claude Code
 // admin settings when a cloud environment does not load the cloud policy drop-in: merge, so that
 // a laptop keeps applying its own drop-in beside them, no attribution, and the cloud hook
-// entries, which do nothing on a laptop. It holds no statusLine and no claudeMd, which would
-// replace a laptop's own under merge. It needs no input, so every oba renders the same bytes.
+// entries, which do nothing on a laptop and set no onFailure. It holds no statusLine and no
+// claudeMd, which would replace a laptop's own under merge. It needs no input, so every oba
+// renders the same bytes.
 func RenderServerManaged() ([]byte, error) {
-	hooks, err := renderCloudHooks()
+	hooks, err := renderCloudHooks(false)
 	if err != nil {
 		return nil, err
 	}
@@ -307,10 +312,10 @@ type cloudPermissions struct {
 // RenderCloudPolicy renders the managed settings drop-in that the setup script of a cloud
 // environment installs: no bypass of permissions, the deny rules, managed permission rules and
 // managed hooks only, so that a hook or a rule planted in a branch's project settings never runs
-// in a cloud session, then no attribution and the cloud hook entries. It needs no input, so every
-// oba renders the same bytes.
+// in a cloud session, then no attribution and the cloud hook entries, which block the action when
+// they fail. It needs no input, so every oba renders the same bytes.
 func RenderCloudPolicy() ([]byte, error) {
-	hooks, err := renderCloudHooks()
+	hooks, err := renderCloudHooks(true)
 	if err != nil {
 		return nil, err
 	}
