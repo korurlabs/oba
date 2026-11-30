@@ -22,6 +22,7 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
  * @param url         "https://github.com/{fullName}/pull/{number}", built, never taken from GitHub
  * @param headRef     the branch with the changes
  * @param baseRef     the branch it merges into
+ * @param headSha     the commit the head branch points at, which an approval is bound to
  */
 public record GithubPullRequestPayload(
         int number,
@@ -31,6 +32,7 @@ public record GithubPullRequestPayload(
         Instant updatedAt,
         String url,
         String headRef,
-        String baseRef
+        String baseRef,
+        String headSha
 ) {
 }
