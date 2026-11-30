@@ -84,9 +84,10 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
  * commit only, so a push leaves the new head without a check until someone approves it again. An
  * approval whose check GitHub did not clearly confirm stays pending, and the next approval of the head
  * completes it under its first approver. Agents,
- * people without a GitHub login on their membership of that organization, and anyone who opened,
- * pushed to or wrote a commit of the pull request are refused, and nothing is stored or posted for
- * them. Another organization is answered as if GitHub were not connected.
+ * people without a GitHub login on their membership of that organization, anyone who opened,
+ * pushed to or wrote a commit of the pull request, and the owner of the agent whose run opened it are
+ * refused, and nothing is stored or posted for them. Another organization is answered as if GitHub
+ * were not connected.
  */
 class PullRequestApprovalIT extends AbstractAgentIT {
 
@@ -173,6 +174,55 @@ class PullRequestApprovalIT extends AbstractAgentIT {
 
     private void stubFiles(String... filenames) {
         doReturn(files(filenames)).when(githubClient).listPullRequestFiles(APPROVAL_REPOSITORY, number);
+    }
+
+    /**
+     * Records that a build run opened the pull request for a ticket of the tenant's organization. The run's
+     * agent is owned by the given person, the plan is by another agent, so only the run names the owner the
+     * approval check must refuse. Returns the ticket, whose key is {@link #ticketKey}.
+     */
+    private UUID openedByAgentRun(UUID agentOwnerUserId) {
+        UUID organizationId = tenant.organization().getId();
+        UUID planner = insertAgent(tenant, uniqueAgentName()).getId();
+        UUID builder = insertAgent(tenant, uniqueAgentName()).getId();
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?", agentOwnerUserId, builder);
+        UUID boardId = UUID.randomUUID();
+        String prefix = "T" + boardId.toString().replace("-", "").substring(0, 8).toUpperCase();
+        jdbcTemplate.update("INSERT INTO kazan.boards (id, name, prefix, slug, organization_id) VALUES (?, ?, ?, ?, ?)",
+                boardId, "board " + prefix, prefix, "board-" + boardId, organizationId);
+        UUID ticketId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO kazan.tickets (id, title, key, type, mission_rank, board_id, created_by_id)
+                VALUES (?, 'ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'M'::kazan_mission_rank_enum, ?, ?)
+                """, ticketId, ticketKey(ticketId), boardId, tenant.owner().getUser().getId());
+        UUID planRunId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, kind, state)
+                VALUES (?, ?, ?, ?, 'PLAN'::kazan_ticket_agent_run_kind_enum, 'SUCCEEDED'::kazan_ticket_agent_run_state_enum)
+                """, planRunId, organizationId, ticketId, planner);
+        UUID planId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO kazan.ticket_agent_plans (id, organization_id, ticket_id, agent_user_id, run_id, version_number,
+                                                      repository_full_name, content, content_sha256, ticket_sha256, state)
+                VALUES (?, ?, ?, ?, ?, 1, ?, 'plan', ?, ?, 'APPROVED'::kazan_ticket_agent_plan_state_enum)
+                """, planId, organizationId, ticketId, planner, planRunId, APPROVAL_REPOSITORY, "a".repeat(64),
+                "b".repeat(64));
+        UUID buildRunId = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, plan_id, kind, state)
+                VALUES (?, ?, ?, ?, ?, 'BUILD'::kazan_ticket_agent_run_kind_enum, 'SUCCEEDED'::kazan_ticket_agent_run_state_enum)
+                """, buildRunId, organizationId, ticketId, builder, planId);
+        jdbcTemplate.update("""
+                INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                              repository_full_name, number, url, head_branch)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'claude/sidebar')
+                """, organizationId, ticketId, planId, buildRunId, APPROVAL_REPOSITORY, number,
+                "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number);
+        return ticketId;
+    }
+
+    private static String ticketKey(UUID ticketId) {
+        return "KEY-" + ticketId;
     }
 
     /** Records a webhook delivery that GitHub reported for the pull request, as the webhook listener stores it. */
@@ -391,6 +441,37 @@ class PullRequestApprovalIT extends AbstractAgentIT {
 
         assertEquals(0L, approvals());
         verifyNoCheckRunPosted();
+    }
+
+    @Test
+    void approve_byOwnerOfTheAgentWhoseRunOpenedThePullRequest_answers403AgentOwnerAndTheViewSaysWhy()
+            throws Exception {
+        UUID ticketId = openedByAgentRun(approver.getId());
+
+        view(jwtOf(approver))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.canApprove").value(false))
+                .andExpect(jsonPath("$.data.reason").value("AGENT_OWNER"))
+                .andExpect(jsonPath("$.data.linkedTicketKey").value(ticketKey(ticketId)));
+        approve(jwtOf(approver), headSha)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_012"))
+                .andExpect(jsonPath("$.error.errorValues.reason").value("AGENT_OWNER"));
+
+        assertEquals(0L, approvals());
+        verifyNoCheckRunPosted();
+    }
+
+    @Test
+    void approve_pullRequestOpenedByAnotherPersonsAgent_storesTheApprovalLinkedToTheTicket() throws Exception {
+        UUID ticketId = openedByAgentRun(tenant.owner().getUser().getId());
+
+        MvcResult result = approve(jwtOf(approver), headSha)
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        assertEquals(ticketId, jdbcTemplate.queryForObject("SELECT linked_ticket_id FROM kazan.pull_request_approvals "
+                + "WHERE id = ?::uuid", UUID.class, read(result, "$.data.id")));
     }
 
     @Test
