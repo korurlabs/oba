@@ -2,10 +2,13 @@ package com.korur.oba.apps.kazan.agentrun.service.integration;
 
 // 1. Framework-level
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.web.servlet.MvcResult;
 
 // 2. Third-party
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 // 3. Java SDK
 import java.util.List;
@@ -16,12 +19,13 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.constant.service.AgentRunSweepServiceLogConstant;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunSweepService;
 import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The sweep of agent runs against the real application and database. The sweep runs on every
@@ -32,6 +36,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * of the ticket does before it cancels the ticket's runs, so the two never hold a row the other waits for.
  */
 class AgentRunSweepIT extends AbstractAgentRunIT {
+
+    /** The text PostgreSQL gives a statement it ends to break a deadlock, as the log repeats it. */
+    private static final String DEADLOCK_DETECTED = "deadlock detected";
 
     @Autowired
     private AgentRunSweepService agentRunSweepService;
@@ -59,14 +66,18 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A transaction of the test holds the ticket row until the sweep's time-out and a person's move of the
-     * ticket to DONE both wait on it. Whichever goes first, the other waits for its commit: a time-out that
-     * goes first ends the run TIMED_OUT and the move then finds no open run; a move that goes first cancels
-     * the run and the time-out finds it ended. A deadlock would end one of them with a lock failure instead,
-     * which the person sees as 500.
+     * A transaction of the test holds the ticket row. A person's move of the ticket to DONE waits on it
+     * first, then the sweep's time-out of the ticket's overdue run waits behind the move. Once the row is
+     * free, the move takes it, cancels the run and commits, and the time-out then finds the run ended. A
+     * time-out that ended the run before it took the ticket would end it TIMED_OUT under the waiting move,
+     * or hold the run row the move needs while it waits for the ticket the move holds. PostgreSQL ends one
+     * side of such a deadlock, the move with a 500 or the sweep with an error that it logs and swallows,
+     * so the test also reads the log.
      */
     @Test
-    void endOverdueRuns_whileAPersonMovesItsTicketToDone_bothFinishWithoutADeadlock() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void endOverdueRuns_whileAPersonMovesItsTicketToDone_bothFinishWithoutADeadlock(CapturedOutput output)
+            throws Exception {
         // Arrange
         String agentId = fireableAgent();
         String ticketId = createTicket(agentId);
@@ -83,12 +94,13 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         try {
             Holder ticketRow = hold(executor, () -> jdbcTemplate.queryForList(
                     "SELECT id FROM kazan.tickets WHERE id = ?::uuid FOR UPDATE", ticketId), false);
-            Future<Integer> sweep = executor.submit(() -> agentRunSweepService.endOverdueRuns());
             Future<MvcResult> moveToDone = executor.submit(() -> updateTicket(ticketId, "{\"status\":\"DONE\"}"));
+            awaitBlockedSessions(1);
+            Future<Integer> sweep = executor.submit(() -> agentRunSweepService.endOverdueRuns());
             awaitBlockedSessions(2);
             ticketRow.end();
-            sweep.get(60, TimeUnit.SECONDS);
             update = moveToDone.get(60, TimeUnit.SECONDS);
+            sweep.get(60, TimeUnit.SECONDS);
         } finally {
             executor.shutdownNow();
         }
@@ -96,8 +108,9 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         // Assert
         assertEquals(200, update.getResponse().getStatus(), update.getResponse().getContentAsString());
         assertEquals("DONE", ticketStatus(ticketId));
-        Object state = run(runId).get("state");
-        assertTrue(List.of("TIMED_OUT", "CANCELLED").contains(state), "the run ended once, as " + state);
+        assertEquals("CANCELLED", run(runId).get("state"), "the move went first and cancelled the run");
+        assertFalse(output.getAll().contains(DEADLOCK_DETECTED), "no statement ended as a deadlock");
+        assertFalse(output.getAll().contains(AgentRunSweepServiceLogConstant.RUN_FAILED.replace("{}", runId)), "the sweep did not fail on the run");
     }
 
     /**
