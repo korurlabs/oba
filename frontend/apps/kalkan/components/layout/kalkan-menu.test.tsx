@@ -167,7 +167,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("KalkanMenu", () => {
-  test("lists Overview and the four groups with their sections in order", () => {
+  test("lists Overview and the three groups with their sections in order", () => {
     const html = markup();
     expect(html).toContain(">Overview<");
     for (const group of Object.values(en.sidebar.groups)) expect(html).toContain(`>${group}<`);
@@ -178,22 +178,21 @@ describe("KalkanMenu", () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
 
-  test("gives every one of the sixteen sections the same chevron and plus", () => {
+  test("gives every one of the eighteen sections the same chevron and plus", () => {
     const html = markup();
     for (const label of Object.values(en.sidebar.sections)) {
       expect(html).toContain(expandLabel(label));
       expect(html).toContain(addLabel(label));
     }
-    expect(count(html, `aria-label="Show the pages of `)).toBe(16);
-    expect(count(html, `aria-label="Add a page under `)).toBe(16);
+    expect(count(html, `aria-label="Show the pages of `)).toBe(18);
+    expect(count(html, `aria-label="Add a page under `)).toBe(18);
   });
 
-  test("gives a Compliance, an Inventory, a Knowledge and a Legal section the same actions", () => {
+  test("gives an ISMS, a Technology and a Legal section the same actions", () => {
     const html = markup();
     for (const label of [
       en.sidebar.sections.controls,
-      en.sidebar.sections.assets,
-      en.sidebar.sections.architecture,
+      en.sidebar.sections.infrastructure,
       en.sidebar.sections.laws,
     ]) {
       expect(html).toContain(expandLabel(label));
@@ -318,7 +317,7 @@ describe("KalkanMenu", () => {
     role = "GUEST";
     const html = markup();
     expect(count(html, "Add a page under")).toBe(0);
-    expect(count(html, `aria-label="Show the pages of `)).toBe(16);
+    expect(count(html, `aria-label="Show the pages of `)).toBe(18);
   });
 
   test("hides the plus of a section the reader may only view", () => {
@@ -343,7 +342,7 @@ describe("KalkanMenu", () => {
           expect(html).toContain(addLabel(label));
           expect(html).not.toContain(expandLabel(label));
         }
-        expect(count(html, `aria-label="Add a page under `)).toBe(16);
+        expect(count(html, `aria-label="Add a page under `)).toBe(18);
       });
     }
 
@@ -364,8 +363,8 @@ describe("KalkanMenu", () => {
       for (const name of [en.sidebar.overview, en.sidebar.recent, en.sidebar.trash]) {
         expect(html).not.toContain(addLabel(name));
       }
-      // The sixteen sections hold every plus there is.
-      expect(count(html, "Add a page under")).toBe(16);
+      // The eighteen sections hold every plus there is.
+      expect(count(html, "Add a page under")).toBe(18);
     });
 
     test("sets the section up first, then adds the page under its new root", async () => {

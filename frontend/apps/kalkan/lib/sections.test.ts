@@ -5,29 +5,26 @@ import { SECTION_GROUPS, SECTION_ROOT_TITLES, SECTION_SLUGS, isSectionSlug } fro
 describe("sections", () => {
   test("lists the approved sections in sidebar order", () => {
     expect(SECTION_SLUGS).toEqual([
-      "frameworks",
+      "isms",
+      "suppliers",
+      "assets",
+      "risks",
+      "access",
+      "expirations",
       "controls",
       "policies",
-      "risks",
       "evidence",
       "audits",
-      "assets",
-      "suppliers",
-      "access",
-      "architecture",
+      "management-reviews",
       "protection",
-      "monitoring",
       "infrastructure",
+      "monitoring",
       "guides",
+      "recommendations",
       "laws",
       "incentives",
     ]);
-    expect(SECTION_GROUPS.map((group) => group.key)).toEqual([
-      "compliance",
-      "inventory",
-      "knowledge",
-      "legal",
-    ]);
+    expect(SECTION_GROUPS.map((group) => group.key)).toEqual(["isms", "technology", "legal"]);
   });
 
   test("accepts only a section slug as a route segment", () => {
