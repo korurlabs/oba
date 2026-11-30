@@ -278,6 +278,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             pullRequest.setHeadSha(headSha);
             pullRequest.setHeadPushedAt(clock.instant());
             pullRequest.setCiState(AgentPullRequestCiState.PENDING);
+            pullRequest.setCiFailures(null);
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_MOVED, id, pullRequest.getNumber(), headSha);
             return true;
         });
@@ -377,6 +378,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 return;
             }
             if (observed == AgentPullRequestCiState.PENDING) {
+                pullRequest.setCiFailures(verdict.state() == AgentPullRequestCiState.RED ? verdict.failures() : null);
                 applyVerdict(pullRequest, verdict.state(), agentUserId.get());
             }
             if (verdict.state() == AgentPullRequestCiState.RED && isCiFixDue(pullRequest)) {

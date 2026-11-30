@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestCiState;
 
@@ -135,6 +136,23 @@ class CiVerdictUnitTest {
 
         assertEquals(AgentPullRequestCiState.RED, verdict.state());
         assertEquals(1, verdict.failedRuns().size());
+    }
+
+    @Test
+    void failures_redVerdict_namesEachFailedWorkflowAndLinksItsRun() {
+        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "success"),
+                workflowRun(HEAD_SHA, "completed", "failure")), pullRequest, PUSHED_AT, SOON, WAIT);
+
+        assertEquals(List.of(new AgentCiFailure("CI", "https://github.com/" + REPOSITORY + "/actions/runs/1")),
+                verdict.failures());
+    }
+
+    @Test
+    void failures_greenVerdict_isEmpty() {
+        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "success")), pullRequest,
+                PUSHED_AT, SOON, WAIT);
+
+        assertTrue(verdict.failures().isEmpty());
     }
 
     @Test

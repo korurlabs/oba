@@ -26,6 +26,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
@@ -145,6 +146,15 @@ public class AgentPullRequest extends BaseEntity {
     @Builder.Default
     @Column(name = "ci_rounds_used", nullable = false)
     private int ciRoundsUsed = 0;
+
+    /**
+     * Workflow runs that failed on the head when its verdict turned RED,
+     * which the brief of a CI fix run serves; null on any other verdict and
+     * after the head moves.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "ci_failures", columnDefinition = "jsonb", nullable = true)
+    private List<AgentCiFailure> ciFailures;
 
     /**
      * Number of runs fired to fix review comments.

@@ -50,7 +50,8 @@ public record AgentRunBriefResponse(
         List<AgentPlanVersionRef> earlierPlans,
         @Schema(description = "The review comments a person sent; empty for other runs than a fix run")
         List<AgentReviewComment> reviewComments,
-        @Schema(description = "The failed CI jobs of the pull request's head; empty for other runs than a CI fix run")
+        @Schema(description = "The CI workflow runs that failed on the pull request's head; empty for other runs "
+                + "than a CI fix run")
         List<AgentCiFailureRef> ciFailures,
         @Schema(description = "The linked pull request; null for a plan or build run", nullable = true)
         AgentPullRequestRef pullRequest

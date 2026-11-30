@@ -13,6 +13,7 @@ import java.util.Locale;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
+import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestCiState;
 import com.korur.oba.connect.github.dto.GithubWorkflowRunPayload;
@@ -78,6 +79,17 @@ public record CiVerdict(AgentPullRequestCiState state, List<GithubWorkflowRunPay
             return new CiVerdict(waitOver ? AgentPullRequestCiState.NONE : AgentPullRequestCiState.PENDING, List.of());
         }
         return new CiVerdict(allPassed ? AgentPullRequestCiState.GREEN : AgentPullRequestCiState.PENDING, List.of());
+    }
+
+    /**
+     * The failed runs as a CI fix run's brief names them: the workflow and its run on GitHub.
+     *
+     * @return one entry per failed run, empty unless the verdict is RED
+     */
+    public List<AgentCiFailure> failures() {
+        return failedRuns.stream()
+                .map((GithubWorkflowRunPayload run) -> new AgentCiFailure(run.name(), run.htmlUrl()))
+                .toList();
     }
 
     /**

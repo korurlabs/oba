@@ -25,6 +25,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
@@ -148,9 +149,12 @@ class AgentPullRequestServiceImplUnitTest {
     @Nested
     class ApplyPush {
 
+        // The failures of the old head say nothing about the new one, so a CI fix brief never serves them.
         @Test
         void firstDelivery_movesTheHeadAndWaitsForCiAgain() {
             pullRequest.setCiState(AgentPullRequestCiState.RED);
+            pullRequest.setCiFailures(List.of(new AgentCiFailure("CI", "https://github.com/" + REPOSITORY
+                    + "/actions/runs/1")));
             stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
 
             boolean moved = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, OTHER_SHA);
@@ -159,6 +163,7 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(OTHER_SHA, pullRequest.getHeadSha());
             assertEquals(AT, pullRequest.getHeadPushedAt());
             assertEquals(AgentPullRequestCiState.PENDING, pullRequest.getCiState());
+            assertNull(pullRequest.getCiFailures());
         }
 
         @Test
@@ -208,6 +213,8 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(AGENT_USER_ID, queued.getAgentUserId());
             assertEquals(OWNER_USER_ID, queued.getAgentOwnerUserId());
             assertEquals(AgentPullRequestCiState.RED, pullRequest.getCiState());
+            assertEquals(List.of(new AgentCiFailure("CI", "https://github.com/" + REPOSITORY + "/actions/runs/1")),
+                    pullRequest.getCiFailures(), "the CI fix run's brief serves the failed workflow run");
             assertEquals(MAX_CI_ROUNDS, pullRequest.getCiRoundsUsed());
             assertNull(pullRequest.getHeldRunKind());
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(ORGANIZATION_ID,

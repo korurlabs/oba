@@ -37,6 +37,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * A start records the organization's active version of the run's workflow and the brief serves that
  * version's text, so the session follows the workflow Kazan holds and never one from its checkout. With no
  * published version the run fails and the start answers 409.
+ *
+ * A CI fix run's brief serves the workflow runs that failed when the head of its open pull request turned
+ * RED, so the session starts from the checks that failed.
  */
 class AgentRunControllerIT extends AbstractAgentRunIT {
 
@@ -209,6 +212,37 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.workflow.sha256").value(sha256));
 
         assertEquals(versionId, run(runId).get("workflow_version_id"));
+    }
+
+    @Test
+    void startRun_ciFixRunOnARedPullRequest_servesTheFailedWorkflowRunsInTheBrief() throws Exception {
+        BuildRun build = queuedBuildRun(agentId);
+        jdbcTemplate.update("UPDATE kazan.ticket_agent_runs SET state = 'SUCCEEDED'::kazan_ticket_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        String runUrl = "https://github.com/" + APPROVAL_REPOSITORY + "/actions/runs/11";
+        jdbcTemplate.update("""
+                INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                              repository_full_name, number, url, head_branch,
+                                                              ci_state, ci_failures)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, 7, ?, 'claude/red',
+                        'RED'::kazan_ticket_agent_pull_request_ci_state_enum, ?::jsonb)
+                """, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
+                "https://github.com/" + APPROVAL_REPOSITORY + "/pull/7",
+                "[{\"workflowName\":\"backend-ci\",\"url\":\"" + runUrl + "\"}]");
+        String ciFixRunId = jdbcTemplate.queryForObject("""
+                INSERT INTO kazan.ticket_agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                                     plan_id, kind)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, 'CI_FIX'::kazan_ticket_agent_run_kind_enum)
+                RETURNING id::text
+                """, String.class, tenant.id(), build.ticketId(), agentId, ownerUserId(tenant), build.planId());
+
+        mockMvc.perform(asAgent(token, post(RUNS + ciFixRunId + "/start"), startBody("session-ci-fix")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("CI_FIX"))
+                .andExpect(jsonPath("$.data.pullRequest.number").value(7))
+                .andExpect(jsonPath("$.data.ciFailures.length()").value(1))
+                .andExpect(jsonPath("$.data.ciFailures[0].workflowName").value("backend-ci"))
+                .andExpect(jsonPath("$.data.ciFailures[0].url").value(runUrl));
     }
 
     /** The start, plan, finish and fail of the run, each called with the given agent token. */

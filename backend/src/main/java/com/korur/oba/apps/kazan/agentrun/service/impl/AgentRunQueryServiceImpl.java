@@ -24,6 +24,7 @@ import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentWorkflowRef;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
@@ -108,7 +109,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     /**
      * A plan run serves every earlier version of the ticket with its decision, so a replan answers the
      * rejection. A build or fix run serves the approved plan, its repository and the run's branch, and a
-     * fix run also the pull request and what to fix in it.
+     * fix run also the open pull request and what to fix in it: a FIX run the review comments it was sent,
+     * a CI fix run the workflow runs that failed when the head's verdict turned RED.
      *
      * Every run is served the workflow version its start recorded, read within the run's organization, so
      * a later publish never changes what a session already follows.
@@ -137,14 +139,15 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         List<AgentReviewComment> reviewComments = run.getKind() == AgentRunKind.FIX && run.getReviewComments() != null
                 ? run.getReviewComments()
                 : List.of();
-        // The CI failures of the head are read from GitHub when a CI fix run is queued; until a run holds
-        // them, a CI fix run's brief serves none.
-        List<AgentCiFailureRef> ciFailures = List.of();
-        AgentPullRequestRef pullRequest = fixRun
+        Optional<AgentPullRequest> openPullRequest = fixRun
                 ? agentPullRequestRepository.findFirstByTicketIdAndState(run.getTicketId(), AgentPullRequestState.OPEN)
-                        .map(agentRunMapper::toPullRequestRef)
-                        .orElse(null)
-                : null;
+                : Optional.empty();
+        List<AgentCiFailureRef> ciFailures = run.getKind() == AgentRunKind.CI_FIX
+                ? openPullRequest.map(AgentPullRequest::getCiFailures)
+                        .map(agentRunMapper::toCiFailureRefs)
+                        .orElse(List.of())
+                : List.of();
+        AgentPullRequestRef pullRequest = openPullRequest.map(agentRunMapper::toPullRequestRef).orElse(null);
 
         return new AgentRunBriefResponse(
                 run.getId(),

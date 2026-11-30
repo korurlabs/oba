@@ -13,6 +13,8 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentCiFailure;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentCiFailureRef;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPullRequestRef;
@@ -116,6 +118,26 @@ public interface AgentRunMapper {
     @Mapping(target = "headBranch", source = "headBranch")
     @Mapping(target = "headSha", source = "headSha")
     AgentPullRequestRef toPullRequestRef(AgentPullRequest pullRequest);
+
+    /**
+     * Maps a failed workflow run of the pull request's head as a CI fix run's brief serves it. Kazan stores
+     * the workflow and its run, not its jobs or their logs, so the job and the log tail stay empty.
+     *
+     * @param failure the stored failed run
+     */
+    @Mapping(target = "workflowName", source = "workflowName")
+    @Mapping(target = "jobName", ignore = true)
+    @Mapping(target = "url", source = "url")
+    @Mapping(target = "logTail", ignore = true)
+    AgentCiFailureRef toCiFailureRef(AgentCiFailure failure);
+
+    /**
+     * Maps the failed workflow runs of the pull request's head as a CI fix run's brief serves them, in the
+     * stored order.
+     *
+     * @param failures the stored failed runs
+     */
+    List<AgentCiFailureRef> toCiFailureRefs(List<AgentCiFailure> failures);
 
     /**
      * Maps the ticket with the title and description the run serves, never the ticket's current text.
