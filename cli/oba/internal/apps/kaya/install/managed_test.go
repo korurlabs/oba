@@ -112,6 +112,25 @@ func TestRenderManaged_isStableAndQuotesTheObaPath(t *testing.T) {
 	}
 }
 
+// TestRenderManaged_keepsTheLaptopDropInByteForByte pins the drop-in a laptop installs. doctor
+// compares the installed drop-in with this rendering, so any change in its bytes reports every
+// installed drop-in as stale until oba kaya install --managed runs again.
+func TestRenderManaged_keepsTheLaptopDropInByteForByte(t *testing.T) {
+	want, err := os.ReadFile(filepath.Join("testdata", "managed-drop-in.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, got := renderDropIn(t, "/Users/dev/my tools/oba")
+
+	if !bytes.Equal(got, want) {
+		t.Fatalf("the laptop drop-in changed:\n%s\nwant testdata/managed-drop-in.json:\n%s", got, want)
+	}
+	if bytes.Contains(got, []byte("onFailure")) {
+		t.Fatalf("the laptop drop-in sets onFailure:\n%s", got)
+	}
+}
+
 func TestBuildManaged_stagesIntoTheTempFolderAndNeverTouchesTheManagedFolder(t *testing.T) {
 	opts := testOptions(t)
 	tempDir := t.TempDir()
