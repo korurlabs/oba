@@ -13,8 +13,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
+import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketText;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunQueryService;
+import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 
 /**
  * Implementation of agent run read operations.
@@ -25,10 +31,26 @@ import com.korur.oba.apps.kazan.agentrun.service.AgentRunQueryService;
 public class AgentRunQueryServiceImpl implements AgentRunQueryService {
 
     private final AgentRunRepository agentRunRepository;
+    private final AgentPlanRepository agentPlanRepository;
+    private final TicketQueryService ticketQueryService;
+    private final AgentRunValidator agentRunValidator;
 
     @Override
     public Optional<AgentRunOfPullRequestProjection> findRunOfPullRequest(UUID organizationId,
                                                                           String repositoryFullName, int number) {
         return agentRunRepository.findRunOfPullRequest(organizationId, repositoryFullName, number);
+    }
+
+    @Override
+    public boolean isTicketChangedSincePlan(UUID organizationId, UUID planId) {
+        AgentPlan plan = agentPlanRepository.findByIdAndOrganizationId(planId, organizationId)
+                .orElseThrow(() -> agentRunValidator.runNotFound(planId, organizationId));
+        Optional<Ticket> ticket = plan.getTicketId() == null ? Optional.empty()
+                : ticketQueryService.findEntityById(plan.getTicketId());
+        if (ticket.isEmpty()) {
+            return true;
+        }
+        String now = AgentRunTicketText.sha256(ticket.get().getTitle(), ticket.get().getDescription());
+        return !now.equals(plan.getTicketSha256());
     }
 }

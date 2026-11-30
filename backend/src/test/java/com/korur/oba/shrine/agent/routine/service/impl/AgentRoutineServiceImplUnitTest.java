@@ -39,6 +39,7 @@ import com.korur.oba.shrine.agent.routine.helper.AgentRoutineFireRecorder;
 import com.korur.oba.shrine.agent.routine.repository.AgentRoutineRepository;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineQueryService;
 import com.korur.oba.shrine.agent.service.AgentQueryService;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -48,6 +49,9 @@ import com.korur.oba.shrine.identity.enums.AgentRole;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -93,6 +97,8 @@ class AgentRoutineServiceImplUnitTest {
     @Mock
     private AuditService auditService;
     @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
     private LoggingService loggingService;
 
     private final AESEncryptionService aesEncryptionService = new AESEncryptionService("unit-test-encryption-secret-0123");
@@ -106,6 +112,7 @@ class AgentRoutineServiceImplUnitTest {
         agentRoutineService = new AgentRoutineServiceImpl(agentRoutineRepository, agentRoutineQueryService,
                 agentQueryService, userQueryService, new AgentFlowHelper(), routineValidator, routineService,
                 aesEncryptionService, agentRoutineFireRecorder, auditLogMapper, auditService,
+                organizationMemberQueryService, new AgentValidator(userQueryService, loggingService),
                 Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
         actor = User.builder().id(UUID.randomUUID()).email("admin@example.com").build();
         organizationId = UUID.randomUUID();
@@ -287,12 +294,13 @@ class AgentRoutineServiceImplUnitTest {
     }
 
     @Test
-    void fire_routineAgent_firesWithTicketKeyAndRecordsResult() {
+    void fire_routineAgent_firesWithTheGivenTextAndRecordsResult() {
         User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, UserStatus.ACTIVE);
         AgentRoutine routine = routine(agent.getId());
         RoutineFireResult fired = new RoutineFireResult(RoutineFireStatus.FIRED, 200, "https://claude.ai/code/session_01");
         when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
         when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine));
+        ownerIs(agent, UserStatus.ACTIVE, OrganizationMemberStatus.ACTIVE);
         when(routineService.fire(RoutineProvider.ANTHROPIC, ROUTINE_ID, SECRET, TICKET_KEY)).thenReturn(fired);
 
         Optional<RoutineFireResult> result = agentRoutineService.fire(organizationId, agent.getId(), TICKET_KEY);
@@ -309,6 +317,7 @@ class AgentRoutineServiceImplUnitTest {
         RoutineFireResult refused = new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null);
         when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
         when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine));
+        ownerIs(agent, UserStatus.ACTIVE, OrganizationMemberStatus.ACTIVE);
         when(routineService.fire(RoutineProvider.ANTHROPIC, ROUTINE_ID, SECRET, TICKET_KEY)).thenReturn(refused);
 
         Optional<RoutineFireResult> result = agentRoutineService.fire(organizationId, agent.getId(), TICKET_KEY);
@@ -326,6 +335,7 @@ class AgentRoutineServiceImplUnitTest {
         AgentRoutine routine = routine(agent.getId());
         when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
         when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine));
+        ownerIs(agent, UserStatus.ACTIVE, OrganizationMemberStatus.ACTIVE);
         when(routineService.fire(RoutineProvider.ANTHROPIC, ROUTINE_ID, SECRET, TICKET_KEY))
                 .thenThrow(new IllegalStateException("connector fault"));
 
@@ -342,12 +352,89 @@ class AgentRoutineServiceImplUnitTest {
         routine.setRoutineSecretEncrypted("bm90LWEtdmFsaWQtY2lwaGVydGV4dA==");
         when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
         when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine));
+        ownerIs(agent, UserStatus.ACTIVE, OrganizationMemberStatus.ACTIVE);
 
         Optional<RoutineFireResult> result = agentRoutineService.fire(organizationId, agent.getId(), TICKET_KEY);
 
         assertEquals(RoutineFireStatus.FAILED, result.orElseThrow().status());
         verifyNoInteractions(routineService);
         verify(agentRoutineFireRecorder).record(routine.getId(), RoutineFireResult.failedWithoutAnswer(), NOW);
+    }
+
+    // An agent runs for its owner, so an owner who left, was disabled or is no person stops every fire,
+    // not only the first one at the assignment.
+    @Test
+    void fire_ownerLeftTheOrganization_returnsEmptyAndFiresNothing() {
+        User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, UserStatus.ACTIVE);
+        when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
+        when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine(agent.getId())));
+        when(organizationMemberQueryService.findMember(organizationId, agent.getAgentDetail().getOwnerUserId()))
+                .thenReturn(Optional.empty());
+
+        assertTrue(agentRoutineService.fire(organizationId, agent.getId(), TICKET_KEY).isEmpty());
+        verifyNoInteractions(routineService, agentRoutineFireRecorder);
+    }
+
+    @Test
+    void fire_ownerDisabled_returnsEmptyAndFiresNothing() {
+        User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, UserStatus.ACTIVE);
+        when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
+        when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine(agent.getId())));
+        ownerIs(agent, UserStatus.DISABLED, OrganizationMemberStatus.ACTIVE);
+
+        assertTrue(agentRoutineService.fire(organizationId, agent.getId(), TICKET_KEY).isEmpty());
+        verifyNoInteractions(routineService, agentRoutineFireRecorder);
+    }
+
+    @Test
+    void fire_agentWithoutOwner_returnsEmptyAndFiresNothing() {
+        User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, UserStatus.ACTIVE);
+        agent.getAgentDetail().setOwnerUserId(null);
+        when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
+        when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine(agent.getId())));
+
+        assertTrue(agentRoutineService.fire(organizationId, agent.getId(), TICKET_KEY).isEmpty());
+        verifyNoInteractions(routineService, agentRoutineFireRecorder, organizationMemberQueryService);
+    }
+
+    // ---------- findFiringOwner ----------
+
+    @Test
+    void findFiringOwner_fireableAgent_returnsItsOwnerWithoutFiring() {
+        User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, UserStatus.ACTIVE);
+        when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
+        when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine(agent.getId())));
+        ownerIs(agent, UserStatus.ACTIVE, OrganizationMemberStatus.ACTIVE);
+
+        Optional<UUID> owner = agentRoutineService.findFiringOwner(organizationId, agent.getId());
+
+        assertEquals(Optional.of(agent.getAgentDetail().getOwnerUserId()), owner);
+        verifyNoInteractions(routineService, agentRoutineFireRecorder);
+    }
+
+    @Test
+    void findFiringOwner_personOrOtherOrganization_returnsEmpty() {
+        UUID userId = UUID.randomUUID();
+        when(userQueryService.findAgent(organizationId, userId)).thenReturn(Optional.empty());
+
+        assertTrue(agentRoutineService.findFiringOwner(organizationId, userId).isEmpty());
+    }
+
+    @Test
+    void findFiringOwner_ownerMembershipDisabled_returnsEmpty() {
+        User agent = agent(AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, UserStatus.ACTIVE);
+        when(userQueryService.findAgent(organizationId, agent.getId())).thenReturn(Optional.of(agent));
+        when(agentRoutineQueryService.find(organizationId, agent.getId())).thenReturn(Optional.of(routine(agent.getId())));
+        ownerIs(agent, UserStatus.ACTIVE, OrganizationMemberStatus.DISABLED);
+
+        assertTrue(agentRoutineService.findFiringOwner(organizationId, agent.getId()).isEmpty());
+    }
+
+    private void ownerIs(User agent, UserStatus ownerStatus, OrganizationMemberStatus memberStatus) {
+        UUID ownerId = agent.getAgentDetail().getOwnerUserId();
+        User owner = User.builder().id(ownerId).kind(UserKind.HUMAN).status(ownerStatus).build();
+        when(organizationMemberQueryService.findMember(organizationId, ownerId))
+                .thenReturn(Optional.of(OrganizationMember.builder().user(owner).status(memberStatus).build()));
     }
 
     private void assertSecretNeverLogged() {
@@ -380,6 +467,7 @@ class AgentRoutineServiceImplUnitTest {
                         .flow(flow)
                         .provider(provider)
                         .organizationId(organizationId)
+                        .ownerUserId(UUID.randomUUID())
                         .build())
                 .build();
     }

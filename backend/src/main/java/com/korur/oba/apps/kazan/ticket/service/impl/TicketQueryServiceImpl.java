@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -232,6 +233,11 @@ public class TicketQueryServiceImpl implements TicketQueryService {
                 });
 
         return ticketMapper.toAllTicketListResponse(ticket);
+    }
+
+    @Override
+    public Optional<Ticket> findEntityById(UUID ticketId) {
+        return ticketRepository.findById(ticketId);
     }
 
     @Override

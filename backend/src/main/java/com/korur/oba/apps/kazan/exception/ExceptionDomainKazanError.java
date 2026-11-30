@@ -23,6 +23,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     SEC_NOT_PULL_REQUEST_REVIEWER("KAZ_SEC_010", "Only a reviewer of this pull request share can approve it or withdraw the approval.", ExceptionCategory.SEC),
     SEC_CANNOT_REMOVE_CHANNEL_MEMBER("KAZ_SEC_011", "Only an organization owner or admin can remove another member from a channel.", ExceptionCategory.SEC),
     SEC_PULL_REQUEST_APPROVAL_REFUSED("KAZ_SEC_012", "You cannot approve this pull request. An approver needs a GitHub login on their membership and must not have opened it, pushed to it, authored a commit of it or own the agent that opened it.", ExceptionCategory.SEC),
+    SEC_AGENT_RUN_OF_ANOTHER_AGENT("KAZ_SEC_013", "This agent run belongs to another agent.", ExceptionCategory.SEC),
 
     // ── Validation (KAZ_VAL) ─────────────────────────────────────────────────
     VAL_SPRINT_NOT_PLANNED("KAZ_VAL_003", "Sprint must be in PLANNED status to start.", ExceptionCategory.VAL),
@@ -108,6 +109,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_PULL_REQUEST_SHARE_FOUND("KAZ_NOT_019", "Pull request share not found.", ExceptionCategory.NOT),
     NOT_CHECK_FOUND("KAZ_NOT_020", "Cyberscore check not found.", ExceptionCategory.NOT),
     NOT_VULNERABILITY_FOUND("KAZ_NOT_021", "Vulnerability not found.", ExceptionCategory.NOT),
+    NOT_AGENT_RUN_FOUND("KAZ_NOT_022", "Agent run not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -130,6 +132,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_BOARD_IN_OTHER_SPRINT_SERIES("KAZ_STA_018", "This board already belongs to another repeating sprint series. Turn that series off or unlink the board from its sprint first.", ExceptionCategory.STA),
     STA_BOARD_MEMBER_NOT_IN_ORGANIZATION("KAZ_STA_019", "This user is not a member of the board's organization.", ExceptionCategory.STA),
     STA_CHECK_NAME_DUPLICATE("KAZ_STA_020", "This organization already has a cyberscore check with this name.", ExceptionCategory.STA),
+    STA_AGENT_RUN_OPEN("KAZ_STA_021", "This ticket already has a queued or running agent run. Wait for it to end or cancel it first.", ExceptionCategory.STA),
+    STA_AGENT_RUN_NOT_QUEUED("KAZ_STA_022", "This agent run is not queued, so it cannot start.", ExceptionCategory.STA),
+    STA_AGENT_RUN_TICKET_CLOSED("KAZ_STA_023", "The ticket of this agent run is gone, done or no longer assigned to its agent, so the run was cancelled.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),
