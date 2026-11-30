@@ -2286,6 +2286,7 @@
       "label": "Pull request shared by {name}",
       "unknownReviewer": "Unknown member",
       "copy": "Copy",
+      "humanApproval": "Human approval",
       "approve": "Approve",
       "withdraw": "Withdraw approval",
       "edit": "Edit",
@@ -2301,6 +2302,85 @@
     "delete": {
       "title": "Delete this share?",
       "description": "The card is removed from the PR channel for everyone. The pull request on GitHub stays as it is."
+    }
+  },
+  "pullRequestApprovals": {
+    "title": "Pull request approval",
+    "backToChannel": "Back to PR channel",
+    "intro": "Approving posts the check \"Kazan human approval\" on the pull request's head commit. Someone who opened the pull request, pushed to it, authored a commit of it or owns the agent that opened it cannot approve it.",
+    "open": {
+      "label": "Pull request",
+      "placeholder": "https://github.com/owner/repository/pull/42",
+      "description": "Paste the pull request's GitHub URL, or write owner/repository#42.",
+      "submit": "Open",
+      "required": "Enter a pull request URL.",
+      "invalid": "Enter a GitHub pull request URL, such as https://github.com/owner/repository/pull/42, or owner/repository#42."
+    },
+    "empty": {
+      "title": "Open a pull request",
+      "description": "Paste a pull request URL above to see who worked on it and to approve it."
+    },
+    "loading": "Loading the pull request from GitHub...",
+    "loadError": "The approval view could not be loaded.",
+    "retry": "Retry",
+    "openInGithub": "Open in GitHub",
+    "headCommit": "Head commit",
+    "linkedTicket": "Ticket",
+    "author": "Opened by",
+    "pushers": "Pushed by",
+    "commitAuthors": "Commit authors",
+    "noPushers": "No push recorded",
+    "noCommitAuthors": "No commit author known",
+    "approval": {
+      "label": "Approval",
+      "none": "Not approved at this head commit",
+      "pending": "Waiting for GitHub to confirm the check. Approving again completes it.",
+      "approved": "Approved by {name} on {date}",
+      "unknownApprover": "an unknown member"
+    },
+    "headNote": "The approval holds for head commit {headSha} only. A new push needs a new approval.",
+    "headChanged": {
+      "title": "New commits were pushed",
+      "description": "You looked at head commit {reviewedHeadSha}, but the pull request's head is now {headSha}. An approval holds for one head only, so see who worked on {headSha} before you approve it.",
+      "show": "Show the new head"
+    },
+    "warnings": {
+      "title": "This pull request changes agent configuration. Read these files closely before you approve:",
+      "changedFilesIncomplete": "GitHub listed only part of the changed files, so changes to agent configuration may be missing here. Read the full diff on GitHub."
+    },
+    "approve": "Approve in Kazan",
+    "cannotApprove": "You cannot approve this pull request.",
+    "reasons": {
+      "NO_GITHUB_LOGIN": "Your membership has no GitHub login, so Kazan cannot check that you did not work on this pull request. An administrator of the organization has to add it.",
+      "COMMITS_INCOMPLETE": "GitHub lists only part of this pull request's commits, so not every author is known. It cannot be approved in Kazan.",
+      "COMMIT_WITHOUT_LOGIN": "A commit of this pull request has an author email that belongs to no GitHub account, so its author is unknown. It cannot be approved in Kazan.",
+      "PULL_REQUEST_AUTHOR": "You opened this pull request. Someone else has to approve it.",
+      "PUSHER": "You opened or pushed to this pull request. Someone else has to approve it.",
+      "COMMIT_AUTHOR": "You authored a commit of this pull request. Someone else has to approve it.",
+      "AGENT_OWNER": "You own the agent that opened this pull request. Someone else has to approve it.",
+      "ALREADY_APPROVED": "This head commit is approved already."
+    },
+    "errors": {
+      "approveFailed": "The pull request was not approved.",
+      "refused": "Kazan refused your approval of this pull request.",
+      "agentRefused": "An agent cannot approve pull requests. A person approves them.",
+      "roleRefused": "You need the Member role or higher in this organization to approve pull requests.",
+      "headMoved": "The pull request got a new head commit after you opened it. See who worked on the new head before you approve it.",
+      "approvalInProgress": "Another approval of this head commit is being completed. Try again in a moment.",
+      "alreadyApproved": "This head commit was approved already, possibly by someone else at the same moment.",
+      "commitWithoutLogin": "Commit {commitSha} has an author email that belongs to no GitHub account, so its author is unknown and the pull request cannot be approved in Kazan.",
+      "commitsIncomplete": "This pull request has more commits than GitHub lists ({limit}), so not every author is known and it cannot be approved in Kazan.",
+      "repositoryNotListed": "This repository is not on Kazan's list of repositories that need a human approval.",
+      "notConnected": "GitHub is not connected for this organization.",
+      "pullRequestNotFound": "GitHub has no such pull request.",
+      "approvalsAppNotConfigured": "The Kazan approvals App is not set up, so no approval can be posted. An administrator has to configure it.",
+      "unreachable": "GitHub could not be reached. Retry in a moment.",
+      "unconfirmed": "GitHub could not be reached, or did not confirm the approval check. Approve again in a moment.",
+      "credentialsRefused": "GitHub refused Kazan's credentials. An administrator has to check the GitHub Apps.",
+      "rateLimited": "GitHub's rate limit is reached. Wait a minute, then retry."
+    },
+    "messages": {
+      "approved": "Pull request approved"
     }
   },
   "columnSettings": {
