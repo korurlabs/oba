@@ -8,6 +8,7 @@ import { invalidatePeopleQueries } from "@/lib/invalidate-related-queries";
 import {
   createMachine,
   getMachine,
+  listAgents,
   listMachines,
   retireMachine,
   revokeMachineToken,
@@ -24,6 +25,7 @@ const KEYS = {
     [...KEYS.all(organizationId), "list", params] as const,
   detail: (organizationId: string, id: string) =>
     [...KEYS.all(organizationId), "detail", id] as const,
+  agents: (organizationId: string) => [...KEYS.all(organizationId), "agents"] as const,
 };
 
 export function useMachines(params: MachineQueryRequest = {}) {
@@ -43,6 +45,20 @@ export function useMachine(id: string) {
     queryFn: () => getMachine(id),
     enabled: id !== "",
     refetchInterval: MACHINES_REFETCH_MS,
+  });
+}
+
+/**
+ * The organization's agents, which tell an agent's cloud key from a person's
+ * machine. The platform lists them to an OWNER or ADMIN only, so for anyone
+ * else the query never runs and every machine shows as a machine.
+ */
+export function useAgents() {
+  const { organization, can } = useIdentity();
+  return useQuery({
+    queryKey: KEYS.agents(organization.organizationId),
+    queryFn: () => listAgents(organization.organizationId),
+    enabled: can("ADMIN"),
   });
 }
 
