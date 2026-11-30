@@ -12,6 +12,8 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.support.AbstractIngestIT;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
+import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -38,6 +40,20 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
         Object value = jdbcTemplate.queryForMap("SELECT identity_conflict_user_id FROM kaya.sessions WHERE session_id = ?", session)
                 .get("identity_conflict_user_id");
         return value == null ? null : value.toString();
+    }
+
+    private String userOf(String session) {
+        return jdbcTemplate.queryForObject("SELECT user_id::text FROM kaya.sessions WHERE session_id = ?", String.class, session);
+    }
+
+    private String gitAuthorEmailOf(String session) {
+        return jdbcTemplate.queryForObject("SELECT git_author_email FROM kaya.sessions WHERE session_id = ?", String.class,
+                session);
+    }
+
+    /** A new ROUTINE agent of the tenant with the Kaya grant; returns its user id. */
+    private String agent(Tenant tenant) {
+        return createAgent(tenant, "agent " + uniqueSuffix(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN", "KAYA");
     }
 
     private long auditEntries(String userId, String action) {
@@ -122,6 +138,41 @@ class IngestIdentityLearningIT extends AbstractIngestIT {
             assertEquals(1L, eventCount(session));
             assertEquals(machine.owner().userId(), jdbcTemplate.queryForObject(
                     "SELECT user_id::text FROM kaya.sessions WHERE session_id = ?", String.class, session));
+        }
+
+        @Test
+        void gitEmailOfAPersonOnAnAgentsMachine_isStoredOnTheAgentsSessionWithoutAConflict() throws Exception {
+            Tenant tenant = newTenant();
+            Person ada = signIn(tenant, "ada");
+            String agentId = agent(tenant);
+            Machine machine = registerMachineForUser(tenant, agentId, "cloud");
+            String session = sessionId();
+
+            send(machine.token(), withIdentity(machine, session, ada.email(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.acknowledgedSeq").value(1));
+
+            assertEquals(agentId, userOf(session));
+            assertEquals(ada.email(), gitAuthorEmailOf(session));
+            assertNull(conflictUserOf(session));
+        }
+
+        @Test
+        void gitEmailOfAnotherPerson_stillFlagsAPersonsSessionWhileTheAgentsSessionStaysUnflagged() throws Exception {
+            Tenant tenant = newTenant();
+            Machine adaMachine = registerMachine(tenant, signIn(tenant, "ada"), "laptop");
+            Person bo = signIn(tenant, "bo");
+            Machine agentMachine = registerMachineForUser(tenant, agent(tenant), "cloud");
+            String adaSession = sessionId();
+            String agentSession = sessionId();
+
+            send(agentMachine.token(), withIdentity(agentMachine, agentSession, bo.email(), null)).andExpect(status().isOk());
+            send(adaMachine.token(), withIdentity(adaMachine, adaSession, bo.email(), null)).andExpect(status().isOk());
+
+            assertNull(conflictUserOf(agentSession));
+            assertEquals(bo.userId(), conflictUserOf(adaSession));
+            assertEquals(adaMachine.owner().userId(), userOf(adaSession));
+            assertEquals(bo.email(), gitAuthorEmailOf(adaSession));
         }
 
         @Test
