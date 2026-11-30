@@ -2267,6 +2267,11 @@
       "unknownApprover": "an unknown member"
     },
     "headNote": "The approval holds for head commit {headSha} only. A new push needs a new approval.",
+    "headChanged": {
+      "title": "New commits were pushed",
+      "description": "You looked at head commit {reviewedHeadSha}, but the pull request's head is now {headSha}. An approval holds for one head only, so see who worked on {headSha} before you approve it.",
+      "show": "Show the new head"
+    },
     "warnings": {
       "title": "This pull request changes agent configuration. Read these files closely before you approve:",
       "changedFilesIncomplete": "GitHub listed only part of the changed files, so changes to agent configuration may be missing here. Read the full diff on GitHub."
@@ -2288,7 +2293,7 @@
       "refused": "Kazan refused your approval of this pull request.",
       "agentRefused": "An agent cannot approve pull requests. A person approves them.",
       "roleRefused": "You need the Member role or higher in this organization to approve pull requests.",
-      "headMoved": "The pull request got a new head commit after you opened it. The view now shows the new head: review it, then approve again.",
+      "headMoved": "The pull request got a new head commit after you opened it. See who worked on the new head before you approve it.",
       "approvalInProgress": "Another approval of this head commit is being completed. Try again in a moment.",
       "alreadyApproved": "This head commit was approved already, possibly by someone else at the same moment.",
       "commitWithoutLogin": "Commit {commitSha} has an author email that belongs to no GitHub account, so its author is unknown and the pull request cannot be approved in Kazan.",

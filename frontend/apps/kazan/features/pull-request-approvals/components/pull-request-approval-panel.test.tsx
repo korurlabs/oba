@@ -1,7 +1,8 @@
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { ApiError } from "@oba/shared/api/axios";
+import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
 import type { PullRequestApprovalViewResponse } from "../schemas";
 
@@ -22,6 +23,7 @@ interface ApproveState {
   isError: boolean;
   error: Error | null;
   mutate: (request: unknown) => void;
+  reset: () => void;
 }
 
 let viewState: ViewState;
@@ -112,8 +114,18 @@ beforeEach(() => {
     isFetching: false,
     refetch: () => Promise.resolve(),
   };
-  approveState = { isPending: false, isError: false, error: null, mutate: () => undefined };
+  approveState = {
+    isPending: false,
+    isError: false,
+    error: null,
+    mutate: () => undefined,
+    reset: () => {
+      approveState = { ...approveState, isError: false, error: null };
+    },
+  };
 });
+
+afterEach(cleanup);
 
 describe("PullRequestApprovalPanel facts", () => {
   test("shows the pull request, its author, pushers and commit authors", () => {
@@ -265,6 +277,90 @@ describe("PullRequestApprovalPanel approve", () => {
     expect(html).toContain("border-l-destructive");
     expect(html).toContain(escaped(messages.errors.approveFailed));
     expect(html).toContain(escaped(text));
+  });
+});
+
+describe("PullRequestApprovalPanel binds Approve to the head the reader saw", () => {
+  // The hooks are stand-ins that do not re-render on their own, so each step
+  // that changes their answer renders the panel again, as a query update would.
+  const tree = () => (
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      <PullRequestApprovalPanel repository="acme/api" number={42} />
+    </NextIntlClientProvider>
+  );
+  const newHead = () =>
+    makeView({ headSha: OTHER_SHA, pusherLogins: ["octo-author", "octo-agent"], warnings: ["AGENTS.md"] });
+
+  test("Approve sends the head the reader reviewed", async () => {
+    const sent: unknown[] = [];
+    approveState.mutate = (request) => sent.push(request);
+    const screen = await renderLive(tree());
+
+    await screen.byText(messages.approve)?.click();
+
+    expect(sent).toEqual([{ repository: "acme/api", number: 42, headSha: HEAD_SHA }]);
+  });
+
+  test("a re-read after a failed approval does not offer Approve for the new head until the reader shows it", async () => {
+    const sent: unknown[] = [];
+    approveState.mutate = (request) => {
+      sent.push(request);
+      // GitHub did not answer, and the re-read that follows finds a new push.
+      approveState = {
+        ...approveState,
+        isError: true,
+        error: new ApiError("Bad gateway", { status: 502, code: "GHB_UPS_001" }),
+      };
+      viewState = { ...viewState, data: newHead() };
+    };
+    const screen = await renderLive(tree());
+
+    await screen.byText(messages.approve)?.click();
+    await screen.rerender(tree());
+
+    expect(screen.byText(messages.approve)).toBeNull();
+    expect(screen.text()).toContain(messages.headChanged.title);
+    expect(screen.text()).toContain(
+      "You looked at head commit 0123456, but the pull request's head is now fedcba9.",
+    );
+    expect(screen.text()).not.toContain("octo-agent");
+    expect(screen.text()).toContain(messages.errors.unconfirmed);
+
+    await screen.byText(messages.headChanged.show)?.click();
+    await screen.rerender(tree());
+
+    expect(screen.text()).not.toContain(messages.headChanged.title);
+    expect(screen.text()).not.toContain(messages.errors.approveFailed);
+    expect(screen.text()).toContain("octo-agent");
+    expect(screen.text()).toContain("AGENTS.md");
+    expect(screen.text()).toContain("The approval holds for head commit fedcba9 only.");
+
+    await screen.byText(messages.approve)?.click();
+
+    expect(sent).toEqual([
+      { repository: "acme/api", number: 42, headSha: HEAD_SHA },
+      { repository: "acme/api", number: 42, headSha: OTHER_SHA },
+    ]);
+  });
+
+  test("a failed re-read and Retry do not adopt a new head either", async () => {
+    const screen = await renderLive(tree());
+
+    viewState = {
+      ...viewState,
+      data: undefined,
+      isError: true,
+      error: new ApiError("Bad gateway", { status: 502, code: "GHB_UPS_001" }),
+    };
+    await screen.rerender(tree());
+    expect(screen.text()).toContain(messages.loadError);
+
+    viewState = { ...viewState, data: newHead(), isError: false, error: null };
+    await screen.rerender(tree());
+
+    expect(screen.byText(messages.approve)).toBeNull();
+    expect(screen.text()).toContain(messages.headChanged.title);
+    expect(screen.byText(messages.headChanged.show)).not.toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { AlertCircle, AlertTriangle, ExternalLink, Loader2, Lock, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,9 +26,14 @@ import {
  * the reader may approve; otherwise the reason takes its place. Every text
  * from GitHub renders as plain text.
  *
+ * Approve binds to the head the reader has seen. When a re-read brings a
+ * new head, the details give way to a notice until the reader asks to see
+ * the new head, so a push never turns Approve into an approval of commits
+ * nobody looked at.
+ *
  * It reads the view on its own, so it can sit on the approval screen or
  * inside another panel. Give it a `key` of the pull request, so a switch to
- * another pull request starts without the previous one's refusal.
+ * another pull request starts without the previous one's refusal or head.
  */
 export function PullRequestApprovalPanel({ repository, number }: PullRequestReference) {
   const t = useTranslations("pullRequestApprovals");
@@ -37,6 +42,12 @@ export function PullRequestApprovalPanel({ repository, number }: PullRequestRefe
   const view = viewQuery.data;
   // The server answers with the repository as its approval list spells it.
   const shownRepository = view?.repositoryFullName ?? repository;
+  // Kept here rather than in the details: a failed re-read replaces the
+  // details with its error, and Retry must not adopt a new head unseen.
+  const [reviewedHeadSha, setReviewedHeadSha] = useState(view?.headSha);
+  if (view && reviewedHeadSha === undefined) {
+    setReviewedHeadSha(view.headSha);
+  }
 
   let body: ReactNode;
   if (viewQuery.isError) {
@@ -56,7 +67,14 @@ export function PullRequestApprovalPanel({ repository, number }: PullRequestRefe
       </div>
     );
   } else {
-    body = <ApprovalDetails view={view} reference={{ repository, number }} />;
+    body = (
+      <ApprovalDetails
+        view={view}
+        reference={{ repository, number }}
+        reviewedHeadSha={reviewedHeadSha ?? view.headSha}
+        onShowHead={setReviewedHeadSha}
+      />
+    );
   }
 
   return (
@@ -83,9 +101,14 @@ export function PullRequestApprovalPanel({ repository, number }: PullRequestRefe
 function ApprovalDetails({
   view,
   reference,
+  reviewedHeadSha,
+  onShowHead,
 }: {
   view: PullRequestApprovalViewResponse;
   reference: PullRequestReference;
+  /** The head the reader has seen; Approve sends it, whatever the view holds now. */
+  reviewedHeadSha: string;
+  onShowHead: (headSha: string) => void;
 }) {
   const t = useTranslations("pullRequestApprovals");
   const approve = useApprovePullRequest();
@@ -95,7 +118,37 @@ function ApprovalDetails({
   // The request names the pull request as the view's key does, so success
   // and failure refresh this view; the server compares the name ignoring case.
   const onApprove = () =>
-    approve.mutate({ repository: reference.repository, number: reference.number, headSha: view.headSha });
+    approve.mutate({ repository: reference.repository, number: reference.number, headSha: reviewedHeadSha });
+
+  const approveError = approve.isError ? (
+    <InlineAlert
+      variant="danger"
+      className="items-start"
+      icon={<AlertCircle />}
+      description={
+        <div className="space-y-1">
+          <p className="text-foreground font-medium">{t("errors.approveFailed")}</p>
+          <p>
+            {errorText(pullRequestApprovalErrorMessage(approve.error, "approve", reference.repository), approve.error)}
+          </p>
+        </div>
+      }
+    />
+  ) : null;
+
+  if (view.headSha !== reviewedHeadSha) {
+    // The failed approval was of the old head, so its error leaves with it.
+    const showNewHead = () => {
+      approve.reset();
+      onShowHead(view.headSha);
+    };
+    return (
+      <>
+        <HeadChangedNotice reviewedHeadSha={reviewedHeadSha} headSha={view.headSha} onShow={showNewHead} />
+        {approveError}
+      </>
+    );
+  }
 
   return (
     <>
@@ -173,26 +226,42 @@ function ApprovalDetails({
         ) : (
           <RefusalNotice reason={view.reason} />
         )}
-        {approve.isError && (
-          <InlineAlert
-            variant="danger"
-            className="items-start"
-            icon={<AlertCircle />}
-            description={
-              <div className="space-y-1">
-                <p className="text-foreground font-medium">{t("errors.approveFailed")}</p>
-                <p>
-                  {errorText(
-                    pullRequestApprovalErrorMessage(approve.error, "approve", reference.repository),
-                    approve.error,
-                  )}
-                </p>
-              </div>
-            }
-          />
-        )}
+        {approveError}
       </div>
     </>
+  );
+}
+
+/**
+ * In place of the details and Approve once a re-read brought a head the
+ * reader has not seen. The new head's people and warnings appear only when
+ * the reader asks for them, together with Approve for that head.
+ */
+function HeadChangedNotice({
+  reviewedHeadSha,
+  headSha,
+  onShow,
+}: {
+  reviewedHeadSha: string;
+  headSha: string;
+  onShow: () => void;
+}) {
+  const t = useTranslations("pullRequestApprovals.headChanged");
+  return (
+    <InlineAlert
+      variant="warning"
+      className="items-start"
+      icon={<AlertTriangle />}
+      description={
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-foreground font-medium">{t("title")}</p>
+          <p>{t("description", { reviewedHeadSha: shortSha(reviewedHeadSha), headSha: shortSha(headSha) })}</p>
+          <Button variant="outline" size="sm" onClick={onShow}>
+            {t("show")}
+          </Button>
+        </div>
+      }
+    />
   );
 }
 

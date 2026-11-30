@@ -2267,6 +2267,11 @@
       "unknownApprover": "een onbekend lid"
     },
     "headNote": "De goedkeuring geldt alleen voor head-commit {headSha}. Een nieuwe push vraagt een nieuwe goedkeuring.",
+    "headChanged": {
+      "title": "Er zijn nieuwe commits gepusht",
+      "description": "Je bekeek head-commit {reviewedHeadSha}, maar de head van de pull request is nu {headSha}. Een goedkeuring geldt voor één head, dus bekijk wie aan {headSha} werkte voordat je die goedkeurt.",
+      "show": "Toon de nieuwe head"
+    },
     "warnings": {
       "title": "Deze pull request wijzigt agentconfiguratie. Lees deze bestanden goed voordat je goedkeurt:",
       "changedFilesIncomplete": "GitHub gaf maar een deel van de gewijzigde bestanden, dus hier kunnen wijzigingen in agentconfiguratie ontbreken. Lees de volledige diff in GitHub."
@@ -2288,7 +2293,7 @@
       "refused": "Kazan weigert je goedkeuring van deze pull request.",
       "agentRefused": "Een agent kan geen pull requests goedkeuren. Dat doet een persoon.",
       "roleRefused": "Je hebt in deze organisatie de rol Lid of hoger nodig om pull requests goed te keuren.",
-      "headMoved": "De pull request kreeg een nieuwe head-commit nadat je hem opende. Hier staat nu de nieuwe head: bekijk die en keur daarna opnieuw goed.",
+      "headMoved": "De pull request kreeg een nieuwe head-commit nadat je hem opende. Bekijk wie aan de nieuwe head werkte voordat je hem goedkeurt.",
       "approvalInProgress": "Er wordt al een andere goedkeuring van deze head-commit afgerond. Probeer het zo opnieuw.",
       "alreadyApproved": "Deze head-commit was al goedgekeurd, misschien op hetzelfde moment door iemand anders.",
       "commitWithoutLogin": "Commit {commitSha} heeft een auteursmail die bij geen GitHub-account hoort, dus de auteur is onbekend en de pull request kan niet in Kazan worden goedgekeurd.",

@@ -2267,6 +2267,11 @@
       "unknownApprover": "bilinmeyen bir üye"
     },
     "headNote": "Onay yalnızca {headSha} head commit'i için geçerlidir. Yeni bir push yeni bir onay gerektirir.",
+    "headChanged": {
+      "title": "Yeni commit'ler push edildi",
+      "description": "{reviewedHeadSha} head commit'ine baktınız, ancak pull request'in head'i artık {headSha}. Onay yalnızca bir head için geçerlidir, bu yüzden onaylamadan önce {headSha} üzerinde kimin çalıştığını görün.",
+      "show": "Yeni head'i göster"
+    },
     "warnings": {
       "title": "Bu pull request ajan yapılandırmasını değiştiriyor. Onaylamadan önce bu dosyaları dikkatle okuyun:",
       "changedFilesIncomplete": "GitHub değişen dosyaların yalnızca bir kısmını listeledi, bu yüzden ajan yapılandırmasındaki değişiklikler burada eksik olabilir. Tüm diff'i GitHub'da okuyun."
@@ -2288,7 +2293,7 @@
       "refused": "Kazan bu pull request için onayınızı reddetti.",
       "agentRefused": "Bir ajan pull request onaylayamaz. Onları bir kişi onaylar.",
       "roleRefused": "Pull request onaylamak için bu organizasyonda Üye veya daha yüksek bir role sahip olmanız gerekir.",
-      "headMoved": "Siz açtıktan sonra pull request'e yeni bir head commit geldi. Görünüm artık yeni head'i gösteriyor: inceleyin, sonra tekrar onaylayın.",
+      "headMoved": "Siz açtıktan sonra pull request'e yeni bir head commit geldi. Onaylamadan önce yeni head üzerinde kimin çalıştığını görün.",
       "approvalInProgress": "Bu head commit için başka bir onay tamamlanıyor. Biraz sonra tekrar deneyin.",
       "alreadyApproved": "Bu head commit zaten onaylanmış, belki aynı anda başka biri tarafından.",
       "commitWithoutLogin": "{commitSha} commit'inin yazar e-postası hiçbir GitHub hesabına ait değil, bu yüzden yazarı bilinmiyor ve pull request Kazan'da onaylanamaz.",
