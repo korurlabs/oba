@@ -27,6 +27,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/install"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/kayatest"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/machinetest"
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
 	"github.com/korurlabs/oba-cli/internal/shrine/auth"
@@ -515,7 +516,8 @@ func TestDoctor_namesTheMachineTokenKayaRefusesOrThatIsMissing(t *testing.T) {
 	t.Setenv(machine.EnvToken, "kyt_revoked")
 	report, err := e.doctor(t)
 	e.wantFailed(t, report, err, "machine token", "repository list")
-	if check := checkNamed(t, report, "machine token"); !strings.Contains(check.Detail, "refused the machine token") {
+	if check := checkNamed(t, report, "machine token"); check.Detail != "Kaya refused the machine token: create one with New machine in Kaya "+
+		"and set it in KAYA_RECORDER_TOKEN or your Kagi personal environment" {
 		t.Fatalf("machine token: %+v", check)
 	}
 	if strings.Contains(describe(report), "kyt_revoked") {
@@ -530,6 +532,22 @@ func TestDoctor_namesTheMachineTokenKayaRefusesOrThatIsMissing(t *testing.T) {
 	e.wantFailed(t, report, err, "machine token", "repository list")
 	if check := checkNamed(t, report, "machine token"); !strings.Contains(check.Detail, machine.EnvToken) {
 		t.Fatalf("machine token: %+v", check)
+	}
+}
+
+func TestDoctor_aCloudRunNamesTheNetworkSecretKayaRefuses(t *testing.T) {
+	e := setupDelivered(t)
+	machinetest.Cloud(t, "0.7.0\n")
+	host := client.Host(os.Getenv(config.EnvAPIURL))
+	report, err := e.doctor(t)
+	e.wantFailed(t, report, err, "machine token", "repository list")
+	want := "Kaya refused the network secret of this environment for " + host + "; set a valid machine token as the network secret for " +
+		host + " in the settings of this cloud environment (New machine in Kaya creates one)"
+	if check := checkNamed(t, report, "machine token"); check.Detail != want {
+		t.Fatalf("machine token: %+v, want the detail %q", check, want)
+	}
+	if text := describe(report); strings.Contains(text, machine.EnvToken) || strings.Contains(text, "Kagi") {
+		t.Fatalf("doctor gave the advice of a laptop in a cloud run:\n%s", text)
 	}
 }
 

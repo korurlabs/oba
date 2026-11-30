@@ -118,22 +118,21 @@ func (c *Client) DeliveryRepositories(ctx context.Context) (DeliveryRepositories
 }
 
 // raw sends a GET and returns the status, headers and at most limit bytes of the body, for the
-// answers that are not always the JSON envelope (a 304, raw blob bytes).
+// answers that are not always the JSON envelope (a 304, raw blob bytes). A 401 to a proxied call
+// comes back as the error, marked with the Kaya host, since every caller would return it anyway.
 func (c *Client) raw(ctx context.Context, path string, header http.Header, limit int64) (*http.Response, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("build the request to %s: %w", path, err)
-	}
-	token, err := c.token(ctx)
-	if err != nil {
-		return nil, nil, err
 	}
 	for key, values := range header {
 		for _, value := range values {
 			req.Header.Add(key, value)
 		}
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	if err := c.authorize(ctx, req); err != nil {
+		return nil, nil, err
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, nil, fmt.Errorf("GET %s: %w", c.baseURL+path, err)
@@ -142,6 +141,9 @@ func (c *Client) raw(ctx context.Context, path string, header http.Header, limit
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the answer of GET %s: %w", path, err)
+	}
+	if c.proxied && resp.StatusCode == http.StatusUnauthorized {
+		return nil, nil, c.refusal(refusalOf(resp, raw))
 	}
 	return resp, raw, nil
 }
@@ -155,17 +157,11 @@ func decodeData(resp *http.Response, raw []byte, path string, out any) error {
 // decodePage is decodeData for a list answer: it also returns the envelope's paging details,
 // nil when the answer carries none.
 func decodePage(resp *http.Response, raw []byte, path string, out any) (*Pagination, error) {
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return nil, refusalOf(resp, raw)
+	}
 	var env envelope
 	decodeErr := json.Unmarshal(raw, &env)
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		apiErr := &APIError{Status: resp.StatusCode, Message: strings.TrimSpace(string(raw))}
-		if decodeErr == nil && env.Error != nil {
-			apiErr.Code = env.Error.Code
-			apiErr.Message = env.Error.Message
-			apiErr.ErrorValues = env.Error.ErrorValues
-		}
-		return nil, apiErr
-	}
 	if decodeErr != nil {
 		return nil, fmt.Errorf("parse the answer of GET %s: %w", path, decodeErr)
 	}
@@ -176,6 +172,19 @@ func decodePage(resp *http.Response, raw []byte, path string, out any) (*Paginat
 		return nil, fmt.Errorf("parse the data of GET %s: %w", path, err)
 	}
 	return env.Pagination, nil
+}
+
+// refusalOf is the APIError of a non-2xx answer: the code, message and values of its envelope,
+// else its body as the message.
+func refusalOf(resp *http.Response, raw []byte) *APIError {
+	apiErr := &APIError{Status: resp.StatusCode, Message: strings.TrimSpace(string(raw))}
+	var env envelope
+	if err := json.Unmarshal(raw, &env); err == nil && env.Error != nil {
+		apiErr.Code = env.Error.Code
+		apiErr.Message = env.Error.Message
+		apiErr.ErrorValues = env.Error.ErrorValues
+	}
+	return apiErr
 }
 
 // SigningKey is a public key Kaya signs releases with, or still trusts during a key rotation.

@@ -30,15 +30,16 @@ const (
 )
 
 // Machine is how a command reaches Kaya: the API with the machine token, found once per command
-// since each read may start kagi. API is nil without a token, and Err then says why.
+// since each read may start kagi. API is nil without a token, and Err then says why. In a cloud
+// run API sends no token, and the egress proxy adds the environment's network secret.
 type Machine struct {
 	API *client.Client
 	Err error
 }
 
 // ConnectMachine finds the machine token within onlineTimeout. Only an API that is reached over
-// neither https nor loopback is an error: without a token, a command works from its caches and
-// says why.
+// neither https nor loopback, or a cloud marker that cannot be used, is an error: without a token,
+// a command works from its caches and says why.
 func ConnectMachine(ctx context.Context) (Machine, error) {
 	apiURL := machine.APIURL()
 	if err := machine.CheckTransport(apiURL); err != nil {
@@ -50,7 +51,7 @@ func ConnectMachine(ctx context.Context) (Machine, error) {
 	if err != nil {
 		return Machine{Err: err}, nil
 	}
-	return Machine{API: client.New(apiURL, "", func(context.Context) (string, error) { return token, nil })}, nil
+	return Machine{API: machine.NewClient(apiURL, token)}, nil
 }
 
 // RefreshRepositoryList refreshes the cached repository list with the machine token; without a

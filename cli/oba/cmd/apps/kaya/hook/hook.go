@@ -21,7 +21,9 @@ func NewCmd() *cobra.Command {
 			"user-prompt-submit add the plan feedback oba kaya watch fetched for the session; record queues the event for Kaya in a " +
 			"checkout one of whose remotes is on the organization's repository list, as this machine last fetched it. " +
 			"Only session-start calls Kaya (without oba kaya launch to sync, and " +
-			"for at most 2 seconds each for plan feedback and for lessons). An error of the hook itself never blocks Claude Code. " +
+			"for at most 2 seconds each for plan feedback and for lessons). In a cloud run record also sends the session's queue " +
+			"after Stop (for at most 20 seconds) and SessionEnd (1 second), and a hook that finds no cached repository list " +
+			"fetches it (for at most 3 seconds). An error of the hook itself never blocks Claude Code. " +
 			"Kaya's managed settings drop-in registers every one of them; oba kaya install --managed renders it.",
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: hook.Names,

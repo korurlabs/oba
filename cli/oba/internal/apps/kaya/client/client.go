@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -38,13 +39,40 @@ type APIError struct {
 	Code        string
 	Message     string
 	ErrorValues map[string]any
+	// ProxyHost is the Kaya host of a call that the egress proxy of a cloud run signed with the
+	// environment's network secret; empty for a call the client signed itself.
+	ProxyHost string
 }
 
 func (e *APIError) Error() string {
+	text := fmt.Sprintf("Kaya API answered %d %s: %s", e.Status, e.Code, e.Message)
 	if e.Code == "" {
-		return fmt.Sprintf("Kaya API answered %d: %s", e.Status, e.Message)
+		text = fmt.Sprintf("Kaya API answered %d: %s", e.Status, e.Message)
 	}
-	return fmt.Sprintf("Kaya API answered %d %s: %s", e.Status, e.Code, e.Message)
+	if e.NetworkSecretRefused() {
+		// No credential is held in the VM, so the only one to fix is the network secret.
+		text += "; " + RefusedNetworkSecret(e.ProxyHost)
+	}
+	return text
+}
+
+// NetworkSecretRefused reports whether Kaya refused the network secret that the egress proxy of a
+// cloud run added to the call.
+func (e *APIError) NetworkSecretRefused() bool {
+	return e.Status == http.StatusUnauthorized && e.ProxyHost != ""
+}
+
+// RefusedNetworkSecret says that Kaya refused the network secret the egress proxy of a cloud run
+// adds for host. A cloud run holds no credential of its own, so its messages name this secret
+// where a laptop's name the machine token.
+func RefusedNetworkSecret(host string) string {
+	return "Kaya refused the network secret of this environment for " + host
+}
+
+// FixNetworkSecret says how a cloud run gets a credential Kaya accepts: the network secret lives
+// in the settings of the cloud environment, not in the VM.
+func FixNetworkSecret(host string) string {
+	return "set a valid machine token as the network secret for " + host + " in the settings of this cloud environment"
 }
 
 // IsCode reports whether err is an APIError with this code.
@@ -77,6 +105,8 @@ type Client struct {
 	baseURL string
 	orgID   string
 	token   TokenFunc
+	// proxied marks a client of a cloud run, which sends no Authorization header (see NewProxied).
+	proxied bool
 	http    *http.Client
 }
 
@@ -89,6 +119,16 @@ func New(baseURL, orgID string, token TokenFunc) *Client {
 		token:   token,
 		http:    &http.Client{Timeout: 60 * time.Second, Transport: httplog.Transport},
 	}
+}
+
+// NewProxied returns a client of the machine calls of a cloud run. It sends no Authorization
+// header: the egress proxy of the cloud environment adds the environment's network secret to each
+// request to the Kaya host once the request has left the VM, so the VM never holds the machine
+// token. The proxy is reached through http.DefaultTransport, which honours the proxy variables.
+func NewProxied(baseURL string) *Client {
+	c := New(baseURL, "", nil)
+	c.proxied = true
+	return c
 }
 
 // OrgID is the organization the client sends.
@@ -128,11 +168,9 @@ func (c *Client) do(ctx context.Context, method, path, contentType string, body 
 	if err != nil {
 		return fmt.Errorf("build the request to %s: %w", path, err)
 	}
-	token, err := c.token(ctx)
-	if err != nil {
+	if err := c.authorize(ctx, req); err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -162,7 +200,7 @@ func (c *Client) do(ctx context.Context, method, path, contentType string, body 
 		} else if decodeErr == nil && env.Message != "" {
 			apiErr.Message = env.Message
 		}
-		return apiErr
+		return c.refusal(apiErr)
 	}
 	if decodeErr != nil {
 		return fmt.Errorf("parse the answer of %s %s: %w", method, path, decodeErr)
@@ -174,4 +212,39 @@ func (c *Client) do(ctx context.Context, method, path, contentType string, body 
 		return fmt.Errorf("parse the data of %s %s: %w", method, path, err)
 	}
 	return nil
+}
+
+// authorize signs req with the client's token. A proxied client signs nothing, and drops any
+// Authorization header a caller set, so the network secret the proxy adds is the only credential
+// the request carries.
+func (c *Client) authorize(ctx context.Context, req *http.Request) error {
+	if c.proxied {
+		req.Header.Del("Authorization")
+		return nil
+	}
+	token, err := c.token(ctx)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	return nil
+}
+
+// refusal marks a refusal of a proxied call with the Kaya host, so that a 401 names the network
+// secret of the environment instead of a token the VM does not have.
+func (c *Client) refusal(apiErr *APIError) *APIError {
+	if !c.proxied {
+		return apiErr
+	}
+	apiErr.ProxyHost = Host(c.baseURL)
+	return apiErr
+}
+
+// Host is the host of a Kaya base URL, the name a cloud run's network secret is set for. A base
+// URL that names no host is returned as it is, so a message still says where the call went.
+func Host(baseURL string) string {
+	if parsed, err := url.Parse(baseURL); err == nil && parsed.Host != "" {
+		return parsed.Host
+	}
+	return baseURL
 }
