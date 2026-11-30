@@ -60,11 +60,38 @@ var recordEvents = []struct{ Event, Matcher string }{
 	{Event: "SessionEnd"},
 }
 
+// CloudObaPath is where the setup script of a Claude Code cloud environment installs oba. The
+// cloud hook entries name this fixed path, so an oba upgrade leaves the settings unchanged.
+const CloudObaPath = "/usr/local/bin/oba"
+
+// CloudMarkerPath is the file the setup script of a cloud environment writes last, after oba and
+// the git hooks are in place. A cloud hook entry runs oba only where it exists, so the same
+// entries do nothing on a laptop, where the drop-in registers Kaya's hooks.
+const CloudMarkerPath = "/etc/oba-kaya/cloud"
+
+// cloudRecordTimeouts are the record hook timeouts in seconds that differ in a cloud
+// environment, by event. They leave the record hook time to send the session's queue at Stop and
+// SessionEnd, before the environment can be reclaimed with the last events unsent.
+var cloudRecordTimeouts = map[string]int{"Stop": 25, "SessionEnd": 5}
+
+// cloudDenyRules refuse a cloud session the commands that review or merge a pull request, change
+// a ruleset or force a push. They match command text only, so they add depth to the limits
+// outside the session and are no seal on their own.
+var cloudDenyRules = []string{
+	"Bash(gh api *pulls/*/reviews*)",
+	"Bash(gh api *pulls/*/merge*)",
+	"Bash(gh api *rulesets*)",
+	"Bash(git push --force*)",
+	"Bash(git push -f*)",
+	"Bash(git push * +*)",
+}
+
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // RefuseRoot fails for the effective user id 0. Every file install writes belongs to the
-// developer, and the drop-in only needs root for one copy by a system binary, so oba never runs
-// as root and a binary the developer can replace never gains root.
+// developer, and the drop-in only needs root for one copy by a system binary, so oba never writes
+// as root and a binary the developer can replace never gains root. Only the print forms of
+// install, which write nothing, run as root, for the setup script of a cloud environment.
 func RefuseRoot(euid int) error {
 	if euid != 0 {
 		return nil
@@ -125,28 +152,12 @@ func RenderManaged(obaPath string) ([]byte, error) {
 		return nil, fmt.Errorf("the oba path %q is not absolute", obaPath)
 	}
 	oba := shellQuote(obaPath)
-	var events []string
-	groups := map[string][]hookGroup{}
-	add := func(event, matcher, command string, timeout int) {
-		if _, ok := groups[event]; !ok {
-			events = append(events, event)
-		}
-		groups[event] = append(groups[event], hookGroup{
-			Matcher: matcher,
-			Hooks:   []hookHandler{{Type: "command", Command: oba + " kaya hook " + command, Timeout: timeout}},
-		})
-	}
-	for _, event := range hookEvents {
-		add(event.Event, event.Matcher, event.Command, event.Timeout)
-	}
-	for _, event := range recordEvents {
-		add(event.Event, event.Matcher, recordCommand, recordTimeout)
-	}
-	hooks := jsonedit.NewObject()
-	for _, event := range events {
-		if err := hooks.Set(event, groups[event]); err != nil {
-			return nil, err
-		}
+	hooks, err := renderHooks(
+		func(subcommand string) string { return oba + " kaya hook " + subcommand },
+		func(string) int { return recordTimeout },
+	)
+	if err != nil {
+		return nil, err
 	}
 	dropIn := jsonedit.NewObject()
 	if err := dropIn.Set("hooks", hooks); err != nil {
@@ -156,6 +167,133 @@ func RenderManaged(obaPath string) ([]byte, error) {
 		return nil, err
 	}
 	return dropIn.Marshal()
+}
+
+// renderHooks renders the hooks object of Kaya's delivery hooks and its record hook, in the order
+// of hookEvents and recordEvents. Each entry runs command(subcommand), and the record entry of an
+// event waits recordTimeoutOf(event) seconds.
+func renderHooks(command func(subcommand string) string, recordTimeoutOf func(event string) int) (*jsonedit.Object, error) {
+	var events []string
+	groups := map[string][]hookGroup{}
+	add := func(event, matcher, subcommand string, timeout int) {
+		if _, ok := groups[event]; !ok {
+			events = append(events, event)
+		}
+		groups[event] = append(groups[event], hookGroup{
+			Matcher: matcher,
+			Hooks:   []hookHandler{{Type: "command", Command: command(subcommand), Timeout: timeout}},
+		})
+	}
+	for _, event := range hookEvents {
+		add(event.Event, event.Matcher, event.Command, event.Timeout)
+	}
+	for _, event := range recordEvents {
+		add(event.Event, event.Matcher, recordCommand, recordTimeoutOf(event.Event))
+	}
+	hooks := jsonedit.NewObject()
+	for _, event := range events {
+		if err := hooks.Set(event, groups[event]); err != nil {
+			return nil, err
+		}
+	}
+	return hooks, nil
+}
+
+// cloudHookCommand is the command of a cloud hook entry for oba kaya hook subcommand. Without the
+// marker it exits 0 and runs nothing. With the marker but without an executable oba it exits 2 and
+// names the missing oba on stderr, because a session in an environment marked as set up must not
+// go on without Kaya's hooks. Otherwise it replaces the shell with oba, which reads the hook's
+// input and gives Claude Code its exit status.
+func cloudHookCommand(markerPath, obaPath, subcommand string) string {
+	marker, oba := shellQuote(markerPath), shellQuote(obaPath)
+	return "[ -e " + marker + " ] || exit 0; [ -x " + oba + " ] || { printf 'oba kaya: %s is missing; " +
+		"the setup script of this environment did not install it\\n' " + oba + " >&2; exit 2; }; exec " +
+		oba + " kaya hook " + subcommand
+}
+
+// renderCloudHooks renders Kaya's hook entries for a cloud environment: every entry wrapped by
+// cloudHookCommand around the oba of the setup script, with the cloud record timeouts.
+func renderCloudHooks() (*jsonedit.Object, error) {
+	return renderHooks(
+		func(subcommand string) string { return cloudHookCommand(CloudMarkerPath, CloudObaPath, subcommand) },
+		func(event string) int {
+			if timeout, ok := cloudRecordTimeouts[event]; ok {
+				return timeout
+			}
+			return recordTimeout
+		},
+	)
+}
+
+// attribution is the attribution setting of Claude Code. A cloud session does not read the
+// person's user settings, so a managed source has to hide the commit trailer, the pull request
+// line and the session link that Claude Code adds by default.
+type attribution struct {
+	Commit     string `json:"commit"`
+	PR         string `json:"pr"`
+	SessionURL bool   `json:"sessionUrl"`
+}
+
+// noAttribution hides every attribution. Empty strings and false, rather than attribution false,
+// are read by every Claude Code version that knows the setting.
+var noAttribution = attribution{Commit: "", PR: "", SessionURL: false}
+
+// RenderServerManaged renders the server-managed settings an Owner pastes into the Claude Code
+// admin settings when a cloud environment does not load the cloud policy drop-in: merge, so that
+// a laptop keeps applying its own drop-in beside them, no attribution, and the cloud hook
+// entries, which do nothing on a laptop. It holds no statusLine and no claudeMd, which would
+// replace a laptop's own under merge. It needs no input, so every oba renders the same bytes.
+func RenderServerManaged() ([]byte, error) {
+	hooks, err := renderCloudHooks()
+	if err != nil {
+		return nil, err
+	}
+	settings := jsonedit.NewObject()
+	if err := settings.Set("managedSourcesBehavior", "merge"); err != nil {
+		return nil, err
+	}
+	if err := settings.Set("attribution", noAttribution); err != nil {
+		return nil, err
+	}
+	if err := settings.Set("hooks", hooks); err != nil {
+		return nil, err
+	}
+	return settings.Marshal()
+}
+
+// cloudPermissions is the permissions setting of the cloud policy.
+type cloudPermissions struct {
+	DisableBypassPermissionsMode string   `json:"disableBypassPermissionsMode"`
+	Deny                         []string `json:"deny"`
+}
+
+// RenderCloudPolicy renders the managed settings drop-in that the setup script of a cloud
+// environment installs: no bypass of permissions, the deny rules, managed permission rules and
+// managed hooks only, so that a hook or a rule planted in a branch's project settings never runs
+// in a cloud session, then no attribution and the cloud hook entries. It needs no input, so every
+// oba renders the same bytes.
+func RenderCloudPolicy() ([]byte, error) {
+	hooks, err := renderCloudHooks()
+	if err != nil {
+		return nil, err
+	}
+	policy := jsonedit.NewObject()
+	if err := policy.Set("permissions", cloudPermissions{DisableBypassPermissionsMode: "disable", Deny: cloudDenyRules}); err != nil {
+		return nil, err
+	}
+	if err := policy.Set("allowManagedPermissionRulesOnly", true); err != nil {
+		return nil, err
+	}
+	if err := policy.Set("allowManagedHooksOnly", true); err != nil {
+		return nil, err
+	}
+	if err := policy.Set("attribution", noAttribution); err != nil {
+		return nil, err
+	}
+	if err := policy.Set("hooks", hooks); err != nil {
+		return nil, err
+	}
+	return policy.Marshal()
 }
 
 // ManagedPlan is the drop-in install --managed renders and where it belongs.

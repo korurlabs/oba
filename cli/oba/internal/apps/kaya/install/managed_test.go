@@ -3,8 +3,11 @@ package install
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -262,4 +265,297 @@ func TestLoadInForce_readsTheProofAndRefusesAMalformedOne(t *testing.T) {
 			}
 		})
 	}
+}
+
+// settingsKeys parses rendered settings and returns their top-level keys in order.
+func settingsKeys(t *testing.T, content []byte) []string {
+	t.Helper()
+	decoder := json.NewDecoder(bytes.NewReader(content))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		t.Fatalf("the settings are not a JSON object: %v\n%s", err, content)
+	}
+	var keys []string
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, token.(string))
+		var skip json.RawMessage
+		if err := decoder.Decode(&skip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return keys
+}
+
+// cloudRenderers are the renderers of the two kinds of cloud settings, by name.
+var cloudRenderers = []struct {
+	name   string
+	render func() ([]byte, error)
+}{
+	{name: "server-managed settings", render: RenderServerManaged},
+	{name: "cloud policy", render: RenderCloudPolicy},
+}
+
+func render(t *testing.T, renderer func() ([]byte, error)) []byte {
+	t.Helper()
+	content, err := renderer()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return content
+}
+
+func TestRenderServerManaged_holdsMergeNoAttributionAndTheHooksOnly(t *testing.T) {
+	content := render(t, RenderServerManaged)
+
+	if got := strings.Join(settingsKeys(t, content), ","); got != "managedSourcesBehavior,attribution,hooks" {
+		t.Fatalf("keys = %s, want managedSourcesBehavior, attribution and hooks only, so no statusLine and no claudeMd", got)
+	}
+	var settings struct {
+		ManagedSourcesBehavior string          `json:"managedSourcesBehavior"`
+		Attribution            json.RawMessage `json:"attribution"`
+	}
+	if err := json.Unmarshal(content, &settings); err != nil {
+		t.Fatal(err)
+	}
+	if settings.ManagedSourcesBehavior != "merge" {
+		t.Fatalf("managedSourcesBehavior = %q, want merge", settings.ManagedSourcesBehavior)
+	}
+	if got := compactJSON(t, settings.Attribution); got != `{"commit":"","pr":"","sessionUrl":false}` {
+		t.Fatalf("attribution = %s", got)
+	}
+}
+
+func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks(t *testing.T) {
+	content := render(t, RenderCloudPolicy)
+
+	want := "permissions,allowManagedPermissionRulesOnly,allowManagedHooksOnly,attribution,hooks"
+	if got := strings.Join(settingsKeys(t, content), ","); got != want {
+		t.Fatalf("keys = %s, want %s", got, want)
+	}
+	var policy struct {
+		Permissions                     json.RawMessage `json:"permissions"`
+		AllowManagedPermissionRulesOnly json.RawMessage `json:"allowManagedPermissionRulesOnly"`
+		AllowManagedHooksOnly           json.RawMessage `json:"allowManagedHooksOnly"`
+		Attribution                     json.RawMessage `json:"attribution"`
+	}
+	if err := json.Unmarshal(content, &policy); err != nil {
+		t.Fatal(err)
+	}
+	wantPermissions := `{"disableBypassPermissionsMode":"disable","deny":["Bash(gh api *pulls/*/reviews*)",` +
+		`"Bash(gh api *pulls/*/merge*)","Bash(gh api *rulesets*)","Bash(git push --force*)","Bash(git push -f*)",` +
+		`"Bash(git push * +*)"]}`
+	if got := compactJSON(t, policy.Permissions); got != wantPermissions {
+		t.Fatalf("permissions = %s, want %s", got, wantPermissions)
+	}
+	if string(policy.AllowManagedPermissionRulesOnly) != "true" || string(policy.AllowManagedHooksOnly) != "true" {
+		t.Fatalf("allowManagedPermissionRulesOnly = %s, allowManagedHooksOnly = %s, want both true",
+			policy.AllowManagedPermissionRulesOnly, policy.AllowManagedHooksOnly)
+	}
+	if got := compactJSON(t, policy.Attribution); got != `{"commit":"","pr":"","sessionUrl":false}` {
+		t.Fatalf("attribution = %s", got)
+	}
+}
+
+func compactJSON(t *testing.T, raw json.RawMessage) string {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, raw); err != nil {
+		t.Fatalf("%s: %v", raw, err)
+	}
+	return buf.String()
+}
+
+// cloudHookEntry is one hook entry of the cloud settings, flattened.
+type cloudHookEntry struct {
+	event, matcher, command string
+	timeout                 int
+}
+
+func cloudHookEntries(t *testing.T, content []byte) []cloudHookEntry {
+	t.Helper()
+	var settings struct {
+		Hooks json.RawMessage `json:"hooks"`
+	}
+	if err := json.Unmarshal(content, &settings); err != nil {
+		t.Fatal(err)
+	}
+	var entries []cloudHookEntry
+	for _, event := range settingsKeys(t, settings.Hooks) {
+		var hooks map[string][]hookGroup
+		if err := json.Unmarshal(settings.Hooks, &hooks); err != nil {
+			t.Fatal(err)
+		}
+		for _, group := range hooks[event] {
+			if len(group.Hooks) != 1 || group.Hooks[0].Type != "command" {
+				t.Fatalf("%s holds the group %+v, want one command hook", event, group)
+			}
+			entries = append(entries, cloudHookEntry{event: event, matcher: group.Matcher, command: group.Hooks[0].Command, timeout: group.Hooks[0].Timeout})
+		}
+	}
+	return entries
+}
+
+func TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts(t *testing.T) {
+	const oba = "/usr/local/bin/oba"
+	laptop, err := RenderManaged(oba)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []cloudHookEntry
+	for _, entry := range cloudHookEntries(t, laptop) {
+		subcommand := strings.TrimPrefix(entry.command, oba+" kaya hook ")
+		entry.command = "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; " +
+			"the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; " +
+			"exec /usr/local/bin/oba kaya hook " + subcommand
+		if subcommand == "record" && entry.event == "Stop" {
+			entry.timeout = 25
+		}
+		want = append(want, entry)
+	}
+	for _, renderer := range cloudRenderers {
+		t.Run(renderer.name, func(t *testing.T) {
+			got := cloudHookEntries(t, render(t, renderer.render))
+
+			if len(got) != len(want) {
+				t.Fatalf("%d hook entries, want the %d of the drop-in: %+v", len(got), len(want), got)
+			}
+			for i := range want {
+				if got[i] != want[i] {
+					t.Fatalf("entry %d = %+v, want %+v", i, got[i], want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestCloudSettings_giveTheStopAndSessionEndRecordHooks25And5Seconds(t *testing.T) {
+	for _, renderer := range cloudRenderers {
+		t.Run(renderer.name, func(t *testing.T) {
+			timeouts := map[string]int{}
+			for _, entry := range cloudHookEntries(t, render(t, renderer.render)) {
+				if strings.HasSuffix(entry.command, "; exec /usr/local/bin/oba kaya hook record") {
+					timeouts[entry.event] = entry.timeout
+				}
+			}
+			if timeouts["Stop"] != 25 || timeouts["SessionEnd"] != 5 {
+				t.Fatalf("record timeouts = %v, want Stop 25 and SessionEnd 5", timeouts)
+			}
+		})
+	}
+}
+
+func TestCloudSettings_areByteIdenticalOnEveryRun(t *testing.T) {
+	for _, renderer := range cloudRenderers {
+		t.Run(renderer.name, func(t *testing.T) {
+			first := render(t, renderer.render)
+			for range 20 {
+				if next := render(t, renderer.render); !bytes.Equal(first, next) {
+					t.Fatalf("two renderings differ:\n%s\n%s", first, next)
+				}
+			}
+		})
+	}
+}
+
+// fakeOba writes an oba at path that records its process id, its arguments and its input next to
+// it, and exits 7.
+func fakeOba(t *testing.T, path string) (pidFile, argsFile, inputFile string) {
+	t.Helper()
+	dir := t.TempDir()
+	pidFile, argsFile, inputFile = filepath.Join(dir, "pid"), filepath.Join(dir, "args"), filepath.Join(dir, "input")
+	write(t, path, "#!/bin/sh\nprintf '%s' \"$$\" > '"+pidFile+"'\nprintf '%s|' \"$@\" > '"+argsFile+"'\n"+
+		"cat > '"+inputFile+"'\nexit 7\n")
+	if err := os.Chmod(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return pidFile, argsFile, inputFile
+}
+
+// runCloudHook runs command as Claude Code runs a command hook, with sh -c and the event on
+// stdin, and returns the process id of the shell, its stderr and its exit status.
+func runCloudHook(t *testing.T, command string) (int, string, int) {
+	t.Helper()
+	var stderr bytes.Buffer
+	cmd := exec.Command("sh", "-c", command)
+	cmd.Stdin = strings.NewReader(`{"hook_event_name":"Stop"}`)
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	var exitErr *exec.ExitError
+	switch {
+	case err == nil:
+		return cmd.Process.Pid, stderr.String(), 0
+	case errors.As(err, &exitErr):
+		return cmd.Process.Pid, stderr.String(), exitErr.ExitCode()
+	}
+	t.Fatalf("sh did not run: %v", err)
+	return 0, "", 0
+}
+
+func TestCloudHookCommand_runsObaOnlyWithTheMarkerAndRefusesWithoutOba(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a b's dir")
+	marker, oba := filepath.Join(dir, "cloud"), filepath.Join(dir, "bin", "oba")
+	command := cloudHookCommand(marker, oba, "record")
+
+	t.Run("without the marker it exits 0 and runs nothing", func(t *testing.T) {
+		_, argsFile, _ := fakeOba(t, oba)
+
+		_, stderr, status := runCloudHook(t, command)
+
+		if status != 0 || stderr != "" {
+			t.Fatalf("exit status %d, stderr %q, want 0 and nothing", status, stderr)
+		}
+		if _, err := os.Stat(argsFile); !os.IsNotExist(err) {
+			t.Fatalf("oba ran without the marker: %v", err)
+		}
+	})
+
+	write(t, marker, "1.2.3\n")
+
+	t.Run("with the marker it execs oba with the hook's input", func(t *testing.T) {
+		pidFile, argsFile, inputFile := fakeOba(t, oba)
+
+		pid, stderr, status := runCloudHook(t, command)
+
+		if status != 7 || stderr != "" {
+			t.Fatalf("exit status %d, stderr %q, want the 7 of oba and nothing", status, stderr)
+		}
+		if got := readFile(t, argsFile); got != "kaya|hook|record|" {
+			t.Fatalf("oba got %q", got)
+		}
+		if got := readFile(t, inputFile); got != `{"hook_event_name":"Stop"}` {
+			t.Fatalf("oba read %q", got)
+		}
+		if got := readFile(t, pidFile); got != strconv.Itoa(pid) {
+			t.Fatalf("oba ran as process %s, not in place of the shell %d", got, pid)
+		}
+	})
+
+	wantStderr := "oba kaya: " + oba + " is missing; the setup script of this environment did not install it\n"
+	t.Run("with the marker and an oba that cannot run it exits 2", func(t *testing.T) {
+		fakeOba(t, oba)
+		if err := os.Chmod(oba, 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		_, stderr, status := runCloudHook(t, command)
+
+		if status != 2 || stderr != wantStderr {
+			t.Fatalf("exit status %d, stderr %q, want 2 and %q", status, stderr, wantStderr)
+		}
+	})
+
+	t.Run("with the marker and no oba it exits 2", func(t *testing.T) {
+		if err := os.Remove(oba); err != nil {
+			t.Fatal(err)
+		}
+
+		_, stderr, status := runCloudHook(t, command)
+
+		if status != 2 || stderr != wantStderr {
+			t.Fatalf("exit status %d, stderr %q, want 2 and %q", status, stderr, wantStderr)
+		}
+	})
 }
