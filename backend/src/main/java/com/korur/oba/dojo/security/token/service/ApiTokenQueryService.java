@@ -5,6 +5,7 @@ package com.korur.oba.dojo.security.token.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -14,7 +15,8 @@ import com.korur.oba.dojo.security.token.entity.ApiToken;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
 
 /**
- * Looks up API tokens: the token of a request, and the live tokens of the subjects a list shows.
+ * Looks up API tokens: the token of a request, the live tokens of the subjects a list shows, and the
+ * tokens of agents that end soon.
  */
 public interface ApiTokenQueryService {
 
@@ -39,4 +41,15 @@ public interface ApiTokenQueryService {
      * @return the unrevoked tokens, expired ones included, at most one per subject
      */
     List<ApiToken> findLive(ApiTokenKind kind, Collection<UUID> subjectIds);
+
+    /**
+     * Finds the unrevoked tokens of agents, of every kind, that end after one instant and at or
+     * before another: the agent's own token and the Kaya machine token of a machine registered
+     * for the agent. An expired token ends at or before the first instant, so it is not found.
+     *
+     * @param after the earliest end, excluded; usually the present
+     * @param until the latest end, included
+     * @return the tokens, the earliest end first
+     */
+    List<ApiToken> findLiveOfAgentsEndingBetween(Instant after, Instant until);
 }
