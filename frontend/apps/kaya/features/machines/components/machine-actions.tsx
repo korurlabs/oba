@@ -19,8 +19,8 @@ import {
   useRevokeMachineToken,
   useRotateMachineToken,
 } from "../hooks/use-machines";
-import type { MachineAgent, MachineResponse } from "../schemas";
-import { machinePermissions } from "./machine-text";
+import type { MachineResponse } from "../schemas";
+import { machinePermissions, type CloudKeyAgent } from "./machine-text";
 import { TokenReveal } from "./token-reveal";
 
 type MachineActionKind = "rotate" | "revoke" | "retire";
@@ -41,7 +41,7 @@ type MachineAction = {
 export type MachineActionsProps = {
   machine: MachineResponse;
   /** The agent whose cloud key the machine is; null or left out for a person's machine. */
-  agent?: MachineAgent | null;
+  agent?: CloudKeyAgent | null;
   /**
    * "buttons" shows one button per action, as on the machine's page; "menu"
    * puts them behind one icon button, so a table row stays compact.
@@ -54,7 +54,7 @@ export type MachineActionsProps = {
  * sends with; an agent's cloud key is that token, kept by an admin for the
  * agent's runs.
  */
-function actionTexts(machine: MachineResponse, agent: MachineAgent | null) {
+function actionTexts(machine: MachineResponse, agent: CloudKeyAgent | null) {
   const name = machine.machineName;
   const prefix = machine.token?.tokenPrefix ?? "";
   if (agent !== null) {

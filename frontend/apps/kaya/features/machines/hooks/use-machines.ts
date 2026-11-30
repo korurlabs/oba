@@ -49,16 +49,17 @@ export function useMachine(id: string) {
 }
 
 /**
- * The organization's agents, which tell an agent's cloud key from a person's
- * machine. The platform lists them to an OWNER or ADMIN only, so for anyone
- * else the query never runs and every machine shows as a machine.
+ * The organization's agents: the choice of agent for a new cloud key, and,
+ * for a machine that leaves out its user's kind, whether it is a cloud key.
+ * The platform lists them to an OWNER or ADMIN only, so for anyone else the
+ * query never runs; `enabled` holds the read until it is needed.
  */
-export function useAgents() {
+export function useAgents(options: { enabled?: boolean } = {}) {
   const { organization, can } = useIdentity();
   return useQuery({
     queryKey: KEYS.agents(organization.organizationId),
     queryFn: () => listAgents(organization.organizationId),
-    enabled: can("ADMIN"),
+    enabled: (options.enabled ?? true) && can("ADMIN"),
   });
 }
 

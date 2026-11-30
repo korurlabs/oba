@@ -12,7 +12,7 @@ import { useNow } from "@/lib/use-now";
 
 import { useAgents, useMachines } from "../hooks/use-machines";
 import { MachineStatusSchema, type MachineQueryRequest, type MachineStatus } from "../schemas";
-import { agentsByUserId } from "./machine-text";
+import { agentsByUserId, needsAgentList } from "./machine-text";
 import { MachinesTable } from "./machines-table";
 import { NewCloudKeyDialog } from "./new-cloud-key-dialog";
 import { NewMachineDialog } from "./new-machine-dialog";
@@ -33,7 +33,7 @@ function CreateButtons() {
 
 /**
  * Every machine of the organization with its Claude usage, reloaded every
- * minute. An admin also sees which machines are agents' cloud keys.
+ * minute, with each agent's machine shown as that agent's cloud key.
  */
 export function MachinesPage() {
   const [status, setStatus] = useQueryState(
@@ -42,9 +42,10 @@ export function MachinesPage() {
   );
   const params: MachineQueryRequest = { status };
   const machines = useMachines(params);
-  const agents = useAgents();
-  const now = useNow(USAGE_TICK_MS);
   const rows = machines.data?.data ?? [];
+  const fallback = needsAgentList(rows);
+  const agents = useAgents({ enabled: fallback });
+  const now = useNow(USAGE_TICK_MS);
   const agentsById = agentsByUserId(agents.data?.data ?? []);
 
   const statusCategory: FilterCategory = {
@@ -80,7 +81,7 @@ export function MachinesPage() {
         }
         create={<CreateButtons />}
       />
-      {agents.error !== null && (
+      {fallback && agents.error !== null && (
         <p className="text-warning-text text-sm" role="status">
           The agents could not be loaded, so their cloud keys show as machines:{" "}
           {describeError(agents.error)}

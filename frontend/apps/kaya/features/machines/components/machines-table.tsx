@@ -16,13 +16,16 @@ function Missing() {
   return <span className="text-muted-foreground">{NOT_REPORTED}</span>;
 }
 
-/** No agents: what a viewer who may not list them, or a list still loading, gives. */
+/** No agents: the list is not needed, may not be read by the viewer, or is still loading. */
 const NO_AGENTS: ReadonlyMap<string, MachineAgent> = new Map();
 
 export type MachinesTableProps = {
   machines: readonly MachineResponse[];
   now: number;
-  /** The organization's agents by user id, which mark their machines as cloud keys. */
+  /**
+   * The organization's agents by user id, which mark the cloud keys among the
+   * machines that leave out their user's kind.
+   */
   agents?: ReadonlyMap<string, MachineAgent>;
 };
 

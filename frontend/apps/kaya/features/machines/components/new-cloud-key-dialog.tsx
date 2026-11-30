@@ -79,7 +79,6 @@ export function NewCloudKeyDialog() {
     machineName: string;
     agentName: string;
   } | null>(null);
-  const agents = useAgents();
 
   if (!can("ADMIN")) return null;
 
@@ -90,7 +89,6 @@ export function NewCloudKeyDialog() {
       setError(firstIssue(parsed.error));
       return;
     }
-    const agent = (agents.data?.data ?? []).find((entry: MachineAgent) => entry.id === agentId);
     setError(null);
     create.mutate(parsed.data, {
       onSuccess: (response) => {
@@ -105,7 +103,8 @@ export function NewCloudKeyDialog() {
         setCreated({
           token: data.token,
           machineName: data.machine.machineName,
-          agentName: agent?.name ?? data.machine.userDisplayName ?? data.machine.userId,
+          // The machine's user is the agent, so its display name is the agent's name.
+          agentName: data.machine.userDisplayName ?? data.machine.userId,
         });
       },
       onError: (failure: unknown) => setError(describeError(failure)),

@@ -31,12 +31,31 @@ export function agentsByUserId(agents: readonly MachineAgent[]): ReadonlyMap<str
   return new Map(agents.map((agent: MachineAgent) => [agent.id, agent]));
 }
 
-/** The agent whose cloud key the machine is, or null for a person's machine. */
+/** The agent a cloud key belongs to: its user id and its name. */
+export type CloudKeyAgent = Pick<MachineAgent, "id" | "name">;
+
+/**
+ * The agent whose cloud key the machine is, or null for a person's machine.
+ * The machine names its user's kind and, for an agent, the agent's name, so
+ * every member sees which machines are cloud keys. An older API leaves the
+ * kind out; then only the organization's agent list tells, which an OWNER or
+ * ADMIN may read, and for anyone else the machine stays a person's machine.
+ */
 export function cloudKeyAgent(
-  machine: Pick<MachineResponse, "userId">,
+  machine: Pick<MachineResponse, "userId" | "userDisplayName" | "userKind">,
   agents: ReadonlyMap<string, MachineAgent>
-): MachineAgent | null {
-  return agents.get(machine.userId) ?? null;
+): CloudKeyAgent | null {
+  if (machine.userKind === undefined) return agents.get(machine.userId) ?? null;
+  return machine.userKind === "AGENT"
+    ? { id: machine.userId, name: machine.userDisplayName ?? machine.userId }
+    : null;
+}
+
+/** Whether a machine leaves out its user's kind, so that only the agent list tells its cloud keys. */
+export function needsAgentList(machines: readonly Pick<MachineResponse, "userKind">[]): boolean {
+  return machines.some(
+    (machine: Pick<MachineResponse, "userKind">) => machine.userKind === undefined
+  );
 }
 
 /** The agents a cloud key may be registered for: the active ones. */

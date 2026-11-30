@@ -21,6 +21,7 @@ import {
   agentsByUserId,
   CLOUD_KEY_LABEL,
   cloudKeyAgent,
+  needsAgentList,
   NOT_REPORTED,
 } from "./machine-text";
 import { MachineUsage } from "./machine-usage";
@@ -41,13 +42,14 @@ function orMissing(value: string | null | undefined): ReactNode {
 
 /**
  * One machine: what it reported, its token, its usage and its actions. An
- * agent's machine is shown to an admin as the agent's cloud key.
+ * agent's machine is shown as the agent's cloud key.
  */
 export function MachineDetail({ machineId }: { machineId: string }) {
   const machine = useMachine(machineId);
-  const agents = useAgents();
-  const now = useNow(USAGE_TICK_MS);
   const data = machine.data?.data ?? null;
+  const fallback = data !== null && needsAgentList([data]);
+  const agents = useAgents({ enabled: fallback });
+  const now = useNow(USAGE_TICK_MS);
 
   if (machine.error !== null && data === null) {
     if (
@@ -108,7 +110,7 @@ export function MachineDetail({ machineId }: { machineId: string }) {
           </>
         }
       />
-      {agents.error !== null && (
+      {fallback && agents.error !== null && (
         <p className="text-warning-text text-sm" role="status">
           The agents could not be loaded, so a cloud key shows as a machine:{" "}
           {describeError(agents.error)}
