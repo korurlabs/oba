@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.mockito.Mockito.doReturn;
 
 // 3. Java SDK
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
@@ -25,6 +29,7 @@ import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApproval
 import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestApprovalCheckAlertService;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.dto.GithubApprovalCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubApprovalCheckRunPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -38,7 +43,9 @@ import com.korur.oba.shrine.agent.support.AbstractAgentIT;
  *
  * The unexplained check opens one P1 incident ticket, created by the Oba system actor on the board
  * the organization routes GitHub alerts to, and leaves one record of its check run; a second round
- * adds neither. The explained check raises nothing.
+ * adds neither. The explained check raises nothing. A head with more check runs than are read opens
+ * one incident of its own, also across rounds. Each completed round stores the repository's mark,
+ * and the next round reads the closed pull requests from there.
  */
 class PullRequestApprovalCheckAlertIT extends AbstractAgentIT {
 
@@ -79,9 +86,13 @@ class PullRequestApprovalCheckAlertIT extends AbstractAgentIT {
 
         doReturn(List.of(pullRequest(unexplainedNumber, unexplainedHeadSha), pullRequest(explainedNumber,
                 explainedHeadSha))).when(githubClient).listOpenPullRequests(APPROVAL_REPOSITORY);
-        doReturn(List.of(new GithubApprovalCheckRunPayload(unexplainedCheckRunId, UUID.randomUUID().toString(),
-                true))).when(githubApprovalsClient).listApprovalCheckRuns(APPROVAL_REPOSITORY, unexplainedHeadSha);
-        doReturn(List.of(new GithubApprovalCheckRunPayload(explainedCheckRunId, approvalId.toString(), true)))
+        doReturn(List.of()).when(githubClient)
+                .listClosedPullRequestsUpdatedSince(eq(APPROVAL_REPOSITORY), any(Instant.class));
+        doReturn(new GithubApprovalCheckRunListPayload(List.of(new GithubApprovalCheckRunPayload(unexplainedCheckRunId,
+                UUID.randomUUID().toString(), true)), true))
+                .when(githubApprovalsClient).listApprovalCheckRuns(APPROVAL_REPOSITORY, unexplainedHeadSha);
+        doReturn(new GithubApprovalCheckRunListPayload(List.of(new GithubApprovalCheckRunPayload(explainedCheckRunId,
+                approvalId.toString(), true)), true))
                 .when(githubApprovalsClient).listApprovalCheckRuns(APPROVAL_REPOSITORY, explainedHeadSha);
     }
 
@@ -111,11 +122,21 @@ class PullRequestApprovalCheckAlertIT extends AbstractAgentIT {
     }
 
     private List<Map<String, Object>> incidentTickets(long checkRunId) {
+        return incidentTickets(PullRequestApprovalCheckAlertConstant.INCIDENT_KEY_PREFIX + checkRunId);
+    }
+
+    private List<Map<String, Object>> incidentTickets(String incidentKey) {
         return jdbcTemplate.queryForList("SELECT t.priority::text AS priority, t.type::text AS type, "
                         + "a.type::text AS creator FROM kazan.tickets t "
                         + "JOIN kazan.system_actors a ON a.id = t.created_by_system_actor_id "
-                        + "WHERE t.board_id = ? AND t.incident_key = ?", boardId,
-                PullRequestApprovalCheckAlertConstant.INCIDENT_KEY_PREFIX + checkRunId);
+                        + "WHERE t.board_id = ? AND t.incident_key = ?", boardId, incidentKey);
+    }
+
+    private long headClaimRows(String headSha) {
+        Long count = jdbcTemplate.queryForObject("SELECT count(*) FROM kazan.pull_request_approval_check_alerts "
+                + "WHERE check_run_id IS NULL AND head_sha = ? AND organization_id = ?", Long.class, headSha,
+                tenant.organization().getId());
+        return count == null ? 0 : count;
     }
 
     private long claimRows(long checkRunId) {
@@ -123,6 +144,14 @@ class PullRequestApprovalCheckAlertIT extends AbstractAgentIT {
                 + "WHERE check_run_id = ? AND organization_id = ?", Long.class, checkRunId,
                 tenant.organization().getId());
         return count == null ? 0 : count;
+    }
+
+    private List<Instant> marks() {
+        return jdbcTemplate.queryForList("SELECT checked_until FROM kazan.pull_request_approval_check_marks "
+                        + "WHERE organization_id = ? AND repository_full_name = ?", Timestamp.class,
+                tenant.organization().getId(), APPROVAL_REPOSITORY).stream()
+                .map(Timestamp::toInstant)
+                .toList();
     }
 
     @Test
@@ -155,5 +184,47 @@ class PullRequestApprovalCheckAlertIT extends AbstractAgentIT {
         assertThat(raised).isZero();
         assertThat(incidentTickets(unexplainedCheckRunId)).hasSize(1);
         assertThat(claimRows(unexplainedCheckRunId)).isEqualTo(1);
+    }
+
+    @Test
+    void reconcileChecks_headOverTheReadLimit_opensOneIncidentAndRecordsOneHeadClaimAcrossRounds() {
+        // Arrange
+        doReturn(new GithubApprovalCheckRunListPayload(List.of(), false))
+                .when(githubApprovalsClient).listApprovalCheckRuns(APPROVAL_REPOSITORY, unexplainedHeadSha);
+
+        // Act
+        int firstRound = pullRequestApprovalCheckAlertService.reconcileChecks(tenant.organization().getId(),
+                APPROVAL_REPOSITORY);
+        int secondRound = pullRequestApprovalCheckAlertService.reconcileChecks(tenant.organization().getId(),
+                APPROVAL_REPOSITORY);
+
+        // Assert
+        assertThat(firstRound).isEqualTo(1);
+        assertThat(secondRound).isZero();
+        List<Map<String, Object>> tickets =
+                incidentTickets(PullRequestApprovalCheckAlertConstant.LIMIT_INCIDENT_KEY_PREFIX + unexplainedHeadSha);
+        assertThat(tickets).hasSize(1);
+        assertThat(tickets.getFirst()).containsEntry("priority", "P1").containsEntry("creator", "OBA");
+        assertThat(headClaimRows(unexplainedHeadSha)).isEqualTo(1);
+    }
+
+    @Test
+    void reconcileChecks_completedRounds_storeTheMarkAndAdvanceItAndTheNextRoundReadsFromIt() {
+        // Arrange
+        Instant beforeFirstRound = Instant.now().minusSeconds(1);
+        pullRequestApprovalCheckAlertService.reconcileChecks(tenant.organization().getId(), APPROVAL_REPOSITORY);
+        List<Instant> firstMarks = marks();
+
+        // Act
+        pullRequestApprovalCheckAlertService.reconcileChecks(tenant.organization().getId(), APPROVAL_REPOSITORY);
+
+        // Assert
+        assertThat(firstMarks).hasSize(1);
+        assertThat(firstMarks.getFirst()).isAfter(beforeFirstRound);
+        List<Instant> secondMarks = marks();
+        assertThat(secondMarks).hasSize(1);
+        assertThat(secondMarks.getFirst()).isAfter(firstMarks.getFirst());
+        verify(githubClient).listClosedPullRequestsUpdatedSince(APPROVAL_REPOSITORY,
+                firstMarks.getFirst().minus(PullRequestApprovalCheckAlertConstant.CLOSED_READ_OVERLAP));
     }
 }
