@@ -120,6 +120,8 @@ public final class AgentPullRequestConstant {
     // ── Field names and actions ─────────────────────────────────────────────
 
     public static final String FIELD_TICKET_ID = AgentRunConstant.FIELD_TICKET_ID;
+    public static final String FIELD_HELD_HEAD_SHA = "heldHeadSha";
+    public static final String FIELD_HELD_PATHS = "heldPaths";
 
     /**
      * The action an agent caller is refused when it tries to release a held run.

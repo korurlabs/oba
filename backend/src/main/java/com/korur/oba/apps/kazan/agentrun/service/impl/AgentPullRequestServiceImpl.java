@@ -203,7 +203,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 return;
             }
             if (hold.held()) {
-                holdRun(pullRequest, AgentRunKind.FIX, hold, agentUserId.get());
+                holdRun(pullRequest, AgentRunKind.FIX, hold, agentUserId.get(), snapshot.getHeadSha());
                 return;
             }
             if (queueRun(pullRequest, AgentRunKind.FIX, agentUserId.get(), pullRequest.getPendingReviewComments(),
@@ -243,12 +243,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // configuration again, so its files are read once more, before any row is locked.
         Hold recheck = snapshot.getHeldRunKind() == null || sameHead(snapshot.getHeldHeadSha(), snapshot.getHeadSha())
                 ? null : readHold(snapshot);
-        Optional<AgentRun> released = transactionTemplate.execute((TransactionStatus status) ->
+        Release release = transactionTemplate.execute((TransactionStatus status) ->
                 releaseLocked(caller, organizationId, ticketId, snapshot, recheck));
-        if (released == null || released.isEmpty()) {
-            throw agentPullRequestValidator.runHeldAgain(snapshot);
+        if (release == null || release.run().isEmpty()) {
+            throw agentPullRequestValidator.runHeldAgain(release == null ? snapshot : release.pullRequest());
         }
-        return released.get();
+        return release.run().get();
     }
 
     /**
@@ -258,9 +258,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * read keeps the hold for the next release to read.
      *
      * @param recheck the files of the snapshot's head, or null when the snapshot's head was the held one
-     * @return the queued run, or empty when the run stays held
+     * @return the queued run, or none when the run stays held, with the pull request as the release left it
      */
-    private Optional<AgentRun> releaseLocked(User caller, UUID organizationId, UUID ticketId,
+    private Release releaseLocked(User caller, UUID organizationId, UUID ticketId,
                                              AgentPullRequest snapshot, Hold recheck) {
         AgentPullRequest pullRequest = lockOpen(snapshot.getId());
         if (pullRequest == null) {
@@ -284,11 +284,11 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 ? sameHead(pullRequest.getHeldHeadSha(), pullRequest.getHeadSha())
                 : sameHead(snapshot.getHeadSha(), pullRequest.getHeadSha());
         if (!filesOfCurrentHead) {
-            return Optional.empty();
+            return new Release(Optional.empty(), pullRequest);
         }
         if (recheck != null && recheck.held()) {
-            holdRun(pullRequest, kind, recheck, agentUserId);
-            return Optional.empty();
+            holdRun(pullRequest, kind, recheck, agentUserId, snapshot.getHeadSha());
+            return new Release(Optional.empty(), pullRequest);
         }
         pullRequest.setHeldRunKind(null);
         pullRequest.setHeldPaths(null);
@@ -305,7 +305,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HELD_RUN_RELEASED, pullRequest.getId(), ticketId, kind,
                 caller.getId(), run.get().getId());
-        return run;
+        return new Release(run, pullRequest);
     }
 
     // ── Changes, each in its own transaction ────────────────────────────────
@@ -426,7 +426,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             }
             if (verdict.state() == AgentPullRequestCiState.RED && isCiFixDue(pullRequest)) {
                 if (hold.held()) {
-                    holdRun(pullRequest, AgentRunKind.CI_FIX, hold, agentUserId.get());
+                    holdRun(pullRequest, AgentRunKind.CI_FIX, hold, agentUserId.get(), headSha);
                 } else {
                     queueRun(pullRequest, AgentRunKind.CI_FIX, agentUserId.get(), null, null);
                 }
@@ -462,10 +462,17 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 comment);
     }
 
-    private void holdRun(AgentPullRequest pullRequest, AgentRunKind kind, Hold hold, UUID agentUserId) {
+    /**
+     * Holds a FIX or CI_FIX run on the head whose changed files were read, and names the agent
+     * configuration paths, or the unreadable list, in a ticket comment.
+     *
+     * @param headSha the head whose changed files the hold read
+     */
+    private void holdRun(AgentPullRequest pullRequest, AgentRunKind kind, Hold hold, UUID agentUserId,
+                         String headSha) {
         pullRequest.setHeldRunKind(kind);
         pullRequest.setHeldPaths(hold.paths().toArray(new String[0]));
-        pullRequest.setHeldHeadSha(pullRequest.getHeadSha());
+        pullRequest.setHeldHeadSha(headSha);
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_HELD, pullRequest.getId(), pullRequest.getNumber(),
                 kind, hold.unreadable(), hold.paths());
         String comment = hold.unreadable()
@@ -682,5 +689,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
 
         private static final Hold NONE = new Hold(false, false, List.of());
         private static final Hold UNREADABLE = new Hold(true, true, List.of());
+    }
+
+    /**
+     * The outcome of a release under the row lock: the queued run, or none when the run stays held,
+     * and the pull request as the release left it, whose hold a refusal names.
+     */
+    private record Release(Optional<AgentRun> run, AgentPullRequest pullRequest) {
     }
 }

@@ -83,6 +83,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -506,6 +507,31 @@ class AgentPullRequestServiceImplUnitTest {
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
             verify(agentRunTicketReporter).comment(eq(ORGANIZATION_ID), eq(AGENT_USER_ID), eq(TICKET_ID),
                     contains(AGENT_CONFIG_PATH));
+        }
+
+        // The refusal names what holds the run now, so the next release is a release of exactly that head,
+        // which reads nothing again.
+        @Test
+        void heldAgainOnAMovedHead_refusalNamesTheHeadAndPathsAndTheNextReleaseOfThatHeadQueuesTheRun() {
+            holdCiFixOn(OTHER_SHA);
+            stubLocked();
+            stubPlanApproved();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH)), true),
+                    List.of(AGENT_CONFIG_PATH));
+            ConflictException refused = assertThrows(ConflictException.class,
+                    () -> service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID));
+            stubQueueable();
+
+            AgentRun released = service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID);
+
+            assertEquals("KAZ_STA_037", refused.getErrorCode());
+            assertEquals(HEAD_SHA, refused.getErrorValues().get(AgentPullRequestConstant.FIELD_HELD_HEAD_SHA));
+            assertEquals(List.of(AGENT_CONFIG_PATH),
+                    refused.getErrorValues().get(AgentPullRequestConstant.FIELD_HELD_PATHS));
+            assertEquals(AgentRunKind.CI_FIX, released.getKind());
+            assertNull(pullRequest.getHeldHeadSha());
+            verify(githubClient, times(1)).listPullRequestFiles(REPOSITORY, 7);
         }
 
         @Test

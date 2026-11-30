@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -80,14 +82,21 @@ public class AgentPullRequestValidator {
     /**
      * Builds the refusal for a release on a pull request whose head moved since the hold, when the
      * files of the new head keep the run held, so the person reads the new diff before releasing it.
+     * The refusal names the head the run is now held on and the agent configuration paths that hold
+     * it, the same paths the hold's ticket comment names, so the person's next release is a release
+     * of exactly that head. An unreadable file list names no path.
      *
-     * @param pullRequest the pull request whose run stays held
-     * @return STA_AGENT_RUN_HELD_AGAIN naming the ticket
+     * @param pullRequest the pull request as the release left it, with the run still held
+     * @return STA_AGENT_RUN_HELD_AGAIN naming the ticket, the held head and the held paths
      */
     public ConflictException runHeldAgain(AgentPullRequest pullRequest) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentPullRequestExceptionLogConstant.RUN_HELD_AGAIN,
                 pullRequest.getId(), pullRequest.getTicketId());
-        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_HELD_AGAIN,
-                Map.of(AgentPullRequestConstant.FIELD_TICKET_ID, pullRequest.getTicketId().toString()));
+        Map<String, Object> errorValues = new LinkedHashMap<>();
+        errorValues.put(AgentPullRequestConstant.FIELD_TICKET_ID, pullRequest.getTicketId().toString());
+        errorValues.put(AgentPullRequestConstant.FIELD_HELD_HEAD_SHA, pullRequest.getHeldHeadSha());
+        errorValues.put(AgentPullRequestConstant.FIELD_HELD_PATHS,
+                pullRequest.getHeldPaths() == null ? List.of() : List.of(pullRequest.getHeldPaths()));
+        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_HELD_AGAIN, errorValues);
     }
 }

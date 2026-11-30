@@ -121,7 +121,8 @@ public interface AgentPullRequestService {
      * @param ticketId       the ticket
      * @return the queued run
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_HELD_AGAIN
-     *         when the new head holds the run again, STA_AGENT_RUN_NOTHING_TO_RETRY when the plan is no
+     *         when the new head holds the run again, naming the head it is now held on and the agent
+     *         configuration paths that hold it, STA_AGENT_RUN_NOTHING_TO_RETRY when the plan is no
      *         longer APPROVED
      */
     AgentRun releaseHeldRun(User caller, UUID organizationId, UUID ticketId);
