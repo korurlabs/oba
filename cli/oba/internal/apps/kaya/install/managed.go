@@ -74,6 +74,12 @@ const CloudMarkerPath = "/etc/oba-kaya/cloud"
 // SessionEnd, before the environment can be reclaimed with the last events unsent.
 var cloudRecordTimeouts = map[string]int{"Stop": 25, "SessionEnd": 5}
 
+// cloudStopEvents are the events at which exit status 2 of a hook keeps Claude or a subagent from
+// stopping and continues the conversation. A cloud session runs unattended, so blocking its end
+// would keep it running and spending although no retry brings a missing oba back. SessionEnd is
+// not one of them: status 2 there blocks nothing and only shows stderr.
+var cloudStopEvents = map[string]bool{"Stop": true, "SubagentStop": true}
+
 // cloudDenyRules refuse a cloud session the commands that review or merge a pull request, change
 // a ruleset or force a push. They match command text only, so they add depth to the limits
 // outside the session and are no seal on their own.
@@ -153,7 +159,7 @@ func RenderManaged(obaPath string) ([]byte, error) {
 	}
 	oba := shellQuote(obaPath)
 	hooks, err := renderHooks(
-		func(subcommand string) string { return oba + " kaya hook " + subcommand },
+		func(_, subcommand string) string { return oba + " kaya hook " + subcommand },
 		func(string) int { return recordTimeout },
 	)
 	if err != nil {
@@ -170,9 +176,9 @@ func RenderManaged(obaPath string) ([]byte, error) {
 }
 
 // renderHooks renders the hooks object of Kaya's delivery hooks and its record hook, in the order
-// of hookEvents and recordEvents. Each entry runs command(subcommand), and the record entry of an
-// event waits recordTimeoutOf(event) seconds.
-func renderHooks(command func(subcommand string) string, recordTimeoutOf func(event string) int) (*jsonedit.Object, error) {
+// of hookEvents and recordEvents. Each entry of an event runs command(event, subcommand), and the
+// record entry of an event waits recordTimeoutOf(event) seconds.
+func renderHooks(command func(event, subcommand string) string, recordTimeoutOf func(event string) int) (*jsonedit.Object, error) {
 	var events []string
 	groups := map[string][]hookGroup{}
 	add := func(event, matcher, subcommand string, timeout int) {
@@ -181,7 +187,7 @@ func renderHooks(command func(subcommand string) string, recordTimeoutOf func(ev
 		}
 		groups[event] = append(groups[event], hookGroup{
 			Matcher: matcher,
-			Hooks:   []hookHandler{{Type: "command", Command: command(subcommand), Timeout: timeout}},
+			Hooks:   []hookHandler{{Type: "command", Command: command(event, subcommand), Timeout: timeout}},
 		})
 	}
 	for _, event := range hookEvents {
@@ -199,23 +205,31 @@ func renderHooks(command func(subcommand string) string, recordTimeoutOf func(ev
 	return hooks, nil
 }
 
-// cloudHookCommand is the command of a cloud hook entry for oba kaya hook subcommand. Without the
-// marker it exits 0 and runs nothing. With the marker but without an executable oba it exits 2 and
-// names the missing oba on stderr, because a session in an environment marked as set up must not
-// go on without Kaya's hooks. Otherwise it replaces the shell with oba, which reads the hook's
-// input and gives Claude Code its exit status.
-func cloudHookCommand(markerPath, obaPath, subcommand string) string {
+// cloudHookCommand is the command of a cloud hook entry of event for oba kaya hook subcommand.
+// Without the marker it exits 0 and runs nothing. With the marker but without an executable oba it
+// names the missing oba on stderr and exits 2, which blocks the tool call or the prompt, because a
+// session in an environment marked as set up must not go on without Kaya's hooks. At the events of
+// cloudStopEvents it exits 1 instead, a non-blocking error, so the session still ends. Otherwise
+// it replaces the shell with oba, which reads the hook's input and gives Claude Code its exit
+// status.
+func cloudHookCommand(markerPath, obaPath, event, subcommand string) string {
 	marker, oba := shellQuote(markerPath), shellQuote(obaPath)
+	missingStatus := "2"
+	if cloudStopEvents[event] {
+		missingStatus = "1"
+	}
 	return "[ -e " + marker + " ] || exit 0; [ -x " + oba + " ] || { printf 'oba kaya: %s is missing; " +
-		"the setup script of this environment did not install it\\n' " + oba + " >&2; exit 2; }; exec " +
-		oba + " kaya hook " + subcommand
+		"the setup script of this environment did not install it\\n' " + oba + " >&2; exit " + missingStatus +
+		"; }; exec " + oba + " kaya hook " + subcommand
 }
 
 // renderCloudHooks renders Kaya's hook entries for a cloud environment: every entry wrapped by
 // cloudHookCommand around the oba of the setup script, with the cloud record timeouts.
 func renderCloudHooks() (*jsonedit.Object, error) {
 	return renderHooks(
-		func(subcommand string) string { return cloudHookCommand(CloudMarkerPath, CloudObaPath, subcommand) },
+		func(event, subcommand string) string {
+			return cloudHookCommand(CloudMarkerPath, CloudObaPath, event, subcommand)
+		},
 		func(event string) int {
 			if timeout, ok := cloudRecordTimeouts[event]; ok {
 				return timeout

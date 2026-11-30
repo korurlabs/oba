@@ -407,8 +407,12 @@ func TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts(t *te
 	var want []cloudHookEntry
 	for _, entry := range cloudHookEntries(t, laptop) {
 		subcommand := strings.TrimPrefix(entry.command, oba+" kaya hook ")
+		missingStatus := "2"
+		if entry.event == "Stop" || entry.event == "SubagentStop" {
+			missingStatus = "1"
+		}
 		entry.command = "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; " +
-			"the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit 2; }; " +
+			"the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit " + missingStatus + "; }; " +
 			"exec /usr/local/bin/oba kaya hook " + subcommand
 		if subcommand == "record" && entry.event == "Stop" {
 			entry.timeout = 25
@@ -497,7 +501,7 @@ func runCloudHook(t *testing.T, command string) (int, string, int) {
 func TestCloudHookCommand_runsObaOnlyWithTheMarkerAndRefusesWithoutOba(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "a b's dir")
 	marker, oba := filepath.Join(dir, "cloud"), filepath.Join(dir, "bin", "oba")
-	command := cloudHookCommand(marker, oba, "record")
+	command := cloudHookCommand(marker, oba, "PreToolUse", "record")
 
 	t.Run("without the marker it exits 0 and runs nothing", func(t *testing.T) {
 		_, argsFile, _ := fakeOba(t, oba)
@@ -558,4 +562,38 @@ func TestCloudHookCommand_runsObaOnlyWithTheMarkerAndRefusesWithoutOba(t *testin
 			t.Fatalf("exit status %d, stderr %q, want 2 and %q", status, stderr, wantStderr)
 		}
 	})
+}
+
+func TestCloudSettings_letAStopEndWithoutObaAndBlockEveryOtherEvent(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a b's dir")
+	marker, oba := filepath.Join(dir, "cloud"), filepath.Join(dir, "bin", "oba")
+	write(t, marker, "1.2.3\n")
+	wantStderr := "oba kaya: " + oba + " is missing; the setup script of this environment did not install it\n"
+
+	for _, renderer := range cloudRenderers {
+		t.Run(renderer.name, func(t *testing.T) {
+			ran := map[string]bool{}
+			for _, entry := range cloudHookEntries(t, render(t, renderer.render)) {
+				command := strings.ReplaceAll(entry.command, CloudMarkerPath, shellQuote(marker))
+				command = strings.ReplaceAll(command, CloudObaPath, shellQuote(oba))
+				want := 2
+				if entry.event == "Stop" || entry.event == "SubagentStop" {
+					want = 1
+				}
+
+				_, stderr, status := runCloudHook(t, command)
+
+				if status != want || stderr != wantStderr {
+					t.Fatalf("%s without oba: exit status %d, stderr %q, want %d and %q",
+						entry.event, status, stderr, want, wantStderr)
+				}
+				ran[entry.event] = true
+			}
+			for _, event := range []string{"Stop", "SubagentStop", "SessionEnd", "PreToolUse"} {
+				if !ran[event] {
+					t.Fatalf("no %s entry ran", event)
+				}
+			}
+		})
+	}
 }
