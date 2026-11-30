@@ -17,4 +17,6 @@ public final class AgentPullRequestExceptionLogConstant {
             "Held run not released, no run is held on the pull request: pullRequestId={}, ticketId={}";
     public static final String AGENT_NOT_FIREABLE =
             "Held run not released, the agent cannot be fired: ticketId={}, agentUserId={}";
+    public static final String RUN_HELD_AGAIN =
+            "Held run not released, the pull request's new head holds it again: pullRequestId={}, ticketId={}";
 }

@@ -155,6 +155,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_AGENT_WORKFLOW_NOT_PUBLISHED("KAZ_STA_031", "The workflow of this agent run has no published version, so the run failed. An organization admin must publish it first.", ExceptionCategory.STA),
     STA_AGENT_RUN_NOT_HELD("KAZ_STA_035", "No agent run is held on the pull request of this ticket, so there is nothing to release.", ExceptionCategory.STA),
     STA_AGENT_RUN_NOT_FIREABLE("KAZ_STA_036", "The agent of this ticket cannot be fired: it has no active owner or no routine. Fix the agent, then retry.", ExceptionCategory.STA),
+    STA_AGENT_RUN_HELD_AGAIN("KAZ_STA_037", "The pull request has a new head since its run was held, so the run stays held: the new head changes agent configuration, its files could not be read, or it moved again during the release. Read the new diff, then retry.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

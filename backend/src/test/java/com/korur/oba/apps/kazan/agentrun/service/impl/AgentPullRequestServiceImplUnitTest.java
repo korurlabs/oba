@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,8 +28,10 @@ import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
@@ -38,12 +41,14 @@ import com.korur.oba.apps.kazan.agentrun.helper.AgentConfigPathMatcher;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kazan.agentrun.helper.ReviewEventFilter;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestDeliveryRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
@@ -79,6 +84,7 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -104,6 +110,8 @@ class AgentPullRequestServiceImplUnitTest {
     private AgentPullRequestDeliveryRepository agentPullRequestDeliveryRepository;
     @Mock
     private AgentRunRepository agentRunRepository;
+    @Mock
+    private AgentPlanRepository agentPlanRepository;
     @Mock
     private AgentRunService agentRunService;
     @Mock
@@ -138,7 +146,8 @@ class AgentPullRequestServiceImplUnitTest {
         AgentPullRequestProperties properties = new AgentPullRequestProperties();
         properties.setMaxCiRounds(MAX_CI_ROUNDS);
         service = new AgentPullRequestServiceImpl(agentPullRequestRepository, agentPullRequestDeliveryRepository,
-                agentRunRepository, agentRunService, new AgentPullRequestValidator(loggingService), agentRunValidator,
+                agentRunRepository, agentPlanRepository, agentRunService, new AgentPullRequestValidator(loggingService),
+                agentRunValidator,
                 agentValidator, properties, agentConfigPathMatcher, reviewEventFilter, agentRunTicketReporter,
                 agentRoutineService, ticketQueryService, githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService);
@@ -460,10 +469,9 @@ class AgentPullRequestServiceImplUnitTest {
 
         @Test
         void heldCiFixRun_queuesItAndClearsTheHold() {
-            pullRequest.setCiState(AgentPullRequestCiState.RED);
-            pullRequest.setHeldRunKind(AgentRunKind.CI_FIX);
-            pullRequest.setHeldPaths(new String[] {AGENT_CONFIG_PATH});
+            holdCiFixOn(HEAD_SHA);
             stubLocked();
+            stubPlanApproved();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
             stubQueueable();
 
@@ -473,7 +481,66 @@ class AgentPullRequestServiceImplUnitTest {
             assertSame(released, savedRun());
             assertNull(pullRequest.getHeldRunKind());
             assertNull(pullRequest.getHeldPaths());
+            assertNull(pullRequest.getHeldHeadSha());
             assertEquals(1, pullRequest.getCiRoundsUsed());
+            // The person read the files of this head when the run was held, so they are not read again.
+            verifyNoInteractions(githubClient);
+        }
+
+        @Test
+        void headMovedAndTheNewHeadAddsAgentConfiguration_holdsAgainOnTheNewHeadAndQueuesNothing() {
+            holdCiFixOn(OTHER_SHA);
+            stubLocked();
+            stubPlanApproved();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts"), file(AGENT_CONFIG_PATH)), true),
+                    List.of(AGENT_CONFIG_PATH));
+
+            ConflictException refused = assertThrows(ConflictException.class,
+                    () -> service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID));
+
+            assertEquals("KAZ_STA_037", refused.getErrorCode());
+            assertEquals(AgentRunKind.CI_FIX, pullRequest.getHeldRunKind());
+            assertArrayEquals(new String[] {AGENT_CONFIG_PATH}, pullRequest.getHeldPaths());
+            assertEquals(HEAD_SHA, pullRequest.getHeldHeadSha());
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verify(agentRunTicketReporter).comment(eq(ORGANIZATION_ID), eq(AGENT_USER_ID), eq(TICKET_ID),
+                    contains(AGENT_CONFIG_PATH));
+        }
+
+        @Test
+        void headMovedAndTheNewHeadIsClean_releasesTheRun() {
+            holdCiFixOn(OTHER_SHA);
+            stubLocked();
+            stubPlanApproved();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            stubQueueable();
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts")), true), List.of());
+
+            AgentRun released = service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID);
+
+            assertEquals(AgentRunKind.CI_FIX, released.getKind());
+            assertSame(released, savedRun());
+            assertNull(pullRequest.getHeldRunKind());
+            assertNull(pullRequest.getHeldHeadSha());
+            verify(githubClient).listPullRequestFiles(REPOSITORY, 7);
+        }
+
+        @Test
+        void planNoLongerApproved_isRefusedAndKeepsTheHold() {
+            holdCiFixOn(HEAD_SHA);
+            stubLocked();
+            when(agentPlanRepository.findByIdAndState(pullRequest.getPlanId(), AgentPlanState.APPROVED))
+                    .thenReturn(Optional.empty());
+            when(agentRunValidator.nothingToRetry(TICKET_ID)).thenReturn(
+                    new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_NOTHING_TO_RETRY, Map.of()));
+
+            ConflictException refused = assertThrows(ConflictException.class,
+                    () -> service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID));
+
+            assertEquals("KAZ_STA_028", refused.getErrorCode());
+            assertEquals(AgentRunKind.CI_FIX, pullRequest.getHeldRunKind());
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
 
         @Test
@@ -482,9 +549,11 @@ class AgentPullRequestServiceImplUnitTest {
                     "Rename this"));
             pullRequest.setHeldRunKind(AgentRunKind.FIX);
             pullRequest.setHeldPaths(new String[] {AGENT_CONFIG_PATH});
+            pullRequest.setHeldHeadSha(HEAD_SHA);
             pullRequest.setFixPending(true);
             pullRequest.setPendingReviewComments(comments);
             stubLocked();
+            stubPlanApproved();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
             stubQueueable();
 
@@ -502,6 +571,19 @@ class AgentPullRequestServiceImplUnitTest {
 
             assertThrows(ConflictException.class, () -> service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID));
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+        }
+
+        /** A CI_FIX run held on the given head because an earlier head changed agent configuration. */
+        private void holdCiFixOn(String heldHeadSha) {
+            pullRequest.setCiState(AgentPullRequestCiState.RED);
+            pullRequest.setHeldRunKind(AgentRunKind.CI_FIX);
+            pullRequest.setHeldPaths(new String[] {".agents/rules/core.md"});
+            pullRequest.setHeldHeadSha(heldHeadSha);
+        }
+
+        private void stubPlanApproved() {
+            when(agentPlanRepository.findByIdAndState(pullRequest.getPlanId(), AgentPlanState.APPROVED))
+                    .thenReturn(Optional.of(AgentPlan.builder().id(pullRequest.getPlanId()).build()));
         }
 
         private void stubLocked() {

@@ -16,10 +16,18 @@
 --
 -- The column is NULL on every existing row and on any head whose verdict is
 -- not RED; a CI_FIX brief then serves an empty list.
+--
+-- kazan.ticket_agent_pull_requests.held_head_sha holds the head commit a FIX
+-- or CI_FIX run was held on, the head whose changed files held_paths names.
+-- A person's release on a later head reads the files of that head again and
+-- holds the run again when they change agent configuration or cannot be
+-- read, so a release never lets through files the person did not see. The
+-- column is NULL on every existing row and whenever no run is held.
 
 -- =====================================================
 -- 1. Add columns
 -- =====================================================
 
 ALTER TABLE kazan.ticket_agent_pull_requests
-    ADD COLUMN ci_failures JSONB;
+    ADD COLUMN ci_failures JSONB,
+    ADD COLUMN held_head_sha CHAR(40);

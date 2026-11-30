@@ -108,14 +108,21 @@ public interface AgentPullRequestService {
 
     /**
      * Releases the run held on the open pull request of a ticket and queues it, for a person who
-     * read the diff. The release skips the read of the changed files; a released CI_FIX run uses a
-     * CI round and a released FIX run carries the sent review. The caller checks the person's role
-     * on the board.
+     * read the diff. A released CI_FIX run uses a CI round and a released FIX run carries the sent
+     * review. The person read the files of the head the run was held on, so on that head the release
+     * skips the read of the changed files; on a newer head it reads them again, and agent
+     * configuration or an unreadable list holds the run again on that head and refuses the release.
+     * A held run builds on the plan of the pull request, so it is queued only while that plan is
+     * APPROVED. The release runs in its own transaction, so a renewed hold stays when it refuses. The
+     * caller checks the person's role on the board.
      *
      * @param caller         the person who releases
      * @param organizationId the caller's organization
      * @param ticketId       the ticket
      * @return the queued run
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_HELD_AGAIN
+     *         when the new head holds the run again, STA_AGENT_RUN_NOTHING_TO_RETRY when the plan is no
+     *         longer APPROVED
      */
     AgentRun releaseHeldRun(User caller, UUID organizationId, UUID ticketId);
 }

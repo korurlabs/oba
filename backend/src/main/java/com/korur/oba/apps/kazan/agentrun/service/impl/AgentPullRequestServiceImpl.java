@@ -25,6 +25,7 @@ import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
@@ -35,6 +36,7 @@ import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kazan.agentrun.helper.CiVerdict;
 import com.korur.oba.apps.kazan.agentrun.helper.ReviewEventFilter;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestDeliveryRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
@@ -83,6 +85,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentPullRequestDeliveryRepository agentPullRequestDeliveryRepository;
     private final AgentRunRepository agentRunRepository;
+    private final AgentPlanRepository agentPlanRepository;
     private final AgentRunService agentRunService;
     private final AgentPullRequestValidator agentPullRequestValidator;
     private final AgentRunValidator agentRunValidator;
@@ -229,15 +232,37 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AgentRun releaseHeldRun(User caller, UUID organizationId, UUID ticketId) {
         agentValidator.ensureCallerIsNotAgent(caller, AgentPullRequestConstant.ACTION_AGENT_RUN_RELEASE);
-        UUID pullRequestId = agentPullRequestRepository
+        AgentPullRequest snapshot = agentPullRequestRepository
                 .findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
                 .filter((AgentPullRequest candidate) -> organizationId.equals(candidate.getOrganizationId()))
-                .map(AgentPullRequest::getId)
                 .orElseThrow(() -> agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId));
-        AgentPullRequest pullRequest = lockOpen(pullRequestId);
+        // The person read the files of the head the run was held on. A head pushed since may change agent
+        // configuration again, so its files are read once more, before any row is locked.
+        Hold recheck = snapshot.getHeldRunKind() == null || sameHead(snapshot.getHeldHeadSha(), snapshot.getHeadSha())
+                ? null : readHold(snapshot);
+        Optional<AgentRun> released = transactionTemplate.execute((TransactionStatus status) ->
+                releaseLocked(caller, organizationId, ticketId, snapshot, recheck));
+        if (released == null || released.isEmpty()) {
+            throw agentPullRequestValidator.runHeldAgain(snapshot);
+        }
+        return released.get();
+    }
+
+    /**
+     * Releases the held run under the pull request's row lock. A head that moved since the hold
+     * releases only on the files read for it, and only when they are clean: agent configuration or
+     * an unreadable list holds the run again on that head, and a head that moved again after the
+     * read keeps the hold for the next release to read.
+     *
+     * @param recheck the files of the snapshot's head, or null when the snapshot's head was the held one
+     * @return the queued run, or empty when the run stays held
+     */
+    private Optional<AgentRun> releaseLocked(User caller, UUID organizationId, UUID ticketId,
+                                             AgentPullRequest snapshot, Hold recheck) {
+        AgentPullRequest pullRequest = lockOpen(snapshot.getId());
         if (pullRequest == null) {
             throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
         }
@@ -245,12 +270,29 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         agentRunValidator.ensureNoOpenRun(
                 agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES),
                 ticketId, caller.getId());
+        // A held run builds on the plan a person approved, never on one that lost its approval.
+        if (pullRequest.getPlanId() == null
+                || agentPlanRepository.findByIdAndState(pullRequest.getPlanId(), AgentPlanState.APPROVED).isEmpty()) {
+            throw agentRunValidator.nothingToRetry(ticketId);
+        }
         UUID agentUserId = agentOf(pullRequest)
                 .orElseThrow(() -> agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId));
 
         AgentRunKind kind = pullRequest.getHeldRunKind();
+        // The files read, by the person at the hold or by this release, must be those of the current head.
+        boolean filesOfCurrentHead = recheck == null
+                ? sameHead(pullRequest.getHeldHeadSha(), pullRequest.getHeadSha())
+                : sameHead(snapshot.getHeadSha(), pullRequest.getHeadSha());
+        if (!filesOfCurrentHead) {
+            return Optional.empty();
+        }
+        if (recheck != null && recheck.held()) {
+            holdRun(pullRequest, kind, recheck, agentUserId);
+            return Optional.empty();
+        }
         pullRequest.setHeldRunKind(null);
         pullRequest.setHeldPaths(null);
+        pullRequest.setHeldHeadSha(null);
         Optional<AgentRun> run = kind == AgentRunKind.FIX
                 ? queueRun(pullRequest, kind, agentUserId, pullRequest.getPendingReviewComments(),
                         pullRequest.getPendingSentByUserId())
@@ -261,9 +303,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         if (kind == AgentRunKind.FIX) {
             clearPendingFix(pullRequest);
         }
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HELD_RUN_RELEASED, pullRequestId, ticketId, kind,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HELD_RUN_RELEASED, pullRequest.getId(), ticketId, kind,
                 caller.getId(), run.get().getId());
-        return run.get();
+        return run;
     }
 
     // ── Changes, each in its own transaction ────────────────────────────────
@@ -295,6 +337,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             pullRequest.setState(merged ? AgentPullRequestState.MERGED : AgentPullRequestState.CLOSED);
             pullRequest.setHeldRunKind(null);
             pullRequest.setHeldPaths(null);
+            pullRequest.setHeldHeadSha(null);
             clearPendingFix(pullRequest);
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PULL_REQUEST_ENDED, id, pullRequest.getNumber(),
                     pullRequest.getState(), pullRequest.getTicketId());
@@ -422,6 +465,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private void holdRun(AgentPullRequest pullRequest, AgentRunKind kind, Hold hold, UUID agentUserId) {
         pullRequest.setHeldRunKind(kind);
         pullRequest.setHeldPaths(hold.paths().toArray(new String[0]));
+        pullRequest.setHeldHeadSha(pullRequest.getHeadSha());
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_HELD, pullRequest.getId(), pullRequest.getNumber(),
                 kind, hold.unreadable(), hold.paths());
         String comment = hold.unreadable()
@@ -557,6 +601,14 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 && CiVerdict.hasFixRoundLeft(pullRequest.getCiRoundsUsed(), agentPullRequestProperties.getMaxCiRounds())
                 && !agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(pullRequest.getTicketId(),
                         AgentRunKind.CI_FIX, pushedAt(pullRequest));
+    }
+
+    /**
+     * Whether two head SHAs name the same commit, compared without regard to case as the rest of the
+     * loop compares them; two unknown heads count as the same.
+     */
+    private static boolean sameHead(String first, String second) {
+        return first == null ? second == null : first.equalsIgnoreCase(second);
     }
 
     private static Instant pushedAt(AgentPullRequest pullRequest) {

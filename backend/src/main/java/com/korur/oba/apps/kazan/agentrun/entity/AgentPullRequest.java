@@ -215,4 +215,12 @@ public class AgentPullRequest extends BaseEntity {
      */
     @Column(name = "held_paths", columnDefinition = "TEXT[]", nullable = true)
     private String[] heldPaths;
+
+    /**
+     * Head commit SHA the run was held on, whose changed files {@link #heldPaths} names; null when no
+     * run is held. A release on another head reads the files of that head again.
+     */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "held_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
+    private String heldHeadSha;
 }

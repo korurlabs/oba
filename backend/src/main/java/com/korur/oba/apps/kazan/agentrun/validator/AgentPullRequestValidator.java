@@ -76,4 +76,18 @@ public class AgentPullRequestValidator {
         return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_NOT_FIREABLE,
                 Map.of(AgentPullRequestConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
+
+    /**
+     * Builds the refusal for a release on a pull request whose head moved since the hold, when the
+     * files of the new head keep the run held, so the person reads the new diff before releasing it.
+     *
+     * @param pullRequest the pull request whose run stays held
+     * @return STA_AGENT_RUN_HELD_AGAIN naming the ticket
+     */
+    public ConflictException runHeldAgain(AgentPullRequest pullRequest) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentPullRequestExceptionLogConstant.RUN_HELD_AGAIN,
+                pullRequest.getId(), pullRequest.getTicketId());
+        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_HELD_AGAIN,
+                Map.of(AgentPullRequestConstant.FIELD_TICKET_ID, pullRequest.getTicketId().toString()));
+    }
 }
