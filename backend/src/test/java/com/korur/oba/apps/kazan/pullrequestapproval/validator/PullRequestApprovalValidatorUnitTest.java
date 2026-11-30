@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -33,9 +34,11 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalConstant;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestApprovalReview;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
+import com.korur.oba.apps.kazan.pullrequestapproval.dto.projection.PullRequestApprovalCheckProjection;
 import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestApprovalRefusal;
 import com.korur.oba.apps.kazan.pullrequestapproval.mock_data.PullRequestApprovalMocks;
 import com.korur.oba.apps.kazan.pullrequestapproval.properties.PullRequestApprovalProperties;
+import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestApprovalRepository;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
@@ -65,6 +68,8 @@ class PullRequestApprovalValidatorUnitTest {
     private GithubApprovalsClient githubApprovalsClient;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
+    private PullRequestApprovalRepository pullRequestApprovalRepository;
 
     private final PullRequestApprovalProperties properties = new PullRequestApprovalProperties();
     private final UUID organizationId = UUID.randomUUID();
@@ -76,7 +81,7 @@ class PullRequestApprovalValidatorUnitTest {
     void setUp() {
         properties.setRepositories(List.of(PullRequestApprovalMocks.REPOSITORY_FULL_NAME));
         validator = new PullRequestApprovalValidator(githubClient, githubApprovalsClient,
-                organizationMemberQueryService, properties, new LoggingService());
+                organizationMemberQueryService, pullRequestApprovalRepository, properties, new LoggingService());
     }
 
     private static void assertRefusal(Throwable thrown, Class<? extends ApplicationException> type,
@@ -593,34 +598,100 @@ class PullRequestApprovalValidatorUnitTest {
                             constraintName));
         }
 
-        @Test
-        void approvalConstraint_throwsConflictDuplicateNamingTheHead() {
-            // Act
-            Throwable thrown = catchThrowable(() -> validator.ensureNoParallelApproval(
-                    violationOf(PullRequestApprovalConstant.APPROVAL_UNIQUE_CONSTRAINT),
+        private DataIntegrityViolationException approvalViolation() {
+            return violationOf(PullRequestApprovalConstant.APPROVAL_UNIQUE_CONSTRAINT);
+        }
+
+        private Throwable ensureNoParallelApproval(DataIntegrityViolationException violation) {
+            return catchThrowable(() -> validator.ensureNoParallelApproval(violation, organizationId,
                     PullRequestApprovalMocks.REPOSITORY_FULL_NAME, PullRequestApprovalMocks.NUMBER,
                     PullRequestApprovalMocks.HEAD_SHA));
+        }
+
+        /** Stubs the read of the parallel approval in the request's organization only. */
+        private void parallelApprovalIs(Optional<PullRequestApprovalCheckProjection> check) {
+            when(pullRequestApprovalRepository.findCheck(organizationId, PullRequestApprovalMocks.REPOSITORY_FULL_NAME,
+                    PullRequestApprovalMocks.NUMBER, PullRequestApprovalMocks.HEAD_SHA)).thenReturn(check);
+        }
+
+        private static PullRequestApprovalCheckProjection check(Long checkRunId) {
+            UUID approvalId = UUID.randomUUID();
+            return new PullRequestApprovalCheckProjection() {
+                @Override
+                public UUID getId() {
+                    return approvalId;
+                }
+
+                @Override
+                public Long getCheckRunId() {
+                    return checkRunId;
+                }
+            };
+        }
+
+        @Test
+        void parallelApprovalHoldsACheck_throwsConflictDuplicateNamingTheHead() {
+            // Arrange
+            parallelApprovalIs(Optional.of(check(4012345678L)));
+
+            // Act
+            Throwable thrown = ensureNoParallelApproval(approvalViolation());
 
             // Assert
             assertRefusal(thrown, ConflictException.class, ExceptionStateError.DUPLICATE_ENTITY);
             assertThat(errorValues(thrown))
-                    .containsEntry(PullRequestApprovalConstant.FIELD_HEAD_SHA, PullRequestApprovalMocks.HEAD_SHA);
+                    .containsOnly(Map.entry(PullRequestApprovalConstant.FIELD_HEAD_SHA,
+                            PullRequestApprovalMocks.HEAD_SHA));
         }
 
         @Test
-        void otherConstraint_returnsSoTheCallerPassesTheFailureOn() {
+        void parallelApprovalPending_throwsConflictToRetryNamingOnlyTheHead() {
+            // Arrange
+            parallelApprovalIs(Optional.of(check(null)));
+
+            // Act
+            Throwable thrown = ensureNoParallelApproval(approvalViolation());
+
+            // Assert
+            assertRefusal(thrown, ConflictException.class, ExceptionStateError.CONFLICT);
+            assertThat(errorValues(thrown))
+                    .containsOnly(Map.entry(PullRequestApprovalConstant.FIELD_HEAD_SHA,
+                            PullRequestApprovalMocks.HEAD_SHA))
+                    .doesNotContainKey(PullRequestApprovalConstant.FIELD_CURRENT_HEAD_SHA);
+        }
+
+        @Test
+        void parallelApprovalRemovedBeforeItIsRead_throwsConflictToRetryNamingOnlyTheHead() {
+            // Arrange
+            parallelApprovalIs(Optional.empty());
+
+            // Act
+            Throwable thrown = ensureNoParallelApproval(approvalViolation());
+
+            // Assert
+            assertRefusal(thrown, ConflictException.class, ExceptionStateError.CONFLICT);
+            assertThat(errorValues(thrown))
+                    .containsOnly(Map.entry(PullRequestApprovalConstant.FIELD_HEAD_SHA,
+                            PullRequestApprovalMocks.HEAD_SHA))
+                    .doesNotContainKey(PullRequestApprovalConstant.FIELD_CURRENT_HEAD_SHA);
+        }
+
+        @Test
+        void otherConstraint_returnsSoTheCallerPassesTheFailureOnAndReadsNothing() {
             // Act and Assert
-            assertThatCode(() -> validator.ensureNoParallelApproval(violationOf("some_other_fk"),
+            assertThatCode(() -> validator.ensureNoParallelApproval(violationOf("some_other_fk"), organizationId,
                     PullRequestApprovalMocks.REPOSITORY_FULL_NAME, PullRequestApprovalMocks.NUMBER,
                     PullRequestApprovalMocks.HEAD_SHA)).doesNotThrowAnyException();
+            verifyNoInteractions(pullRequestApprovalRepository);
         }
 
         @Test
-        void noConstraintViolationInTheCauses_returns() {
+        void noConstraintViolationInTheCauses_returnsAndReadsNothing() {
             // Act and Assert
             assertThatCode(() -> validator.ensureNoParallelApproval(new DataIntegrityViolationException("x"),
-                    PullRequestApprovalMocks.REPOSITORY_FULL_NAME, PullRequestApprovalMocks.NUMBER,
+                    organizationId, PullRequestApprovalMocks.REPOSITORY_FULL_NAME, PullRequestApprovalMocks.NUMBER,
                     PullRequestApprovalMocks.HEAD_SHA)).doesNotThrowAnyException();
+            verifyNoInteractions(pullRequestApprovalRepository);
         }
     }
 }

@@ -8,6 +8,9 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -47,6 +50,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestPusherRepository;
@@ -96,6 +101,9 @@ class PullRequestApprovalIT extends AbstractAgentIT {
 
     @Autowired
     private PullRequestPusherRepository pullRequestPusherRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Tenant tenant;
     private User approver;
@@ -212,6 +220,31 @@ class PullRequestApprovalIT extends AbstractAgentIT {
 
     private static List<String> warningsOf(MvcResult result) throws Exception {
         return JsonPath.read(result.getResponse().getContentAsString(), "$.data.warnings");
+    }
+
+    private static Map<String, Object> errorValuesOf(MvcResult result) throws Exception {
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.error.errorValues");
+    }
+
+    /** Waits until a session of this database waits on a lock the given backend holds. */
+    private void awaitBlockedBy(int holderPid) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (count("SELECT count(*) FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid))", holderPid) == 0) {
+            assertTrue(System.nanoTime() < deadline, "waiting for a session blocked by backend " + holderPid);
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(20));
+        }
+    }
+
+    /** Holds the test's transaction open until the test releases it, at most a minute. */
+    private static void awaitOrFail(CountDownLatch latch) {
+        try {
+            if (!latch.await(60, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("the test never released its transaction");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     private void verifyNoCheckRunPosted() {
@@ -472,8 +505,9 @@ class PullRequestApprovalIT extends AbstractAgentIT {
     /**
      * Both approvers read GitHub together. The one whose approval is stored first posts the check; the
      * other either hits the one-approval-per-head constraint, finds the head approved, or finds the first
-     * approval still pending and completes it with the check GitHub lists once the first post is done. In
-     * every order one approval is stored and one check posted.
+     * approval still pending and completes it with the check GitHub lists once the first post is done. The
+     * constraint answers that the head is approved when the first approval holds its check by then, else
+     * to try again, naming only the head. In every order one approval is stored and one check posted.
      */
     @Test
     void approve_twoApproversAtOnce_storesOneApprovalAndPostsOneCheck() throws Exception {
@@ -509,12 +543,68 @@ class PullRequestApprovalIT extends AbstractAgentIT {
                 assertEquals(approvalId, read(result, "$.data.id"));
             } else {
                 assertEquals(409, result.getResponse().getStatus(), statuses.toString());
-                assertEquals("GEN_STA_004", read(result, "$.error.code"));
+                String code = read(result, "$.error.code");
+                assertTrue(List.of("GEN_STA_004", "GEN_STA_001").contains(code), code);
+                assertEquals(Map.of("headSha", headSha), errorValuesOf(result));
             }
         }
         assertTrue(statuses.contains(201), statuses.toString());
         verify(githubApprovalsClient, times(1)).createApprovalCheckRun(anyString(), anyString(), anyString());
         verify(githubApprovalsClient).createApprovalCheckRun(APPROVAL_REPOSITORY, headSha, approvalId);
+    }
+
+    /**
+     * Another person's approval of the head is stored at the same moment and GitHub holds no check for it
+     * yet. The test's own transaction stores it, still uncommitted while this request reads the head's
+     * approval, and commits once this request's store waits on it, so the store hits the
+     * one-approval-per-head constraint. The head is not approved yet and the other approval is removed
+     * again if GitHub refuses its check, so the answer is a conflict to retry, naming only the head, and
+     * the other approval stays as it is.
+     */
+    @Test
+    void approve_whileAParallelApprovalOfTheHeadIsPending_answers409ToRetryAndKeepsThatApproval() throws Exception {
+        User firstApprover = tenant.admin().getUser();
+        UUID pendingId = UUID.randomUUID();
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        MvcResult result;
+        try {
+            CountDownLatch stored = new CountDownLatch(1);
+            CountDownLatch commit = new CountDownLatch(1);
+            AtomicInteger holderPid = new AtomicInteger();
+            Future<?> holder = pool.submit(() -> new TransactionTemplate(transactionManager)
+                    .executeWithoutResult((TransactionStatus transaction) -> {
+                        holderPid.set(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                        jdbcTemplate.update("""
+                                INSERT INTO kazan.pull_request_approvals
+                                    (id, repository_full_name, pr_number, head_sha, approved_at, organization_id,
+                                     approved_by_user_id)
+                                VALUES (?, ?, ?, ?, now(), ?, ?)
+                                """, pendingId, APPROVAL_REPOSITORY, number, headSha,
+                                tenant.organization().getId(), firstApprover.getId());
+                        stored.countDown();
+                        awaitOrFail(commit);
+                    }));
+            assertTrue(stored.await(30, TimeUnit.SECONDS), "the parallel approval is stored and not committed");
+            Future<MvcResult> approval = pool.submit(() -> approve(jwtOf(approver), headSha).andReturn());
+            awaitBlockedBy(holderPid.get());
+            commit.countDown();
+            holder.get(30, TimeUnit.SECONDS);
+            result = approval.get(60, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertEquals(409, result.getResponse().getStatus(), result.getResponse().getContentAsString());
+        assertEquals("GEN_STA_001", read(result, "$.error.code"));
+        assertEquals(Map.of("headSha", headSha), errorValuesOf(result));
+        Map<String, Object> kept = jdbcTemplate.queryForMap("SELECT id, approved_by_user_id, check_run_id "
+                + "FROM kazan.pull_request_approvals WHERE repository_full_name = ? AND pr_number = ?",
+                APPROVAL_REPOSITORY, number);
+        assertEquals(pendingId, kept.get("id"));
+        assertEquals(firstApprover.getId(), kept.get("approved_by_user_id"));
+        assertNull(kept.get("check_run_id"));
+        verifyNoCheckRunPosted();
+        verify(githubApprovalsClient, never()).findApprovalCheckRun(anyString(), anyString(), anyString());
     }
 
     @Test
