@@ -17,6 +17,10 @@ public enum ExceptionDomainNotificationError implements ExceptionDomainError {
             "Oba's Microsoft Graph app lacks the permission to look up mailboxes of the Microsoft 365 tenant "
                     + "(application permission User.Read.All). A tenant administrator must grant it.",
             ExceptionCategory.UPS),
+    UPS_MS_GRAPH_MAIL_SEND_FORBIDDEN("NTF_UPS_004",
+            "Oba's Microsoft Graph app lacks the permission to send mail from this mailbox "
+                    + "(application permission Mail.Send). A tenant administrator must grant it.",
+            ExceptionCategory.UPS),
 
     // ── Internal (NTF_INT) ───────────────────────────────────────────────────
     INT_EMAIL_PERSISTENCE_FAILED("NTF_INT_001", "Failed to persist email notification record.", ExceptionCategory.INT);
