@@ -24,6 +24,11 @@
 // The token is only ever put in the Authorization header: it is never logged, never written to
 // disk, and never sent over plain http except to a loopback address. state.json keeps a one-way
 // fingerprint of it.
+//
+// A cloud run holds no token: the egress proxy of the cloud environment adds the environment's
+// network secret to each batch, so the sender sends none, and the fingerprint is proxy:<Kaya host>.
+// A 401 there means Kaya refused that network secret; the queue is kept, and the sender stops until
+// the run sends to another Kaya host.
 package sender
 
 import (
@@ -32,6 +37,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -166,6 +172,9 @@ type run struct {
 	resumeAfter string
 	// unresolvedHosts are the ssh hosts the resolver could not resolve in this run.
 	unresolvedHosts map[string]bool
+	// proxyHost is the Kaya host whose network secret the egress proxy of a cloud run adds; empty
+	// when the sender sends a token of its own.
+	proxyHost string
 }
 
 // log appends a line to recorder.log; a line the log cannot take goes to stderr, which a
@@ -228,7 +237,8 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	token, tokenErr := cfg.Token(ctx)
-	if tokenErr != nil || !tokenPattern.MatchString(token) {
+	proxied := tokenErr == nil && token == machinetoken.ProxyCredential
+	if tokenErr != nil || (!proxied && !tokenPattern.MatchString(token)) {
 		reason := "it does not have the form kyt_ and 43 characters"
 		if tokenErr != nil {
 			reason = tokenErr.Error()
@@ -237,20 +247,42 @@ func Run(ctx context.Context, cfg Config) error {
 		return s.writeState(map[string]any{"token": tokenMissing})
 	}
 	s.token, s.tokenFP = token, fingerprint(token)
+	if proxied {
+		// The proxy's secret never reaches this process, so the Kaya host stands for it: a refusal
+		// holds until the run sends to another host.
+		s.proxyHost = apiHost(cfg.APIURL)
+		s.tokenFP = "proxy:" + s.proxyHost
+	}
 	if refused, _ := s.readState()["refusedFingerprint"].(string); refused == s.tokenFP {
-		s.log("%s was refused before; set a new token", tokenEnv)
+		if proxied {
+			s.log("Kaya refused the network secret of this environment for %s before; the queue is kept", s.proxyHost)
+		} else {
+			s.log("%s was refused before; set a new token", tokenEnv)
+		}
 		return nil
 	}
 	if err := machinetoken.CheckTransport(cfg.APIURL); err != nil {
 		s.log("%v", err)
 		return nil
 	}
-	if cfg.Client != nil {
+	switch {
+	case cfg.Client != nil:
 		s.client = cfg.Client(cfg.APIURL, token)
-	} else {
+	case proxied:
+		s.client = client.NewIngestProxied(cfg.APIURL)
+	default:
 		s.client = client.NewIngest(cfg.APIURL, func(context.Context) (string, error) { return token, nil })
 	}
 	return s.loop(ctx, cfg.Once, sleep)
+}
+
+// apiHost is the host of apiURL, or apiURL itself when it names none, as the label of a cloud run's
+// network secret.
+func apiHost(apiURL string) string {
+	if parsed, err := url.Parse(apiURL); err == nil && parsed.Host != "" {
+		return parsed.Host
+	}
+	return apiURL
 }
 
 func (s *run) loop(ctx context.Context, once bool, sleep func(context.Context, time.Duration) error) error {
@@ -262,7 +294,11 @@ func (s *run) loop(ctx context.Context, once bool, sleep func(context.Context, t
 		var retry *retryError
 		switch {
 		case errors.As(err, &stop):
-			s.log("stopped: %s; set a new token", stop.reason)
+			if s.proxyHost != "" {
+				s.log("stopped: %s; the queue is kept: set a valid machine token as the network secret for %s in the settings of this cloud environment", stop.reason, s.proxyHost)
+			} else {
+				s.log("stopped: %s; set a new token", stop.reason)
+			}
 			return s.writeState(map[string]any{"token": tokenRefused, "refusedFingerprint": s.tokenFP})
 		case errors.As(err, &retry):
 			wait := backoff
@@ -486,6 +522,9 @@ func (s *run) sendSession(ctx context.Context, dir, sessionID string) (bool, err
 		code := apiErr.Code
 		if code == "" {
 			code = strconv.Itoa(apiErr.Status)
+		}
+		if s.proxyHost != "" {
+			return false, &stopError{reason: fmt.Sprintf("Kaya refused the network secret of this environment for %s (%s)", s.proxyHost, code)}
 		}
 		return false, &stopError{reason: fmt.Sprintf("Kaya refused the token (%s)", code)}
 	case parkStatuses[apiErr.Status]:
