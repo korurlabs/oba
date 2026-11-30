@@ -18,7 +18,8 @@ import java.time.Instant;
  * @param number      the pull request number within its repository
  * @param title       the title
  * @param state       "open" or "closed"
- * @param draft       whether the pull request is a draft
+ * @param draft       whether the pull request is a draft; null when GitHub leaves it out, which its
+ *                    webhook schema allows for the issue of an issue_comment delivery
  * @param updatedAt   when it last changed
  * @param user        the account that opened it
  * @param pullRequest the pull request part with the merge time
@@ -28,7 +29,7 @@ public record GithubApiIssue(
         @JsonProperty("number") int number,
         @JsonProperty("title") String title,
         @JsonProperty("state") String state,
-        @JsonProperty("draft") boolean draft,
+        @JsonProperty("draft") Boolean draft,
         @JsonProperty("updated_at") Instant updatedAt,
         @JsonProperty("user") GithubApiUser user,
         @JsonProperty("pull_request") GithubApiIssuePullRequest pullRequest

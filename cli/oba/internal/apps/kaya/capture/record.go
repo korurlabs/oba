@@ -15,9 +15,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 )
 
 const (
@@ -26,6 +29,9 @@ const (
 	senderRestartSeconds = 30
 	// SenderStartedFile is written by the hook each time it starts a sender.
 	SenderStartedFile = "sender.started"
+	// remoteSessionIDLimit is the most characters of the id of a session on the web that are
+	// recorded, far above the length of a real id.
+	remoteSessionIDLimit = 256
 )
 
 // rescanTools and rescanEvents trigger a look at the handoff directories the session's briefs
@@ -57,7 +63,7 @@ func Record(in map[string]any, remote string, now time.Time, warnings io.Writer)
 	warn := func(format string, args ...any) {
 		_, _ = fmt.Fprintf(warnings, "kaya recorder: "+format+"\n", args...)
 	}
-	sessionID := sessionIDOf(in)
+	sessionID := SessionIDOf(in)
 	if sessionID == "" {
 		return false, errors.New("the event has no session_id")
 	}
@@ -89,6 +95,15 @@ func Record(in map[string]any, remote string, now time.Time, warnings io.Writer)
 	}
 	if model := eventModel(in); model != "" {
 		event["model"] = model
+	}
+	if name == sessionStart {
+		// A session on the web carries its own id, which links the recording to the run that made
+		// it, also when the run ends before its last events reach Kaya. It is cut to
+		// remoteSessionIDLimit, so that an absurd value cannot make Kaya refuse the batch as too
+		// large, a refusal on which the sender parks the session.
+		if remoteID := strings.TrimSpace(os.Getenv(machine.EnvRemoteSessionID)); remoteID != "" {
+			event["remote_session_id"] = cutRunes(remoteID, remoteSessionIDLimit)
+		}
 	}
 	if err := enqueue(sessionID, event, in, cwd, root, remote, now, warn); err != nil {
 		return false, fmt.Errorf("not queued for Kaya: %w", err)
@@ -180,7 +195,8 @@ func apply(dir, sessionID string, event, in map[string]any, cwd, root string, no
 }
 
 // tokenWarning warns once per session, on SessionStart, when the sender reported that it has no
-// usable token or never reported at all, so the session is recorded on this machine only.
+// usable token or never reported at all, so the session is recorded on this machine only. A cloud
+// run holds no token, so its warning names the network secret of the environment instead.
 func tokenWarning(sessionID string, now time.Time, warn func(string, ...any)) error {
 	stateDir, err := delivery.RecorderStateDir()
 	if err != nil {
@@ -208,16 +224,37 @@ func tokenWarning(sessionID string, now time.Time, warn func(string, ...any)) er
 		}
 	}
 	reason := fmt.Sprintf("the sender has not reported (see %s)", filepath.Join(stateDir, LogFile))
-	switch token {
-	case "missing":
-		reason = "no KAYA_RECORDER_TOKEN"
-	case "refused":
-		reason = "Kaya refused KAYA_RECORDER_TOKEN"
+	if machine.Cloud() {
+		warn("%s", cloudTokenWarning(token, reason))
+	} else {
+		switch token {
+		case "missing":
+			reason = "no KAYA_RECORDER_TOKEN"
+		case "refused":
+			reason = "Kaya refused KAYA_RECORDER_TOKEN"
+		}
+		warn("%s: this session is recorded on this machine only and sent once a valid token is set "+
+			"(kagi secrets set --personal --path /kaya/recorder --from-file /dev/stdin, then enter KAYA_RECORDER_TOKEN=<token> and Ctrl-D)", reason)
 	}
-	warn("%s: this session is recorded on this machine only and sent once a valid token is set "+
-		"(kagi secrets set --personal --path /kaya/recorder --from-file /dev/stdin, then enter KAYA_RECORDER_TOKEN=<token> and Ctrl-D)", reason)
 	if err := os.WriteFile(marker, nil, 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", marker, err)
 	}
 	return nil
+}
+
+// cloudTokenWarning is the token warning of a cloud run for the sender's token state, with
+// notReported as the reason when the sender did not report a refusal; a cloud run never reports a
+// missing token. It names the Kaya host machine chose, whose network secret is the one to fix;
+// when the cloud marker leaves no host, the sender's log says why.
+func cloudTokenWarning(token any, notReported string) string {
+	host := client.Host(machine.APIURL())
+	if host == "" {
+		return notReported + ": this session is recorded on this machine only and sent once the sender reaches Kaya"
+	}
+	reason := notReported
+	if token == "refused" {
+		reason = client.RefusedNetworkSecret(host)
+	}
+	return reason + ": this session is recorded on this machine only and sent once Kaya accepts the network secret (" +
+		client.FixNetworkSecret(host) + ")"
 }

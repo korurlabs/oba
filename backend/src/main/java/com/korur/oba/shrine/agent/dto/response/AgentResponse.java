@@ -38,6 +38,10 @@ public record AgentResponse(
         @Schema(description = "Job the agent is registered for", example = "CYBERSECURITY_ENGINEER")
         AgentRole role,
 
+        @Schema(description = "User id of the person the agent works for; null while it has none", nullable = true,
+                example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
+        UUID ownerUserId,
+
         @Schema(description = "Apps granted to the agent", example = "[\"KAZAN\"]")
         List<App> apps,
 

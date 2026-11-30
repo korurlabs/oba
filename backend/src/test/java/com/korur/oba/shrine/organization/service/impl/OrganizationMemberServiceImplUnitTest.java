@@ -13,9 +13,12 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -24,6 +27,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -31,6 +35,7 @@ import static org.mockito.Mockito.when;
 // 3. Java SDK
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -40,6 +45,7 @@ import java.util.UUID;
 import com.korur.oba.dojo.audit.dto.request.AuditLogRequest;
 import com.korur.oba.dojo.audit.mapper.AuditLogMapper;
 import com.korur.oba.dojo.audit.service.AuditService;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -57,6 +63,7 @@ import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.repository.UserRepository;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.constant.service.OrganizationMemberServiceLogConstant;
+import com.korur.oba.shrine.organization.dto.request.OrganizationMemberGithubLoginUpdateRequest;
 import com.korur.oba.shrine.organization.dto.request.OrganizationMemberRoleUpdateRequest;
 import com.korur.oba.shrine.organization.dto.response.OrganizationMemberResponse;
 import com.korur.oba.shrine.organization.entity.Organization;
@@ -64,6 +71,7 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.event.AccessRevokedEvent;
+import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.mapper.OrganizationMemberMapper;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
 import com.korur.oba.shrine.organization.validator.OrganizationValidator;
@@ -202,7 +210,7 @@ class OrganizationMemberServiceImplUnitTest {
             OrganizationMemberRoleUpdateRequest request = new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.ADMIN);
 
             OrganizationMemberResponse expectedResponse = new OrganizationMemberResponse(
-                    memberId, targetUserId, "target@example.com", null, null, OrganizationMemberRole.ADMIN, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null);
+                    memberId, targetUserId, "target@example.com", null, null, OrganizationMemberRole.ADMIN, OrganizationMemberStatus.ACTIVE, UserKind.HUMAN, null, null, null, null);
 
             when(organizationValidator.ensureMemberExists(organizationId, targetUserId))
                     .thenReturn(targetMember);
@@ -389,8 +397,48 @@ class OrganizationMemberServiceImplUnitTest {
             organizationMemberServiceImpl.restoreMember(actor, organizationId, targetUserId);
 
             // Assert
-            verify(organizationMemberRepository).restoreById(deletedMember.getId());
+            verify(organizationMemberRepository).restoreByIdWithoutGithubLogin(deletedMember.getId());
             verify(auditService).log(any(AuditLogRequest.class));
+            // The membership held no login, so no login change is audited.
+            verify(auditLogMapper, never()).toRequest(any(), any(), eq("MEMBER_GITHUB_LOGIN_CHANGED"), any(), any(),
+                    any(), any());
+        }
+
+        @Test
+        void deletedMemberWithGithubLogin_restoresItWithoutTheLoginAndAuditsTheClearing() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID targetUserId = UUID.randomUUID();
+            User actor = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            OrganizationMember deletedMember = OrganizationMember.builder()
+                    .user(User.builder().id(targetUserId).kind(UserKind.HUMAN).build())
+                    .role(OrganizationMemberRole.MEMBER)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .githubLogin("octocat")
+                    .build();
+            deletedMember.setId(UUID.randomUUID());
+            OrganizationMember actorMember = OrganizationMember.builder()
+                    .role(OrganizationMemberRole.ADMIN)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            when(organizationMemberRepository.findDeletedByOrgIdAndUserId(organizationId, targetUserId))
+                    .thenReturn(Optional.of(deletedMember));
+            when(organizationValidator.ensureMemberExists(organizationId, actor.getId())).thenReturn(actorMember);
+            stubAuditLogMapper();
+
+            // Act
+            organizationMemberServiceImpl.restoreMember(actor, organizationId, targetUserId);
+
+            // Assert
+            verify(organizationMemberRepository).restoreByIdWithoutGithubLogin(deletedMember.getId());
+            Map<String, Object> clearedValues = new HashMap<>();
+            clearedValues.put("githubLogin", null);
+            verify(auditLogMapper).toRequest(eq(organizationId), eq(actor.getId()),
+                    eq("MEMBER_GITHUB_LOGIN_CHANGED"), eq("OrganizationMember"), eq(deletedMember.getId()),
+                    eq(Map.of("githubLogin", "octocat")), eq(clearedValues));
+            verify(auditLogMapper).toRequest(eq(organizationId), eq(actor.getId()), eq("MEMBER_RESTORED"),
+                    eq("OrganizationMember"), eq(deletedMember.getId()), any(), any());
+            verify(auditService, times(2)).log(any(AuditLogRequest.class));
         }
 
         @Test
@@ -412,7 +460,54 @@ class OrganizationMemberServiceImplUnitTest {
             assertThrows(NotFoundException.class, () ->
                     organizationMemberServiceImpl.restoreMember(actor, organizationId, targetUserId));
 
-            verify(organizationMemberRepository, never()).restoreById(any());
+            verify(organizationMemberRepository, never()).restoreByIdWithoutGithubLogin(any());
+        }
+    }
+
+    @Nested
+    class RestoreMemberWithoutGithubLogin {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final User actor = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+
+        private OrganizationMember removedMember(String githubLogin) {
+            OrganizationMember member = OrganizationMember.builder()
+                    .user(User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build())
+                    .role(OrganizationMemberRole.MEMBER)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .githubLogin(githubLogin)
+                    .build();
+            member.setId(UUID.randomUUID());
+            return member;
+        }
+
+        @Test
+        void membershipWithLogin_restoresItAndAuditsTheClearedLoginByTheActor() {
+            OrganizationMember member = removedMember("octocat");
+            stubAuditLogMapper();
+
+            organizationMemberServiceImpl.restoreMemberWithoutGithubLogin(actor, organizationId, member);
+
+            verify(organizationMemberRepository).restoreByIdWithoutGithubLogin(member.getId());
+            Map<String, Object> clearedValues = new HashMap<>();
+            clearedValues.put("githubLogin", null);
+            verify(auditLogMapper).toRequest(eq(organizationId), eq(actor.getId()),
+                    eq("MEMBER_GITHUB_LOGIN_CHANGED"), eq("OrganizationMember"), eq(member.getId()),
+                    eq(Map.of("githubLogin", "octocat")), eq(clearedValues));
+            verify(auditService).log(any(AuditLogRequest.class));
+            verify(loggingService).info(any(), eq(LogLayer.SERVICE),
+                    eq(OrganizationMemberServiceLogConstant.ORG_MEMBER_GITHUB_LOGIN_CHANGED),
+                    eq(organizationId), eq(member.getId()), eq(false));
+        }
+
+        @Test
+        void membershipWithoutLogin_restoresItAndAuditsNothing() {
+            OrganizationMember member = removedMember(null);
+
+            organizationMemberServiceImpl.restoreMemberWithoutGithubLogin(actor, organizationId, member);
+
+            verify(organizationMemberRepository).restoreByIdWithoutGithubLogin(member.getId());
+            verifyNoInteractions(auditLogMapper, auditService);
         }
     }
 
@@ -947,7 +1042,153 @@ class OrganizationMemberServiceImplUnitTest {
             assertThrows(ForbiddenException.class, () ->
                     organizationMemberServiceImpl.restoreMember(actor, organizationId, targetUserId));
 
-            verify(organizationMemberRepository, never()).restoreById(any());
+            verify(organizationMemberRepository, never()).restoreByIdWithoutGithubLogin(any());
+        }
+    }
+
+    @Nested
+    class UpdateMemberGithubLogin {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private User admin;
+        private User person;
+        private OrganizationMember personMember;
+
+        @BeforeEach
+        void setUpPerson() {
+            admin = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            person = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            personMember = OrganizationMember.builder()
+                    .user(person)
+                    .role(OrganizationMemberRole.MEMBER)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            personMember.setId(UUID.randomUUID());
+        }
+
+        private void stubPerson() {
+            when(organizationValidator.ensureMemberExists(organizationId, person.getId())).thenReturn(personMember);
+        }
+
+        @Test
+        void validLogin_setsTheLoginOfThisMembershipAuditsAndReturnsIt() {
+            stubPerson();
+            stubAuditLogMapper();
+            when(organizationMemberRepository.saveAndFlush(personMember)).thenReturn(personMember);
+            OrganizationMemberResponse expected = new OrganizationMemberResponse(personMember.getId(), person.getId(),
+                    "person@example.com", null, null, OrganizationMemberRole.MEMBER, OrganizationMemberStatus.ACTIVE,
+                    UserKind.HUMAN, null, null, null, "octocat");
+            when(organizationMemberMapper.toResponse(personMember)).thenReturn(expected);
+
+            OrganizationMemberResponse result = organizationMemberServiceImpl.updateMemberGithubLogin(admin,
+                    organizationId, person.getId(), new OrganizationMemberGithubLoginUpdateRequest("octocat"));
+
+            assertEquals(expected, result);
+            assertEquals("octocat", personMember.getGithubLogin());
+            verify(organizationValidator).ensureMemberRoleAtLeast(organizationId, admin.getId(),
+                    OrganizationMemberRole.ADMIN);
+            verify(organizationValidator).ensureGithubLoginFree(organizationId, "octocat", personMember.getId());
+            Map<String, Object> oldValues = new HashMap<>();
+            oldValues.put("githubLogin", null);
+            verify(auditLogMapper).toRequest(eq(organizationId), eq(admin.getId()),
+                    eq("MEMBER_GITHUB_LOGIN_CHANGED"), eq("OrganizationMember"), eq(personMember.getId()),
+                    eq(oldValues), eq(Map.of("githubLogin", "octocat")));
+            verify(auditService).log(any());
+        }
+
+        @Test
+        void nullLogin_clearsItWithoutTheFreeCheckAndAuditsTheOldOne() {
+            stubPerson();
+            stubAuditLogMapper();
+            personMember.setGithubLogin("octocat");
+            when(organizationMemberRepository.saveAndFlush(personMember)).thenReturn(personMember);
+
+            organizationMemberServiceImpl.updateMemberGithubLogin(admin, organizationId, person.getId(),
+                    new OrganizationMemberGithubLoginUpdateRequest(null));
+
+            assertNull(personMember.getGithubLogin());
+            verify(organizationValidator, never()).ensureGithubLoginFree(any(), any(), any());
+            Map<String, Object> newValues = new HashMap<>();
+            newValues.put("githubLogin", null);
+            verify(auditLogMapper).toRequest(eq(organizationId), eq(admin.getId()),
+                    eq("MEMBER_GITHUB_LOGIN_CHANGED"), eq("OrganizationMember"), eq(personMember.getId()),
+                    eq(Map.of("githubLogin", "octocat")), eq(newValues));
+        }
+
+        @Test
+        void actorBelowAdmin_throwsForbiddenAndLooksUpNoMember() {
+            doThrow(new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE))
+                    .when(organizationValidator)
+                    .ensureMemberRoleAtLeast(organizationId, admin.getId(), OrganizationMemberRole.ADMIN);
+
+            ForbiddenException exception = assertThrows(ForbiddenException.class,
+                    () -> organizationMemberServiceImpl.updateMemberGithubLogin(admin, organizationId,
+                            person.getId(), new OrganizationMemberGithubLoginUpdateRequest("octocat")));
+
+            assertEquals("GEN_SEC_003", exception.getErrorCode());
+            verify(organizationValidator, never()).ensureMemberExists(any(), any());
+            verifyNoInteractions(organizationMemberRepository, auditService);
+        }
+
+        @Test
+        void personOutsideTheOrganization_throwsNotFoundAndSavesNothing() {
+            when(organizationValidator.ensureMemberExists(organizationId, person.getId()))
+                    .thenThrow(new NotFoundException(ExceptionDomainOrganizationError.NOT_ORGANIZATION_MEMBER_FOUND));
+
+            assertThrows(NotFoundException.class,
+                    () -> organizationMemberServiceImpl.updateMemberGithubLogin(admin, organizationId,
+                            person.getId(), new OrganizationMemberGithubLoginUpdateRequest("octocat")));
+
+            verifyNoInteractions(organizationMemberRepository, auditService);
+        }
+
+        @Test
+        void loginOfAnotherMember_throwsConflictAndSavesNothing() {
+            stubPerson();
+            doThrow(new ConflictException(ExceptionDomainOrganizationError.STA_GITHUB_LOGIN_TAKEN,
+                    Map.of("githubLogin", "octocat")))
+                    .when(organizationValidator).ensureGithubLoginFree(organizationId, "octocat", personMember.getId());
+
+            ConflictException exception = assertThrows(ConflictException.class,
+                    () -> organizationMemberServiceImpl.updateMemberGithubLogin(admin, organizationId,
+                            person.getId(), new OrganizationMemberGithubLoginUpdateRequest("octocat")));
+
+            assertEquals("ORG_STA_007", exception.getErrorCode());
+            assertNull(personMember.getGithubLogin());
+            verifyNoInteractions(organizationMemberRepository, auditService);
+        }
+
+        @Test
+        void loginIndexViolatedByParallelRequest_throwsConflictAndAuditsNothing() {
+            stubPerson();
+            DataIntegrityViolationException violation = new DataIntegrityViolationException("violation");
+            when(organizationMemberRepository.saveAndFlush(personMember)).thenThrow(violation);
+            doThrow(new ConflictException(ExceptionDomainOrganizationError.STA_GITHUB_LOGIN_TAKEN))
+                    .when(organizationValidator)
+                    .ensureNoGithubLoginConflict(violation, organizationId, "octocat", personMember.getId());
+
+            ConflictException exception = assertThrows(ConflictException.class,
+                    () -> organizationMemberServiceImpl.updateMemberGithubLogin(admin, organizationId,
+                            person.getId(), new OrganizationMemberGithubLoginUpdateRequest("octocat")));
+
+            assertEquals("ORG_STA_007", exception.getErrorCode());
+            verifyNoInteractions(auditService);
+        }
+
+        @Test
+        void otherIntegrityViolation_rethrowsIt() {
+            stubPerson();
+            DataIntegrityViolationException violation = new DataIntegrityViolationException("violation");
+            when(organizationMemberRepository.saveAndFlush(personMember)).thenThrow(violation);
+
+            DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                    () -> organizationMemberServiceImpl.updateMemberGithubLogin(admin, organizationId,
+                            person.getId(), new OrganizationMemberGithubLoginUpdateRequest("octocat")));
+
+            assertSame(violation, thrown);
+            verify(organizationValidator)
+                    .ensureNoGithubLoginConflict(violation, organizationId, "octocat", personMember.getId());
+            verifyNoInteractions(auditService);
         }
     }
 
@@ -992,7 +1233,7 @@ class OrganizationMemberServiceImplUnitTest {
                     () -> organizationMemberServiceImpl.restoreMember(admin, organizationId, agent.getId()));
 
             assertEquals("AGT_VAL_001", exception.getErrorCode());
-            verify(organizationMemberRepository, never()).restoreById(any());
+            verify(organizationMemberRepository, never()).restoreByIdWithoutGithubLogin(any());
         }
 
         @Test
@@ -1009,7 +1250,7 @@ class OrganizationMemberServiceImplUnitTest {
                     () -> organizationMemberServiceImpl.restoreMember(admin, organizationId, agent.getId()));
 
             assertEquals("IDN_NOT_001", exception.getErrorCode());
-            verify(organizationMemberRepository, never()).restoreById(any());
+            verify(organizationMemberRepository, never()).restoreByIdWithoutGithubLogin(any());
             verify(loggingService).warn(any(), eq(LogLayer.SERVICE),
                     eq(OrganizationMemberServiceLogConstant.ORG_MEMBER_RESTORE_USER_MISSING),
                     eq(organizationId), eq(agent.getId()));
@@ -1040,6 +1281,33 @@ class OrganizationMemberServiceImplUnitTest {
             assertEquals("AGT_VAL_001", exception.getErrorCode());
             assertEquals(OrganizationMemberRole.MEMBER, agentMember.getRole());
             verify(organizationMemberRepository, never()).save(any(OrganizationMember.class));
+        }
+
+        @Test
+        void updateMemberGithubLogin_agentCaller_throwsForbiddenBeforeTheRoleCheckAndSetsNothing() {
+            UUID personId = UUID.randomUUID();
+
+            ForbiddenException exception = assertThrows(ForbiddenException.class,
+                    () -> organizationMemberServiceImpl.updateMemberGithubLogin(agent, organizationId, personId,
+                            new OrganizationMemberGithubLoginUpdateRequest("octocat")));
+
+            assertEquals("AGT_SEC_002", exception.getErrorCode());
+            assertEquals("MEMBER_GITHUB_LOGIN", exception.getErrorValues().get("action"));
+            // Refused before the role check, so the role an agent's membership holds never decides it.
+            verifyNoInteractions(organizationValidator, organizationMemberRepository, auditService);
+        }
+
+        @Test
+        void updateMemberGithubLogin_agentTarget_throwsAgentTargetRefusedAndSetsNothing() {
+            when(organizationValidator.ensureMemberExists(organizationId, agent.getId())).thenReturn(agentMember);
+
+            ValidationException exception = assertThrows(ValidationException.class,
+                    () -> organizationMemberServiceImpl.updateMemberGithubLogin(admin, organizationId, agent.getId(),
+                            new OrganizationMemberGithubLoginUpdateRequest("octocat")));
+
+            assertEquals("AGT_VAL_001", exception.getErrorCode());
+            verify(organizationMemberRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(auditService);
         }
 
         @Test

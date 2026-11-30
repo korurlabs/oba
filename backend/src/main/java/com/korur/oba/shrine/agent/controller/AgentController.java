@@ -142,7 +142,7 @@ public class AgentController {
             @ApiResponse(responseCode = "400", description = "Malformed request body or unknown enum value"),
             @ApiResponse(responseCode = "403", description = "Not an active OWNER or ADMIN of an active organization"),
             @ApiResponse(responseCode = "409", description = "Another agent of the organization has the name (AGT_STA_001)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request fields, or the flow does not accept the provider (AGT_VAL_003)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request fields, the flow does not accept the provider (AGT_VAL_003), or a ROUTINE agent without an owner who is an active person of the organization (AGT_VAL_004)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentResponse>> createAgent(
@@ -178,7 +178,7 @@ public class AgentController {
             @ApiResponse(responseCode = "403", description = "Not an active OWNER or ADMIN of an active organization"),
             @ApiResponse(responseCode = "404", description = "Agent not found in the organization (AGT_NOT_001)"),
             @ApiResponse(responseCode = "409", description = "Another agent of the organization has the name (AGT_STA_001)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request fields"),
+            @ApiResponse(responseCode = "422", description = "Invalid request fields, or a ROUTINE agent without an owner who is an active person of the organization (AGT_VAL_004)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentResponse>> updateAgent(

@@ -1444,9 +1444,81 @@
   },
   "vulnerabilities": {
     "title": "Kwetsbaarheden",
-    "description": "De zwakke plekken in je systemen, met hun ernst, eigenaar en herstelstatus.",
+    "description": "De kwetsbaarheden die je organisatie raken, elk onder een eigen sleutel, met hun impact en status.",
     "emptyTitle": "Nog geen kwetsbaarheden",
-    "emptyDescription": "Kwetsbaarheden die je bijhoudt verschijnen hier."
+    "emptyDescription": "Leg een kwetsbaarheid vast die je organisatie raakt, en ze krijgt hier haar sleutel.",
+    "emptyFiltered": "Geen kwetsbaarheid past bij deze filters",
+    "add": "Kwetsbaarheid toevoegen",
+    "addDescription": "De sleutel wordt bij het opslaan toegekend en verandert nooit.",
+    "editTitle": "{key} bewerken",
+    "editDescription": "Wijzig de titel, de beschrijving, de impactscore of de status.",
+    "edit": "Bewerken",
+    "delete": "Verwijderen",
+    "deleteTitle": "{key} verwijderen?",
+    "deleteConfirm": "{key} \"{title}\" verdwijnt uit elke lijst. De sleutel wordt nooit aan een andere kwetsbaarheid gegeven.",
+    "creatorUnknown": "Onbekend",
+    "columns": {
+      "key": "Sleutel",
+      "title": "Titel",
+      "impact": "Impact",
+      "status": "Status",
+      "creator": "Aangemaakt door",
+      "updatedAt": "Bijgewerkt",
+      "actions": "Acties"
+    },
+    "fields": {
+      "title": "Titel",
+      "description": "Beschrijving",
+      "impactScore": "Impactscore",
+      "impactScoreHint": "0,0 tot 10,0, één decimaal, op de CVSS-schaal.",
+      "status": "Status",
+      "impactPreview": "Impact",
+      "impactPreviewEmpty": "Typ een score om de ernst te zien."
+    },
+    "filter": {
+      "search": "Zoek op sleutel of titel",
+      "severity": "Ernst",
+      "status": "Status",
+      "clear": "Filters wissen"
+    },
+    "statuses": {
+      "OPEN": "Open",
+      "IN_PROGRESS": "In behandeling",
+      "IN_REVIEW": "In review",
+      "RESOLVED": "Opgelost",
+      "RISK_ACCEPTED": "Risico geaccepteerd",
+      "NOT_AFFECTED": "Niet geraakt"
+    },
+    "severities": {
+      "CRITICAL": "Kritiek",
+      "HIGH": "Hoog",
+      "MEDIUM": "Gemiddeld",
+      "LOW": "Laag",
+      "NONE": "Geen"
+    },
+    "toast": {
+      "created": "{key} vastgelegd",
+      "updated": "Kwetsbaarheid bijgewerkt",
+      "statusUpdated": "Status bijgewerkt",
+      "deleted": "Kwetsbaarheid verwijderd",
+      "saveError": "De kwetsbaarheid kon niet worden opgeslagen",
+      "deleteError": "De kwetsbaarheid kon niet worden verwijderd"
+    },
+    "errors": {
+      "notFound": "Deze kwetsbaarheid bestaat niet meer.",
+      "notAllowed": "Je rol in deze organisatie staat dit niet toe.",
+      "invalid": "Een veld is niet geldig. Controleer de waarden en probeer het opnieuw.",
+      "titleRequired": "Vul een titel in.",
+      "titleTooLong": "De titel mag hoogstens 255 tekens hebben.",
+      "descriptionTooLong": "De beschrijving mag hoogstens 5000 tekens hebben.",
+      "impactScoreRequired": "Vul een impactscore in.",
+      "impactScoreFormat": "Vul een getal in met hoogstens één decimaal, zoals 9,7.",
+      "impactScoreRange": "De impactscore ligt tussen 0,0 en 10,0."
+    },
+    "noAccess": {
+      "title": "Kwetsbaarheden zijn voor leden van de organisatie",
+      "description": "Je bent gast in {organization}, en gasten zien de kwetsbaarheden niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+    }
   },
   "disasterDrills": {
     "title": "Rampoefeningen",
@@ -2214,6 +2286,7 @@
       "label": "Pull request gedeeld door {name}",
       "unknownReviewer": "Onbekend lid",
       "copy": "Kopiëren",
+      "humanApproval": "Menselijke goedkeuring",
       "approve": "Goedkeuren",
       "withdraw": "Goedkeuring intrekken",
       "edit": "Bewerken",
@@ -2229,6 +2302,85 @@
     "delete": {
       "title": "Deze deling verwijderen?",
       "description": "De kaart verdwijnt voor iedereen uit het PR-kanaal. De pull request op GitHub blijft zoals hij is."
+    }
+  },
+  "pullRequestApprovals": {
+    "title": "Goedkeuring van pull request",
+    "backToChannel": "Terug naar PR-kanaal",
+    "intro": "Goedkeuren plaatst de check \"Kazan human approval\" op de head-commit van de pull request. Wie de pull request opende, ernaar pushte, een commit ervan schreef of eigenaar is van de agent die hem opende, kan hem niet goedkeuren.",
+    "open": {
+      "label": "Pull request",
+      "placeholder": "https://github.com/owner/repository/pull/42",
+      "description": "Plak de GitHub-URL van de pull request, of schrijf owner/repository#42.",
+      "submit": "Openen",
+      "required": "Vul de URL van een pull request in.",
+      "invalid": "Vul de URL van een GitHub-pull request in, zoals https://github.com/owner/repository/pull/42, of owner/repository#42."
+    },
+    "empty": {
+      "title": "Open een pull request",
+      "description": "Plak hierboven de URL van een pull request om te zien wie eraan werkte en om hem goed te keuren."
+    },
+    "loading": "Pull request laden uit GitHub...",
+    "loadError": "De goedkeuring kon niet worden geladen.",
+    "retry": "Opnieuw proberen",
+    "openInGithub": "Openen in GitHub",
+    "headCommit": "Head-commit",
+    "linkedTicket": "Ticket",
+    "author": "Geopend door",
+    "pushers": "Gepusht door",
+    "commitAuthors": "Auteurs van commits",
+    "noPushers": "Geen push vastgelegd",
+    "noCommitAuthors": "Geen auteur van een commit bekend",
+    "approval": {
+      "label": "Goedkeuring",
+      "none": "Niet goedgekeurd op deze head-commit",
+      "pending": "Wacht tot GitHub de check bevestigt. Opnieuw goedkeuren rondt de goedkeuring af.",
+      "approved": "Goedgekeurd door {name} op {date}",
+      "unknownApprover": "een onbekend lid"
+    },
+    "headNote": "De goedkeuring geldt alleen voor head-commit {headSha}. Een nieuwe push vraagt een nieuwe goedkeuring.",
+    "headChanged": {
+      "title": "Er zijn nieuwe commits gepusht",
+      "description": "Je bekeek head-commit {reviewedHeadSha}, maar de head van de pull request is nu {headSha}. Een goedkeuring geldt voor één head, dus bekijk wie aan {headSha} werkte voordat je die goedkeurt.",
+      "show": "Toon de nieuwe head"
+    },
+    "warnings": {
+      "title": "Deze pull request wijzigt agentconfiguratie. Lees deze bestanden goed voordat je goedkeurt:",
+      "changedFilesIncomplete": "GitHub gaf maar een deel van de gewijzigde bestanden, dus hier kunnen wijzigingen in agentconfiguratie ontbreken. Lees de volledige diff in GitHub."
+    },
+    "approve": "Goedkeuren in Kazan",
+    "cannotApprove": "Je kunt deze pull request niet goedkeuren.",
+    "reasons": {
+      "NO_GITHUB_LOGIN": "Je lidmaatschap heeft geen GitHub-login, dus Kazan kan niet nagaan dat je niet aan deze pull request werkte. Een beheerder van de organisatie moet hem toevoegen.",
+      "COMMITS_INCOMPLETE": "GitHub geeft maar een deel van de commits van deze pull request, dus niet elke auteur is bekend. Hij kan niet in Kazan worden goedgekeurd.",
+      "COMMIT_WITHOUT_LOGIN": "Een commit van deze pull request heeft een auteursmail die bij geen GitHub-account hoort, dus de auteur is onbekend. Hij kan niet in Kazan worden goedgekeurd.",
+      "PULL_REQUEST_AUTHOR": "Je hebt deze pull request geopend. Iemand anders moet hem goedkeuren.",
+      "PUSHER": "Je hebt deze pull request geopend of ernaar gepusht. Iemand anders moet hem goedkeuren.",
+      "COMMIT_AUTHOR": "Je bent auteur van een commit van deze pull request. Iemand anders moet hem goedkeuren.",
+      "AGENT_OWNER": "Je bent eigenaar van de agent die deze pull request opende. Iemand anders moet hem goedkeuren.",
+      "ALREADY_APPROVED": "Deze head-commit is al goedgekeurd."
+    },
+    "errors": {
+      "approveFailed": "De pull request is niet goedgekeurd.",
+      "refused": "Kazan weigert je goedkeuring van deze pull request.",
+      "agentRefused": "Een agent kan geen pull requests goedkeuren. Dat doet een persoon.",
+      "roleRefused": "Je hebt in deze organisatie de rol Lid of hoger nodig om pull requests goed te keuren.",
+      "headMoved": "De pull request kreeg een nieuwe head-commit nadat je hem opende. Bekijk wie aan de nieuwe head werkte voordat je hem goedkeurt.",
+      "approvalInProgress": "Er wordt al een andere goedkeuring van deze head-commit afgerond. Probeer het zo opnieuw.",
+      "alreadyApproved": "Deze head-commit was al goedgekeurd, misschien op hetzelfde moment door iemand anders.",
+      "commitWithoutLogin": "Commit {commitSha} heeft een auteursmail die bij geen GitHub-account hoort, dus de auteur is onbekend en de pull request kan niet in Kazan worden goedgekeurd.",
+      "commitsIncomplete": "Deze pull request heeft meer commits dan GitHub geeft ({limit}), dus niet elke auteur is bekend en hij kan niet in Kazan worden goedgekeurd.",
+      "repositoryNotListed": "Deze repository staat niet op de lijst van Kazan met repositories die een menselijke goedkeuring nodig hebben.",
+      "notConnected": "GitHub is niet gekoppeld voor deze organisatie.",
+      "pullRequestNotFound": "GitHub heeft deze pull request niet.",
+      "approvalsAppNotConfigured": "De Kazan approvals App is niet ingericht, dus er kan geen goedkeuring worden geplaatst. Een beheerder moet hem instellen.",
+      "unreachable": "GitHub is niet bereikbaar. Probeer het zo opnieuw.",
+      "unconfirmed": "GitHub was niet bereikbaar of bevestigde de check niet. Keur zo opnieuw goed.",
+      "credentialsRefused": "GitHub weigert de gegevens van Kazan. Een beheerder moet de GitHub Apps controleren.",
+      "rateLimited": "De limiet van GitHub is bereikt. Wacht een minuut en probeer het opnieuw."
+    },
+    "messages": {
+      "approved": "Pull request goedgekeurd"
     }
   },
   "columnSettings": {

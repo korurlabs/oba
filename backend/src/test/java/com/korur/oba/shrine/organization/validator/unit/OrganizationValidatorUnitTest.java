@@ -7,7 +7,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -17,18 +20,24 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
+import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
+import java.sql.SQLException;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.constant.OrganizationConstant;
 import com.korur.oba.shrine.organization.constant.exception.OrganizationExceptionLogConstant;
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
 import com.korur.oba.shrine.organization.repository.OrganizationRepository;
 import com.korur.oba.shrine.organization.validator.OrganizationValidator;
@@ -108,6 +117,136 @@ class OrganizationValidatorUnitTest {
                     eq(OrganizationExceptionLogConstant.ORG_MEMBER_NOT_FOUND),
                     eq(organizationId), eq(userId));
             verify(loggingService, never()).error(any(), any(), any(String.class), any(Object[].class));
+        }
+    }
+
+    @Nested
+    class EnsureMemberRoleAtLeast {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final UUID userId = UUID.randomUUID();
+
+        private OrganizationMember memberWithRole(OrganizationMemberRole role) {
+            OrganizationMember member = OrganizationMember.builder().role(role).build();
+            when(organizationMemberRepository.findByOrganization_IdAndUser_Id(organizationId, userId))
+                    .thenReturn(Optional.of(member));
+            return member;
+        }
+
+        @Test
+        void roleEqualsTheMinimum_returnsTheMember() {
+            OrganizationMember member = memberWithRole(OrganizationMemberRole.ADMIN);
+
+            assertSame(member, organizationValidator.ensureMemberRoleAtLeast(organizationId, userId,
+                    OrganizationMemberRole.ADMIN));
+        }
+
+        @Test
+        void roleAboveTheMinimum_returnsTheMember() {
+            OrganizationMember member = memberWithRole(OrganizationMemberRole.OWNER);
+
+            assertSame(member, organizationValidator.ensureMemberRoleAtLeast(organizationId, userId,
+                    OrganizationMemberRole.ADMIN));
+        }
+
+        @Test
+        void roleBelowTheMinimum_throwsIncorrectRoleWithBothRolesAndLogsWarn() {
+            memberWithRole(OrganizationMemberRole.MEMBER);
+
+            ForbiddenException exception = assertThrows(ForbiddenException.class,
+                    () -> organizationValidator.ensureMemberRoleAtLeast(organizationId, userId,
+                            OrganizationMemberRole.ADMIN));
+
+            assertEquals("GEN_SEC_003", exception.getErrorCode());
+            assertEquals("ADMIN", exception.getErrorValues().get("requiredRole"));
+            assertEquals("MEMBER", exception.getErrorValues().get("actualRole"));
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
+                    eq(OrganizationExceptionLogConstant.MEMBER_ROLE_BELOW_REQUIRED), eq(organizationId), eq(userId),
+                    eq(OrganizationMemberRole.MEMBER), eq(OrganizationMemberRole.ADMIN));
+        }
+    }
+
+    @Nested
+    class EnsureGithubLoginFree {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final UUID memberId = UUID.randomUUID();
+
+        private OrganizationMember holder(UUID id) {
+            OrganizationMember member = OrganizationMember.builder().githubLogin("Octocat").build();
+            member.setId(id);
+            return member;
+        }
+
+        @Test
+        void noMemberHoldsTheLogin_passes() {
+            when(organizationMemberRepository.findByOrganizationIdAndGithubLogin(organizationId, "octocat"))
+                    .thenReturn(Optional.empty());
+
+            assertDoesNotThrow(() -> organizationValidator.ensureGithubLoginFree(organizationId, "octocat", memberId));
+        }
+
+        @Test
+        void theMemberItselfHoldsTheLogin_passes() {
+            when(organizationMemberRepository.findByOrganizationIdAndGithubLogin(organizationId, "octocat"))
+                    .thenReturn(Optional.of(holder(memberId)));
+
+            assertDoesNotThrow(() -> organizationValidator.ensureGithubLoginFree(organizationId, "octocat", memberId));
+        }
+
+        @Test
+        void anotherMemberHoldsTheLogin_throwsConflictWithTheLoginAndLogsWarn() {
+            when(organizationMemberRepository.findByOrganizationIdAndGithubLogin(organizationId, "octocat"))
+                    .thenReturn(Optional.of(holder(UUID.randomUUID())));
+
+            ConflictException exception = assertThrows(ConflictException.class,
+                    () -> organizationValidator.ensureGithubLoginFree(organizationId, "octocat", memberId));
+
+            assertEquals("ORG_STA_007", exception.getErrorCode());
+            assertEquals("octocat", exception.getErrorValues().get("githubLogin"));
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
+                    eq(OrganizationExceptionLogConstant.MEMBER_GITHUB_LOGIN_TAKEN),
+                    eq(organizationId), eq("octocat"), eq(memberId));
+        }
+    }
+
+    @Nested
+    class EnsureNoGithubLoginConflict {
+
+        private final UUID organizationId = UUID.randomUUID();
+        private final UUID memberId = UUID.randomUUID();
+
+        private DataIntegrityViolationException violationOf(String constraintName) {
+            return new DataIntegrityViolationException("violation",
+                    new ConstraintViolationException("violation", new SQLException("duplicate"), constraintName));
+        }
+
+        @Test
+        void loginIndexViolated_throwsConflict() {
+            DataIntegrityViolationException violation = violationOf(OrganizationConstant.GITHUB_LOGIN_UNIQUE_INDEX);
+
+            ConflictException exception = assertThrows(ConflictException.class,
+                    () -> organizationValidator.ensureNoGithubLoginConflict(violation, organizationId, "octocat",
+                            memberId));
+
+            assertEquals("ORG_STA_007", exception.getErrorCode());
+        }
+
+        @Test
+        void otherConstraintViolated_returnsSoTheCallerRethrows() {
+            DataIntegrityViolationException violation = violationOf("organization_members_organization_id_user_id_uk");
+
+            assertDoesNotThrow(() -> organizationValidator.ensureNoGithubLoginConflict(violation, organizationId,
+                    "octocat", memberId));
+            verify(loggingService, never()).warn(any(), any(), any(String.class), any(Object[].class));
+        }
+
+        @Test
+        void noConstraintInTheCauses_returnsSoTheCallerRethrows() {
+            DataIntegrityViolationException violation = new DataIntegrityViolationException("violation");
+
+            assertDoesNotThrow(() -> organizationValidator.ensureNoGithubLoginConflict(violation, organizationId,
+                    "octocat", memberId));
         }
     }
 }

@@ -26,6 +26,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.account.entity.Account;
 import com.korur.oba.apps.kaya.account.enums.AccountProvider;
 import com.korur.oba.apps.kaya.account.service.AccountService;
+import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.UserGitEmailQueryService;
 import com.korur.oba.apps.kaya.ingest.constant.IngestConstant;
 import com.korur.oba.apps.kaya.ingest.constant.service.IngestServiceLogConstant;
@@ -44,6 +45,7 @@ import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.apps.kaya.session.service.SessionIngestService;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryService;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 
 @Service
 @RequiredArgsConstructor
@@ -57,6 +59,7 @@ public class IngestServiceImpl implements IngestService {
     private final MachineService machineService;
     private final AccountService accountService;
     private final UserGitEmailQueryService userGitEmailQueryService;
+    private final KayaUserQueryService kayaUserQueryService;
     private final SessionIngestService sessionIngestService;
     private final PlanIngestService planIngestService;
     private final IngestMapper ingestMapper;
@@ -225,12 +228,19 @@ public class IngestServiceImpl implements IngestService {
 
     /**
      * The other user that holds the git email of the batch; null when the token's user holds it, no
-     * user of the organization holds it, or the batch reported none. Such a batch is still
-     * accepted, so pairing on one machine keeps working, and the session is flagged for review. An
-     * account is no conflict, because several users can share one account.
+     * user of the organization holds it, the batch reported none, or the token's user is an agent.
+     * A person's batch with another user's email is still accepted, so pairing on one machine keeps
+     * working, and the session is flagged for review. An account is no conflict, because several users
+     * can share one account.
+     *
+     * An agent commits under the git identity of the person it works for, so another member's email
+     * on an agent's session is expected and says nothing about who used the machine: the session
+     * stays the agent's and keeps the email it reported, without a flag. The token's user is read
+     * only when another user holds the email, so every other batch costs no extra read.
      */
     private UUID identityConflict(MachinePrincipal principal, String sessionId, UUID gitEmailHolder) {
-        if (gitEmailHolder == null || gitEmailHolder.equals(principal.userId())) {
+        if (gitEmailHolder == null || gitEmailHolder.equals(principal.userId())
+                || AgentValidator.isAgent(kayaUserQueryService.getEntityById(principal.userId()))) {
             return null;
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, IngestServiceLogConstant.IDENTITY_CONFLICT,

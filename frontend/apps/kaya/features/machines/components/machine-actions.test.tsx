@@ -14,6 +14,9 @@ import type { MachineResponse } from "../schemas";
 let viewer = { id: "user-ada", admin: false };
 /** What retiring does; a test swaps in an action that runs until the test settles it. */
 let retireMachine: () => Promise<unknown> = async () => ({});
+/** What rotating answers, and how often the rotation was reset, which drops the token it holds. */
+let rotateMachineToken: () => Promise<unknown> = async () => ({});
+let rotateResets = 0;
 const DialogState = createContext<{ open: boolean; set: (open: boolean) => void }>({
   open: false,
   set: () => undefined,
@@ -37,7 +40,13 @@ mock.module("@/lib/identity/identity-context", () => ({
 }));
 mock.module("../hooks/use-machines", () => ({
   ...actualHooks,
-  useRotateMachineToken: mutation,
+  useRotateMachineToken: () => ({
+    isPending: false,
+    mutateAsync: () => rotateMachineToken(),
+    reset: () => {
+      rotateResets += 1;
+    },
+  }),
   useRevokeMachineToken: mutation,
   useRetireMachine: () => ({ isPending: false, mutateAsync: () => retireMachine() }),
 }));
@@ -97,6 +106,8 @@ afterAll(() => {
 afterEach(async () => {
   await cleanup();
   retireMachine = async () => ({});
+  rotateMachineToken = async () => ({});
+  rotateResets = 0;
 });
 
 const { MachineActions } = await import("./machine-actions");
@@ -243,6 +254,23 @@ describe("MachineActions confirmations from the row menu", () => {
     await screen.rerender(row(machine()));
     expect(screen.byText("Retire")).not.toBeNull();
     expect(screen.byText(RETIRE_TITLE)).toBeNull();
+  });
+
+  test("shows a rotated token once, keeps no copy in the rotation and clears it on close", async () => {
+    viewer = { id: "user-ada", admin: false };
+    rotateMachineToken = async () => ({ success: true, data: { token: "kyt_rotated" } });
+    const screen = await renderLive(row(machine()));
+    await screen.byText("Rotate token")?.click();
+    await button(screen, "Rotate")?.click();
+    await screen.settle();
+
+    expect(screen.byText("Machine token for ada-laptop")).not.toBeNull();
+    expect(screen.text().split("kyt_rotated")).toHaveLength(2);
+    expect(rotateResets).toBe(1);
+
+    await button(screen, "I stored the token")?.click();
+    expect(screen.byText("Machine token for ada-laptop")).toBeNull();
+    expect(screen.text()).not.toContain("kyt_rotated");
   });
 
   test("leaves the confirmation open now when an earlier one finishes after it was closed", async () => {

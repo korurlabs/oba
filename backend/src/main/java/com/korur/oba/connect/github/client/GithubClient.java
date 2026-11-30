@@ -3,14 +3,17 @@ package com.korur.oba.connect.github.client;
 // 1. Framework-level
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriBuilder;
 
 // 2. Third-party
 
 // 3. Java SDK
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -22,24 +25,46 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubCommitListPayload;
+import com.korur.oba.connect.github.dto.GithubCommitPayload;
 import com.korur.oba.connect.github.dto.GithubContributorPayload;
+import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
+import com.korur.oba.connect.github.dto.GithubJobLogPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilter;
 import com.korur.oba.connect.github.dto.GithubPullRequestPagePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestSummaryPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
+import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
+import com.korur.oba.connect.github.dto.GithubReviewPayload;
+import com.korur.oba.connect.github.dto.GithubWorkflowJobPayload;
+import com.korur.oba.connect.github.dto.GithubWorkflowRunPayload;
+import com.korur.oba.connect.github.dto.api.GithubApiCommit;
 import com.korur.oba.connect.github.dto.api.GithubApiIssue;
+import com.korur.oba.connect.github.dto.api.GithubApiIssueComment;
 import com.korur.oba.connect.github.dto.api.GithubApiIssueSearch;
 import com.korur.oba.connect.github.dto.api.GithubApiPullRequest;
+import com.korur.oba.connect.github.dto.api.GithubApiPullRequestFile;
 import com.korur.oba.connect.github.dto.api.GithubApiRepository;
 import com.korur.oba.connect.github.dto.api.GithubApiRepositoryList;
+import com.korur.oba.connect.github.dto.api.GithubApiReview;
+import com.korur.oba.connect.github.dto.api.GithubApiReviewComment;
 import com.korur.oba.connect.github.dto.api.GithubApiUser;
+import com.korur.oba.connect.github.dto.api.GithubApiWorkflowJob;
+import com.korur.oba.connect.github.dto.api.GithubApiWorkflowJobList;
+import com.korur.oba.connect.github.dto.api.GithubApiWorkflowRun;
+import com.korur.oba.connect.github.dto.api.GithubApiWorkflowRunList;
+import com.korur.oba.connect.github.enums.GithubTokenScope;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.helper.GithubErrorTranslator;
+import com.korur.oba.connect.github.helper.GithubLogTail;
 import com.korur.oba.connect.github.helper.GithubSearchQuery;
 import com.korur.oba.connect.github.mapper.GithubPayloadMapper;
 import com.korur.oba.connect.github.properties.GithubProperties;
@@ -54,7 +79,9 @@ import static com.korur.oba.connect.github.constant.client.GithubClientLogConsta
 
 /**
  * Reads GitHub as the GitHub App installation: its repositories, the pull requests of one
- * repository, a single pull request, and a repository's contributors. It holds no application data and
+ * repository, a single pull request, and a repository's contributors; and the activity of one pull
+ * request: its reviews, diff and conversation comments, commits and changed files, the workflow runs
+ * of a commit, their jobs and the end of a job's log. It holds no application data and
  * decides no access; the caller checks {@link #isEnabledFor} and resolves a repository ID with
  * {@link #findRepository} before reading that repository, so no request reaches a repository
  * outside the installation.
@@ -76,7 +103,28 @@ public class GithubClient {
             new ParameterizedTypeReference<>() {
             };
 
+    private static final ParameterizedTypeReference<List<GithubApiReview>> REVIEW_LIST =
+            new ParameterizedTypeReference<>() {
+            };
+
+    private static final ParameterizedTypeReference<List<GithubApiReviewComment>> REVIEW_COMMENT_LIST =
+            new ParameterizedTypeReference<>() {
+            };
+
+    private static final ParameterizedTypeReference<List<GithubApiIssueComment>> ISSUE_COMMENT_LIST =
+            new ParameterizedTypeReference<>() {
+            };
+
+    private static final ParameterizedTypeReference<List<GithubApiCommit>> COMMIT_LIST =
+            new ParameterizedTypeReference<>() {
+            };
+
+    private static final ParameterizedTypeReference<List<GithubApiPullRequestFile>> FILE_LIST =
+            new ParameterizedTypeReference<>() {
+            };
+
     private final RestClient restClient;
+    private final RestClient logRestClient;
     private final GithubAppTokenProvider tokenProvider;
     private final GithubProperties properties;
     private final GithubPayloadMapper payloadMapper;
@@ -94,15 +142,19 @@ public class GithubClient {
      * Creates the client.
      *
      * @param restClient     a client with the GitHub API base URL, its headers and timeouts
+     * @param logRestClient  the same, but following no redirect and with a longer read timeout, so a
+     *                       job log is fetched from where GitHub points without the installation token
      * @param tokenProvider  the source of installation tokens
      * @param properties     the App's configuration
      * @param payloadMapper  maps GitHub's payloads
      * @param clock          the clock of the repository and contributor caches
      * @param loggingService the logging service
      */
-    public GithubClient(RestClient restClient, GithubAppTokenProvider tokenProvider, GithubProperties properties,
-                        GithubPayloadMapper payloadMapper, Clock clock, LoggingService loggingService) {
+    public GithubClient(RestClient restClient, RestClient logRestClient, GithubAppTokenProvider tokenProvider,
+                        GithubProperties properties, GithubPayloadMapper payloadMapper, Clock clock,
+                        LoggingService loggingService) {
         this.restClient = restClient;
+        this.logRestClient = logRestClient;
         this.tokenProvider = tokenProvider;
         this.properties = properties;
         this.payloadMapper = payloadMapper;
@@ -230,6 +282,23 @@ public class GithubClient {
     }
 
     /**
+     * Lists a repository's open pull requests, drafts included, each with the commit its head branch
+     * points at. At most 300 are read; a repository with more is read up to there, which is logged.
+     *
+     * @param fullName the repository's "owner/name"
+     * @return the open pull requests, newest first
+     */
+    public List<GithubPullRequestPayload> listOpenPullRequests(String fullName) {
+        ensureConfigured(OPERATION_LIST_OPEN_PULL_REQUESTS);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubApiPullRequest> pullRequests = readPages(OPERATION_LIST_OPEN_PULL_REQUESTS, fullName,
+                GithubConstant.OPEN_PULL_REQUESTS_MAX_PAGES, (int page) -> openPullRequestPage(repositoryName, page));
+        return pullRequests.stream()
+                .map((GithubApiPullRequest pullRequest) -> payloadMapper.toPullRequestPayload(pullRequest, fullName))
+                .toList();
+    }
+
+    /**
      * Lists a repository's contributors, sorted by login ignoring case: the first 100 by commits,
      * with bots. Anonymous contributors are left out, and no email address or name is read. The
      * list is cached per repository for one hour; a failure is thrown and not cached, so the next
@@ -254,6 +323,199 @@ public class GithubClient {
                     clock.instant().plus(GithubConstant.CONTRIBUTOR_CACHE_TTL)));
             return loaded;
         }
+    }
+
+    /**
+     * Lists the reviews of a pull request, oldest first, at most 1000.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param number   the pull request number
+     * @return the reviews
+     */
+    public List<GithubReviewPayload> listReviews(String fullName, int number) {
+        ensureConfigured(OPERATION_LIST_REVIEWS);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubApiReview> reviews = readPages(OPERATION_LIST_REVIEWS, fullName, GithubConstant.ACTIVITY_MAX_PAGES,
+                page -> arrayPage(OPERATION_LIST_REVIEWS, GithubTokenScope.PULL_REQUESTS,
+                        GithubConstant.PATH_PULL_REQUEST_REVIEWS, REVIEW_LIST, page, repositoryName.owner(),
+                        repositoryName.repo(), number));
+        return payloadMapper.toReviewPayloads(reviews);
+    }
+
+    /**
+     * Lists the comments on the diff of a pull request, oldest first, at most 1000.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param number   the pull request number
+     * @return the comments
+     */
+    public List<GithubReviewCommentPayload> listReviewComments(String fullName, int number) {
+        ensureConfigured(OPERATION_LIST_REVIEW_COMMENTS);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubApiReviewComment> comments = readPages(OPERATION_LIST_REVIEW_COMMENTS, fullName,
+                GithubConstant.ACTIVITY_MAX_PAGES,
+                page -> arrayPage(OPERATION_LIST_REVIEW_COMMENTS, GithubTokenScope.PULL_REQUESTS,
+                        GithubConstant.PATH_PULL_REQUEST_REVIEW_COMMENTS, REVIEW_COMMENT_LIST, page,
+                        repositoryName.owner(), repositoryName.repo(), number));
+        return payloadMapper.toReviewCommentPayloads(comments);
+    }
+
+    /**
+     * Lists the comments on the conversation of a pull request, oldest first, at most 1000.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param number   the pull request number
+     * @return the comments
+     */
+    public List<GithubIssueCommentPayload> listIssueComments(String fullName, int number) {
+        ensureConfigured(OPERATION_LIST_ISSUE_COMMENTS);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubApiIssueComment> comments = readPages(OPERATION_LIST_ISSUE_COMMENTS, fullName,
+                GithubConstant.ACTIVITY_MAX_PAGES,
+                page -> arrayPage(OPERATION_LIST_ISSUE_COMMENTS, GithubTokenScope.PULL_REQUESTS,
+                        GithubConstant.PATH_ISSUE_COMMENTS, ISSUE_COMMENT_LIST, page, repositoryName.owner(),
+                        repositoryName.repo(), number));
+        return payloadMapper.toIssueCommentPayloads(comments);
+    }
+
+    /**
+     * Lists the commits of a pull request, oldest first. GitHub serves at most 250, so a list of
+     * that size is marked incomplete.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param number   the pull request number
+     * @return the commits, and whether the list is known to be whole
+     */
+    public GithubCommitListPayload listPullRequestCommits(String fullName, int number) {
+        ensureConfigured(OPERATION_LIST_PULL_REQUEST_COMMITS);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubApiCommit> commits = readPages(OPERATION_LIST_PULL_REQUEST_COMMITS, fullName,
+                pagesFor(GithubConstant.PULL_REQUEST_COMMITS_MAX),
+                page -> arrayPage(OPERATION_LIST_PULL_REQUEST_COMMITS, GithubTokenScope.PULL_REQUESTS,
+                        GithubConstant.PATH_PULL_REQUEST_COMMITS, COMMIT_LIST, page, repositoryName.owner(),
+                        repositoryName.repo(), number));
+        List<GithubCommitPayload> payloads = payloadMapper.toCommitPayloads(commits);
+        return new GithubCommitListPayload(payloads, payloads.size() < GithubConstant.PULL_REQUEST_COMMITS_MAX);
+    }
+
+    /**
+     * Lists the files a pull request changes. GitHub serves at most 3000, so a list of that size is
+     * marked incomplete.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param number   the pull request number
+     * @return the files, and whether the list is known to be whole
+     */
+    public GithubPullRequestFileListPayload listPullRequestFiles(String fullName, int number) {
+        ensureConfigured(OPERATION_LIST_PULL_REQUEST_FILES);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubApiPullRequestFile> files = readPages(OPERATION_LIST_PULL_REQUEST_FILES, fullName,
+                pagesFor(GithubConstant.PULL_REQUEST_FILES_MAX),
+                page -> arrayPage(OPERATION_LIST_PULL_REQUEST_FILES, GithubTokenScope.PULL_REQUESTS,
+                        GithubConstant.PATH_PULL_REQUEST_FILES, FILE_LIST, page, repositoryName.owner(),
+                        repositoryName.repo(), number));
+        List<GithubPullRequestFilePayload> payloads = payloadMapper.toFilePayloads(files);
+        return new GithubPullRequestFileListPayload(payloads, payloads.size() < GithubConstant.PULL_REQUEST_FILES_MAX);
+    }
+
+    /**
+     * Lists the GitHub Actions workflow runs of one commit, newest first, at most 300.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param headSha  the commit the runs ran on
+     * @return the runs
+     */
+    public List<GithubWorkflowRunPayload> listWorkflowRuns(String fullName, String headSha) {
+        ensureConfigured(OPERATION_LIST_WORKFLOW_RUNS);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubApiWorkflowRun> runs = readPages(OPERATION_LIST_WORKFLOW_RUNS, fullName,
+                GithubConstant.WORKFLOW_MAX_PAGES, page -> {
+                    GithubApiWorkflowRunList list = execute(OPERATION_LIST_WORKFLOW_RUNS, GithubTokenScope.ACTIONS,
+                            token -> restClient.get()
+                                    .uri(builder -> builder.path(GithubConstant.PATH_WORKFLOW_RUNS)
+                                            .queryParam(GithubConstant.PARAM_HEAD_SHA, headSha)
+                                            .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                                            .queryParam(GithubConstant.PARAM_PAGE, page)
+                                            .build(repositoryName.owner(), repositoryName.repo()))
+                                    .headers(bearer(token))
+                                    .retrieve()
+                                    .body(GithubApiWorkflowRunList.class));
+                    return list == null || list.workflowRuns() == null ? List.of() : list.workflowRuns();
+                });
+        return payloadMapper.toWorkflowRunPayloads(runs);
+    }
+
+    /**
+     * Lists the jobs of the latest attempt of a workflow run, at most 300.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param runId    the run id
+     * @return the jobs
+     */
+    public List<GithubWorkflowJobPayload> listWorkflowRunJobs(String fullName, long runId) {
+        ensureConfigured(OPERATION_LIST_WORKFLOW_RUN_JOBS);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubApiWorkflowJob> jobs = readPages(OPERATION_LIST_WORKFLOW_RUN_JOBS, fullName,
+                GithubConstant.WORKFLOW_MAX_PAGES, page -> {
+                    GithubApiWorkflowJobList list = execute(OPERATION_LIST_WORKFLOW_RUN_JOBS, GithubTokenScope.ACTIONS,
+                            token -> restClient.get()
+                                    .uri(builder -> builder.path(GithubConstant.PATH_WORKFLOW_RUN_JOBS)
+                                            .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                                            .queryParam(GithubConstant.PARAM_PAGE, page)
+                                            .build(repositoryName.owner(), repositoryName.repo(), runId))
+                                    .headers(bearer(token))
+                                    .retrieve()
+                                    .body(GithubApiWorkflowJobList.class));
+                    return list == null || list.jobs() == null ? List.of() : list.jobs();
+                });
+        return payloadMapper.toWorkflowJobPayloads(jobs);
+    }
+
+    /**
+     * Reads the last lines of a job's log. GitHub answers the log request with a redirect to a
+     * download address that is valid for one minute; the log is fetched from there without the
+     * installation token, so the token never reaches the storage host, and only over https. The
+     * read is bounded as {@link GithubLogTail} describes.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param jobId    the job id
+     * @param maxLines how many lines to keep from the end
+     * @return the last lines and whether the whole log was read
+     */
+    public GithubJobLogPayload tailJobLog(String fullName, long jobId, int maxLines) {
+        ensureConfigured(OPERATION_READ_JOB_LOG);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        URI location = execute(OPERATION_READ_JOB_LOG, GithubTokenScope.ACTIONS, token -> logRestClient.get()
+                .uri(GithubConstant.PATH_JOB_LOGS, repositoryName.owner(), repositoryName.repo(), jobId)
+                .headers(bearer(token))
+                .retrieve()
+                .toBodilessEntity()
+                .getHeaders()
+                .getLocation());
+        if (location == null || !GithubConstant.JOB_LOG_SCHEME.equalsIgnoreCase(location.getScheme())) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, JOB_LOG_LOCATION_UNUSABLE, fullName, jobId);
+            throw GithubErrorTranslator.unreachable();
+        }
+        GithubJobLogPayload log;
+        try {
+            log = logRestClient.get()
+                    .uri(location)
+                    .accept(MediaType.ALL)
+                    .exchange((request, response) -> {
+                        if (!response.getStatusCode().is2xxSuccessful()) {
+                            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, JOB_LOG_DOWNLOAD_FAILED_STATUS, fullName,
+                                    jobId, response.getStatusCode().value());
+                            throw GithubErrorTranslator.unreachable();
+                        }
+                        return GithubLogTail.read(response.getBody(), maxLines);
+                    });
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, JOB_LOG_DOWNLOAD_FAILED_IO, exception, fullName, jobId);
+            throw GithubErrorTranslator.unreachable();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, JOB_LOG_READ, log.lines().size(), jobId, fullName,
+                log.complete());
+        return log;
     }
 
     private List<GithubContributorPayload> loadContributors(String fullName) {
@@ -310,6 +572,38 @@ public class GithubClient {
         return List.copyOf(repositories);
     }
 
+    /**
+     * Lists a repository's closed pull requests, merged ones included, that changed at or after the
+     * given instant, each with the commit its head branch pointed at when it closed. GitHub is asked
+     * for the most recently changed first, and pages are read until a pull request changed before
+     * the instant, so the read costs one call per 100 such pull requests and none beyond them. No
+     * page limit applies: the caller bounds the instant, and a pull request it leaves unread could
+     * have merged unseen.
+     *
+     * @param fullName     the repository's "owner/name"
+     * @param updatedSince the earliest change to list
+     * @return the closed pull requests that changed since then, most recently changed first
+     */
+    public List<GithubPullRequestPayload> listClosedPullRequestsUpdatedSince(String fullName, Instant updatedSince) {
+        ensureConfigured(OPERATION_LIST_CLOSED_PULL_REQUESTS);
+        RepositoryName repositoryName = RepositoryName.of(fullName);
+        List<GithubPullRequestPayload> closed = new ArrayList<>();
+        int page = GithubConstant.FIRST_PAGE;
+        boolean morePages = true;
+        while (morePages) {
+            List<GithubApiPullRequest> pageItems = closedPullRequestPage(repositoryName, page);
+            for (GithubApiPullRequest pullRequest : pageItems) {
+                if (pullRequest.updatedAt() != null && pullRequest.updatedAt().isBefore(updatedSince)) {
+                    return closed;
+                }
+                closed.add(payloadMapper.toPullRequestPayload(pullRequest, fullName));
+            }
+            morePages = pageItems.size() == GithubConstant.ACTIVITY_PER_PAGE;
+            page++;
+        }
+        return closed;
+    }
+
     private GithubPullRequestPagePayload numberPage(String fullName, int number, int page) {
         if (page > GithubConstant.FIRST_PAGE) {
             return payloadMapper.toPagePayload(List.of(), page, false, false);
@@ -341,6 +635,36 @@ public class GithubClient {
         // GitHub's pull request list gives no total; a full page means a next one may exist.
         boolean hasMore = pageItems.size() == GithubConstant.PULL_REQUESTS_PER_PAGE;
         return payloadMapper.toPagePayload(items, page, hasMore, false);
+    }
+
+    private List<GithubApiPullRequest> openPullRequestPage(RepositoryName repositoryName, int page) {
+        List<GithubApiPullRequest> pullRequests = execute(OPERATION_LIST_OPEN_PULL_REQUESTS, (String token) ->
+                restClient.get()
+                        .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_PULL_REQUESTS)
+                                .queryParam(GithubConstant.PARAM_STATE, GithubConstant.STATE_OPEN)
+                                .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                                .queryParam(GithubConstant.PARAM_PAGE, page)
+                                .build(repositoryName.owner(), repositoryName.repo()))
+                        .headers(bearer(token))
+                        .retrieve()
+                        .body(PULL_REQUEST_LIST));
+        return pullRequests == null ? List.of() : pullRequests;
+    }
+
+    private List<GithubApiPullRequest> closedPullRequestPage(RepositoryName repositoryName, int page) {
+        List<GithubApiPullRequest> pullRequests = execute(OPERATION_LIST_CLOSED_PULL_REQUESTS, (String token) ->
+                restClient.get()
+                        .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_PULL_REQUESTS)
+                                .queryParam(GithubConstant.PARAM_STATE, GithubConstant.STATE_CLOSED)
+                                .queryParam(GithubConstant.PARAM_SORT, GithubConstant.SORT_UPDATED)
+                                .queryParam(GithubConstant.PARAM_DIRECTION, GithubConstant.ORDER_DESC)
+                                .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                                .queryParam(GithubConstant.PARAM_PAGE, page)
+                                .build(repositoryName.owner(), repositoryName.repo()))
+                        .headers(bearer(token))
+                        .retrieve()
+                        .body(PULL_REQUEST_LIST));
+        return pullRequests == null ? List.of() : pullRequests;
     }
 
     private GithubPullRequestPagePayload searchPage(String fullName, String text, GithubPullRequestFilter filter,
@@ -411,14 +735,21 @@ public class GithubClient {
      * failure, is logged and thrown as a GHB error.
      */
     private <T> T execute(String operation, Function<String, T> call) {
-        String token = tokenProvider.installationToken();
+        return execute(operation, GithubTokenScope.PULL_REQUESTS, call);
+    }
+
+    /**
+     * Runs one authenticated call with a token of the given scope, as {@link #execute(String, Function)}.
+     */
+    private <T> T execute(String operation, GithubTokenScope scope, Function<String, T> call) {
+        String token = tokenProvider.installationToken(scope);
         try {
             try {
                 return call.apply(token);
             } catch (HttpClientErrorException.Unauthorized exception) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TOKEN_REJECTED_RETRYING, operation);
                 tokenProvider.invalidate(token);
-                return call.apply(tokenProvider.installationToken());
+                return call.apply(tokenProvider.installationToken(scope));
             }
         } catch (RestClientResponseException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception,
@@ -428,6 +759,43 @@ public class GithubClient {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, operation);
             throw GithubErrorTranslator.unreachable();
         }
+    }
+
+    /**
+     * Reads one page of a list endpoint that answers a plain array, with a token of the given scope.
+     */
+    private <T> List<T> arrayPage(String operation, GithubTokenScope scope, String path,
+                                  ParameterizedTypeReference<List<T>> type, int page, Object... uriVariables) {
+        List<T> items = execute(operation, scope, token -> restClient.get()
+                .uri(builder -> builder.path(path)
+                        .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                        .queryParam(GithubConstant.PARAM_PAGE, page)
+                        .build(uriVariables))
+                .headers(bearer(token))
+                .retrieve()
+                .body(type));
+        return items == null ? List.of() : items;
+    }
+
+    /**
+     * Reads pages until one is short or the page limit is reached, so a list costs at most that many
+     * calls. Reaching the limit with a full page is logged, because later items are then not read.
+     */
+    private <T> List<T> readPages(String operation, String fullName, int maxPages, IntFunction<List<T>> readPage) {
+        List<T> items = new ArrayList<>();
+        for (int page = GithubConstant.FIRST_PAGE; page <= maxPages; page++) {
+            List<T> pageItems = readPage.apply(page);
+            items.addAll(pageItems);
+            if (pageItems.size() < GithubConstant.ACTIVITY_PER_PAGE) {
+                return items;
+            }
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, LIST_CAPPED, items.size(), operation, fullName);
+        return items;
+    }
+
+    private static int pagesFor(int maxItems) {
+        return (maxItems + GithubConstant.ACTIVITY_PER_PAGE - 1) / GithubConstant.ACTIVITY_PER_PAGE;
     }
 
     private Consumer<HttpHeaders> bearer(String token) {

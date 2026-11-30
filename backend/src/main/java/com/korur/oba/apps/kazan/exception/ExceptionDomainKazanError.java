@@ -22,6 +22,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     SEC_CANNOT_EDIT_OTHERS_SHARE("KAZ_SEC_009", "Only the author can edit or delete this pull request share.", ExceptionCategory.SEC),
     SEC_NOT_PULL_REQUEST_REVIEWER("KAZ_SEC_010", "Only a reviewer of this pull request share can approve it or withdraw the approval.", ExceptionCategory.SEC),
     SEC_CANNOT_REMOVE_CHANNEL_MEMBER("KAZ_SEC_011", "Only an organization owner or admin can remove another member from a channel.", ExceptionCategory.SEC),
+    SEC_PULL_REQUEST_APPROVAL_REFUSED("KAZ_SEC_012", "You cannot approve this pull request. An approver needs a GitHub login on their membership and must not have opened it, pushed to it, authored a commit of it or own the agent that opened it.", ExceptionCategory.SEC),
 
     // ── Validation (KAZ_VAL) ─────────────────────────────────────────────────
     VAL_SPRINT_NOT_PLANNED("KAZ_VAL_003", "Sprint must be in PLANNED status to start.", ExceptionCategory.VAL),
@@ -106,6 +107,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_GITHUB_PULL_REQUEST_FOUND("KAZ_NOT_018", "Pull request not found on GitHub.", ExceptionCategory.NOT),
     NOT_PULL_REQUEST_SHARE_FOUND("KAZ_NOT_019", "Pull request share not found.", ExceptionCategory.NOT),
     NOT_CHECK_FOUND("KAZ_NOT_020", "Cyberscore check not found.", ExceptionCategory.NOT),
+    NOT_VULNERABILITY_FOUND("KAZ_NOT_021", "Vulnerability not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),

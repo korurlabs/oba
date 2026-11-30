@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
 import java.util.Set;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.shrine.access.enums.App;
@@ -18,7 +19,7 @@ import com.korur.oba.shrine.identity.enums.AgentRole;
 
 /**
  * Request payload to register an agent in an organization. Flow and provider are fixed once the agent
- * exists; the apps become one USER grant each.
+ * exists; the apps become one USER grant each. A ROUTINE agent runs for its owner, so it needs one.
  */
 @Schema(description = "Agent create request")
 public record AgentCreateRequest(
@@ -46,6 +47,11 @@ public record AgentCreateRequest(
         @Schema(description = "Apps the agent may use", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "[\"KAZAN\"]")
         @NotEmpty(message = "At least one app is required")
-        Set<@NotNull App> apps
+        Set<@NotNull App> apps,
+
+        @Schema(description = "User id of the person the agent works for: an active person who is a member of "
+                + "the organization. Required for a ROUTINE agent, optional for an API agent",
+                nullable = true, example = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e")
+        UUID ownerUserId
 ) {
 }

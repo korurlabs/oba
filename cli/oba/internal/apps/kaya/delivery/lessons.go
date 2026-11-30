@@ -43,31 +43,38 @@ func (c *Checkout) FetchLessons(ctx context.Context, src LessonSource, remote st
 		// A 304 would leave the checkout without a file until the next lesson changes.
 		sentETag = ""
 	}
-	lessons, etag, notModified, err := src.LessonsSince(ctx, remote, sentETag, state.LessonsSeenAt)
+	// An ETag without a seen time means the last answer was an empty list, so everything in this
+	// list is new to the checkout. A first answer names nothing: .kaya/lessons.md lists it whole.
+	return fetchLessons(ctx, src, remote, sentETag, state.LessonsSeenAt, state.LessonsETag != "")
+}
+
+// fetchLessons asks src for the lessons of remote, with etag as If-None-Match and seenAt as the
+// since time, and answers nil when they did not change. Kaya marks nothing changed without a
+// since time, so unseenAreNew says whether such an answer names every lesson as changed.
+func fetchLessons(ctx context.Context, src LessonSource, remote, etag, seenAt string, unseenAreNew bool) (*LessonsUpdate, error) {
+	lessons, newETag, notModified, err := src.LessonsSince(ctx, remote, etag, seenAt)
 	if err != nil {
 		return nil, err
 	}
 	if notModified {
 		return nil, nil
 	}
-	times := []string{state.LessonsSeenAt}
+	times := []string{seenAt}
 	for _, lesson := range lessons {
 		times = append(times, lesson.UpdatedAt)
 	}
-	seenAt, err := newestInstant(times...)
+	newest, err := newestInstant(times...)
 	if err != nil {
 		return nil, fmt.Errorf("read the lessons of %s: %w", remote, err)
 	}
-	// An ETag without a seen time means the last answer was an empty list. Kaya marks nothing
-	// without a since time, yet everything in this list is new to the checkout.
-	allNew := state.LessonsSeenAt == "" && state.LessonsETag != ""
+	allNew := seenAt == "" && unseenAreNew
 	var changed []string
 	for _, lesson := range lessons {
 		if lesson.Changed || allNew {
 			changed = append(changed, oneLine(lesson.Title))
 		}
 	}
-	return &LessonsUpdate{Lessons: lessons, ETag: etag, SeenAt: seenAt, Changed: changed}, nil
+	return &LessonsUpdate{Lessons: lessons, ETag: newETag, SeenAt: newest, Changed: changed}, nil
 }
 
 // StoreLessons rewrites .kaya/lessons.md and remembers what it was written from, in one hold of

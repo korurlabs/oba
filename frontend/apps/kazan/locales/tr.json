@@ -1444,9 +1444,81 @@
   },
   "vulnerabilities": {
     "title": "Zafiyetler",
-    "description": "Sistemlerinizde bulunan güvenlik açıkları; önem dereceleri, sahipleri ve düzeltme durumlarıyla.",
+    "description": "Kuruluşunuzu etkileyen zafiyetler; her biri kendi anahtarıyla, etkisi ve durumuyla.",
     "emptyTitle": "Henüz zafiyet yok",
-    "emptyDescription": "Takip ettiğiniz zafiyetler burada görünecek."
+    "emptyDescription": "Kuruluşunuzu etkileyen bir zafiyeti kaydedin, anahtarını burada alır.",
+    "emptyFiltered": "Bu filtrelere uyan zafiyet yok",
+    "add": "Zafiyet ekle",
+    "addDescription": "Anahtar kaydettiğinizde verilir ve hiç değişmez.",
+    "editTitle": "{key} düzenle",
+    "editDescription": "Başlığı, açıklamayı, etki puanını veya durumu değiştirin.",
+    "edit": "Düzenle",
+    "delete": "Sil",
+    "deleteTitle": "{key} silinsin mi?",
+    "deleteConfirm": "{key} \"{title}\" tüm listelerden kalkar. Anahtarı başka bir zafiyete asla verilmez.",
+    "creatorUnknown": "Bilinmiyor",
+    "columns": {
+      "key": "Anahtar",
+      "title": "Başlık",
+      "impact": "Etki",
+      "status": "Durum",
+      "creator": "Oluşturan",
+      "updatedAt": "Güncellendi",
+      "actions": "İşlemler"
+    },
+    "fields": {
+      "title": "Başlık",
+      "description": "Açıklama",
+      "impactScore": "Etki puanı",
+      "impactScoreHint": "CVSS ölçeğinde 0,0 ile 10,0 arası, tek ondalık.",
+      "status": "Durum",
+      "impactPreview": "Etki",
+      "impactPreviewEmpty": "Önem derecesini görmek için bir puan yazın."
+    },
+    "filter": {
+      "search": "Anahtar veya başlık ara",
+      "severity": "Önem derecesi",
+      "status": "Durum",
+      "clear": "Filtreleri temizle"
+    },
+    "statuses": {
+      "OPEN": "Açık",
+      "IN_PROGRESS": "Devam ediyor",
+      "IN_REVIEW": "İncelemede",
+      "RESOLVED": "Çözüldü",
+      "RISK_ACCEPTED": "Risk kabul edildi",
+      "NOT_AFFECTED": "Etkilenmiyor"
+    },
+    "severities": {
+      "CRITICAL": "Kritik",
+      "HIGH": "Yüksek",
+      "MEDIUM": "Orta",
+      "LOW": "Düşük",
+      "NONE": "Yok"
+    },
+    "toast": {
+      "created": "{key} kaydedildi",
+      "updated": "Zafiyet güncellendi",
+      "statusUpdated": "Durum güncellendi",
+      "deleted": "Zafiyet silindi",
+      "saveError": "Zafiyet kaydedilemedi",
+      "deleteError": "Zafiyet silinemedi"
+    },
+    "errors": {
+      "notFound": "Bu zafiyet artık yok.",
+      "notAllowed": "Bu kuruluştaki rolünüz buna izin vermiyor.",
+      "invalid": "Bir alan geçerli değil. Değerleri kontrol edip tekrar deneyin.",
+      "titleRequired": "Bir başlık girin.",
+      "titleTooLong": "Başlık en fazla 255 karakter olabilir.",
+      "descriptionTooLong": "Açıklama en fazla 5000 karakter olabilir.",
+      "impactScoreRequired": "Bir etki puanı girin.",
+      "impactScoreFormat": "9,7 gibi en fazla tek ondalıklı bir sayı girin.",
+      "impactScoreRange": "Etki puanı 0,0 ile 10,0 arasındadır."
+    },
+    "noAccess": {
+      "title": "Zafiyetler kuruluş üyeleri içindir",
+      "description": "{organization} kuruluşunda misafirsiniz ve misafirler zafiyetleri göremez. Kuruluşun sahibi veya yöneticisi sizi Ulak'tan üye yapabilir."
+    }
   },
   "disasterDrills": {
     "title": "Afet Tatbikatları",
@@ -2214,6 +2286,7 @@
       "label": "{name} tarafından paylaşılan pull request",
       "unknownReviewer": "Bilinmeyen üye",
       "copy": "Kopyala",
+      "humanApproval": "İnsan onayı",
       "approve": "Onayla",
       "withdraw": "Onayı geri çek",
       "edit": "Düzenle",
@@ -2229,6 +2302,85 @@
     "delete": {
       "title": "Bu paylaşım silinsin mi?",
       "description": "Kart herkes için PR kanalından kaldırılır. GitHub'daki pull request olduğu gibi kalır."
+    }
+  },
+  "pullRequestApprovals": {
+    "title": "Pull request onayı",
+    "backToChannel": "PR kanalına dön",
+    "intro": "Onaylamak, pull request'in head commit'ine \"Kazan human approval\" kontrolünü ekler. Pull request'i açan, ona push eden, bir commit'ini yazan veya onu açan ajanın sahibi olan kişi onu onaylayamaz.",
+    "open": {
+      "label": "Pull request",
+      "placeholder": "https://github.com/owner/repository/pull/42",
+      "description": "Pull request'in GitHub URL'sini yapıştırın veya owner/repository#42 yazın.",
+      "submit": "Aç",
+      "required": "Bir pull request URL'si girin.",
+      "invalid": "https://github.com/owner/repository/pull/42 gibi bir GitHub pull request URL'si veya owner/repository#42 girin."
+    },
+    "empty": {
+      "title": "Bir pull request açın",
+      "description": "Üzerinde kimin çalıştığını görmek ve onaylamak için yukarıya bir pull request URL'si yapıştırın."
+    },
+    "loading": "Pull request GitHub'dan yükleniyor...",
+    "loadError": "Onay görünümü yüklenemedi.",
+    "retry": "Tekrar dene",
+    "openInGithub": "GitHub'da aç",
+    "headCommit": "Head commit",
+    "linkedTicket": "Bilet",
+    "author": "Açan",
+    "pushers": "Push edenler",
+    "commitAuthors": "Commit yazarları",
+    "noPushers": "Kayıtlı push yok",
+    "noCommitAuthors": "Bilinen commit yazarı yok",
+    "approval": {
+      "label": "Onay",
+      "none": "Bu head commit için onay yok",
+      "pending": "GitHub'ın kontrolü doğrulaması bekleniyor. Tekrar onaylamak onayı tamamlar.",
+      "approved": "{name} tarafından {date} tarihinde onaylandı",
+      "unknownApprover": "bilinmeyen bir üye"
+    },
+    "headNote": "Onay yalnızca {headSha} head commit'i için geçerlidir. Yeni bir push yeni bir onay gerektirir.",
+    "headChanged": {
+      "title": "Yeni commit'ler push edildi",
+      "description": "{reviewedHeadSha} head commit'ine baktınız, ancak pull request'in head'i artık {headSha}. Onay yalnızca bir head için geçerlidir, bu yüzden onaylamadan önce {headSha} üzerinde kimin çalıştığını görün.",
+      "show": "Yeni head'i göster"
+    },
+    "warnings": {
+      "title": "Bu pull request ajan yapılandırmasını değiştiriyor. Onaylamadan önce bu dosyaları dikkatle okuyun:",
+      "changedFilesIncomplete": "GitHub değişen dosyaların yalnızca bir kısmını listeledi, bu yüzden ajan yapılandırmasındaki değişiklikler burada eksik olabilir. Tüm diff'i GitHub'da okuyun."
+    },
+    "approve": "Kazan'da onayla",
+    "cannotApprove": "Bu pull request'i onaylayamazsınız.",
+    "reasons": {
+      "NO_GITHUB_LOGIN": "Üyeliğinizde GitHub kullanıcı adı yok, bu yüzden Kazan bu pull request üzerinde çalışmadığınızı kontrol edemez. Organizasyonun bir yöneticisinin bunu eklemesi gerekir.",
+      "COMMITS_INCOMPLETE": "GitHub bu pull request'in commit'lerinin yalnızca bir kısmını listeliyor, bu yüzden her yazar bilinmiyor. Kazan'da onaylanamaz.",
+      "COMMIT_WITHOUT_LOGIN": "Bu pull request'in bir commit'inin yazar e-postası hiçbir GitHub hesabına ait değil, bu yüzden yazarı bilinmiyor. Kazan'da onaylanamaz.",
+      "PULL_REQUEST_AUTHOR": "Bu pull request'i siz açtınız. Başka birinin onaylaması gerekir.",
+      "PUSHER": "Bu pull request'i siz açtınız veya ona push ettiniz. Başka birinin onaylaması gerekir.",
+      "COMMIT_AUTHOR": "Bu pull request'in bir commit'ini siz yazdınız. Başka birinin onaylaması gerekir.",
+      "AGENT_OWNER": "Bu pull request'i açan ajanın sahibi sizsiniz. Başka birinin onaylaması gerekir.",
+      "ALREADY_APPROVED": "Bu head commit zaten onaylandı."
+    },
+    "errors": {
+      "approveFailed": "Pull request onaylanmadı.",
+      "refused": "Kazan bu pull request için onayınızı reddetti.",
+      "agentRefused": "Bir ajan pull request onaylayamaz. Onları bir kişi onaylar.",
+      "roleRefused": "Pull request onaylamak için bu organizasyonda Üye veya daha yüksek bir role sahip olmanız gerekir.",
+      "headMoved": "Siz açtıktan sonra pull request'e yeni bir head commit geldi. Onaylamadan önce yeni head üzerinde kimin çalıştığını görün.",
+      "approvalInProgress": "Bu head commit için başka bir onay tamamlanıyor. Biraz sonra tekrar deneyin.",
+      "alreadyApproved": "Bu head commit zaten onaylanmış, belki aynı anda başka biri tarafından.",
+      "commitWithoutLogin": "{commitSha} commit'inin yazar e-postası hiçbir GitHub hesabına ait değil, bu yüzden yazarı bilinmiyor ve pull request Kazan'da onaylanamaz.",
+      "commitsIncomplete": "Bu pull request'te GitHub'ın listelediğinden ({limit}) fazla commit var, bu yüzden her yazar bilinmiyor ve Kazan'da onaylanamaz.",
+      "repositoryNotListed": "Bu depo, Kazan'ın insan onayı gerektiren depolar listesinde değil.",
+      "notConnected": "Bu organizasyon için GitHub bağlı değil.",
+      "pullRequestNotFound": "GitHub'da böyle bir pull request yok.",
+      "approvalsAppNotConfigured": "Kazan approvals App kurulmamış, bu yüzden onay gönderilemez. Bir yöneticinin onu yapılandırması gerekir.",
+      "unreachable": "GitHub'a ulaşılamadı. Biraz sonra tekrar deneyin.",
+      "unconfirmed": "GitHub'a ulaşılamadı veya onay kontrolünü doğrulamadı. Biraz sonra tekrar onaylayın.",
+      "credentialsRefused": "GitHub, Kazan'ın kimlik bilgilerini reddetti. Bir yöneticinin GitHub App'leri kontrol etmesi gerekiyor.",
+      "rateLimited": "GitHub'ın istek sınırına ulaşıldı. Bir dakika bekleyip tekrar deneyin."
+    },
+    "messages": {
+      "approved": "Pull request onaylandı"
     }
   },
   "columnSettings": {

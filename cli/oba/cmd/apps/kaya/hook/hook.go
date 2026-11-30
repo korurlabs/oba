@@ -15,13 +15,18 @@ func NewCmd() *cobra.Command {
 		Short: "Claude Code hooks of config delivery and capture (registered by Kaya's managed settings drop-in)",
 		Long: "Read the hook event on stdin. session-start reports the session's config release and, when " +
 			"Claude Code was not started by oba kaya launch, syncs first, adds the plan feedback a session that " +
-			"ended on the branch left, and refreshes .kaya/lessons.md and names the lessons new since the last session; session-end activates a staged release once the checkout has no other " +
+			"ended on the branch left, and refreshes .kaya/lessons.md and names the lessons new since the last session; " +
+			"in a checkout not cut over it only names the repository's lessons new since the last session there and writes nothing; " +
+			"session-end activates a staged release once the checkout has no other " +
 			"session; pre-tool-use refuses tools without a verified release and edits of delivered paths, and " +
-			"runs the checkout's hook dispatcher when the project settings do not; post-tool-use and " +
+			"runs the checkout's hook dispatcher when neither the project settings nor the user-level guard launcher do, in a cloud run " +
+			"only in a checkout Kaya delivers to, and refuses nothing of its own in a checkout not cut over; post-tool-use and " +
 			"user-prompt-submit add the plan feedback oba kaya watch fetched for the session; record queues the event for Kaya in a " +
 			"checkout one of whose remotes is on the organization's repository list, as this machine last fetched it. " +
 			"Only session-start calls Kaya (without oba kaya launch to sync, and " +
-			"for at most 2 seconds each for plan feedback and for lessons). An error of the hook itself never blocks Claude Code. " +
+			"for at most 2 seconds each for plan feedback and for lessons). In a cloud run record also sends the session's queue " +
+			"after Stop (for at most 20 seconds) and SessionEnd (1 second), and a hook that finds no cached repository list " +
+			"fetches it (for at most 3 seconds). An error of the hook itself never blocks Claude Code. " +
 			"Kaya's managed settings drop-in registers every one of them; oba kaya install --managed renders it.",
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: hook.Names,

@@ -18,7 +18,8 @@ import java.time.Instant;
  * @param number    the pull request number within its repository
  * @param title     the title
  * @param state     "open" or "closed"; a merged pull request is closed with mergedAt set
- * @param draft     whether the pull request is a draft
+ * @param draft     whether the pull request is a draft; null when GitHub leaves it out, which its
+ *                  webhook schema allows for the pull request of a review comment delivery
  * @param mergedAt  when it was merged, null when it was not
  * @param updatedAt when it last changed
  * @param user      the account that opened it
@@ -30,7 +31,7 @@ public record GithubApiPullRequest(
         @JsonProperty("number") int number,
         @JsonProperty("title") String title,
         @JsonProperty("state") String state,
-        @JsonProperty("draft") boolean draft,
+        @JsonProperty("draft") Boolean draft,
         @JsonProperty("merged_at") Instant mergedAt,
         @JsonProperty("updated_at") Instant updatedAt,
         @JsonProperty("user") GithubApiUser user,

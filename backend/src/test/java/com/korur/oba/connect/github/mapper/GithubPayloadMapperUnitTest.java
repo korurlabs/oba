@@ -34,14 +34,14 @@ class GithubPayloadMapperUnitTest {
 
     private final GithubPayloadMapper mapper = new GithubPayloadMapperImpl();
 
-    private GithubApiPullRequest apiPullRequest(String state, boolean draft, Instant mergedAt) {
+    private GithubApiPullRequest apiPullRequest(String state, Boolean draft, Instant mergedAt) {
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
-                new GithubApiUser("ada-dev"), new GithubApiBranchRef("feature/ACME-241-mobile-menu"),
-                new GithubApiBranchRef("main"));
+                new GithubApiUser("ada-dev", "User"), new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha"),
+                new GithubApiBranchRef("main", "base-sha"));
     }
 
-    private GithubApiIssue apiIssue(String state, boolean draft, GithubApiIssuePullRequest pullRequest) {
-        return new GithubApiIssue(379, "Mobile menu", state, draft, UPDATED_AT, new GithubApiUser("ada-dev"),
+    private GithubApiIssue apiIssue(String state, Boolean draft, GithubApiIssuePullRequest pullRequest) {
+        return new GithubApiIssue(379, "Mobile menu", state, draft, UPDATED_AT, new GithubApiUser("ada-dev", "User"),
                 pullRequest);
     }
 
@@ -113,7 +113,8 @@ class GithubPayloadMapperUnitTest {
             // Arrange
             GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(379, "Mobile menu",
                     GithubPullRequestState.CLOSED, "ada-dev", UPDATED_AT,
-                    "https://github.com/senseylabs/fabrikam/pull/379", "feature/x", "main");
+                    "https://github.com/senseylabs/fabrikam/pull/379", "feature/x", "main",
+                    "0123456789abcdef0123456789abcdef01234567");
 
             // Act
             GithubPullRequestSummaryPayload result = mapper.toSummaryPayload(pullRequest);
@@ -140,6 +141,7 @@ class GithubPayloadMapperUnitTest {
             assertThat(result.state()).isEqualTo(GithubPullRequestState.DRAFT);
             assertThat(result.headRef()).isEqualTo("feature/ACME-241-mobile-menu");
             assertThat(result.baseRef()).isEqualTo("main");
+            assertThat(result.headSha()).isEqualTo("head-sha");
             assertThat(result.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
         }
     }
@@ -177,7 +179,7 @@ class GithubPayloadMapperUnitTest {
         @Test
         void user_carriesOnlyTheLogin() {
             // Arrange
-            GithubApiUser user = new GithubApiUser("github-actions[bot]");
+            GithubApiUser user = new GithubApiUser("github-actions[bot]", "Bot");
 
             // Act
             GithubContributorPayload result = mapper.toContributorPayload(user);
@@ -240,6 +242,27 @@ class GithubPayloadMapperUnitTest {
 
             // Assert
             assertThat(result).isEqualTo(GithubPullRequestState.DRAFT);
+        }
+
+        @Test
+        void openPullRequestWithoutDraftFlag_isOpen() {
+            // Act
+            GithubPullRequestState result = mapper.toState(apiPullRequest("open", null, null));
+
+            // Assert
+            assertThat(result).isEqualTo(GithubPullRequestState.OPEN);
+        }
+
+        @Test
+        void openIssueWithoutDraftFlag_isOpen() {
+            // Arrange
+            GithubApiIssue issue = apiIssue("open", null, null);
+
+            // Act
+            GithubPullRequestState result = mapper.toState(issue);
+
+            // Assert
+            assertThat(result).isEqualTo(GithubPullRequestState.OPEN);
         }
     }
 

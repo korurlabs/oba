@@ -19,4 +19,19 @@ public final class OrganizationConstant {
     public static final String FIELD_ORGANIZATION_USER_ID = "OrganizationUserId";
     // Field key used in error payloads for organization role.
     public static final String FIELD_ORGANIZATION_ROLE = "OrganizationMemberRole";
+    // Field keys used in error payloads for a role refused by a service, named as the other role refusals name them.
+    public static final String FIELD_REQUIRED_ROLE = "requiredRole";
+    public static final String FIELD_ACTUAL_ROLE = "actualRole";
+    // Field key used in error payloads for a member's GitHub login, named like the request field.
+    public static final String FIELD_GITHUB_LOGIN = "githubLogin";
+
+    // GitHub usernames hold letters, digits and single dashes, never a dash first or last, and at most 39
+    // characters. Source: GitHub Docs, "Username considerations for external authentication". The repetition
+    // is bounded because an unbounded one overflows the stack of the regex engine on a value of a few
+    // thousand characters; a login of at most 39 characters never has more than 38 repetitions.
+    public static final String GITHUB_LOGIN_PATTERN = "^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$";
+    public static final int GITHUB_LOGIN_MAX_LENGTH = 39;
+
+    // The unique index that keeps one live member per GitHub login in an organization, ignoring case.
+    public static final String GITHUB_LOGIN_UNIQUE_INDEX = "organization_members_organization_id_github_login_uk";
 }

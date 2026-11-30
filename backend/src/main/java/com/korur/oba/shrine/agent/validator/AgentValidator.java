@@ -28,8 +28,12 @@ import com.korur.oba.shrine.agent.constant.validator.AgentValidatorLogConstant;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.agent.helper.AgentHelper;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
 /**
  * Refuses what an agent may not do and what may not be done to an agent.
@@ -41,7 +45,8 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
  * status follow the Agents page and its grants stay narrow; those answer 422 AGT_VAL_001. The services
  * that own each action call this validator, so the rule holds for every client.
  *
- * It also keeps agent names unique in an organization, answering 409 AGT_STA_001.
+ * It also keeps agent names unique in an organization, answering 409 AGT_STA_001, and an agent's owner a
+ * person of its organization, answering 422 AGT_VAL_004.
  */
 @Component
 @RequiredArgsConstructor
@@ -176,6 +181,45 @@ public class AgentValidator {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentValidatorLogConstant.AGENT_NAME_TAKEN,
                 organizationId, agentId);
         throw new ConflictException(ExceptionDomainAgentError.STA_NAME_TAKEN);
+    }
+
+    /**
+     * Refuses an owner who cannot answer for the agent. A ROUTINE agent runs in a hosted session for the
+     * person it works for, and the approvals of its work refuse that person, so it needs an owner. Any owner
+     * named must be a person, ACTIVE as a user and as a member of the agent's organization. A person of
+     * another organization, a disabled member and an agent are refused alike, so the answer tells nothing
+     * about users outside the organization.
+     *
+     * @param organizationId the organization of the agent
+     * @param flow           the flow of the agent
+     * @param ownerUserId    the owner the request names, or null
+     * @param ownerMember    the owner's membership of the agent's organization; null when no owner is named
+     *                       or the owner is no member
+     * @throws ValidationException AGT_VAL_004 when a ROUTINE agent names no owner or the owner is not an
+     *                             ACTIVE person of the organization
+     */
+    public void ensureOwnerAllowed(UUID organizationId, AgentFlow flow, UUID ownerUserId,
+            OrganizationMember ownerMember) {
+        if (ownerUserId == null) {
+            if (flow != AgentFlow.ROUTINE) {
+                return;
+            }
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentValidatorLogConstant.AGENT_OWNER_MISSING,
+                    organizationId, flow);
+            throw new ValidationException(ExceptionDomainAgentError.VAL_OWNER_INVALID,
+                    Map.of(AgentConstant.FIELD_FLOW, flow.name()));
+        }
+        User owner = ownerMember == null ? null : ownerMember.getUser();
+        if (owner != null
+                && ownerMember.getStatus() == OrganizationMemberStatus.ACTIVE
+                && owner.getKind() == UserKind.HUMAN
+                && owner.getStatus() == UserStatus.ACTIVE) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentValidatorLogConstant.AGENT_OWNER_REFUSED,
+                organizationId, ownerUserId);
+        throw new ValidationException(ExceptionDomainAgentError.VAL_OWNER_INVALID,
+                Map.of(AgentConstant.FIELD_OWNER_USER_ID, ownerUserId.toString()));
     }
 
     private ValidationException targetRefused(UUID agentId, String action) {

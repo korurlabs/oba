@@ -492,6 +492,9 @@ func (d *doctor) connect() {
 	switch {
 	case m.API == nil:
 		d.report.add(scopeMachine, "machine token", checkFailed, "no machine token: "+errorText(m.Err))
+	case errors.As(err, &apiErr) && apiErr.NetworkSecretRefused():
+		d.report.add(scopeMachine, "machine token", checkFailed, client.RefusedNetworkSecret(apiErr.ProxyHost)+"; "+
+			client.FixNetworkSecret(apiErr.ProxyHost)+" (New machine in Kaya creates one)")
 	case errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized:
 		d.report.add(scopeMachine, "machine token", checkFailed, "Kaya refused the machine token: create one with New machine in Kaya "+
 			"and set it in "+machine.EnvToken+" or your Kagi personal environment")

@@ -23,10 +23,10 @@ export const CLEARED_MEMBER_FILTERS = { search: null, role: null, status: null }
 export const CLEARED_MEMBER_POPOVER_FILTERS = { role: null, status: null };
 
 /** The members that match the search on name or email, the role and the status. */
-export function filterMembers(
-  members: readonly OrganizationMember[],
+export function filterMembers<TMember extends OrganizationMember>(
+  members: readonly TMember[],
   filters: MemberFilterParams
-): OrganizationMember[] {
+): TMember[] {
   return members.filter(
     (member) =>
       (!filters.role || member.role === filters.role) &&

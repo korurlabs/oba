@@ -76,6 +76,11 @@ public class OrganizationMemberQueryServiceImpl implements OrganizationMemberQue
     }
 
     @Override
+    public Optional<OrganizationMember> findMemberByGithubLogin(UUID organizationId, String githubLogin) {
+        return organizationMemberRepository.findByOrganizationIdAndGithubLogin(organizationId, githubLogin);
+    }
+
+    @Override
     public Set<UUID> getColleagueUserIds(UUID userId) {
         Set<UUID> colleagueIds = new HashSet<>();
         colleagueIds.add(userId);

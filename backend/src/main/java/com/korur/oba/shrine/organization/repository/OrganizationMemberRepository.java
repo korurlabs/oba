@@ -2,6 +2,7 @@ package com.korur.oba.shrine.organization.repository;
 
 // 1. Framework-level
 import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -81,6 +82,37 @@ public interface OrganizationMemberRepository extends SoftDeleteRepository<Organ
             LIMIT 1
             """, nativeQuery = true)
     Optional<OrganizationMember> findByOrgIdAndUserIdIncludingDeleted(@Param("orgId") UUID orgId, @Param("userId") UUID userId);
+
+    /**
+     * Finds the live member of an organization who holds the GitHub login, ignoring case with the same
+     * lower(github_login) expression as the unique index, so at most one membership matches. A removed
+     * member has released the login and is not found.
+     *
+     * @param organizationId the organization identifier
+     * @param githubLogin    the login, in any case
+     * @return the membership, of any status, or empty when no live member of the organization holds the login
+     */
+    @Query("""
+            SELECT m FROM OrganizationMember m
+            WHERE m.organization.id = :organizationId
+              AND lower(m.githubLogin) = lower(:githubLogin)
+            """)
+    Optional<OrganizationMember> findByOrganizationIdAndGithubLogin(@Param("organizationId") UUID organizationId,
+                                                                    @Param("githubLogin") String githubLogin);
+
+    /**
+     * Restores a soft-deleted membership without its GitHub login, in one statement. The removed member
+     * released the login, so another member may hold it by now; the returning member starts without one
+     * until an administrator sets it again, as it starts without app access.
+     *
+     * @param id the membership identifier
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE shrine.organization_members SET deleted = false, github_login = NULL
+            WHERE id = :id
+            """, nativeQuery = true)
+    void restoreByIdWithoutGithubLogin(@Param("id") UUID id);
 
     /**
      * Counts active owners in an organization (for sole-owner protection).

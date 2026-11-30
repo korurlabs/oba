@@ -265,6 +265,9 @@ type hookHandler struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`
 	Timeout int    `json:"timeout,omitempty"`
+	// OnFailure is "block" where a hook that fails must stop the action that triggered it; left
+	// out, Claude Code lets the action go ahead.
+	OnFailure string `json:"onFailure,omitempty"`
 }
 
 type hookGroup struct {

@@ -52,4 +52,12 @@ public final class OrganizationExceptionLogConstant {
     // Log message when an admin attempts to modify an owner-role member.
     public static final String ADMIN_CANNOT_MODIFY_OWNER =
             "Admin attempted to modify an owner member";
+
+    // Log message when a member's role is below the role an operation requires.
+    public static final String MEMBER_ROLE_BELOW_REQUIRED =
+            "Member role below the required role: organizationId={}, userId={}, role={}, requiredRole={}";
+
+    // Log message when another live member of the organization holds the GitHub login.
+    public static final String MEMBER_GITHUB_LOGIN_TAKEN =
+            "GitHub login already held by another member: organizationId={}, githubLogin={}, memberId={}";
 }

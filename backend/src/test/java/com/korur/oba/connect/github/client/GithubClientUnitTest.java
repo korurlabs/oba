@@ -87,8 +87,8 @@ class GithubClientUnitTest {
         RestClient restClient = builder.build();
         GithubAppTokenProvider tokenProvider =
                 new GithubAppTokenProvider(restClient, properties, clock, loggingService);
-        client = new GithubClient(restClient, tokenProvider, properties, new GithubPayloadMapperImpl(), clock,
-                loggingService);
+        client = new GithubClient(restClient, restClient, tokenProvider, properties, new GithubPayloadMapperImpl(),
+                clock, loggingService);
     }
 
     private void expectToken() {

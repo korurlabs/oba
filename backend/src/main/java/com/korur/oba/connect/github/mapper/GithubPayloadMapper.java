@@ -14,16 +14,31 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubCommitPayload;
 import com.korur.oba.connect.github.dto.GithubContributorPayload;
+import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPagePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestSummaryPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
+import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
+import com.korur.oba.connect.github.dto.GithubReviewPayload;
+import com.korur.oba.connect.github.dto.GithubWorkflowJobPayload;
+import com.korur.oba.connect.github.dto.GithubWorkflowRunPayload;
+import com.korur.oba.connect.github.dto.api.GithubApiCommit;
 import com.korur.oba.connect.github.dto.api.GithubApiIssue;
+import com.korur.oba.connect.github.dto.api.GithubApiIssueComment;
 import com.korur.oba.connect.github.dto.api.GithubApiIssuePullRequest;
 import com.korur.oba.connect.github.dto.api.GithubApiPullRequest;
+import com.korur.oba.connect.github.dto.api.GithubApiPullRequestFile;
 import com.korur.oba.connect.github.dto.api.GithubApiRepository;
+import com.korur.oba.connect.github.dto.api.GithubApiReview;
+import com.korur.oba.connect.github.dto.api.GithubApiReviewComment;
 import com.korur.oba.connect.github.dto.api.GithubApiUser;
+import com.korur.oba.connect.github.dto.api.GithubApiWorkflowJob;
+import com.korur.oba.connect.github.dto.api.GithubApiWorkflowRun;
+import com.korur.oba.connect.github.dto.api.GithubApiWorkflowRunPullRequest;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 
 /**
@@ -98,6 +113,7 @@ public interface GithubPayloadMapper {
     @Mapping(target = "url", source = "pullRequest.number", qualifiedByName = "pullRequestUrl")
     @Mapping(target = "headRef", source = "pullRequest.head.ref")
     @Mapping(target = "baseRef", source = "pullRequest.base.ref")
+    @Mapping(target = "headSha", source = "pullRequest.head.sha")
     GithubPullRequestPayload toPullRequestPayload(GithubApiPullRequest pullRequest, @Context String fullName);
 
     /**
@@ -127,6 +143,141 @@ public interface GithubPayloadMapper {
                                                boolean resultsLimited);
 
     /**
+     * Maps one review of a pull request.
+     */
+    @Mapping(target = "id", source = "id")
+    @Mapping(target = "authorLogin", source = "user.login")
+    @Mapping(target = "authorType", source = "user.type")
+    @Mapping(target = "state", source = "state")
+    @Mapping(target = "body", source = "body")
+    @Mapping(target = "commitId", source = "commitId")
+    @Mapping(target = "htmlUrl", source = "htmlUrl")
+    @Mapping(target = "submittedAt", source = "submittedAt")
+    GithubReviewPayload toReviewPayload(GithubApiReview review);
+
+    /**
+     * Maps the reviews of one list page.
+     */
+    List<GithubReviewPayload> toReviewPayloads(List<GithubApiReview> reviews);
+
+    /**
+     * Maps one comment on the diff of a pull request.
+     */
+    @Mapping(target = "id", source = "id")
+    @Mapping(target = "reviewId", source = "pullRequestReviewId")
+    @Mapping(target = "inReplyToId", source = "inReplyToId")
+    @Mapping(target = "authorLogin", source = "user.login")
+    @Mapping(target = "authorType", source = "user.type")
+    @Mapping(target = "body", source = "body")
+    @Mapping(target = "path", source = "path")
+    @Mapping(target = "commitId", source = "commitId")
+    @Mapping(target = "htmlUrl", source = "htmlUrl")
+    @Mapping(target = "createdAt", source = "createdAt")
+    GithubReviewCommentPayload toReviewCommentPayload(GithubApiReviewComment comment);
+
+    /**
+     * Maps the diff comments of one list page.
+     */
+    List<GithubReviewCommentPayload> toReviewCommentPayloads(List<GithubApiReviewComment> comments);
+
+    /**
+     * Maps one comment on the conversation of a pull request.
+     */
+    @Mapping(target = "id", source = "id")
+    @Mapping(target = "authorLogin", source = "user.login")
+    @Mapping(target = "authorType", source = "user.type")
+    @Mapping(target = "body", source = "body")
+    @Mapping(target = "htmlUrl", source = "htmlUrl")
+    @Mapping(target = "createdAt", source = "createdAt")
+    GithubIssueCommentPayload toIssueCommentPayload(GithubApiIssueComment comment);
+
+    /**
+     * Maps the conversation comments of one list page.
+     */
+    List<GithubIssueCommentPayload> toIssueCommentPayloads(List<GithubApiIssueComment> comments);
+
+    /**
+     * Maps one workflow run, keeping only the numbers of its pull requests.
+     */
+    @Mapping(target = "id", source = "id")
+    @Mapping(target = "name", source = "name")
+    @Mapping(target = "path", source = "path")
+    @Mapping(target = "event", source = "event")
+    @Mapping(target = "status", source = "status")
+    @Mapping(target = "conclusion", source = "conclusion")
+    @Mapping(target = "headSha", source = "headSha")
+    @Mapping(target = "headBranch", source = "headBranch")
+    @Mapping(target = "runAttempt", source = "runAttempt")
+    @Mapping(target = "pullRequestNumbers", source = "pullRequests", qualifiedByName = "pullRequestNumbers")
+    @Mapping(target = "htmlUrl", source = "htmlUrl")
+    @Mapping(target = "createdAt", source = "createdAt")
+    @Mapping(target = "updatedAt", source = "updatedAt")
+    GithubWorkflowRunPayload toWorkflowRunPayload(GithubApiWorkflowRun workflowRun);
+
+    /**
+     * Maps the workflow runs of one list page.
+     */
+    List<GithubWorkflowRunPayload> toWorkflowRunPayloads(List<GithubApiWorkflowRun> workflowRuns);
+
+    /**
+     * Maps one job of a workflow run.
+     */
+    @Mapping(target = "id", source = "id")
+    @Mapping(target = "runId", source = "runId")
+    @Mapping(target = "name", source = "name")
+    @Mapping(target = "status", source = "status")
+    @Mapping(target = "conclusion", source = "conclusion")
+    @Mapping(target = "startedAt", source = "startedAt")
+    @Mapping(target = "completedAt", source = "completedAt")
+    @Mapping(target = "htmlUrl", source = "htmlUrl")
+    GithubWorkflowJobPayload toWorkflowJobPayload(GithubApiWorkflowJob job);
+
+    /**
+     * Maps the jobs of one list page.
+     */
+    List<GithubWorkflowJobPayload> toWorkflowJobPayloads(List<GithubApiWorkflowJob> jobs);
+
+    /**
+     * Maps one commit of a pull request.
+     */
+    @Mapping(target = "sha", source = "sha")
+    @Mapping(target = "authorLogin", source = "author.login")
+    @Mapping(target = "message", source = "commit.message")
+    GithubCommitPayload toCommitPayload(GithubApiCommit commit);
+
+    /**
+     * Maps the commits of one list page.
+     */
+    List<GithubCommitPayload> toCommitPayloads(List<GithubApiCommit> commits);
+
+    /**
+     * Maps one changed file of a pull request.
+     */
+    @Mapping(target = "filename", source = "filename")
+    @Mapping(target = "previousFilename", source = "previousFilename")
+    @Mapping(target = "status", source = "status")
+    GithubPullRequestFilePayload toFilePayload(GithubApiPullRequestFile file);
+
+    /**
+     * Maps the changed files of one list page.
+     */
+    List<GithubPullRequestFilePayload> toFilePayloads(List<GithubApiPullRequestFile> files);
+
+    /**
+     * Keeps the numbers of a workflow run's pull requests.
+     *
+     * @param pullRequests GitHub's pull request list of the run, null when absent
+     * @return the numbers, empty when there are none
+     */
+    @Named("pullRequestNumbers")
+    default List<Integer> toPullRequestNumbers(List<GithubApiWorkflowRunPullRequest> pullRequests) {
+        if (pullRequests == null) {
+            return List.of();
+        }
+        return pullRequests.stream().map(GithubApiWorkflowRunPullRequest::number).toList();
+    }
+
+    /**
      * Derives the picker state of a pull request of the list or detail endpoint.
      *
      * @param pullRequest the pull request
@@ -134,7 +285,7 @@ public interface GithubPayloadMapper {
      */
     @Named("pullRequestState")
     default GithubPullRequestState toState(GithubApiPullRequest pullRequest) {
-        return toState(pullRequest.state(), pullRequest.draft(), pullRequest.mergedAt());
+        return toState(pullRequest.state(), Boolean.TRUE.equals(pullRequest.draft()), pullRequest.mergedAt());
     }
 
     /**
@@ -146,7 +297,8 @@ public interface GithubPayloadMapper {
     @Named("issueState")
     default GithubPullRequestState toState(GithubApiIssue issue) {
         GithubApiIssuePullRequest pullRequest = issue.pullRequest();
-        return toState(issue.state(), issue.draft(), pullRequest == null ? null : pullRequest.mergedAt());
+        return toState(issue.state(), Boolean.TRUE.equals(issue.draft()),
+                pullRequest == null ? null : pullRequest.mergedAt());
     }
 
     /**

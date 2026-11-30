@@ -1,16 +1,19 @@
 package com.korur.oba.shrine.organization.validator;
 
 // 1. Framework-level
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
+import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
 import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -83,6 +86,31 @@ public class OrganizationValidator {
                                     OrganizationConstant.FIELD_ORGANIZATION_ID, organizationId,
                                     OrganizationConstant.FIELD_ORGANIZATION_USER_ID, userId));
                 });
+    }
+
+    /**
+     * Ensures the user's membership holds at least the given role and returns it. For a handler whose
+     * access rule admits a lower role, so that a refusal checked before the role answers first; the access
+     * rule has already checked the membership, its status and the organization, so only the role is read.
+     *
+     * @param organizationId the organization ID
+     * @param userId         the user ID
+     * @param minimumRole    the lowest role allowed
+     * @return the membership
+     * @throws NotFoundException  if the membership does not exist
+     * @throws ForbiddenException GEN_SEC_003 if the role is below the minimum
+     */
+    public OrganizationMember ensureMemberRoleAtLeast(UUID organizationId, UUID userId,
+            OrganizationMemberRole minimumRole) {
+        OrganizationMember member = ensureMemberExists(organizationId, userId);
+        if (!member.getRole().isAtLeast(minimumRole)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, OrganizationExceptionLogConstant.MEMBER_ROLE_BELOW_REQUIRED,
+                    organizationId, userId, member.getRole(), minimumRole);
+            throw new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE,
+                    Map.of(OrganizationConstant.FIELD_REQUIRED_ROLE, minimumRole.name(),
+                            OrganizationConstant.FIELD_ACTUAL_ROLE, member.getRole().name()));
+        }
+        return member;
     }
 
     /**
@@ -258,5 +286,56 @@ public class OrganizationValidator {
                         Map.of(OrganizationConstant.FIELD_ORGANIZATION_ID, organizationId));
             }
         }
+    }
+
+    /**
+     * Ensures that no other live member of the organization holds the GitHub login, ignoring case as the
+     * unique index does. The member being changed may keep its own login, and members of other
+     * organizations are not looked at, so the answer tells nothing about another tenant.
+     *
+     * @param organizationId the organization ID
+     * @param githubLogin    the login to set
+     * @param memberId       the membership being changed
+     * @throws ConflictException ORG_STA_007 if another live member of the organization holds the login
+     */
+    public void ensureGithubLoginFree(UUID organizationId, String githubLogin, UUID memberId) {
+        boolean takenByOther = organizationMemberRepository.findByOrganizationIdAndGithubLogin(organizationId, githubLogin)
+                .filter(holder -> !holder.getId().equals(memberId))
+                .isPresent();
+        if (takenByOther) {
+            throw githubLoginTaken(organizationId, githubLogin, memberId);
+        }
+    }
+
+    /**
+     * Refuses a write that failed on the GitHub login index. A parallel request can take the login after
+     * {@link #ensureGithubLoginFree} passed, so the index gives the same 409; the caller passes any other
+     * integrity failure on.
+     *
+     * @param exception      the failure of the write
+     * @param organizationId the organization ID
+     * @param githubLogin    the login that was set
+     * @param memberId       the membership being changed
+     * @throws ConflictException ORG_STA_007 when the violated constraint is the GitHub login index
+     */
+    public void ensureNoGithubLoginConflict(DataIntegrityViolationException exception, UUID organizationId,
+            String githubLogin, UUID memberId) {
+        Throwable cause = exception;
+        while (cause != null) {
+            if (cause instanceof ConstraintViolationException violation) {
+                if (OrganizationConstant.GITHUB_LOGIN_UNIQUE_INDEX.equalsIgnoreCase(violation.getConstraintName())) {
+                    throw githubLoginTaken(organizationId, githubLogin, memberId);
+                }
+                return;
+            }
+            cause = cause.getCause();
+        }
+    }
+
+    private ConflictException githubLoginTaken(UUID organizationId, String githubLogin, UUID memberId) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, OrganizationExceptionLogConstant.MEMBER_GITHUB_LOGIN_TAKEN,
+                organizationId, githubLogin, memberId);
+        return new ConflictException(ExceptionDomainOrganizationError.STA_GITHUB_LOGIN_TAKEN,
+                Map.of(OrganizationConstant.FIELD_GITHUB_LOGIN, githubLogin));
     }
 }

@@ -1444,9 +1444,81 @@
   },
   "vulnerabilities": {
     "title": "Vulnerabilities",
-    "description": "The security weaknesses found in your systems, with their severity, owner and fix status.",
+    "description": "The vulnerabilities that affect your organization, each under its own key, with its impact and status.",
     "emptyTitle": "No vulnerabilities yet",
-    "emptyDescription": "Vulnerabilities you track will appear here."
+    "emptyDescription": "Record a vulnerability that affects your organization, and it gets its key here.",
+    "emptyFiltered": "No vulnerability matches these filters",
+    "add": "Add vulnerability",
+    "addDescription": "The key is given when you save, and it never changes.",
+    "editTitle": "Edit {key}",
+    "editDescription": "Change the title, the description, the impact score or the status.",
+    "edit": "Edit",
+    "delete": "Delete",
+    "deleteTitle": "Delete {key}?",
+    "deleteConfirm": "{key} \"{title}\" leaves every list. Its key is never given to another vulnerability.",
+    "creatorUnknown": "Unknown",
+    "columns": {
+      "key": "Key",
+      "title": "Title",
+      "impact": "Impact",
+      "status": "Status",
+      "creator": "Created by",
+      "updatedAt": "Updated",
+      "actions": "Actions"
+    },
+    "fields": {
+      "title": "Title",
+      "description": "Description",
+      "impactScore": "Impact score",
+      "impactScoreHint": "0.0 to 10.0, one decimal, on the CVSS scale.",
+      "status": "Status",
+      "impactPreview": "Impact",
+      "impactPreviewEmpty": "Type a score to see its severity."
+    },
+    "filter": {
+      "search": "Search key or title",
+      "severity": "Severity",
+      "status": "Status",
+      "clear": "Clear filters"
+    },
+    "statuses": {
+      "OPEN": "Open",
+      "IN_PROGRESS": "In progress",
+      "IN_REVIEW": "In review",
+      "RESOLVED": "Resolved",
+      "RISK_ACCEPTED": "Risk accepted",
+      "NOT_AFFECTED": "Not affected"
+    },
+    "severities": {
+      "CRITICAL": "Critical",
+      "HIGH": "High",
+      "MEDIUM": "Medium",
+      "LOW": "Low",
+      "NONE": "None"
+    },
+    "toast": {
+      "created": "{key} recorded",
+      "updated": "Vulnerability updated",
+      "statusUpdated": "Status updated",
+      "deleted": "Vulnerability deleted",
+      "saveError": "The vulnerability could not be saved",
+      "deleteError": "The vulnerability could not be deleted"
+    },
+    "errors": {
+      "notFound": "This vulnerability no longer exists.",
+      "notAllowed": "Your role in this organization does not allow this.",
+      "invalid": "A field is not valid. Check the values and try again.",
+      "titleRequired": "Enter a title.",
+      "titleTooLong": "The title can have at most 255 characters.",
+      "descriptionTooLong": "The description can have at most 5000 characters.",
+      "impactScoreRequired": "Enter an impact score.",
+      "impactScoreFormat": "Enter a number with at most one decimal, such as 9.7.",
+      "impactScoreRange": "The impact score is from 0.0 to 10.0."
+    },
+    "noAccess": {
+      "title": "Vulnerabilities are for organization members",
+      "description": "You are a guest in {organization}, and guests do not see its vulnerabilities. An owner or admin of the organization can make you a member in Ulak."
+    }
   },
   "disasterDrills": {
     "title": "Disaster Drills",
@@ -2214,6 +2286,7 @@
       "label": "Pull request shared by {name}",
       "unknownReviewer": "Unknown member",
       "copy": "Copy",
+      "humanApproval": "Human approval",
       "approve": "Approve",
       "withdraw": "Withdraw approval",
       "edit": "Edit",
@@ -2229,6 +2302,85 @@
     "delete": {
       "title": "Delete this share?",
       "description": "The card is removed from the PR channel for everyone. The pull request on GitHub stays as it is."
+    }
+  },
+  "pullRequestApprovals": {
+    "title": "Pull request approval",
+    "backToChannel": "Back to PR channel",
+    "intro": "Approving posts the check \"Kazan human approval\" on the pull request's head commit. Someone who opened the pull request, pushed to it, authored a commit of it or owns the agent that opened it cannot approve it.",
+    "open": {
+      "label": "Pull request",
+      "placeholder": "https://github.com/owner/repository/pull/42",
+      "description": "Paste the pull request's GitHub URL, or write owner/repository#42.",
+      "submit": "Open",
+      "required": "Enter a pull request URL.",
+      "invalid": "Enter a GitHub pull request URL, such as https://github.com/owner/repository/pull/42, or owner/repository#42."
+    },
+    "empty": {
+      "title": "Open a pull request",
+      "description": "Paste a pull request URL above to see who worked on it and to approve it."
+    },
+    "loading": "Loading the pull request from GitHub...",
+    "loadError": "The approval view could not be loaded.",
+    "retry": "Retry",
+    "openInGithub": "Open in GitHub",
+    "headCommit": "Head commit",
+    "linkedTicket": "Ticket",
+    "author": "Opened by",
+    "pushers": "Pushed by",
+    "commitAuthors": "Commit authors",
+    "noPushers": "No push recorded",
+    "noCommitAuthors": "No commit author known",
+    "approval": {
+      "label": "Approval",
+      "none": "Not approved at this head commit",
+      "pending": "Waiting for GitHub to confirm the check. Approving again completes it.",
+      "approved": "Approved by {name} on {date}",
+      "unknownApprover": "an unknown member"
+    },
+    "headNote": "The approval holds for head commit {headSha} only. A new push needs a new approval.",
+    "headChanged": {
+      "title": "New commits were pushed",
+      "description": "You looked at head commit {reviewedHeadSha}, but the pull request's head is now {headSha}. An approval holds for one head only, so see who worked on {headSha} before you approve it.",
+      "show": "Show the new head"
+    },
+    "warnings": {
+      "title": "This pull request changes agent configuration. Read these files closely before you approve:",
+      "changedFilesIncomplete": "GitHub listed only part of the changed files, so changes to agent configuration may be missing here. Read the full diff on GitHub."
+    },
+    "approve": "Approve in Kazan",
+    "cannotApprove": "You cannot approve this pull request.",
+    "reasons": {
+      "NO_GITHUB_LOGIN": "Your membership has no GitHub login, so Kazan cannot check that you did not work on this pull request. An administrator of the organization has to add it.",
+      "COMMITS_INCOMPLETE": "GitHub lists only part of this pull request's commits, so not every author is known. It cannot be approved in Kazan.",
+      "COMMIT_WITHOUT_LOGIN": "A commit of this pull request has an author email that belongs to no GitHub account, so its author is unknown. It cannot be approved in Kazan.",
+      "PULL_REQUEST_AUTHOR": "You opened this pull request. Someone else has to approve it.",
+      "PUSHER": "You opened or pushed to this pull request. Someone else has to approve it.",
+      "COMMIT_AUTHOR": "You authored a commit of this pull request. Someone else has to approve it.",
+      "AGENT_OWNER": "You own the agent that opened this pull request. Someone else has to approve it.",
+      "ALREADY_APPROVED": "This head commit is approved already."
+    },
+    "errors": {
+      "approveFailed": "The pull request was not approved.",
+      "refused": "Kazan refused your approval of this pull request.",
+      "agentRefused": "An agent cannot approve pull requests. A person approves them.",
+      "roleRefused": "You need the Member role or higher in this organization to approve pull requests.",
+      "headMoved": "The pull request got a new head commit after you opened it. See who worked on the new head before you approve it.",
+      "approvalInProgress": "Another approval of this head commit is being completed. Try again in a moment.",
+      "alreadyApproved": "This head commit was approved already, possibly by someone else at the same moment.",
+      "commitWithoutLogin": "Commit {commitSha} has an author email that belongs to no GitHub account, so its author is unknown and the pull request cannot be approved in Kazan.",
+      "commitsIncomplete": "This pull request has more commits than GitHub lists ({limit}), so not every author is known and it cannot be approved in Kazan.",
+      "repositoryNotListed": "This repository is not on Kazan's list of repositories that need a human approval.",
+      "notConnected": "GitHub is not connected for this organization.",
+      "pullRequestNotFound": "GitHub has no such pull request.",
+      "approvalsAppNotConfigured": "The Kazan approvals App is not set up, so no approval can be posted. An administrator has to configure it.",
+      "unreachable": "GitHub could not be reached. Retry in a moment.",
+      "unconfirmed": "GitHub could not be reached, or did not confirm the approval check. Approve again in a moment.",
+      "credentialsRefused": "GitHub refused Kazan's credentials. An administrator has to check the GitHub Apps.",
+      "rateLimited": "GitHub's rate limit is reached. Wait a minute, then retry."
+    },
+    "messages": {
+      "approved": "Pull request approved"
     }
   },
   "columnSettings": {

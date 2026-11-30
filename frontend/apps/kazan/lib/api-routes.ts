@@ -100,6 +100,12 @@ export const API_ROUTES = {
     checkOutcome: (checkId: string) => `/kazan/cyberscore/checks/${checkId}/outcome`,
     checkStatus: (checkId: string) => `/kazan/cyberscore/checks/${checkId}/status`,
   },
+  vulnerabilities: {
+    list: "/kazan/vulnerabilities",
+    byKey: (key: string) => `/kazan/vulnerabilities/by-key/${encodeURIComponent(key)}`,
+    detail: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}`,
+    status: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}/status`,
+  },
   allTickets: {
     list: "/kazan/tickets",
     byKey: (key: string) => `/kazan/tickets/by-key/${encodeURIComponent(key)}`,
@@ -124,6 +130,9 @@ export const API_ROUTES = {
     list: "/kazan/pull-request-shares",
     detail: (shareId: string) => `/kazan/pull-request-shares/${shareId}`,
     approval: (shareId: string) => `/kazan/pull-request-shares/${shareId}/approval`,
+  },
+  pullRequestApprovals: {
+    list: "/kazan/pull-request-approvals",
   },
   chat: {
     channels: "/kazan/chat/channels",

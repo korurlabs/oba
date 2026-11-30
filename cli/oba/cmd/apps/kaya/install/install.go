@@ -23,7 +23,7 @@ var effectiveUID = os.Geteuid
 
 // NewCmd builds the oba kaya install command.
 func NewCmd() *cobra.Command {
-	var installDryRun, installManaged, removeManaged bool
+	var installDryRun, installManaged, removeManaged, printServerManaged, printCloudPolicy bool
 	var installCmd = &cobra.Command{
 		Use:   "install",
 		Short: "Start Claude Code through Kaya on this machine",
@@ -41,9 +41,22 @@ func NewCmd() *cobra.Command {
 			"/usr/bin/install; --remove-managed prints the sudo line that removes it. Kaya's hooks that an earlier " +
 			"install registered in the Claude Code user settings stay there until oba kaya doctor --probe has proved " +
 			"the drop-in in force; the next install then removes them.\n\n" +
-			"Run it as your own user: it refuses to run as root, and oba never writes the managed settings folder.",
+			"For a Claude Code cloud environment, --print-cloud-policy prints the managed settings drop-in its setup " +
+			"script installs: no bypass of permissions, deny rules, managed permission rules and hooks only, no " +
+			"attribution, and Kaya's hooks. --print-managed prints the server-managed settings for the Claude Code " +
+			"admin settings: merge, no attribution, and Kaya's hooks. Every hook there runs " + install.CloudObaPath +
+			" only where the setup script wrote " + install.CloudMarkerPath + ", so on a laptop it does nothing. Both " +
+			"print JSON only, write nothing, and run as root too.\n\n" +
+			"Run it as your own user: every form that writes refuses to run as root, and oba never writes the managed " +
+			"settings folder.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if printServerManaged {
+				return printSettings(cmd.OutOrStdout(), install.RenderServerManaged)
+			}
+			if printCloudPolicy {
+				return printSettings(cmd.OutOrStdout(), install.RenderCloudPolicy)
+			}
 			if err := install.RefuseRoot(effectiveUID()); err != nil {
 				return err
 			}
@@ -111,7 +124,10 @@ func NewCmd() *cobra.Command {
 	installCmd.Flags().BoolVar(&installDryRun, "dry-run", false, "print the changes, or with --managed the drop-in, without writing anything")
 	installCmd.Flags().BoolVar(&installManaged, "managed", false, "render the managed settings drop-in into a temp file and print the sudo line that installs it")
 	installCmd.Flags().BoolVar(&removeManaged, "remove-managed", false, "print the sudo line that removes the managed settings drop-in")
-	installCmd.MarkFlagsMutuallyExclusive("managed", "remove-managed")
+	installCmd.Flags().BoolVar(&printServerManaged, "print-managed", false, "print the server-managed settings of a Claude Code cloud environment and write nothing")
+	installCmd.Flags().BoolVar(&printCloudPolicy, "print-cloud-policy", false, "print the managed settings drop-in of a Claude Code cloud environment and write nothing")
+	installCmd.MarkFlagsMutuallyExclusive("managed", "remove-managed", "print-managed", "print-cloud-policy")
+	installCmd.MarkFlagsMutuallyExclusive("dry-run", "print-managed", "print-cloud-policy")
 	return installCmd
 }
 
@@ -129,6 +145,22 @@ func refreshRepositoryList(ctx context.Context, w, stderr io.Writer) {
 		return
 	}
 	_, _ = fmt.Fprintf(w, "Refreshed the repository list: %d repositories of the organization.\n", len(list.Remotes))
+}
+
+// printSettings prints the settings render renders and nothing else, so that the output can be
+// redirected into a settings file. It writes no file, which is why it also runs as root: the setup
+// script of a cloud environment runs as root and installs the cloud policy this way. A failed
+// write fails the command, so that a setup script under set -e stops before it marks the
+// environment as set up.
+func printSettings(w io.Writer, render func() ([]byte, error)) error {
+	content, err := render()
+	if err != nil {
+		return err
+	}
+	if _, err := w.Write(content); err != nil {
+		return fmt.Errorf("print the settings: %w", err)
+	}
+	return nil
 }
 
 // printManaged renders the drop-in into a new file in the temp folder and prints the root step

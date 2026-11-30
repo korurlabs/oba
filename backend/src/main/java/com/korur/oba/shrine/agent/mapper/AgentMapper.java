@@ -39,6 +39,7 @@ public interface AgentMapper {
     @Mapping(target = "flow", source = "agent.agentDetail.flow")
     @Mapping(target = "provider", source = "agent.agentDetail.provider")
     @Mapping(target = "role", source = "agent.agentDetail.role")
+    @Mapping(target = "ownerUserId", source = "agent.agentDetail.ownerUserId")
     @Mapping(target = "apps", source = "apps")
     @Mapping(target = "status", source = "agent.status")
     @Mapping(target = "tokenPrefix", source = "token.tokenPrefix")

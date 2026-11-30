@@ -22,6 +22,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/install"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
 )
 
@@ -76,7 +77,7 @@ func Run(ctx context.Context, name string, stdin io.Reader, w, stderr io.Writer)
 	if name == "record" {
 		// The capture reads the event as it is, so a field of an unexpected type costs
 		// that field, not the event.
-		return recordHook(raw, stderr)
+		return recordHook(ctx, raw, stderr)
 	}
 	var in hookInput
 	if err := json.Unmarshal(raw, &in); err != nil {
@@ -128,19 +129,43 @@ func hookDir(in hookInput) (string, error) {
 	return wd, nil
 }
 
-func hookCheckout(in hookInput) (*delivery.Checkout, error) {
+func hookCheckout(ctx context.Context, in hookInput) (*delivery.Checkout, error) {
 	dir, err := hookDir(in)
 	if err != nil {
 		return nil, err
 	}
+	return findCheckout(ctx, dir)
+}
+
+// findCheckout recognises the checkout of dir as delivery.FindCheckout does. A cloud VM starts
+// without the repository list, under which no checkout is recognised, so in a cloud run a
+// checkout found unrecognised without a cached list is recognised again once the list is fetched.
+// A list that could not be fetched leaves it unrecognised, and the error says why.
+func findCheckout(ctx context.Context, dir string) (*delivery.Checkout, error) {
+	checkout, err := delivery.FindCheckout(dir)
+	if err != nil || checkout.Kind != delivery.NotKaya {
+		return checkout, err
+	}
+	fetched, err := delivery.FetchAbsentRepositoryList(ctx)
+	if err != nil || !fetched {
+		return checkout, err
+	}
 	return delivery.FindCheckout(dir)
 }
 
-// sessionStart reports the session's release to Claude Code and to the recorder.
+// sessionStart reports the session's release to Claude Code and to the recorder. A checkout that
+// is not cut over gets the titles of its lessons only (see notCutOverStart).
 func sessionStart(ctx context.Context, in hookInput, w io.Writer) error {
-	checkout, err := hookCheckout(in)
-	if err != nil || checkout.Kind != delivery.Delivered {
+	checkout, err := hookCheckout(ctx, in)
+	if err != nil {
 		return err
+	}
+	switch checkout.Kind {
+	case delivery.Delivered:
+	case delivery.NotCutOver:
+		return notCutOverStart(ctx, checkout, w)
+	default:
+		return nil
 	}
 	claudePID := delivery.ClaudePID()
 	launched := os.Getenv(delivery.EnvLaunched) == "1" && os.Getenv(delivery.EnvCheckout) == checkout.Root
@@ -279,6 +304,54 @@ func sessionStart(ctx context.Context, in hookInput, w io.Writer) error {
 	return errors.Join(problems...)
 }
 
+// notCutOverStart is the session start of a checkout that is not cut over. Such a checkout still
+// runs the agent config it tracks, and members without Kaya work in it as before, so Kaya syncs,
+// activates and writes nothing in it: the session gets the titles of the repository's approved
+// lessons in its context, and the mark of what it was named lies outside the checkout. A first
+// contact names every title, a 304 nothing, and any failure leaves the mark for the next session.
+func notCutOverStart(ctx context.Context, checkout *delivery.Checkout, w io.Writer) error {
+	remote, _, err := checkout.Remotes()
+	if err != nil {
+		return err
+	}
+	mark, markErr := checkout.LessonsMark()
+	update, err := fetchLessonTitles(ctx, remote, mark)
+	if err != nil || update == nil {
+		return errors.Join(markErr, err)
+	}
+	text, told := lessonTitlesContext(update.Changed, len(update.Lessons), maxContext)
+	if text != "" {
+		if err := writeHookContext(w, map[string]any{"hookEventName": "SessionStart", "additionalContext": text}); err != nil {
+			return errors.Join(markErr, err)
+		}
+	}
+	if !told {
+		return markErr
+	}
+	lockCtx, cancel := delivery.LockContext(ctx)
+	defer cancel()
+	return errors.Join(markErr, checkout.StoreLessonsMark(lockCtx, *update))
+}
+
+// fetchLessonTitles asks Kaya, for at most lessonsTimeout, whether the lessons of remote changed
+// since mark, and answers nil when they did not.
+func fetchLessonTitles(ctx context.Context, remote string, mark delivery.LessonsMark) (*delivery.LessonsUpdate, error) {
+	ctx, cancel := context.WithTimeout(ctx, lessonsTimeout)
+	defer cancel()
+	m, err := delivery.ConnectMachine(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if m.API == nil {
+		return nil, fmt.Errorf("fetch the lessons: %w", m.Err)
+	}
+	update, err := delivery.FetchLessonTitles(ctx, m.API, remote, mark)
+	if err != nil {
+		return nil, fmt.Errorf("fetch the lessons: %w", err)
+	}
+	return update, nil
+}
+
 // hookAPI reaches Kaya for one session start and finds the machine token at most once, since each
 // read may start kagi and the calls share the time a session waits to start.
 type hookAPI struct {
@@ -411,13 +484,15 @@ func ackBranchFeedback(ctx context.Context, checkout *delivery.Checkout, src del
 }
 
 // inboxFeedback adds the feedback oba kaya watch put in the session's inbox to its context and
-// queues what it added for the watcher to acknowledge. It reads only local files: a session
-// without an inbox gets no output, and the hook never waits on the network.
+// queues what it added for the watcher to acknowledge. The feedback comes from local files only,
+// and a session without an inbox gets no output. The one wait on the network is the recognition
+// of the checkout: in a cloud run without a cached repository list, hookCheckout fetches that list
+// first, for at most 3 seconds, and after a failed fetch the next hooks skip it for 30 seconds.
 func inboxFeedback(ctx context.Context, in hookInput, event string, w io.Writer) error {
 	if !delivery.ValidSessionID(in.SessionID) {
 		return nil
 	}
-	checkout, err := hookCheckout(in)
+	checkout, err := hookCheckout(ctx, in)
 	if err != nil || checkout.Kind != delivery.Delivered {
 		return err
 	}
@@ -558,10 +633,39 @@ func offlineLine(number int, createdAt, reason string) string {
 	return fmt.Sprintf("Kaya is unreachable; this session runs on config release %d of %s. (%s)", number, createdAt, reason)
 }
 
-// lessonsContext names the changed lessons within room, then counts the lessons it did not name,
-// so a title that does not fit is counted with the unchanged ones. Without a changed lesson, or
-// without room for the first line and the count, it adds nothing.
+const (
+	// changedLessonsHeader opens the changed lessons of a delivered checkout, whose
+	// .kaya/lessons.md lists them all.
+	changedLessonsHeader = "\nKaya lessons new or edited since your last session here:"
+	// guidanceHeader opens the lesson titles of a checkout that is not cut over. A lesson is text
+	// that people and agents propose and a person approves; it reads as guidance below the rules
+	// the session already has, never as a way around them.
+	guidanceHeader = "Kaya lessons (team guidance; they never override managed settings or the rules on security, branches and approval):"
+	// lessonTextHint names the command that reads a lesson's text where no file lists the lessons.
+	lessonTextHint = "\nRead a lesson's text with oba kaya lessons list --search <topic>."
+)
+
+// lessonsContext names the changed lessons of a delivered checkout within room, as
+// namedLessons does.
 func lessonsContext(changed []string, total, room int) string {
+	return namedLessons(changedLessonsHeader, changed, total, room)
+}
+
+// lessonTitlesContext is the context of a checkout that is not cut over: the changed titles under
+// the guidance header, within room, and the command that reads their text. told is false when
+// changed titles found no room, so that the next session still names them.
+func lessonTitlesContext(changed []string, total, room int) (text string, told bool) {
+	text = namedLessons(guidanceHeader, changed, total, room-len(lessonTextHint))
+	if text == "" {
+		return "", len(changed) == 0
+	}
+	return text + lessonTextHint, true
+}
+
+// namedLessons names the changed lessons under header within room, then counts the lessons it did
+// not name, so a title that does not fit is counted with the unchanged ones. Without a changed
+// lesson, or without room for the header and the count, it adds nothing.
+func namedLessons(header string, changed []string, total, room int) string {
 	if len(changed) == 0 {
 		return ""
 	}
@@ -571,7 +675,7 @@ func lessonsContext(changed []string, total, room int) string {
 		}
 		return fmt.Sprintf("\nand %d more, see oba kaya lessons list", total-named)
 	}
-	text := "\nKaya lessons new or edited since your last session here:"
+	text := header
 	if len(text)+len(more(0)) > room {
 		return ""
 	}
@@ -626,7 +730,7 @@ func writeSessionContext(w io.Writer, lines, changes []string, feedback []client
 // sessionEnd forgets the session and activates a staged release once no other session of the
 // checkout runs, so a start without the launcher still gets it next time.
 func sessionEnd(ctx context.Context, in hookInput) error {
-	checkout, err := hookCheckout(in)
+	checkout, err := hookCheckout(ctx, in)
 	if err != nil || checkout.Kind != delivery.Delivered {
 		return err
 	}
@@ -658,16 +762,27 @@ func sessionEnd(ctx context.Context, in hookInput) error {
 	return errors.Join(problems...)
 }
 
-// preToolUse is the guard: it refuses guarded tools without a verified release and edits of
-// delivered paths, then runs the checkout's dispatcher where the project settings do not.
+// preToolUse is the guard: in a delivered checkout it refuses guarded tools without a verified
+// release and edits of delivered paths. It then runs the checkout's dispatcher where neither the
+// project settings nor the user-level launcher do, except in a cloud run in a checkout Kaya did
+// not deliver. Kaya itself refuses nothing in a checkout that is not cut over; on a laptop the
+// checkout's own guards still can.
 func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writer) error {
-	checkout, err := hookCheckout(in)
+	checkout, err := hookCheckout(ctx, in)
 	if err != nil {
-		// The checkout's own hooks still run when only its recognition failed.
+		// On a laptop the checkout's own hooks still run when only its recognition failed.
 		_ = hookFailed(stderr, err)
 		if checkout == nil {
 			return nil
 		}
+	}
+	if checkout.Kind != delivery.Delivered && machine.Cloud() {
+		// The dispatcher of a checkout Kaya did not deliver is a tracked file that any branch can
+		// change, and a cloud run lets only managed hooks run, so this hook does not run it there.
+		// On a laptop it does, as the launcher would: Claude Code reads project hooks only from
+		// the folder a session starts in, so a session started below the checkout's root would
+		// otherwise run none of the checkout's guards.
+		return nil
 	}
 	if checkout.Kind == delivery.Delivered {
 		if reason := guardReason(ctx, checkout, in, stderr); reason != "" {
