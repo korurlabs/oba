@@ -1,0 +1,236 @@
+package com.korur.oba.connect.github.client;
+
+// 1. Framework-level
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriBuilder;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+
+// 4. Internal
+import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.api.GithubApiCheckRun;
+import com.korur.oba.connect.github.dto.api.GithubApiCheckRunList;
+import com.korur.oba.connect.github.dto.api.GithubApiCheckRunRequest;
+import com.korur.oba.connect.github.enums.GithubTokenScope;
+import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
+import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
+import com.korur.oba.connect.github.helper.GithubErrorTranslator;
+import com.korur.oba.connect.github.properties.GithubApprovalsProperties;
+import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
+import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+import static com.korur.oba.connect.github.constant.client.GithubApprovalsClientLogConstant.*;
+
+/**
+ * Posts the "Kazan human approval" check run as the approvals GitHub App, the only App a ruleset
+ * accepts that check from. It is kept apart from {@link GithubClient}, which reads pull requests
+ * as another App, so the key that satisfies the required check is used for nothing else and the
+ * reading App's key cannot post it. Each token it asks for holds Checks write and Metadata read
+ * only ({@link GithubTokenScope#CHECKS}).
+ *
+ * It decides no access: the caller has checked the person, the organization and the repository.
+ * A 401 is answered by fetching a new installation token and retrying once; any other failure is
+ * logged and thrown as a GHB error (see {@link GithubErrorTranslator}). Posting a check is not
+ * idempotent, so a post without a definite answer throws {@link GithubOutcomeUnknownException},
+ * and the check can then be looked up by the external ID it was posted with.
+ */
+public class GithubApprovalsClient {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(GithubApprovalsClient.class);
+
+    private final RestClient restClient;
+    private final GithubAppTokenProvider tokenProvider;
+    private final GithubApprovalsProperties properties;
+    private final LoggingService loggingService;
+
+    /**
+     * Creates the client.
+     *
+     * @param restClient     a client with the GitHub API base URL, its headers and timeouts
+     * @param tokenProvider  the source of the approvals App's installation tokens, never the reading App's
+     * @param properties     the approvals App's configuration
+     * @param loggingService the logging service
+     */
+    public GithubApprovalsClient(RestClient restClient, GithubAppTokenProvider tokenProvider,
+                                 GithubApprovalsProperties properties, LoggingService loggingService) {
+        this.restClient = restClient;
+        this.tokenProvider = tokenProvider;
+        this.properties = properties;
+        this.loggingService = loggingService;
+    }
+
+    /**
+     * Tells whether the approvals App can authenticate. Every other method may be called only when
+     * this is true.
+     *
+     * @return true when every key of the approvals App is set
+     */
+    public boolean isConfigured() {
+        return properties.isConfigured();
+    }
+
+    /**
+     * Posts the "Kazan human approval" check run with conclusion success on one commit. The check
+     * belongs to that commit only, so a later push leaves the new head without it.
+     *
+     * GitHub creates the check only once it accepted the request, so an answer in the 4xx range,
+     * a blank key, an unusable repository name or a failed token request means no check was
+     * created. Any other failure may come after GitHub created it and throws
+     * {@link GithubOutcomeUnknownException}; {@link #findApprovalCheckRun} then tells which.
+     *
+     * @param fullName   the repository's "owner/name"
+     * @param headSha    the approved commit
+     * @param externalId the approval's own ID, so a check can be matched to the stored approval
+     * @return GitHub's ID of the new check run
+     * @throws GithubOutcomeUnknownException when GitHub timed out, the connection broke, it answered
+     *                                       with a server error or its answer held no check run ID
+     */
+    public long createApprovalCheckRun(String fullName, String headSha, String externalId) {
+        ensureConfigured(OPERATION_CREATE_APPROVAL_CHECK_RUN);
+        String[] repositoryName = splitFullName(fullName);
+        GithubApiCheckRunRequest body = new GithubApiCheckRunRequest(GithubConstant.APPROVAL_CHECK_RUN_NAME, headSha,
+                GithubConstant.CHECK_RUN_STATUS_COMPLETED, GithubConstant.CHECK_RUN_CONCLUSION_SUCCESS, externalId,
+                new GithubApiCheckRunRequest.Output(GithubConstant.APPROVAL_CHECK_RUN_TITLE,
+                        GithubConstant.APPROVAL_CHECK_RUN_SUMMARY));
+        GithubApiCheckRun checkRun = execute(OPERATION_CREATE_APPROVAL_CHECK_RUN, true, (String token) ->
+                restClient.post()
+                        .uri(GithubConstant.PATH_CHECK_RUNS, repositoryName[0], repositoryName[1])
+                        .headers((HttpHeaders headers) -> headers.setBearerAuth(token))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(body)
+                        .retrieve()
+                        .body(GithubApiCheckRun.class));
+        if (checkRun == null || checkRun.id() == null) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_RESPONSE_INCOMPLETE, fullName, headSha);
+            throw new GithubOutcomeUnknownException();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_CREATED, checkRun.id(), headSha, fullName);
+        return checkRun.id();
+    }
+
+    /**
+     * Finds the "Kazan human approval" check run this App posted on one commit with the given
+     * external ID. GitHub is asked for every run of that name by this App, not only the newest,
+     * and the name, the App and the external ID are compared again on each run, so a check of
+     * another App can never be taken for the approval's own. At most
+     * {@link GithubConstant#CHECK_RUNS_MAX_PAGES} pages are read; a run beyond them counts as not
+     * found.
+     *
+     * @param fullName   the repository's "owner/name"
+     * @param headSha    the approved commit
+     * @param externalId the approval's own ID, as the check was posted with it
+     * @return GitHub's ID of the check run; empty when this App posted none with that external ID
+     */
+    public Optional<Long> findApprovalCheckRun(String fullName, String headSha, String externalId) {
+        ensureConfigured(OPERATION_FIND_APPROVAL_CHECK_RUN);
+        String[] repositoryName = splitFullName(fullName);
+        String appId = properties.getAppId().trim();
+        for (int page = GithubConstant.FIRST_PAGE; page <= GithubConstant.CHECK_RUNS_MAX_PAGES; page++) {
+            int requestedPage = page;
+            GithubApiCheckRunList list = execute(OPERATION_FIND_APPROVAL_CHECK_RUN, false, (String token) ->
+                    restClient.get()
+                            .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_COMMIT_CHECK_RUNS)
+                                    .queryParam(GithubConstant.PARAM_CHECK_NAME, GithubConstant.APPROVAL_CHECK_RUN_NAME)
+                                    .queryParam(GithubConstant.PARAM_APP_ID, appId)
+                                    .queryParam(GithubConstant.PARAM_FILTER, GithubConstant.FILTER_ALL)
+                                    .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.ACTIVITY_PER_PAGE)
+                                    .queryParam(GithubConstant.PARAM_PAGE, requestedPage)
+                                    .build(repositoryName[0], repositoryName[1], headSha))
+                            .headers((HttpHeaders headers) -> headers.setBearerAuth(token))
+                            .retrieve()
+                            .body(GithubApiCheckRunList.class));
+            List<GithubApiCheckRun> checkRuns = list == null || list.checkRuns() == null ? List.of() : list.checkRuns();
+            for (GithubApiCheckRun checkRun : checkRuns) {
+                if (isApprovalCheckRun(checkRun, appId, externalId)) {
+                    loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_FOUND, checkRun.id(), externalId,
+                            headSha, fullName);
+                    return Optional.of(checkRun.id());
+                }
+            }
+            if (checkRuns.size() < GithubConstant.ACTIVITY_PER_PAGE) {
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_NOT_FOUND, externalId, headSha, fullName);
+                return Optional.empty();
+            }
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_LOOKUP_CAPPED, externalId,
+                GithubConstant.CHECK_RUNS_MAX_PAGES, headSha, fullName);
+        return Optional.empty();
+    }
+
+    private static boolean isApprovalCheckRun(GithubApiCheckRun checkRun, String appId, String externalId) {
+        return checkRun.id() != null
+                && GithubConstant.APPROVAL_CHECK_RUN_NAME.equals(checkRun.name())
+                && externalId.equals(checkRun.externalId())
+                && checkRun.app() != null
+                && checkRun.app().id() != null
+                && appId.equals(String.valueOf(checkRun.app().id()));
+    }
+
+    /**
+     * Runs one authenticated call with a token of the approvals App. A 401 means the cached token
+     * was revoked or expired early: the token is dropped and the call is made once more with a new
+     * one. A second 401, and every other failure, is logged and thrown as a GHB error.
+     *
+     * For a call that creates something on GitHub, only an answer in the 4xx range proves GitHub
+     * refused it; a failed token request comes before anything is sent. A server error or a call
+     * without an answer then throws {@link GithubOutcomeUnknownException}, because GitHub may
+     * have carried it out.
+     */
+    private <T> T execute(String operation, boolean createsOnGithub, Function<String, T> call) {
+        String token = tokenProvider.installationToken(GithubTokenScope.CHECKS);
+        try {
+            try {
+                return call.apply(token);
+            } catch (HttpClientErrorException.Unauthorized exception) {
+                loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TOKEN_REJECTED_RETRYING, operation);
+                tokenProvider.invalidate(token);
+                return call.apply(tokenProvider.installationToken(GithubTokenScope.CHECKS));
+            }
+        } catch (RestClientResponseException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, operation,
+                    exception.getStatusCode().value());
+            if (createsOnGithub && !exception.getStatusCode().is4xxClientError()) {
+                throw new GithubOutcomeUnknownException();
+            }
+            throw GithubErrorTranslator.fromResponse(exception);
+        } catch (RestClientException exception) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_IO, exception, operation);
+            if (createsOnGithub) {
+                throw new GithubOutcomeUnknownException();
+            }
+            throw GithubErrorTranslator.unreachable();
+        }
+    }
+
+    private void ensureConfigured(String operation) {
+        if (!properties.isConfigured()) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_REFUSED_NOT_CONFIGURED, operation);
+            throw new InternalServerErrorException(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED);
+        }
+    }
+
+    /**
+     * Splits "owner/name" into the two path variables, because one variable would encode the "/"
+     * between them.
+     */
+    private static String[] splitFullName(String fullName) {
+        String[] parts = fullName == null ? new String[0] : fullName.split(GithubConstant.FULL_NAME_SEPARATOR, 2);
+        if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) {
+            throw new InternalServerErrorException(ExceptionInternalError.UNEXPECTED);
+        }
+        return parts;
+    }
+}

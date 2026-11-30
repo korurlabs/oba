@@ -29,6 +29,12 @@ public enum GithubTokenScope {
     // The GitHub Actions workflow runs, their jobs and the jobs' logs.
     ACTIONS(Map.of(
             GithubConstant.PERMISSION_ACTIONS, GithubConstant.PERMISSION_READ,
+            GithubConstant.PERMISSION_METADATA, GithubConstant.PERMISSION_READ)),
+
+    // Posting the human approval check run. Only the approvals App is granted Checks write; the App
+    // that reads pull requests is not, so a token of that App can never post the check.
+    CHECKS(Map.of(
+            GithubConstant.PERMISSION_CHECKS, GithubConstant.PERMISSION_WRITE,
             GithubConstant.PERMISSION_METADATA, GithubConstant.PERMISSION_READ));
 
     private final Map<String, Object> tokenRequestBody;

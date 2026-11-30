@@ -18,9 +18,11 @@ import java.time.Clock;
 
 // 4. Internal
 import com.korur.oba.connect.github.client.GithubAppTokenProvider;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.mapper.GithubPayloadMapper;
+import com.korur.oba.connect.github.properties.GithubApprovalsProperties;
 import com.korur.oba.connect.github.properties.GithubProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -36,6 +38,10 @@ import static com.korur.oba.connect.github.constant.config.GithubConfigLogConsta
  * The REST client is built here rather than taken from the application's shared one, because
  * GitHub calls need their own base URL, headers and connect and read timeouts, and it is not a bean,
  * so no other code picks it up by type.
+ *
+ * The approvals App, which only posts the human approval check run, gets its own properties, token
+ * provider and client. Its token provider is not a bean, so nothing but {@link GithubApprovalsClient}
+ * can ask it for a token, and the reading App's provider never holds the approvals App's key.
  */
 @Configuration
 @RequiredArgsConstructor
@@ -91,6 +97,39 @@ public class GithubConfig {
         RestClient restClient = githubRestClient(restClientBuilder.clone());
         RestClient logRestClient = jobLogRestClient(restClientBuilder.clone());
         return new GithubClient(restClient, logRestClient, tokenProvider, properties, payloadMapper, clock,
+                loggingService);
+    }
+
+    /**
+     * Creates the approvals App properties bean.
+     *
+     * @return the bound properties
+     */
+    @Bean
+    @ConfigurationProperties(prefix = GithubConstant.APPROVALS_PROPERTIES_PREFIX)
+    public GithubApprovalsProperties githubApprovalsProperties() {
+        return new GithubApprovalsProperties();
+    }
+
+    /**
+     * Creates the client of the approvals App, with a token provider of its own.
+     *
+     * @param restClientBuilder Spring Boot's REST client builder, a new instance per injection
+     * @param properties        the approvals App's configuration
+     * @param clock             the application clock
+     * @return the client
+     */
+    @Bean
+    public GithubApprovalsClient githubApprovalsClient(RestClient.Builder restClientBuilder,
+                                                       GithubApprovalsProperties properties, Clock clock) {
+        if (properties.isConfigured()) {
+            loggingService.info(LOG_PREFIX, LogLayer.CONFIG, APPROVALS_APP_ENABLED);
+        } else {
+            loggingService.info(LOG_PREFIX, LogLayer.CONFIG, APPROVALS_APP_DISABLED);
+        }
+        GithubAppTokenProvider tokenProvider = new GithubAppTokenProvider(
+                githubRestClient(restClientBuilder.clone()), properties, clock, loggingService);
+        return new GithubApprovalsClient(githubRestClient(restClientBuilder.clone()), tokenProvider, properties,
                 loggingService);
     }
 

@@ -364,6 +364,8 @@ class GithubAppTokenProviderUnitTest {
                 "{\"permissions\":{\"pull_requests\":\"read\",\"metadata\":\"read\"}}";
         private static final String ACTIONS_PERMISSIONS =
                 "{\"permissions\":{\"actions\":\"read\",\"metadata\":\"read\"}}";
+        private static final String CHECKS_PERMISSIONS =
+                "{\"permissions\":{\"checks\":\"write\",\"metadata\":\"read\"}}";
 
         private void expectStrictTokenRequest(String permissions, String token) {
             server.expect(requestTo(TOKEN_URL))
@@ -379,6 +381,19 @@ class GithubAppTokenProviderUnitTest {
 
             // Act
             String token = provider.installationToken(GithubTokenScope.ACTIONS);
+
+            // Assert
+            assertThat(token).isEqualTo(SECRET_TOKEN);
+            server.verify();
+        }
+
+        @Test
+        void checksScope_requestsWriteOnChecksAndReadOnMetadataOnly() {
+            // Arrange
+            expectStrictTokenRequest(CHECKS_PERMISSIONS, SECRET_TOKEN);
+
+            // Act
+            String token = provider.installationToken(GithubTokenScope.CHECKS);
 
             // Assert
             assertThat(token).isEqualTo(SECRET_TOKEN);
