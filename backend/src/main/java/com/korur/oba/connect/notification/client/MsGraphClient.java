@@ -155,7 +155,8 @@ public class MsGraphClient {
      * @return {@link GraphMailboxLookup.Found} with the mailbox, {@link GraphMailboxLookup.AccountNotFound}
      *         when Graph answers not found, or {@link GraphMailboxLookup.AccountWithoutMailbox} when the
      *         account has no mail address
-     * @throws BadGatewayException {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION}
+     * @throws BadGatewayException {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN}
+     *         when Graph answers forbidden, or {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION}
      *         when Microsoft Graph fails or refuses the call for another reason than an unknown user
      */
     public GraphMailboxLookup findMailbox(String mailAddress) {
@@ -168,9 +169,7 @@ public class MsGraphClient {
                 loggingService.info(LOG_PREFIX, LogLayer.CLIENT, MAILBOX_ACCOUNT_NOT_FOUND);
                 return new GraphMailboxLookup.AccountNotFound();
             }
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, MAILBOX_LOOKUP_FAILED, exception,
-                    exception.getResponseStatusCode());
-            throw new BadGatewayException(ExceptionDomainNotificationError.UPS_MS_GRAPH_COMMUNICATION);
+            throw mailboxLookupRefused(exception);
         } catch (RuntimeException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, MAILBOX_LOOKUP_FAILED_WITHOUT_ANSWER, exception);
             throw new BadGatewayException(ExceptionDomainNotificationError.UPS_MS_GRAPH_COMMUNICATION);
@@ -198,8 +197,9 @@ public class MsGraphClient {
      *
      * @param mailAddress the primary mail address to look up
      * @return the mailbox with its object id, or empty when no member account has this mail address
-     * @throws BadGatewayException {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION}
-     *         when Microsoft Graph fails or refuses the call
+     * @throws BadGatewayException {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN}
+     *         when Graph answers forbidden, or {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION}
+     *         when Microsoft Graph fails or refuses the call for another reason
      */
     public Optional<GraphMailbox> findSharedMailbox(String mailAddress) {
         // A single quote in the address is escaped for OData, so it cannot end the filter's
@@ -214,9 +214,7 @@ public class MsGraphClient {
                 configuration.queryParameters.top = 1;
             });
         } catch (ApiException exception) {
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, MAILBOX_LOOKUP_FAILED, exception,
-                    exception.getResponseStatusCode());
-            throw new BadGatewayException(ExceptionDomainNotificationError.UPS_MS_GRAPH_COMMUNICATION);
+            throw mailboxLookupRefused(exception);
         } catch (RuntimeException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, MAILBOX_LOOKUP_FAILED_WITHOUT_ANSWER, exception);
             throw new BadGatewayException(ExceptionDomainNotificationError.UPS_MS_GRAPH_COMMUNICATION);
@@ -231,5 +229,25 @@ public class MsGraphClient {
         }
         loggingService.info(LOG_PREFIX, LogLayer.CLIENT, SHARED_MAILBOX_FOUND);
         return Optional.of(new GraphMailbox(member.get().getId(), member.get().getMail()));
+    }
+
+    /**
+     * Logs a mailbox lookup that Microsoft Graph answered with an error, with Graph's status
+     * and error, and returns the upstream error for the caller. A forbidden answer means the
+     * tenant has not granted Oba's app the permission to read its users, which only a tenant
+     * administrator can fix, so it gets its own error instead of the generic one that reads
+     * like an outage.
+     *
+     * @param exception the error Graph answered
+     * @return {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN} for a forbidden
+     *         answer, else {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION}
+     */
+    private BadGatewayException mailboxLookupRefused(ApiException exception) {
+        loggingService.error(LOG_PREFIX, LogLayer.CLIENT, MAILBOX_LOOKUP_FAILED, exception,
+                exception.getResponseStatusCode());
+        if (exception.getResponseStatusCode() == HttpStatus.FORBIDDEN.value()) {
+            return new BadGatewayException(ExceptionDomainNotificationError.UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN);
+        }
+        return new BadGatewayException(ExceptionDomainNotificationError.UPS_MS_GRAPH_COMMUNICATION);
     }
 }
