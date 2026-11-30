@@ -150,10 +150,10 @@ func settingsStdin(cmd *cobra.Command) (io.Reader, error) {
 func settingsFieldHelp(intro string) func(*cobra.Command, []string) {
 	return func(cmd *cobra.Command, args []string) {
 		section := "Fields unavailable: "
-		if apiURL, err := session.APIURL(); err != nil {
+		if c, err := session.UserClient(); err != nil {
 			section += err.Error() + "."
 		} else {
-			section = settings.FieldSection(apiURL)
+			section = settings.FieldSection(c)
 		}
 		cmd.Long = intro + "\n\n" + section
 		cmd.Root().HelpFunc()(cmd, args)
