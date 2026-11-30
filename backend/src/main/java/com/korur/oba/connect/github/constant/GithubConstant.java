@@ -23,6 +23,9 @@ public final class GithubConstant {
 
     public static final String PROPERTIES_PREFIX = "oba.integrations.github";
 
+    // The approvals App, which only posts the human approval check run.
+    public static final String APPROVALS_PROPERTIES_PREFIX = "oba.integrations.github-approvals";
+
     // ── Addresses ───────────────────────────────────────────────────────────
     public static final String API_BASE_URL = "https://api.github.com";
     // A shared pull request links here; the link is built from the repository name and number
@@ -48,6 +51,13 @@ public final class GithubConstant {
     // Answers 302 with a Location that serves the plain text log for one minute.
     public static final String PATH_JOB_LOGS = "/repos/{owner}/{repo}/actions/jobs/{jobId}/logs";
 
+    // Only a GitHub App may create a check run; it needs Checks write
+    // (https://docs.github.com/en/rest/checks/runs#create-a-check-run).
+    public static final String PATH_CHECK_RUNS = "/repos/{owner}/{repo}/check-runs";
+    // Lists the check runs of one commit; GitHub Apps need Checks read, which Checks write includes
+    // (https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference).
+    public static final String PATH_COMMIT_CHECK_RUNS = "/repos/{owner}/{repo}/commits/{ref}/check-runs";
+
     // ── Headers ─────────────────────────────────────────────────────────────
     public static final String MEDIA_TYPE_GITHUB_JSON = "application/vnd.github+json";
     public static final String HEADER_API_VERSION = "X-GitHub-Api-Version";
@@ -67,6 +77,12 @@ public final class GithubConstant {
     public static final String PARAM_ORDER = "order";
     public static final String PARAM_QUERY = "q";
     public static final String PARAM_HEAD_SHA = "head_sha";
+    public static final String PARAM_CHECK_NAME = "check_name";
+    public static final String PARAM_APP_ID = "app_id";
+    public static final String PARAM_FILTER = "filter";
+    // GitHub's default "latest" keeps only the newest run of a name, so an older run with the
+    // looked-for external ID would be missed.
+    public static final String FILTER_ALL = "all";
     // Classic search answers a query with OR with zero rows and no error, so a query that holds
     // OR needs this switch; every other query stays a classic one.
     public static final String PARAM_ADVANCED_SEARCH = "advanced_search";
@@ -102,6 +118,9 @@ public final class GithubConstant {
     public static final int PULL_REQUEST_FILES_MAX = 3000;
     // 300 workflow runs of one commit, or 300 jobs of one run; more is not expected for one commit.
     public static final int WORKFLOW_MAX_PAGES = 3;
+    // 300 human approval check runs of the approvals App on one commit; one approval of a commit
+    // posts one, so more is not expected.
+    public static final int CHECK_RUNS_MAX_PAGES = 3;
 
     // ── Job logs ────────────────────────────────────────────────────────────
     // A run's own output fills its log, so the read is bounded however much it printed: a longer
@@ -169,10 +188,30 @@ public final class GithubConstant {
     public static final String PERMISSION_METADATA = "metadata";
     public static final String PERMISSION_READ = "read";
 
+    public static final String PERMISSION_CHECKS = "checks";
+
+    public static final String PERMISSION_WRITE = "write";
+
     public static final String PEM_HEADER_MARKER = "-----BEGIN";
     public static final String PEM_PKCS8_HEADER = "-----BEGIN PRIVATE KEY-----";
     public static final String PEM_PKCS8_FOOTER = "-----END PRIVATE KEY-----";
     public static final String KEY_ALGORITHM_RSA = "RSA";
+
+    // ── Human approval check run ────────────────────────────────────────────
+
+    // The name a ruleset requires, pinned to the approvals App, so only that App's check counts.
+    public static final String APPROVAL_CHECK_RUN_NAME = "Kazan human approval";
+
+    // A conclusion sets the status to completed, so the check is posted finished at once.
+    public static final String CHECK_RUN_STATUS_COMPLETED = "completed";
+
+    public static final String CHECK_RUN_CONCLUSION_SUCCESS = "success";
+
+    // Shown on the check's page. It names no person, because the repository may be public.
+    public static final String APPROVAL_CHECK_RUN_TITLE = "Approved in Kazan";
+
+    public static final String APPROVAL_CHECK_RUN_SUMMARY = "A person who did not open, push to or author a "
+            + "commit of this pull request approved this commit in Kazan. A new push needs a new approval.";
 
     // ── Webhook ─────────────────────────────────────────────────────────────
     // Delivery headers, as https://docs.github.com/en/webhooks/webhook-events-and-payloads names them.

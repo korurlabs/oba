@@ -113,6 +113,7 @@ public interface GithubPayloadMapper {
     @Mapping(target = "url", source = "pullRequest.number", qualifiedByName = "pullRequestUrl")
     @Mapping(target = "headRef", source = "pullRequest.head.ref")
     @Mapping(target = "baseRef", source = "pullRequest.base.ref")
+    @Mapping(target = "headSha", source = "pullRequest.head.sha")
     GithubPullRequestPayload toPullRequestPayload(GithubApiPullRequest pullRequest, @Context String fullName);
 
     /**

@@ -21,7 +21,7 @@ import java.util.UUID;
  */
 @Getter
 @Setter
-public class GithubProperties {
+public class GithubProperties implements GithubAppCredentials {
 
     // The App's ID, the issuer of its JWT.
     private String appId;
@@ -43,6 +43,7 @@ public class GithubProperties {
      *
      * @return true when the App can authenticate and an organization is named
      */
+    @Override
     public boolean isConfigured() {
         return StringUtils.hasText(appId)
                 && StringUtils.hasText(installationId)

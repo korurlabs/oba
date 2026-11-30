@@ -13,4 +13,10 @@ public final class GithubConfigLogConstant {
     public static final String INTEGRATION_ENABLED = "GitHub integration enabled for organization {}";
     public static final String INTEGRATION_DISABLED =
             "GitHub integration disabled: one of the oba.integrations.github keys is blank";
+
+    public static final String APPROVALS_APP_ENABLED = "GitHub approvals App enabled: pull request approvals can post "
+            + "their check";
+    public static final String APPROVALS_APP_DISABLED =
+            "GitHub approvals App disabled: one of the oba.integrations.github-approvals keys is blank, so every "
+                    + "pull request approval is refused";
 }

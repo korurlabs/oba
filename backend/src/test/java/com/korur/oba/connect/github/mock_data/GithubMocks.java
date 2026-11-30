@@ -20,6 +20,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.properties.GithubApprovalsProperties;
 import com.korur.oba.connect.github.properties.GithubProperties;
 
 /**
@@ -30,6 +31,8 @@ public final class GithubMocks {
 
     public static final String APP_ID = "424242";
     public static final String INSTALLATION_ID = "777";
+    public static final String APPROVALS_APP_ID = "515151";
+    public static final String APPROVALS_INSTALLATION_ID = "888";
     public static final Instant NOW = Instant.parse("2026-10-28T10:00:00Z");
 
     private GithubMocks() {
@@ -69,6 +72,14 @@ public final class GithubMocks {
         properties.setInstallationId(INSTALLATION_ID);
         properties.setPrivateKey(privateKey);
         properties.setOrganizationId(organizationId);
+        return properties;
+    }
+
+    public static GithubApprovalsProperties approvalsProperties(String privateKey) {
+        GithubApprovalsProperties properties = new GithubApprovalsProperties();
+        properties.setAppId(APPROVALS_APP_ID);
+        properties.setInstallationId(APPROVALS_INSTALLATION_ID);
+        properties.setPrivateKey(privateKey);
         return properties;
     }
 

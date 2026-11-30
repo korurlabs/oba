@@ -34,7 +34,7 @@ import com.korur.oba.connect.github.dto.api.GithubApiAccessToken;
 import com.korur.oba.connect.github.enums.GithubTokenScope;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.helper.GithubErrorTranslator;
-import com.korur.oba.connect.github.properties.GithubProperties;
+import com.korur.oba.connect.github.properties.GithubAppCredentials;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -43,7 +43,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.connect.github.constant.client.GithubAppTokenProviderLogConstant.*;
 
 /**
- * Authenticates the application as the GitHub App and hands out installation tokens.
+ * Authenticates the application as one GitHub App and hands out installation tokens. Each App has
+ * its own provider, so a token of one App is never handed out for the other.
  *
  * The App signs a short-lived JWT with its private key and trades it for an installation token
  * limited to the read permissions of one {@link GithubTokenScope}. Each scope's token is held in
@@ -57,7 +58,7 @@ public class GithubAppTokenProvider {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(GithubAppTokenProvider.class);
 
     private final RestClient restClient;
-    private final GithubProperties properties;
+    private final GithubAppCredentials properties;
     private final Clock clock;
     private final LoggingService loggingService;
 
@@ -69,11 +70,11 @@ public class GithubAppTokenProvider {
      * Creates the provider.
      *
      * @param restClient     a client with the GitHub API base URL, its headers and timeouts
-     * @param properties     the App's configuration
+     * @param properties     the credentials of the App whose installation tokens are handed out
      * @param clock          the clock of token lifetimes
      * @param loggingService the logging service
      */
-    public GithubAppTokenProvider(RestClient restClient, GithubProperties properties, Clock clock,
+    public GithubAppTokenProvider(RestClient restClient, GithubAppCredentials properties, Clock clock,
                                   LoggingService loggingService) {
         this.restClient = restClient;
         this.properties = properties;
