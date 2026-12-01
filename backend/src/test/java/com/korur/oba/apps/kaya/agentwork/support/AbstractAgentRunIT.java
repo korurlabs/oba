@@ -339,6 +339,13 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
                 String.class, ticketId);
     }
 
+    /** Whether Kaya's copy of the ticket reads as deleted; fails when agent work keeps no copy of the ticket. */
+    protected boolean agentTicketDeleted(String ticketId) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT deleted_at IS NOT NULL FROM kaya.agent_tickets WHERE ticket_id = ?::uuid", Boolean.class,
+                ticketId));
+    }
+
     /** Waits until the vendor's answer to the run's fire is stored, which the routine executor does. */
     protected void awaitFired(String runId) {
         Awaitility.await().atMost(Duration.ofSeconds(15))

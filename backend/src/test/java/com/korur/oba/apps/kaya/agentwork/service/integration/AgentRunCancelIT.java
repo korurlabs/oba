@@ -18,6 +18,7 @@ import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.times;
@@ -27,8 +28,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * A person ends an agent's work on a ticket, on the real database: removing the agent, moving the ticket to
- * DONE and deleting the ticket, its sub-tickets included, each end the open run as CANCELLED with its reason
- * in the transaction of the change. A cancelled run that held one of its agent's two session slots frees it,
+ * DONE and deleting the ticket, its sub-tickets included, alone or with its sprint or board, each end the open
+ * run as CANCELLED with its reason in the transaction of the change. A cancelled run that held one of its agent's two session slots frees it,
  * so the agent's next queued run is fired after the commit.
  */
 class AgentRunCancelIT extends AbstractAgentRunIT {
@@ -78,6 +79,41 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
 
         assertCancelled(parentRunId, "TICKET_DELETED");
         assertCancelled(subTicketRunId, "TICKET_DELETED");
+    }
+
+    // Deleting a sprint with its tickets ends the agents' work on them as a single ticket delete does.
+    @Test
+    void deleteSprint_withItsTickets_cancelsTheRunAsTicketDeletedAndDeletesKayasCopy() throws Exception {
+        String ticketId = createTicket(agentId);
+        String runId = runIdOf(ticketId, agentId);
+        awaitFired(runId);
+
+        mockMvc.perform(in(tenant, delete("/kazan/boards/" + boardId + "/sprints/" + sprintId)
+                        .param("ticketAction", "DELETE"), ownerJwt(tenant), null))
+                .andExpect(status().is2xxSuccessful());
+
+        assertCancelled(runId, "TICKET_DELETED");
+        assertTrue(agentTicketDeleted(ticketId));
+    }
+
+    @Test
+    void deleteBoard_withItsTicketsAndSubTickets_cancelsEveryRunAsTicketDeleted() throws Exception {
+        String subTicketAgentId = fireableAgent();
+        String parentId = createTicket(agentId);
+        String subTicketId = createSubTicket(parentId, subTicketAgentId);
+        String parentRunId = runIdOf(parentId, agentId);
+        String subTicketRunId = runIdOf(subTicketId, subTicketAgentId);
+        awaitFired(parentRunId);
+        awaitFired(subTicketRunId);
+
+        mockMvc.perform(in(tenant, delete("/kazan/boards/" + boardId).param("ticketAction", "DELETE"),
+                        ownerJwt(tenant), null))
+                .andExpect(status().is2xxSuccessful());
+
+        assertCancelled(parentRunId, "TICKET_DELETED");
+        assertCancelled(subTicketRunId, "TICKET_DELETED");
+        assertTrue(agentTicketDeleted(parentId));
+        assertTrue(agentTicketDeleted(subTicketId));
     }
 
     /**
