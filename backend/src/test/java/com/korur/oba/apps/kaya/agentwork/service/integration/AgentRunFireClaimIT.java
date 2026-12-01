@@ -127,7 +127,7 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
         assertEquals("FAILED", stored.get("state"));
         assertEquals("WORKFLOW_NOT_PUBLISHED", stored.get("failure_reason"));
         assertNull(stored.get("fired_at"));
-        assertEquals(1L, agentCommentsContaining(ticketId, agentId, "the workflow agent-run-plan has no published"));
+        assertEquals(1L, agentCommentsContaining(ticketId, agentId, "no required pack of the organization delivers the workflow agent-run-plan"));
     }
 
     /**
