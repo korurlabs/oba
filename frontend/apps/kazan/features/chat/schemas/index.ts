@@ -257,17 +257,19 @@ export const chatMessageQueryParamsSchema = chatMessageCursorSchema.extend({
 });
 
 /**
- * A channel page. `day` (YYYY-MM-DD, a day in Europe/Istanbul), `authorId`
- * and `pullRequestStatuses` narrow every page direction, so `hasOlder` and
- * `hasNewer` describe the filtered rows. With statuses only share entries
- * whose share has one of them are listed; an empty list does not narrow. The
- * server refuses an unknown status with 422 `GEN_VAL_001`.
+ * A channel page. `day` (YYYY-MM-DD, a day in Europe/Istanbul), `authorId`,
+ * `pullRequestStatuses` and `reviewerIds` narrow every page direction, so
+ * `hasOlder` and `hasNewer` describe the filtered rows. With statuses only
+ * share entries whose share has one of them are listed, and with reviewers
+ * only those whose share names any of them; an empty list does not narrow.
+ * The server refuses an unknown status with 422 `GEN_VAL_001`.
  */
 export const chatChannelMessageQueryParamsSchema = chatMessageQueryParamsSchema.extend({
   channelId: z.string(),
   day: z.string().optional(),
   authorId: z.string().optional(),
   pullRequestStatuses: z.array(PullRequestShareStatusSchema).optional(),
+  reviewerIds: z.array(z.string()).optional(),
 });
 
 /**

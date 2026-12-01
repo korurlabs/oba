@@ -2313,8 +2313,10 @@
     },
     "filters": {
       "status": "Durum",
+      "reviewer": "İnceleyen",
+      "reviewersUnavailable": "Üyeler yüklenemedi.",
       "empty": "Bu filtrelere uyan pull request yok.",
-      "emptyDescription": "Filtrelerden başka durumlar veya başka bir kişi seçin."
+      "emptyDescription": "Filtrelerden başka durumlar, başka bir kişi veya başka inceleyenler seçin."
     },
     "states": {
       "OPEN": "Açık",

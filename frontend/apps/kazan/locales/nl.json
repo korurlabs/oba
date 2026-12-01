@@ -2313,8 +2313,10 @@
     },
     "filters": {
       "status": "Status",
+      "reviewer": "Reviewer",
+      "reviewersUnavailable": "De leden konden niet worden geladen.",
       "empty": "Geen pull requests voldoen aan deze filters.",
-      "emptyDescription": "Kies andere statussen of een andere persoon in de filters."
+      "emptyDescription": "Kies andere statussen, een andere persoon of andere reviewers in de filters."
     },
     "states": {
       "OPEN": "Open",

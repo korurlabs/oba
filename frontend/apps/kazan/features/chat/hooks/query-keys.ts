@@ -19,12 +19,16 @@
  */
 import type { QueryKey } from "@tanstack/react-query";
 import type { ChatMessageCursor, ChatMessagePage, ChatThreadPage, ChatThreadStatus } from "../schemas";
-import { resolvePullRequestStatuses } from "@/features/pull-requests/lib/pull-request-channel-filter";
+import {
+  resolvePullRequestReviewers,
+  resolvePullRequestStatuses,
+} from "@/features/pull-requests/lib/pull-request-channel-filter";
 import type { PullRequestShareStatus } from "@/features/pull-requests/schemas";
 
 /**
  * What a channel list is narrowed to: when set, one day (YYYY-MM-DD in
- * Europe/Istanbul), one author, and share statuses (any of them). The daily
+ * Europe/Istanbul), one author, share statuses (any of them) and share
+ * reviewers (any of them). The daily
  * updates channel always sends a day; the pull requests channel sends no day
  * and only the fields its reader chose. Each combination is its own cache
  * entry.
@@ -34,6 +38,8 @@ export interface ChatChannelFilter {
   authorId: string | null;
   /** Keeps only pull request share entries with one of these statuses; empty keeps every message. */
   pullRequestStatuses: PullRequestShareStatus[];
+  /** Keeps only pull request share entries naming any of these users as a reviewer, sorted; empty keeps every message. */
+  reviewerIds: string[];
 }
 
 const CHANNEL_FILTER_SEGMENT = "filter";
@@ -47,10 +53,11 @@ export const CHAT_KEYS = {
   /**
    * A channel from its newest page; `anchor` opens it around one message
    * instead (a jump, the unread divider), and `filter` narrows it to a day,
-   * an author and share statuses. Without `anchor` and `filter` the key is
-   * the prefix of every list of the channel, filtered and anchored ones
-   * included. The statuses form one comma-joined segment, so the caller
-   * passes them in one fixed order (`resolvePullRequestStatuses`) for the
+   * an author, share statuses and share reviewers. Without `anchor` and
+   * `filter` the key is the prefix of every list of the channel, filtered and
+   * anchored ones included. The statuses and the reviewers each form one
+   * comma-joined segment, so the caller passes them in one fixed order
+   * (`resolvePullRequestStatuses`, `resolvePullRequestReviewers`) for the
    * server page and the client view to build the same key.
    */
   channel: (orgId: string, channelId: string, anchor?: string | null, filter?: ChatChannelFilter | null) => {
@@ -62,6 +69,7 @@ export const CHAT_KEYS = {
           filter.day,
           filter.authorId,
           filter.pullRequestStatuses.join(","),
+          filter.reviewerIds.join(","),
         ] as const)
       : ([...CHAT_KEYS.channelMessagesAll(orgId), channelId] as const);
     return anchor ? ([...base, "around", anchor] as const) : base;
@@ -132,10 +140,12 @@ export function chatChannelFilterOf(queryKey: QueryKey): ChatChannelFilter | nul
   const day = queryKey[5];
   const authorId = queryKey[6];
   const pullRequestStatuses = queryKey[7];
+  const reviewerIds = queryKey[8];
   return {
     day: typeof day === "string" ? day : null,
     authorId: typeof authorId === "string" ? authorId : null,
     pullRequestStatuses: typeof pullRequestStatuses === "string" ? resolvePullRequestStatuses(pullRequestStatuses) : [],
+    reviewerIds: typeof reviewerIds === "string" ? resolvePullRequestReviewers(reviewerIds) : [],
   };
 }
 
