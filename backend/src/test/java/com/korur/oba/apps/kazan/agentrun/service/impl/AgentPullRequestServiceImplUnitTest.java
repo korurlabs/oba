@@ -1093,15 +1093,17 @@ class AgentPullRequestServiceImplUnitTest {
 
         // CI never holds a green pull request, so its files were never checked for agent configuration;
         // the run the send queues reads them before it fires and is held there, where a person sees the paths.
+        // GitHub already names the head at the send, so a send that bound the run to that head would let the
+        // fire skip reading its files.
         @Test
         void noOpenRunAndAgentConfigurationOnTheHead_holdsTheSentRunAtTheFire() {
             pullRequest.setCiState(AgentPullRequestCiState.GREEN);
+            stubHeadOnGithub(HEAD_SHA, 2);
             stubReadable();
             stubQueueable();
             stubLocked(TicketStatus.IN_REVIEW);
             send(first, second);
             AgentRun queued = savedRun();
-            stubHeadOnGithub(HEAD_SHA, 2);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA),
                     file(AGENT_CONFIG_PATH, HEAD_SHA)), true), List.of(AGENT_CONFIG_PATH));
             when(agentRunRepository.end(queued.getId(), AgentRunState.CANCELLED,
