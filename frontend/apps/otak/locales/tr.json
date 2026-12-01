@@ -789,7 +789,7 @@
       "validation": "İşaretli alanları kontrol edin.",
       "loadHint": "Bağlantınızı kontrol edip tekrar deneyin.",
       "legalEntityNotFound": "Bu tüzel kişi artık mevcut değil.",
-      "signatureRefused": "HTML'de imza tablosu yok ya da e-postada bulunamayacak içerik var.",
+      "signatureRefused": "HTML'de imza tablosu yok (id'si \"signature\" olan bir tablo).",
       "signatureTypeLocked": "Dosyalar kayıtlıyken tür İmza'ya veya İmza'dan değiştirilemez. Bunun yerine yeni bir şablon oluşturun."
     },
     "legalEntityAll": "Tümü",

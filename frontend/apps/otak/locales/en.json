@@ -789,7 +789,7 @@
       "validation": "Check the highlighted fields.",
       "loadHint": "Check your connection and try again.",
       "legalEntityNotFound": "This legal entity no longer exists.",
-      "signatureRefused": "The HTML has no signature table or holds content a mail may not carry.",
+      "signatureRefused": "The HTML has no signature table (a table with id \"signature\").",
       "signatureTypeLocked": "The type cannot change to or from Signature while files are stored. Create a new template instead."
     },
     "legalEntityAll": "All",

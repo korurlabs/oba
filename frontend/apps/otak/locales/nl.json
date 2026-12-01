@@ -789,7 +789,7 @@
       "validation": "Controleer de gemarkeerde velden.",
       "loadHint": "Controleer je verbinding en probeer het opnieuw.",
       "legalEntityNotFound": "Deze rechtspersoon bestaat niet meer.",
-      "signatureRefused": "De HTML heeft geen handtekeningtabel of bevat inhoud die niet in een mail mag.",
+      "signatureRefused": "De HTML heeft geen handtekeningtabel (een tabel met id \"signature\").",
       "signatureTypeLocked": "Het type kan niet van of naar Handtekening veranderen zolang er bestanden zijn opgeslagen. Maak in plaats daarvan een nieuw sjabloon."
     },
     "legalEntityAll": "Alle",
