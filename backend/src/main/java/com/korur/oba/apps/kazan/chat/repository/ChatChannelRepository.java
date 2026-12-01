@@ -99,6 +99,25 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
                                       @Param("userId") UUID userId);
 
     /**
+     * Finds the IDs of the live direct messages and group chats of a user:
+     * those with the user on the member list. Searching them stays inside
+     * the reader's own conversations.
+     *
+     * @param organizationId ID of the organization
+     * @param userId         ID of the user
+     * @return the direct conversation IDs, in no particular order
+     */
+    @Query(value = """
+            SELECT c.id FROM kazan.chat_channels c
+            JOIN kazan.chat_channel_members cm ON cm.channel_id = c.id AND cm.user_id = :userId
+            WHERE c.organization_id = :organizationId
+              AND c.deleted = false
+              AND c.visibility = 'DIRECT'
+            """, nativeQuery = true)
+    List<UUID> findDirectChannelIds(@Param("organizationId") UUID organizationId,
+                                    @Param("userId") UUID userId);
+
+    /**
      * Tells in one statement whether a user can read a channel: the user is
      * an {@link com.korur.oba.shrine.organization.enums.OrganizationMemberStatus#ACTIVE}
      * member of the organization, and the channel is live, of the

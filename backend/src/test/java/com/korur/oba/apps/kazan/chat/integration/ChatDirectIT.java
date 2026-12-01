@@ -164,6 +164,26 @@ class ChatDirectIT extends AbstractTenantIT {
     }
 
     @Test
+    void searchDirect_findsOnlyTheReadersOwnConversations() throws Exception {
+        // Arrange
+        String mine = openDirect(member, adminId);
+        String theirs = openDirect(owner, adminId);
+        send(member, mine, "zebra crossing at noon");
+        send(owner, theirs, "zebra stripes on the wall");
+
+        // Act & Assert: the member finds their own message, not the owner's with the admin.
+        mockMvc.perform(in(tenant, get("/kazan/chat/search").param("q", "zebra").param("direct", "true"),
+                        member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items", hasSize(1)))
+                .andExpect(jsonPath("$.data.items[0].channelId").value(mine));
+        // The channel search never reaches into direct conversations.
+        mockMvc.perform(in(tenant, get("/kazan/chat/search").param("q", "zebra"), admin, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items", hasSize(0)));
+    }
+
+    @Test
     void directMessage_hasNoThreadsAndCannotBeLeft() throws Exception {
         // Arrange
         String channelId = openDirect(member, adminId);

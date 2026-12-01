@@ -206,7 +206,8 @@ public class ChatMessageQueryServiceImpl implements ChatMessageQueryService {
 
     @Override
     public ChatMessagePageResponse searchMessages(User user, UUID organizationId, ChatSearchRequest request) {
-        List<UUID> channelIds = readableChannelIds(user, organizationId, request.getChannelId());
+        List<UUID> channelIds = readableChannelIds(user, organizationId, request.getChannelId(),
+                request.isDirect());
         int pageSize = chatValidator.ensurePageSize(request.getLimit(), ChatConstant.DEFAULT_SEARCH_PAGE_SIZE);
         ChatMessage cursor = request.getBefore() == null
                 ? null
@@ -279,12 +280,16 @@ public class ChatMessageQueryServiceImpl implements ChatMessageQueryService {
 
     /**
      * The channels a search covers: the one channel the request names, after
-     * the access check, or every channel the reader can read.
+     * the access check, the reader's own direct conversations, or every
+     * channel the reader can read.
      */
-    private List<UUID> readableChannelIds(User user, UUID organizationId, UUID channelId) {
+    private List<UUID> readableChannelIds(User user, UUID organizationId, UUID channelId, boolean direct) {
         if (channelId != null) {
             return List.of(chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId)
                     .getId());
+        }
+        if (direct) {
+            return chatChannelRepository.findDirectChannelIds(organizationId, user.getId());
         }
         return chatChannelRepository.findReadableChannelIds(organizationId, user.getId());
     }
