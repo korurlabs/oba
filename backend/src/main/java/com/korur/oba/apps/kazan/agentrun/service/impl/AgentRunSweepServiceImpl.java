@@ -211,12 +211,6 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     }
 
     /**
-     * A fire the vendor refused for its limit, or answered with a failure, is retried after the
-     * refire wait; a fire with no answer or a FIRED answer is retried after the session's start
-     * wait. A refusal for the limit does not count as a fire; the other fires do, and a run whose
-     * fires are used up fails as lost. An UNAUTHORIZED answer ended the run when it was recorded.
-     */
-    /**
      * Ends the wait of a run whose ticket waited for a build that ended without an open pull request.
      *
      * @return true when the wait ended now
@@ -241,6 +235,12 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
         }
     }
 
+    /**
+     * A fire the vendor refused for its limit, or answered with a failure, is retried after the
+     * refire wait; a fire with no answer or a FIRED answer is retried after the session's start
+     * wait. A refusal for the limit does not count as a fire; the other fires do, and a run whose
+     * fires are used up fails as lost. An UNAUTHORIZED answer ended the run when it was recorded.
+     */
     private boolean recoverFire(AgentRun run, Instant now) {
         RoutineFireStatus status = run.getFireStatus();
         if (status == RoutineFireStatus.UNAUTHORIZED) {

@@ -869,12 +869,6 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * The pull request a BUILD run reports, read from its URL, with the approved plan it must belong to.
-     */
-    /**
-     * A pull request as GitHub answered for a finish, with the repository as the installation spells it.
-     */
-    /**
      * Queues the run a decided version asks for, when it is still the ticket's newest version, the ticket
      * is open and has no open run, and the decision has not queued its run yet. The caller holds the ticket
      * row, so this check and the queue cannot cross a submit, a finish or another decision.
@@ -1035,6 +1029,12 @@ public class AgentRunServiceImpl implements AgentRunService {
         }
     }
 
+    /**
+     * The pull request a BUILD run reports, read from its URL, with the approved plan it must belong to.
+     */
+    /**
+     * A pull request as GitHub answered for a finish, with the repository as the installation spells it.
+     */
     private record PullRequestOnGithub(String repository, PullRequestCoordinates coordinates,
                                        GithubPullRequestPayload pullRequest) {
     }
