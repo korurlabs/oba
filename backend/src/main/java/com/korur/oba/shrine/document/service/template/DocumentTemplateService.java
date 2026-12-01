@@ -139,7 +139,7 @@ public interface DocumentTemplateService {
      * copied onto attachments.
      *
      * A SIGNATURE template is the exception: its PDF is optional, and its HTML is reduced to
-     * the signature table and checked before anything is uploaded
+     * the signature table and cleaned before anything is uploaded
      * ({@link com.korur.oba.shrine.document.helper.template.SignatureHtmlFilter}), because Otak
      * pastes that HTML into mails that leave the organization.
      *
@@ -175,7 +175,7 @@ public interface DocumentTemplateService {
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
      *         (DOC_VAL_001) when a part is missing, empty or not an HTML or PDF file, or
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
-     *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table or holds refused content
+     *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD}
      *         (AZR_UPS_001) when a file can not be read or uploaded

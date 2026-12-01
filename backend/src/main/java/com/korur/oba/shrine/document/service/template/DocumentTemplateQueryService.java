@@ -123,7 +123,7 @@ public interface DocumentTemplateQueryService {
 
     /**
      * Reads the stored HTML of a SIGNATURE template of the organization: its signature table,
-     * reduced and checked when it was uploaded. The HTML of any other type was never checked,
+     * reduced and cleaned when it was uploaded. The HTML of any other type was never checked,
      * so it is refused rather than returned.
      *
      * Called by Otak's outreach send, to place the mail's signature between its body and its

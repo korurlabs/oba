@@ -419,13 +419,13 @@ class DocumentTemplateServiceImplUnitTest {
         }
 
         @Test
-        void signatureWithScriptInTheTable_throwsRefusedAndStoresNothing() {
+        void signatureWithoutTable_throwsRefusedAndStoresNothing() {
             // Arrange
             UUID templateId = UUID.randomUUID();
             when(documentTemplateRepository.findByIdAndOrganizationId(templateId, organizationId))
                     .thenReturn(Optional.of(stored(templateId, DocumentType.SIGNATURE)));
             when(documentFileStorage.readHtmlPart(html))
-                    .thenReturn("<table id=\"signature\"><tr><td><script>x()</script></td></tr></table>");
+                    .thenReturn("<table id=\"other\"><tr><td>Jan</td></tr></table>");
 
             // Act and assert
             assertThatThrownBy(() -> service.replaceFiles(organizationId, user, templateId, html, null))

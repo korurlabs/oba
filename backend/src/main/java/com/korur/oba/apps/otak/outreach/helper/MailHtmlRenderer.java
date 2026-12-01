@@ -39,7 +39,7 @@ import com.korur.oba.connect.notification.dto.AttachmentEmail;
  * mail itself belongs below the sender's name and not in the message.
  *
  * The signature is HTML that {@link com.korur.oba.shrine.document.helper.template.SignatureHtmlFilter}
- * already reduced to its table and checked, so it is placed as is, between the body and the
+ * already reduced to its table and cleaned, so it is placed as is, between the body and the
  * footer. Its base64 data URL pictures are moved into inline attachments, because many mail
  * clients (Outlook and Gmail among them) do not show a data URL in a received mail: each such
  * img gets a generated content id, its src becomes "cid:" plus that id, and the picture is
@@ -55,10 +55,9 @@ public class MailHtmlRenderer {
      * inline pictures.
      *
      * @param body          the plain-text body of the mail
-     * @param signatureHtml the checked signature table, or null for a mail without a signature
+     * @param signatureHtml the cleaned signature table, or null for a mail without a signature
      * @return the HTML body and the inline pictures it refers to
-     * @throws IllegalArgumentException if a data URL picture of the signature is not valid base64,
-     *         which the signature check at upload rules out
+     * @throws IllegalArgumentException if a data URL picture of the signature is not valid base64
      */
     public RenderedMailBody render(String body, String signatureHtml) {
         List<String> paragraphs = paragraphs(body);
@@ -230,7 +229,7 @@ public class MailHtmlRenderer {
      * its img element at that attachment's content id. Other pictures (http and https) stay as
      * they are.
      *
-     * @param signatureHtml the checked signature table
+     * @param signatureHtml the cleaned signature table
      * @param inlineImages  receives one attachment per data URL picture, in document order
      * @return the signature HTML with "cid:" sources
      * @throws IllegalArgumentException if a data URL is not valid base64

@@ -164,7 +164,7 @@ public class DocumentFileStorage {
      * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl#replaceFiles}
      * for a SIGNATURE template.
      *
-     * @param html the signature HTML, already reduced and checked
+     * @param html the signature HTML, already reduced and cleaned
      * @param pdf  the PDF part, or null or empty for none
      * @return the unsigned URLs of the new blobs; the PDF URL is null when no PDF was given
      * @throws ValidationException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF} (DOC_VAL_001)

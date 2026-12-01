@@ -320,7 +320,7 @@ public class DocumentTemplateController {
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
      *         (DOC_VAL_001) when a part is empty or not an HTML or PDF file, or
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
-     *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table or holds refused content
+     *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD}
      *         (AZR_UPS_001) when a file can not be uploaded
@@ -345,7 +345,7 @@ public class DocumentTemplateController {
             @ApiResponse(responseCode = "413", description = "Files exceed the upload limit"),
             @ApiResponse(responseCode = "422", description = "A part is empty or not an HTML or PDF file, or the pdf "
                     + "part is missing for a template other than SIGNATURE (DOC_VAL_001), or the HTML of a SIGNATURE "
-                    + "template has no signature table or holds refused content (DOC_VAL_005)"),
+                    + "template has no signature table (DOC_VAL_005)"),
             @ApiResponse(responseCode = "500", description = "Internal server error, among them a failed upload "
                     + "to the file store (AZR_UPS_001)")
     })

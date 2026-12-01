@@ -62,7 +62,7 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
  * of the fields or the files sets the last editor.
  *
  * Blob lifecycle. The HTML and PDF files of a template are stored by
- * {@link DocumentFileStorage}; the HTML of a SIGNATURE template is first reduced and checked
+ * {@link DocumentFileStorage}; the HTML of a SIGNATURE template is first reduced and cleaned
  * by {@link SignatureHtmlFilter}. Blob Storage takes no part in the database transaction, so
  * a blob upload is not undone by a rollback and a blob delete is not restored by one.
  * Every write that touches files therefore follows a fixed order: upload the new blobs,
@@ -233,7 +233,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
      *         (DOC_VAL_001) when a part is missing, empty or of the wrong type, or
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
-     *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table or holds refused content
+     *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD}
      *         (AZR_UPS_001) from {@link DocumentFileStorage#store} when a file can not be read or uploaded
@@ -350,7 +350,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
 
     /**
      * Checks and uploads the new files of a template. A SIGNATURE template stores only the
-     * signature table of its HTML, reduced and checked by {@link SignatureHtmlFilter#filter},
+     * signature table of its HTML, reduced and cleaned by {@link SignatureHtmlFilter#filter},
      * and its PDF is optional ({@link DocumentFileStorage#storeSignature}); every other type
      * stores both files as given ({@link DocumentFileStorage#store}). All checks run before the
      * first upload, so a refused request stores no blob.

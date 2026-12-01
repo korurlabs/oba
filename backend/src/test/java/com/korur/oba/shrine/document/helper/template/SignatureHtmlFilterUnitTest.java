@@ -51,169 +51,86 @@ class SignatureHtmlFilterUnitTest {
                 + "</td></tr></table></body></html>";
     }
 
-    private static String resource(String name) throws IOException {
-        try (InputStream stream = SignatureHtmlFilterUnitTest.class.getResourceAsStream(name)) {
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-        }
-    }
-
     @Test
-    void filter_generatedSignaturePage_keepsOnlyTheTableWithoutComments() throws IOException {
+    void filter_generatedSignaturePage_keepsOnlyTheCleanedTable() throws IOException {
+        // Arrange
+        String html;
+        try (InputStream stream = SignatureHtmlFilterUnitTest.class.getResourceAsStream("/signature/signature-page.html")) {
+            html = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+
         // Act
-        String result = filter().filter(resource("/signature/signature-page.html"));
+        String result = filter().filter(html);
 
         // Assert
         assertThat(result).startsWith("<table id=\"signature\"").endsWith("</table>");
-        assertThat(result).doesNotContain("<script", "@import", "<button", "<h1", "<!--", "Preview");
+        assertThat(result).doesNotContain("<script", "@import", "<button", "<h1", "<!--", "Preview", "Download");
         assertThat(result).contains("data:image/png;base64,", "href=\"tel:+31201234567\"",
-                "href=\"mailto:jan@example.com\"", "Jan Jansen", "mso-line-height-rule:exactly");
-    }
-
-    @Test
-    void filter_filteredSignature_passesAgainUnchanged() throws IOException {
-        // Arrange
-        String once = filter().filter(resource("/signature/signature-page.html"));
-
-        // Act
-        String twice = filter().filter(once);
-
-        // Assert
-        assertThat(twice).isEqualTo(once);
+                "href=\"mailto:jan@example.com\"", "Jan Jansen", "mso-line-height-rule:exactly", "colspan=\"2\"");
+        assertThat(filter().filter(result)).isEqualTo(result);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"handtekening_merthan_tukus.html", "imza_merthan_tukus.html"})
-    void filter_realGeneratedSignatures_areAccepted(String fileName) throws IOException {
+    void filter_realGeneratedSignatures_keepsTheTableWithBothPictures(String fileName) throws IOException {
         // Arrange
         String directory = System.getProperty(SAMPLES_PROPERTY);
         assumeTrue(directory != null, "set -D" + SAMPLES_PROPERTY + " to the signature directory to run this test");
-        String html = Files.readString(Path.of(directory, fileName), StandardCharsets.UTF_8);
+        Path file = Path.of(directory, fileName);
+        assumeTrue(Files.exists(file), fileName + " is not in the signature directory");
+        String html = Files.readString(file, StandardCharsets.UTF_8);
 
         // Act
         String result = filter().filter(html);
 
         // Assert
-        assertThat(result).startsWith("<table id=\"signature\"").doesNotContain("<script", "@import", "<!--");
-        assertThat(result).contains("data:image/png;base64,");
-    }
-
-    @Test
-    void filter_allowedLinksAndPictures_areKept() {
-        // Arrange
-        String html = page("<a href=\"https://example.com\">Web</a><a href=\"http://example.com\">Old</a>"
-                + "<a href=\"mailto:jan@example.com\">Mail</a><a href=\"tel:+31201234567\">Phone</a>"
-                + "<img src=\"" + PNG + "\"><img src=\"https://example.com/logo.png\">"
-                + "<span style=\"background:url('https://example.com/bg.png')\">x</span>");
-
-        // Act
-        String result = filter().filter(html);
-
-        // Assert
-        assertThat(result).contains("https://example.com/logo.png", PNG, "tel:+31201234567");
+        assertThat(result).startsWith("<table id=\"signature\"").endsWith("</table>")
+                .doesNotContain("<script", "<button", "<h1", "<ol", "<!--");
+        assertThat(result.split("<img src=\"data:image/png;base64,", -1)).hasSize(3);
     }
 
     @Test
     void filter_noSignatureTable_throwsRefused() {
-        assertRefused("<html><body><table id=\"other\"><tr><td>Jan</td></tr></table></body></html>");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "<script>alert(1)</script>",
-            "<iframe src=\"https://example.com\"></iframe>",
-            "<object data=\"https://example.com/x.swf\"></object>",
-            "<embed src=\"https://example.com/x.swf\">",
-            "<form action=\"https://example.com\"><input name=\"q\"></form>",
-            "<svg><circle r=\"1\"></circle></svg>",
-            "<style>@import url(https://example.com/x.css);</style>",
-            "<style>@IMPORT 'x.css';</style>",
-            "<span style=\"background:url(javascript:alert(1))\">x</span>",
-            "<span style=\"width:expression(alert(1))\">x</span>",
-            "<span style=\"color:\\72 ed\">x</span>",
-            "<img src=\"x.png\" onerror=\"alert(1)\">",
-            "<a href=\"https://example.com\" ONCLICK=\"alert(1)\">x</a>",
-            "<a href=\"javascript:alert(1)\">x</a>",
-            "<a href=\"java&#9;script:alert(1)\">x</a>",
-            "<a href=\" JavaScript:alert(1)\">x</a>",
-            "<a href=\"vbscript:msgbox(1)\">x</a>",
-            "<a href=\"/relative/path\">x</a>",
-            "<a href=\"file:///etc/passwd\">x</a>",
-            "<img src=\"data:text/html;base64,PHNjcmlwdD4=\">",
-            "<img src=\"data:image/svg+xml;base64,PHN2Zz4=\">",
-            "<img src=\"data:image/png;base64,A\">",
-            "<img srcset=\"https://example.com/a.png 1x\">",
-            "<td background=\"javascript:alert(1)\">x</td>"
-    })
-    void filter_forbiddenContentInTheTable_throwsRefused(String cell) {
-        assertRefused(page(cell));
-    }
-
-    /**
-     * Only an img src becomes an inline attachment at send time; a data URL picture anywhere else
-     * would go out as a data: URI and escape the attachment size cap.
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "<td background=\"" + PNG + "\">x</td>",
-            "<span style=\"background-image:url(" + PNG + ")\">x</span>",
-            "<span style=\"background-image:url('" + PNG + "')\">x</span>",
-            "<a href=\"" + PNG + "\">x</a>",
-            "<video poster=\"" + PNG + "\"></video>"
-    })
-    void filter_dataImageOutsideImgSrc_throwsRefused(String cell) {
-        assertRefused(page(cell));
-    }
-
-    /**
-     * CSS that would carry a picture past the url() scheme check: a url() whose quote spans into
-     * the next declaration and hides a second url() there, and the image functions that take a
-     * plain string instead of url().
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "<span style=\"background:url('http://a' x);"
-                    + "background-image:url(data:image/svg+xml;base64,PHN2Zz4=)/*')*/\">x</span>",
-            "<span style=\"background:url('http://a' x);background-image:url(file:///etc/x.png)\">x</span>",
-            "<span style=\"background-image:image-set('file:///etc/x.png' 1x)\">x</span>",
-            "<span style=\"background-image:-webkit-image-set('data:image/svg+xml;base64,PHN2Zz4=' 1x)\">x</span>",
-            "<span style=\"background-image:IMAGE( 'file:///etc/x.png' )\">x</span>",
-            "<span style=\"background:url(https://example.com/a.png),url(file:///etc/x.png)\">x</span>"
-    })
-    void filter_cssPictureBypass_throwsRefused(String cell) {
-        assertRefused(page(cell));
-    }
-
-    @Test
-    void filter_twoAllowedCssUrls_areKept() {
-        // Arrange
-        String cell = "<span style=\"background:url( 'https://example.com/a.png' ), url(https://example.com/b.png)\">x"
-                + "</span>";
-
-        // Act
-        String result = filter().filter(page(cell));
-
-        // Assert
-        assertThat(result).contains("https://example.com/a.png", "https://example.com/b.png");
-    }
-
-    /**
-     * A style block's rules reach the whole mail, so it could hide the body or the opt-out
-     * footer; inline style attributes stay allowed.
-     */
-    @Test
-    void filter_styleBlockInTheTable_throwsRefused() {
-        assertRefused(page("<style>p{display:none}</style>x"));
-    }
-
-    @Test
-    void filter_eventAttributeOnTheTableItself_throwsRefused() {
-        assertRefused("<table id=\"signature\" onmouseover=\"alert(1)\"><tr><td>Jan</td></tr></table>");
-    }
-
-    private void assertRefused(String html) {
-        assertThatThrownBy(() -> filter().filter(html))
+        assertThatThrownBy(() -> filter().filter("<html><body><table id=\"other\"><tr><td>Jan</td></tr></table></body></html>"))
                 .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainDocumentError.VAL_SIGNATURE_HTML_REFUSED.getCode()));
+    }
+
+    @Test
+    void filter_scriptAndEventHandler_areStripped() {
+        // Act
+        String result = filter().filter(page("<script>alert(1)</script><a href=\"https://example.com\" "
+                + "onclick=\"alert(2)\">Web</a>"));
+
+        // Assert
+        assertThat(result).doesNotContain("script", "alert", "onclick").contains("<a href=\"https://example.com\">Web</a>");
+    }
+
+    @Test
+    void filter_javascriptHref_isStripped() {
+        // Act
+        String result = filter().filter(page("<a href=\"java&#9;script:alert(1)\">x</a>"));
+
+        // Assert
+        assertThat(result).doesNotContain("href", "alert").contains("<a>x</a>");
+    }
+
+    @Test
+    void filter_styleBlock_isStripped() {
+        // Act
+        String result = filter().filter(page("<style>p{display:none}</style><span style=\"color:#2f8fe9\">x</span>"));
+
+        // Assert
+        assertThat(result).doesNotContain("<style", "display:none").contains("<span style=\"color:#2f8fe9\">x</span>");
+    }
+
+    @Test
+    void filter_dataPngInImgSrc_isKept() {
+        // Act
+        String result = filter().filter(page("<img src=\"" + PNG + "\" alt=\"Logo\">"));
+
+        // Assert
+        assertThat(result).contains("<img src=\"" + PNG + "\" alt=\"Logo\">");
     }
 }

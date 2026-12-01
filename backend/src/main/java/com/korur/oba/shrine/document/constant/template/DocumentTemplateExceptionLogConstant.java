@@ -41,7 +41,7 @@ public final class DocumentTemplateExceptionLogConstant {
             "Document template copy refused, entity type not attachable: templateId={}, entityType={}";
 
     /**
-     * Log message for an uploaded signature HTML that has no signature table or holds refused content.
+     * Log message for an uploaded signature HTML that has no signature table.
      */
     public static final String SIGNATURE_HTML_REFUSED = "Signature HTML refused: reason={}";
 

@@ -39,7 +39,7 @@ public enum ExceptionDomainDocumentError implements ExceptionDomainError {
     VAL_DOCUMENT_OTHER_RELATION("DOC_VAL_004", "The mail belongs to another relation than the document.",
             ExceptionCategory.VAL),
     VAL_SIGNATURE_HTML_REFUSED("DOC_VAL_005",
-            "The signature HTML has no signature table or holds content a mail may not carry.", ExceptionCategory.VAL);
+            "The signature HTML has no signature table.", ExceptionCategory.VAL);
 
     private final String code;
     private final String message;

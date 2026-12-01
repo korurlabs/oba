@@ -432,8 +432,8 @@
         <!-- https://mvnrepository.com/artifact/org.jsoup/jsoup -->
         <dependency>
             <!-- jsoup: HTML parser with the browser's parsing rules. Reduces an uploaded mail
-                signature to its signature table and checks every element, attribute and URL of it,
-                which a regular expression can not do safely on untrusted HTML.
+                signature to its signature table and cleans it against an allow-list, which a
+                regular expression can not do safely on untrusted HTML.
                 Date: Dec 01, 2026 -->
             <groupId>org.jsoup</groupId>
             <artifactId>jsoup</artifactId>
