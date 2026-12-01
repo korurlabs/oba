@@ -263,7 +263,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
         mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant),
                         decision(1, "APPROVE", null)))
-                .andExpect(status().isOk());
+                .andExpect(status().isCreated());
 
         awaitRunsOfKind(ticketId, "BUILD", 1L);
         String waitingRunId = jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs "
@@ -580,16 +580,28 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_002"));
     }
 
+    // Deciding a plan is an organization right in Kaya, so the board role does not give or take it.
     @Test
-    void getAgentWork_boardViewer_readsTheWorkButMayNotDecide() throws Exception {
+    void getAgentWork_boardViewerWhoIsOnlyAnOrganizationMember_readsTheWorkButMayNotDecide() throws Exception {
+        String ticketId = ticketWithEndedPlanRun();
+        proposedPlan(ticketId, 1, "frontend/");
+        addToBoard(personId(), "VIEWER");
+
+        mockMvc.perform(in(tenant, get(agentWorkPath(ticketId)), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.plans.length()").value(1))
+                .andExpect(jsonPath("$.data.callerCanDecide").value(false));
+    }
+
+    @Test
+    void getAgentWork_boardViewerWhoIsAnOrganizationAdmin_mayDecide() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
         proposedPlan(ticketId, 1, "frontend/");
         addToBoard(tenant.admin().getUser().getId().toString(), "VIEWER");
 
         mockMvc.perform(in(tenant, get(agentWorkPath(ticketId)), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.plans.length()").value(1))
-                .andExpect(jsonPath("$.data.callerCanDecide").value(false));
+                .andExpect(jsonPath("$.data.callerCanDecide").value(true));
     }
 
     @Test

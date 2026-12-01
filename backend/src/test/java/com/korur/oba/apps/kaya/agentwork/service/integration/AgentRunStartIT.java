@@ -153,7 +153,7 @@ class AgentRunStartIT extends AbstractAgentRunIT {
         assertNull(stored.get("started_at"));
         assertNull(stored.get("workflow_id"));
         assertEquals("TODO", ticketStatus(ticketId));
-        assertEquals(1L, agentCommentsContaining(ticketId, agentId, "the workflow agent-run-plan has no published"));
+        assertEquals(1L, agentCommentsContaining(ticketId, agentId, "no required pack of the organization delivers the workflow agent-run-plan"));
     }
 
     /**
