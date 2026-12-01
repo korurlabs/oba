@@ -126,7 +126,7 @@ func TestPlanRefusesAnOversizePlanBeforeSending(t *testing.T) {
 	scope := writeFile(t, "scope.txt", "export/export.go\n")
 
 	_, _, err := run(t, "agent-run", "plan", "--id", idRun, "--file", plan, "--repository", "korurlabs/sandbox", "--scope-file", scope)
-	if err == nil || !strings.Contains(err.Error(), "has 200001 characters; the API takes at most 200000") {
+	if err == nil || !strings.Contains(err.Error(), "has 200001 UTF-16 code units; the API takes at most 200000") {
 		t.Fatalf("got %v, want the oversize refusal", err)
 	}
 	if calls := api.Calls(); len(calls) != 0 {

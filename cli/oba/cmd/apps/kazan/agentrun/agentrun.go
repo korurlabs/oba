@@ -75,8 +75,9 @@ func NewCmd() *cobra.Command {
 		Short: "Submit a plan for a run",
 		Long: fmt.Sprintf("Submits the plan in --file for run --id, for the repository --repository, with the "+
 			"repository paths the plan may change listed in --scope-file, one per line. A plan over %d "+
-			"characters, or a scope of no path, over %d paths or with a path over %d characters, is refused "+
-			"before it is sent.\n\n"+
+			"UTF-16 code units, or a scope of no path, over %d paths or with a path over %d UTF-16 code units, "+
+			"is refused before it is sent. A character above U+FFFF counts as two code units, any other as "+
+			"one, as the API counts them.\n\n"+
 			"  oba kazan agent-run plan --id <run> --file plan.md --repository org/repo --scope-file scope.txt",
 			agentrun.MaxPlanLength, agentrun.MaxScopeEntries, agentrun.MaxScopeEntryLength),
 		Args: cobra.NoArgs,
@@ -137,7 +138,7 @@ func NewWorkflowCmd() *cobra.Command {
 	publishCmd := &cobra.Command{
 		Use:   "publish",
 		Short: "Publish a new version of a workflow",
-		Long: fmt.Sprintf("Publishes the text of --file, at most %d characters, as the new active version of "+
+		Long: fmt.Sprintf("Publishes the text of --file, at most %d UTF-16 code units, as the new active version of "+
 			"workflow --name, pinned to the full commit SHA --source-commit it was reviewed in.\n\n"+
 			"  oba kazan agent-workflow publish --name agent-run-fix --file agent-run-fix.md --source-commit <sha>",
 			agentrun.MaxWorkflowLength),

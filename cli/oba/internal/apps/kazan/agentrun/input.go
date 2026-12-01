@@ -19,7 +19,7 @@ const (
 	MaxScopeEntryLength = 500
 )
 
-// ReadText reads the UTF-8 text file path for a field the API limits to maxLength characters.
+// ReadText reads the UTF-8 text file path for a field the API limits to maxLength UTF-16 code units.
 // flag names the file in the errors.
 func ReadText(flag, path string, maxLength int) (string, error) {
 	raw, err := os.ReadFile(path)
@@ -34,7 +34,7 @@ func ReadText(flag, path string, maxLength int) (string, error) {
 		return "", fmt.Errorf("%s: %s is empty", flag, path)
 	}
 	if n := length(text); n > maxLength {
-		return "", fmt.Errorf("%s: %s has %d characters; the API takes at most %d", flag, path, n, maxLength)
+		return "", fmt.Errorf("%s: %s has %d UTF-16 code units; the API takes at most %d", flag, path, n, maxLength)
 	}
 	return text, nil
 }
@@ -59,7 +59,7 @@ func ReadScope(path string) ([]string, error) {
 			continue
 		}
 		if n := length(entry); n > MaxScopeEntryLength {
-			return nil, fmt.Errorf("--scope-file: a path in %s has %d characters; the API takes at most %d", path, n, MaxScopeEntryLength)
+			return nil, fmt.Errorf("--scope-file: a path in %s has %d UTF-16 code units; the API takes at most %d", path, n, MaxScopeEntryLength)
 		}
 		entries = append(entries, entry)
 	}

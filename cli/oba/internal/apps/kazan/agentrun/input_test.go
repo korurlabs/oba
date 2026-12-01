@@ -24,7 +24,7 @@ func TestReadTextCountsUTF16Units(t *testing.T) {
 		t.Fatalf("text at the limit refused: %v", err)
 	}
 	_, err := ReadText("--file", writeFile(t, atLimit+"a"), 10)
-	if err == nil || !strings.Contains(err.Error(), "has 11 characters; the API takes at most 10") {
+	if err == nil || !strings.Contains(err.Error(), "has 11 UTF-16 code units; the API takes at most 10") {
 		t.Fatalf("got %v, want the oversize refusal", err)
 	}
 }
@@ -56,7 +56,7 @@ func TestReadScopeRefusesWhatTheAPIRefuses(t *testing.T) {
 	}{
 		"no path":       {"\n \n", "names no path"},
 		"too many":      {strings.Repeat("a.go\n", MaxScopeEntries+1), "names 201 paths; the API takes at most 200"},
-		"path too long": {strings.Repeat("a", MaxScopeEntryLength+1) + "\n", "has 501 characters; the API takes at most 500"},
+		"path too long": {strings.Repeat("a", MaxScopeEntryLength+1) + "\n", "has 501 UTF-16 code units; the API takes at most 500"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
