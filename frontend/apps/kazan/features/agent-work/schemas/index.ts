@@ -63,6 +63,11 @@ export const AGENT_WORK_ERROR_CODES = {
   heldOnOtherHead: "KAZ_STA_045",
   /** Another send queued a fix run while the comments were read; this send stored nothing (409). */
   reviewSentMeanwhile: "KAZ_STA_046",
+  /**
+   * A retry of a fix run found the run held when it got its locks, so it
+   * released nothing; the hold stays until a person releases it (409).
+   */
+  heldDuringRetry: "KAZ_STA_047",
   /** The run's agent is no longer assigned or can no longer start (422). */
   agentNotStartable: "KAZ_VAL_066",
   /** A rejection without a comment (422). */

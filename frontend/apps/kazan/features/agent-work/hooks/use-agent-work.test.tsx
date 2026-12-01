@@ -6,10 +6,10 @@ import { ApiError } from "@oba/shared/api/axios";
 import type { ApiResponse } from "@oba/shared/schema";
 import en from "@/locales/en.json";
 import { TICKET_KEYS } from "@/features/tickets/hooks/query-keys";
-import type { AgentReviewSendRequest, AgentReviewSendResponse, AgentWorkResponse } from "../schemas";
+import type { AgentReviewSendRequest, AgentReviewSendResponse, AgentRunResponse, AgentWorkResponse } from "../schemas";
 
-// "Send review" goes through a stand-in for its endpoint and the toast is
-// recorded; the hook, the query cache and the messages are real.
+// "Send review" and Retry go through stand-ins for their endpoints and the
+// toast is recorded; the hooks, the query cache and the messages are real.
 const ORGANIZATION_ID = "org-1";
 const BOARD_ID = "board-1";
 const TICKET_ID = "ticket-1";
@@ -17,6 +17,8 @@ const HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
 
 let sent: AgentReviewSendRequest[];
 let answer: () => Promise<ApiResponse<AgentReviewSendResponse>>;
+let retries: number;
+let retryAnswer: () => Promise<ApiResponse<AgentRunResponse>>;
 let toasts: { kind: "success" | "error"; message: string }[];
 
 const actualApi = { ...(await import("../api")) };
@@ -28,6 +30,10 @@ mock.module("../api", () => ({
   sendAgentReview: (_boardId: string, _ticketId: string, request: AgentReviewSendRequest) => {
     sent.push(request);
     return answer();
+  },
+  retryAgentRun: () => {
+    retries += 1;
+    return retryAnswer();
   },
 }));
 mock.module("@/features/chat/hooks/use-chat-messages", () => ({
@@ -48,7 +54,7 @@ afterAll(() => {
   mock.module("sonner", () => actualSonner);
 });
 
-const { AGENT_WORK_KEYS, useSendAgentReview } = await import("./use-agent-work");
+const { AGENT_WORK_KEYS, useRetryAgentRun, useSendAgentReview } = await import("./use-agent-work");
 
 const workKey = AGENT_WORK_KEYS.detail(ORGANIZATION_ID, BOARD_ID, TICKET_ID);
 const ticketKey = TICKET_KEYS.detail(BOARD_ID, TICKET_ID);
@@ -64,11 +70,11 @@ function work(): AgentWorkResponse {
   return { runs: [], plans: [], pullRequest: null, reviewComments: [], callerCanDecide: false, reviewCommentsUnavailable: false };
 }
 
-/** Renders once to obtain the mutation, bound to a cache holding the agent work and the ticket. */
-function sendWith(queryClient: QueryClient) {
-  let result: ReturnType<typeof useSendAgentReview> | undefined;
+/** Renders once to obtain the mutation of `useHook`, bound to a cache holding the agent work and the ticket. */
+function mutationWith<TResult>(queryClient: QueryClient, useHook: (boardId: string, ticketId: string) => TResult): TResult {
+  let result: TResult | undefined;
   function Probe() {
-    result = useSendAgentReview(BOARD_ID, TICKET_ID);
+    result = useHook(BOARD_ID, TICKET_ID);
     return null;
   }
   renderToStaticMarkup(
@@ -82,6 +88,10 @@ function sendWith(queryClient: QueryClient) {
   return result;
 }
 
+function sendWith(queryClient: QueryClient) {
+  return mutationWith(queryClient, useSendAgentReview);
+}
+
 function cacheWithWork(): QueryClient {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   queryClient.setQueryData(workKey, work());
@@ -93,6 +103,8 @@ beforeEach(() => {
   sent = [];
   toasts = [];
   answer = async () => ({ success: true, message: "created", data: { fixPending: false, run: null, commentCount: 2 } });
+  retries = 0;
+  retryAnswer = () => Promise.reject(new Error("no retry answer set"));
 });
 
 describe("useSendAgentReview", () => {
@@ -118,5 +130,19 @@ describe("useSendAgentReview", () => {
     expect(sent).toEqual([request]);
     expect(toasts).toEqual([]);
     expect(queryClient.getQueryState(workKey)?.isInvalidated).toBe(true);
+  });
+});
+
+describe("useRetryAgentRun", () => {
+  test("a refusal because the fix run was held while the retry waited reads the agent work and the ticket again and leaves the words to the panel", async () => {
+    const queryClient = cacheWithWork();
+    retryAnswer = () => Promise.reject(new ApiError("Conflict", { status: 409, code: "KAZ_STA_047" }));
+
+    await expect(mutationWith(queryClient, useRetryAgentRun).mutateAsync()).rejects.toBeInstanceOf(ApiError);
+
+    expect(retries).toBe(1);
+    expect(toasts).toEqual([]);
+    expect(queryClient.getQueryState(workKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(ticketKey)?.isInvalidated).toBe(true);
   });
 });

@@ -241,6 +241,7 @@ describe("agentWorkErrorMessage", () => {
     ["an agent that cannot start", refusal(422, "KAZ_VAL_066"), "start", { key: "errors.agentNotStartable" }],
     ["the plan run cap", refusal(429, "GEN_API_004"), "start", { key: "errors.tooManyRequests" }],
     ["a held run moved again", refusal(409, "KAZ_STA_037"), "retry", { key: "errors.heldAgain" }],
+    ["a retry whose fix run was held while it waited", refusal(409, "KAZ_STA_047"), "retry", { key: "errors.heldDuringRetry" }],
     ["a cancel of an ended run", refusal(409, "KAZ_STA_024"), "cancel", { key: "errors.runNotRunning" }],
     ["a send without an open pull request", refusal(404, "KAZ_NOT_030"), "sendReview", { key: "errors.noPullRequest" }],
     ["a send without a GitHub connection", refusal(404, "KAZ_NOT_016"), "sendReview", { key: "errors.githubNotConnected" }],

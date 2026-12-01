@@ -323,6 +323,25 @@ describe("AgentWorkPanel", () => {
     expect(html).toContain("AGENTS.md");
   });
 
+  // The refusal reads the agent work again; that read names the hold, so the
+  // words sit beside the held head, its paths and the release, not a plain Retry.
+  test("after a Retry refused because the fix run was held meanwhile, shows why with the hold the new read names", () => {
+    writes.retry = { ...idle(), isError: true, error: new ApiError("Conflict", { status: 409, code: "KAZ_STA_047" }) };
+    const html = render(
+      {
+        runs: [run({ kind: "FIX", state: "FAILED" })],
+        pullRequest: pullRequest({ heldRunKind: "FIX", heldPaths: ["AGENTS.md"], heldHeadSha: OTHER_SHA }),
+      },
+      { status: "IN_REVIEW" },
+    );
+    expect(html).toContain(escaped(messages.errors.heldDuringRetry));
+    expect(html).not.toContain(">Conflict<");
+    expect(html).toContain("fedcba9");
+    expect(html).toContain("AGENTS.md");
+    expect(html).toContain(messages.held.release);
+    expect(html).not.toContain(`>${messages.runs.retry}<`);
+  });
+
   test("shows a merged or closed pull request without the review send, the approval or a hold", () => {
     for (const state of ["MERGED", "CLOSED"] as const) {
       const html = render({ pullRequest: pullRequest({ state }) }, { status: "DONE" });

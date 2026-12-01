@@ -2543,6 +2543,7 @@
       "ticketDone": "The ticket is done, so the agent does not work on it any more.",
       "heldOnOtherHead": "The run is held on another head than the panel showed, or it was held after the panel loaded, so the send did not release it. The panel now shows the held head and the agent configuration paths that hold it: read them, then send again.",
       "reviewSentMeanwhile": "Another send queued a fix run with this pull request's review while the comments were read, so some of them may already be sent. The panel now shows the current list: check it, then send again.",
+      "heldDuringRetry": "The run was held while the retry waited, because the pull request changes agent configuration or its files could not be read, so the retry did not release it. The panel now shows the held head and the agent configuration paths that hold it: read them, then release the run.",
       "agentNotStartable": "The agent is no longer assigned to the ticket or can no longer start.",
       "commentRequired": "Write why you reject the plan.",
       "commentsNotCounting": "Some comments no longer count toward a fix. The panel now shows the current list.",

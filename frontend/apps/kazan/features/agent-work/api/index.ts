@@ -64,7 +64,9 @@ export async function startAgentRun(boardId: string, ticketId: string, data: Age
 
 /**
  * Starts the newest failed, timed-out or cancelled run again, or releases
- * the fix run held on the pull request; 201 with the new run.
+ * the fix run held on the pull request; 201 with the new run. 409
+ * KAZ_STA_047 when the fix run to retry was held while the retry waited:
+ * the hold stays until a person reads its paths and releases it.
  */
 export async function retryAgentRun(boardId: string, ticketId: string) {
   const res = await api.post<ApiResponse<AgentRunResponse>>(API_ROUTES.agentWork.retryRun(boardId, ticketId));
