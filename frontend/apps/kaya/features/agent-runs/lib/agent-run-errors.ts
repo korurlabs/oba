@@ -6,11 +6,9 @@ import { AGENT_RUN_ERROR_CODES, type AgentRunErrorName } from "../schemas";
 /** The words for each refusal of the agent run endpoints. */
 const ERROR_TEXTS: Readonly<Record<AgentRunErrorName, string>> = {
   agentRefused: "An agent cannot start, retry, cancel or send a review; only a person can.",
-  organizationRoleRefused: "You need the Member role in the organization for this.",
-  boardRoleRefused: "You need the Member role on the ticket's board for this.",
-  notBoardMember: "You are not a member of the ticket's board.",
-  boardNotFound: "The board of this ticket does not exist.",
-  ticketNotFound: "This ticket is not on the board.",
+  notAdminOrAgentOwner:
+    "Only an admin or owner of the organization, or the agent's owner, may see or act on this agent work.",
+  ticketNotFound: "Kaya does not know this ticket on this board.",
   tooManyRequests: "Too many agent runs for now. Try again later.",
   runOpen:
     "This ticket already has a queued or running agent run. Wait for it to end or cancel it first.",

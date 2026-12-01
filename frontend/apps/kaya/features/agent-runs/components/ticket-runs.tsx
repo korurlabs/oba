@@ -38,11 +38,13 @@ import { AgentRunHistory } from "./agent-run-history";
 import { CI_BADGES, PULL_REQUEST_STATE_LABELS, RUN_KIND_LABELS, agentName } from "./agent-run-data";
 import { SendReviewDialog } from "./send-review-dialog";
 
-/** The refusals of a read that mean the ticket, its board or the reader's place on it is gone. */
-const GONE_CODES: ReadonlySet<string> = new Set([
-  AGENT_RUN_ERROR_CODES.boardNotFound,
+/**
+ * The refusals of a read that a reload does not change: Kaya does not know the
+ * ticket on this board, or the reader may not see its agent work.
+ */
+const CANNOT_SHOW_CODES: ReadonlySet<string> = new Set([
   AGENT_RUN_ERROR_CODES.ticketNotFound,
-  AGENT_RUN_ERROR_CODES.notBoardMember,
+  AGENT_RUN_ERROR_CODES.notAdminOrAgentOwner,
 ]);
 
 /**
@@ -354,15 +356,17 @@ export function TicketRuns({ boardId, ticketId }: { boardId: string; ticketId: s
   const work = useAgentWork(boardId, ticketId);
   const data = work.data?.data;
   if (work.error !== null && !data) {
-    const gone =
+    const cannotShow =
       work.error instanceof KayaApiError &&
       work.error.code !== null &&
-      GONE_CODES.has(work.error.code);
+      CANNOT_SHOW_CODES.has(work.error.code);
     return (
       <div className="flex flex-col gap-4">
         <PageHeading title="Agent runs of a ticket" back={{ href: "/runs", label: "Runs" }} />
         <LoadError
-          title={gone ? "This ticket's runs cannot be shown" : "Could not load the agent runs"}
+          title={
+            cannotShow ? "This ticket's runs cannot be shown" : "Could not load the agent runs"
+          }
           message={agentRunErrorText(work.error)}
           onRetry={() => void work.refetch()}
         />

@@ -196,11 +196,25 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("TicketRuns", () => {
-  test("shows a failed read with the words for its code and a retry", () => {
-    workState.error = new KayaApiError("Board not found", 404, "KAZ_NOT_001");
+  test.each([
+    [
+      "a ticket Kaya does not know on the board",
+      new KayaApiError("Ticket not found.", 404, "KAY_AGW_039"),
+      "Kaya does not know this ticket on this board.",
+    ],
+    [
+      "a reader who is neither an admin or owner nor the owner of the ticket's agents",
+      new KayaApiError("Forbidden", 403, "GEN_SEC_003", {
+        requiredRole: "ADMIN",
+        actualRole: "MEMBER",
+      }),
+      "Only an admin or owner of the organization, or the agent's owner, may see or act on this agent work.",
+    ],
+  ] as const)("shows a read refused for %s as runs that cannot be shown", (_name, error, words) => {
+    workState.error = error;
     const html = renderToStaticMarkup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
     expect(html).toContain(escaped("This ticket's runs cannot be shown"));
-    expect(html).toContain("The board of this ticket does not exist.");
+    expect(html).toContain(escaped(words));
   });
 
   test("shows any other failed read with the server's message", () => {
@@ -543,7 +557,7 @@ describe("SendReviewForm", () => {
 
   test.each([
     ["no open pull request", 404, "KAY_AGW_014", "no open pull request"],
-    ["no GitHub connection", 404, "KAZ_NOT_016", "GitHub is not connected"],
+    ["no GitHub connection", 404, "KAY_AGW_040", "GitHub is not connected"],
     ["a done ticket", 409, "KAY_AGW_035", "ticket is done"],
     ["used fix runs", 409, "KAY_AGW_033", "all its review fix runs"],
     ["a run held on another head", 409, "KAY_AGW_036", "held on another head"],

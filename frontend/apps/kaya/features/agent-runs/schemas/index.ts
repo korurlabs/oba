@@ -23,16 +23,15 @@ export const SHORT_SHA_LENGTH = 7;
 export const AGENT_RUN_ERROR_CODES = {
   /** An agent called; only a person starts, retries, cancels or sends a review (403). */
   agentRefused: "AGT_SEC_002",
-  /** The caller's organization role is below MEMBER (403). */
-  organizationRoleRefused: "GEN_SEC_003",
-  /** The caller's board role is below MEMBER (403). */
-  boardRoleRefused: "KAZ_SEC_002",
-  /** The caller is not a member of the board (404). */
-  notBoardMember: "KAZ_NOT_002",
-  /** The board does not exist (404). */
-  boardNotFound: "KAZ_NOT_001",
-  /** The ticket is not on the board (404). */
-  ticketNotFound: "KAZ_NOT_004",
+  /**
+   * The caller is neither an organization ADMIN or OWNER nor the owner of the
+   * agent concerned: on the read, an agent assigned to the ticket or with a run
+   * on it; on a write, the agent it starts, cancels, retries or sends the
+   * review to (403).
+   */
+  notAdminOrAgentOwner: "GEN_SEC_003",
+  /** Kaya does not know the ticket on this board of the organization (404). */
+  ticketNotFound: "KAY_AGW_039",
   /** The plan run cap or the retry rate is reached (429). */
   tooManyRequests: "GEN_API_004",
   /** The ticket has a queued or running agent run (409). */
@@ -76,7 +75,7 @@ export const AGENT_RUN_ERROR_CODES = {
   /** The ticket has no open pull request of an agent run (404). */
   noPullRequest: "KAY_AGW_014",
   /** The organization has no GitHub connection, so no review is sent (404). */
-  githubNotConnected: "KAZ_NOT_016",
+  githubNotConnected: "KAY_AGW_040",
 } as const;
 
 export type AgentRunErrorName = keyof typeof AGENT_RUN_ERROR_CODES;

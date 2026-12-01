@@ -10,10 +10,12 @@ import type {
   AgentWorkResponse,
 } from "../schemas";
 
-// Every write refuses an agent caller (403 AGT_SEC_002), an organization role
-// below MEMBER (403 GEN_SEC_003), a board role below MEMBER (403 KAZ_SEC_002)
-// and a ticket that is not on the board (404 KAZ_NOT_004). The read is open
-// to every member of the board; anyone else gets 404 KAZ_NOT_002.
+// Every call refuses an agent caller (403 AGT_SEC_002) and a ticket Kaya does
+// not know on this board of the organization (404 KAY_AGW_039). Only an
+// organization ADMIN or OWNER, or the owner of the agent concerned, gets
+// through; anyone else gets 403 GEN_SEC_003. The read concerns the agents
+// assigned to the ticket and the agents with a run on it; a write concerns
+// the agent it starts, cancels, retries or sends the review to.
 
 /** The runs, plan versions, pull request and counting review comments of one ticket. */
 export async function getAgentWork(boardId: string, ticketId: string) {
@@ -63,7 +65,7 @@ export async function cancelAgentRun(boardId: string, ticketId: string, runId: s
  * to the agent: 201 with a queued FIX run, or 202 with `fixPending` and no
  * run while a run is open, when the fix follows that run. A held run is
  * released only when `heldHeadSha` names the head it is held on. 404
- * KAY_AGW_014 without an open pull request, 404 KAZ_NOT_016 without a GitHub
+ * KAY_AGW_014 without an open pull request, 404 KAY_AGW_040 without a GitHub
  * connection; 409 KAY_AGW_035 on a done ticket, KAY_AGW_033 when the fix runs
  * are used, KAY_AGW_028 when the agent cannot be fired, KAY_AGW_036 when the
  * run is held on another head or was held after the read, KAY_AGW_037 when

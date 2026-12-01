@@ -306,18 +306,15 @@ describe("agentRunErrorText", () => {
   test.each([
     ["an agent caller", refusal(403, "AGT_SEC_002"), "only a person can"],
     [
-      "an organization role below MEMBER",
+      "a caller who is neither an admin or owner nor the agent's owner",
       refusal(403, "GEN_SEC_003"),
-      "Member role in the organization",
+      "Only an admin or owner of the organization, or the agent's owner, may see or act on this agent work.",
     ],
-    ["a board role below MEMBER", refusal(403, "KAZ_SEC_002"), "Member role on the ticket's board"],
     [
-      "a reader who is not on the board",
-      refusal(404, "KAZ_NOT_002"),
-      "not a member of the ticket's board",
+      "a ticket Kaya does not know on the board",
+      refusal(404, "KAY_AGW_039"),
+      "Kaya does not know this ticket on this board.",
     ],
-    ["a missing board", refusal(404, "KAZ_NOT_001"), "board of this ticket does not exist"],
-    ["a ticket that is not on the board", refusal(404, "KAZ_NOT_004"), "not on the board"],
     ["a start outside TODO", refusal(409, "KAY_AGW_031"), "not in TODO"],
     ["a start after an approved plan", refusal(409, "KAY_AGW_032"), "plan is approved"],
     ["an open run on start", refusal(409, "KAY_AGW_016"), "already has a queued or running"],
@@ -338,7 +335,7 @@ describe("agentRunErrorText", () => {
     ["a cancel of an ended run", refusal(409, "KAY_AGW_019"), "already ended"],
     ["a run that is gone", refusal(404, "KAY_AGW_012"), "no longer exists"],
     ["a send without an open pull request", refusal(404, "KAY_AGW_014"), "no open pull request"],
-    ["a send without a GitHub connection", refusal(404, "KAZ_NOT_016"), "GitHub is not connected"],
+    ["a send without a GitHub connection", refusal(404, "KAY_AGW_040"), "GitHub is not connected"],
     ["a send on a done ticket", refusal(409, "KAY_AGW_035"), "ticket is done"],
     ["a send after the fix runs are used", refusal(409, "KAY_AGW_033"), "all its review fix runs"],
     [
