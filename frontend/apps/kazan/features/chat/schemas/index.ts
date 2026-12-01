@@ -636,6 +636,34 @@ export const chatUnreadResponseSchema = z.object({
 });
 
 /**
+ * One reader of a channel or a thread and how far they have read it. A
+ * reader has read a message when (`lastReadAt`, `lastReadMessageId`) is at
+ * or after the message's (`createdAt`, `id`), and counts for it only when
+ * `memberSince` is at or before its `createdAt`.
+ */
+export const chatReadReceiptResponseSchema = z.object({
+  userId: z.string(),
+  /** For a channel the later of the organization and the channel join; for a thread its creation. */
+  memberSince: z.string(),
+  /** Null before the reader's first read. */
+  lastReadMessageId: z.string().nullable(),
+  /** The creation time of that message; null before the first read. */
+  lastReadAt: z.string().nullable(),
+});
+
+/**
+ * Every reader of a channel or a thread: active people (no agents) who read
+ * the channel, or the thread's members who still read its channel.
+ * READ_RECEIPT signals on the channel's read receipt topic keep it current.
+ */
+export const chatReadReceiptsResponseSchema = z.object({
+  channelId: z.string(),
+  /** Null for the channel itself. */
+  threadId: z.string().nullable(),
+  readers: z.array(chatReadReceiptResponseSchema),
+});
+
+/**
  * A channel the reader sees in the list. OWNER and ADMIN see every private
  * channel, with `member` false until they add themselves; only then do they
  * read its content.
@@ -779,6 +807,21 @@ export const chatThreadMembershipSignalSchema = z.object({
   member: z.boolean(),
 });
 
+/**
+ * A reader's position moved forward in the channel or one of its threads. It
+ * arrives on the channel's read receipt topic only, never on the channel
+ * topic, so clients built before it never see it.
+ */
+export const chatReadReceiptSignalSchema = z.object({
+  type: z.literal("READ_RECEIPT"),
+  channelId: z.string(),
+  /** Null for the channel itself. */
+  threadId: z.string().nullable(),
+  userId: z.string(),
+  lastReadMessageId: z.string(),
+  lastReadAt: z.string(),
+});
+
 /** A frame of the reader's own queue. */
 export const chatUserSignalSchema = z.discriminatedUnion("type", [
   chatUnreadSignalSchema,
@@ -831,6 +874,9 @@ export interface ChatGroupCreateRequest {
 export interface ChatMessageForwardRequest {
   channelIds: string[];
 }
+export type ChatReadReceiptResponse = z.infer<typeof chatReadReceiptResponseSchema>;
+export type ChatReadReceiptsResponse = z.infer<typeof chatReadReceiptsResponseSchema>;
+export type ChatReadReceiptSignal = z.infer<typeof chatReadReceiptSignalSchema>;
 export type ChatMessageSignal = z.infer<typeof chatMessageSignalSchema>;
 export type ChatThreadSignal = z.infer<typeof chatThreadSignalSchema>;
 export type ChatReactionSignal = z.infer<typeof chatReactionSignalSchema>;

@@ -69,6 +69,12 @@ import { ChatDeleteMessageDialog } from "./chat-delete-message-dialog";
 import { ChatEmojiPicker } from "./chat-emoji-picker";
 import { ChatForwardDialog } from "./chat-forward-dialog";
 import { useChatReact } from "./chat-reactions";
+import {
+  ChatReadByContextItem,
+  ChatReadByDropdownItem,
+  ChatReadBySheetItem,
+  useChatReadByMenu,
+} from "./chat-read-receipts";
 
 /** How long a finger rests on a message before its actions open. */
 const LONG_PRESS_MS = 500;
@@ -687,6 +693,7 @@ export function ChatMessageToolbar({ row }: { row: ChatMessageRowController }) {
   const t = useTranslations("chat.actions");
   const label = useActionLabel(row.message);
   const { message, actions } = row;
+  const readBy = useChatReadByMenu(message);
 
   const quick = (["reply", "thread"] as const).filter((id) => actions.includes(id));
 
@@ -770,6 +777,7 @@ export function ChatMessageToolbar({ row }: { row: ChatMessageRowController }) {
                   </DropdownMenuGroup>
                 </Fragment>
               ))}
+              {readBy && <ChatReadByDropdownItem receipt={readBy} />}
             </DropdownMenuContent>
           </DropdownMenu>
           <TooltipContent>
@@ -802,6 +810,7 @@ export function ChatMessageMenus({ row, children }: { row: ChatMessageRowControl
   const t = useTranslations("chat.actions");
   const label = useActionLabel(row.message);
   const { message, actions } = row;
+  const readBy = useChatReadByMenu(message);
 
   return (
     <>
@@ -828,6 +837,7 @@ export function ChatMessageMenus({ row, children }: { row: ChatMessageRowControl
               </ContextMenuGroup>
             </Fragment>
           ))}
+          {readBy && <ChatReadByContextItem receipt={readBy} />}
         </ContextMenuContent>
       </ContextMenu>
       {row.sheetOpen && (
@@ -860,6 +870,7 @@ export function ChatMessageMenus({ row, children }: { row: ChatMessageRowControl
                   </Button>
                 );
               })}
+              {readBy && <ChatReadBySheetItem receipt={readBy} />}
             </div>
           </SheetContent>
         </Sheet>

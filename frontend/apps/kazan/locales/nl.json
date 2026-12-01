@@ -2286,6 +2286,13 @@
         "MEMBER": "Lid",
         "GUEST": "Gast"
       }
+    },
+    "receipts": {
+      "sent": "Verzonden",
+      "readBy": "Gelezen door {read} van {total}",
+      "readByAll": "Door iedereen gelezen",
+      "readHeading": "Gelezen",
+      "notReadYet": "Nog niet gelezen"
     }
   },
   "pullRequests": {

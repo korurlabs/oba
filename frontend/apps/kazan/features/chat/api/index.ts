@@ -20,6 +20,7 @@ import type {
   ChatMessageUpdateRequest,
   ChatPinsParams,
   ChatReactionSummaryResponse,
+  ChatReadReceiptsResponse,
   ChatReadStateRequest,
   ChatSearchParams,
   ChatThreadCreateRequest,
@@ -195,6 +196,18 @@ export async function getChatUnread() {
 /** Moves the reader's position forward (an older message is ignored); returns the new counts. */
 export async function markChatRead(data: ChatReadStateRequest) {
   const res = await api.put<ApiResponse<ChatUnreadResponse>>(API_ROUTES.chat.readState, data);
+  return res.data;
+}
+
+/**
+ * Every reader of the channel (no `threadId`) or of a thread with their read
+ * position: one request per conversation, from which every message's read
+ * receipt is worked out.
+ */
+export async function getChatReadReceipts(channelId: string, threadId: string | null) {
+  const res = await api.get<ApiResponse<ChatReadReceiptsResponse>>(API_ROUTES.chat.readReceipts, {
+    params: filterEmptyValues({ channelId, threadId: threadId ?? undefined }),
+  });
   return res.data;
 }
 

@@ -2286,6 +2286,13 @@
         "MEMBER": "Member",
         "GUEST": "Guest"
       }
+    },
+    "receipts": {
+      "sent": "Sent",
+      "readBy": "Read by {read} of {total}",
+      "readByAll": "Read by everyone",
+      "readHeading": "Read",
+      "notReadYet": "Not read yet"
     }
   },
   "pullRequests": {

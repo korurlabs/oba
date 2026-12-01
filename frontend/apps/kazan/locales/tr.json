@@ -2286,6 +2286,13 @@
         "MEMBER": "Üye",
         "GUEST": "Misafir"
       }
+    },
+    "receipts": {
+      "sent": "Gönderildi",
+      "readBy": "{total} kişiden {read} kişi okudu",
+      "readByAll": "Herkes okudu",
+      "readHeading": "Okuyanlar",
+      "notReadYet": "Henüz okumayanlar"
     }
   },
   "pullRequests": {

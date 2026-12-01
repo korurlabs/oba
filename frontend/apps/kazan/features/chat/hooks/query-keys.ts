@@ -109,6 +109,13 @@ export const CHAT_KEYS = {
   directList: (orgId: string) => [...CHAT_KEYS.directAll(orgId), "list"] as const,
   /** One conversation's `ChatDirectConversationResponse`. */
   direct: (orgId: string, channelId: string) => [...CHAT_KEYS.directAll(orgId), channelId] as const,
+  /** The read receipts of every conversation of every channel. */
+  readReceiptsAll: (orgId: string) => [...CHAT_KEYS.all(orgId), "read-receipts"] as const,
+  /** The read receipts of a channel and of each of its threads. */
+  channelReadReceipts: (orgId: string, channelId: string) => [...CHAT_KEYS.readReceiptsAll(orgId), channelId] as const,
+  /** One conversation's `ChatReadReceiptsResponse`; `threadId` null for the channel itself. */
+  readReceipts: (orgId: string, channelId: string, threadId: string | null) =>
+    [...CHAT_KEYS.channelReadReceipts(orgId, channelId), threadId ?? "channel"] as const,
 };
 
 /** Segments right after the organization ID whose data is `InfiniteData<ChatMessagePage>`. */

@@ -20,6 +20,7 @@ import { ChatAttachments, ChatPendingFiles, type ChatMessageSide } from "./chat-
 import { useChatMessageRow } from "./chat-message-actions";
 import { chatSystemText } from "../lib/chat-direct";
 import { ChatMessageContent } from "./chat-message-content";
+import { ChatReadReceiptMark } from "./chat-read-receipts";
 import {
   ChatMessageBubble,
   ChatMessageLayout,
@@ -111,6 +112,8 @@ export const ChatMessage = memo(function ChatMessage({
 
   const own = !!meId && message.author?.userId === meId;
   const side: ChatMessageSide = own ? "end" : "start";
+  // Only the reader's own messages carry ticks; the mark reads the conversation's receipts itself.
+  const receipt = own ? <ChatReadReceiptMark message={message} /> : undefined;
 
   const toolbar = interaction && <HoverToolbar row={interaction} side={side} />;
 
@@ -134,7 +137,9 @@ export const ChatMessage = memo(function ChatMessage({
           createdAt={update.createdAt}
           dates={dates}
           meta={
-            <MessageMeta editedAt={update.editedAt} pinnedAt={message.pinnedAt} dates={dates} />
+            <MessageMeta editedAt={update.editedAt} pinnedAt={message.pinnedAt} dates={dates}>
+              {receipt}
+            </MessageMeta>
           }
           footer={footer}
           toolbar={toolbar}
@@ -169,7 +174,11 @@ export const ChatMessage = memo(function ChatMessage({
           name={name}
           createdAt={message.createdAt}
           dates={dates}
-          meta={<MessageMeta editedAt={share.editedAt} pinnedAt={message.pinnedAt} dates={dates} />}
+          meta={
+            <MessageMeta editedAt={share.editedAt} pinnedAt={message.pinnedAt} dates={dates}>
+              {receipt}
+            </MessageMeta>
+          }
           footer={footer}
           toolbar={toolbar}
         >
@@ -203,7 +212,11 @@ export const ChatMessage = memo(function ChatMessage({
         name={name}
         createdAt={message.createdAt}
         dates={dates}
-        meta={<MessageMeta editedAt={message.editedAt} pinnedAt={message.pinnedAt} dates={dates} />}
+        meta={
+          <MessageMeta editedAt={message.editedAt} pinnedAt={message.pinnedAt} dates={dates}>
+            {receipt}
+          </MessageMeta>
+        }
         quote={
           message.replyTo && (
             <ChatReplyPreview replyTo={message.replyTo} users={message.users} onJump={onJumpTo} />

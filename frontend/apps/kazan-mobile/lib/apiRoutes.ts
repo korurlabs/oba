@@ -153,6 +153,7 @@ export const API_ROUTES = {
     directMembership: (channelId: string): string =>
       `/kazan/chat/direct/${encode(channelId)}/membership`,
     forward: (messageId: string): string => `/kazan/chat/messages/${encode(messageId)}/forward`,
+    readReceipts: "/kazan/chat/read-receipts",
     channels: "/kazan/chat/channels",
     channel: (channelId: string): string => `/kazan/chat/channels/${encode(channelId)}`,
     channelMembers: (channelId: string): string =>

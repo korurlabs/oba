@@ -52,6 +52,9 @@ public final class ChatControllerLogConstant {
     public static final String CHAT_READ_STATE_UPDATE_REQUEST = "Received request to mark chat read";
     public static final String CHAT_READ_STATE_UPDATE_COMPLETED = "Mark chat read request completed";
 
+    public static final String CHAT_READ_RECEIPTS_GET_REQUEST = "Received request to get chat read receipts";
+    public static final String CHAT_READ_RECEIPTS_GET_COMPLETED = "Get chat read receipts request completed";
+
     public static final String CHAT_THREAD_CREATE_REQUEST = "Received request to create chat thread";
     public static final String CHAT_THREAD_CREATE_COMPLETED = "Create chat thread request completed";
 
