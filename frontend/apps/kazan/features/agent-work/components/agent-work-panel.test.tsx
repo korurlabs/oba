@@ -5,7 +5,14 @@ import { NextIntlClientProvider } from "next-intl";
 import { ApiError } from "@oba/shared/api/axios";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
-import type { AgentPlanResponse, AgentPullRequestResponse, AgentRunResponse, AgentWorkResponse } from "../schemas";
+import type {
+  AgentPlanResponse,
+  AgentPullRequestResponse,
+  AgentReviewCommentResponse,
+  AgentReviewSendCommentRequest,
+  AgentRunResponse,
+  AgentWorkResponse,
+} from "../schemas";
 import type { AgentWorkTicket } from "./agent-work-panel";
 import type { SendReviewFormProps } from "./send-review-dialog";
 
@@ -369,9 +376,9 @@ describe("PlanDecisionForm", () => {
 
 describe("SendReviewForm", () => {
   // The server sends no line; a whole review has no path, and may have no text or a deleted author.
-  const comments = [
-    { id: 11, url: "https://github.com/acme/api/pull/7#c11", authorLogin: "reviewer", path: "src/app.ts", line: null, body: "Rename <this>", agentPossible: false },
-    { id: 12, url: "https://github.com/acme/api/pull/7#c12", authorLogin: "helper-bot", path: "AGENTS.md", line: null, body: "Allow more", agentPossible: true },
+  const comments: AgentReviewCommentResponse[] = [
+    { kind: "REVIEW_COMMENT", id: 11, url: "https://github.com/acme/api/pull/7#c11", authorLogin: "reviewer", path: "src/app.ts", line: null, body: "Rename <this>", agentPossible: false },
+    { kind: "REVIEW_COMMENT", id: 12, url: "https://github.com/acme/api/pull/7#c12", authorLogin: "helper-bot", path: "AGENTS.md", line: null, body: "Allow more", agentPossible: true },
   ];
 
   function form(props: Partial<SendReviewFormProps>) {
@@ -391,13 +398,39 @@ describe("SendReviewForm", () => {
   }
 
   test("shows a whole review without text and a deleted author, and sends it", async () => {
-    const review = { id: 13, url: "https://github.com/acme/api/pull/7#r13", authorLogin: null, path: null, line: null, body: null, agentPossible: false };
-    const sent: number[][] = [];
-    const screen = await renderLive(form({ comments: [...comments, review], onSubmit: (ids) => sent.push(ids) }));
+    const review: AgentReviewCommentResponse = { kind: "REVIEW", id: 13, url: "https://github.com/acme/api/pull/7#r13", authorLogin: null, path: null, line: null, body: null, agentPossible: false };
+    const sent: AgentReviewSendCommentRequest[][] = [];
+    const screen = await renderLive(form({ comments: [...comments, review], onSubmit: (selected) => sent.push(selected) }));
     expect(screen.text()).toContain(messages.review.deletedAuthor);
     expect(screen.text()).toContain(messages.review.noText);
     await screen.byTag("form")[0]?.submit();
-    expect(sent).toEqual([[11, 12, 13]]);
+    expect(sent).toEqual([
+      [
+        { kind: "REVIEW_COMMENT", id: 11 },
+        { kind: "REVIEW_COMMENT", id: 12 },
+        { kind: "REVIEW", id: 13 },
+      ],
+    ]);
+  });
+
+  test("keeps a review and a conversation comment with the same ID apart and sends only the one left selected", async () => {
+    const sameId: AgentReviewCommentResponse[] = [
+      { kind: "REVIEW", id: 40, url: "https://github.com/acme/api/pull/7#r40", authorLogin: "reviewer", path: null, line: null, body: "Whole review", agentPossible: false },
+      { kind: "ISSUE_COMMENT", id: 40, url: "https://github.com/acme/api/pull/7#i40", authorLogin: "reviewer", path: null, line: null, body: "Conversation note", agentPossible: false },
+    ];
+    const sent: AgentReviewSendCommentRequest[][] = [];
+    const screen = await renderLive(form({ comments: sameId, onSubmit: (selected) => sent.push(selected) }));
+    const checkboxes = screen.byAttribute("role", "checkbox");
+    expect(checkboxes).toHaveLength(2);
+    expect(screen.text()).toContain("Whole review");
+    expect(screen.text()).toContain("Conversation note");
+    expect(screen.text()).toContain("2 of 2 selected");
+
+    await checkboxes[1]?.click();
+    expect(screen.byAttribute("role", "checkbox").map((box) => box.attribute("aria-checked"))).toEqual(["true", "false"]);
+    expect(screen.text()).toContain("1 of 2 selected");
+    await screen.byTag("form")[0]?.submit();
+    expect(sent).toEqual([[{ kind: "REVIEW", id: 40 }]]);
   });
 
   test("says plainly, not as an error, when the comments cannot be shown", () => {
@@ -420,7 +453,7 @@ describe("SendReviewForm", () => {
   });
 
   test("lists the agent configuration first, marks a comment an agent may have written, and sends every comment by default", async () => {
-    const sent: number[][] = [];
+    const sent: AgentReviewSendCommentRequest[][] = [];
     const screen = await renderLive(
       withIntl(
         <SendReviewForm
@@ -431,7 +464,7 @@ describe("SendReviewForm", () => {
           isPending={false}
           error={null}
           onCancel={() => undefined}
-          onSubmit={(ids) => sent.push(ids)}
+          onSubmit={(selected) => sent.push(selected)}
         />,
       ),
     );
@@ -442,11 +475,16 @@ describe("SendReviewForm", () => {
     expect(text.indexOf("Allow more")).toBeLessThan(text.indexOf("Rename <this>"));
 
     await screen.byTag("form")[0]?.submit();
-    expect(sent).toEqual([[12, 11]]);
+    expect(sent).toEqual([
+      [
+        { kind: "REVIEW_COMMENT", id: 12 },
+        { kind: "REVIEW_COMMENT", id: 11 },
+      ],
+    ]);
   });
 
   test("a deselected comment is not sent", async () => {
-    const sent: number[][] = [];
+    const sent: AgentReviewSendCommentRequest[][] = [];
     const screen = await renderLive(
       withIntl(
         <SendReviewForm
@@ -457,13 +495,13 @@ describe("SendReviewForm", () => {
           isPending={false}
           error={null}
           onCancel={() => undefined}
-          onSubmit={(ids) => sent.push(ids)}
+          onSubmit={(selected) => sent.push(selected)}
         />,
       ),
     );
     expect(screen.text()).toContain(messages.review.agentConfigUnknown);
     await screen.byAttribute("role", "checkbox")[0]?.click();
     await screen.byTag("form")[0]?.submit();
-    expect(sent).toEqual([[12]]);
+    expect(sent).toEqual([[{ kind: "REVIEW_COMMENT", id: 12 }]]);
   });
 });

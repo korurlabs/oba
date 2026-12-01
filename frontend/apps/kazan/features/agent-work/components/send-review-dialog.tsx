@@ -17,11 +17,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { usePullRequestApprovalView } from "@/features/pull-request-approvals/hooks/use-pull-request-approvals";
 import { useSendAgentReview } from "../hooks/use-agent-work";
-import { agentConfigCommentsFirst } from "../lib/agent-work-state";
+import { agentConfigCommentsFirst, reviewCommentKey } from "../lib/agent-work-state";
 import {
   REVIEW_COMMENT_SELECTION_MAX,
   type AgentPullRequestResponse,
   type AgentReviewCommentResponse,
+  type AgentReviewSendCommentRequest,
 } from "../schemas";
 import { AgentWorkError } from "./agent-work-error";
 
@@ -83,7 +84,7 @@ export function SendReviewDialog({
             isPending={send.isPending}
             error={send.isError ? send.error : null}
             onCancel={close}
-            onSubmit={(commentIds) => send.mutate({ commentIds }, { onSuccess: close })}
+            onSubmit={(selected) => send.mutate({ comments: selected }, { onSuccess: close })}
           />
         )}
       </DialogContent>
@@ -101,7 +102,8 @@ export interface SendReviewFormProps {
   isPending: boolean;
   error: Error | null;
   onCancel: () => void;
-  onSubmit: (commentIds: number[]) => void;
+  /** The selected comments in the order shown, each named by its kind and ID. */
+  onSubmit: (comments: AgentReviewSendCommentRequest[]) => void;
 }
 
 /**
@@ -122,23 +124,26 @@ export function SendReviewForm({
 }: SendReviewFormProps) {
   const t = useTranslations("agentWork");
   const idPrefix = useId();
-  const [deselected, setDeselected] = useState<ReadonlySet<number>>(new Set());
+  // Keyed by reviewCommentKey, because an ID is unique only within its kind.
+  const [deselected, setDeselected] = useState<ReadonlySet<string>>(new Set());
   const ordered = agentConfigCommentsFirst(comments, new Set(agentConfigPaths));
-  const selectedIds = ordered.map((comment) => comment.id).filter((id) => !deselected.has(id));
-  const tooMany = selectedIds.length > REVIEW_COMMENT_SELECTION_MAX;
-  const canSend = selectedIds.length > 0 && !tooMany && !isPending;
+  const selected = ordered
+    .filter((comment) => !deselected.has(reviewCommentKey(comment)))
+    .map(({ kind, id }) => ({ kind, id }));
+  const tooMany = selected.length > REVIEW_COMMENT_SELECTION_MAX;
+  const canSend = selected.length > 0 && !tooMany && !isPending;
 
-  const toggle = (id: number, checked: boolean) =>
+  const toggle = (key: string, checked: boolean) =>
     setDeselected((current) => {
       const next = new Set(current);
-      if (checked) next.delete(id);
-      else next.add(id);
+      if (checked) next.delete(key);
+      else next.add(key);
       return next;
     });
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (canSend) onSubmit(selectedIds);
+    if (canSend) onSubmit(selected);
   };
 
   return (
@@ -173,17 +178,18 @@ export function SendReviewForm({
       ) : (
         <>
           <p className="text-muted-foreground text-xs">
-            {t("review.selected", { count: selectedIds.length, total: ordered.length })}
+            {t("review.selected", { count: selected.length, total: ordered.length })}
           </p>
           <ul className="divide-border border-border max-h-80 divide-y overflow-y-auto border">
             {ordered.map((comment) => {
-              const checkboxId = `${idPrefix}-${comment.id}`;
+              const key = reviewCommentKey(comment);
+              const checkboxId = `${idPrefix}-${key}`;
               return (
-                <li key={comment.id} className="flex gap-3 px-3 py-2">
+                <li key={key} className="flex gap-3 px-3 py-2">
                   <Checkbox
                     id={checkboxId}
-                    checked={!deselected.has(comment.id)}
-                    onCheckedChange={(checked) => toggle(comment.id, checked === true)}
+                    checked={!deselected.has(key)}
+                    onCheckedChange={(checked) => toggle(key, checked === true)}
                     disabled={isPending}
                     className="mt-0.5"
                   />
@@ -236,7 +242,7 @@ export function SendReviewForm({
         </Button>
         <Button type="submit" disabled={!canSend}>
           {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-          {t("review.send", { count: selectedIds.length })}
+          {t("review.send", { count: selected.length })}
         </Button>
       </DialogFooter>
     </form>

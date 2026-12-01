@@ -17,6 +17,7 @@ import {
   canRetry,
   decidablePlan,
   planRunsInWindow,
+  reviewCommentKey,
   reviewSentMessageKey,
   startBlock,
 } from "./agent-work-state";
@@ -131,6 +132,7 @@ describe("canRetry", () => {
 describe("agentConfigCommentsFirst", () => {
   test("puts comments on agent configuration first and keeps the server's order within each group", () => {
     const comment = (id: number, path: string | null) => ({
+      kind: path ? ("REVIEW_COMMENT" as const) : ("ISSUE_COMMENT" as const),
       id,
       url: "https://github.com/acme/api/pull/1",
       authorLogin: "octo",
@@ -144,6 +146,13 @@ describe("agentConfigCommentsFirst", () => {
       new Set(["AGENTS.md", "agents/x.md"]),
     );
     expect(ordered.map((entry) => entry.id)).toEqual([2, 4, 1, 3]);
+  });
+});
+
+describe("reviewCommentKey", () => {
+  test("names a comment by its kind and ID, so the same ID under another kind is another comment", () => {
+    expect(reviewCommentKey({ kind: "REVIEW", id: 7 })).not.toBe(reviewCommentKey({ kind: "ISSUE_COMMENT", id: 7 }));
+    expect(reviewCommentKey({ kind: "REVIEW_COMMENT", id: 7 })).toBe(reviewCommentKey({ kind: "REVIEW_COMMENT", id: 7 }));
   });
 });
 

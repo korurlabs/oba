@@ -94,6 +94,15 @@ export type AgentPullRequestState = z.infer<typeof AgentPullRequestStateSchema>;
 export const AgentPullRequestCiStateSchema = z.enum(["PENDING", "GREEN", "RED", "NONE"]);
 export type AgentPullRequestCiState = z.infer<typeof AgentPullRequestCiStateSchema>;
 
+/**
+ * The GitHub list a review comment comes from: a whole review, a diff
+ * comment or a conversation comment. Each list has IDs of its own, so a
+ * comment is named by its kind and its ID together.
+ */
+export const AgentReviewCommentKindSchema = z.enum(["REVIEW", "REVIEW_COMMENT", "ISSUE_COMMENT"]);
+export type AgentReviewCommentKind = z.infer<typeof AgentReviewCommentKindSchema>;
+export const AgentReviewCommentKind = AgentReviewCommentKindSchema.enum;
+
 // ── Request Schemas ─────────────────────────────────────────────────
 
 /** A decision on one plan version; the server refuses any version but the newest PROPOSED one. */
@@ -108,9 +117,15 @@ export const agentRunStartRequestSchema = z.object({
   agentUserId: z.string(),
 });
 
+/** One counting review comment of a send, named by its kind and its GitHub ID. */
+export const agentReviewSendCommentRequestSchema = z.object({
+  kind: AgentReviewCommentKindSchema,
+  id: z.number().int(),
+});
+
 /** The counting review comments the reader chose for the agent's next FIX run. */
 export const agentReviewSendRequestSchema = z.object({
-  commentIds: z.array(z.number().int()).min(1).max(REVIEW_COMMENT_SELECTION_MAX),
+  comments: z.array(agentReviewSendCommentRequestSchema).min(1).max(REVIEW_COMMENT_SELECTION_MAX),
 });
 
 // ── Response Schemas ────────────────────────────────────────────────
@@ -200,7 +215,9 @@ export const agentPullRequestResponseSchema = z.object({
  * request that counts toward the next FIX run.
  */
 export const agentReviewCommentResponseSchema = z.object({
-  /** GitHub's ID of the review or comment, the ID a send names. */
+  /** The GitHub list the comment comes from; with `id` it names the comment. */
+  kind: AgentReviewCommentKindSchema,
+  /** GitHub's ID of the review or comment, unique only within its kind. */
   id: z.number(),
   url: z.string(),
   /** Null for a deleted GitHub account. */
@@ -265,6 +282,7 @@ export const agentPlanDecisionFormSchema = z
 
 export type AgentPlanDecisionRequest = z.infer<typeof agentPlanDecisionRequestSchema>;
 export type AgentRunStartRequest = z.infer<typeof agentRunStartRequestSchema>;
+export type AgentReviewSendCommentRequest = z.infer<typeof agentReviewSendCommentRequestSchema>;
 export type AgentReviewSendRequest = z.infer<typeof agentReviewSendRequestSchema>;
 export type AgentRunResponse = z.infer<typeof agentRunResponseSchema>;
 export type AgentPlanVersionResponse = z.infer<typeof agentPlanVersionResponseSchema>;

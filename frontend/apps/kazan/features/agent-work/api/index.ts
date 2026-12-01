@@ -78,12 +78,13 @@ export async function cancelAgentRun(boardId: string, ticketId: string, runId: s
 }
 
 /**
- * Sends the chosen counting review comments to the agent: 201 with a queued
- * FIX run, or 202 with `fixPending` and no run while a run is open, when the
- * fix follows that run. 404 KAZ_NOT_030 without an open pull request, 404
- * KAZ_NOT_016 without a GitHub connection; 409 KAZ_STA_044 on a done ticket,
- * KAZ_STA_042 when the fix runs are used, KAZ_STA_036 when the agent cannot
- * be fired; 422 KAZ_VAL_082 when a comment no longer counts.
+ * Sends the chosen counting review comments, each named by its kind and ID,
+ * to the agent: 201 with a queued FIX run, or 202 with `fixPending` and no
+ * run while a run is open, when the fix follows that run. 404 KAZ_NOT_030
+ * without an open pull request, 404 KAZ_NOT_016 without a GitHub connection;
+ * 409 KAZ_STA_044 on a done ticket, KAZ_STA_042 when the fix runs are used,
+ * KAZ_STA_036 when the agent cannot be fired; 422 KAZ_VAL_082 when a kind and
+ * ID name no counting comment still to send.
  */
 export async function sendAgentReview(boardId: string, ticketId: string, data: AgentReviewSendRequest) {
   const res = await api.post<ApiResponse<AgentReviewSendResponse>>(

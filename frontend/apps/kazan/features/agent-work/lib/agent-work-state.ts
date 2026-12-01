@@ -6,6 +6,7 @@ import {
   PLAN_RUN_CAP_WINDOW_HOURS,
   type AgentPlanResponse,
   type AgentReviewCommentResponse,
+  type AgentReviewSendCommentRequest,
   type AgentReviewSendResponse,
   type AgentRunResponse,
   type AgentWorkResponse,
@@ -113,6 +114,15 @@ export function awaitsDecisionRun(work: AgentWorkResponse, now: number): boolean
  */
 export function reviewSentMessageKey(response: AgentReviewSendResponse | undefined): string {
   return response?.fixPending ? "messages.reviewPending" : "messages.reviewSent";
+}
+
+/**
+ * The identity of a review comment in the panel and in a send: its kind and
+ * its ID together, because each GitHub list it comes from (reviews, diff
+ * comments, conversation comments) has IDs of its own.
+ */
+export function reviewCommentKey(comment: AgentReviewSendCommentRequest): string {
+  return `${comment.kind}:${comment.id}`;
 }
 
 /**
