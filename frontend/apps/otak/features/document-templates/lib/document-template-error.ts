@@ -6,6 +6,8 @@ const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
   DOC_NOT_001: "errors.notFound",
   DOC_STA_001: "errors.nameTaken",
   DOC_VAL_001: "errors.fileNotHtmlOrPdf",
+  DOC_VAL_005: "errors.signatureRefused",
+  DOC_STA_002: "errors.signatureTypeLocked",
   LGE_NOT_001: "errors.legalEntityNotFound",
   AZR_UPS_001: "errors.uploadFailed",
   ORG_SEC_003: "errors.forbidden",
@@ -38,7 +40,9 @@ export function documentTemplateErrorText(
  * The form fields a refused save or upload names, with the message for
  * each: the name for a name the organization already has in this language, the
  * legal entity for one that no longer exists,
- * the file part the server did not take as HTML or PDF, else the
+ * the file part the server did not take as HTML or PDF, the HTML of a refused
+ * signature with the server's reason, the type for a change into or out of
+ * SIGNATURE that the stored files do not allow, else the
  * `errorValues` of a 422. `t` is the `documentTemplates` translator.
  */
 export function documentTemplateFieldErrors(
@@ -50,6 +54,18 @@ export function documentTemplateFieldErrors(
   }
   if (isApiError(error, "LGE_NOT_001")) {
     return { legalEntityId: t("errors.legalEntityNotFound") };
+  }
+  // The filter refuses rather than cleans a signature, so its reason goes on the
+  // HTML field: it names what to change in the file before the next upload.
+  if (isApiError(error, "DOC_VAL_005")) {
+    const reason = error.errorValues.html;
+    const text = t("errors.signatureRefused");
+    return { htmlFile: typeof reason === "string" && reason !== "" ? `${text} ${reason}` : text };
+  }
+  // Stored files are either a signature table or a document with its PDF, so the
+  // type can not cross SIGNATURE once files are stored.
+  if (isApiError(error, "DOC_STA_002")) {
+    return { type: t("errors.signatureTypeLocked") };
   }
   if (isApiError(error, "DOC_VAL_001")) {
     const text = documentTemplateErrorText(error, t, "toast.saveError");

@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { useFormContext, type Path, type UseFormReturn } from "react-hook-form";
+import { useEffect, useMemo, useRef } from "react";
+import { useFormContext, useWatch, type Path, type UseFormReturn } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import {
   FormGrid,
@@ -27,6 +27,7 @@ import { useContacts } from "@/features/contacts/hooks/use-contacts";
 import { DocumentLanguageSchema } from "@/features/document-templates/schemas";
 import { useIsOrganizationAdmin } from "@/hooks/use-is-organization-admin";
 import { useOutreach, useUpdateOutreach } from "../hooks/use-outreaches";
+import { useSignatureOptions } from "../hooks/use-signature-options";
 import { outreachErrorText, outreachFieldErrors } from "../lib/outreach-error";
 import { reachableContacts } from "../lib/reach-out";
 import {
@@ -48,7 +49,8 @@ export interface OutreachFormDialogProps {
 
 /**
  * Edits an outreach that is not sent or done yet: its contact and title,
- * and for a mail also the mail, with its attachments on a tab of their own.
+ * and for a mail also the mail and its signature, with its attachments on a
+ * tab of their own.
  * An attachment is stored or removed at once; the form closes once the
  * server has stored its changes. The channel can not change.
  */
@@ -189,10 +191,22 @@ function OutreachFormFields({
 }) {
   const t = useTranslations("outreaches");
   const tTemplates = useTranslations("documentTemplates");
-  const { control } = useFormContext<OutreachFormValues>();
+  const { control, setValue } = useFormContext<OutreachFormValues>();
   const contacts = useContacts(outreach.relationId);
   const campaigns = useCampaignOptions();
   const isMail = isMailOutreach(outreach);
+  const language = useWatch({ control, name: "language" });
+  const signatures = useSignatureOptions(language, { enabled: isMail });
+
+  // A signature is written in one language and the server refuses it under a
+  // mail in another, so a new language drops the picked signature. The ref
+  // keeps the first render, with the stored language, from clearing it.
+  const previousLanguage = useRef(language);
+  useEffect(() => {
+    if (previousLanguage.current === language) return;
+    previousLanguage.current = language;
+    setValue("signatureTemplateId", "", { shouldDirty: true });
+  }, [language, setValue]);
 
   // The stored contact stays a choice even when it no longer has a business address or phone.
   const contactOptions = useMemo(() => {
@@ -262,6 +276,19 @@ function OutreachFormFields({
             options={languageOptions}
             required
             disabled={isPending}
+          />
+          <SelectField
+            name="signatureTemplateId"
+            label={t("form.signature")}
+            placeholder={t("form.signaturePlaceholder")}
+            control={control}
+            options={signatures.options}
+            isLoading={signatures.isLoading}
+            clearable
+            disabled={isPending}
+            description={
+              signatures.error !== null ? t("form.signaturesLoadError") : t("form.signatureHint")
+            }
           />
           <div className="md:col-span-2">
             <TextField

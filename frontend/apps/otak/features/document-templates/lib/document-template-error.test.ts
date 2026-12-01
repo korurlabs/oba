@@ -13,6 +13,8 @@ describe("documentTemplateErrorText", () => {
     ["DOC_NOT_001", "t:errors.notFound"],
     ["DOC_STA_001", "t:errors.nameTaken"],
     ["DOC_VAL_001", "t:errors.fileNotHtmlOrPdf"],
+    ["DOC_VAL_005", "t:errors.signatureRefused"],
+    ["DOC_STA_002", "t:errors.signatureTypeLocked"],
     ["LGE_NOT_001", "t:errors.legalEntityNotFound"],
     ["AZR_UPS_001", "t:errors.uploadFailed"],
     ["ORG_SEC_003", "t:errors.forbidden"],
@@ -35,6 +37,27 @@ describe("documentTemplateErrorText", () => {
 });
 
 describe("documentTemplateFieldErrors", () => {
+  test("a refused signature puts the server's reason on the HTML field", () => {
+    expect(
+      documentTemplateFieldErrors(
+        apiError("DOC_VAL_005", { html: "The signature table is missing." }),
+        t
+      )
+    ).toEqual({ htmlFile: "t:errors.signatureRefused The signature table is missing." });
+  });
+
+  test("a refused signature without a reason still marks the HTML field", () => {
+    expect(documentTemplateFieldErrors(apiError("DOC_VAL_005"), t)).toEqual({
+      htmlFile: "t:errors.signatureRefused",
+    });
+  });
+
+  test("a type change across SIGNATURE with stored files is put on the type field", () => {
+    expect(documentTemplateFieldErrors(apiError("DOC_STA_002"), t)).toEqual({
+      type: "t:errors.signatureTypeLocked",
+    });
+  });
+
   test("a taken name is shown on the name field", () => {
     expect(documentTemplateFieldErrors(apiError("DOC_STA_001"), t)).toEqual({
       name: "t:errors.nameTaken",

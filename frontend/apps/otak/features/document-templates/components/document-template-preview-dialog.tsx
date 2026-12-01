@@ -23,9 +23,10 @@ export interface DocumentTemplatePreviewDialogProps {
 
 /**
  * The read-only view of a template that every member may open: its PDF shown inline,
- * with links that open it in a new tab and download it. It opens from a template's
- * row and from the edit dialog. The PDF link is signed for a short time, so the
- * template is loaded again each time the dialog opens.
+ * with links that open it in a new tab and download it, or for a signature without a
+ * PDF a link to its HTML. It opens from a template's row and from the edit dialog.
+ * The links are signed for a short time, so the template is loaded again each time
+ * the dialog opens.
  */
 export function DocumentTemplatePreviewDialog({
   templateId,
@@ -83,17 +84,38 @@ export function DocumentTemplatePreviewDialog({
 /**
  * The read-only content of a template: the embedded PDF, with links that open it in
  * a new tab and download it. Storage serves the signed PDF link as application/pdf
- * and inline, so the frame shows it in place. `noFilesText` replaces the text shown
+ * and inline, so the frame shows it in place. A signature may have its HTML only;
+ * it then gets a new-tab link to the HTML, not an embedded view, because the stored
+ * file is not served as a page the dialog can be sure to show inline. `noFilesText`
+ * replaces the text shown
  * while no files are stored.
  */
 export function DocumentTemplatePreviewContent({
   template,
   noFilesText,
 }: {
-  template: Pick<DocumentTemplateDetail, "name" | "pdfUrl">;
+  template: Pick<DocumentTemplateDetail, "name" | "pdfUrl"> &
+    Partial<Pick<DocumentTemplateDetail, "htmlUrl">>;
   noFilesText?: string;
 }) {
   const t = useTranslations("documentTemplates");
+
+  if (!template.pdfUrl && template.htmlUrl) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-muted-foreground text-sm">{t("previewHtmlOnly")}</p>
+        <a
+          href={template.htmlUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary inline-flex items-center gap-1 self-start text-sm hover:underline"
+        >
+          <ExternalLink className="size-4" aria-hidden="true" />
+          {t("openHtml")}
+        </a>
+      </div>
+    );
+  }
 
   if (!template.pdfUrl) {
     return <p className="text-muted-foreground text-sm">{noFilesText ?? t("previewNoFiles")}</p>;
