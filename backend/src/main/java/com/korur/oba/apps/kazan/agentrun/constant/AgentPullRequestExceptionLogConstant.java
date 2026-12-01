@@ -19,6 +19,8 @@ public final class AgentPullRequestExceptionLogConstant {
             "Held run not released or review not sent, the agent cannot be fired: ticketId={}, agentUserId={}";
     public static final String RUN_HELD_AGAIN =
             "Held run not released, the pull request's new head holds it again: pullRequestId={}, ticketId={}";
+    public static final String RUN_HELD_ON_OTHER_HEAD = "Review not sent, the run is held on another head than the "
+            + "send named: pullRequestId={}, ticketId={}, heldHeadSha={}, namedHeldHeadSha={}";
     public static final String GITHUB_NOT_CONFIGURED =
             "Review not sent, GitHub is not connected for the organization: ticketId={}, organizationId={}";
 }

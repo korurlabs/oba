@@ -1101,14 +1101,12 @@ class AgentPullRequestServiceImplUnitTest {
         // The send dialog showed the held paths of the held head, so the run skips a second hold on that head.
         @Test
         void heldRun_isReleasedOnTheHeadItWasHeldOn() {
-            pullRequest.setHeldRunKind(AgentRunKind.CI_FIX);
-            pullRequest.setHeldPaths(new String[] {AGENT_CONFIG_PATH});
-            pullRequest.setHeldHeadSha(HEAD_SHA);
+            holdCiFixOn(HEAD_SHA);
             stubReadable();
             stubQueueable();
             stubLocked(TicketStatus.IN_REVIEW);
 
-            send(11L);
+            sendNamingHeldHead(HEAD_SHA.toUpperCase(), 11L);
 
             AgentRun queued = savedRun();
             assertEquals(AgentRunKind.FIX, queued.getKind());
@@ -1116,6 +1114,46 @@ class AgentPullRequestServiceImplUnitTest {
             assertNull(pullRequest.getHeldRunKind());
             assertNull(pullRequest.getHeldPaths());
             assertNull(pullRequest.getHeldHeadSha());
+        }
+
+        // A push held the run again on a newer head after the panel loaded; its paths were never shown.
+        @Test
+        void heldRunOnAnotherHeadThanTheSendNames_isRefusedAndKeepsTheHold() {
+            holdCiFixOn(OTHER_SHA);
+            stubReadable();
+            stubLocked(TicketStatus.IN_REVIEW);
+
+            ConflictException refused = assertThrows(ConflictException.class,
+                    () -> sendNamingHeldHead(HEAD_SHA, 11L));
+
+            assertHeldOnOtherHeadRefusal(refused, OTHER_SHA);
+        }
+
+        // The panel loaded before the hold, so the person never saw the paths that hold the run.
+        @Test
+        void runHeldAfterThePanelLoaded_isRefusedAndKeepsTheHold() {
+            holdCiFixOn(HEAD_SHA);
+            stubReadable();
+            stubLocked(TicketStatus.IN_REVIEW);
+
+            ConflictException refused = assertThrows(ConflictException.class, () -> send(11L));
+
+            assertHeldOnOtherHeadRefusal(refused, HEAD_SHA);
+        }
+
+        // A panel that showed a hold released since sends its head; nothing is held, so nothing is released.
+        @Test
+        void noHeldRun_ignoresTheNamedHeldHeadAndQueuesTheFixRun() {
+            stubReadable();
+            stubQueueable();
+            stubLocked(TicketStatus.IN_REVIEW);
+
+            AgentReviewSendResponse response = sendNamingHeldHead(OTHER_SHA, 11L);
+
+            assertFalse(response.fixPending());
+            AgentRun queued = savedRun();
+            assertEquals(AgentRunKind.FIX, queued.getKind());
+            assertNull(queued.getClassifiedHeadSha(), "the named head is not a head whose files were read");
         }
 
         @Test
@@ -1146,8 +1184,31 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         private AgentReviewSendResponse send(Long... commentIds) {
+            return sendNamingHeldHead(null, commentIds);
+        }
+
+        private AgentReviewSendResponse sendNamingHeldHead(String heldHeadSha, Long... commentIds) {
             return service.sendReview(caller, ORGANIZATION_ID, boardId, TICKET_ID,
-                    new AgentReviewSendRequest(List.of(commentIds)));
+                    new AgentReviewSendRequest(List.of(commentIds), heldHeadSha));
+        }
+
+        private void holdCiFixOn(String heldHeadSha) {
+            pullRequest.setHeldRunKind(AgentRunKind.CI_FIX);
+            pullRequest.setHeldPaths(new String[] {AGENT_CONFIG_PATH});
+            pullRequest.setHeldHeadSha(heldHeadSha);
+        }
+
+        /** The refusal names the held head and paths, and the hold and the fix runs stay as they were. */
+        private void assertHeldOnOtherHeadRefusal(ConflictException refused, String heldHeadSha) {
+            assertEquals("KAZ_STA_045", refused.getErrorCode());
+            assertEquals(heldHeadSha, refused.getErrorValues().get(AgentPullRequestConstant.FIELD_HELD_HEAD_SHA));
+            assertEquals(List.of(AGENT_CONFIG_PATH),
+                    refused.getErrorValues().get(AgentPullRequestConstant.FIELD_HELD_PATHS));
+            assertEquals(AgentRunKind.CI_FIX, pullRequest.getHeldRunKind());
+            assertEquals(heldHeadSha, pullRequest.getHeldHeadSha());
+            assertEquals(0, pullRequest.getFixRunsUsed());
+            assertFalse(pullRequest.isFixPending());
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
 
         private Ticket ticket(UUID onBoardId, TicketStatus status) {

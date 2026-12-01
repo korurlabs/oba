@@ -146,6 +146,12 @@ public final class AgentPullRequestConstant {
      */
     public static final int MAX_SENT_REVIEW_COMMENTS = 100;
 
+    /**
+     * A full commit SHA as GitHub names a pull request's head: 40 hexadecimal characters. The loop compares
+     * heads without regard to case, so both cases are accepted.
+     */
+    public static final String HEAD_SHA_REGEX = "^[0-9a-fA-F]{40}$";
+
     // ── Ticket comments, written in the agent's name ────────────────────────
 
     /**

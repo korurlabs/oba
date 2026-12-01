@@ -107,11 +107,36 @@ public class AgentPullRequestValidator {
     public ConflictException runHeldAgain(AgentPullRequest pullRequest) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentPullRequestExceptionLogConstant.RUN_HELD_AGAIN,
                 pullRequest.getId(), pullRequest.getTicketId());
+        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_HELD_AGAIN, heldErrorValues(pullRequest));
+    }
+
+    /**
+     * Builds the refusal for a review send that would release a run held on another head than the one
+     * the send names, or a run held after the agent panel loaded, so held agent configuration paths are
+     * never released without the person having seen them. The refusal names the head the run is held on
+     * and the paths that hold it, so the reloaded panel shows exactly what the next send releases.
+     *
+     * @param pullRequest      the pull request under its row lock, with the run held
+     * @param namedHeldHeadSha the held head the send named, or null when the panel showed no hold
+     * @return STA_AGENT_RUN_HELD_ON_OTHER_HEAD naming the ticket, the held head and the held paths
+     */
+    public ConflictException heldOnOtherHead(AgentPullRequest pullRequest, String namedHeldHeadSha) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentPullRequestExceptionLogConstant.RUN_HELD_ON_OTHER_HEAD,
+                pullRequest.getId(), pullRequest.getTicketId(), pullRequest.getHeldHeadSha(), namedHeldHeadSha);
+        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_HELD_ON_OTHER_HEAD,
+                heldErrorValues(pullRequest));
+    }
+
+    /**
+     * The ticket, the head the run is held on and the paths that hold it; an unreadable file list names
+     * no path.
+     */
+    private static Map<String, Object> heldErrorValues(AgentPullRequest pullRequest) {
         Map<String, Object> errorValues = new LinkedHashMap<>();
         errorValues.put(AgentPullRequestConstant.FIELD_TICKET_ID, pullRequest.getTicketId().toString());
         errorValues.put(AgentPullRequestConstant.FIELD_HELD_HEAD_SHA, pullRequest.getHeldHeadSha());
         errorValues.put(AgentPullRequestConstant.FIELD_HELD_PATHS,
                 pullRequest.getHeldPaths() == null ? List.of() : List.of(pullRequest.getHeldPaths()));
-        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_HELD_AGAIN, errorValues);
+        return errorValues;
     }
 }

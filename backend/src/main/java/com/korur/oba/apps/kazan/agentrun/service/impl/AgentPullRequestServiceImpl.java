@@ -291,7 +291,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         List<AgentReviewComment> sent = selectSent(ticketId, countingReviewComments.read(snapshot),
                 request.commentIds());
         AgentReviewSendResponse response = transactionTemplate.execute((TransactionStatus status) ->
-                sendLocked(caller, organizationId, ticketId, snapshot.getId(), sent));
+                sendLocked(caller, organizationId, ticketId, snapshot.getId(), sent, request.heldHeadSha()));
         if (response == null) {
             throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
         }
@@ -302,9 +302,11 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * Stores the send under the pull request's row lock, then the ticket's, the order the hold before a
      * fire and a close keep. The ticket and the fix runs left are checked again, since a run may have
      * ended, been queued or pushed while GitHub was read.
+     *
+     * @param namedHeldHeadSha the held head the send dialog showed, or null when it showed no hold
      */
     private AgentReviewSendResponse sendLocked(User caller, UUID organizationId, UUID ticketId, UUID pullRequestId,
-                                               List<AgentReviewComment> sent) {
+                                               List<AgentReviewComment> sent, String namedHeldHeadSha) {
         AgentPullRequest pullRequest = lockOpen(pullRequestId);
         if (pullRequest == null) {
             throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
@@ -322,6 +324,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, REVIEW_PENDING, pullRequest.getId(), ticketId,
                     sent.size(), caller.getId());
             return new AgentReviewSendResponse(true, null, sent.size());
+        }
+        // A send releases a held run only on the head whose agent configuration paths its dialog showed. A
+        // run held after the panel loaded, or held again on another head, keeps its hold until a person has
+        // seen its paths. A hold on an unread head names no head and no path, and its run reads the files
+        // again before it fires.
+        if (pullRequest.getHeldRunKind() != null && !sameHead(namedHeldHeadSha, pullRequest.getHeldHeadSha())) {
+            throw agentPullRequestValidator.heldOnOtherHead(pullRequest, namedHeldHeadSha);
         }
         // A held run was held on the head whose agent configuration paths the send dialog showed, so the
         // send releases it on that head; a head pushed since is read again before the run fires. Without a
