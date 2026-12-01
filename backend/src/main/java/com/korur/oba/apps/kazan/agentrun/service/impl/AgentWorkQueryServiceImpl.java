@@ -215,7 +215,8 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
      * The review as read for the panel.
      *
      * @param comments    the counting comments, oldest first; empty when unavailable
-     * @param unavailable true when the pull request is open but GitHub could not be read
+     * @param unavailable true when the pull request is open but the organization has no GitHub connection or
+     *                    GitHub could not be read
      */
     private record ReviewRead(List<AgentReviewCommentResponse> comments, boolean unavailable) {
     }

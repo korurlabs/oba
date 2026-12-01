@@ -24,13 +24,15 @@ public record AgentWorkResponse(
                 + "no run opened one", nullable = true)
         AgentPullRequestResponse pullRequest,
         @Schema(description = "Counting review comments on the open pull request a person may still send, "
-                + "oldest first; empty without an open pull request or when GitHub could not be read")
+                + "oldest first; empty without an open pull request, or when the organization has no GitHub "
+                + "connection or GitHub could not be read")
         List<AgentReviewCommentResponse> reviewComments,
         @Schema(description = "True when the reader may approve or reject a plan: a person, not an agent, who is "
                 + "an ADMIN or OWNER of the organization and a MEMBER or higher of the board", example = "true")
         boolean callerCanDecide,
-        @Schema(description = "True when the pull request is open but its review could not be read on GitHub, so "
-                + "the list is empty instead of partial", example = "false")
+        @Schema(description = "True when the pull request is open but its review cannot be shown: the organization "
+                + "has no GitHub connection, or GitHub could not be read. The list is then empty instead of "
+                + "partial", example = "false")
         boolean reviewCommentsUnavailable
 ) {
 }

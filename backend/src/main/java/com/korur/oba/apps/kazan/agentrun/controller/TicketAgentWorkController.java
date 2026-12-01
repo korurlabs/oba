@@ -80,8 +80,8 @@ public class TicketAgentWorkController {
             description = "Returns the ticket's agent runs and plan versions, newest first, the open pull request "
                     + "of its agent runs or else the newest one, the counting review comments on an open pull "
                     + "request a person may still send to the agent, and whether the caller may decide a plan. "
-                    + "Any member of the board reads it. When GitHub cannot be read the comments are empty and "
-                    + "reviewCommentsUnavailable is true")
+                    + "Any member of the board reads it. When the organization has no GitHub connection or GitHub "
+                    + "cannot be read, the comments are empty and reviewCommentsUnavailable is true")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),

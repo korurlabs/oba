@@ -21,9 +21,9 @@ public interface AgentWorkQueryService {
      * the pull request of the ticket's agent runs and the review on it a person may still send to the agent.
      * Any member of the board reads it, an agent session included, because reading starts no work.
      *
-     * The review is read on GitHub only while the pull request is open. When GitHub cannot be read the list
-     * stays empty and the response says the review is unavailable, so a reader never takes part of the review
-     * for all of it.
+     * The review is read on GitHub only while the pull request is open. When the organization has no GitHub
+     * connection or GitHub cannot be read, the list stays empty and the response says the review is
+     * unavailable, so a reader never takes part of the review for all of it.
      *
      * @param user           the caller
      * @param organizationId the organization
