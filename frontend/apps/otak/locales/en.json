@@ -793,8 +793,8 @@
       "signatureTypeLocked": "The type cannot change to or from Signature while files are stored. Create a new template instead."
     },
     "legalEntityAll": "All",
-    "previewHtmlOnly": "This signature has no PDF. Open its HTML to see it.",
-    "openHtml": "Open the HTML in a new tab"
+    "previewHtmlOnly": "This signature has no PDF. Download its HTML and open it in a browser to view it.",
+    "downloadHtml": "Download the HTML"
   },
   "mailPage": {
     "title": "Mail",

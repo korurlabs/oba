@@ -793,8 +793,8 @@
       "signatureTypeLocked": "Dosyalar kayıtlıyken tür İmza'ya veya İmza'dan değiştirilemez. Bunun yerine yeni bir şablon oluşturun."
     },
     "legalEntityAll": "Tümü",
-    "previewHtmlOnly": "Bu imzanın PDF'i yok. Görmek için HTML'ini açın.",
-    "openHtml": "HTML'i yeni sekmede aç"
+    "previewHtmlOnly": "Bu imzanın PDF'i yok. Görmek için HTML'ini indirip bir tarayıcıda açın.",
+    "downloadHtml": "HTML'i indir"
   },
   "mailPage": {
     "title": "Posta",
