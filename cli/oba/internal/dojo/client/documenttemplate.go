@@ -8,6 +8,10 @@ import (
 // documentTemplatesPath is the API path of the organization's document templates.
 const documentTemplatesPath = "/document-templates"
 
+// DocumentTypeSignature is the document type of a mail signature: an HTML <table id="signature">
+// that a MAIL outreach puts between its body and footer. It has no PDF.
+const DocumentTypeSignature = "SIGNATURE"
+
 // DocumentTemplate is a reusable HTML document of the organization, with its PDF, as the
 // template endpoints return it. The list returns the fields up to UpdatedAt; the detail adds
 // htmlUrl and pdfUrl, short-lived signed URLs that are nil until the files are uploaded, and
@@ -67,7 +71,8 @@ func (c *Client) CreateDocumentTemplate(req DocumentTemplateRequest) (DocumentTe
 	return created, nil
 }
 
-// ReplaceDocumentTemplateFiles uploads a template's HTML and PDF, replacing the stored ones.
+// ReplaceDocumentTemplateFiles uploads a template's HTML and PDF, replacing the stored ones. For
+// a SIGNATURE template files carries no PDF and only the HTML part is sent.
 func (c *Client) ReplaceDocumentTemplateFiles(templateID string, files DocumentFiles) (DocumentTemplate, error) {
 	body, err := c.PutMultipart(documentTemplatePath(templateID)+"/files", files.parts())
 	if err != nil {

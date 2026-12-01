@@ -191,13 +191,101 @@ func TestDocumentTemplateDownloadWithoutFiles(t *testing.T) {
 func TestDocumentTemplateUploadReplacesTheFiles(t *testing.T) {
 	clitest.StubWeasyPrint(t)
 	api := documentAPI(t)
-	api.Respond("PUT "+documentTemplateFiles, http.StatusOK, `{"data":`+templateJSON("NDA", true, everyLegalEntity, "")+`}`)
+	api.Respond("GET "+documentTemplateURL, http.StatusOK, `{"data":`+templateJSON("NDA", true, everyLegalEntity, "")+`}`)
+	var parts map[string]clitest.FormPart
+	api.Handle("PUT "+documentTemplateFiles, func(w http.ResponseWriter, r *http.Request) {
+		parts = clitest.ReadMultipart(t, r)
+		clitest.WriteJSON(w, `{"data":`+templateJSON("NDA", true, everyLegalEntity, "")+`}`)
+	})
 	out, _, err := runCLI(t, "", "document", "template", "upload", idDocTemplate, writeHTML(t))
 	if err != nil || out != `Uploaded the HTML and its PDF to document template "NDA" (`+idDocTemplate+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	if calls := api.Calls(); len(calls) != 1 {
+	if calls := api.Calls(); len(calls) != 2 {
 		t.Errorf("calls = %v", calls)
+	}
+	if !strings.HasPrefix(parts["pdf"].Data, clitest.StubPDFPrefix) {
+		t.Errorf("parts = %+v", parts)
+	}
+}
+
+// signatureJSON is a SIGNATURE template as the API returns it.
+func signatureJSON(ready bool) string {
+	return strings.Replace(templateJSON("Signature", ready, everyLegalEntity, ""), `"type":"NDA"`, `"type":"SIGNATURE"`, 1)
+}
+
+// writeSignature writes mail/signature.html with a local logo and returns its path.
+func writeSignature(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	for name, content := range map[string]string{
+		"mail/logo.png":       "\x89PNG fake",
+		"mail/signature.html": `<html><table id="signature"><tr><td><img src="logo.png">Jan</td></tr></table></html>`,
+	} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return filepath.Join(root, "mail/signature.html")
+}
+
+func TestDocumentTemplateCreateSignatureSendsHTMLOnly(t *testing.T) {
+	clitest.NoWeasyPrint(t)
+	api := documentAPI(t)
+	api.Respond("POST "+documentTemplatesURL, http.StatusCreated, `{"data":`+signatureJSON(false)+`}`)
+	var parts map[string]clitest.FormPart
+	api.Handle("PUT "+documentTemplateFiles, func(w http.ResponseWriter, r *http.Request) {
+		parts = clitest.ReadMultipart(t, r)
+		clitest.WriteJSON(w, `{"data":`+signatureJSON(true)+`}`)
+	})
+	out, _, err := runCLI(t, "", "document", "template", "create", "--file", writeSignature(t), "--type", "signature",
+		"--language", "nl", "--name", "Signature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != `Created document template "Signature" (`+idDocTemplate+") (SIGNATURE, NL)\nUploaded the signature HTML.\n" {
+		t.Errorf("out = %q", out)
+	}
+	if body := api.Request("POST " + documentTemplatesURL).Body; body != `{"type":"SIGNATURE","name":"Signature","language":"NL","legalEntityId":null}` {
+		t.Errorf("body = %s", body)
+	}
+	if _, ok := parts["pdf"]; ok || len(parts) != 1 || !strings.Contains(parts["html"].Data, `src="data:image/png;base64,`) {
+		t.Errorf("parts = %+v", parts)
+	}
+}
+
+func TestDocumentTemplateUploadSignatureSendsHTMLOnly(t *testing.T) {
+	clitest.NoWeasyPrint(t)
+	api := documentAPI(t)
+	api.Respond("GET "+documentTemplateURL, http.StatusOK, `{"data":`+signatureJSON(true)+`}`)
+	var parts map[string]clitest.FormPart
+	api.Handle("PUT "+documentTemplateFiles, func(w http.ResponseWriter, r *http.Request) {
+		parts = clitest.ReadMultipart(t, r)
+		clitest.WriteJSON(w, `{"data":`+signatureJSON(true)+`}`)
+	})
+	out, _, err := runCLI(t, "", "document", "template", "upload", idDocTemplate, writeSignature(t))
+	if err != nil || out != `Uploaded the signature HTML to document template "Signature" (`+idDocTemplate+")\n" {
+		t.Fatalf("out %q err %v", out, err)
+	}
+	if _, ok := parts["pdf"]; ok || len(parts) != 1 || parts["html"].Data == "" {
+		t.Errorf("parts = %+v", parts)
+	}
+}
+
+func TestDocumentTemplateUploadSignatureShowsRefusal(t *testing.T) {
+	clitest.NoWeasyPrint(t)
+	api := documentAPI(t)
+	api.Respond("GET "+documentTemplateURL, http.StatusOK, `{"data":`+signatureJSON(false)+`}`)
+	api.Respond("PUT "+documentTemplateFiles, http.StatusUnprocessableEntity,
+		`{"error":{"code":"DOC_VAL_005","message":"The signature HTML is refused.","errorValues":{"html":"no table with id signature"}}}`)
+	_, _, err := runCLI(t, "", "document", "template", "upload", idDocTemplate, writeSignature(t))
+	if err == nil || !strings.Contains(err.Error(), "DOC_VAL_005: The signature HTML is refused.") ||
+		!strings.Contains(err.Error(), "html: no table with id signature") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

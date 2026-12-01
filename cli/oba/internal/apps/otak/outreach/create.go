@@ -16,8 +16,9 @@ const defaultMailLanguage = "NL"
 // CreateInput is one create. Type is mail, whatsapp or call, case ignored. A MAIL takes exactly
 // one of TemplateID (a mail template id) and MailFile; Language applies to a MailFile only and
 // is defaultMailLanguage when empty. DocumentTemplateIDs are document templates whose PDF the API
-// copies onto the new mail as attachments. A WHATSAPP or CALL takes none of them. CampaignID,
-// any type, links the outreach to a campaign; empty for none.
+// copies onto the new mail as attachments. SignatureTemplateID is a SIGNATURE document template
+// in the mail's language that the send puts under the body; empty for none. A WHATSAPP or CALL
+// takes none of them. CampaignID, any type, links the outreach to a campaign; empty for none.
 type CreateInput struct {
 	RelationID          string
 	ContactID           string
@@ -28,6 +29,7 @@ type CreateInput struct {
 	Language            string
 	DocumentTemplateIDs []string
 	CampaignID          string
+	SignatureTemplateID string
 }
 
 // Create stores a DRAFT outreach. The flags are checked against the type, and the mail file is
@@ -46,6 +48,9 @@ func Create(c *client.Client, in CreateInput) (client.Outreach, error) {
 	}
 	if campaignID := strings.TrimSpace(in.CampaignID); campaignID != "" {
 		req.CampaignID = &campaignID
+	}
+	if signatureID := strings.TrimSpace(in.SignatureTemplateID); signatureID != "" {
+		req.SignatureTemplateID = &signatureID
 	}
 	if outreachType != client.OutreachTypeMail {
 		if err := refuseMailFlags(outreachType, in, req.DocumentTemplateIDs); err != nil {
@@ -92,7 +97,7 @@ func Type(value string) (string, error) {
 }
 
 // refuseMailFlags names every mail flag given for a WHATSAPP or CALL outreach, which has no mail
-// and so no attachments.
+// and so no attachments and no signature.
 func refuseMailFlags(outreachType string, in CreateInput, documentTemplates []string) error {
 	var given []string
 	if in.TemplateID != "" {
@@ -106,6 +111,9 @@ func refuseMailFlags(outreachType string, in CreateInput, documentTemplates []st
 	}
 	if len(documentTemplates) > 0 {
 		given = append(given, "--attach")
+	}
+	if strings.TrimSpace(in.SignatureTemplateID) != "" {
+		given = append(given, "--signature")
 	}
 	if len(given) == 0 {
 		return nil
