@@ -17,7 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { usePullRequestApprovalView } from "@/features/pull-request-approvals/hooks/use-pull-request-approvals";
 import { useSendAgentReview } from "../hooks/use-agent-work";
-import { agentConfigCommentsFirst, reviewCommentKey } from "../lib/agent-work-state";
+import { agentConfigCommentsFirst, reviewCommentKey, reviewSendRequest } from "../lib/agent-work-state";
 import {
   REVIEW_COMMENT_SELECTION_MAX,
   type AgentPullRequestResponse,
@@ -41,7 +41,9 @@ export interface SendReviewDialogProps {
  * Sends the counting review comments the reader keeps selected to the agent.
  * The agent configuration the pull request changes comes first, read from the
  * same approval view the panel embeds, so the reader sees what would steer
- * the agent before choosing what to send.
+ * the agent before choosing what to send. A held run's paths are among them,
+ * and the send names the held head of the same read, so it releases the run
+ * only on the head whose paths the reader saw.
  */
 export function SendReviewDialog({
   open,
@@ -84,7 +86,7 @@ export function SendReviewDialog({
             isPending={send.isPending}
             error={send.isError ? send.error : null}
             onCancel={close}
-            onSubmit={(selected) => send.mutate({ comments: selected }, { onSuccess: close })}
+            onSubmit={(selected) => send.mutate(reviewSendRequest(selected, pullRequest), { onSuccess: close })}
           />
         )}
       </DialogContent>

@@ -2539,6 +2539,8 @@
       "planApproved": "Plan onaylandı, bu yüzden yeni bir plan çalıştırması başlamaz. Derleme başarısız olduysa Tekrar dene kullanın.",
       "fixCapReached": "Ajan bu pull request için tüm inceleme düzeltme çalıştırmalarını kullandı.",
       "ticketDone": "Bilet tamamlandı, bu yüzden ajan artık üzerinde çalışmıyor.",
+      "heldOnOtherHead": "Çalıştırma, panelin gösterdiğinden farklı bir head commit üzerinde bekletiliyor ya da panel yüklendikten sonra bekletildi, bu yüzden gönderim onu serbest bırakmadı. Panel şimdi bekletilen head commit'i ve onu bekleten ajan yapılandırması yollarını gösteriyor: bunları okuyun, sonra tekrar gönderin.",
+      "reviewSentMeanwhile": "Yorumlar okunurken başka bir gönderim bu pull request'in incelemesiyle bir düzeltme çalıştırmasını sıraya aldı, bu yüzden bazıları zaten gönderilmiş olabilir. Panel şimdi güncel listeyi gösteriyor: kontrol edin, sonra tekrar gönderin.",
       "agentNotStartable": "Ajan artık bu bilete atanmış değil veya artık başlatılamıyor.",
       "commentRequired": "Planı neden reddettiğinizi yazın.",
       "commentsNotCounting": "Bazı yorumlar artık bir düzeltmeye sayılmıyor. Panel şimdi güncel listeyi gösteriyor.",

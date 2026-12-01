@@ -5,8 +5,10 @@ import {
   PLAN_RUN_CAP,
   PLAN_RUN_CAP_WINDOW_HOURS,
   type AgentPlanResponse,
+  type AgentPullRequestResponse,
   type AgentReviewCommentResponse,
   type AgentReviewSendCommentRequest,
+  type AgentReviewSendRequest,
   type AgentReviewSendResponse,
   type AgentRunResponse,
   type AgentWorkResponse,
@@ -123,6 +125,23 @@ export function reviewSentMessageKey(response: AgentReviewSendResponse | undefin
  */
 export function reviewCommentKey(comment: AgentReviewSendCommentRequest): string {
   return `${comment.kind}:${comment.id}`;
+}
+
+/**
+ * The body of "send review", built from the same read of the pull request
+ * the send dialog shows. A send releases a held run only on the head it
+ * names, so it names the held head of that read while a run is held, and
+ * null otherwise: a run held on another head, or held after that read, then
+ * stays held instead of being released on paths the reader never saw.
+ */
+export function reviewSendRequest(
+  comments: readonly AgentReviewSendCommentRequest[],
+  pullRequest: Pick<AgentPullRequestResponse, "heldRunKind" | "heldHeadSha">,
+): AgentReviewSendRequest {
+  return {
+    comments: [...comments],
+    heldHeadSha: pullRequest.heldRunKind ? pullRequest.heldHeadSha : null,
+  };
 }
 
 /**

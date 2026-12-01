@@ -7,6 +7,8 @@ import { AGENT_ACTION_REFUSED_CODE } from "@/lib/agent-member";
 export const PLAN_DECISION_COMMENT_MAX = 10000;
 /** Most review comments one "send review" request may name. */
 export const REVIEW_COMMENT_SELECTION_MAX = 100;
+/** A full commit SHA, the only form of a held head the server accepts in "send review". */
+export const HELD_HEAD_SHA_PATTERN = /^[0-9a-fA-F]{40}$/;
 /** PLAN runs a ticket may start in {@link PLAN_RUN_CAP_WINDOW_HOURS} hours. */
 export const PLAN_RUN_CAP = 3;
 export const PLAN_RUN_CAP_WINDOW_HOURS = 24;
@@ -54,6 +56,13 @@ export const AGENT_WORK_ERROR_CODES = {
   fixCapReached: "KAZ_STA_042",
   /** The ticket is done, so no review is sent to the agent (409). */
   ticketDone: "KAZ_STA_044",
+  /**
+   * A send named another held head than the run is held on, or the run was
+   * held after the panel read it; the hold stays (409).
+   */
+  heldOnOtherHead: "KAZ_STA_045",
+  /** Another send queued a fix run while the comments were read; this send stored nothing (409). */
+  reviewSentMeanwhile: "KAZ_STA_046",
   /** The run's agent is no longer assigned or can no longer start (422). */
   agentNotStartable: "KAZ_VAL_066",
   /** A rejection without a comment (422). */
@@ -126,6 +135,11 @@ export const agentReviewSendCommentRequestSchema = z.object({
 /** The counting review comments the reader chose for the agent's next FIX run. */
 export const agentReviewSendRequestSchema = z.object({
   comments: z.array(agentReviewSendCommentRequestSchema).min(1).max(REVIEW_COMMENT_SELECTION_MAX),
+  /**
+   * The held head of the pull request the send dialog showed, while it showed
+   * a held run; null otherwise. The send releases a held run only on this head.
+   */
+  heldHeadSha: z.string().regex(HELD_HEAD_SHA_PATTERN).nullable(),
 });
 
 // ── Response Schemas ────────────────────────────────────────────────

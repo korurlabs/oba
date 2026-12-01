@@ -2539,6 +2539,8 @@
       "planApproved": "Het plan is goedgekeurd, dus er start geen nieuwe planrun. Gebruik Opnieuw als de build mislukte.",
       "fixCapReached": "De agent heeft al zijn reviewfixruns voor deze pull request gebruikt.",
       "ticketDone": "Het ticket is klaar, dus de agent werkt er niet meer aan.",
+      "heldOnOtherHead": "De run wordt vastgehouden op een andere head dan het paneel toonde, of werd vastgehouden nadat het paneel laadde, dus het versturen gaf hem niet vrij. Het paneel toont nu de vastgehouden head en de agentconfiguratiepaden die hem vasthouden: lees ze en verstuur dan opnieuw.",
+      "reviewSentMeanwhile": "Een andere verzending zette een fixrun met de review van deze pull request in de wachtrij terwijl de opmerkingen werden gelezen, dus sommige zijn misschien al verstuurd. Het paneel toont nu de huidige lijst: controleer die en verstuur dan opnieuw.",
       "agentNotStartable": "De agent is niet meer aan het ticket toegewezen of kan niet meer starten.",
       "commentRequired": "Schrijf waarom je het plan afwijst.",
       "commentsNotCounting": "Sommige opmerkingen tellen niet meer mee voor een fix. Het paneel toont nu de huidige lijst.",

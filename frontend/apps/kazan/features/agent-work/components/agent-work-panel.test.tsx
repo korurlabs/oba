@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { ApiError } from "@oba/shared/api/axios";
@@ -20,6 +20,7 @@ import type { SendReviewFormProps } from "./send-review-dialog";
 // panel, its rules, the error words and the messages are real.
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
+const OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98";
 
 interface WriteState {
   isPending: boolean;
@@ -42,6 +43,7 @@ const actualHooks = { ...(await import("../hooks/use-agent-work")) };
 const actualApprovalPanel = { ...(await import("@/features/pull-request-approvals/components/pull-request-approval-panel")) };
 const actualApprovalHooks = { ...(await import("@/features/pull-request-approvals/hooks/use-pull-request-approvals")) };
 const actualCheckbox = { ...(await import("@/components/ui/checkbox")) };
+const actualDialog = { ...(await import("@/components/ui/dialog")) };
 
 mock.module("../hooks/use-agent-work", () => ({
   ...actualHooks,
@@ -71,7 +73,19 @@ mock.module("@/components/ui/checkbox", () => ({
   ),
 }));
 
+// The Radix dialog draws into a portal outside the rendered tree; a stand-in
+// draws its content in place while it is open, so the send dialog's own
+// wiring runs.
+mock.module("@/components/ui/dialog", () => ({
+  ...actualDialog,
+  Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <>{children}</> : null),
+  DialogContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
+  DialogDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
+}));
+
 afterAll(() => {
+  mock.module("@/components/ui/dialog", () => actualDialog);
   mock.module("@/components/ui/checkbox", () => actualCheckbox);
   mock.module("../hooks/use-agent-work", () => actualHooks);
   mock.module("@/features/pull-request-approvals/components/pull-request-approval-panel", () => actualApprovalPanel);
@@ -80,7 +94,7 @@ afterAll(() => {
 
 const { AgentWorkPanel } = await import("./agent-work-panel");
 const { PlanDecisionForm } = await import("./plan-decision-dialog");
-const { SendReviewForm } = await import("./send-review-dialog");
+const { SendReviewDialog, SendReviewForm } = await import("./send-review-dialog");
 
 const messages = en.agentWork;
 
@@ -445,6 +459,8 @@ describe("SendReviewForm", () => {
     ["no GitHub connection", "KAZ_NOT_016", messages.errors.githubNotConnected],
     ["a done ticket", "KAZ_STA_044", messages.errors.ticketDone],
     ["used fix runs", "KAZ_STA_042", messages.errors.fixCapReached],
+    ["a run held on another head", "KAZ_STA_045", messages.errors.heldOnOtherHead],
+    ["a fix run another send queued meanwhile", "KAZ_STA_046", messages.errors.reviewSentMeanwhile],
   ])("shows the refusal for %s", (_name, code, text) => {
     const error = new ApiError("Refused", { status: code.includes("NOT") ? 404 : 409, code });
     const html = renderToStaticMarkup(form({ error }));
@@ -503,5 +519,76 @@ describe("SendReviewForm", () => {
     await screen.byAttribute("role", "checkbox")[0]?.click();
     await screen.byTag("form")[0]?.submit();
     expect(sent).toEqual([[{ kind: "REVIEW_COMMENT", id: 12 }]]);
+  });
+});
+
+describe("SendReviewDialog", () => {
+  const comment: AgentReviewCommentResponse = {
+    kind: "REVIEW_COMMENT",
+    id: 11,
+    url: "https://github.com/acme/api/pull/7#c11",
+    authorLogin: "reviewer",
+    path: "src/app.ts",
+    line: null,
+    body: "Rename this",
+    agentPossible: false,
+  };
+
+  function dialog(pull: AgentPullRequestResponse) {
+    return withIntl(
+      <SendReviewDialog
+        open
+        onOpenChange={() => undefined}
+        boardId="board-1"
+        ticketId="ticket-1"
+        pullRequest={pull}
+        comments={[comment]}
+        commentsUnavailable={false}
+      />,
+    );
+  }
+
+  /** The bodies the dialog sends. */
+  function recordSends(): unknown[] {
+    const sent: unknown[] = [];
+    writes.send = { ...idle(), mutate: (variables) => sent.push(variables) };
+    return sent;
+  }
+
+  test("names the held head of the read it shows while a run is held", async () => {
+    const sent = recordSends();
+    const screen = await renderLive(
+      dialog(pullRequest({ heldRunKind: "FIX", heldPaths: ["AGENTS.md"], heldHeadSha: HEAD_SHA })),
+    );
+    expect(screen.text()).toContain("AGENTS.md");
+    await screen.byTag("form")[0]?.submit();
+    expect(sent).toEqual([{ comments: [{ kind: "REVIEW_COMMENT", id: 11 }], heldHeadSha: HEAD_SHA }]);
+  });
+
+  test("names no held head when nothing is held", async () => {
+    const sent = recordSends();
+    const screen = await renderLive(dialog(pullRequest()));
+    await screen.byTag("form")[0]?.submit();
+    expect(sent).toEqual([{ comments: [{ kind: "REVIEW_COMMENT", id: 11 }], heldHeadSha: null }]);
+  });
+
+  test("after a refusal for a run held meanwhile, shows the new read and names its held head on the next send", async () => {
+    const sent = recordSends();
+    const screen = await renderLive(dialog(pullRequest()));
+    await screen.byTag("form")[0]?.submit();
+
+    // The refusal reads the agent work again; the new read shows the hold.
+    writes.send = { ...writes.send, isError: true, error: new ApiError("Conflict", { status: 409, code: "KAZ_STA_045" }) };
+    await screen.rerender(
+      dialog(pullRequest({ heldRunKind: "FIX", heldPaths: ["agents/rules.md"], heldHeadSha: OTHER_SHA })),
+    );
+    expect(screen.text()).toContain(messages.errors.heldOnOtherHead);
+    expect(screen.text()).toContain("agents/rules.md");
+
+    await screen.byTag("form")[0]?.submit();
+    expect(sent).toEqual([
+      { comments: [{ kind: "REVIEW_COMMENT", id: 11 }], heldHeadSha: null },
+      { comments: [{ kind: "REVIEW_COMMENT", id: 11 }], heldHeadSha: OTHER_SHA },
+    ]);
   });
 });

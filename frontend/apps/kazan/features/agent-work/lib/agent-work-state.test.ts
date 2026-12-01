@@ -6,6 +6,7 @@ import tr from "@/locales/tr.json";
 import {
   AGENT_WORK_ERROR_CODES,
   agentPlanDecisionFormSchema,
+  agentReviewSendRequestSchema,
   type AgentPlanResponse,
   type AgentRunResponse,
   type AgentWorkResponse,
@@ -18,12 +19,14 @@ import {
   decidablePlan,
   planRunsInWindow,
   reviewCommentKey,
+  reviewSendRequest,
   reviewSentMessageKey,
   startBlock,
 } from "./agent-work-state";
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const HOUR = 60 * 60 * 1000;
+const HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
 
 function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
   return {
@@ -156,6 +159,25 @@ describe("reviewCommentKey", () => {
   });
 });
 
+describe("reviewSendRequest", () => {
+  const chosen = [
+    { kind: "REVIEW_COMMENT", id: 11 },
+    { kind: "REVIEW", id: 11 },
+  ] as const;
+
+  test("names the held head of the read the dialog shows while a run is held", () => {
+    const body = reviewSendRequest(chosen, { heldRunKind: "FIX", heldHeadSha: HEAD_SHA });
+    expect(body).toEqual({ comments: [...chosen], heldHeadSha: HEAD_SHA });
+    expect(agentReviewSendRequestSchema.safeParse(body).success).toBe(true);
+  });
+
+  test("names no head for a run held on a head that was not read, or when nothing is held", () => {
+    expect(reviewSendRequest(chosen, { heldRunKind: "CI_FIX", heldHeadSha: null }).heldHeadSha).toBeNull();
+    expect(reviewSendRequest(chosen, { heldRunKind: null, heldHeadSha: HEAD_SHA }).heldHeadSha).toBeNull();
+    expect(agentReviewSendRequestSchema.safeParse(reviewSendRequest(chosen, { heldRunKind: null, heldHeadSha: null })).success).toBe(true);
+  });
+});
+
 describe("agentPlanDecisionFormSchema", () => {
   test("a rejection needs a comment that is not blank", () => {
     const result = agentPlanDecisionFormSchema.safeParse({ decision: "REJECT", comment: "   " });
@@ -226,6 +248,8 @@ describe("agentWorkErrorMessage", () => {
     ["a send after the fix runs are used", refusal(409, "KAZ_STA_042"), "sendReview", { key: "errors.fixCapReached" }],
     ["a send to an agent that cannot be fired", refusal(409, "KAZ_STA_036"), "sendReview", { key: "errors.notFireable" }],
     ["a comment that no longer counts", refusal(422, "KAZ_VAL_082"), "sendReview", { key: "errors.commentsNotCounting" }],
+    ["a send that names another held head", refusal(409, "KAZ_STA_045"), "sendReview", { key: "errors.heldOnOtherHead" }],
+    ["a send while another send queued a fix run", refusal(409, "KAZ_STA_046"), "sendReview", { key: "errors.reviewSentMeanwhile" }],
   ] as const)("names %s", (_name, error, action, expected) => {
     expect(agentWorkErrorMessage(error, action)).toEqual(expected);
   });
