@@ -28,7 +28,6 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -39,6 +38,7 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 
 /**
  * Refuses agent run requests: a second open run on a ticket, a ticket over its plan runs of the day,
@@ -146,12 +146,12 @@ public class AgentRunValidator {
     /**
      * @param boardId  the board of the request
      * @param ticketId the ticket asked for
-     * @return NOT_TICKET_FOUND naming the ticket, logged
+     * @return AGW_TICKET_NOT_FOUND naming the ticket, logged
      */
     public NotFoundException ticketNotInBoard(UUID boardId, UUID ticketId) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.TICKET_NOT_IN_BOARD,
                 boardId, ticketId);
-        return new NotFoundException(ExceptionDomainKazanError.NOT_TICKET_FOUND,
+        return new NotFoundException(ExceptionDomainKayaError.AGW_TICKET_NOT_FOUND,
                 Map.of(AgentRunConstant.FIELD_BOARD_ID, boardId.toString(),
                         AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
@@ -631,8 +631,8 @@ public class AgentRunValidator {
      * @param status   its status
      * @throws ConflictException STA_AGENT_RUN_TICKET_NOT_TODO
      */
-    public void ensureTicketInTodo(UUID ticketId, TicketStatus status) {
-        if (status == TicketStatus.TODO) {
+    public void ensureTicketInTodo(UUID ticketId, AgentTicketStage status) {
+        if (status == AgentTicketStage.TODO) {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_TICKET_NOT_TODO,

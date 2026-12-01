@@ -27,6 +27,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkflowRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
@@ -39,9 +40,8 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
+import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
-import com.korur.oba.apps.kazan.ticket.entity.Ticket;
-import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
@@ -54,12 +54,12 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 public class AgentRunQueryServiceImpl implements AgentRunQueryService {
 
     private final AgentRunRepository agentRunRepository;
+    private final AgentTicketQueryService agentTicketQueryService;
     private final AgentPlanVersionRepository agentPlanVersionRepository;
     private final AgentPlanReader agentPlanReader;
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentWorkflowReader agentWorkflowReader;
     private final AgentRunMapper agentRunMapper;
-    private final TicketQueryService ticketQueryService;
     private final UserQueryService userQueryService;
     private final AgentRunValidator agentRunValidator;
     private final AgentRunSessionLinker agentRunSessionLinker;
@@ -75,8 +75,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         AgentPlanVersion plan = agentPlanVersionRepository.findById(planId)
                 .filter((AgentPlanVersion found) -> organizationId.equals(found.getOrganizationId()))
                 .orElseThrow(() -> agentRunValidator.runNotFound(planId, organizationId));
-        Optional<Ticket> ticket = plan.getTicketId() == null ? Optional.empty()
-                : ticketQueryService.findEntityById(plan.getTicketId());
+        Optional<AgentTicket> ticket = plan.getTicketId() == null ? Optional.empty()
+                : agentTicketQueryService.findLive(plan.getTicketId());
         if (ticket.isEmpty()) {
             return true;
         }
@@ -124,7 +124,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     @Override
     public AgentRunBriefResponse getBrief(User agent, UUID runId) {
         AgentRun run = getRunOfAgent(agent, runId);
-        Ticket ticket = ticketQueryService.findEntityById(run.getTicketId())
+        AgentTicket ticket = agentTicketQueryService.findLive(run.getTicketId())
                 .orElseThrow(() -> agentRunValidator.ticketClosed(run));
         AgentWorkflowRef workflow = run.getWorkflowId() == null ? null
                 : agentWorkflowReader.getServed(run.getOrganizationId(), run.getWorkflowId(), run.getKind()).workflow();
@@ -177,7 +177,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
      * @param ticket the run's ticket
      * @return the prefix and the ticket key in lower case
      */
-    static String branchOf(Ticket ticket) {
+    static String branchOf(AgentTicket ticket) {
         return AgentRunConstant.BRANCH_PREFIX + ticket.getKey().toLowerCase(Locale.ROOT);
     }
 

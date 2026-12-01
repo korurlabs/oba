@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 
 /**
  * Constants for agent runs, plans, their pull requests and workflow versions:
@@ -199,20 +199,20 @@ public final class AgentRunConstant {
     /**
      * The statuses a plan or build run moves its ticket out of, to IN_PROGRESS, when it starts.
      */
-    public static final Set<TicketStatus> STATUSES_LEFT_ON_START = Set.of(TicketStatus.TODO);
+    public static final Set<AgentTicketStage> STATUSES_LEFT_ON_START = Set.of(AgentTicketStage.TODO);
 
     /**
      * The statuses a fix run moves its ticket out of, to IN_PROGRESS, when it starts: a fix works on a
      * pull request that is usually in review.
      */
-    public static final Set<TicketStatus> STATUSES_LEFT_ON_FIX_START = Set.of(TicketStatus.TODO, TicketStatus.IN_REVIEW);
+    public static final Set<AgentTicketStage> STATUSES_LEFT_ON_FIX_START = Set.of(AgentTicketStage.TODO, AgentTicketStage.IN_REVIEW);
 
     /**
      * The statuses a failed run moves its ticket out of, back to TODO. A ticket a person moved elsewhere,
      * DONE above all, stays where they put it.
      */
-    public static final Set<TicketStatus> STATUSES_RESET_ON_FAILURE =
-            Set.of(TicketStatus.IN_PROGRESS, TicketStatus.IN_REVIEW);
+    public static final Set<AgentTicketStage> STATUSES_RESET_ON_FAILURE =
+            Set.of(AgentTicketStage.IN_PROGRESS, AgentTicketStage.IN_REVIEW);
 
     /**
      * The shortest wait a refusal over the plan run cap names, so a client never retries at once.

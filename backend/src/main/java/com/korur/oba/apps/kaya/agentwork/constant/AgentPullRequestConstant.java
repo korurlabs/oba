@@ -8,7 +8,7 @@ package com.korur.oba.apps.kaya.agentwork.constant;
 import java.util.Set;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 
 /**
  * Constants for the loop on a pull request an agent run opened: the GitHub actions and states it
@@ -91,14 +91,14 @@ public final class AgentPullRequestConstant {
      * The statuses a green or unrun CI moves the ticket out of, to IN_REVIEW. A ticket a person
      * moved to DONE stays there.
      */
-    public static final Set<TicketStatus> STATUSES_LEFT_FOR_REVIEW = Set.of(TicketStatus.TODO, TicketStatus.IN_PROGRESS);
+    public static final Set<AgentTicketStage> STATUSES_LEFT_FOR_REVIEW = Set.of(AgentTicketStage.TODO, AgentTicketStage.IN_PROGRESS);
 
     /**
      * The statuses a pull request closed without a merge, or a round cap, moves the ticket out of,
      * back to TODO.
      */
-    public static final Set<TicketStatus> STATUSES_RESET_TO_TODO =
-            Set.of(TicketStatus.IN_PROGRESS, TicketStatus.IN_REVIEW);
+    public static final Set<AgentTicketStage> STATUSES_RESET_TO_TODO =
+            Set.of(AgentTicketStage.IN_PROGRESS, AgentTicketStage.IN_REVIEW);
 
     // ── Reasons ─────────────────────────────────────────────────────────────
 

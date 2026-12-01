@@ -32,6 +32,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewSendRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewSendResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
@@ -51,12 +52,11 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
-import com.korur.oba.apps.kazan.ticket.entity.Ticket;
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
@@ -71,6 +71,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentRunCreatedEvent;
 import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
@@ -98,6 +99,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentPullRequestServiceImpl.class);
 
     private final AgentPullRequestRepository agentPullRequestRepository;
+    private final AgentTicketQueryService agentTicketQueryService;
     private final AgentPullRequestDeliveryRepository agentPullRequestDeliveryRepository;
     private final AgentRunRepository agentRunRepository;
     private final AgentPlanReader agentPlanReader;
@@ -216,7 +218,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FIX_CAP_REACHED, pullRequestId,
                         pullRequest.getNumber(), pullRequest.getFixRunsUsed());
                 agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId.get(),
-                        AgentPullRequestConstant.STATUSES_RESET_TO_TODO, TicketStatus.TODO);
+                        AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
                 agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId.get(),
                         pullRequest.getTicketId(), String.format(AgentPullRequestConstant.COMMENT_FIX_RUNS_USED,
                                 pullRequest.getNumber(), pullRequest.getFixRunsUsed()));
@@ -279,9 +281,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // A send spends the agent owner's session usage, so only a person sends one.
         agentValidator.ensureCallerIsNotAgent(caller, AgentConstant.ACTION_AGENT_RUN_CONTROL);
         boardAccessService.verifyBoardAccess(organizationId, boardId, caller.getId(), BoardMemberRole.MEMBER);
-        Ticket ticket = ticketQueryService.findEntityById(ticketId)
-                .filter((Ticket candidate) -> candidate.getBoard() != null
-                        && boardId.equals(candidate.getBoard().getId()))
+        AgentTicket ticket = agentTicketQueryService.findLive(ticketId)
+                .filter((AgentTicket candidate) -> boardId.equals(candidate.getBoardId()))
                 .orElseThrow(() -> agentRunValidator.ticketNotInBoard(boardId, ticketId));
         AgentPullRequest snapshot = agentPullRequestRepository
                 .findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
@@ -290,7 +291,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         if (!githubClient.isEnabledFor(organizationId)) {
             throw agentPullRequestValidator.githubNotConfigured(ticketId, organizationId);
         }
-        ensureFixRunPossible(ticketId, ticket.getStatus(), snapshot.getFixRunsUsed());
+        ensureFixRunPossible(ticketId, ticket.getStage(), snapshot.getFixRunsUsed());
         // The newest FIX run that took comments bounds the list of comments still to send. It is read before
         // the comments, so a FIX run another send queues while they are read shows as a moved boundary
         // under the locks.
@@ -325,8 +326,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
         }
         ticketQueryService.lockForUpdate(ticketId);
-        TicketStatus status = ticketQueryService.findEntityById(ticketId).map(Ticket::getStatus)
-                .orElse(TicketStatus.DONE);
+        AgentTicketStage status = agentTicketQueryService.findLive(ticketId).map(AgentTicket::getStage)
+                .orElse(AgentTicketStage.DONE);
         ensureFixRunPossible(ticketId, status, pullRequest.getFixRunsUsed());
         // Sends and the pending fix queue FIX runs only under the pull request's row lock, which this send
         // holds, so through them the boundary cannot move from here to the commit. A boundary that moved
@@ -376,8 +377,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * Refuses a send that can never become a FIX run: the ticket is done, or the pull request used every
      * FIX run.
      */
-    private void ensureFixRunPossible(UUID ticketId, TicketStatus status, int fixRunsUsed) {
-        if (status == TicketStatus.DONE) {
+    private void ensureFixRunPossible(UUID ticketId, AgentTicketStage status, int fixRunsUsed) {
+        if (status == AgentTicketStage.DONE) {
             throw agentRunValidator.ticketDone(ticketId);
         }
         int maxFixRuns = agentPullRequestProperties.getMaxFixRuns();
@@ -606,7 +607,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             if (agentUserId.isPresent()) {
                 if (!merged) {
                     agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId.get(),
-                            AgentPullRequestConstant.STATUSES_RESET_TO_TODO, TicketStatus.TODO);
+                            AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
                 }
                 agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId.get(),
                         pullRequest.getTicketId(), String.format(merged ? AgentPullRequestConstant.COMMENT_MERGED
@@ -706,7 +707,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     agentPullRequestProperties.getCiMissingAfter().toMinutes());
         } else if (!CiVerdict.hasFixRoundLeft(pullRequest.getCiRoundsUsed(), agentPullRequestProperties.getMaxCiRounds())) {
             agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId,
-                    AgentPullRequestConstant.STATUSES_RESET_TO_TODO, TicketStatus.TODO);
+                    AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
             agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
                     String.format(AgentPullRequestConstant.COMMENT_CI_ROUNDS_USED, pullRequest.getCiRoundsUsed(),
                             pullRequest.getNumber()));
@@ -715,7 +716,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             return;
         }
         agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId,
-                AgentPullRequestConstant.STATUSES_LEFT_FOR_REVIEW, TicketStatus.IN_REVIEW);
+                AgentPullRequestConstant.STATUSES_LEFT_FOR_REVIEW, AgentTicketStage.IN_REVIEW);
         agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
                 comment);
     }
@@ -756,8 +757,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private Optional<AgentRun> queueRun(AgentPullRequest pullRequest, AgentRunKind kind, UUID agentUserId,
                                         List<AgentReviewComment> reviewComments, UUID sentByUserId,
                                         String classifiedHeadSha) {
-        Optional<Ticket> ticket = ticketQueryService.findEntityById(pullRequest.getTicketId());
-        if (ticket.isEmpty() || ticket.get().getStatus() == TicketStatus.DONE) {
+        Optional<AgentTicket> ticket = agentTicketQueryService.findLive(pullRequest.getTicketId());
+        if (ticket.isEmpty() || ticket.get().getStage() == AgentTicketStage.DONE) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RUN_NOT_QUEUED_TICKET_CLOSED, pullRequest.getId(),
                     pullRequest.getTicketId(), kind);
             return Optional.empty();

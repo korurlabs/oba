@@ -15,12 +15,12 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.comment.service.CommentService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
@@ -76,7 +76,7 @@ public class AgentRunTicketReporter {
      * @param fromStatuses the statuses the ticket may be in for the move
      * @param targetStatus the status to move to, never DONE
      */
-    public void move(UUID ticketId, UUID agentUserId, Set<TicketStatus> fromStatuses, TicketStatus targetStatus) {
+    public void move(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStatuses, AgentTicketStage targetStatus) {
         if (ticketId != null) {
             ticketService.moveForAgentRun(ticketId, agentUserId, fromStatuses, targetStatus);
         }
@@ -92,7 +92,7 @@ public class AgentRunTicketReporter {
      * @param text           the comment
      */
     public void reportEnd(UUID organizationId, UUID agentUserId, UUID ticketId, String text) {
-        move(ticketId, agentUserId, AgentRunConstant.STATUSES_RESET_ON_FAILURE, TicketStatus.TODO);
+        move(ticketId, agentUserId, AgentRunConstant.STATUSES_RESET_ON_FAILURE, AgentTicketStage.TODO);
         comment(organizationId, agentUserId, ticketId, text);
     }
 }

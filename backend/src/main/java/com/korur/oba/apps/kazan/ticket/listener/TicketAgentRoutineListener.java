@@ -14,13 +14,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentTicketAssignedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketClosedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
@@ -48,18 +49,21 @@ public class TicketAgentRoutineListener {
 
     /**
      * Publishes one assignment for every added assignee, in the order the change named them, with the
-     * ticket's board, key, text and whether it is in TODO.
+     * ticket's board, key, text and stage.
      *
      * @param event the assignment, before its commit
      */
     @EventListener
     public void onTicketAssigneesAdded(TicketAssigneesAddedEvent event) {
+        // Agent work locks the ticket row before it changes its runs or its copy of the ticket, so the
+        // assignment takes it first as well and the two never wait on each other in a circle.
+        ticketQueryService.lockForUpdate(event.ticketId());
         Ticket ticket = ticketQueryService.getEntityById(event.ticketId());
-        boolean inTodo = ticket.getStatus() == TicketStatus.TODO;
+        AgentTicketStage stage = AgentTicketStageMapper.toStage(ticket.getStatus());
         for (UUID userId : event.addedUserIds()) {
             applicationEventPublisher.publishEvent(new AgentTicketAssignedEvent(event.organizationId(),
                     ticket.getBoard().getId(), ticket.getId(), ticket.getKey(), ticket.getTitle(),
-                    ticket.getDescription(), inTodo, userId, event.actorKind()));
+                    ticket.getDescription(), stage, userId, event.actorKind()));
         }
     }
 

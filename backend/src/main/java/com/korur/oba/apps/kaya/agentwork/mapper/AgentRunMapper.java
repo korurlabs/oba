@@ -27,7 +27,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.shrine.identity.constant.UserConstant;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -206,8 +206,8 @@ public interface AgentRunMapper {
     @Mapping(target = "key", source = "ticket.key")
     @Mapping(target = "title", source = "run.servedTitle")
     @Mapping(target = "description", source = "run.servedDescription")
-    @Mapping(target = "boardId", source = "ticket.board.id")
-    AgentTicketRef toTicketRef(Ticket ticket, AgentRun run);
+    @Mapping(target = "boardId", source = "ticket.boardId")
+    AgentTicketRef toTicketRef(AgentTicket ticket, AgentRun run);
 
     /**
      * The name a run's comments show for a user: first and last name, or the one that is set. An agent

@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -67,6 +68,8 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -85,6 +88,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -124,6 +128,7 @@ public class TicketServiceImpl implements TicketService {
 
     private final TicketMapper ticketMapper;
     private final TicketHelper ticketHelper;
+    private final AgentTicketChangePublisher agentTicketChangePublisher;
     private final TicketStatusNormalizer ticketStatusNormalizer;
     private final TicketTypeNormalizer ticketTypeNormalizer;
 
@@ -300,6 +305,8 @@ public class TicketServiceImpl implements TicketService {
                 ticket.getType(), ticket.getStatus(), ticket.getPriority());
         TicketPriority previousPriority = ticket.getPriority();
         TicketStatus previousStatus = ticket.getStatus();
+        String previousTitle = ticket.getTitle();
+        String previousDescription = ticket.getDescription();
 
         // DONE stays a person's decision. A ticket already DONE can still be edited by an agent.
         if (request.status() == TicketStatus.DONE && previousStatus != TicketStatus.DONE) {
@@ -452,6 +459,13 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
 
+        // Agent work keeps its own copy of an agent's ticket, so a new title, description or status
+        // reaches that copy before the run events below read it.
+        if (ticket.getStatus() != previousStatus || !Objects.equals(ticket.getTitle(), previousTitle)
+                || !Objects.equals(ticket.getDescription(), previousDescription)) {
+            agentTicketChangePublisher.publishIfAgentAssigned(ticket);
+        }
+
         // Removals and a move to DONE end an agent's run before an added agent queues one, so
         // replacing one agent by another in a single update does not meet the first agent's run.
         if (!removedAssigneeIds.isEmpty()) {
@@ -499,21 +513,23 @@ public class TicketServiceImpl implements TicketService {
 
     @Override
     @Transactional
-    public boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<TicketStatus> fromStatuses,
-                                   TicketStatus targetStatus) {
+    public boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,
+                                   AgentTicketStage targetStage) {
+        Set<TicketStatus> fromStatuses = AgentTicketStageMapper.toStatuses(fromStages);
         Optional<Ticket> found = ticketRepository.findById(ticketId);
         if (found.isEmpty() || !fromStatuses.contains(found.get().getStatus())) {
             return false;
         }
         Ticket ticket = found.get();
         TicketStatus previousStatus = ticket.getStatus();
-        ticket.setStatus(targetStatus);
+        ticket.setStatus(AgentTicketStageMapper.toStatus(targetStage));
         // A top-level backlog ticket stays TODO, whatever the run does.
         ticketStatusNormalizer.normalizeBacklogStatus(ticket);
         if (ticket.getStatus() == previousStatus) {
             return false;
         }
         ticketRepository.save(ticket);
+        agentTicketChangePublisher.publishIfAgentAssigned(ticket);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_MOVED_FOR_AGENT_RUN,
                 ticketId, agentUserId, previousStatus, ticket.getStatus());
         return true;

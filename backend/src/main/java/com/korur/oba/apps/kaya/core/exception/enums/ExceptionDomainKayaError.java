@@ -132,7 +132,8 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_TICKET_DONE("KAY_AGW_035", "The ticket is done, so no agent run is queued for it.", ExceptionCategory.STA),
     AGW_RUN_HELD_ON_OTHER_HEAD("KAY_AGW_036", "The run of this pull request is held on another head than the agent panel showed, or it was held after the panel loaded, so the send does not release it. The details name the head the run is held on and the agent configuration paths that hold it. Reload the agent panel, read the paths, then send again.", ExceptionCategory.STA),
     AGW_REVIEW_SENT_MEANWHILE("KAY_AGW_037", "Another send queued a fix run with this pull request's review while the comments were read, so some of them may already be sent. Reload the agent panel and send again.", ExceptionCategory.STA),
-    AGW_RUN_HELD_DURING_RETRY("KAY_AGW_038", "The run of this pull request was held while the retry waited, because the pull request changes agent configuration or its files could not be read, so the retry does not release it. The details name the head the run is held on and the agent configuration paths that hold it. Reload the agent panel, read the paths, then retry.", ExceptionCategory.STA);
+    AGW_RUN_HELD_DURING_RETRY("KAY_AGW_038", "The run of this pull request was held while the retry waited, because the pull request changes agent configuration or its files could not be read, so the retry does not release it. The details name the head the run is held on and the agent configuration paths that hold it. Reload the agent panel, read the paths, then retry.", ExceptionCategory.STA),
+    AGW_TICKET_NOT_FOUND("KAY_AGW_039", "Ticket not found.", ExceptionCategory.NOT);
 
     // KAY_BRN_001 to KAY_BRN_003 are retired: they refused approvals and cancellations of branch runs, which no longer exist.
 

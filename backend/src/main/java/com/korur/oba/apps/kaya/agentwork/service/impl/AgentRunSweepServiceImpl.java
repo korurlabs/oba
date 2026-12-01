@@ -26,6 +26,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
@@ -39,16 +40,15 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunSweepService;
+import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
-import com.korur.oba.apps.kazan.ticket.entity.Ticket;
-import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 
 import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant.*;
 
@@ -65,6 +65,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentRunSweepServiceImpl.class);
 
     private final AgentRunRepository agentRunRepository;
+    private final AgentTicketQueryService agentTicketQueryService;
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentPullRequestService agentPullRequestService;
     private final AgentPullRequestProperties agentPullRequestProperties;
@@ -326,18 +327,16 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
      * @return the reason to cancel the run, or null when its ticket still wants it
      */
     private String orphanReason(AgentRun run) {
-        Optional<Ticket> ticket = run.getTicketId() == null ? Optional.empty()
-                : ticketQueryService.findEntityById(run.getTicketId());
+        Optional<AgentTicket> ticket = run.getTicketId() == null ? Optional.empty()
+                : agentTicketQueryService.findLive(run.getTicketId());
         if (ticket.isEmpty()) {
             return AgentRunConstant.REASON_TICKET_DELETED;
         }
-        if (ticket.get().getStatus() == TicketStatus.DONE) {
+        if (ticket.get().getStage() == AgentTicketStage.DONE) {
             return AgentRunConstant.REASON_TICKET_DONE;
         }
-        for (TicketAssignee assignee : ticket.get().getAssignees()) {
-            if (assignee.getUser() != null && run.getAgentUserId().equals(assignee.getUser().getId())) {
-                return null;
-            }
+        if (agentTicketQueryService.isAgentAssigned(run.getTicketId(), run.getAgentUserId())) {
+            return null;
         }
         return AgentRunConstant.REASON_AGENT_UNASSIGNED;
     }

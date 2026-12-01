@@ -8,6 +8,7 @@ package com.korur.oba.shrine.agent.event;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
@@ -19,7 +20,8 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * synchronously, so work it refuses refuses the ticket change, and a change that rolls back leaves no work
  * behind. Only an assignment a person made starts an agent, so the actor's kind travels with the event.
  *
- * The ticket's text is the text at the moment of the assignment, as the agent's plan run would read it.
+ * The ticket's text and stage are those at the moment of the assignment, as the agent's plan run would read
+ * them; the consumer keeps them in its copy of the ticket.
  *
  * @param organizationId    organization of the ticket's board
  * @param boardId           the ticket's board
@@ -27,7 +29,7 @@ import com.korur.oba.shrine.identity.enums.UserKind;
  * @param ticketKey         key of the ticket, "KZN-311"
  * @param ticketTitle       title of the ticket
  * @param ticketDescription description of the ticket, or null when it has none
- * @param ticketInTodo      whether the ticket is in TODO, the only status in which an assignment starts an agent
+ * @param ticketStage       the ticket's stage; only an assignment in TODO starts an agent
  * @param assigneeUserId    the user the change added as an assignee
  * @param actorKind         the kind of the user who made the change
  */
@@ -37,7 +39,7 @@ public record AgentTicketAssignedEvent(UUID organizationId,
                                        String ticketKey,
                                        String ticketTitle,
                                        String ticketDescription,
-                                       boolean ticketInTodo,
+                                       AgentTicketStage ticketStage,
                                        UUID assigneeUserId,
                                        UserKind actorKind) {
 }
