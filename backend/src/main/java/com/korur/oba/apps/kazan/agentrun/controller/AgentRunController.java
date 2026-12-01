@@ -113,8 +113,9 @@ public class AgentRunController {
                     + "caller is not an agent (KAZ_NOT_022)"),
             @ApiResponse(responseCode = "409", description = "The run is not QUEUED (KAZ_STA_022), its ticket is "
                     + "closed and the run was cancelled (KAZ_STA_023), the agent runs as many runs as it may "
-                    + "(KAZ_STA_025), or the run's workflow has no published version and the run failed "
-                    + "(KAZ_STA_031)"),
+                    + "(KAZ_STA_025), the run's workflow has no published version and the run failed "
+                    + "(KAZ_STA_031), or the run waits for the build of another ticket that changes the same "
+                    + "files (KAZ_STA_043)"),
             @ApiResponse(responseCode = "422", description = "Missing session id, or a session URL that is not "
                     + "an HTTPS URL (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
