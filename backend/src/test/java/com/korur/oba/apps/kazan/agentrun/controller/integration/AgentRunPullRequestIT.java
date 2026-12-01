@@ -79,7 +79,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
         doReturn(new GithubCommitListPayload(List.of(new GithubCommitPayload(headSha, "agent-bot", "Build")), true))
                 .when(githubClient).listPullRequestCommits(APPROVAL_REPOSITORY, number);
         doReturn(new GithubPullRequestFileListPayload(
-                List.of(new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified")), true))
+                List.of(new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified", headSha)), true))
                 .when(githubClient).listPullRequestFiles(APPROVAL_REPOSITORY, number);
         doReturn(true).when(githubApprovalsClient).isConfigured();
 

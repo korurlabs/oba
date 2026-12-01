@@ -76,10 +76,10 @@ class AgentConfigPathMatcherUnitTest {
     void findAgentConfigPaths_mixedFiles_listsTheMatchesOnceInGithubOrder() {
         // Arrange
         List<GithubPullRequestFilePayload> files = List.of(
-                new GithubPullRequestFilePayload("src/App.java", null, "modified"),
-                new GithubPullRequestFilePayload(".claude/settings.json", null, "modified"),
-                new GithubPullRequestFilePayload("AGENTS.md", null, "added"),
-                new GithubPullRequestFilePayload(".claude/settings.json", null, "modified"));
+                new GithubPullRequestFilePayload("src/App.java", null, "modified", null),
+                new GithubPullRequestFilePayload(".claude/settings.json", null, "modified", null),
+                new GithubPullRequestFilePayload("AGENTS.md", null, "added", null),
+                new GithubPullRequestFilePayload(".claude/settings.json", null, "modified", null));
 
         // Act
         List<String> result = matcher.findAgentConfigPaths(files);
@@ -92,7 +92,7 @@ class AgentConfigPathMatcherUnitTest {
     void findAgentConfigPaths_renameAwayFromConfig_listsThePreviousPath() {
         // Arrange
         List<GithubPullRequestFilePayload> files = List.of(
-                new GithubPullRequestFilePayload("docs/old-rules.md", "CLAUDE.md", "renamed"));
+                new GithubPullRequestFilePayload("docs/old-rules.md", "CLAUDE.md", "renamed", null));
 
         // Act
         List<String> result = matcher.findAgentConfigPaths(files);
@@ -105,8 +105,8 @@ class AgentConfigPathMatcherUnitTest {
     void findAgentConfigPaths_renameToOrFromAConfigDirectoryEntry_listsThatPath() {
         // Arrange: a link named .claude renamed away, and another link renamed to tools/.kaya
         List<GithubPullRequestFilePayload> files = List.of(
-                new GithubPullRequestFilePayload("notes", ".claude", "renamed"),
-                new GithubPullRequestFilePayload("tools/.kaya", "tools/kaya-old", "renamed"));
+                new GithubPullRequestFilePayload("notes", ".claude", "renamed", null),
+                new GithubPullRequestFilePayload("tools/.kaya", "tools/kaya-old", "renamed", null));
 
         // Act
         List<String> result = matcher.findAgentConfigPaths(files);
@@ -119,7 +119,7 @@ class AgentConfigPathMatcherUnitTest {
     void findAgentConfigPaths_noConfigChanged_returnsEmpty() {
         // Arrange
         List<GithubPullRequestFilePayload> files = List.of(
-                new GithubPullRequestFilePayload("src/App.java", null, "modified"));
+                new GithubPullRequestFilePayload("src/App.java", null, "modified", null));
 
         // Act and Assert
         assertThat(matcher.findAgentConfigPaths(files)).isEmpty();

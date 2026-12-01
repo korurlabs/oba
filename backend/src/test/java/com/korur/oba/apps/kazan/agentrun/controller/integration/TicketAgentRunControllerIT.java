@@ -195,8 +195,8 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         String pullRequestId = heldCiFixPullRequest(build, number, releasedHead);
         stubHeadOnGithub(number, pushedHead);
         doReturn(new GithubPullRequestFileListPayload(List.of(
-                new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified"),
-                new GithubPullRequestFilePayload(AGENT_CONFIG_PATH, null, "added")), true))
+                new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified", pushedHead),
+                new GithubPullRequestFilePayload(AGENT_CONFIG_PATH, null, "added", pushedHead)), true))
                 .when(githubClient).listPullRequestFiles(APPROVAL_REPOSITORY, number);
 
         String releasedRunId = read(mockMvc.perform(in(tenant, post(runsOf(build.ticketId()) + "/retry"),
@@ -234,7 +234,7 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         String pullRequestId = heldCiFixPullRequest(build, number, releasedHead);
         stubHeadOnGithub(number, pushedHead);
         GithubPullRequestFileListPayload files = new GithubPullRequestFileListPayload(List.of(
-                new GithubPullRequestFilePayload(AGENT_CONFIG_PATH, null, "added")), true);
+                new GithubPullRequestFilePayload(AGENT_CONFIG_PATH, null, "added", pushedHead)), true);
         doAnswer((InvocationOnMock invocation) -> {
             agentPullRequestService.applyPush(UUID.fromString(tenant.id()), UUID.randomUUID().toString(),
                     APPROVAL_REPOSITORY, number, pushedHead);

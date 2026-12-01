@@ -168,7 +168,7 @@ class PullRequestApprovalIT extends AbstractAgentIT {
     private static GithubPullRequestFileListPayload files(String... filenames) {
         List<GithubPullRequestFilePayload> files = new ArrayList<>();
         for (String filename : filenames) {
-            files.add(new GithubPullRequestFilePayload(filename, null, "modified"));
+            files.add(new GithubPullRequestFilePayload(filename, null, "modified", null));
         }
         return new GithubPullRequestFileListPayload(files, true);
     }

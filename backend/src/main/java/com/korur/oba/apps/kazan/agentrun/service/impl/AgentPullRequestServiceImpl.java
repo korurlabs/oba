@@ -52,6 +52,7 @@ import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
@@ -716,11 +717,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * head must wait for a person. Runs are queued and held on the head this returns, never on the head
      * oba recorded, which a webhook may not have moved yet.
      *
-     * GitHub's list of a pull request's files names no commit, so the head is read before and after the
-     * files: a head that moved in between, or that cannot be read, holds the run as an unreadable list
-     * does. GitHub's compare of two commits names the commit, but it needs the Contents permission
-     * (https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps), which the
-     * App's tokens are not given.
+     * Each entry of GitHub's list of a pull request's files names the commit it was read from
+     * (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files), and the list is read in
+     * pages, one request each, while the head may move. So the head is read before and after the files,
+     * and every entry but a removal, which names the base, must name the head read first. A head that
+     * cannot be read or moved in between, and an entry of another commit or of none, hold the run as an
+     * unreadable list does: a list read while the head moved away and back again may describe the other
+     * head.
      *
      * @param classifiedHeadSha a head whose files were read before, which is not read again; null to read
      *                          the files of whatever head GitHub names
@@ -733,7 +736,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         if (sameHead(headSha, classifiedHeadSha)) {
             return new Classification(headSha, Hold.NONE);
         }
-        Hold hold = readHold(pullRequest);
+        Hold hold = readHold(pullRequest, headSha);
         if (hold.unreadable()) {
             return new Classification(headSha, hold);
         }
@@ -747,11 +750,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     }
 
     /**
-     * Reads the changed files of the pull request on its current head. A failed or partial read
-     * holds the run, so a file list Kazan could not see in full never lets agent configuration
-     * through.
+     * Reads the changed files of the pull request on its current head. A failed or partial read, or
+     * an entry read on another commit than that head, holds the run, so a file list Kazan could not
+     * see in full on that head never lets agent configuration through.
+     *
+     * @param headSha the head read on GitHub right before the files
      */
-    private Hold readHold(AgentPullRequest pullRequest) {
+    private Hold readHold(AgentPullRequest pullRequest, String headSha) {
         GithubPullRequestFileListPayload files;
         try {
             files = githubClient.listPullRequestFiles(pullRequest.getRepositoryFullName(), pullRequest.getNumber());
@@ -767,6 +772,14 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FILES_UNREADABLE, pullRequest.getRepositoryFullName(),
                     pullRequest.getNumber());
             return Hold.UNREADABLE;
+        }
+        for (GithubPullRequestFilePayload file : files.files()) {
+            if (!GithubConstant.FILE_STATUS_REMOVED.equals(file.status()) && !sameHead(headSha, file.commitSha())) {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FILES_OF_ANOTHER_COMMIT,
+                        pullRequest.getRepositoryFullName(), pullRequest.getNumber(), headSha, file.filename(),
+                        file.commitSha());
+                return Hold.UNREADABLE;
+            }
         }
         List<String> paths = agentConfigPathMatcher.findAgentConfigPaths(files.files());
         return paths.isEmpty() ? Hold.NONE : new Hold(true, false, List.copyOf(paths));
