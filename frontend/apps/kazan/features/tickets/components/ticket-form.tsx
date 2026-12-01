@@ -42,7 +42,6 @@ import { Form } from "@/components/ui/form";
 import { TicketTypeBadge } from "./ticket-type-badge";
 import { TicketFormFields } from "./ticket-form-fields";
 import type { TicketStatus } from "@/types/enums";
-import { AgentWorkPanel } from "@/features/agent-work/components/agent-work-panel";
 import { useTicketForm } from "../hooks/use-ticket-form";
 import { IncidentCloseDialog } from "./incident-close-dialog";
 import { MoveTicketBoardDialog } from "./move-ticket-board-dialog";
@@ -540,18 +539,6 @@ function TicketFormContent({
     </>
   );
 
-  // The agent panel sits between the header and the form, outside the <form>
-  // for the same reason as the dialogs above, with its own scroll height so
-  // the form's scrolling body keeps the rest of the shell.
-  const agentWorkPanel =
-    mode === "edit" && ticket ? (
-      <AgentWorkPanel
-        boardId={boardId}
-        ticket={ticket}
-        className="border-border max-h-[40vh] shrink-0 overflow-y-auto border-b"
-      />
-    ) : null;
-
   // ── Page shell ────────────────────────────────────────────────────
   // The shell owns the height: it fills its slot and never grows past it, so
   // the header and the fields' footer are pinned by the flex column and only
@@ -592,7 +579,6 @@ function TicketFormContent({
           </div>
         </header>
 
-        {agentWorkPanel}
         {formElement}
         {incidentCloseDialogs}
       </div>
@@ -652,7 +638,6 @@ function TicketFormContent({
           <Maximize2 className="h-4 w-4" />
         </button>
 
-        {agentWorkPanel}
         {formElement}
         {incidentCloseDialogs}
       </DialogContent>
