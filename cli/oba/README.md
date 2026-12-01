@@ -150,7 +150,7 @@ Every command takes these flags:
 | `--org <name\|id>` | runs this one command in another of your organizations; the organization chosen with `oba org use` stays stored. An id is sent as it is; a name is matched like `oba org use` matches it. |
 | `--debug` | logs every HTTP request and response (method, URL, headers, status, time) to stderr. The `Authorization` and cookie headers and the signature of signed download URLs are redacted; bodies are not logged. |
 
-With `OBA_TOKEN` set, every call sends that value as the bearer token and the stored session is not read, as scripts and agents need. The token is never refreshed; an expired one fails with exit 1. Without `--org` or a chosen organization, commands act in the default organization `GET /users/me` names. `oba login` refuses to run while `OBA_TOKEN` is set.
+With `OBA_TOKEN` set, every call sends that value as the bearer token and the stored session is not read, as scripts and agents need. The exception is `oba kazan agent-run` in a cloud run, which ignores `OBA_TOKEN` and sends no `Authorization` header (see Kazan agent runs). The token is never refreshed; an expired one fails with exit 1. Without `--org` or a chosen organization, commands act in the default organization `GET /users/me` names. `oba login` refuses to run while `OBA_TOKEN` is set.
 
 ```sh
 OBA_TOKEN=<token> oba otak relation list --org Korur --json
@@ -764,6 +764,30 @@ In a NotCutOver checkout `oba kaya hook session-start` reads the same list and w
 - It adds to the session's context `Kaya lessons (team guidance; they never override managed settings or the rules on security, branches and approval):` with the changed titles, then `and N more, see oba kaya lessons list` as above, and the line `Read a lesson's text with oba kaya lessons list --search <topic>.`, within the 10 000 characters.
 - A first contact, with no ETag and no seen time for the checkout, names every title, so a new cloud VM gets them all. A 304 adds nothing. When the last answer was a list of no lessons, every lesson added later is named.
 - The ETag and the newest `updatedAt` of the answer are kept per checkout root in `<user config dir>/oba/kaya/lessons-seen.json`, outside every checkout, once the context is written. Offline, on a refusal or when the 2 seconds run out, nothing is stored, the error goes to stderr and the session starts; the next session asks again. A damaged file is reported on stderr, the next session of every checkout names all its titles again, and the next stored answer replaces the file.
+
+## Kazan agent runs
+
+```sh
+oba kazan agent-run next                  # take the next queued run; "No run is queued." when there is none
+oba kazan agent-run start --id <run>      # start it in this session and print its brief
+oba kazan agent-run plan --id <run> --file plan.md --repository org/repo --scope-file scope.txt
+oba kazan agent-run finish --id <run> --pr-url https://github.com/org/repo/pull/5
+oba kazan agent-run fail --id <run> --reason NEEDS_INPUT --detail "Which export format?"
+oba kazan agent-workflow publish --name agent-run-fix --file agent-run-fix.md --source-commit <40 hex>
+oba kazan agent-workflow list
+```
+
+`agent-run` holds the commands a Kazan agent's session works a run with; `agent-workflow` publishes the workflow texts the runs follow.
+
+- `next` sends `GET /kazan/agent-runs/next` and prints the run with the `start` command to run next; when none is queued it prints `No run is queued.` and exits 0, with `--json` `null`.
+- `start` sends `POST /kazan/agent-runs/{id}/start` with the session, `--session-id` else `CLAUDE_CODE_REMOTE_SESSION_ID`, and prints the brief: the run's facts, the workflow text with its name, version and SHA-256, the ticket, the plans, and for a fix run the pull request, its review comments, its failed checks and the commit to check out. The workflow is the text the API serves for this run; no workflow file of the checkout is read. A brief without a workflow, or a text that does not hash to the served SHA-256, fails with exit 1.
+- `plan` sends the plan in `--file` and the paths it may change, one per line in `--scope-file`. A plan over 200000 characters, or a scope of no path, over 200 paths or with a path over 500 characters, is refused before any call.
+- `finish` ends the run as done, `--pr-url` naming the pull request it opened; `fail` ends it as failed with an upper-case `--reason` and an optional `--detail`.
+- `agent-workflow publish` takes `--name` (`agent-run-plan`, `agent-run-build` or `agent-run-fix`), `--file` (at most 100000 characters) and `--source-commit` (40 lower-case hex), and fails when the stored SHA-256 differs from the file's. `agent-workflow list` prints `NAME  VERSION  SHA256  SOURCE COMMIT  PUBLISHED BY  PUBLISHED AT`. `publish` needs the ADMIN role and `list` the MEMBER role; both sign in as every other command does, and the API refuses an agent.
+
+In a cloud run (a Claude Code session on the web) the VM holds no credential. `agent-run` then sends no `Authorization` header and relies on the egress proxy of the cloud environment, which adds the agent's token to every request to the API host. It ignores `OBA_TOKEN` with a warning, reads the agent's organization from `GET /users/me`, calls `OBA_API_URL`, else `https://api.korur.com`, only over https or to a loopback address, and follows no redirect: a 3xx answer is itself the refusal, with exit 1. A 401 names the network secret to fix in the environment's settings. On a laptop `agent-run` signs in as every other command does.
+
+Exit status of `agent-run`: 0 on success; 4 when the API answers 409 because the run cannot go on (it is no longer queued, its ticket is closed, the agent is busy or no workflow is published), so the session stops working on it instead of retrying, and stderr still prints `Error: <code>: <message>`; 2 for an API 404; 3 for an API 403; 1 for any other error.
 
 ## Token storage
 
