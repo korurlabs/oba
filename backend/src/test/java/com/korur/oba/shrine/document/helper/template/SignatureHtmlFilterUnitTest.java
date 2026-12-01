@@ -133,4 +133,22 @@ class SignatureHtmlFilterUnitTest {
         // Assert
         assertThat(result).contains("<img src=\"" + PNG + "\" alt=\"Logo\">");
     }
+
+    @Test
+    void filter_svgDataImage_isRemoved() {
+        // Act
+        String result = filter().filter(page("<img src=\"data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=\" alt=\"Logo\">x"));
+
+        // Assert
+        assertThat(result).doesNotContain("<img", "svg").contains("<td>x</td>");
+    }
+
+    @Test
+    void filter_brokenBase64PngDataImage_isRemoved() {
+        // Act
+        String result = filter().filter(page("<img src=\"data:image/png;base64,not*base64\" alt=\"Logo\">x"));
+
+        // Assert
+        assertThat(result).doesNotContain("<img", "not*base64").contains("<td>x</td>");
+    }
 }

@@ -6,6 +6,7 @@ package com.korur.oba.shrine.document.constant.template;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.regex.Pattern;
 
 // 4. Internal
 
@@ -93,4 +94,23 @@ public final class SignatureHtmlConstant {
      * Schemes of a link. Relative links are removed too: a mail has no base address to resolve them.
      */
     public static final List<String> LINK_PROTOCOLS = List.of("http", "https", "mailto", "tel");
+
+    // -------------Data URL pictures-----------//
+
+    public static final String DATA_URL_PREFIX = "data:";
+
+    /**
+     * The only data URL pictures kept: base64 PNG, JPEG or GIF, with whitespace already removed.
+     * Send time turns exactly these into inline attachments, so any other data URL (an SVG, a
+     * broken base64 payload) would either reach the recipient as is or fail the send. Group 2 is
+     * the base64 content.
+     */
+    public static final Pattern DATA_IMAGE_PATTERN =
+            Pattern.compile("^data:image/(png|jpeg|gif);base64,(.+)$", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    public static final int DATA_IMAGE_CONTENT_GROUP = 2;
+
+    /**
+     * Whitespace a data URL may hold between its base64 characters.
+     */
+    public static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s");
 }

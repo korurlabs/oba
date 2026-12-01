@@ -8,11 +8,15 @@ import lombok.RequiredArgsConstructor;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jsoup.safety.Cleaner;
 import org.jsoup.safety.Safelist;
 
 // 3. Java SDK
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -34,6 +38,8 @@ import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
  * table with the id "signature". Only that table is kept, and jsoup's cleaner removes from it
  * every tag, attribute and URL scheme that {@link SignatureHtmlConstant} does not allow: scripts,
  * event handlers, style blocks, comments and javascript: or relative links disappear silently.
+ * A data URL picture survives only as valid base64 PNG, JPEG or GIF, the form send time can
+ * inline; any other data URL picture is removed.
  *
  * Called by
  * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl#replaceFiles}
@@ -70,7 +76,37 @@ public class SignatureHtmlFilter {
             throw new ValidationException(ExceptionDomainDocumentError.VAL_SIGNATURE_HTML_REFUSED,
                     Map.of(DocumentFileConstant.PART_HTML, SignatureHtmlConstant.TABLE_MISSING_MESSAGE));
         }
-        return Jsoup.clean(table.outerHtml(), SignatureHtmlConstant.NO_BASE_URI, SAFELIST, outputSettings);
+        Document cleaned = new Cleaner(SAFELIST)
+                .clean(Jsoup.parseBodyFragment(table.outerHtml(), SignatureHtmlConstant.NO_BASE_URI));
+        cleaned.outputSettings(outputSettings);
+        removeUninlinableDataImages(cleaned);
+        return cleaned.body().html();
+    }
+
+    /**
+     * Removes every img whose data URL is not valid base64 PNG, JPEG or GIF.
+     *
+     * @param cleaned the cleaned signature, changed in place
+     */
+    private static void removeUninlinableDataImages(Document cleaned) {
+        for (Element image : cleaned.select(SignatureHtmlConstant.IMAGE_TAG)) {
+            String source = SignatureHtmlConstant.WHITESPACE_PATTERN
+                    .matcher(image.attr(SignatureHtmlConstant.IMAGE_SOURCE_ATTRIBUTE)).replaceAll("");
+            if (!source.toLowerCase(Locale.ROOT).startsWith(SignatureHtmlConstant.DATA_URL_PREFIX)) {
+                continue;
+            }
+            Matcher dataImage = SignatureHtmlConstant.DATA_IMAGE_PATTERN.matcher(source);
+            if (!dataImage.matches()) {
+                image.remove();
+                continue;
+            }
+            try {
+                Base64.getDecoder().decode(dataImage.group(SignatureHtmlConstant.DATA_IMAGE_CONTENT_GROUP));
+            } catch (IllegalArgumentException invalidBase64) {
+                // Removing the picture is the handling: the mail would otherwise fail at send time.
+                image.remove();
+            }
+        }
     }
 
     /**
