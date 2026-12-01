@@ -26,7 +26,6 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.helper.AgentConfigPathMatcher;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestApprovalReview;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.request.PullRequestApprovalQueryRequest;
@@ -48,6 +47,7 @@ import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
+import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 

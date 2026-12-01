@@ -138,31 +138,13 @@ public final class AgentRunConstant {
      */
     public static final int FIRE_TEXT_VERSION = 1;
 
-    // ── Agent configuration paths ───────────────────────────────────────────
+    // ── Paths ───────────────────────────────────────────────────────────────
 
     /**
      * Separator of the directories in a path GitHub reports and of the
      * segments of a file scope path.
      */
     public static final String PATH_SEPARATOR = "/";
-
-    /**
-     * Top-level directory that is agent configuration, with every file in it:
-     * the workflows and the repository's GitHub settings.
-     */
-    public static final String AGENT_CONFIG_ROOT_DIRECTORY = ".github";
-
-    /**
-     * Directories that are agent configuration at any depth, with every file in
-     * them, in lower case.
-     */
-    public static final Set<String> AGENT_CONFIG_DIRECTORIES = Set.of(".agents", ".claude", ".kaya");
-
-    /**
-     * File names that are agent configuration in any directory, in lower case.
-     */
-    public static final Set<String> AGENT_CONFIG_FILE_NAMES = Set.of("agents.md", "claude.md", "claude.local.md",
-            ".mcp.json");
 
     /**
      * The branch of a build run is this prefix and the ticket key in lower case, so a reviewer can tell

@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.agentwork.helper;
+package com.korur.oba.shrine.agent.helper;
 
 // 1. Framework-level
 import org.springframework.stereotype.Component;
@@ -13,8 +13,8 @@ import java.util.Locale;
 import java.util.Set;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
 
 /**
  * Finds the changed paths of a pull request that steer an agent working in
@@ -72,15 +72,15 @@ public class AgentConfigPathMatcher {
         if (path == null || path.isEmpty()) {
             return false;
         }
-        String[] segments = path.toLowerCase(Locale.ROOT).split(AgentRunConstant.PATH_SEPARATOR);
-        if (AgentRunConstant.AGENT_CONFIG_ROOT_DIRECTORY.equals(segments[0])) {
+        String[] segments = path.toLowerCase(Locale.ROOT).split(AgentConstant.AGENT_CONFIG_PATH_SEPARATOR);
+        if (AgentConstant.AGENT_CONFIG_ROOT_DIRECTORY.equals(segments[0])) {
             return true;
         }
         for (String segment : segments) {
-            if (AgentRunConstant.AGENT_CONFIG_DIRECTORIES.contains(segment)) {
+            if (AgentConstant.AGENT_CONFIG_DIRECTORIES.contains(segment)) {
                 return true;
             }
         }
-        return AgentRunConstant.AGENT_CONFIG_FILE_NAMES.contains(segments[segments.length - 1]);
+        return AgentConstant.AGENT_CONFIG_FILE_NAMES.contains(segments[segments.length - 1]);
     }
 }

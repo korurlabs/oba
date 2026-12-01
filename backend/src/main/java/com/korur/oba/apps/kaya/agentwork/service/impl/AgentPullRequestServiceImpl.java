@@ -39,7 +39,6 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
-import com.korur.oba.apps.kaya.agentwork.helper.AgentConfigPathMatcher;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.CiVerdict;
 import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
@@ -71,6 +70,8 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.event.AgentRunCreatedEvent;
+import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -781,6 +782,10 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             agentRunValidator.ensureNoParallelRun(exception, pullRequest.getTicketId(), agentUserId);
             throw exception;
         }
+        // Announced inside the transaction, so pull request approval refuses the owner of this run's agent
+        // as soon as the run commits.
+        applicationEventPublisher.publishEvent(new AgentRunCreatedEvent(run.getOrganizationId(), run.getTicketId(),
+                run.getId(), run.getAgentUserId(), run.getAgentOwnerUserId()));
         if (kind == AgentRunKind.CI_FIX) {
             pullRequest.setCiRoundsUsed(pullRequest.getCiRoundsUsed() + 1);
         } else {

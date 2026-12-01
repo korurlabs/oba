@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.ticket.listener;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -8,77 +9,90 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
-import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
+import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
+import com.korur.oba.shrine.agent.event.AgentTicketAssignedEvent;
+import com.korur.oba.shrine.agent.event.AgentTicketClosedEvent;
+import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
 
 /**
- * Starts and stops an agent's work on a ticket as the ticket changes: an agent a person assigns gets a
- * PLAN run, and removing the agent, moving the ticket to DONE or deleting it cancels the agent's open run.
+ * Tells agent work how a ticket changes, so an agent starts and stops on the ticket while Kazan knows
+ * nothing of agent runs: an added assignee, a removed assignee, a move to DONE and a delete are each
+ * published again as an agent ticket event that names what agent work needs, the ticket's text included.
  *
- * Each handler runs inside the transaction of the ticket change, so the run and the change commit or roll
- * back together: a refused run (an open run already, or the ticket's plan runs of the day used) refuses the
- * change, and a rolled-back change queues nothing. The routine is fired only after the commit, by
- * {@link com.korur.oba.apps.kaya.agentwork.listener.AgentRunFireListener}.
+ * Each handler runs inside the transaction of the ticket change and publishes synchronously, and agent work
+ * listens synchronously as well, so its work and the change commit or roll back together: refused work (an
+ * open run already, or the ticket's plan runs of the day used) refuses the change, and a rolled-back change
+ * starts nothing. The order of the ticket service's events is kept, so a removal ends the first agent's work
+ * before an added agent's work starts.
  *
- * It lives in Kazan, which owns the ticket and the run, so the agent and connector code stays free of
- * tickets. {@link AgentRunService#enqueuePlan} skips a person, an agent that cannot be started and a change
- * an agent made, so every added assignee is passed on without a lookup here.
+ * Every added and removed assignee is passed on without a lookup here: agent work tells an agent it may
+ * start from a person, and a person is the usual assignee.
  */
 @Component
 @RequiredArgsConstructor
 public class TicketAgentRoutineListener {
 
-    private final AgentRunService agentRunService;
+    private final TicketQueryService ticketQueryService;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
-     * Queues a PLAN run for every agent among the added assignees.
+     * Publishes one assignment for every added assignee, in the order the change named them, with the
+     * ticket's board, key, text and whether it is in TODO.
      *
      * @param event the assignment, before its commit
      */
     @EventListener
     public void onTicketAssigneesAdded(TicketAssigneesAddedEvent event) {
+        Ticket ticket = ticketQueryService.getEntityById(event.ticketId());
+        boolean inTodo = ticket.getStatus() == TicketStatus.TODO;
         for (UUID userId : event.addedUserIds()) {
-            agentRunService.enqueuePlan(event.organizationId(), event.ticketId(), userId, event.actorKind());
+            applicationEventPublisher.publishEvent(new AgentTicketAssignedEvent(event.organizationId(),
+                    ticket.getBoard().getId(), ticket.getId(), ticket.getKey(), ticket.getTitle(),
+                    ticket.getDescription(), inTodo, userId, event.actorKind()));
         }
     }
 
     /**
-     * Cancels the open run of every agent among the removed assignees.
+     * Publishes the removal of every removed assignee.
      *
      * @param event the removal, before its commit
      */
     @EventListener
     public void onTicketAssigneesRemoved(TicketAssigneesRemovedEvent event) {
-        agentRunService.cancelOpenRunsOf(event.ticketId(), event.removedUserIds(),
-                AgentRunConstant.REASON_AGENT_UNASSIGNED);
+        applicationEventPublisher.publishEvent(new AgentTicketUnassignedEvent(event.organizationId(),
+                event.ticketId(), event.removedUserIds()));
     }
 
     /**
-     * Cancels the ticket's open run: a person decided the work is done.
+     * Publishes the ticket as closed: a person decided the work is done.
      *
      * @param event the move to DONE, before its commit
      */
     @EventListener
     public void onTicketMovedToDone(TicketMovedToDoneEvent event) {
-        agentRunService.cancelOpenRuns(event.ticketId(), AgentRunConstant.REASON_TICKET_DONE);
+        applicationEventPublisher.publishEvent(new AgentTicketClosedEvent(event.organizationId(),
+                List.of(event.ticketId()), AgentTicketClosure.DONE));
     }
 
     /**
-     * Cancels the open run of every deleted ticket, sub-tickets included.
+     * Publishes every deleted ticket, sub-tickets included, as closed.
      *
      * @param event the delete, before its commit
      */
     @EventListener
     public void onTicketsDeleted(TicketsDeletedEvent event) {
-        for (UUID ticketId : event.ticketIds()) {
-            agentRunService.cancelOpenRuns(ticketId, AgentRunConstant.REASON_TICKET_DELETED);
-        }
+        applicationEventPublisher.publishEvent(new AgentTicketClosedEvent(event.organizationId(),
+                event.ticketIds(), AgentTicketClosure.DELETED));
     }
 }

@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.agentwork.helper;
+package com.korur.oba.shrine.agent.helper;
 
 // 1. Framework-level
 import org.junit.jupiter.api.Test;

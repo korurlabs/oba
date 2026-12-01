@@ -17,13 +17,14 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
-import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
+import com.korur.oba.apps.kazan.pullrequestapproval.dto.projection.PullRequestAgentRunProjection;
+import com.korur.oba.apps.kazan.pullrequestapproval.repository.AgentRunOwnerRepository;
 import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestRunLinkQueryService;
 
 /**
- * Implementation of the agent run lookup of a pull request.
+ * Implementation of the agent run lookup of a pull request, read from
+ * Kazan's own copy of the agent runs of its tickets.
  *
  * The runs are the one the agent's pull request record names, so the owner
  * check refuses the owner of the agent that opened the pull request also when
@@ -41,21 +42,21 @@ import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestRunLinkQu
 @Transactional(readOnly = true)
 public class PullRequestRunLinkQueryServiceImpl implements PullRequestRunLinkQueryService {
 
-    private final AgentRunQueryService agentRunQueryService;
+    private final AgentRunOwnerRepository agentRunOwnerRepository;
 
     @Override
     public Optional<PullRequestRunLink> findRunLink(UUID organizationId, String repositoryFullName, int number) {
-        List<AgentRunOfPullRequestProjection> runs = agentRunQueryService.findRunsOfPullRequest(organizationId,
+        List<PullRequestAgentRunProjection> runs = agentRunOwnerRepository.findRunsOfPullRequest(organizationId,
                 repositoryFullName, number);
         if (runs.isEmpty()) {
             return Optional.empty();
         }
         Set<UUID> agentOwnerUserIds = runs.stream()
-                .flatMap((AgentRunOfPullRequestProjection run) -> Stream.of(run.getRunAgentOwnerUserId(),
+                .flatMap((PullRequestAgentRunProjection run) -> Stream.of(run.getRunAgentOwnerUserId(),
                         run.getCurrentAgentOwnerUserId()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toUnmodifiableSet());
-        AgentRunOfPullRequestProjection first = runs.getFirst();
+        PullRequestAgentRunProjection first = runs.getFirst();
         return Optional.of(new PullRequestRunLink(first.getTicketId(), first.getTicketKey(), agentOwnerUserIds));
     }
 }
