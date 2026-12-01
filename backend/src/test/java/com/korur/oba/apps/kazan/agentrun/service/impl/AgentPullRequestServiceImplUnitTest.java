@@ -110,6 +110,8 @@ class AgentPullRequestServiceImplUnitTest {
     private static final String DELIVERY_ID = UUID.randomUUID().toString();
     private static final String AGENT_CONFIG_PATH = ".claude/settings.json";
     private static final String BASE_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+    // A head GitHub already serves while no push webhook has recorded it yet.
+    private static final String UNRECORDED_SHA = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c";
     private static final int MAX_CI_ROUNDS = 2;
 
     @Mock
@@ -544,6 +546,36 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(0, pullRequest.getFixRunsUsed());
         }
 
+        // A push the webhook has not recorded yet: the run is queued on the head whose files were read.
+        @Test
+        void githubHeadAheadOfTheRecordedHead_queuesTheFixRunOnTheHeadWhoseFilesWereRead() {
+            pendingComments();
+            stubPendingFix();
+            stubHeadOnGithub(OTHER_SHA);
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", OTHER_SHA)), true), List.of());
+            stubQueueable();
+
+            service.queuePendingFix(pullRequest.getId());
+
+            assertEquals(OTHER_SHA, savedRun().getClassifiedHeadSha(), "GitHub's head, not the recorded head");
+            assertEquals(HEAD_SHA, pullRequest.getHeadSha());
+        }
+
+        @Test
+        void githubHeadAheadOfTheRecordedHeadWithAgentConfiguration_holdsTheFixRunOnTheHeadWhoseFilesWereRead() {
+            pendingComments();
+            stubPendingFix();
+            stubHeadOnGithub(OTHER_SHA);
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH, OTHER_SHA)), true),
+                    List.of(AGENT_CONFIG_PATH));
+
+            service.queuePendingFix(pullRequest.getId());
+
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            assertEquals(AgentRunKind.FIX, pullRequest.getHeldRunKind());
+            assertEquals(OTHER_SHA, pullRequest.getHeldHeadSha(), "GitHub's head, not the recorded head");
+        }
+
         @Test
         void runStillOpen_queuesNothing() {
             pendingComments();
@@ -668,6 +700,44 @@ class AgentPullRequestServiceImplUnitTest {
             assertNull(pullRequest.getHeldRunKind());
             assertNull(pullRequest.getHeldHeadSha());
             verify(githubClient).listPullRequestFiles(REPOSITORY, 7);
+        }
+
+        // The recheck reads a head no webhook recorded yet: the run is queued on that head, not the recorded one.
+        @Test
+        void githubHeadAheadOfTheRecordedHeadAndClean_releasesTheRunOnTheHeadWhoseFilesWereRead() {
+            holdCiFixOn(OTHER_SHA);
+            stubLocked();
+            stubPlanApproved();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            stubQueueable();
+            stubHeadOnGithub(UNRECORDED_SHA);
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", UNRECORDED_SHA)), true),
+                    List.of());
+
+            AgentRun released = service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID);
+
+            assertEquals(UNRECORDED_SHA, released.getClassifiedHeadSha(), "GitHub's head, not the recorded head");
+            assertEquals(HEAD_SHA, pullRequest.getHeadSha());
+            assertNull(pullRequest.getHeldRunKind());
+        }
+
+        @Test
+        void githubHeadAheadOfTheRecordedHeadWithAgentConfiguration_holdsAgainOnTheHeadWhoseFilesWereRead() {
+            holdCiFixOn(OTHER_SHA);
+            stubLocked();
+            stubPlanApproved();
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            stubHeadOnGithub(UNRECORDED_SHA);
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH, UNRECORDED_SHA)), true),
+                    List.of(AGENT_CONFIG_PATH));
+
+            ConflictException refused = assertThrows(ConflictException.class,
+                    () -> service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID));
+
+            assertEquals("KAZ_STA_037", refused.getErrorCode());
+            assertEquals(UNRECORDED_SHA, pullRequest.getHeldHeadSha(), "GitHub's head, not the recorded head");
+            assertEquals(UNRECORDED_SHA, refused.getErrorValues().get(AgentPullRequestConstant.FIELD_HELD_HEAD_SHA));
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
 
         @Test
