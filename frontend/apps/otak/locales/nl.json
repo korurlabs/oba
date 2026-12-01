@@ -692,6 +692,7 @@
     "previewNoFiles": "Dit sjabloon heeft nog geen bestanden. Een beheerder uploadt het HTML- en PDF-bestand.",
     "previewFrameTitle": "PDF van {name}",
     "openPdf": "De PDF openen in een nieuw tabblad",
+    "downloadPdf": "De PDF downloaden",
     "types": {
       "PROPOSAL": "Offerte",
       "NDA": "Geheimhoudingsverklaring",
