@@ -65,6 +65,7 @@ import { useProjects, useCreateProject } from "@/features/projects/hooks/use-pro
 import { useSprints } from "@/features/sprints/hooks/use-sprints";
 import { useMilestoneOptions } from "@/features/milestones/hooks/use-milestone-options";
 import { useTicketPageTab, type TicketPageTab } from "../hooks/use-ticket-page-tab";
+import { kayaTicketRunsUrl } from "../lib/kaya-runs-link";
 import {
   resolveAllowedStatuses,
   resolveDetachesFromParent,
@@ -710,10 +711,7 @@ export function TicketFormFields({
    * Kaya, so such a ticket links to them there, in a new tab like the other
    * apps, and the user keeps their place in Kazan.
    */
-  const kayaRunsUrl =
-    mode === "edit" && ticket?.board && (ticket.assignees ?? []).some(isAgent)
-      ? `${kayaUrl}/runs/boards/${ticket.board.id}/tickets/${ticket.id}`
-      : null;
+  const kayaRunsUrl = mode === "edit" && ticket ? kayaTicketRunsUrl(kayaUrl, ticket) : null;
   const assigneeSelect = (
     <SharedSelectField
       isMulti
