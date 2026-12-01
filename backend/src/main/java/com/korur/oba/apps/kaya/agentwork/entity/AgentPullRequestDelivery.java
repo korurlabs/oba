@@ -63,7 +63,7 @@ public class AgentPullRequestDelivery extends BaseEntity {
     private String event;
 
     /**
-     * Time Kazan applied the delivery.
+     * Time Kaya applied the delivery.
      */
     @Column(name = "received_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = false, updatable = false)
     private Instant receivedAt;

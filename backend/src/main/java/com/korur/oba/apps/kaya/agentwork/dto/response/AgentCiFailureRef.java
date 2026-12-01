@@ -11,7 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * One CI workflow run that failed on the pull request's head when its verdict turned RED, served to a CI
- * fix run. Kazan names the workflow and links its run; the session reads the failed jobs and their logs on
+ * fix run. Kaya names the workflow and links its run; the session reads the failed jobs and their logs on
  * GitHub, so the job and the log tail are empty.
  */
 @Schema(description = "Failed CI workflow run served to a CI fix run")

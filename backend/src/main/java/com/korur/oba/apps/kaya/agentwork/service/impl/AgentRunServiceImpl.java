@@ -363,7 +363,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
         boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
         Ticket ticket = ticketOfBoard(boardId, ticketId);
-        // A FIX or CI_FIX run Kazan held because the pull request changes agent configuration waits for a
+        // A FIX or CI_FIX run Kaya held because the pull request changes agent configuration waits for a
         // person who read the diff; their retry releases it through the hold's own release.
         if (ticket.getStatus() != TicketStatus.DONE && hasHeldRun(ticketId)) {
             return agentRunMapper.toResponse(

@@ -25,7 +25,6 @@ import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
-import com.korur.oba.shrine.agent.constant.AgentConstant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -41,20 +40,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * A person's retry and cancel of an agent's run on a ticket, over HTTP. A run spends its owner's session
- * usage and acts on the repository, so only a person controls it: an agent's token is refused with 403
- * AGT_SEC_002, even on its own run, and nothing is queued or ended for it.
+ * usage and acts on the repository, so only a person controls it: an agent's credentials are refused
+ * before any handler, even on its own run, its agent token with 403 AGT_SEC_002 as on all of Kaya's web
+ * API and its machine token, which opens only the machine routes, with 401 KAY_SEC_003, and nothing is
+ * queued or ended for it.
  *
  * A retry queues the kind that failed again: a BUILD on the plan a person approved. When the ticket's open
  * pull request holds a FIX or CI_FIX run because it changes agent configuration, a person's retry releases
  * that run and queues the held kind; an agent's retry leaves the hold in place. A cancel ends the open run
  * as CANCELLED and keeps the ticket's status; a run that has ended keeps its end.
  *
- * Sessions start and end their runs over HTTP with the agent's token, so each test walks the run the way a
- * session and a person do.
+ * Sessions start and end their runs over HTTP with the agent's machine token, so each test walks the run
+ * the way a session and a person do.
  */
 class TicketAgentRunControllerIT extends AbstractAgentRunIT {
 
-    private static final String AGENT_ACTION_REFUSED = "AGT_SEC_002";
     private static final String AGENT_CONFIG_PATH = ".claude/settings.json";
 
     @Autowired
@@ -64,25 +64,27 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
     private AgentPullRequestService agentPullRequestService;
 
     private String agentId;
-    private String token;
+    private String agentToken;
+    private String machineToken;
 
     @BeforeEach
     void setUpAgent() throws Exception {
         agentId = fireableAgent();
-        token = issueToken(tenant, agentId);
+        agentToken = issueToken(tenant, agentId);
+        machineToken = issueMachineToken(agentId);
     }
 
     private String runsOf(String ticketId) {
-        return "/kazan/boards/" + boardId + "/tickets/" + ticketId + "/agent-runs";
+        return ticketRunsPath(ticketId);
     }
 
     private void startAsAgent(String runId) throws Exception {
-        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + runId + "/start"), "{\"sessionId\":\"session\"}"))
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/start"), "{\"sessionId\":\"session\"}"))
                 .andExpect(status().isOk());
     }
 
     private void failAsAgent(String runId) throws Exception {
-        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + runId + "/fail"),
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/fail"),
                         "{\"reason\":\"VERIFICATION_FAILED\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.state").value("FAILED"));
@@ -93,29 +95,24 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     @Test
-    void retryRun_agentsOwnToken_answers403AgentActionRefusedAndQueuesNothing() throws Exception {
+    void retryRun_agentsOwnCredentials_areRefusedAndQueueNothing() throws Exception {
         String ticketId = createTicket(agentId);
         String runId = runIdOf(ticketId, agentId);
         awaitFired(runId);
 
-        mockMvc.perform(asAgent(token, post(runsOf(ticketId) + "/retry"), null))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_AGENT_RUN_CONTROL));
+        assertRefusedToAgentCredentials(agentToken, machineToken, () -> post(runsOf(ticketId) + "/retry"), null);
 
         assertEquals(1L, runCount(ticketId));
     }
 
     @Test
-    void cancelRun_agentsOwnToken_answers403AgentActionRefusedAndKeepsTheRunOpen() throws Exception {
+    void cancelRun_agentsOwnCredentials_areRefusedAndKeepTheRunOpen() throws Exception {
         String ticketId = createTicket(agentId);
         String runId = runIdOf(ticketId, agentId);
         awaitFired(runId);
 
-        mockMvc.perform(asAgent(token, post(runsOf(ticketId) + "/" + runId + "/cancel"), null))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_AGENT_RUN_CONTROL));
+        assertRefusedToAgentCredentials(agentToken, machineToken,
+                () -> post(runsOf(ticketId) + "/" + runId + "/cancel"), null);
 
         assertEquals("QUEUED", run(runId).get("state"));
     }
@@ -154,9 +151,8 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         String pullRequestId = heldCiFixPullRequest(build, number, headSha);
         stubHeadOnGithub(number, headSha, 1);
 
-        mockMvc.perform(asAgent(token, post(runsOf(build.ticketId()) + "/retry"), null))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED));
+        assertRefusedToAgentCredentials(agentToken, machineToken, () -> post(runsOf(build.ticketId()) + "/retry"),
+                null);
         assertEquals("CI_FIX", heldRunKind(pullRequestId), "an agent's retry leaves the hold in place");
 
         String releasedRunId = read(mockMvc.perform(in(tenant, post(runsOf(build.ticketId()) + "/retry"),
@@ -177,7 +173,7 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals("SUCCEEDED", run(build.runId()).get("state"), "the build keeps its end");
         // The head on GitHub is the one the person released, so the run fires and its brief serves that head.
         awaitFired(releasedRunId);
-        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + releasedRunId + "/start"),
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + releasedRunId + "/start"),
                         "{\"sessionId\":\"session-ci-fix\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pullRequest.number").value(number))

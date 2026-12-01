@@ -185,7 +185,7 @@ public interface AgentRunMapper {
     AgentPullRequestRef toPullRequestRef(AgentPullRequest pullRequest, String headSha);
 
     /**
-     * Maps a failed workflow run of the pull request's head as a CI fix run's brief serves it. Kazan stores
+     * Maps a failed workflow run of the pull request's head as a CI fix run's brief serves it. Kaya stores
      * the workflow and its run, not its jobs or their logs, so the job and the log tail stay empty.
      *
      * @param failure the stored failed run

@@ -12,7 +12,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 
 /**
  * Constants for the loop on a pull request an agent run opened: the GitHub actions and states it
- * reads, the marker of the agent's own comments, the reasons a run records and the comments Kazan
+ * reads, the marker of the agent's own comments, the reasons a run records and the comments Kaya
  * writes on the ticket in the agent's name.
  *
  * Kept final with a private constructor to prevent instantiation or extension.

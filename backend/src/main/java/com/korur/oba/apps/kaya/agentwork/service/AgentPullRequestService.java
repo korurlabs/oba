@@ -16,14 +16,14 @@ import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Write operations of the loop on a pull request an agent run opened: the head, the end of the
- * pull request, the review that counts, the CI verdict, and the FIX and CI_FIX runs Kazan queues
+ * pull request, the review that counts, the CI verdict, and the FIX and CI_FIX runs Kaya queues
  * by itself or holds.
  *
  * A change that arrives as a GitHub delivery is applied once: the delivery ID is recorded in the
  * transaction that applies it, so a redelivery changes nothing. Every change locks the pull
  * request's row first, so a delivery, the sweeper and a person's release never interleave.
  *
- * Before a FIX or CI_FIX run that Kazan queues by itself, the changed files are read on GitHub; a
+ * Before a FIX or CI_FIX run that Kaya queues by itself, the changed files are read on GitHub; a
  * pull request that touches agent configuration, or whose files cannot be read in full, holds the
  * run until a person reads the diff and releases it.
  */

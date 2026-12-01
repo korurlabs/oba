@@ -35,10 +35,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * A BUILD run's finish links the pull request its session reports, over HTTP with the agent's token, and
- * that link is what keeps the agent's owner from approving the agent's own work: after the finish, the
- * owner's approval of the pull request is refused with 403 KAZ_SEC_012 and reason AGENT_OWNER, and no
- * approval is stored or posted. A pull request whose head branch lives in a fork is refused at the finish
+ * A BUILD run's finish links the pull request its session reports, over HTTP with the agent's machine
+ * token, and that link is what keeps the agent's owner from approving the agent's own work: after the
+ * finish, the owner's approval of the pull request is refused with 403 KAZ_SEC_012 and reason AGENT_OWNER,
+ * and no approval is stored or posted. A pull request whose head branch lives in a fork is refused at the finish
  * with 403 KAY_AGW_002, nothing is linked and the run stays RUNNING.
  *
  * GitHub is played by the GitHub client spies, as in the approval tests: the tenant's organization stands
@@ -56,7 +56,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
     private GithubApprovalsClient githubApprovalsClient;
 
     private String agentId;
-    private String token;
+    private String machineToken;
     private BuildRun build;
     private int number;
     private String headSha;
@@ -65,7 +65,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
     @BeforeEach
     void setUpStartedBuildRun() throws Exception {
         agentId = fireableAgent();
-        token = issueToken(tenant, agentId);
+        machineToken = issueMachineToken(agentId);
         build = queuedBuildRun(agentId);
         number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
         headSha = randomSha();
@@ -83,7 +83,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
                 .when(githubClient).listPullRequestFiles(APPROVAL_REPOSITORY, number);
         doReturn(true).when(githubApprovalsClient).isConfigured();
 
-        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + build.runId() + "/start"),
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + build.runId() + "/start"),
                         "{\"sessionId\":\"session-build\"}"))
                 .andExpect(status().isOk());
     }
@@ -112,7 +112,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
     void finishRun_buildRunReportsItsPullRequest_linksItAndTheOwnersApprovalIsRefusedAsAgentOwner() throws Exception {
         stubPullRequest(APPROVAL_REPOSITORY);
 
-        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + build.runId() + "/finish"),
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + build.runId() + "/finish"),
                         "{\"pullRequestUrl\":\"" + url + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.state").value("SUCCEEDED"));
@@ -142,7 +142,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
     void finishRun_pullRequestFromAFork_answers403AndLinksNothingAndKeepsTheRunRunning() throws Exception {
         stubPullRequest("someone-else/" + APPROVAL_REPOSITORY.substring(APPROVAL_REPOSITORY.indexOf('/') + 1));
 
-        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + build.runId() + "/finish"),
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + build.runId() + "/finish"),
                         "{\"pullRequestUrl\":\"" + url + "\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_002"));

@@ -24,7 +24,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 public class AgentPullRequestProperties {
 
     /**
-     * CI_FIX runs Kazan queues by itself for one pull request. Kazan, not the session, counts them,
+     * CI_FIX runs Kaya queues by itself for one pull request. Kaya, not the session, counts them,
      * so a fix that keeps failing stops and a person takes over.
      */
     private int maxCiRounds = 2;
@@ -42,7 +42,7 @@ public class AgentPullRequestProperties {
     private int maxFixRuns = 10;
 
     /**
-     * How long after a push Kazan waits for a workflow run on the head before it treats CI as not
+     * How long after a push Kaya waits for a workflow run on the head before it treats CI as not
      * run and moves the ticket to review.
      */
     private Duration ciMissingAfter = Duration.ofMinutes(30);
@@ -59,7 +59,7 @@ public class AgentPullRequestProperties {
     private int maxFiresPerRun = 2;
 
     /**
-     * How long Kazan waits after the vendor failed or refused a fire for its limit before it fires
+     * How long Kaya waits after the vendor failed or refused a fire for its limit before it fires
      * the run again.
      */
     private Duration refireWait = Duration.ofMinutes(5);

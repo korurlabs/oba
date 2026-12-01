@@ -35,7 +35,7 @@ import com.korur.oba.connect.github.dto.GithubWorkflowRunPayload;
  * the verdict red or keep it pending. A run whose head repository GitHub leaves out is not counted
  * either, since nothing shows it is the pull request's own.
  *
- * Kazan, not the agent's session, counts the CI_FIX rounds, and {@link #hasFixRoundLeft} is the
+ * Kaya, not the agent's session, counts the CI_FIX rounds, and {@link #hasFixRoundLeft} is the
  * cap: a failing fix stops after the configured rounds and a person takes over.
  *
  * @param state      the verdict
@@ -93,7 +93,7 @@ public record CiVerdict(AgentPullRequestCiState state, List<GithubWorkflowRunPay
     }
 
     /**
-     * Tells whether Kazan may queue another CI_FIX run for the pull request.
+     * Tells whether Kaya may queue another CI_FIX run for the pull request.
      *
      * @param roundsUsed the CI_FIX runs queued for the pull request since the count was last reset
      * @param maxRounds  the cap

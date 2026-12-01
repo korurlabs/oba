@@ -881,7 +881,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     /**
      * A CI_FIX run is due on a red head while rounds are left, nothing is held and no CI_FIX run
      * was queued since the head was pushed: a fix run that failed without a push, or that a person
-     * cancelled, is retried by a person, not again by Kazan.
+     * cancelled, is retried by a person, not again by Kaya.
      */
     private boolean isCiFixDue(AgentPullRequest pullRequest) {
         return pullRequest.getHeldRunKind() == null
@@ -943,7 +943,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     /**
      * Reads the changed files of the pull request on the head read right before them. A failed or partial
      * read holds the run, and so does a list that does not show it was read on that head, so a file list
-     * Kazan could not see in full on that head never lets agent configuration through.
+     * Kaya could not see in full on that head never lets agent configuration through.
      *
      * Each entry names the commit GitHub read it from: the head for a file the pull request adds or
      * changes, the base for a file it removes. Whoever pushes can move the head away and back while the

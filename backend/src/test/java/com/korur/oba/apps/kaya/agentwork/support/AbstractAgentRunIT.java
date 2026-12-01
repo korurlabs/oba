@@ -10,6 +10,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -30,6 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Supplier;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
@@ -38,6 +40,7 @@ import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
 import com.korur.oba.connect.routine.core.constant.RoutineConstant;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.support.AbstractAgentIT;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
@@ -49,13 +52,18 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Base of the agent run integration tests: per test an organization with a board and a sprint, a
- * published version of every loop workflow, agents that may be fired (a routine, and the tenant's OWNER
- * as their ACTIVE human owner), tickets created and changed through the real endpoints as the OWNER,
- * and the run rows read back from the database.
+ * published version of every loop workflow, agents that may be fired (a routine, the Kazan and Kaya
+ * grants, and the tenant's OWNER as their ACTIVE human owner), tickets created and changed through the
+ * real endpoints as the OWNER, and the run rows read back from the database.
+ *
+ * An agent's session calls its runs with the machine token an admin registered for the agent, on the
+ * machine routes under {@link #AGENT_RUNS}; a person controls the runs of a ticket with a JWT on the routes
+ * under {@link #ticketRunsPath(String)}.
  *
  * The vendor client is a spy that answers every fire as started with {@link #SESSION_URL}, so no test
  * calls Anthropic; everything else is the real application, the fire after the commit on the routine
@@ -67,6 +75,9 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     protected static final String SECRET = "sk-ant-routine-secret-0123456789";
     protected static final String SESSION_URL = "https://claude.ai/code/session_fired";
     protected static final String TITLE = "Ticket";
+    protected static final String AGENT_RUNS = "/kaya/delivery/agent-runs/";
+    protected static final String AGENT_ACTION_REFUSED = "AGT_SEC_002";
+    protected static final String MACHINE_TOKEN_REFUSED = "KAY_SEC_003";
 
     @MockitoSpyBean
     protected AnthropicRoutineClient anthropicRoutineClient;
@@ -99,14 +110,33 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
         publishAgentWorkflows(tenant);
     }
 
-    /** A ROUTINE agent with a routine, owned by the tenant's OWNER, so a person's assignment fires it. */
+    /**
+     * A ROUTINE agent with a routine, owned by the tenant's OWNER, so a person's assignment fires it. It holds
+     * Kazan for its tickets and Kaya for the machine routes its session calls.
+     */
     protected String fireableAgent() throws Exception {
-        String agentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN");
+        String agentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN",
+                "KAYA");
         giveAgentToTenantOwner(tenant, agentId);
         mockMvc.perform(in(tenant, put("/organizations/" + tenant.id() + "/agents/" + agentId + "/routine"),
                         ownerJwt(tenant), "{\"routineId\":\"" + ROUTINE_ID + "\",\"routineSecret\":\"" + SECRET + "\"}"))
                 .andExpect(status().isOk());
         return agentId;
+    }
+
+    /**
+     * Registers a Kaya machine for the user as the tenant's OWNER and returns its token, shown once. For an
+     * agent it is the credential its hosted session calls its runs with.
+     */
+    protected String issueMachineToken(String userId) throws Exception {
+        return read(mockMvc.perform(in(tenant, post("/kaya/machines"), ownerJwt(tenant),
+                        "{\"machineName\":\"cloud-" + uniqueSuffix() + "\",\"userId\":\"" + userId + "\"}"))
+                .andExpect(status().isCreated()).andReturn(), "$.data.token");
+    }
+
+    /** The route of a person's calls on the ticket's agent work: the read, decisions, Start, sends, run control. */
+    protected String ticketRunsPath(String ticketId) {
+        return "/kaya/runs/boards/" + boardId + "/tickets/" + ticketId;
     }
 
     /** The user id of the tenant's MEMBER, a person assignee that never queues a run. */
@@ -184,13 +214,30 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     }
 
     /**
-     * Adds the agent token, the organization header and, when a body is given, the JSON content type: a call
-     * of the agent's hosted session.
+     * Adds the bearer token and, when a body is given, the JSON content type: a call of the agent's hosted
+     * session. The token names its organization, so the call carries no organization header.
      */
     protected <B extends AbstractMockHttpServletRequestBuilder<B>> B asAgent(String token, B builder, String body) {
-        B prepared = builder.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .header("X-Organization-ID", tenant.id());
+        B prepared = builder.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
         return body == null ? prepared : prepared.contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    /**
+     * Sends a person's call with each credential an agent holds and expects both refused before any handler
+     * runs: the agent token is refused on Kaya's web API with 403 AGT_SEC_002, and the machine token, which
+     * opens only the machine routes, with 401 KAY_SEC_003.
+     *
+     * @param call builds a fresh request for each send
+     */
+    protected void assertRefusedToAgentCredentials(String agentToken, String machineToken,
+            Supplier<MockHttpServletRequestBuilder> call, String body) throws Exception {
+        mockMvc.perform(asAgent(agentToken, call.get(), body))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
+                .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_KAYA_ACCESS));
+        mockMvc.perform(asAgent(machineToken, call.get(), body))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value(MACHINE_TOKEN_REFUSED));
     }
 
     /**

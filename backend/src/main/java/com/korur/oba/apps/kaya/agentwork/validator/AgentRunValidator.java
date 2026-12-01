@@ -705,7 +705,7 @@ public class AgentRunValidator {
     }
 
     /**
-     * Refuses the start of a run that waits for another ticket's build on the same files. Kazan never fires
+     * Refuses the start of a run that waits for another ticket's build on the same files. Kaya never fires
      * such a run, so only a session that read the run id elsewhere asks.
      *
      * @param run the run to start

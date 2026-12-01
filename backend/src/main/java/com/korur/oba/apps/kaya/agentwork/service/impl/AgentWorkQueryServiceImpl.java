@@ -56,8 +56,8 @@ import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServic
  * Implementation of the read behind the agent panel of a ticket.
  *
  * The review is read on GitHub under no transaction, so no database connection waits on it; each lookup
- * in Kazan's own records runs in a transaction of its own. A GitHub failure empties only the review and
- * marks it unavailable: the runs, plans and pull request are Kazan's own records and stay readable, and
+ * in Kaya's own records runs in a transaction of its own. A GitHub failure empties only the review and
+ * marks it unavailable: the runs, plans and pull request are Kaya's own records and stay readable, and
  * the review is never shown in part.
  */
 @Service
@@ -165,7 +165,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         } catch (RuntimeException e) {
             // rule-10-no-op -- reason: logged as an error with the failure attached and surfaced to the
             // reader as an unavailable review, so the empty list is never taken for a pull request without
-            // review, while Kazan's own runs, plans and pull request stay readable.
+            // review, while Kaya's own runs, plans and pull request stay readable.
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE, REVIEW_COMMENTS_UNREADABLE, e, pullRequest.getId(),
                     pullRequest.getRepositoryFullName(), pullRequest.getNumber());
             return new ReviewRead(List.of(), true);

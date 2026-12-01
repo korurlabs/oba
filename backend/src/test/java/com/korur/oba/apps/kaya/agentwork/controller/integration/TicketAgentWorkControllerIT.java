@@ -30,7 +30,6 @@ import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
-import com.korur.oba.shrine.agent.constant.AgentConstant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -44,7 +43,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
-    private static final String AGENT_ACTION_REFUSED = "AGT_SEC_002";
     private static final String SHARED_DIRECTORY = "backend/src/";
     private static final long DIFF_COMMENT_ID = 7_000_001L;
     private static final long ISSUE_COMMENT_ID = 7_000_002L;
@@ -57,20 +55,22 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     private GithubClient githubClient;
 
     private String agentId;
-    private String token;
+    private String agentToken;
+    private String machineToken;
 
     @BeforeEach
     void setUpAgent() throws Exception {
         agentId = fireableAgent();
-        token = issueToken(tenant, agentId);
+        agentToken = issueToken(tenant, agentId);
+        machineToken = issueMachineToken(agentId);
     }
 
     private String ticketPath(String ticketId) {
-        return "/kazan/boards/" + boardId + "/tickets/" + ticketId;
+        return ticketRunsPath(ticketId);
     }
 
     private String decisionPath(String ticketId, String planId) {
-        return ticketPath(ticketId) + "/agent-plans/" + planId + "/decision";
+        return ticketPath(ticketId) + "/plans/" + planId + "/decision";
     }
 
     private static String decision(int versionNumber, String decision, String comment) {
@@ -85,7 +85,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         String ticketId = createTicket(agentId);
         String runId = runIdOf(ticketId, agentId);
         awaitFired(runId);
-        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/" + runId + "/cancel"), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/" + runId + "/cancel"), ownerJwt(tenant),
                         null))
                 .andExpect(status().isOk());
         return ticketId;
@@ -188,14 +188,12 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     }
 
     @Test
-    void decidePlan_agentsOwnToken_answers403AgentActionRefusedAndLeavesThePlanUnchanged() throws Exception {
+    void decidePlan_agentsOwnCredentials_areRefusedAndLeaveThePlanUnchanged() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
         String planId = proposedPlan(ticketId, 1, "frontend/");
 
-        mockMvc.perform(asAgent(token, post(decisionPath(ticketId, planId)), decision(1, "APPROVE", null)))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_AGENT_PLAN_DECIDE));
+        assertRefusedToAgentCredentials(agentToken, machineToken, () -> post(decisionPath(ticketId, planId)),
+                decision(1, "APPROVE", null));
 
         assertStillProposed(planId);
         assertEquals(0L, runsOfKind(ticketId, "BUILD"));
@@ -240,7 +238,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs WHERE id = ?::uuid "
                 + "AND waiting_for_ticket_id IS NOT NULL", waitingRunId), "the other ticket still builds");
 
-        mockMvc.perform(in(tenant, post(ticketPath(other.ticketId()) + "/agent-runs/" + other.runId() + "/cancel"),
+        mockMvc.perform(in(tenant, post(ticketPath(other.ticketId()) + "/" + other.runId() + "/cancel"),
                         ownerJwt(tenant), null))
                 .andExpect(status().isOk());
         agentRunSweepService.fireQueuedRuns();
@@ -255,7 +253,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     void startPlanRun_assignedAgentOnTodoTicketWithoutOpenRun_answers201AndQueuesAPlanRun() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
 
-        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/start"), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + agentId + "\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.kind").value("PLAN"))
@@ -269,7 +267,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     void startPlanRun_ticketHasAnOpenRun_answers409() throws Exception {
         String ticketId = createTicket(agentId);
 
-        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/start"), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + agentId + "\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_016"));
@@ -283,7 +281,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         String ticketId = ticketWithEndedPlanRun();
         assertEquals(200, updateTicket(ticketId, "{\"status\":\"IN_PROGRESS\"}").getResponse().getStatus());
 
-        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/start"), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + agentId + "\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_031"));
@@ -296,7 +294,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     void startPlanRun_userIsNotAnAssignedAgent_answers422() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
 
-        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/start"), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + personId() + "\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_011"));
@@ -314,21 +312,18 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                     """, tenant.id(), ticketId, agentId, ownerUserId(tenant));
         }
 
-        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/start"), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + agentId + "\"}"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.error.code").value("GEN_API_004"));
     }
 
     @Test
-    void startPlanRun_agentsOwnToken_answers403AgentActionRefusedAndQueuesNothing() throws Exception {
+    void startPlanRun_agentsOwnCredentials_areRefusedAndQueueNothing() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
 
-        mockMvc.perform(asAgent(token, post(ticketPath(ticketId) + "/agent-runs/start"),
-                        "{\"agentUserId\":\"" + agentId + "\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_AGENT_RUN_CONTROL));
+        assertRefusedToAgentCredentials(agentToken, machineToken, () -> post(ticketPath(ticketId) + "/start"),
+                "{\"agentUserId\":\"" + agentId + "\"}");
 
         assertEquals(1L, runsOfKind(ticketId, "PLAN"));
     }
@@ -417,7 +412,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         PullRequestUnderReview review = pullRequestUnderReview(true);
 
         String runId = read(mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId())
-                                + "/agent-runs/send-review"), ownerJwt(tenant),
+                                + "/send-review"), ownerJwt(tenant),
                         sendBody(issueComment(), diffComment())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.fixPending").value(false))
@@ -435,7 +430,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         // An edit on GitHub after the send does not change what the agent is asked to fix.
         stubDiffComment(review.number(), "Edited after the send");
         awaitFired(runId);
-        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + runId + "/start"),
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + runId + "/start"),
                         "{\"sessionId\":\"session-review\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.reviewComments.length()").value(2))
@@ -451,7 +446,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     void sendReview_runOpen_answers202AndKeepsTheCommentsUntilTheRunEnds() throws Exception {
         PullRequestUnderReview review = pullRequestUnderReview(false);
 
-        mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId()) + "/agent-runs/send-review"),
+        mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId()) + "/send-review"),
                         ownerJwt(tenant), sendBody(diffComment())))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.fixPending").value(true))
@@ -471,7 +466,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     void sendReview_idThatIsNotACountingCommentOfItsKind_answers422AndQueuesNothing() throws Exception {
         PullRequestUnderReview review = pullRequestUnderReview(true);
 
-        mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId()) + "/agent-runs/send-review"),
+        mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId()) + "/send-review"),
                         ownerJwt(tenant), sendBody(diffComment(),
                                 named(AgentReviewCommentKind.ISSUE_COMMENT, DIFF_COMMENT_ID))))
                 .andExpect(status().isUnprocessableEntity())
@@ -482,14 +477,11 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     }
 
     @Test
-    void sendReview_agentsOwnToken_answers403AgentActionRefusedAndQueuesNothing() throws Exception {
+    void sendReview_agentsOwnCredentials_areRefusedAndQueueNothing() throws Exception {
         PullRequestUnderReview review = pullRequestUnderReview(true);
 
-        mockMvc.perform(asAgent(token, post(ticketPath(review.build().ticketId()) + "/agent-runs/send-review"),
-                        sendBody(diffComment())))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
-                .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_AGENT_RUN_CONTROL));
+        assertRefusedToAgentCredentials(agentToken, machineToken,
+                () -> post(ticketPath(review.build().ticketId()) + "/send-review"), sendBody(diffComment()));
 
         assertEquals(0L, runsOfKind(review.build().ticketId(), "FIX"));
     }
@@ -498,7 +490,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     void sendReview_ticketWithoutAPullRequest_answers404() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
 
-        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/send-review"), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/send-review"), ownerJwt(tenant),
                         sendBody(diffComment())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_014"));
@@ -507,7 +499,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     // ---------- agent work ----------
 
     private String agentWorkPath(String ticketId) {
-        return ticketPath(ticketId) + "/agent-work";
+        return ticketPath(ticketId);
     }
 
     /** Adds the user to the board with the given role, as the board's OWNER does. */
@@ -617,15 +609,12 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.pullRequest.ciState").value("PENDING"));
     }
 
-    // Reading starts no work, so the agent's own session on the board reads the panel too, never as a decider.
+    // Kaya's web API serves people, so the agent's session does not read the panel, not even on the board.
     @Test
-    void getAgentWork_agentsOwnTokenOnTheBoard_answers200AndMayNotDecide() throws Exception {
+    void getAgentWork_agentsOwnCredentialsOnTheBoard_areRefused() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
         addToBoard(agentId, "MEMBER");
 
-        mockMvc.perform(asAgent(token, get(agentWorkPath(ticketId)), null))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.runs.length()").value(1))
-                .andExpect(jsonPath("$.data.callerCanDecide").value(false));
+        assertRefusedToAgentCredentials(agentToken, machineToken, () -> get(agentWorkPath(ticketId)), null);
     }
 }

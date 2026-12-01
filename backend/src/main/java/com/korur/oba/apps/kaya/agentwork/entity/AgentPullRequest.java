@@ -37,7 +37,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * Entity representing a pull request an agent run opened for a ticket, with
  * the run that opened it, its check verdict, the counters that cap the
  * automatic rounds, the review comments waiting for an active run to end,
- * and the hold that keeps Kazan from firing a run itself.
+ * and the hold that keeps Kaya from firing a run itself.
  *
  * The run names exactly which agent opened the pull request, so the approval
  * check refuses the owner of that agent without inferring the agent from the
@@ -199,7 +199,7 @@ public class AgentPullRequest extends BaseEntity {
     private Instant headPushedAt;
 
     /**
-     * Kind of the run Kazan holds instead of firing it, because the pull
+     * Kind of the run Kaya holds instead of firing it, because the pull
      * request changes agent configuration; null when no run is held.
      */
     @Enumerated(EnumType.STRING)

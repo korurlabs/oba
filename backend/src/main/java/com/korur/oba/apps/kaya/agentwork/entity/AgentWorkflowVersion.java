@@ -25,7 +25,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
  * Entity holding one published version of a named agent workflow, the text
- * Kazan serves a run instead of a workflow file of the checkout, so a branch
+ * Kaya serves a run instead of a workflow file of the checkout, so a branch
  * cannot change what its own run follows.
  *
  * A version is never changed after its publish, apart from which version of

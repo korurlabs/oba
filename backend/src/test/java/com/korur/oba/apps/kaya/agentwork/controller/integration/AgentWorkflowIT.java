@@ -202,9 +202,13 @@ class AgentWorkflowIT extends AbstractAgentRunIT {
                 tenant.id(), name);
     }
 
-    /** A ROUTINE agent of the tenant that holds the ADMIN role; returns its token. */
+    /**
+     * A ROUTINE agent of the tenant that holds the ADMIN role and the Kazan and Kaya grants, so only the
+     * refusal of agents stops its calls; returns its token.
+     */
     private String adminAgentToken() throws Exception {
-        String agentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN");
+        String agentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAZAN",
+                "KAYA");
         String token = issueToken(tenant, agentId);
         jdbcTemplate.update("UPDATE shrine.organization_members SET role = 'ADMIN'::shrine_organization_member_role_enum "
                 + "WHERE user_id = ?::uuid", agentId);
