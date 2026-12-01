@@ -3,9 +3,12 @@ package agentrun
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/agentrun"
@@ -54,13 +57,28 @@ func TestStartPrintsTheServedWorkflowAndIgnoresTheCheckout(t *testing.T) {
 
 func TestStartRefusesAWorkflowThatDoesNotMatchItsHash(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("POST "+startPath, http.StatusOK, briefJSON(t, servedWorkflow, agentrun.SHA256("another text")))
+	api.Respond("POST "+startPath, http.StatusOK, briefJSON(t, workflowJSON(servedWorkflow, agentrun.SHA256("another text"))))
 
 	out, _, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
 	if err == nil || !strings.Contains(err.Error(), "do not follow it") {
 		t.Fatalf("got %v, want the hash refusal", err)
 	}
 	if exitCode(err) != 1 || strings.Contains(out, "Served step") {
+		t.Errorf("exit %d, output %q", exitCode(err), out)
+	}
+}
+
+// Without a served workflow the session has no version to follow, and it must not fall back on a
+// workflow file of its checkout.
+func TestStartRefusesABriefWithoutAWorkflow(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("POST "+startPath, http.StatusOK, briefJSON(t, nil))
+
+	out, _, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
+	if err == nil || !strings.Contains(err.Error(), "serves no workflow") {
+		t.Fatalf("got %v, want the refusal of a brief without a workflow", err)
+	}
+	if exitCode(err) != 1 || out != "" {
 		t.Errorf("exit %d, output %q", exitCode(err), out)
 	}
 }
@@ -259,6 +277,40 @@ func TestCloudRunRefusesAnUnencryptedAPI(t *testing.T) {
 	}
 	if calls := api.Calls(); len(calls) != 0 {
 		t.Errorf("calls = %v", calls)
+	}
+}
+
+// A redirect would carry the body and the organization header of a run call to wherever it
+// points, plain http included, where the proxy would add the network secret to a request on the
+// wire. A cloud run follows none: the 3xx answer itself is the refusal.
+func TestCloudRunFollowsNoRedirect(t *testing.T) {
+	var elsewhere atomic.Int32
+	brief := servedBrief(t)
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		elsewhere.Add(1)
+		clitest.WriteJSON(w, brief)
+	}))
+	t.Cleanup(target.Close)
+
+	for _, status := range []int{http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
+		http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			api := newCloudAPI(t)
+			api.Handle("POST "+startPath, func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, target.URL+r.URL.Path, status)
+			})
+
+			out, _, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
+			if err == nil {
+				t.Fatalf("a start answered with %d was accepted:\n%s", status, out)
+			}
+			if code := exitCode(err); code == 0 || code == exitRunStopped {
+				t.Errorf("exit %d (%v), want a refusal other than %d", code, err, exitRunStopped)
+			}
+		})
+	}
+	if n := elsewhere.Load(); n != 0 {
+		t.Errorf("the redirect target received %d requests, want none", n)
 	}
 }
 

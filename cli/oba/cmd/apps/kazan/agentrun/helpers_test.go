@@ -71,13 +71,13 @@ func run(t *testing.T, args ...string) (string, string, error) {
 	return clitest.RunCLI(t, newRoot(), "", append([]string{"kazan"}, args...)...)
 }
 
-// briefJSON is the answer of a start of a fix run, serving content with the hash sha.
-func briefJSON(t *testing.T, content, sha string) string {
+// briefJSON is the answer of a start of a fix run that serves workflow; nil serves none.
+func briefJSON(t *testing.T, workflow map[string]any) string {
 	t.Helper()
 	brief := map[string]any{
 		"runId": idRun, "kind": "FIX", "deadlineAt": "2026-12-01T11:00:00Z", "agentUserId": "a1",
 		"agentName": "Builder", "ownerName": "Ada Lovelace",
-		"workflow":       map[string]any{"name": "agent-run-fix", "versionNumber": 3, "content": content, "sha256": sha},
+		"workflow":       workflow,
 		"ticket":         map[string]any{"id": idTicket, "key": "OPS-12", "title": "Fix the export", "description": "The export drops rows.", "boardId": "b1"},
 		"repository":     "korurlabs/sandbox",
 		"branch":         "kazan/ops-12",
@@ -94,9 +94,14 @@ func briefJSON(t *testing.T, content, sha string) string {
 	return string(encoded)
 }
 
+// workflowJSON is the workflow of a brief, serving content with the hash sha.
+func workflowJSON(content, sha string) map[string]any {
+	return map[string]any{"name": "agent-run-fix", "versionNumber": 3, "content": content, "sha256": sha}
+}
+
 func servedBrief(t *testing.T) string {
 	t.Helper()
-	return briefJSON(t, servedWorkflow, agentrun.SHA256(servedWorkflow))
+	return briefJSON(t, workflowJSON(servedWorkflow, agentrun.SHA256(servedWorkflow)))
 }
 
 // writeFile writes content to name in a new temporary folder and returns its path.

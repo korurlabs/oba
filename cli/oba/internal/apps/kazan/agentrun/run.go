@@ -51,8 +51,9 @@ func Next(c Caller) (*Run, error) {
 	return &run, nil
 }
 
-// Start starts the run in the session sessionID and returns its brief. The served workflow text
-// must hash to the served SHA-256, so the session follows exactly the version the brief names.
+// Start starts the run in the session sessionID and returns its brief. The brief must serve a
+// workflow, and its text must hash to the served SHA-256, so the session follows exactly the
+// version the brief names and never falls back on a workflow file of its checkout.
 func Start(c Caller, runID, sessionID, sessionURL string) (Brief, error) {
 	req := startRequest{SessionID: sessionID}
 	if sessionURL != "" {
@@ -66,11 +67,12 @@ func Start(c Caller, runID, sessionID, sessionURL string) (Brief, error) {
 	if err != nil {
 		return Brief{}, err
 	}
-	if brief.Workflow != nil {
-		if got := SHA256(brief.Workflow.Content); got != brief.Workflow.SHA256 {
-			return Brief{}, fmt.Errorf("the served workflow %s version %d hashes to %s, not to the served %s; do not follow it",
-				brief.Workflow.Name, brief.Workflow.VersionNumber, got, brief.Workflow.SHA256)
-		}
+	if brief.Workflow == nil {
+		return Brief{}, fmt.Errorf("the brief of run %s serves no workflow, so there is no version to follow; do not work the run", runID)
+	}
+	if got := SHA256(brief.Workflow.Content); got != brief.Workflow.SHA256 {
+		return Brief{}, fmt.Errorf("the served workflow %s version %d hashes to %s, not to the served %s; do not follow it",
+			brief.Workflow.Name, brief.Workflow.VersionNumber, got, brief.Workflow.SHA256)
 	}
 	return brief, nil
 }

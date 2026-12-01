@@ -42,7 +42,8 @@ type Caller interface {
 // current organization. In a cloud run the VM holds no credential: the egress proxy of the cloud
 // environment adds the agent token to every request to the API host, so the caller sends no
 // Authorization header, ignores OBA_TOKEN with a warning on warnings, and reads the agent's
-// organization from /users/me.
+// organization from /users/me. It follows no redirect either, so a run's calls only ever reach the
+// API host the run chose.
 func Connect(warnings io.Writer) (Caller, error) {
 	if !machine.Cloud() {
 		return session.OrganizationClient()
@@ -54,12 +55,20 @@ func Connect(warnings io.Writer) (Caller, error) {
 	if err := checkTransport(baseURL); err != nil {
 		return nil, err
 	}
-	lookup := &proxied{baseURL: baseURL, http: &http.Client{Timeout: requestTimeout, Transport: httplog.Transport}, unrecorded: true}
+	httpClient := &http.Client{
+		Timeout:   requestTimeout,
+		Transport: httplog.Transport,
+		// A redirect would carry the body and the organization header of a call to wherever it
+		// points, plain http included, where the proxy would add the network secret to a request
+		// on the wire; the 3xx answer itself comes back as a refusal.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	lookup := &proxied{baseURL: baseURL, http: httpClient, unrecorded: true}
 	orgID, err := organizationOf(lookup)
 	if err != nil {
 		return nil, err
 	}
-	return &proxied{baseURL: baseURL, orgID: orgID, http: lookup.http}, nil
+	return &proxied{baseURL: baseURL, orgID: orgID, http: httpClient}, nil
 }
 
 // checkTransport refuses a cloud call that would leave the VM unencrypted: the proxy can only add
