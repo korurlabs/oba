@@ -486,7 +486,7 @@ public class AgentRunValidator {
     }
 
     /**
-     * @param run            the build run
+     * @param run            the plan or build run
      * @param organizationId its organization, which does not own the GitHub integration
      * @return AGW_GITHUB_NOT_CONFIGURED, logged
      */
@@ -498,9 +498,9 @@ public class AgentRunValidator {
     }
 
     /**
-     * @param run        the build run
-     * @param repository the repository the URL names, which the GitHub installation does not list, so it is
-     *                   not a repository of the GitHub organization the installation belongs to
+     * @param run        the plan or build run
+     * @param repository the repository the plan or the pull request URL names, which the GitHub installation
+     *                   does not list, so it is not a repository an organization Owner gave the installation
      * @return AGW_GITHUB_REPOSITORY_NOT_FOUND naming the repository, logged
      */
     public NotFoundException githubRepositoryNotFound(AgentRun run, String repository) {

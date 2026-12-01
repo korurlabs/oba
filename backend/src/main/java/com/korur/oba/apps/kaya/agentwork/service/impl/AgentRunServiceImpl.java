@@ -332,9 +332,13 @@ public class AgentRunServiceImpl implements AgentRunService {
         agentRunValidator.ensureRunning(run);
         RepositoryResponse repository = agentRunValidator.ensureRepositoryAllowed(run, request.repository(),
                 findListedRepository(run.getOrganizationId(), request.repository()));
-        // The list stores host/owner/name; the plan keeps the GitHub "owner/name" its pull requests carry.
-        String repositoryFullName = repository.remoteUrl()
-                .substring(repository.remoteUrl().indexOf(AgentRunConstant.REPOSITORY_SEPARATOR) + 1);
+        // Any live machine token adds a repository to the Kaya list by recording a session in it, the agent's
+        // own token included, so the list alone would let an agent widen where it may change code. The
+        // repositories of the GitHub App installation are chosen by an organization Owner on GitHub, so a plan
+        // must also name one of those, and it keeps the name as the installation spells it, the name its pull
+        // requests carry.
+        String repositoryFullName = installedRepository(run, repository.remoteUrl()
+                .substring(repository.remoteUrl().indexOf(AgentRunConstant.REPOSITORY_SEPARATOR) + 1));
         agentRunValidator.ensureFileScope(run, request.fileScope());
         // A person's cancel, a session's fail or finish and a ticket change end a run only while they hold
         // its ticket row. Under that row the run's stored state holds until this submit commits, so a run
@@ -728,20 +732,36 @@ public class AgentRunServiceImpl implements AgentRunService {
      * {@link #linkPullRequest} stores the link once the ticket row is locked.
      */
     private PullRequestOnGithub readPullRequest(AgentRun run, PullRequestCoordinates coordinates) {
-        UUID organizationId = run.getOrganizationId();
-        if (!githubClient.isEnabledFor(organizationId)) {
-            throw agentRunValidator.githubNotConfigured(run, organizationId);
-        }
-        String repository = githubClient.listRepositories().stream()
-                .map(GithubRepositoryPayload::fullName)
-                .filter((String fullName) -> fullName.equalsIgnoreCase(coordinates.repository()))
-                .findFirst()
-                .orElseThrow(() -> agentRunValidator.githubRepositoryNotFound(run, coordinates.repository()));
+        String repository = installedRepository(run, coordinates.repository());
         GithubPullRequestPayload pullRequest = githubClient.getPullRequest(repository, coordinates.number())
                 .orElseThrow(() -> agentRunValidator.pullRequestNotFound(run, repository, coordinates.number()));
         agentRunValidator.ensurePullRequestNotFromFork(run, pullRequest.headRepository(), repository);
         agentRunValidator.ensurePullRequestOpen(run, pullRequest.state(), repository, coordinates.number());
         return new PullRequestOnGithub(repository, coordinates, pullRequest);
+    }
+
+    /**
+     * The repository of the organization's GitHub App installation that the name names, as the installation
+     * spells it. GitHub names are case-insensitive, so the name matches in any case. The installation lists
+     * only the repositories an organization Owner gave it on GitHub, which an agent cannot change.
+     *
+     * @param run        the plan or build run, named in a refusal
+     * @param repository the repository as "owner/name"
+     * @return the installation's "owner/name" of that repository
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_GITHUB_NOT_CONFIGURED when
+     *         the organization has no GitHub connection, or AGW_GITHUB_REPOSITORY_NOT_FOUND when the installation
+     *         does not list the repository
+     */
+    private String installedRepository(AgentRun run, String repository) {
+        UUID organizationId = run.getOrganizationId();
+        if (!githubClient.isEnabledFor(organizationId)) {
+            throw agentRunValidator.githubNotConfigured(run, organizationId);
+        }
+        return githubClient.listRepositories().stream()
+                .map(GithubRepositoryPayload::fullName)
+                .filter((String fullName) -> fullName.equalsIgnoreCase(repository))
+                .findFirst()
+                .orElseThrow(() -> agentRunValidator.githubRepositoryNotFound(run, repository));
     }
 
     /**

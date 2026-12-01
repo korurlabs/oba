@@ -46,6 +46,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
@@ -2465,12 +2466,23 @@ class AgentRunServiceImplUnitTest {
                     new RepositoryResponse(repositoryId, "sandbox", remoteUrl, null, status, NOW, NOW)));
         }
 
-        // GitHub names are case-insensitive, so the plan's spelling finds the listed repository, and the
-        // plan is stored under that repository with the name as Kaya lists it.
+        private void githubInstallationLists(String... fullNames) {
+            when(githubClient.isEnabledFor(organizationId)).thenReturn(true);
+            List<GithubRepositoryPayload> repositories = new ArrayList<>();
+            for (String fullName : fullNames) {
+                repositories.add(new GithubRepositoryPayload((long) repositories.size() + 1, fullName, false));
+            }
+            when(githubClient.listRepositories()).thenReturn(repositories);
+        }
+
+        // GitHub names are case-insensitive, so the plan's spelling finds the listed repository and the
+        // installation's repository, and the plan is stored under the Kaya repository with the name as the
+        // installation spells it, the name its pull requests carry.
         @Test
-        void submitPlan_activeRepositoryOfTheKayaList_storesThePlanUnderIt() {
+        void submitPlan_activeKayaRepositoryInTheGithubInstallation_storesThePlanUnderTheInstallationName() {
             AgentRun run = runningPlan();
             kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            githubInstallationLists("KorurLabs/Other", "KorurLabs/Sandbox");
             AgentTicket ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
             when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
@@ -2488,8 +2500,40 @@ class AgentRunServiceImplUnitTest {
 
             ArgumentCaptor<AgentPlanVersion> stored = ArgumentCaptor.forClass(AgentPlanVersion.class);
             verify(agentPlanVersionRepository).saveAndFlush(stored.capture());
-            assertThat(stored.getValue().getRepositoryFullName()).isEqualTo("korurlabs/sandbox");
+            assertThat(stored.getValue().getRepositoryFullName()).isEqualTo("KorurLabs/Sandbox");
             assertThat(stored.getValue().getPlanVersionId()).isEqualTo(planVersion.getId());
+        }
+
+        // An agent's own machine token can add a repository to the Kaya list, so the list alone is not enough:
+        // only an organization Owner chooses the installation's repositories.
+        @Test
+        void submitPlan_activeKayaRepositoryNotInTheGithubInstallation_throwsNotFoundAndStoresNoPlan() {
+            AgentRun run = runningPlan();
+            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            githubInstallationLists("korurlabs/other");
+
+            assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
+                    new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_041");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(AgentRunConstant.FIELD_REPOSITORY, "korurlabs/sandbox");
+                    });
+            verifyNoInteractions(planService, agentPlanVersionRepository, agentTicketLock);
+        }
+
+        @Test
+        void submitPlan_githubNotConnectedForTheOrganization_throwsNotFoundAndStoresNoPlan() {
+            AgentRun run = runningPlan();
+            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            when(githubClient.isEnabledFor(organizationId)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
+                    new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_040"));
+            verify(githubClient, never()).listRepositories();
+            verifyNoInteractions(planService, agentPlanVersionRepository, agentTicketLock);
         }
 
         // An archived repository is closed to agents as it is to recording.
@@ -2502,7 +2546,7 @@ class AgentRunServiceImplUnitTest {
                     new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_009"));
-            verifyNoInteractions(planService, agentPlanVersionRepository);
+            verifyNoInteractions(planService, agentPlanVersionRepository, githubClient);
         }
 
         // A repository on another host with the same owner and name is not the GitHub repository the plan names.

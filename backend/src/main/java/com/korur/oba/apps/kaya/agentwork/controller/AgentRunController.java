@@ -161,7 +161,8 @@ public class AgentRunController {
                     + "Kaya access, or the run belongs to another "
                     + "agent (KAY_AGW_001)"),
             @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
-                    + "caller is not an agent (KAY_AGW_012)"),
+                    + "caller is not an agent (KAY_AGW_012); the organization has no GitHub connection (KAY_AGW_040); "
+                    + "the organization's GitHub App installation does not list the repository (KAY_AGW_041)"),
             @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAY_AGW_019), is not a PLAN "
                     + "run (KAY_AGW_022), or another version of the ticket was stored at the same time "
                     + "(KAY_AGW_024)"),

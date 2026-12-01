@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -19,12 +21,15 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.dojo.util.FileHashUtil;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -47,6 +52,10 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     private static final String PENDING_FEEDBACK = "/kaya/delivery/plan-feedback";
     private static final String PLANS = "/kaya/plans";
     private static final String ROLE_REFUSED = "GEN_SEC_003";
+    private static final String GITHUB_REPOSITORY_NOT_FOUND = "KAY_AGW_041";
+
+    @Autowired
+    private GithubClient githubClient;
 
     private String agentId;
     private String agentToken;
@@ -59,8 +68,12 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
 
     @BeforeEach
     void setUpSubmittedPlan() throws Exception {
-        // An agent may plan a change only to a repository its organization keeps ACTIVE in Kaya.
+        // An agent may plan a change only to a repository its organization keeps ACTIVE in Kaya and that the
+        // organization's GitHub App installation lists.
         listActiveRepository(APPROVAL_REPOSITORY);
+        doReturn(true).when(githubClient).isEnabledFor(tenant.organization().getId());
+        doReturn(List.of(new GithubRepositoryPayload(1L, APPROVAL_REPOSITORY, true)))
+                .when(githubClient).listRepositories();
         agentId = fireableAgent();
         agentToken = issueToken(tenant, agentId);
         machineToken = issueMachineToken(agentId);
@@ -211,6 +224,28 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                 .andExpect(status().isForbidden());
 
         assertNoDecisionStored();
+    }
+
+    @Test
+    void submitPlan_activeKayaRepositoryOutsideTheGithubInstallation_isRefusedAndStoresNoPlan() throws Exception {
+        // Recording a session adds a repository to the Kaya list, the agent's own machine included.
+        String elsewhere = "korurlabs/elsewhere-" + uniqueSuffix().substring(0, 8);
+        listActiveRepository(elsewhere);
+        String secondTicketId = createTicket(createSecondAgent());
+        String secondRunId = runIdOf(secondTicketId, secondAgentId);
+        awaitFired(secondRunId);
+        mockMvc.perform(asAgent(secondMachineToken, post(AGENT_RUNS + secondRunId + "/start"),
+                        "{\"sessionId\":\"session-elsewhere\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(asAgent(secondMachineToken, post(AGENT_RUNS + secondRunId + "/plan"),
+                        "{\"repository\":\"" + elsewhere + "\",\"content\":\"# Plan\",\"fileScope\":[\"src/\"]}"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value(GITHUB_REPOSITORY_NOT_FOUND));
+
+        assertEquals(0L, count("SELECT count(*) FROM kaya.agent_plan_versions WHERE ticket_id = ?::uuid",
+                secondTicketId));
+        assertEquals("RUNNING", run(secondRunId).get("state"));
     }
 
     @Test
