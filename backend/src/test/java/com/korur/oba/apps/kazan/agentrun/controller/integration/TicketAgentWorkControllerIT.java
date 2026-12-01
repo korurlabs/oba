@@ -25,12 +25,16 @@ import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
+import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -41,6 +45,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     private static final String SHARED_DIRECTORY = "backend/src/";
     private static final long DIFF_COMMENT_ID = 7_000_001L;
     private static final long ISSUE_COMMENT_ID = 7_000_002L;
+    private static final String HELD_PATH = ".claude/settings.json";
 
     @Autowired
     private AgentRunSweepService agentRunSweepService;
@@ -461,5 +466,128 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                         commentIds(DIFF_COMMENT_ID)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_030"));
+    }
+
+    // ---------- agent work ----------
+
+    private String agentWorkPath(String ticketId) {
+        return ticketPath(ticketId) + "/agent-work";
+    }
+
+    /** Adds the user to the board with the given role, as the board's OWNER does. */
+    private void addToBoard(String userId, String role) throws Exception {
+        mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/members"), ownerJwt(tenant),
+                        "{\"userId\":\"" + userId + "\",\"role\":\"" + role + "\"}"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void getAgentWork_ownerOfAPlannedTicket_answersRunsAndPlansAndMayDecide() throws Exception {
+        String ticketId = ticketWithEndedPlanRun();
+        proposedPlan(ticketId, 1, "frontend/");
+        String newestPlanId = proposedPlan(ticketId, 2, "frontend/", "README.md");
+
+        mockMvc.perform(in(tenant, get(agentWorkPath(ticketId)), ownerJwt(tenant), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.runs.length()").value(1))
+                .andExpect(jsonPath("$.data.runs[0].kind").value("PLAN"))
+                .andExpect(jsonPath("$.data.runs[0].state").value("CANCELLED"))
+                .andExpect(jsonPath("$.data.plans.length()").value(2))
+                .andExpect(jsonPath("$.data.plans[0].id").value(newestPlanId))
+                .andExpect(jsonPath("$.data.plans[0].versionNumber").value(2))
+                .andExpect(jsonPath("$.data.plans[0].state").value("PROPOSED"))
+                .andExpect(jsonPath("$.data.plans[0].fileScope[1]").value("README.md"))
+                .andExpect(jsonPath("$.data.plans[0].ticketChanged").value(true))
+                .andExpect(jsonPath("$.data.plans[1].versionNumber").value(1))
+                .andExpect(jsonPath("$.data.pullRequest").doesNotExist())
+                .andExpect(jsonPath("$.data.reviewComments.length()").value(0))
+                .andExpect(jsonPath("$.data.reviewCommentsUnavailable").value(false))
+                .andExpect(jsonPath("$.data.callerCanDecide").value(true));
+    }
+
+    // An organization member who is not on the board learns nothing about the board's agent work.
+    @Test
+    void getAgentWork_memberWhoIsNotOnTheBoard_answers404() throws Exception {
+        String ticketId = ticketWithEndedPlanRun();
+
+        mockMvc.perform(in(tenant, get(agentWorkPath(ticketId)), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_002"));
+    }
+
+    @Test
+    void getAgentWork_boardViewer_readsTheWorkButMayNotDecide() throws Exception {
+        String ticketId = ticketWithEndedPlanRun();
+        proposedPlan(ticketId, 1, "frontend/");
+        addToBoard(tenant.admin().getUser().getId().toString(), "VIEWER");
+
+        mockMvc.perform(in(tenant, get(agentWorkPath(ticketId)), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.plans.length()").value(1))
+                .andExpect(jsonPath("$.data.callerCanDecide").value(false));
+    }
+
+    @Test
+    void getAgentWork_openPullRequest_listsTheCountingCommentsOldestFirst() throws Exception {
+        PullRequestUnderReview review = pullRequestUnderReview(true);
+
+        mockMvc.perform(in(tenant, get(agentWorkPath(review.build().ticketId())), ownerJwt(tenant), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pullRequest.number").value(review.number()))
+                .andExpect(jsonPath("$.data.pullRequest.state").value("OPEN"))
+                .andExpect(jsonPath("$.data.reviewCommentsUnavailable").value(false))
+                .andExpect(jsonPath("$.data.reviewComments.length()").value(2))
+                .andExpect(jsonPath("$.data.reviewComments[0].id").value(DIFF_COMMENT_ID))
+                .andExpect(jsonPath("$.data.reviewComments[0].path").value("src/menu.ts"))
+                .andExpect(jsonPath("$.data.reviewComments[0].agentPossible").value(false))
+                .andExpect(jsonPath("$.data.reviewComments[1].id").value(ISSUE_COMMENT_ID))
+                .andExpect(jsonPath("$.data.reviewComments[1].authorLogin").value("reviewer-two"));
+    }
+
+    // A failed read shows no comments and says so, so a reader never takes part of the review for all of it.
+    @Test
+    void getAgentWork_githubCannotBeRead_answers200WithTheReviewFlaggedUnavailable() throws Exception {
+        PullRequestUnderReview review = pullRequestUnderReview(true);
+        doThrow(new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE))
+                .when(githubClient).listIssueComments(APPROVAL_REPOSITORY, review.number());
+
+        mockMvc.perform(in(tenant, get(agentWorkPath(review.build().ticketId())), ownerJwt(tenant), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pullRequest.number").value(review.number()))
+                .andExpect(jsonPath("$.data.runs.length()").value(2))
+                .andExpect(jsonPath("$.data.plans.length()").value(1))
+                .andExpect(jsonPath("$.data.reviewComments.length()").value(0))
+                .andExpect(jsonPath("$.data.reviewCommentsUnavailable").value(true));
+    }
+
+    @Test
+    void getAgentWork_heldPullRequest_showsTheHeldRunHeadAndPaths() throws Exception {
+        PullRequestUnderReview review = pullRequestUnderReview(true);
+        String heldHeadSha = randomSha();
+        jdbcTemplate.update("UPDATE kazan.ticket_agent_pull_requests SET held_run_kind = "
+                + "'FIX'::kazan_ticket_agent_run_kind_enum, held_paths = ?::text[], held_head_sha = ?, "
+                + "fix_pending = TRUE WHERE id = ?::uuid", "{" + HELD_PATH + "}", heldHeadSha, review.pullRequestId());
+
+        mockMvc.perform(in(tenant, get(agentWorkPath(review.build().ticketId())), ownerJwt(tenant), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pullRequest.heldRunKind").value("FIX"))
+                .andExpect(jsonPath("$.data.pullRequest.heldPaths.length()").value(1))
+                .andExpect(jsonPath("$.data.pullRequest.heldPaths[0]").value(HELD_PATH))
+                .andExpect(jsonPath("$.data.pullRequest.heldHeadSha").value(heldHeadSha))
+                .andExpect(jsonPath("$.data.pullRequest.fixPending").value(true))
+                .andExpect(jsonPath("$.data.pullRequest.fixRunsUsed").value(0))
+                .andExpect(jsonPath("$.data.pullRequest.ciState").value("PENDING"));
+    }
+
+    // Reading starts no work, so the agent's own session on the board reads the panel too, never as a decider.
+    @Test
+    void getAgentWork_agentsOwnTokenOnTheBoard_answers200AndMayNotDecide() throws Exception {
+        String ticketId = ticketWithEndedPlanRun();
+        addToBoard(agentId, "MEMBER");
+
+        mockMvc.perform(asAgent(token, get(agentWorkPath(ticketId)), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.runs.length()").value(1))
+                .andExpect(jsonPath("$.data.callerCanDecide").value(false));
     }
 }

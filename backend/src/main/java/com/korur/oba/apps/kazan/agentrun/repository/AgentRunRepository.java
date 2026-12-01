@@ -328,6 +328,12 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     Optional<AgentRun> findFirstByTicketIdOrderByCreatedAtDesc(UUID ticketId);
 
     /**
+     * @param ticketId the ticket
+     * @return every run of the ticket, newest first
+     */
+    List<AgentRun> findAllByTicketIdOrderByCreatedAtDesc(UUID ticketId);
+
+    /**
      * Finds when the ticket's newest run of one kind that took its review comments was created: a run
      * still QUEUED or one that started. A run cancelled before it started never served its comments,
      * so it is left out and they count again.

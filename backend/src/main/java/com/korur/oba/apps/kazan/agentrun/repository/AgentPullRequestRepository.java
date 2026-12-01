@@ -35,6 +35,12 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
     Optional<AgentPullRequest> findFirstByTicketIdAndState(UUID ticketId, AgentPullRequestState state);
 
     /**
+     * @param ticketId the ticket
+     * @return the ticket's newest pull request in any state, or empty when no run opened one
+     */
+    Optional<AgentPullRequest> findFirstByTicketIdOrderByCreatedAtDesc(UUID ticketId);
+
+    /**
      * Gives the ticket's open pull request its CI fix rounds back, so a person's retry of a CI fix run
      * is not refused by the rounds the failed runs used.
      *

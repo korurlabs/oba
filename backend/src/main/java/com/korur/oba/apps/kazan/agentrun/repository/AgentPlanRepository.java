@@ -82,6 +82,12 @@ public interface AgentPlanRepository extends JpaRepository<AgentPlan, UUID> {
     List<AgentPlan> findAllByTicketIdOrderByVersionNumberAsc(UUID ticketId);
 
     /**
+     * @param ticketId the ticket
+     * @return every plan version of the ticket, newest first
+     */
+    List<AgentPlan> findAllByTicketIdOrderByVersionNumberDesc(UUID ticketId);
+
+    /**
      * @param id    the plan version
      * @param state the state it must be in
      * @return the plan version in the state

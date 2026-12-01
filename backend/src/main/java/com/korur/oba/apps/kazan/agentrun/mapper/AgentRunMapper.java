@@ -14,10 +14,14 @@ import java.util.List;
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentCiFailure;
+import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentCiFailureRef;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPullRequestRef;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPullRequestResponse;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentReviewCommentResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentTicketRef;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentWorkflowRef;
@@ -32,7 +36,7 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 
 /**
  * Maps agent runs, plan versions, workflow versions and linked pull requests to the responses of the
- * agent run API and to the parts of a run's brief.
+ * agent run API, to the agent panel of a ticket and to the parts of a run's brief.
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface AgentRunMapper {
@@ -68,6 +72,69 @@ public interface AgentRunMapper {
     @Mapping(target = "sha256", source = "contentSha256")
     @Mapping(target = "state", source = "state")
     AgentPlanVersionResponse toPlanVersionResponse(AgentPlan plan);
+
+    // -------------Agent panel-----------//
+
+    /**
+     * Maps a plan version as the agent panel shows it.
+     *
+     * @param plan          the plan version
+     * @param decider       the person who decided it; null while undecided
+     * @param planRun       the plan run that stored it, which holds the ticket text it read; null when gone
+     * @param ticketChanged whether the ticket's title or description changed after that run read them
+     */
+    @Mapping(target = "id", source = "plan.id")
+    @Mapping(target = "versionNumber", source = "plan.versionNumber")
+    @Mapping(target = "repositoryFullName", source = "plan.repositoryFullName")
+    @Mapping(target = "content", source = "plan.content")
+    @Mapping(target = "sha256", source = "plan.contentSha256")
+    @Mapping(target = "fileScope", source = "plan.fileScope")
+    @Mapping(target = "state", source = "plan.state")
+    @Mapping(target = "decidedByFirstName", source = "decider.profile.firstName")
+    @Mapping(target = "decidedByLastName", source = "decider.profile.lastName")
+    @Mapping(target = "decidedAt", source = "plan.decidedAt")
+    @Mapping(target = "decisionComment", source = "plan.decisionComment")
+    @Mapping(target = "createdAt", source = "plan.createdAt")
+    @Mapping(target = "ticketChanged", source = "ticketChanged")
+    @Mapping(target = "servedTitle", source = "planRun.servedTitle")
+    @Mapping(target = "servedDescription", source = "planRun.servedDescription")
+    AgentPlanResponse toPlanResponse(AgentPlan plan, User decider, AgentRun planRun, boolean ticketChanged);
+
+    /**
+     * Maps a pull request of the ticket's agent runs as the agent panel shows it.
+     *
+     * @param pullRequest the pull request
+     */
+    @Mapping(target = "repositoryFullName", source = "repositoryFullName")
+    @Mapping(target = "number", source = "number")
+    @Mapping(target = "url", source = "url")
+    @Mapping(target = "headBranch", source = "headBranch")
+    @Mapping(target = "headSha", source = "headSha")
+    @Mapping(target = "authorLogin", source = "authorLogin")
+    @Mapping(target = "state", source = "state")
+    @Mapping(target = "ciState", source = "ciState")
+    @Mapping(target = "ciRoundsUsed", source = "ciRoundsUsed")
+    @Mapping(target = "fixRunsUsed", source = "fixRunsUsed")
+    @Mapping(target = "fixPending", source = "fixPending")
+    @Mapping(target = "heldRunKind", source = "heldRunKind")
+    @Mapping(target = "heldPaths", source = "heldPaths")
+    @Mapping(target = "heldHeadSha", source = "heldHeadSha")
+    AgentPullRequestResponse toPullRequestResponse(AgentPullRequest pullRequest);
+
+    /**
+     * Maps a counting review comment as the agent panel lists it.
+     *
+     * @param comment       the comment as GitHub shows it now
+     * @param agentPossible whether its author owns an agent with a run on the pull request
+     */
+    @Mapping(target = "id", source = "comment.id")
+    @Mapping(target = "url", source = "comment.url")
+    @Mapping(target = "authorLogin", source = "comment.authorLogin")
+    @Mapping(target = "path", source = "comment.path")
+    @Mapping(target = "line", source = "comment.line")
+    @Mapping(target = "body", source = "comment.body")
+    @Mapping(target = "agentPossible", source = "agentPossible")
+    AgentReviewCommentResponse toReviewCommentResponse(AgentReviewComment comment, boolean agentPossible);
 
     // -------------Brief parts-----------//
 

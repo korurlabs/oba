@@ -2,6 +2,7 @@ package com.korur.oba.apps.kazan.agentrun.controller;
 
 // 1. Framework-level
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,9 +31,11 @@ import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunStartByUserRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentReviewSendResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentWorkResponse;
 import com.korur.oba.apps.kazan.agentrun.service.AgentPlanService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
+import com.korur.oba.apps.kazan.agentrun.service.AgentWorkQueryService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -45,16 +48,19 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the agent panel of a ticket: a person's decision on the plan an agent proposed and
- * a person's Start of a plan run.
+ * REST controller for the agent panel of a ticket: the read of the ticket's agent work, a person's decision
+ * on the plan an agent proposed, a person's Start of a plan run and a person's send of review to the agent.
  *
- * An agent is refused with 403 AGT_SEC_002 whatever its role, because a decision or a start lets an agent
- * work in the repository, so a session steered by text it read must never approve or start work.
+ * Every member of the board reads the agent work, an agent session included, because reading starts no
+ * work. A write refuses an agent with 403 AGT_SEC_002 whatever its role, because a decision, a start or a
+ * send lets an agent work in the repository, so a session steered by text it read must never approve or
+ * start work.
  */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/kazan/boards/{boardId}/tickets/{ticketId}")
-@Tag(name = "Ticket Agent Work", description = "A person's plan decisions and Start in a ticket's agent panel")
+@Tag(name = "Ticket Agent Work", description = "The agent panel of a ticket: its agent work, and a person's plan "
+        + "decisions, Start and review sends")
 public class TicketAgentWorkController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketAgentWorkController.class);
@@ -62,7 +68,42 @@ public class TicketAgentWorkController {
     private final AgentPlanService agentPlanService;
     private final AgentRunService agentRunService;
     private final AgentPullRequestService agentPullRequestService;
+    private final AgentWorkQueryService agentWorkQueryService;
     private final LoggingService loggingService;
+
+    /**
+     * Reads the ticket's agent work for its agent panel.
+     */
+    @GetMapping("/agent-work")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Get agent work",
+            description = "Returns the ticket's agent runs and plan versions, newest first, the open pull request "
+                    + "of its agent runs or else the newest one, the counting review comments on an open pull "
+                    + "request a person may still send to the agent, and whether the caller may decide a plan. "
+                    + "Any member of the board reads it. When GitHub cannot be read the comments are empty and "
+                    + "reviewCommentsUnavailable is true")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not a member of the organization, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Board not found (KAZ_NOT_001), ticket not found "
+                    + "(KAZ_NOT_004), or the caller is not a member of the board (KAZ_NOT_002)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentWorkResponse>> getAgentWork(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID boardId,
+            @PathVariable UUID ticketId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.GET_AGENT_WORK_REQUEST);
+
+        AgentWorkResponse response = agentWorkQueryService.getAgentWork(user, organizationId, boardId, ticketId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.GET_AGENT_WORK_COMPLETED);
+
+        return ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_AGENT_WORK_RETRIEVED, response);
+    }
 
     /**
      * Approves or rejects the newest proposed version of the ticket's plan.
