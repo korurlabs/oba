@@ -170,6 +170,10 @@ public interface OutreachService {
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_DOWNLOAD}
      *         if an attachment cannot be read from blob storage, outreach FAILED
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException
+     *         {@link com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN}
+     *         if Oba's Graph app may not look up the shared mailbox (outreach unchanged),
+     *         {@link com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError#UPS_MS_GRAPH_MAIL_SEND_FORBIDDEN}
+     *         if it may not send from the mailbox (outreach FAILED), or
      *         {@link com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION}
      *         if Microsoft Graph fails the shared mailbox lookup (outreach unchanged) or the send (outreach
      *         FAILED)

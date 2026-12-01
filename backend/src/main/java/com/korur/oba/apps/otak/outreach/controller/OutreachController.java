@@ -302,6 +302,9 @@ public class OutreachController {
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_ATTACHMENTS_TOO_LARGE} or
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SHARED_MAILBOX_NOT_FOUND}
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException
+     *         {@link com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN}
+     *         or {@link com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError#UPS_MS_GRAPH_MAIL_SEND_FORBIDDEN}
+     *         if Oba's Graph app lacks the permission to look up the shared mailbox or to send, or
      *         {@link com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION}
      *         if Microsoft Graph fails
      */
@@ -327,8 +330,10 @@ public class OutreachController {
             @ApiResponse(responseCode = "500", description = "Internal server error, among them an attachment that "
                     + "could not be read (AZR_UPS_002); the attachments are read after the claim, so the outreach is "
                     + "FAILED"),
-            @ApiResponse(responseCode = "502", description = "Microsoft Graph failed (NTF_UPS_001): the outreach is "
-                    + "FAILED when sending the mail failed, unchanged when the shared mailbox lookup failed")
+            @ApiResponse(responseCode = "502", description = "Microsoft Graph failed (NTF_UPS_001), Oba's Graph app "
+                    + "lacks the application permission User.Read.All to look up the shared mailbox (NTF_UPS_003) "
+                    + "or Mail.Send to send from the mailbox (NTF_UPS_004): the outreach is FAILED when sending the "
+                    + "mail failed, unchanged when the shared mailbox lookup failed")
     })
     public ResponseEntity<CustomResponse<OutreachDetailResponse>> sendOutreach(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
