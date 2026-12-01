@@ -23,6 +23,7 @@ import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanDecision;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -721,15 +722,18 @@ public class AgentRunValidator {
     }
 
     /**
-     * @param ticketId  the ticket whose review a person sent
-     * @param commentId the comment id that is not a counting comment
+     * @param ticketId    the ticket whose review a person sent
+     * @param commentKind the kind of the named comment
+     * @param commentId   the ID of the named comment; with the kind it names no counting comment
      * @return a ValidationException with VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING
      */
-    public ValidationException commentNotCounting(UUID ticketId, Long commentId) {
+    public ValidationException commentNotCounting(UUID ticketId, AgentReviewCommentKind commentKind,
+                                                  Long commentId) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.REVIEW_COMMENT_NOT_COUNTING,
-                ticketId, commentId);
+                ticketId, commentKind, commentId);
         return new ValidationException(ExceptionDomainKazanError.VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString(),
+                        AgentRunConstant.FIELD_COMMENT_KIND, commentKind.name(),
                         AgentRunConstant.FIELD_COMMENT_ID, String.valueOf(commentId)));
     }
 

@@ -18,6 +18,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
@@ -87,10 +88,12 @@ class CountingReviewCommentsUnitTest {
         List<AgentReviewComment> comments = countingReviewComments.read(pullRequest);
 
         assertEquals(List.of(
-                new AgentReviewComment(3L, URL + "#discussion_r3", "reviewer-one", "src/menu.ts", null, "Rename this"),
-                new AgentReviewComment(6L, URL + "#issuecomment-6", "reviewer-two", null, null, "And add a test"),
-                new AgentReviewComment(2L, URL + "#pullrequestreview-2", "reviewer-one", null, null,
-                        "Split this method")), comments);
+                new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT, 3L, URL + "#discussion_r3",
+                        "reviewer-one", "src/menu.ts", null, "Rename this"),
+                new AgentReviewComment(AgentReviewCommentKind.ISSUE_COMMENT, 6L, URL + "#issuecomment-6",
+                        "reviewer-two", null, null, "And add a test"),
+                new AgentReviewComment(AgentReviewCommentKind.REVIEW, 2L, URL + "#pullrequestreview-2",
+                        "reviewer-one", null, null, "Split this method")), comments);
     }
 
     @Test
@@ -104,8 +107,8 @@ class CountingReviewCommentsUnitTest {
 
         List<AgentReviewComment> comments = countingReviewComments.read(pullRequest);
 
-        assertEquals(List.of(new AgentReviewComment(1L, URL + "#pullrequestreview-1", "reviewer-one", null, null,
-                "Rework the menu")), comments);
+        assertEquals(List.of(new AgentReviewComment(AgentReviewCommentKind.REVIEW, 1L, URL + "#pullrequestreview-1",
+                "reviewer-one", null, null, "Rework the menu")), comments);
     }
 
     // A list read in part would let a send refuse a comment the person saw, or a panel hide one.

@@ -193,8 +193,9 @@ public class TicketAgentWorkController {
     @Operation(summary = "Send review to agent",
             description = "Sends the selected counting review comments of the ticket's open pull request to the "
                     + "agent as they read now: queues a FIX run, or waits for the ticket's open run to end and "
-                    + "queues it then. A run held on agent configuration paths is released by the send when "
-                    + "heldHeadSha names the head it is held on")
+                    + "queues it then. Each comment is named by its kind and ID together, as GET agent-work lists "
+                    + "it. A run held on agent configuration paths is released by the send when heldHeadSha names "
+                    + "the head it is held on")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "202", description = "A run is open; the FIX run follows when it ends"),
@@ -208,8 +209,8 @@ public class TicketAgentWorkController {
                     + "used its FIX runs (KAZ_STA_042), the agent cannot be fired (KAZ_STA_036), the run is "
                     + "held on another head than heldHeadSha names (KAZ_STA_045) or another send queued a FIX "
                     + "run while the comments were read (KAZ_STA_046)"),
-            @ApiResponse(responseCode = "422", description = "An ID is not a counting comment still to send "
-                    + "(KAZ_VAL_082)"),
+            @ApiResponse(responseCode = "422", description = "A kind and ID name no counting comment still to "
+                    + "send (KAZ_VAL_082)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentReviewSendResponse>> sendReview(

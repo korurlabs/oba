@@ -95,7 +95,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_AGENT_RUN_PULL_REQUEST_BRANCH_MISMATCH("KAZ_VAL_069", "The pull request comes from another branch than the run's brief names.", ExceptionCategory.VAL),
     VAL_AGENT_PLAN_FILE_SCOPE_INVALID("KAZ_VAL_070", "Each file scope entry is a path or directory prefix relative to the repository root: no leading slash, no backslash, no '.' or '..' segment and no control character.", ExceptionCategory.VAL),
     VAL_AGENT_PLAN_REJECTION_COMMENT_MISSING("KAZ_VAL_081", "A rejection needs a comment of 1 to 10,000 characters that tells the agent what to change.", ExceptionCategory.VAL),
-    VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING("KAZ_VAL_082", "Each comment id must be a counting review comment of the ticket's open pull request, made since its last fix run started. Reload the agent panel and send again.", ExceptionCategory.VAL),
+    VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING("KAZ_VAL_082", "Each comment, named by its kind and id, must be a counting review comment of the ticket's open pull request, made since its last fix run started. Reload the agent panel and send again.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

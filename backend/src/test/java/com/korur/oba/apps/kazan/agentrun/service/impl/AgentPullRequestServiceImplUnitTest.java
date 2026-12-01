@@ -21,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.Clock;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,6 +32,7 @@ import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentReviewSendCommentRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.request.AgentReviewSendRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentReviewSendResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
@@ -40,6 +42,7 @@ import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
@@ -695,9 +698,9 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         private List<AgentReviewComment> pendingComments() {
-            List<AgentReviewComment> comments = List.of(new AgentReviewComment(12L,
-                    "https://github.com/" + REPOSITORY + "/pull/7#discussion_r12", "reviewer-one", "src/menu.ts", 3,
-                    "Rename this"));
+            List<AgentReviewComment> comments = List.of(new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT,
+                    12L, "https://github.com/" + REPOSITORY + "/pull/7#discussion_r12", "reviewer-one", "src/menu.ts",
+                    3, "Rename this"));
             pullRequest.setFixPending(true);
             pullRequest.setPendingReviewComments(comments);
             pullRequest.setPendingSentByUserId(OWNER_USER_ID);
@@ -864,8 +867,8 @@ class AgentPullRequestServiceImplUnitTest {
 
         @Test
         void heldFixRun_queuesItWithThePendingComments() {
-            List<AgentReviewComment> comments = List.of(new AgentReviewComment(12L, "u", "reviewer-one", null, null,
-                    "Rename this"));
+            List<AgentReviewComment> comments = List.of(new AgentReviewComment(AgentReviewCommentKind.ISSUE_COMMENT,
+                    12L, "u", "reviewer-one", null, null, "Rename this"));
             pullRequest.setHeldRunKind(AgentRunKind.FIX);
             pullRequest.setHeldPaths(new String[] {AGENT_CONFIG_PATH});
             pullRequest.setHeldHeadSha(HEAD_SHA);
@@ -917,17 +920,19 @@ class AgentPullRequestServiceImplUnitTest {
 
         private final User caller = User.builder().id(OWNER_USER_ID).build();
         private final UUID boardId = UUID.randomUUID();
-        private final AgentReviewComment first = new AgentReviewComment(11L, "https://github.com/" + REPOSITORY
-                + "/pull/7#discussion_r11", "reviewer-one", "src/menu.ts", null, "Rename this");
-        private final AgentReviewComment second = new AgentReviewComment(12L, "https://github.com/" + REPOSITORY
-                + "/pull/7#issuecomment-12", "reviewer-two", null, null, "And add a test");
+        private final AgentReviewComment first = new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT, 11L,
+                "https://github.com/" + REPOSITORY + "/pull/7#discussion_r11", "reviewer-one", "src/menu.ts", null,
+                "Rename this");
+        private final AgentReviewComment second = new AgentReviewComment(AgentReviewCommentKind.ISSUE_COMMENT, 12L,
+                "https://github.com/" + REPOSITORY + "/pull/7#issuecomment-12", "reviewer-two", null, null,
+                "And add a test");
 
         @Test
         void agentCaller_isRefusedBeforeAnyRead() {
             ForbiddenException refused = new ForbiddenException(ExceptionDomainAgentError.SEC_AGENT_ACTION_REFUSED);
             doThrow(refused).when(agentValidator).ensureCallerIsNotAgent(caller, AgentConstant.ACTION_AGENT_RUN_CONTROL);
 
-            assertSame(refused, assertThrows(ForbiddenException.class, () -> send(11L)));
+            assertSame(refused, assertThrows(ForbiddenException.class, () -> send(first)));
             verifyNoInteractions(boardAccessService, ticketQueryService, githubClient, countingReviewComments);
         }
 
@@ -937,7 +942,7 @@ class AgentPullRequestServiceImplUnitTest {
             doThrow(refused).when(boardAccessService).verifyBoardAccess(ORGANIZATION_ID, boardId, OWNER_USER_ID,
                     BoardMemberRole.MEMBER);
 
-            assertSame(refused, assertThrows(ForbiddenException.class, () -> send(11L)));
+            assertSame(refused, assertThrows(ForbiddenException.class, () -> send(first)));
             verifyNoInteractions(ticketQueryService, githubClient, countingReviewComments);
         }
 
@@ -948,7 +953,7 @@ class AgentPullRequestServiceImplUnitTest {
             NotFoundException missing = new NotFoundException(ExceptionDomainKazanError.NOT_TICKET_FOUND, Map.of());
             when(agentRunValidator.ticketNotInBoard(boardId, TICKET_ID)).thenReturn(missing);
 
-            assertSame(missing, assertThrows(NotFoundException.class, () -> send(11L)));
+            assertSame(missing, assertThrows(NotFoundException.class, () -> send(first)));
             verifyNoInteractions(githubClient, countingReviewComments);
         }
 
@@ -958,7 +963,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentPullRequestRepository.findFirstByTicketIdAndState(TICKET_ID, AgentPullRequestState.OPEN))
                     .thenReturn(Optional.empty());
 
-            NotFoundException refused = assertThrows(NotFoundException.class, () -> send(11L));
+            NotFoundException refused = assertThrows(NotFoundException.class, () -> send(first));
 
             assertEquals("KAZ_NOT_030", refused.getErrorCode());
             verifyNoInteractions(githubClient, countingReviewComments);
@@ -970,7 +975,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubOpen();
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(false);
 
-            NotFoundException refused = assertThrows(NotFoundException.class, () -> send(11L));
+            NotFoundException refused = assertThrows(NotFoundException.class, () -> send(first));
 
             assertEquals("KAZ_NOT_016", refused.getErrorCode());
             verifyNoInteractions(countingReviewComments);
@@ -984,7 +989,7 @@ class AgentPullRequestServiceImplUnitTest {
             ConflictException done = new ConflictException(ExceptionDomainKazanError.STA_AGENT_TICKET_DONE, Map.of());
             when(agentRunValidator.ticketDone(TICKET_ID)).thenReturn(done);
 
-            assertSame(done, assertThrows(ConflictException.class, () -> send(11L)));
+            assertSame(done, assertThrows(ConflictException.class, () -> send(first)));
             verifyNoInteractions(countingReviewComments);
         }
 
@@ -999,18 +1004,57 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentRunValidator.fixRunsUsed(TICKET_ID, new AgentPullRequestProperties().getMaxFixRuns()))
                     .thenReturn(used);
 
-            assertSame(used, assertThrows(ConflictException.class, () -> send(11L)));
+            assertSame(used, assertThrows(ConflictException.class, () -> send(first)));
             verifyNoInteractions(countingReviewComments);
         }
 
         @Test
-        void idThatIsNotACountingComment_isRefusedAndStoresNothing() {
+        void commentThatIsNotCounting_isRefusedAndStoresNothing() {
             stubReadable();
+            AgentReviewComment unknown = new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT, 99L,
+                    "https://github.com/" + REPOSITORY + "/pull/7#discussion_r99", "reviewer-one", "src/menu.ts", null,
+                    "Already sent");
             ValidationException notCounting = new ValidationException(
                     ExceptionDomainKazanError.VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING, Map.of());
-            when(agentRunValidator.commentNotCounting(TICKET_ID, 99L)).thenReturn(notCounting);
+            when(agentRunValidator.commentNotCounting(TICKET_ID, AgentReviewCommentKind.REVIEW_COMMENT, 99L))
+                    .thenReturn(notCounting);
 
-            assertSame(notCounting, assertThrows(ValidationException.class, () -> send(11L, 99L)));
+            assertSame(notCounting, assertThrows(ValidationException.class, () -> send(first, unknown)));
+            verify(agentPullRequestRepository, never()).findByIdForUpdate(any());
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+        }
+
+        // Reviews, diff comments and conversation comments are GitHub lists with IDs of their own, so one ID may
+        // name a comment in two of them; the send takes only the comment of the kind the person picked.
+        @Test
+        void twoCommentsOfDifferentKindsWithTheSameId_sendsOnlyTheNamedOne() {
+            AgentReviewComment review = new AgentReviewComment(AgentReviewCommentKind.REVIEW, first.id(),
+                    "https://github.com/" + REPOSITORY + "/pull/7#pullrequestreview-11", "reviewer-two", null, null,
+                    "Split this method");
+            stubTicket(TicketStatus.IN_REVIEW);
+            stubOpen();
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
+            when(countingReviewComments.read(pullRequest)).thenReturn(List.of(first, review, second));
+            stubQueueable();
+            stubLocked(TicketStatus.IN_REVIEW);
+
+            AgentReviewSendResponse response = send(review);
+
+            assertEquals(List.of(review), savedRun().getReviewComments());
+            assertEquals(1, response.commentCount());
+        }
+
+        @Test
+        void idOfACountingCommentNamedWithAnotherKind_isRefusedAndStoresNothing() {
+            stubReadable();
+            AgentReviewComment asConversation = new AgentReviewComment(AgentReviewCommentKind.ISSUE_COMMENT, first.id(),
+                    first.url(), first.authorLogin(), null, null, first.body());
+            ValidationException notCounting = new ValidationException(
+                    ExceptionDomainKazanError.VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING, Map.of());
+            when(agentRunValidator.commentNotCounting(TICKET_ID, AgentReviewCommentKind.ISSUE_COMMENT, first.id()))
+                    .thenReturn(notCounting);
+
+            assertSame(notCounting, assertThrows(ValidationException.class, () -> send(asConversation)));
             verify(agentPullRequestRepository, never()).findByIdForUpdate(any());
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
@@ -1028,7 +1072,7 @@ class AgentPullRequestServiceImplUnitTest {
                     AgentRunKind.FIX, AgentRunState.QUEUED, null, null, null, AT, null, null, null);
             when(agentRunMapper.toResponse(any(AgentRun.class))).thenReturn(mapped);
 
-            AgentReviewSendResponse response = send(12L, 11L, 12L);
+            AgentReviewSendResponse response = send(second, first, second);
 
             AgentRun queued = savedRun();
             assertEquals(AgentRunKind.FIX, queued.getKind());
@@ -1055,7 +1099,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubReadable();
             stubQueueable();
             stubLocked(TicketStatus.IN_REVIEW);
-            send(11L, 12L);
+            send(first, second);
             AgentRun queued = savedRun();
             stubHeadOnGithub(HEAD_SHA, 2);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA),
@@ -1086,7 +1130,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentRunRepository.existsByTicketIdAndStateIn(TICKET_ID, AgentRunConstant.OPEN_STATES))
                     .thenReturn(true);
 
-            AgentReviewSendResponse response = send(11L);
+            AgentReviewSendResponse response = send(first);
 
             assertTrue(response.fixPending());
             assertNull(response.run());
@@ -1106,7 +1150,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubQueueable();
             stubLocked(TicketStatus.IN_REVIEW);
 
-            sendNamingHeldHead(HEAD_SHA.toUpperCase(), 11L);
+            sendNamingHeldHead(HEAD_SHA.toUpperCase(), first);
 
             AgentRun queued = savedRun();
             assertEquals(AgentRunKind.FIX, queued.getKind());
@@ -1124,7 +1168,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubLocked(TicketStatus.IN_REVIEW);
 
             ConflictException refused = assertThrows(ConflictException.class,
-                    () -> sendNamingHeldHead(HEAD_SHA, 11L));
+                    () -> sendNamingHeldHead(HEAD_SHA, first));
 
             assertHeldOnOtherHeadRefusal(refused, OTHER_SHA);
         }
@@ -1136,7 +1180,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubReadable();
             stubLocked(TicketStatus.IN_REVIEW);
 
-            ConflictException refused = assertThrows(ConflictException.class, () -> send(11L));
+            ConflictException refused = assertThrows(ConflictException.class, () -> send(first));
 
             assertHeldOnOtherHeadRefusal(refused, HEAD_SHA);
         }
@@ -1148,7 +1192,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubQueueable();
             stubLocked(TicketStatus.IN_REVIEW);
 
-            AgentReviewSendResponse response = sendNamingHeldHead(OTHER_SHA, 11L);
+            AgentReviewSendResponse response = sendNamingHeldHead(OTHER_SHA, first);
 
             assertFalse(response.fixPending());
             AgentRun queued = savedRun();
@@ -1165,7 +1209,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentRunRepository.findLatestServedCreatedAt(TICKET_ID, AgentRunKind.FIX, AgentRunState.QUEUED))
                     .thenReturn(Optional.empty(), Optional.of(AT));
 
-            ConflictException refused = assertThrows(ConflictException.class, () -> send(11L, 12L));
+            ConflictException refused = assertThrows(ConflictException.class, () -> send(first, second));
 
             assertEquals("KAZ_STA_046", refused.getErrorCode());
             assertEquals(TICKET_ID.toString(), refused.getErrorValues().get(AgentPullRequestConstant.FIELD_TICKET_ID));
@@ -1191,7 +1235,7 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentRunRepository.findLatestServedCreatedAt(TICKET_ID, AgentRunKind.FIX, AgentRunState.QUEUED))
                     .thenReturn(Optional.of(AT));
 
-            AgentReviewSendResponse response = send(11L);
+            AgentReviewSendResponse response = send(first);
 
             assertFalse(response.fixPending());
             assertEquals(List.of(first), savedRun().getReviewComments());
@@ -1207,7 +1251,7 @@ class AgentPullRequestServiceImplUnitTest {
             ConflictException done = new ConflictException(ExceptionDomainKazanError.STA_AGENT_TICKET_DONE, Map.of());
             when(agentRunValidator.ticketDone(TICKET_ID)).thenReturn(done);
 
-            assertSame(done, assertThrows(ConflictException.class, () -> send(11L)));
+            assertSame(done, assertThrows(ConflictException.class, () -> send(first)));
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
             assertFalse(pullRequest.isFixPending());
         }
@@ -1218,19 +1262,24 @@ class AgentPullRequestServiceImplUnitTest {
             stubLocked(TicketStatus.IN_REVIEW);
             when(agentRoutineService.findFiringOwner(ORGANIZATION_ID, AGENT_USER_ID)).thenReturn(Optional.empty());
 
-            ConflictException refused = assertThrows(ConflictException.class, () -> send(11L));
+            ConflictException refused = assertThrows(ConflictException.class, () -> send(first));
 
             assertEquals("KAZ_STA_036", refused.getErrorCode());
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
 
-        private AgentReviewSendResponse send(Long... commentIds) {
-            return sendNamingHeldHead(null, commentIds);
+        private AgentReviewSendResponse send(AgentReviewComment... comments) {
+            return sendNamingHeldHead(null, comments);
         }
 
-        private AgentReviewSendResponse sendNamingHeldHead(String heldHeadSha, Long... commentIds) {
+        /** Sends the comments named as the panel names them: by their kind and ID. */
+        private AgentReviewSendResponse sendNamingHeldHead(String heldHeadSha, AgentReviewComment... comments) {
+            List<AgentReviewSendCommentRequest> named = Arrays.stream(comments)
+                    .map((AgentReviewComment comment) ->
+                            new AgentReviewSendCommentRequest(comment.kind(), comment.id()))
+                    .toList();
             return service.sendReview(caller, ORGANIZATION_ID, boardId, TICKET_ID,
-                    new AgentReviewSendRequest(List.of(commentIds), heldHeadSha));
+                    new AgentReviewSendRequest(named, heldHeadSha));
         }
 
         private void holdCiFixOn(String heldHeadSha) {
@@ -1465,9 +1514,9 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void fixRunHeldOnAnUnreadableHead_givesItsReviewCommentsBackToThePendingFix() {
             AgentRun fix = queuedFixRun(AgentRunKind.FIX);
-            List<AgentReviewComment> comments = List.of(new AgentReviewComment(12L,
-                    "https://github.com/" + REPOSITORY + "/pull/7#discussion_r12", "reviewer-one", "src/menu.ts", 3,
-                    "Rename it"));
+            List<AgentReviewComment> comments = List.of(new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT,
+                    12L, "https://github.com/" + REPOSITORY + "/pull/7#discussion_r12", "reviewer-one", "src/menu.ts",
+                    3, "Rename it"));
             fix.setReviewComments(comments);
             fix.setSentByUserId(OWNER_USER_ID);
             pullRequest.setFixRunsUsed(1);

@@ -27,6 +27,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentReviewSendCommentRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.request.AgentReviewSendRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentReviewSendResponse;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
@@ -34,6 +35,7 @@ import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
@@ -294,7 +296,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // The comments are read on GitHub before any row is locked, and stored as read, so what the agent
         // is asked to fix is what the person saw, whatever is edited on GitHub afterwards.
         List<AgentReviewComment> sent = selectSent(ticketId, countingReviewComments.read(snapshot),
-                request.commentIds());
+                request.comments());
         AgentReviewSendResponse response = transactionTemplate.execute((TransactionStatus status) ->
                 sendLocked(caller, organizationId, ticketId, snapshot.getId(), sent, servedBefore,
                         request.heldHeadSha()));
@@ -383,24 +385,31 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
 
     /**
      * Picks the selected comments from the counting ones, oldest first, so the agent reads the review in
-     * the order it was written. A repeated ID is sent once.
+     * the order it was written. A comment is matched by its kind and ID together, since reviews, diff
+     * comments and conversation comments are GitHub lists with IDs of their own. A repeated comment is sent
+     * once.
      *
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException for an ID that is not a
-     *         counting comment still to send
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException for a kind and ID that name
+     *         no counting comment still to send
      */
     private List<AgentReviewComment> selectSent(UUID ticketId, List<AgentReviewComment> counting,
-                                                List<Long> commentIds) {
-        Set<Long> selected = new LinkedHashSet<>(commentIds);
-        Set<Long> countingIds = new LinkedHashSet<>();
-        for (AgentReviewComment comment : counting) {
-            countingIds.add(comment.id());
+                                                List<AgentReviewSendCommentRequest> named) {
+        Set<CommentKey> selected = new LinkedHashSet<>();
+        for (AgentReviewSendCommentRequest comment : named) {
+            selected.add(new CommentKey(comment.kind(), comment.id()));
         }
-        for (Long id : selected) {
-            if (!countingIds.contains(id)) {
-                throw agentRunValidator.commentNotCounting(ticketId, id);
+        Set<CommentKey> countingKeys = new LinkedHashSet<>();
+        for (AgentReviewComment comment : counting) {
+            countingKeys.add(new CommentKey(comment.kind(), comment.id()));
+        }
+        for (CommentKey key : selected) {
+            if (!countingKeys.contains(key)) {
+                throw agentRunValidator.commentNotCounting(ticketId, key.kind(), key.id());
             }
         }
-        return counting.stream().filter((AgentReviewComment comment) -> selected.contains(comment.id())).toList();
+        return counting.stream()
+                .filter((AgentReviewComment comment) -> selected.contains(new CommentKey(comment.kind(), comment.id())))
+                .toList();
     }
 
     /**
@@ -1103,5 +1112,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * and the pull request as the release left it, whose hold a refusal names.
      */
     private record Release(Optional<AgentRun> run, AgentPullRequest pullRequest) {
+    }
+
+    /**
+     * What names one review comment on a pull request: the GitHub list it comes from and its ID in that
+     * list.
+     */
+    private record CommentKey(AgentReviewCommentKind kind, Long id) {
     }
 }

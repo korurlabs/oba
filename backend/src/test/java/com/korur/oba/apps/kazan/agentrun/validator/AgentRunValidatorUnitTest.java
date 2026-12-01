@@ -23,11 +23,13 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 @ExtendWith(MockitoExtension.class)
@@ -127,5 +129,18 @@ class AgentRunValidatorUnitTest {
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAZ_NOT_023"));
         }
+    }
+
+    // The refusal names the comment as a send names it, since one ID may name a comment of each kind.
+    @Test
+    void commentNotCounting_namesTheCommentByItsKindAndId() {
+        ValidationException refused = validator.commentNotCounting(ticketId, AgentReviewCommentKind.ISSUE_COMMENT,
+                11L);
+
+        assertThat(refused.getErrorCode()).isEqualTo("KAZ_VAL_082");
+        assertThat(refused.getErrorValues())
+                .containsEntry(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString())
+                .containsEntry(AgentRunConstant.FIELD_COMMENT_KIND, "ISSUE_COMMENT")
+                .containsEntry(AgentRunConstant.FIELD_COMMENT_ID, "11");
     }
 }

@@ -15,6 +15,7 @@ import java.util.List;
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
@@ -33,6 +34,9 @@ import com.korur.oba.connect.github.dto.GithubReviewPayload;
  * The boundary is the creation of that FIX run, not its start: a FIX run takes its comments when it
  * is queued, so a comment written while it waits to start was not sent and stays on the list. A
  * FIX run cancelled before it started served nothing and sets no boundary.
+ *
+ * Each comment carries the kind of the list it was read from, since each list has IDs of its own: the
+ * panel and a send name a comment by its kind and ID together.
  */
 @Component
 @RequiredArgsConstructor
@@ -46,7 +50,8 @@ public class CountingReviewComments {
      * Reads the counting comments on GitHub. Must run outside a transaction: it calls GitHub.
      *
      * @param pullRequest the pull request of an agent run
-     * @return the comments, oldest first; GitHub gives no line for a diff comment, so line is null
+     * @return the comments with their kind, oldest first; GitHub gives no line for a diff comment, so line is
+     *         null
      * @throws RuntimeException when GitHub cannot be read, so a caller never takes a partial list for the whole
      */
     public List<AgentReviewComment> read(AgentPullRequest pullRequest) {
@@ -58,20 +63,21 @@ public class CountingReviewComments {
         List<Dated> found = new ArrayList<>();
         for (GithubReviewPayload review : githubClient.listReviews(repository, number)) {
             if (reviewEventFilter.countsReview(review) && isAfter(review.submittedAt(), boundary)) {
-                found.add(new Dated(review.submittedAt(), new AgentReviewComment(review.id(), review.htmlUrl(),
-                        review.authorLogin(), null, null, review.body())));
+                found.add(new Dated(review.submittedAt(), new AgentReviewComment(AgentReviewCommentKind.REVIEW,
+                        review.id(), review.htmlUrl(), review.authorLogin(), null, null, review.body())));
             }
         }
         for (GithubReviewCommentPayload comment : githubClient.listReviewComments(repository, number)) {
             if (reviewEventFilter.countsReviewComment(comment) && isAfter(comment.createdAt(), boundary)) {
-                found.add(new Dated(comment.createdAt(), new AgentReviewComment(comment.id(), comment.htmlUrl(),
-                        comment.authorLogin(), comment.path(), null, comment.body())));
+                found.add(new Dated(comment.createdAt(), new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT,
+                        comment.id(), comment.htmlUrl(), comment.authorLogin(), comment.path(), null,
+                        comment.body())));
             }
         }
         for (GithubIssueCommentPayload comment : githubClient.listIssueComments(repository, number)) {
             if (reviewEventFilter.countsIssueComment(comment) && isAfter(comment.createdAt(), boundary)) {
-                found.add(new Dated(comment.createdAt(), new AgentReviewComment(comment.id(), comment.htmlUrl(),
-                        comment.authorLogin(), null, null, comment.body())));
+                found.add(new Dated(comment.createdAt(), new AgentReviewComment(AgentReviewCommentKind.ISSUE_COMMENT,
+                        comment.id(), comment.htmlUrl(), comment.authorLogin(), null, null, comment.body())));
             }
         }
         found.sort(Comparator.comparing(Dated::at, Comparator.nullsFirst(Comparator.naturalOrder())));

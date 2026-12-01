@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunSweepService;
 import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -382,12 +383,21 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     private record PullRequestUnderReview(BuildRun build, String pullRequestId, int number) {
     }
 
-    private static String commentIds(long... ids) {
-        StringBuilder joined = new StringBuilder();
-        for (long id : ids) {
-            joined.append(joined.isEmpty() ? "" : ",").append(id);
-        }
-        return "{\"commentIds\":[" + joined + "]}";
+    /** A send body naming each comment by its kind and ID, as the agent panel names it. */
+    private static String sendBody(String... comments) {
+        return "{\"comments\":[" + String.join(",", comments) + "]}";
+    }
+
+    private static String named(AgentReviewCommentKind kind, long id) {
+        return "{\"kind\":\"" + kind.name() + "\",\"id\":" + id + "}";
+    }
+
+    private static String diffComment() {
+        return named(AgentReviewCommentKind.REVIEW_COMMENT, DIFF_COMMENT_ID);
+    }
+
+    private static String issueComment() {
+        return named(AgentReviewCommentKind.ISSUE_COMMENT, ISSUE_COMMENT_ID);
     }
 
     private static String randomSha() {
@@ -408,7 +418,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
         String runId = read(mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId())
                                 + "/agent-runs/send-review"), ownerJwt(tenant),
-                        commentIds(ISSUE_COMMENT_ID, DIFF_COMMENT_ID)))
+                        sendBody(issueComment(), diffComment())))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.fixPending").value(false))
                 .andExpect(jsonPath("$.data.commentCount").value(2))
@@ -429,9 +439,11 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                         "{\"sessionId\":\"session-review\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.reviewComments.length()").value(2))
+                .andExpect(jsonPath("$.data.reviewComments[0].kind").value("REVIEW_COMMENT"))
                 .andExpect(jsonPath("$.data.reviewComments[0].id").value(DIFF_COMMENT_ID))
                 .andExpect(jsonPath("$.data.reviewComments[0].body").value("Rename this"))
                 .andExpect(jsonPath("$.data.reviewComments[0].path").value("src/menu.ts"))
+                .andExpect(jsonPath("$.data.reviewComments[1].kind").value("ISSUE_COMMENT"))
                 .andExpect(jsonPath("$.data.reviewComments[1].id").value(ISSUE_COMMENT_ID));
     }
 
@@ -440,7 +452,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         PullRequestUnderReview review = pullRequestUnderReview(false);
 
         mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId()) + "/agent-runs/send-review"),
-                        ownerJwt(tenant), commentIds(DIFF_COMMENT_ID)))
+                        ownerJwt(tenant), sendBody(diffComment())))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.fixPending").value(true))
                 .andExpect(jsonPath("$.data.commentCount").value(1))
@@ -454,12 +466,14 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         assertEquals(0L, runsOfKind(review.build().ticketId(), "FIX"));
     }
 
+    // The diff comment's ID named as a conversation comment names no counting comment.
     @Test
-    void sendReview_idThatIsNotACountingComment_answers422AndQueuesNothing() throws Exception {
+    void sendReview_idThatIsNotACountingCommentOfItsKind_answers422AndQueuesNothing() throws Exception {
         PullRequestUnderReview review = pullRequestUnderReview(true);
 
         mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId()) + "/agent-runs/send-review"),
-                        ownerJwt(tenant), commentIds(DIFF_COMMENT_ID, 1L)))
+                        ownerJwt(tenant), sendBody(diffComment(),
+                                named(AgentReviewCommentKind.ISSUE_COMMENT, DIFF_COMMENT_ID))))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_082"));
 
@@ -472,7 +486,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         PullRequestUnderReview review = pullRequestUnderReview(true);
 
         mockMvc.perform(asAgent(token, post(ticketPath(review.build().ticketId()) + "/agent-runs/send-review"),
-                        commentIds(DIFF_COMMENT_ID)))
+                        sendBody(diffComment())))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
                 .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_AGENT_RUN_CONTROL));
@@ -485,7 +499,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         String ticketId = ticketWithEndedPlanRun();
 
         mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/send-review"), ownerJwt(tenant),
-                        commentIds(DIFF_COMMENT_ID)))
+                        sendBody(diffComment())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_030"));
     }
@@ -559,9 +573,11 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.pullRequest.state").value("OPEN"))
                 .andExpect(jsonPath("$.data.reviewCommentsUnavailable").value(false))
                 .andExpect(jsonPath("$.data.reviewComments.length()").value(2))
+                .andExpect(jsonPath("$.data.reviewComments[0].kind").value("REVIEW_COMMENT"))
                 .andExpect(jsonPath("$.data.reviewComments[0].id").value(DIFF_COMMENT_ID))
                 .andExpect(jsonPath("$.data.reviewComments[0].path").value("src/menu.ts"))
                 .andExpect(jsonPath("$.data.reviewComments[0].agentPossible").value(false))
+                .andExpect(jsonPath("$.data.reviewComments[1].kind").value("ISSUE_COMMENT"))
                 .andExpect(jsonPath("$.data.reviewComments[1].id").value(ISSUE_COMMENT_ID))
                 .andExpect(jsonPath("$.data.reviewComments[1].authorLogin").value("reviewer-two"));
     }

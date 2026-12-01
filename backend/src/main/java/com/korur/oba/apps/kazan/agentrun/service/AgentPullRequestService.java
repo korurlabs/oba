@@ -131,20 +131,22 @@ public interface AgentPullRequestService {
 
     /**
      * Sends the counting review comments a person selected to the agent of the ticket's open pull
-     * request. The comments are read on GitHub and stored as sent, so a later edit on GitHub does not
-     * change what the agent is asked to fix. While a run of the ticket is open the send waits on the
-     * pull request and the FIX run follows when that run ends; a later send replaces a waiting one.
-     * Otherwise the FIX run is queued at once, on no head, so the check before the fire reads the changed
-     * files. A run held because the pull request changes agent configuration is released by the send
-     * when the request names the head it is held on: the person saw the held paths of that head in the
-     * send dialog, so the FIX run skips the read of the changed files on that head, and a newer head is
-     * read again before the run fires.
+     * request, each named by its kind and GitHub ID, since each kind is a GitHub list with IDs of its
+     * own. The comments are read on GitHub and stored as sent, with their kind, so a later edit on
+     * GitHub does not change what the agent is asked to fix. While a run of the ticket is open the send
+     * waits on the pull request and the FIX run follows when that run ends; a later send replaces a
+     * waiting one. Otherwise the FIX run is queued at once, on no head, so the check before the fire
+     * reads the changed files. A run held because the pull request changes agent configuration is
+     * released by the send when the request names the head it is held on: the person saw the held paths
+     * of that head in the send dialog, so the FIX run skips the read of the changed files on that head,
+     * and a newer head is read again before the run fires.
      *
      * @param caller         the person who sends
      * @param organizationId the caller's organization
      * @param boardId        the board in the path
      * @param ticketId       the ticket
-     * @param request        the GitHub IDs of the comments to send, and the held head the send dialog showed
+     * @param request        the comments to send, each named by its kind and GitHub ID, and the held head the
+     *                       send dialog showed
      * @return whether the send waits for an open run, the queued run otherwise, and the number of comments sent
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_TICKET_NOT_FOUND when the
      *         ticket is not on the board, NOT_AGENT_PULL_REQUEST_FOUND without an open pull request of an
@@ -155,7 +157,8 @@ public interface AgentPullRequestService {
      *         a run is held on another head than the request names, STA_AGENT_REVIEW_SENT_MEANWHILE when
      *         another send or the pending fix queued a FIX run while the comments were read
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
-     *         VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING for an ID that is not a counting comment still to send
+     *         VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING for a kind and ID that name no counting comment still to
+     *         send
      */
     AgentReviewSendResponse sendReview(User caller, UUID organizationId, UUID boardId, UUID ticketId,
                                        AgentReviewSendRequest request);

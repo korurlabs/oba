@@ -127,6 +127,7 @@ public interface AgentRunMapper {
      * @param comment       the comment as GitHub shows it now
      * @param agentPossible whether its author owns an agent with a run on the pull request
      */
+    @Mapping(target = "kind", source = "comment.kind")
     @Mapping(target = "id", source = "comment.id")
     @Mapping(target = "url", source = "comment.url")
     @Mapping(target = "authorLogin", source = "comment.authorLogin")

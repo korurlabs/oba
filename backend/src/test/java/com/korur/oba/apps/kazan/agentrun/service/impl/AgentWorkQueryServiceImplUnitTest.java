@@ -42,6 +42,7 @@ import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.helper.CountingReviewComments;
@@ -160,9 +161,11 @@ class AgentWorkQueryServiceImplUnitTest {
         return pullRequest;
     }
 
-    private static AgentReviewComment comment(long id, String authorLogin, String path, String body) {
-        return new AgentReviewComment(id, "https://github.com/" + AgentPullRequestMocks.REPOSITORY + "/pull/7#" + id,
-                authorLogin, path, null, body);
+    private static AgentReviewComment comment(AgentReviewCommentKind kind, long id, String authorLogin, String path,
+                                              String body) {
+        return new AgentReviewComment(kind, id,
+                "https://github.com/" + AgentPullRequestMocks.REPOSITORY + "/pull/7#" + id, authorLogin, path, null,
+                body);
     }
 
     private void callerHasRole(OrganizationMemberRole role) {
@@ -268,10 +271,10 @@ class AgentWorkQueryServiceImplUnitTest {
         AgentPullRequest pullRequest = openPullRequest();
         Set<UUID> owners = Set.of(UUID.randomUUID());
         when(countingReviewComments.read(pullRequest)).thenReturn(List.of(
-                comment(1L, REVIEWER_LOGIN, "src/menu.ts", "Rename this."),
-                comment(2L, OWNER_LOGIN, null, "Looks done."),
-                comment(3L, REVIEWER_LOGIN, null, null),
-                comment(4L, null, null, "From a deleted account.")));
+                comment(AgentReviewCommentKind.REVIEW_COMMENT, 1L, REVIEWER_LOGIN, "src/menu.ts", "Rename this."),
+                comment(AgentReviewCommentKind.ISSUE_COMMENT, 2L, OWNER_LOGIN, null, "Looks done."),
+                comment(AgentReviewCommentKind.REVIEW, 3L, REVIEWER_LOGIN, null, null),
+                comment(AgentReviewCommentKind.ISSUE_COMMENT, 4L, null, null, "From a deleted account.")));
         when(reviewEventFilter.agentOwnersOf(organizationId, AgentPullRequestMocks.REPOSITORY, 7)).thenReturn(owners);
         when(reviewEventFilter.isAgentPossible(organizationId, REVIEWER_LOGIN, owners)).thenReturn(false);
         when(reviewEventFilter.isAgentPossible(organizationId, OWNER_LOGIN, owners)).thenReturn(true);
@@ -281,6 +284,9 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThat(response.reviewCommentsUnavailable()).isFalse();
         assertThat(response.reviewComments()).extracting(AgentReviewCommentResponse::id)
                 .containsExactly(1L, 2L, 3L, 4L);
+        assertThat(response.reviewComments()).extracting(AgentReviewCommentResponse::kind)
+                .containsExactly(AgentReviewCommentKind.REVIEW_COMMENT, AgentReviewCommentKind.ISSUE_COMMENT,
+                        AgentReviewCommentKind.REVIEW, AgentReviewCommentKind.ISSUE_COMMENT);
         assertThat(response.reviewComments()).extracting(AgentReviewCommentResponse::agentPossible)
                 .containsExactly(false, true, false, false);
         AgentReviewCommentResponse first = response.reviewComments().get(0);

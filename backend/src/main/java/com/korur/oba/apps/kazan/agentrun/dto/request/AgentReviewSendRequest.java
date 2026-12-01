@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.agentrun.dto.request;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -17,18 +18,19 @@ import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
 
 /**
  * Request payload of a person's "Send review to agent": the counting comments of the ticket's open pull
- * request that the person kept selected in the agent panel, and the head of the held run the send dialog
- * showed, if any.
+ * request that the person kept selected in the agent panel, each named by its kind and GitHub ID, and the
+ * head of the held run the send dialog showed, if any.
  */
 @Schema(description = "Agent review send request")
 public record AgentReviewSendRequest(
 
-        @Schema(description = "GitHub IDs of the counting comments to send, as the agent panel lists them; "
-                + "1 to 100 entries", requiredMode = Schema.RequiredMode.REQUIRED, example = "[1873625419, 2210458812]")
-        @NotEmpty(message = "At least one comment id is required")
+        @Schema(description = "The counting comments to send, each named by its kind and GitHub ID as the agent "
+                + "panel lists it; 1 to 100 entries. A comment named twice is sent once",
+                requiredMode = Schema.RequiredMode.REQUIRED)
+        @NotEmpty(message = "At least one comment is required")
         @Size(max = AgentPullRequestConstant.MAX_SENT_REVIEW_COMMENTS,
-                message = "At most 100 comment ids are allowed")
-        List<@NotNull(message = "A comment id is required") Long> commentIds,
+                message = "At most 100 comments are allowed")
+        List<@Valid @NotNull(message = "A comment is required") AgentReviewSendCommentRequest> comments,
 
         @Schema(description = "The pull request's heldHeadSha as the agent panel showed it, sent when the send "
                 + "dialog showed a held run and its agent configuration paths. A send releases a held run only "

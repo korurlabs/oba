@@ -67,6 +67,7 @@ import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentWorkflowVersion;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
@@ -1637,7 +1638,7 @@ class AgentRunServiceImplUnitTest {
         private AgentRun failedFixRun(long commentId) {
             AgentRun fixRun = run(AgentRunKind.FIX, AgentRunState.FAILED);
             fixRun.setPlanId(planId);
-            fixRun.setReviewComments(List.of(new AgentReviewComment(commentId,
+            fixRun.setReviewComments(List.of(new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT, commentId,
                     "https://github.com/example/repository/pull/7#discussion_r" + commentId, "octocat", null, null,
                     "This lookup should ignore case.")));
             return fixRun;

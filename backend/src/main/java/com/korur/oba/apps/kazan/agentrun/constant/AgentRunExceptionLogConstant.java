@@ -81,7 +81,8 @@ public final class AgentRunExceptionLogConstant {
     public static final String RUN_WAITING =
             "Agent run start refused, the run waits for another ticket: runId={}, waitingForTicketId={}";
     public static final String REVIEW_COMMENT_NOT_COUNTING =
-            "Agent review send refused, a comment is not a counting comment: ticketId={}, commentId={}";
+            "Agent review send refused, a comment is not a counting comment: ticketId={}, commentKind={}, "
+                    + "commentId={}";
     public static final String FIX_RUNS_USED =
             "Agent review send refused, the pull request used its fix runs: ticketId={}, fixRuns={}";
     public static final String TICKET_DONE = "Agent run call refused, the ticket is done: ticketId={}";

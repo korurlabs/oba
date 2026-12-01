@@ -8,16 +8,24 @@ import io.swagger.v3.oas.annotations.media.Schema;
 // 3. Java SDK
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 
 /**
  * One pull request comment a person sent to an agent, as it read when it was
  * sent. A list of them is stored as JSON on a fix run and on its pull request
  * while the send waits for an active run to end, so the fix run's brief holds
  * exactly the text the person sent, even after the comment changes on GitHub.
+ *
+ * The comment is named by its kind and its ID together: each kind is a GitHub
+ * list with IDs of its own.
  */
 @Schema(description = "A pull request comment sent to an agent, as it read when it was sent")
 public record AgentReviewComment(
-        @Schema(description = "GitHub's ID of the comment", example = "1873625419")
+        @Schema(description = "GitHub list the comment comes from; with the ID it names the comment",
+                example = "REVIEW_COMMENT")
+        AgentReviewCommentKind kind,
+
+        @Schema(description = "GitHub's ID of the comment within the list of its kind", example = "1873625419")
         Long id,
 
         @Schema(description = "Link to the comment on GitHub",

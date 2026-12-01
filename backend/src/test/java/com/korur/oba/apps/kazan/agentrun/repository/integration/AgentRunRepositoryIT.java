@@ -25,6 +25,7 @@ import com.korur.oba.apps.kazan.agentrun.entity.AgentWorkflowVersion;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
@@ -227,10 +228,12 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
                 .publishedAt(now())
                 .build());
         List<AgentReviewComment> comments = List.of(
-                new AgentReviewComment(1873625419L, "https://github.com/example/repository/pull/7#discussion_r1",
-                        "octocat", "src/App.java", 42, "Ignore case here."),
-                new AgentReviewComment(2201L, "https://github.com/example/repository/pull/7#issuecomment-2201",
-                        "octocat", null, null, "Please add a test."));
+                new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT, 1873625419L,
+                        "https://github.com/example/repository/pull/7#discussion_r1", "octocat", "src/App.java", 42,
+                        "Ignore case here."),
+                new AgentReviewComment(AgentReviewCommentKind.ISSUE_COMMENT, 2201L,
+                        "https://github.com/example/repository/pull/7#issuecomment-2201", "octocat", null, null,
+                        "Please add a test."));
         Instant at = now();
 
         // Act
@@ -306,7 +309,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         AgentRun planRun = run(organization, ticket, agent, null, AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
         AgentRun buildRun = run(organization, ticket, agent, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
         Instant at = now();
-        List<AgentReviewComment> pending = List.of(new AgentReviewComment(3301L,
+        List<AgentReviewComment> pending = List.of(new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT, 3301L,
                 "https://github.com/example/repository/pull/7#discussion_r3301", "octocat", ".github/ci.yml", 3,
                 "Run the tests twice."));
 

@@ -354,6 +354,7 @@ public final class AgentRunConstant {
     public static final String FIELD_PLAN_ID = "planId";
     public static final String FIELD_VERSION_NUMBER = "versionNumber";
     public static final String FIELD_LATEST_VERSION_NUMBER = "latestVersionNumber";
+    public static final String FIELD_COMMENT_KIND = "commentKind";
     public static final String FIELD_COMMENT_ID = "commentId";
     public static final String FIELD_WAITING_FOR_TICKET_ID = "waitingForTicketId";
     public static final String FIELD_FIX_RUNS = "fixRuns";
