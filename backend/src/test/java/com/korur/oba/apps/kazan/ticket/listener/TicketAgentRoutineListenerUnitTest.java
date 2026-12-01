@@ -37,6 +37,7 @@ import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentTicketAssignedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketClosedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
@@ -81,8 +82,8 @@ class TicketAgentRoutineListenerUnitTest {
         listener.onTicketAssigneesAdded(added(List.of(agentId, personId), UserKind.HUMAN));
 
         InOrder order = inOrder(applicationEventPublisher);
-        order.verify(applicationEventPublisher).publishEvent(assigned(agentId, true, UserKind.HUMAN));
-        order.verify(applicationEventPublisher).publishEvent(assigned(personId, true, UserKind.HUMAN));
+        order.verify(applicationEventPublisher).publishEvent(assigned(agentId, AgentTicketStage.TODO, UserKind.HUMAN));
+        order.verify(applicationEventPublisher).publishEvent(assigned(personId, AgentTicketStage.TODO, UserKind.HUMAN));
     }
 
     @Test
@@ -91,7 +92,7 @@ class TicketAgentRoutineListenerUnitTest {
 
         listener.onTicketAssigneesAdded(added(List.of(agentId), UserKind.AGENT));
 
-        verify(applicationEventPublisher).publishEvent(assigned(agentId, true, UserKind.AGENT));
+        verify(applicationEventPublisher).publishEvent(assigned(agentId, AgentTicketStage.TODO, UserKind.AGENT));
     }
 
     @Test
@@ -101,7 +102,7 @@ class TicketAgentRoutineListenerUnitTest {
 
         listener.onTicketAssigneesAdded(added(List.of(agentId), UserKind.HUMAN));
 
-        verify(applicationEventPublisher).publishEvent(assigned(agentId, false, UserKind.HUMAN));
+        verify(applicationEventPublisher).publishEvent(assigned(agentId, AgentTicketStage.IN_PROGRESS, UserKind.HUMAN));
     }
 
     // Refused agent work must refuse the ticket change, so the refusal reaches the ticket service unchanged.
@@ -166,8 +167,8 @@ class TicketAgentRoutineListenerUnitTest {
                 actorKind);
     }
 
-    private AgentTicketAssignedEvent assigned(UUID assigneeUserId, boolean inTodo, UserKind actorKind) {
+    private AgentTicketAssignedEvent assigned(UUID assigneeUserId, AgentTicketStage stage, UserKind actorKind) {
         return new AgentTicketAssignedEvent(organizationId, boardId, ticketId, TICKET_KEY, TICKET_TITLE,
-                TICKET_DESCRIPTION, inTodo, assigneeUserId, actorKind);
+                TICKET_DESCRIPTION, stage, assigneeUserId, actorKind);
     }
 }

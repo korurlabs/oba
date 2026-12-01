@@ -28,6 +28,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
@@ -39,15 +40,14 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
-import com.korur.oba.apps.kazan.ticket.entity.Ticket;
-import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.entity.User;
 
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.AT;
@@ -90,6 +90,8 @@ class AgentRunSweepServiceImplUnitTest {
     @Mock
     private TicketQueryService ticketQueryService;
     @Mock
+    private AgentTicketQueryService agentTicketQueryService;
+    @Mock
     private GithubClient githubClient;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
@@ -111,7 +113,7 @@ class AgentRunSweepServiceImplUnitTest {
     void setUp() {
         properties = new AgentPullRequestProperties();
         properties.setMaxFiresPerRun(MAX_FIRES_PER_RUN);
-        service = new AgentRunSweepServiceImpl(agentRunRepository, agentPullRequestRepository, agentPullRequestService,
+        service = new AgentRunSweepServiceImpl(agentRunRepository, agentTicketQueryService, agentPullRequestRepository, agentPullRequestService,
                 properties, agentRunTicketReporter, ticketQueryService, githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap,
                 agentPlanVersionRepository, agentRunService);
@@ -261,7 +263,7 @@ class AgentRunSweepServiceImplUnitTest {
         @Test
         void ticketGone_cancelsTheRun() {
             AgentRun run = openRun();
-            when(ticketQueryService.findEntityById(TICKET_ID)).thenReturn(Optional.empty());
+            when(agentTicketQueryService.findLive(TICKET_ID)).thenReturn(Optional.empty());
             stubEnd(run, AgentRunConstant.REASON_TICKET_DELETED);
 
             assertEquals(1, service.cancelOrphanRuns());
@@ -270,8 +272,7 @@ class AgentRunSweepServiceImplUnitTest {
         @Test
         void ticketDone_cancelsTheRun() {
             AgentRun run = openRun();
-            when(ticketQueryService.findEntityById(TICKET_ID)).thenReturn(Optional.of(ticket(TicketStatus.DONE,
-                    AGENT_USER_ID)));
+            when(agentTicketQueryService.findLive(TICKET_ID)).thenReturn(Optional.of(ticket(AgentTicketStage.DONE)));
             stubEnd(run, AgentRunConstant.REASON_TICKET_DONE);
 
             assertEquals(1, service.cancelOrphanRuns());
@@ -280,8 +281,8 @@ class AgentRunSweepServiceImplUnitTest {
         @Test
         void agentNoLongerAssigned_cancelsTheRun() {
             AgentRun run = openRun();
-            when(ticketQueryService.findEntityById(TICKET_ID)).thenReturn(Optional.of(ticket(TicketStatus.IN_PROGRESS,
-                    UUID.randomUUID())));
+            when(agentTicketQueryService.findLive(TICKET_ID)).thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS)));
+            when(agentTicketQueryService.isAgentAssigned(TICKET_ID, AGENT_USER_ID)).thenReturn(false);
             stubEnd(run, AgentRunConstant.REASON_AGENT_UNASSIGNED);
 
             assertEquals(1, service.cancelOrphanRuns());
@@ -290,8 +291,8 @@ class AgentRunSweepServiceImplUnitTest {
         @Test
         void ticketStillAssignedToTheAgent_leavesTheRunAlone() {
             openRun();
-            when(ticketQueryService.findEntityById(TICKET_ID)).thenReturn(Optional.of(ticket(TicketStatus.IN_PROGRESS,
-                    AGENT_USER_ID)));
+            when(agentTicketQueryService.findLive(TICKET_ID)).thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS)));
+            when(agentTicketQueryService.isAgentAssigned(TICKET_ID, AGENT_USER_ID)).thenReturn(true);
 
             assertEquals(0, service.cancelOrphanRuns());
 
@@ -309,11 +310,8 @@ class AgentRunSweepServiceImplUnitTest {
                     eq(AgentRunConstant.OPEN_STATES), eq(AT))).thenReturn(1);
         }
 
-        private Ticket ticket(TicketStatus status, UUID assigneeUserId) {
-            Ticket ticket = Ticket.builder().id(TICKET_ID).status(status).build();
-            ticket.getAssignees().add(TicketAssignee.builder().ticket(ticket)
-                    .user(User.builder().id(assigneeUserId).build()).build());
-            return ticket;
+        private AgentTicket ticket(AgentTicketStage stage) {
+            return AgentTicket.builder().id(TICKET_ID).stage(stage).build();
         }
     }
 

@@ -55,9 +55,6 @@ public class TicketAgentRoutineListener {
      */
     @EventListener
     public void onTicketAssigneesAdded(TicketAssigneesAddedEvent event) {
-        // Agent work locks the ticket row before it changes its runs or its copy of the ticket, so the
-        // assignment takes it first as well and the two never wait on each other in a circle.
-        ticketQueryService.lockForUpdate(event.ticketId());
         Ticket ticket = ticketQueryService.getEntityById(event.ticketId());
         AgentTicketStage stage = AgentTicketStageMapper.toStage(ticket.getStatus());
         for (UUID userId : event.addedUserIds()) {

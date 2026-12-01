@@ -29,6 +29,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
 
 // 2. Third-party
 import jakarta.persistence.EntityManager;
@@ -75,6 +76,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -168,7 +170,7 @@ class TicketServiceImplUnitTest {
 
     // Real instance: the backlog status rule is behaviour under test, not a collaborator to stub.
     @Spy
-    private TicketStatusNormalizer ticketStatusNormalizer = new TicketStatusNormalizer(new LoggingService());
+    private TicketStatusNormalizer ticketStatusNormalizer = new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class));
 
     @Spy
     private TicketTypeNormalizer ticketTypeNormalizer = new TicketTypeNormalizer(new LoggingService());
@@ -178,6 +180,11 @@ class TicketServiceImplUnitTest {
 
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+
+    @Mock
+
+    private AgentTicketChangePublisher agentTicketChangePublisher;
+
 
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;

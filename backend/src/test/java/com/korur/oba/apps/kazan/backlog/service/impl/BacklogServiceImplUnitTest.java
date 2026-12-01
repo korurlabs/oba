@@ -35,6 +35,7 @@ import com.korur.oba.apps.kazan.sprint.entity.Sprint;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.repository.TicketAssigneeRepository;
@@ -73,12 +74,13 @@ class BacklogServiceImplUnitTest {
         // sub-ticket moved apart, reset a backlog ticket to TODO) is behaviour under test.
         TicketHelper ticketHelper = new TicketHelper(
                 ticketRepository,
+                mock(AgentTicketChangePublisher.class),
                 mock(BoardRepository.class),
                 mock(CommentRepository.class),
                 mock(TicketAssigneeRepository.class),
                 mock(TicketReviewerRepository.class),
                 mock(TicketLabelRepository.class),
-                new TicketStatusNormalizer(new LoggingService()),
+                new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class)),
                 new MilestoneValidator(mock(MilestoneRepository.class), mock(MilestoneDependencyRepository.class),
                         new LoggingService()),
                 loggingService);

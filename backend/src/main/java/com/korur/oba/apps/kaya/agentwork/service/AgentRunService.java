@@ -214,7 +214,7 @@ public interface AgentRunService {
      * @param ticketId       the ticket
      * @return the QUEUED run
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent caller
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_TICKET_FOUND when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_TICKET_NOT_FOUND when the
      *         board has no such ticket
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_OPEN when the
      *         ticket has an open run; STA_AGENT_RUN_NOTHING_TO_RETRY when the ticket is DONE, never had a
@@ -241,7 +241,7 @@ public interface AgentRunService {
      * @param runId          the run
      * @return the CANCELLED run
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent caller
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_TICKET_FOUND when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_TICKET_NOT_FOUND when the
      *         board has no such ticket; NOT_AGENT_RUN_FOUND when the ticket has no such run
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_RUNNING
      *         when the run had ended

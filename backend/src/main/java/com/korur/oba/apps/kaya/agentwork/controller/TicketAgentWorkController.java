@@ -120,7 +120,8 @@ public class TicketAgentWorkController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
                     + "(APP_SEC_001), or the caller is not a MEMBER of the board"),
-            @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004)"),
+            @ApiResponse(responseCode = "404", description = "Board not found (KAZ_NOT_001) or ticket not found "
+                    + "(KAY_AGW_039)"),
             @ApiResponse(responseCode = "409", description = "The ticket is not in TODO (KAY_AGW_031), has an "
                     + "approved plan (KAY_AGW_032) or has an open run (KAY_AGW_016)"),
             @ApiResponse(responseCode = "422", description = "A missing agentUserId (GEN_VAL_001), or the user is "
@@ -165,8 +166,9 @@ public class TicketAgentWorkController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
                     + "(APP_SEC_001), or the caller is not a MEMBER of the board"),
-            @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004), no open "
-                    + "pull request of an agent run (KAY_AGW_014) or no GitHub connection (KAZ_NOT_016)"),
+            @ApiResponse(responseCode = "404", description = "Board not found (KAZ_NOT_001), ticket not found "
+                    + "(KAY_AGW_039), no open pull request of an agent run (KAY_AGW_014) or no GitHub connection "
+                    + "(KAZ_NOT_016)"),
             @ApiResponse(responseCode = "409", description = "The ticket is done (KAY_AGW_035), the pull request "
                     + "used its FIX runs (KAY_AGW_033), the agent cannot be fired (KAY_AGW_028), the run is "
                     + "held on another head than heldHeadSha names (KAY_AGW_036) or another send queued a FIX "

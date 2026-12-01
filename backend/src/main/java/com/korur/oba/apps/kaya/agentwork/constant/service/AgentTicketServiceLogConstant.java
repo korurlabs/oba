@@ -12,7 +12,7 @@ public final class AgentTicketServiceLogConstant {
     }
 
     public static final String TICKET_RECORDED =
-            "Agent ticket copy recorded: ticketId={}, key={}, stage={}, new={}";
+            "Agent ticket copy recorded: ticketId={}, key={}, stage={}, inserted={}";
     public static final String AGENT_ASSIGNED_RECORDED =
             "Agent assignee recorded on the ticket copy: ticketId={}, agentUserId={}";
     public static final String ASSIGNEES_REMOVED =

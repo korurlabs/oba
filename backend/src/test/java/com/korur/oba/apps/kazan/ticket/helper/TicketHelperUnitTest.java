@@ -70,13 +70,18 @@ class TicketHelperUnitTest {
 
     // Real instance: the backlog status rule is behaviour under test, not a collaborator to stub.
     @Spy
-    private TicketStatusNormalizer ticketStatusNormalizer = new TicketStatusNormalizer(new LoggingService());
+    private TicketStatusNormalizer ticketStatusNormalizer = new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class));
 
     // Real instance: whether a move keeps the milestone is behaviour under test.
     @Spy
     private MilestoneValidator milestoneValidator =
             new MilestoneValidator(mock(MilestoneRepository.class), mock(MilestoneDependencyRepository.class),
                     new LoggingService());
+
+    @Mock
+
+    private AgentTicketChangePublisher agentTicketChangePublisher;
+
 
     @InjectMocks
     private TicketHelper ticketHelper;

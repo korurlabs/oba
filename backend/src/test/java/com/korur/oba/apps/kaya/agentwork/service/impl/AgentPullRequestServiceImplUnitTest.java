@@ -40,6 +40,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPlanState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
@@ -58,15 +59,13 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestDeliveryRepo
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
-import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
-import com.korur.oba.apps.kazan.ticket.entity.Ticket;
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
@@ -80,6 +79,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
@@ -160,6 +160,8 @@ class AgentPullRequestServiceImplUnitTest {
     @Mock
     private TicketQueryService ticketQueryService;
     @Mock
+    private AgentTicketQueryService agentTicketQueryService;
+    @Mock
     private GithubClient githubClient;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
@@ -186,7 +188,8 @@ class AgentPullRequestServiceImplUnitTest {
     void setUp() {
         AgentPullRequestProperties properties = new AgentPullRequestProperties();
         properties.setMaxCiRounds(MAX_CI_ROUNDS);
-        service = new AgentPullRequestServiceImpl(agentPullRequestRepository, agentPullRequestDeliveryRepository,
+        service = new AgentPullRequestServiceImpl(agentPullRequestRepository, agentTicketQueryService,
+                agentPullRequestDeliveryRepository,
                 agentRunRepository, agentPlanReader, agentRunService, new AgentPullRequestValidator(loggingService),
                 agentRunValidator,
                 agentValidator, properties, agentConfigPathMatcher, reviewEventFilter, agentRunTicketReporter,
@@ -463,7 +466,7 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(AgentPullRequestCiState.RED, pullRequest.getCiState());
             assertEquals(MAX_CI_ROUNDS, pullRequest.getCiRoundsUsed());
             verify(agentRunTicketReporter).move(TICKET_ID, AGENT_USER_ID, AgentPullRequestConstant.STATUSES_RESET_TO_TODO,
-                    TicketStatus.TODO);
+                    AgentTicketStage.TODO);
             verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_CI_ROUNDS_USED, MAX_CI_ROUNDS, 7));
         }
@@ -953,8 +956,8 @@ class AgentPullRequestServiceImplUnitTest {
 
         @Test
         void ticketOnAnotherBoard_isNotFound() {
-            when(ticketQueryService.findEntityById(TICKET_ID)).thenReturn(Optional.of(ticket(UUID.randomUUID(),
-                    TicketStatus.IN_REVIEW)));
+            when(agentTicketQueryService.findLive(TICKET_ID)).thenReturn(Optional.of(ticket(UUID.randomUUID(),
+                    AgentTicketStage.IN_REVIEW)));
             NotFoundException missing = new NotFoundException(ExceptionDomainKazanError.NOT_TICKET_FOUND, Map.of());
             when(agentRunValidator.ticketNotInBoard(boardId, TICKET_ID)).thenReturn(missing);
 
@@ -964,7 +967,7 @@ class AgentPullRequestServiceImplUnitTest {
 
         @Test
         void noOpenPullRequest_isNotFound() {
-            stubTicket(TicketStatus.IN_REVIEW);
+            stubTicket(AgentTicketStage.IN_REVIEW);
             when(agentPullRequestRepository.findFirstByTicketIdAndState(TICKET_ID, AgentPullRequestState.OPEN))
                     .thenReturn(Optional.empty());
 
@@ -976,7 +979,7 @@ class AgentPullRequestServiceImplUnitTest {
 
         @Test
         void githubNotConnected_isNotFound() {
-            stubTicket(TicketStatus.IN_REVIEW);
+            stubTicket(AgentTicketStage.IN_REVIEW);
             stubOpen();
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(false);
 
@@ -988,7 +991,7 @@ class AgentPullRequestServiceImplUnitTest {
 
         @Test
         void doneTicket_isRefusedBeforeGithubIsRead() {
-            stubTicket(TicketStatus.DONE);
+            stubTicket(AgentTicketStage.DONE);
             stubOpen();
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
             ConflictException done = new ConflictException(ExceptionDomainKayaError.AGW_TICKET_DONE, Map.of());
@@ -1000,7 +1003,7 @@ class AgentPullRequestServiceImplUnitTest {
 
         @Test
         void fixRunsUsedUp_isRefusedBeforeGithubIsRead() {
-            stubTicket(TicketStatus.IN_REVIEW);
+            stubTicket(AgentTicketStage.IN_REVIEW);
             pullRequest.setFixRunsUsed(new AgentPullRequestProperties().getMaxFixRuns());
             stubOpen();
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
@@ -1036,12 +1039,12 @@ class AgentPullRequestServiceImplUnitTest {
             AgentReviewComment review = new AgentReviewComment(AgentReviewCommentKind.REVIEW, first.id(),
                     "https://github.com/" + REPOSITORY + "/pull/7#pullrequestreview-11", "reviewer-two", null, null,
                     "Split this method");
-            stubTicket(TicketStatus.IN_REVIEW);
+            stubTicket(AgentTicketStage.IN_REVIEW);
             stubOpen();
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
             when(countingReviewComments.read(pullRequest)).thenReturn(List.of(first, review, second));
             stubQueueable();
-            stubLocked(TicketStatus.IN_REVIEW);
+            stubLocked(AgentTicketStage.IN_REVIEW);
 
             AgentReviewSendResponse response = send(review);
 
@@ -1070,7 +1073,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubReadable();
             // The ticket the queue reads is the board's ticket the lock reads, so it is stubbed last.
             stubQueueable();
-            stubLocked(TicketStatus.IN_REVIEW);
+            stubLocked(AgentTicketStage.IN_REVIEW);
             when(agentRunRepository.existsByTicketIdAndStateIn(TICKET_ID, AgentRunConstant.OPEN_STATES))
                     .thenReturn(false);
             AgentRunResponse mapped = new AgentRunResponse(UUID.randomUUID(), TICKET_ID, AGENT_USER_ID,
@@ -1106,7 +1109,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubHeadOnGithub(HEAD_SHA, 2);
             stubReadable();
             stubQueueable();
-            stubLocked(TicketStatus.IN_REVIEW);
+            stubLocked(AgentTicketStage.IN_REVIEW);
             send(first, second);
             AgentRun queued = savedRun();
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA),
@@ -1133,7 +1136,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void openRun_keepsTheCommentsOnThePullRequestUntilItEnds() {
             stubReadable();
-            stubLocked(TicketStatus.IN_PROGRESS);
+            stubLocked(AgentTicketStage.IN_PROGRESS);
             when(agentRunRepository.existsByTicketIdAndStateIn(TICKET_ID, AgentRunConstant.OPEN_STATES))
                     .thenReturn(true);
 
@@ -1155,7 +1158,7 @@ class AgentPullRequestServiceImplUnitTest {
             holdCiFixOn(HEAD_SHA);
             stubReadable();
             stubQueueable();
-            stubLocked(TicketStatus.IN_REVIEW);
+            stubLocked(AgentTicketStage.IN_REVIEW);
 
             sendNamingHeldHead(HEAD_SHA.toUpperCase(), first);
 
@@ -1172,7 +1175,7 @@ class AgentPullRequestServiceImplUnitTest {
         void heldRunOnAnotherHeadThanTheSendNames_isRefusedAndKeepsTheHold() {
             holdCiFixOn(OTHER_SHA);
             stubReadable();
-            stubLocked(TicketStatus.IN_REVIEW);
+            stubLocked(AgentTicketStage.IN_REVIEW);
 
             ConflictException refused = assertThrows(ConflictException.class,
                     () -> sendNamingHeldHead(HEAD_SHA, first));
@@ -1185,7 +1188,7 @@ class AgentPullRequestServiceImplUnitTest {
         void runHeldAfterThePanelLoaded_isRefusedAndKeepsTheHold() {
             holdCiFixOn(HEAD_SHA);
             stubReadable();
-            stubLocked(TicketStatus.IN_REVIEW);
+            stubLocked(AgentTicketStage.IN_REVIEW);
 
             ConflictException refused = assertThrows(ConflictException.class, () -> send(first));
 
@@ -1197,7 +1200,7 @@ class AgentPullRequestServiceImplUnitTest {
         void noHeldRun_ignoresTheNamedHeldHeadAndQueuesTheFixRun() {
             stubReadable();
             stubQueueable();
-            stubLocked(TicketStatus.IN_REVIEW);
+            stubLocked(AgentTicketStage.IN_REVIEW);
 
             AgentReviewSendResponse response = sendNamingHeldHead(OTHER_SHA, first);
 
@@ -1238,7 +1241,7 @@ class AgentPullRequestServiceImplUnitTest {
         void fixRunServedBeforeTheCommentsWereRead_queuesTheFixRun() {
             stubReadable();
             stubQueueable();
-            stubLocked(TicketStatus.IN_REVIEW);
+            stubLocked(AgentTicketStage.IN_REVIEW);
             when(agentRunRepository.findLatestServedCreatedAt(TICKET_ID, AgentRunKind.FIX, AgentRunState.QUEUED))
                     .thenReturn(Optional.of(AT));
 
@@ -1252,9 +1255,9 @@ class AgentPullRequestServiceImplUnitTest {
         void ticketDoneWhileGithubWasRead_isRefusedUnderTheLock() {
             stubReadable();
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
-            when(ticketQueryService.findEntityById(TICKET_ID)).thenReturn(
-                    Optional.of(ticket(boardId, TicketStatus.IN_REVIEW)),
-                    Optional.of(ticket(boardId, TicketStatus.DONE)));
+            when(agentTicketQueryService.findLive(TICKET_ID)).thenReturn(
+                    Optional.of(ticket(boardId, AgentTicketStage.IN_REVIEW)),
+                    Optional.of(ticket(boardId, AgentTicketStage.DONE)));
             ConflictException done = new ConflictException(ExceptionDomainKayaError.AGW_TICKET_DONE, Map.of());
             when(agentRunValidator.ticketDone(TICKET_ID)).thenReturn(done);
 
@@ -1266,7 +1269,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void agentThatCannotBeFired_isRefused() {
             stubReadable();
-            stubLocked(TicketStatus.IN_REVIEW);
+            stubLocked(AgentTicketStage.IN_REVIEW);
             when(agentRoutineService.findFiringOwner(ORGANIZATION_ID, AGENT_USER_ID)).thenReturn(Optional.empty());
 
             ConflictException refused = assertThrows(ConflictException.class, () -> send(first));
@@ -1308,13 +1311,13 @@ class AgentPullRequestServiceImplUnitTest {
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
 
-        private Ticket ticket(UUID onBoardId, TicketStatus status) {
-            return Ticket.builder().id(TICKET_ID).status(status)
-                    .board(Board.builder().id(onBoardId).organizationId(ORGANIZATION_ID).build()).build();
+        private AgentTicket ticket(UUID onBoardId, AgentTicketStage status) {
+            return AgentTicket.builder().id(TICKET_ID).stage(status).boardId(onBoardId)
+                    .organizationId(ORGANIZATION_ID).build();
         }
 
-        private void stubTicket(TicketStatus status) {
-            when(ticketQueryService.findEntityById(TICKET_ID)).thenReturn(Optional.of(ticket(boardId, status)));
+        private void stubTicket(AgentTicketStage status) {
+            when(agentTicketQueryService.findLive(TICKET_ID)).thenReturn(Optional.of(ticket(boardId, status)));
         }
 
         private void stubOpen() {
@@ -1324,16 +1327,16 @@ class AgentPullRequestServiceImplUnitTest {
 
         /** An open pull request on a connected organization whose counting comments are the two above. */
         private void stubReadable() {
-            stubTicket(TicketStatus.IN_REVIEW);
+            stubTicket(AgentTicketStage.IN_REVIEW);
             stubOpen();
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
             when(countingReviewComments.read(pullRequest)).thenReturn(List.of(first, second));
         }
 
-        private void stubLocked(TicketStatus status) {
+        private void stubLocked(AgentTicketStage status) {
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
             when(ticketQueryService.lockForUpdate(TICKET_ID)).thenReturn(true);
-            when(ticketQueryService.findEntityById(TICKET_ID)).thenReturn(Optional.of(ticket(boardId, status)));
+            when(agentTicketQueryService.findLive(TICKET_ID)).thenReturn(Optional.of(ticket(boardId, status)));
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
         }
     }
@@ -1582,8 +1585,8 @@ class AgentPullRequestServiceImplUnitTest {
 
     /** An open ticket and an agent whose owner may fire it; the stored run gets an id. */
     private void stubQueueable() {
-        when(ticketQueryService.findEntityById(TICKET_ID))
-                .thenReturn(Optional.of(Ticket.builder().id(TICKET_ID).status(TicketStatus.IN_PROGRESS).build()));
+        when(agentTicketQueryService.findLive(TICKET_ID))
+                .thenReturn(Optional.of(AgentTicket.builder().id(TICKET_ID).stage(AgentTicketStage.IN_PROGRESS).build()));
         when(agentRoutineService.findFiringOwner(ORGANIZATION_ID, AGENT_USER_ID)).thenReturn(Optional.of(OWNER_USER_ID));
         when(agentRunRepository.saveAndFlush(any(AgentRun.class))).thenAnswer((InvocationOnMock invocation) -> {
             AgentRun stored = invocation.getArgument(0);

@@ -259,6 +259,28 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
         return ids.length == 0 ? "[]" : "[\"" + String.join("\",\"", ids) + "\"]";
     }
 
+    /**
+     * Stores Kaya's copy of the ticket with the agent among its assignees, as an assignment through the ticket
+     * routes would, for a test that stores the agent's run without assigning the agent, so no routine fires.
+     */
+    protected void recordAgentTicket(String ticketId, String agentId) {
+        jdbcTemplate.update("""
+                INSERT INTO kaya.agent_tickets (ticket_id, ticket_key, title, description, stage, organization_id,
+                                                board_id)
+                SELECT t.id, t.key, t.title, t.description, t.status::text::kaya_agent_ticket_stage_enum,
+                       b.organization_id, t.board_id
+                FROM kazan.tickets t
+                JOIN kazan.boards b ON b.id = t.board_id
+                WHERE t.id = ?::uuid
+                ON CONFLICT (ticket_id) DO NOTHING
+                """, ticketId);
+        jdbcTemplate.update("""
+                INSERT INTO kaya.agent_ticket_assignees (ticket_id, agent_user_id)
+                VALUES (?::uuid, ?::uuid)
+                ON CONFLICT (ticket_id, agent_user_id) DO NOTHING
+                """, ticketId, agentId);
+    }
+
     /** The id of the ticket's only run of the agent. */
     protected String runIdOf(String ticketId, String agentId) {
         return jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs "

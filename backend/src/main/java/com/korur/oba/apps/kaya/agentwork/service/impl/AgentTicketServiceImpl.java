@@ -52,20 +52,22 @@ public class AgentTicketServiceImpl implements AgentTicketService {
     public void recordTicket(UUID organizationId, UUID boardId, UUID ticketId, String key, String title,
                              String description, AgentTicketStage stage) {
         Optional<AgentTicket> found = agentTicketRepository.findById(ticketId);
-        AgentTicket ticket = found.orElseGet(() -> AgentTicket.builder()
-                .id(ticketId)
-                .organizationId(organizationId)
-                .build());
+        boolean inserted = false;
+        if (found.isEmpty()) {
+            inserted = agentTicketRepository.insertIfAbsent(ticketId, organizationId, boardId, key, title,
+                    description, stage.name()) > 0;
+            found = agentTicketRepository.findById(ticketId);
+        }
+        // The insert leaves a row whichever transaction stored it. The copy is changed through the managed
+        // entity, so a run service that read it earlier in this transaction sees the change.
+        AgentTicket ticket = found.orElseThrow();
         ticket.setBoardId(boardId);
         ticket.setKey(key);
         ticket.setTitle(title);
         ticket.setDescription(description);
         ticket.setStage(stage);
         ticket.setDeletedAt(null);
-        if (found.isEmpty()) {
-            agentTicketRepository.save(ticket);
-        }
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TICKET_RECORDED, ticketId, key, stage, found.isEmpty());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TICKET_RECORDED, ticketId, key, stage, inserted);
     }
 
     @Override

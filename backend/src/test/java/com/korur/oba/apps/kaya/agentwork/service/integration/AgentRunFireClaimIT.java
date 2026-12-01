@@ -156,8 +156,12 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
         return claims;
     }
 
-    /** Stores a PLAN run of the agent on the ticket, without an event, so nothing fires it; returns its id. */
+    /**
+     * Stores a PLAN run of the agent on the ticket, and the ticket's copy with the agent assigned, without an
+     * event, so nothing fires it; returns its id.
+     */
     private String insertRun(String ticketId, String state) {
+        recordAgentTicket(ticketId, agentId);
         return jdbcTemplate.queryForObject("""
                 INSERT INTO kaya.agent_runs (kind, state, organization_id, ticket_id, agent_user_id,
                                                      agent_owner_user_id)

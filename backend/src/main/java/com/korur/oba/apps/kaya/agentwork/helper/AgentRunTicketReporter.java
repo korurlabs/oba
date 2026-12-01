@@ -68,17 +68,17 @@ public class AgentRunTicketReporter {
     }
 
     /**
-     * Moves a ticket in the agent's name, only from one of the given statuses, so a person's later
+     * Moves a ticket in the agent's name, only from one of the given stages, so a person's later
      * move is never undone.
      *
      * @param ticketId     the ticket, nullable once it was deleted
      * @param agentUserId  the agent
-     * @param fromStatuses the statuses the ticket may be in for the move
-     * @param targetStatus the status to move to, never DONE
+     * @param fromStages   the stages the ticket may be in for the move
+     * @param targetStage  the stage to move to, never DONE
      */
-    public void move(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStatuses, AgentTicketStage targetStatus) {
+    public void move(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages, AgentTicketStage targetStage) {
         if (ticketId != null) {
-            ticketService.moveForAgentRun(ticketId, agentUserId, fromStatuses, targetStatus);
+            ticketService.moveForAgentRun(ticketId, agentUserId, fromStages, targetStage);
         }
     }
 

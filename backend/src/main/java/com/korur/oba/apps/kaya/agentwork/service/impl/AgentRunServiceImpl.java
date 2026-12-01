@@ -629,7 +629,7 @@ public class AgentRunServiceImpl implements AgentRunService {
      * fire stored while the retry waited is then seen.
      *
      * @return the open pull request as its row lock found it, or empty when the ticket has none
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_TICKET_FOUND when the
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_TICKET_NOT_FOUND when the
      *         ticket was deleted meanwhile
      */
     private Optional<AgentPullRequest> lockAsAReviewSend(UUID boardId, UUID ticketId) {

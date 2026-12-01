@@ -72,7 +72,8 @@ public class TicketAgentRunController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
                     + "(APP_SEC_001), or the caller is not a MEMBER of the board"),
-            @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004)"),
+            @ApiResponse(responseCode = "404", description = "Board not found (KAZ_NOT_001) or ticket not found "
+                    + "(KAY_AGW_039)"),
             @ApiResponse(responseCode = "409", description = "The ticket has an open run (KAY_AGW_016), "
                     + "nothing to retry (KAY_AGW_023), also when the held run's plan is no longer APPROVED, another "
                     + "release took the held run first (KAY_AGW_027), the held run's agent cannot be fired and the "
@@ -111,8 +112,8 @@ public class TicketAgentRunController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
                     + "(APP_SEC_001), or the caller is not a MEMBER of the board"),
-            @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004), or the "
-                    + "ticket has no such run (KAY_AGW_012)"),
+            @ApiResponse(responseCode = "404", description = "Board not found (KAZ_NOT_001), ticket not found "
+                    + "(KAY_AGW_039), or the ticket has no such run (KAY_AGW_012)"),
             @ApiResponse(responseCode = "409", description = "The run had ended (KAY_AGW_019)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })

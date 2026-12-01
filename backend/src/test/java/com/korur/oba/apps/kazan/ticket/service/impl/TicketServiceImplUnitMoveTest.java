@@ -56,6 +56,7 @@ import com.korur.oba.apps.kazan.ticket.enums.SubTicketMoveMode;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -129,12 +130,13 @@ class TicketServiceImplUnitMoveTest {
     void setUp() {
         TicketHelper ticketHelper = new TicketHelper(
                 ticketRepository,
+                mock(AgentTicketChangePublisher.class),
                 boardRepository,
                 mock(CommentRepository.class),
                 mock(TicketAssigneeRepository.class),
                 mock(TicketReviewerRepository.class),
                 mock(TicketLabelRepository.class),
-                new TicketStatusNormalizer(new LoggingService()),
+                new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class)),
                 new MilestoneValidator(mock(MilestoneRepository.class), mock(MilestoneDependencyRepository.class),
                         new LoggingService()),
                 loggingService);
@@ -160,7 +162,8 @@ class TicketServiceImplUnitMoveTest {
                 mock(MilestoneValidator.class),
                 ticketMapper,
                 ticketHelper,
-                new TicketStatusNormalizer(new LoggingService()),
+                mock(AgentTicketChangePublisher.class),
+                new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class)),
                 new TicketTypeNormalizer(new LoggingService()),
                 mock(UserQueryService.class),
                 loggingService,
