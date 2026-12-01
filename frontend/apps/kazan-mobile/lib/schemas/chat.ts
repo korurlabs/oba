@@ -169,12 +169,39 @@ export type ChatChannelPurpose = z.infer<typeof ChatChannelPurposeSchema>;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- reason: the enum's type and its value map share one name, so callers write `ChatChannelPurpose.GENERAL` and annotate with the same identifier.
 export const ChatChannelPurpose = ChatChannelPurposeSchema.enum;
 
-export const ChatChannelVisibilitySchema = z.enum(["PUBLIC", "PRIVATE"]);
+export const ChatChannelVisibilitySchema = z.enum(["PUBLIC", "PRIVATE", "DIRECT"]);
 export type ChatChannelVisibility = z.infer<typeof ChatChannelVisibilitySchema>;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- reason: the enum's type and its value map share one name.
 export const ChatChannelVisibility = ChatChannelVisibilitySchema.enum;
 
 /** `ARCHIVED` covers an archive by hand and one by inactivity; `CLOSED` is read-only. */
+/** ONE_TO_ONE: a direct message between two people. GROUP: a group chat its owner manages. */
+export const ChatDirectKindSchema = z.enum(["ONE_TO_ONE", "GROUP"]);
+export type ChatDirectKind = z.infer<typeof ChatDirectKindSchema>;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- reason: the enum's type and its value map share one name.
+export const ChatDirectKind = ChatDirectKindSchema.enum;
+
+/** What a system message of a group chat records; the server writes it, nobody changes it. */
+export const ChatSystemEventSchema = z.enum([
+  "GROUP_CREATED",
+  "MEMBERS_ADDED",
+  "MEMBER_REMOVED",
+  "MEMBER_LEFT",
+  "GROUP_RENAMED",
+  "OWNER_CHANGED",
+]);
+export type ChatSystemEvent = z.infer<typeof ChatSystemEventSchema>;
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- reason: the enum's type and its value map share one name.
+export const ChatSystemEvent = ChatSystemEventSchema.enum;
+
+/** Most people in a group chat, its owner included. */
+export const CHAT_GROUP_MAX_MEMBERS = 32;
+export const CHAT_GROUP_NAME_MAX = 80;
+/** Most conversations one forward reaches. */
+export const CHAT_FORWARD_MAX_TARGETS = 5;
+/** How many direct conversations Chat home lists before "See all". */
+export const CHAT_HOME_DIRECT_ROWS = 5;
+
 export const ChatThreadStatusSchema = z.enum(["ACTIVE", "CLOSED", "ARCHIVED"]);
 export type ChatThreadStatus = z.infer<typeof ChatThreadStatusSchema>;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- reason: the enum's type and its value map share one name.
@@ -366,6 +393,15 @@ export const chatMessageResponseSchema = z.object({
   thread: chatThreadSummaryResponseSchema.nullable(),
   dailyUpdate: chatEntryCardSchema.nullable(),
   pullRequestShare: chatEntryCardSchema.nullable(),
+  /**
+   * What a system message of a group chat records; null for every message a
+   * person wrote. Defaults keep messages of servers before it readable.
+   */
+  systemEvent: ChatSystemEventSchema.nullable().default(null),
+  /** The users a system message is about; each is in `users`. */
+  systemUserIds: z.array(z.string()).optional().default([]),
+  /** The author forwarded it from another conversation, which it does not name. */
+  forwarded: z.boolean().optional().default(false),
   /** Every author, mentioned and quoted user of the message, by user ID. */
   users: z.record(z.string(), chatUserResponseSchema),
   /**
@@ -495,6 +531,25 @@ export const chatTicketSuggestionSchema = z.object({
  * organization, whom the server refuses to mention or add to a channel; only
  * `true` counts as access.
  */
+/**
+ * A direct message or group chat the reader is in. It is a channel: its
+ * messages, unread count and realtime topic are those of the channel `id`.
+ */
+export const chatDirectConversationSchema = z.object({
+  id: z.string(),
+  kind: ChatDirectKindSchema,
+  /** A group's name; null for a direct message and for a group without one. */
+  name: z.string().nullable(),
+  /** A group's owner; null for a direct message. */
+  ownerId: z.string().nullable(),
+  /** Longest-standing first, the reader included. */
+  memberIds: z.array(z.string()),
+  users: z.record(z.string(), chatUserResponseSchema),
+  lastMessage: chatMessageResponseSchema.nullable(),
+  lastActivityAt: z.string(),
+  createdAt: z.string(),
+});
+
 export const chatMemberResponseSchema = z.object({
   userId: z.string(),
   firstName: z.string().nullable(),
@@ -619,6 +674,7 @@ export type ChatConversationUnreadResponse = z.infer<typeof chatConversationUnre
 export type ChatUnread = z.infer<typeof chatUnreadSchema>;
 export type ChatChannelResponse = z.infer<typeof chatChannelResponseSchema>;
 export type ChatMemberResponse = z.infer<typeof chatMemberResponseSchema>;
+export type ChatDirectConversation = z.infer<typeof chatDirectConversationSchema>;
 export type ChatMessageSignal = z.infer<typeof chatMessageSignalSchema>;
 export type ChatChannelSignal = z.infer<typeof chatChannelSignalSchema>;
 export type ChatSignal = z.infer<typeof chatSignalSchema>;

@@ -444,6 +444,11 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
         onReactionPress={canReact ? onReactionPress : undefined}
         onOpenThread={share ? undefined : onOpenThread}
         onOpenAttachment={share ? undefined : onOpenAttachment}
+        onOpenAuthor={
+          share
+            ? undefined
+            : (userId: string) => router.push({ pathname: "/chat/user", params: { userId } })
+        }
         outboxText={outboxText}
         jumpTo={jumpTarget}
         onJumpHandled={onJumpHandled}

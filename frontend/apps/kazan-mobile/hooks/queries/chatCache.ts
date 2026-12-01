@@ -62,6 +62,10 @@ export const chatKeys = {
   preview: (orgId: string, channelId: string) =>
     [...chatKeys.previewsAll(orgId), channelId] as const,
   unread: (orgId: string) => [...chatKeys.all(orgId), "unread"] as const,
+  /** The reader's direct messages and group chats, and each one's detail. */
+  directAll: (orgId: string) => [...chatKeys.all(orgId), "direct"] as const,
+  directList: (orgId: string) => [...chatKeys.directAll(orgId), "list"] as const,
+  direct: (orgId: string, channelId: string) => [...chatKeys.directAll(orgId), channelId] as const,
   /** One message as the preview of a link to it shows it; null when the reader cannot see it. */
   message: (orgId: string, messageId: string) =>
     [...chatKeys.all(orgId), "message", messageId] as const,

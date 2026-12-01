@@ -422,6 +422,9 @@ export default function ThreadScreen() {
           onLongPress={onLongPress}
           onSwipeReply={canWrite && !closed ? onSwipeReply : undefined}
           onOpenAttachment={onOpenAttachment}
+          onOpenAuthor={(userId: string) =>
+            router.push({ pathname: "/chat/user", params: { userId } })
+          }
           onReactionPress={canWrite ? onReactionPress : undefined}
           outboxText={outboxText}
           jumpTo={jumpTarget}

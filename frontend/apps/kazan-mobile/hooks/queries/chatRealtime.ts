@@ -134,6 +134,8 @@ export function useChatChannelListRealtime(): void {
           queryClient.invalidateQueries({ queryKey: chatKeys.membersAll(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.unread(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.preview(orgId, signal.channelId) }),
+          // A direct conversation's change (created, renamed, members, deleted) reaches its members.
+          queryClient.invalidateQueries({ queryKey: chatKeys.directAll(orgId) }),
         ])
       );
     } else if (signal.type === "THREAD_MEMBERSHIP_CHANGED") {
@@ -152,11 +154,15 @@ export function useChatChannelListRealtime(): void {
       queryClient.setQueryData<ChatUnread>(chatKeys.unread(orgId), signal.unread);
       const changed: string[] = changedUnreadChannelIds(previous, signal.unread);
       runSignalTask(
-        Promise.all(
-          changed.map((channelId) =>
+        Promise.all([
+          ...changed.map((channelId) =>
             queryClient.invalidateQueries({ queryKey: chatKeys.preview(orgId, channelId) })
-          )
-        )
+          ),
+          // A new message may lead the direct message inbox now; it refetches only while shown.
+          changed.length > 0
+            ? queryClient.invalidateQueries({ queryKey: chatKeys.directList(orgId) })
+            : undefined,
+        ])
       );
     }
   };

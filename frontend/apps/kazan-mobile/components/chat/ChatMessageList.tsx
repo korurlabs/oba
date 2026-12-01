@@ -94,7 +94,12 @@ export function useChatUnreadMarkerAtOpen(
 
 export type ChatMessageListProps = Pick<
   ChatMessageRowProps,
-  "onLongPress" | "onSwipeReply" | "onReactionPress" | "onOpenThread" | "onOpenAttachment"
+  | "onLongPress"
+  | "onSwipeReply"
+  | "onReactionPress"
+  | "onOpenThread"
+  | "onOpenAttachment"
+  | "onOpenAuthor"
 > & {
   channelId: string;
   /** The thread whose replies are listed, or null for the channel itself. */
@@ -161,6 +166,7 @@ export function ChatMessageList({
   onReactionPress,
   onOpenThread,
   onOpenAttachment,
+  onOpenAuthor,
   outboxText,
   jumpTo = null,
   onJumpHandled,
@@ -322,6 +328,7 @@ export function ChatMessageList({
               onOpenThread={onOpenThread}
               threadMentionCount={chatMessageThreadMentions(item.message, unread)}
               onOpenAttachment={onOpenAttachment}
+              onOpenAuthor={onOpenAuthor}
               jumped={item.message.id === jumpedId}
               onOpenQuote={jumpToOwn}
             />
@@ -352,6 +359,7 @@ export function ChatMessageList({
       onReactionPress,
       onOpenThread,
       onOpenAttachment,
+      onOpenAuthor,
       outboxText,
       retry,
       discard,
@@ -441,6 +449,7 @@ export function ChatMessageList({
         onOpenLink={openLink}
         onReactionPress={onReactionPress}
         onOpenAttachment={onOpenAttachment}
+        onOpenAuthor={onOpenAuthor}
         hideThreadSummary
         jumped={root.id === jumpedId}
       />

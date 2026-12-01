@@ -13,20 +13,14 @@ import {
 
 /** Every action of the long-press sheet, in the order it lists them. */
 export type ChatMessageActionId =
-  | "reply"
-  | "react"
-  | "thread"
-  | "pin"
-  | "copyText"
-  | "copyLink"
-  | "edit"
-  | "delete";
+  "reply" | "react" | "thread" | "pin" | "forward" | "copyText" | "copyLink" | "edit" | "delete";
 
 const ACTION_ORDER: readonly ChatMessageActionId[] = [
   "reply",
   "react",
   "thread",
   "pin",
+  "forward",
   "copyText",
   "copyLink",
   "edit",
@@ -42,6 +36,11 @@ export interface ChatActionRights {
   role: string | null;
   /** The message's conversation is a closed thread: read-only, so no reply and no edit. */
   closed?: boolean;
+  /**
+   * The message is in a direct message or group chat: no thread starts
+   * there, and it has no web page to link to.
+   */
+  direct?: boolean;
 }
 
 /** Not a guest: may send, react and pin. Unknown while the profile loads, so nothing is offered. */
@@ -69,7 +68,8 @@ export function chatMessageActions(
   message: ChatMessageResponse,
   rights: ChatActionRights
 ): ChatMessageActionId[] {
-  if (message.deleted) return [];
+  // A system message of a group records a change; nobody acts on it.
+  if (message.deleted || message.systemEvent) return [];
   const canWrite: boolean = chatCanWrite(rights.role);
   const canModerate: boolean = chatCanModerate(rights.role);
   const own: boolean = !!rights.meId && message.author?.userId === rights.meId;
@@ -78,13 +78,16 @@ export function chatMessageActions(
     summary !== null ? summary.trim().length > 0 : message.content.trim().length > 0;
   const editable: boolean = !isChatEntryCard(message);
   const closed: boolean = !!rights.closed;
+  const direct: boolean = !!rights.direct;
   const allowed: Record<ChatMessageActionId, boolean> = {
     reply: canWrite && !closed,
     react: canWrite,
-    thread: !message.threadId && (!!message.thread || canWrite),
+    thread: !direct && !message.threadId && (!!message.thread || canWrite),
     pin: canWrite && (own || canModerate),
+    // A card stands for its daily update or share, which are not copied elsewhere.
+    forward: canWrite && editable,
     copyText: hasText,
-    copyLink: true,
+    copyLink: !direct,
     edit: canWrite && !closed && own && editable,
     delete: canWrite && (own || canModerate) && editable,
   };

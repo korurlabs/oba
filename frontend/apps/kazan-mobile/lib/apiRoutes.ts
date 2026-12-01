@@ -144,6 +144,15 @@ export const API_ROUTES = {
     members: "/kazan/chat/members",
     unread: "/kazan/chat/unread",
     readState: "/kazan/chat/read-state",
+    direct: "/kazan/chat/direct",
+    directConversation: (channelId: string): string => `/kazan/chat/direct/${encode(channelId)}`,
+    directGroups: "/kazan/chat/direct/groups",
+    directMembers: (channelId: string): string => `/kazan/chat/direct/${encode(channelId)}/members`,
+    directMember: (channelId: string, userId: string): string =>
+      `/kazan/chat/direct/${encode(channelId)}/members/${encode(userId)}`,
+    directMembership: (channelId: string): string =>
+      `/kazan/chat/direct/${encode(channelId)}/membership`,
+    forward: (messageId: string): string => `/kazan/chat/messages/${encode(messageId)}/forward`,
     channels: "/kazan/chat/channels",
     channel: (channelId: string): string => `/kazan/chat/channels/${encode(channelId)}`,
     channelMembers: (channelId: string): string =>

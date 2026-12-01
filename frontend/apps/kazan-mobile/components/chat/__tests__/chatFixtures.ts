@@ -40,6 +40,9 @@ export function chatMessage(overrides: Partial<ChatMessageResponse> = {}): ChatM
     thread: null,
     dailyUpdate: null,
     pullRequestShare: null,
+    systemEvent: null,
+    systemUserIds: [],
+    forwarded: false,
     users: {
       [ALICE]: {
         userId: ALICE,
