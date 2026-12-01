@@ -132,10 +132,7 @@ export const agentReviewSendCommentRequestSchema = z.object({
 
 /** The counting review comments the reader chose for the agent's next FIX run. */
 export const agentReviewSendRequestSchema = z.object({
-  comments: z
-    .array(agentReviewSendCommentRequestSchema)
-    .min(1)
-    .max(REVIEW_COMMENT_SELECTION_MAX),
+  comments: z.array(agentReviewSendCommentRequestSchema).min(1).max(REVIEW_COMMENT_SELECTION_MAX),
   /**
    * The held head of the pull request the send dialog showed, while it showed
    * a held run; null otherwise. The send releases a held run only on this head.

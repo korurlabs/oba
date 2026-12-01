@@ -70,7 +70,9 @@ function SessionLink({ sessionId }: { sessionId: string }) {
 function DeliveryState({ feedback, kind }: { feedback: PlanFeedbackResponse; kind: PlanKind }) {
   if (kind === "AGENT") {
     return feedback.decision === "COMMENT" ? null : (
-      <span className="text-muted-foreground text-xs">Sent to the agent with the run it queued</span>
+      <span className="text-muted-foreground text-xs">
+        Sent to the agent with the run it queued
+      </span>
     );
   }
   if (feedback.deliveredAt == null) {
@@ -366,7 +368,9 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
               <Meta label="User">{referenceName(plan.user)}</Meta>
               {plan.kind === "AGENT" ? (
                 <Meta label="Ticket">
-                  <code className="font-mono text-xs">{plan.ticketId?.slice(0, 8) ?? "Unknown"}</code>
+                  <code className="font-mono text-xs">
+                    {plan.ticketId?.slice(0, 8) ?? "Unknown"}
+                  </code>
                 </Meta>
               ) : (
                 <>

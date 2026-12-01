@@ -273,7 +273,11 @@ describe("TicketRuns", () => {
     const decidedAt = new Date(NOW).toISOString();
     const named = render({
       plans: [
-        plan(1, "APPROVED", { decidedAt, decidedByFirstName: "Ada", decidedByLastName: "Lovelace" }),
+        plan(1, "APPROVED", {
+          decidedAt,
+          decidedByFirstName: "Ada",
+          decidedByLastName: "Lovelace",
+        }),
       ],
     });
     expect(named).toContain("Decided by Ada Lovelace on");
@@ -387,8 +391,16 @@ describe("TicketRuns", () => {
 
   test.each([
     ["a 429 at the cap", new KayaApiError("Too many", 429, "GEN_API_004"), "Too many agent runs"],
-    ["a 409 outside TODO", new KayaApiError("Conflict", 409, "KAY_AGW_031"), "the ticket is not in TODO"],
-    ["a 422 for an agent that cannot start", new KayaApiError("Invalid", 422, "KAY_AGW_011"), "not assigned to the ticket"],
+    [
+      "a 409 outside TODO",
+      new KayaApiError("Conflict", 409, "KAY_AGW_031"),
+      "the ticket is not in TODO",
+    ],
+    [
+      "a 422 for an agent that cannot start",
+      new KayaApiError("Invalid", 422, "KAY_AGW_011"),
+      "not assigned to the ticket",
+    ],
     ["a 403 for an agent", new KayaApiError("Forbidden", 403, "AGT_SEC_002"), "only a person can"],
   ] as const)("shows %s next to Start", (_name, error, text) => {
     writes.start = { ...idle(), isError: true, error };
@@ -519,7 +531,12 @@ describe("SendReviewForm", () => {
     ["a done ticket", 409, "KAY_AGW_035", "ticket is done"],
     ["used fix runs", 409, "KAY_AGW_033", "all its review fix runs"],
     ["a run held on another head", 409, "KAY_AGW_036", "held on another head"],
-    ["a fix run another send queued meanwhile", 409, "KAY_AGW_037", "Another send queued a fix run"],
+    [
+      "a fix run another send queued meanwhile",
+      409,
+      "KAY_AGW_037",
+      "Another send queued a fix run",
+    ],
   ] as const)("shows the refusal for %s", (_name, status, code, text) => {
     const html = renderToStaticMarkup(form({ error: new KayaApiError("Refused", status, code) }));
     expect(html).toContain("The review was not sent.");

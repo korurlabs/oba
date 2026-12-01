@@ -22,8 +22,7 @@ const ERROR_TEXTS: Readonly<Record<AgentRunErrorName, string>> = {
   heldAgain:
     "The pull request has a new head that changes agent configuration, so the run stays held. Check the new paths.",
   ticketNotTodo: "Not started: the ticket is not in TODO.",
-  planApproved:
-    "The plan is approved, so no new plan run starts. Use Retry when the build failed.",
+  planApproved: "The plan is approved, so no new plan run starts. Use Retry when the build failed.",
   fixCapReached: "The agent has used all its review fix runs for this pull request.",
   ticketDone: "The ticket is done, so the agent does not work on it any more.",
   heldOnOtherHead:

@@ -88,9 +88,8 @@ export function isHeld(work: AgentWorkResponse): boolean {
 /** PLAN runs created in the cap window before `now`. */
 export function planRunsInWindow(runs: readonly AgentRunResponse[], now: number): number {
   const since = now - PLAN_RUN_CAP_WINDOW_HOURS * HOUR_MS;
-  return runs.filter(
-    (run) => run.kind === AgentRunKind.PLAN && Date.parse(run.createdAt) > since
-  ).length;
+  return runs.filter((run) => run.kind === AgentRunKind.PLAN && Date.parse(run.createdAt) > since)
+    .length;
 }
 
 /**

@@ -111,11 +111,7 @@ export type FeedbackAction = "feedback" | "withdraw";
  * feature's own; a role refusal is told by what was tried; anything else
  * reads as every other form in Kaya reads it.
  */
-export function planRefusalText(
-  error: unknown,
-  action: FeedbackAction,
-  kind: PlanKind
-): string {
+export function planRefusalText(error: unknown, action: FeedbackAction, kind: PlanKind): string {
   if (error instanceof KayaApiError) {
     switch (error.code) {
       case "KAY_PLN_001":

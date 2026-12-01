@@ -85,7 +85,10 @@ function work(overrides: Partial<AgentWorkResponse> = {}): AgentWorkResponse {
 
 describe("kayaPlanId and waitingPlan", () => {
   test("the Kaya plan is the one the newest version that names a plan belongs to", () => {
-    const plans = [plan(1, "REJECTED", { planId: "plan-old" }), plan(2, "PROPOSED", { planId: null })];
+    const plans = [
+      plan(1, "REJECTED", { planId: "plan-old" }),
+      plan(2, "PROPOSED", { planId: null }),
+    ];
     expect(kayaPlanId(plans)).toBe("plan-old");
     expect(kayaPlanId([plan(1, "PROPOSED", { planId: null })])).toBeNull();
     expect(kayaPlanId([])).toBeNull();
@@ -157,7 +160,12 @@ describe("agentConfigCommentsFirst", () => {
       agentPossible: false,
     });
     const ordered = agentConfigCommentsFirst(
-      [comment(1, "src/a.ts"), comment(2, "AGENTS.md"), comment(3, null), comment(4, "agents/x.md")],
+      [
+        comment(1, "src/a.ts"),
+        comment(2, "AGENTS.md"),
+        comment(3, null),
+        comment(4, "agents/x.md"),
+      ],
       new Set(["AGENTS.md", "agents/x.md"])
     );
     expect(ordered.map((entry) => entry.id)).toEqual([2, 4, 1, 3]);
@@ -219,9 +227,9 @@ describe("awaitsDecisionRun", () => {
     });
     const approved = [plan(1, "APPROVED", { decidedAt })];
     expect(awaitsDecisionRun(work({ plans: approved, runs: [queued] }), NOW)).toBe(false);
-    expect(awaitsDecisionRun(work({ plans: approved, runs: [run({ state: "RUNNING" })] }), NOW)).toBe(
-      false
-    );
+    expect(
+      awaitsDecisionRun(work({ plans: approved, runs: [run({ state: "RUNNING" })] }), NOW)
+    ).toBe(false);
   });
 
   test("does not wait for an undecided version or after the wait window", () => {
@@ -235,7 +243,11 @@ describe("awaitsDecisionRun", () => {
 
 describe("reviewSentText", () => {
   test("names a queued FIX run, or a review that waits for the open run (202)", () => {
-    const queued = { fixPending: false, run: run({ kind: "FIX", state: "QUEUED" }), commentCount: 2 };
+    const queued = {
+      fixPending: false,
+      run: run({ kind: "FIX", state: "QUEUED" }),
+      commentCount: 2,
+    };
     expect(reviewSentText(queued)).toBe("Review sent to the agent.");
     expect(reviewSentText({ fixPending: true, run: null, commentCount: 2 })).toBe(
       "Review sent. The agent fixes it when the current run ends."
@@ -260,9 +272,17 @@ describe("agentRunErrorText", () => {
 
   test.each([
     ["an agent caller", refusal(403, "AGT_SEC_002"), "only a person can"],
-    ["an organization role below MEMBER", refusal(403, "GEN_SEC_003"), "Member role in the organization"],
+    [
+      "an organization role below MEMBER",
+      refusal(403, "GEN_SEC_003"),
+      "Member role in the organization",
+    ],
     ["a board role below MEMBER", refusal(403, "KAZ_SEC_002"), "Member role on the ticket's board"],
-    ["a reader who is not on the board", refusal(404, "KAZ_NOT_002"), "not a member of the ticket's board"],
+    [
+      "a reader who is not on the board",
+      refusal(404, "KAZ_NOT_002"),
+      "not a member of the ticket's board",
+    ],
     ["a missing board", refusal(404, "KAZ_NOT_001"), "board of this ticket does not exist"],
     ["a ticket that is not on the board", refusal(404, "KAZ_NOT_004"), "not on the board"],
     ["a start outside TODO", refusal(409, "KAY_AGW_031"), "not in TODO"],
@@ -272,18 +292,38 @@ describe("agentRunErrorText", () => {
     ["the plan run cap", refusal(429, "GEN_API_004"), "Too many agent runs"],
     ["nothing to retry", refusal(409, "KAY_AGW_023"), "no failed, timed-out or cancelled run"],
     ["a released hold", refusal(409, "KAY_AGW_027"), "No run is held"],
-    ["a held run moved again", refusal(409, "KAY_AGW_029"), "new head that changes agent configuration"],
-    ["a retry whose fix run was held while it waited", refusal(409, "KAY_AGW_038"), "held while the retry waited"],
+    [
+      "a held run moved again",
+      refusal(409, "KAY_AGW_029"),
+      "new head that changes agent configuration",
+    ],
+    [
+      "a retry whose fix run was held while it waited",
+      refusal(409, "KAY_AGW_038"),
+      "held while the retry waited",
+    ],
     ["a cancel of an ended run", refusal(409, "KAY_AGW_019"), "already ended"],
     ["a run that is gone", refusal(404, "KAY_AGW_012"), "no longer exists"],
     ["a send without an open pull request", refusal(404, "KAY_AGW_014"), "no open pull request"],
     ["a send without a GitHub connection", refusal(404, "KAZ_NOT_016"), "GitHub is not connected"],
     ["a send on a done ticket", refusal(409, "KAY_AGW_035"), "ticket is done"],
     ["a send after the fix runs are used", refusal(409, "KAY_AGW_033"), "all its review fix runs"],
-    ["a send to an agent that cannot be fired", refusal(409, "KAY_AGW_028"), "no active owner or no routine"],
-    ["a comment that no longer counts", refusal(422, "KAY_AGW_008"), "no longer count toward a fix"],
+    [
+      "a send to an agent that cannot be fired",
+      refusal(409, "KAY_AGW_028"),
+      "no active owner or no routine",
+    ],
+    [
+      "a comment that no longer counts",
+      refusal(422, "KAY_AGW_008"),
+      "no longer count toward a fix",
+    ],
     ["a send that names another held head", refusal(409, "KAY_AGW_036"), "held on another head"],
-    ["a send while another send queued a fix run", refusal(409, "KAY_AGW_037"), "Another send queued a fix run"],
+    [
+      "a send while another send queued a fix run",
+      refusal(409, "KAY_AGW_037"),
+      "Another send queued a fix run",
+    ],
   ] as const)("names %s", (_name, error, words) => {
     expect(agentRunErrorText(error)).toContain(words);
   });

@@ -206,8 +206,13 @@ export function SendReviewForm({
                     className="mt-1"
                   />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <label htmlFor={checkboxId} className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-medium">{comment.authorLogin ?? "Deleted account"}</span>
+                    <label
+                      htmlFor={checkboxId}
+                      className="flex flex-wrap items-center gap-2 text-xs"
+                    >
+                      <span className="font-medium">
+                        {comment.authorLogin ?? "Deleted account"}
+                      </span>
                       {comment.agentPossible && (
                         <Badge variant="outline">Possibly written by an agent</Badge>
                       )}
@@ -222,7 +227,9 @@ export function SendReviewForm({
                         Review without text
                       </span>
                     ) : (
-                      <span className="text-sm break-words whitespace-pre-wrap">{comment.body}</span>
+                      <span className="text-sm break-words whitespace-pre-wrap">
+                        {comment.body}
+                      </span>
                     )}
                     {url !== null && (
                       <a
@@ -243,7 +250,9 @@ export function SendReviewForm({
         </>
       )}
       {tooMany && (
-        <p className="text-error text-sm">Select at most {REVIEW_COMMENT_SELECTION_MAX} comments.</p>
+        <p className="text-error text-sm">
+          Select at most {REVIEW_COMMENT_SELECTION_MAX} comments.
+        </p>
       )}
       {error !== null && <AgentRunError error={error} title="The review was not sent." />}
       {/* A hold whose head GitHub never named has no file list yet; the released run reads it before it starts. */}

@@ -59,7 +59,9 @@ export function AgentRunHistory({
         </ul>
       )}
       {cancel.isError && <AgentRunError error={cancel.error} title="The run was not cancelled." />}
-      {retry.isError && <AgentRunError error={retry.error} title="The run was not started again." />}
+      {retry.isError && (
+        <AgentRunError error={retry.error} title="The run was not started again." />
+      )}
     </section>
   );
 }
@@ -107,7 +109,13 @@ function AgentRunRow({
         )}
         <span className="ml-auto flex gap-2">
           {onRetry && (
-            <Button type="button" size="xs" variant="outline" onClick={onRetry} disabled={isRetrying}>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={onRetry}
+              disabled={isRetrying}
+            >
               Retry
             </Button>
           )}

@@ -35,12 +35,7 @@ import {
 import { AgentPlanVersions } from "./agent-plan-versions";
 import { AgentRunError } from "./agent-run-error";
 import { AgentRunHistory } from "./agent-run-history";
-import {
-  CI_BADGES,
-  PULL_REQUEST_STATE_LABELS,
-  RUN_KIND_LABELS,
-  agentName,
-} from "./agent-run-data";
+import { CI_BADGES, PULL_REQUEST_STATE_LABELS, RUN_KIND_LABELS, agentName } from "./agent-run-data";
 import { SendReviewDialog } from "./send-review-dialog";
 
 /** The refusals of a read that mean the ticket, its board or the reader's place on it is gone. */
@@ -174,7 +169,10 @@ function HeldRunNotice({
             ? `Head ${heldSha.slice(0, SHORT_SHA_LENGTH)} changes agent configuration, so the agent does not continue on its own. Check these paths, then release the run.`
             : "The head changes agent configuration, so the agent does not continue on its own. Check these paths, then release the run."}
         </p>
-        <ul aria-label="Paths that hold the run" className="flex flex-col gap-0.5 font-mono text-xs">
+        <ul
+          aria-label="Paths that hold the run"
+          className="flex flex-col gap-0.5 font-mono text-xs"
+        >
           {pullRequest.heldPaths.map((path: string) => (
             <li key={path} className="break-all">
               {path}

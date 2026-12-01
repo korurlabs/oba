@@ -66,8 +66,8 @@ export function PlanVersionView({ plan }: { plan: AgentPlanResponse }) {
           <AlertTitle>The ticket changed after this plan</AlertTitle>
           <AlertDescription>
             <p>
-              The agent planned from the title and description below. Check that the plan still
-              fits the ticket before you decide.
+              The agent planned from the title and description below. Check that the plan still fits
+              the ticket before you decide.
             </p>
             {plan.servedTitle && (
               <p>

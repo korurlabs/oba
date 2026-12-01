@@ -43,10 +43,8 @@ export const API_ROUTES = {
   agentRuns: {
     /** The agent work of one ticket; every write of a run sits below it. */
     ticket: (boardId: string, ticketId: string) => agentRunsPath(boardId, ticketId),
-    start: (boardId: string, ticketId: string) =>
-      `${agentRunsPath(boardId, ticketId)}/start`,
-    retry: (boardId: string, ticketId: string) =>
-      `${agentRunsPath(boardId, ticketId)}/retry`,
+    start: (boardId: string, ticketId: string) => `${agentRunsPath(boardId, ticketId)}/start`,
+    retry: (boardId: string, ticketId: string) => `${agentRunsPath(boardId, ticketId)}/retry`,
     cancel: (boardId: string, ticketId: string, runId: string) =>
       `${agentRunsPath(boardId, ticketId)}/${encodeURIComponent(runId)}/cancel`,
     sendReview: (boardId: string, ticketId: string) =>
