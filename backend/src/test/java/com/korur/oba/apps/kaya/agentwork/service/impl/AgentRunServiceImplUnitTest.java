@@ -673,7 +673,8 @@ class AgentRunServiceImplUnitTest {
             verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
                     TicketStatus.TODO);
             verify(commentService).createAgentComment(agent, ticket, String.format(
-                    AgentWorkflowConstant.COMMENT_WORKFLOW_NOT_PUBLISHED, AgentRunKind.BUILD, "agent-run-build"));
+                    AgentWorkflowConstant.COMMENT_WORKFLOW_NOT_PUBLISHED, AgentRunKind.BUILD, "agent-run-build",
+                    "agent-run-build.md"));
             // The failed run was never fired, so it held no slot and asks for no further fire.
             verifyNoInteractions(applicationEventPublisher);
         }
