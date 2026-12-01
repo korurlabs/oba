@@ -1,0 +1,85 @@
+package agentrun
+
+import (
+	"bufio"
+	"bytes"
+	"fmt"
+	"os"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
+)
+
+// The limits the API puts on what a run sends. The API counts characters as UTF-16 code units,
+// so the CLI counts them the same way and refuses an oversize text before it is sent.
+const (
+	MaxPlanLength       = 200_000
+	MaxWorkflowLength   = 100_000
+	MaxScopeEntries     = 200
+	MaxScopeEntryLength = 500
+)
+
+// ReadText reads the UTF-8 text file path for a field the API limits to maxLength characters.
+// flag names the file in the errors.
+func ReadText(flag, path string, maxLength int) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", flag, err)
+	}
+	if !utf8.Valid(raw) {
+		return "", fmt.Errorf("%s: %s is not UTF-8 text", flag, path)
+	}
+	text := string(raw)
+	if strings.TrimSpace(text) == "" {
+		return "", fmt.Errorf("%s: %s is empty", flag, path)
+	}
+	if n := length(text); n > maxLength {
+		return "", fmt.Errorf("%s: %s has %d characters; the API takes at most %d", flag, path, n, maxLength)
+	}
+	return text, nil
+}
+
+// ReadScope reads the file scope of a plan from path: one repository path per line, trimmed,
+// blank lines skipped. The plan's scope is what a later build run may change, so it is never
+// empty.
+func ReadScope(path string) ([]string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("--scope-file: %w", err)
+	}
+	if !utf8.Valid(raw) {
+		return nil, fmt.Errorf("--scope-file: %s is not UTF-8 text", path)
+	}
+	var entries []string
+	scanner := bufio.NewScanner(bytes.NewReader(raw))
+	scanner.Buffer(make([]byte, 0, 64*1024), len(raw)+1)
+	for scanner.Scan() {
+		entry := strings.TrimSpace(scanner.Text())
+		if entry == "" {
+			continue
+		}
+		if n := length(entry); n > MaxScopeEntryLength {
+			return nil, fmt.Errorf("--scope-file: a path in %s has %d characters; the API takes at most %d", path, n, MaxScopeEntryLength)
+		}
+		entries = append(entries, entry)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("--scope-file: %w", err)
+	}
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("--scope-file: %s names no path", path)
+	}
+	if len(entries) > MaxScopeEntries {
+		return nil, fmt.Errorf("--scope-file: %s names %d paths; the API takes at most %d", path, len(entries), MaxScopeEntries)
+	}
+	return entries, nil
+}
+
+// length counts s in UTF-16 code units, as the API's size checks do.
+func length(s string) int {
+	n := 0
+	for _, r := range s {
+		n += utf16.RuneLen(r)
+	}
+	return n
+}

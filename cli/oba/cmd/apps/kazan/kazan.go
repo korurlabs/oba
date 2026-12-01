@@ -5,6 +5,7 @@ package kazan
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/korurlabs/oba-cli/cmd/apps/kazan/agentrun"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/attachment"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/backlog"
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/board"
@@ -34,7 +35,8 @@ func NewCmd() *cobra.Command {
 			"'oba kazan board use <board>' for the current organization. The cyberscore and the " +
 			"vulnerabilities belong to the organization, not to a board: 'oba kazan cyberscore' reads the " +
 			"score and manages its checks, 'oba kazan vulnerability' manages the vulnerabilities, and both " +
-			"ignore --board.",
+			"ignore --board. 'oba kazan agent-run' is what a Kazan agent's session works a run with, and " +
+			"'oba kazan agent-workflow' publishes the workflows those runs follow.",
 	}
 	boardflag.Add(cmd)
 	cmd.AddCommand(
@@ -53,6 +55,8 @@ func NewCmd() *cobra.Command {
 		pr.NewCmd(),
 		cyberscore.NewCmd(),
 		vulnerability.NewCmd(),
+		agentrun.NewCmd(),
+		agentrun.NewWorkflowCmd(),
 	)
 	return cmd
 }
