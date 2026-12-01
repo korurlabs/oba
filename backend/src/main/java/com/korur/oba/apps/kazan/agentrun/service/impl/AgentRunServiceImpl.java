@@ -366,8 +366,12 @@ public class AgentRunServiceImpl implements AgentRunService {
                     agentPullRequestServiceProvider.getObject().releaseHeldRun(user, organizationId, ticketId));
         }
 
-        AgentRun last = agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId)
-                .orElseThrow(() -> agentRunValidator.nothingToRetry(ticketId));
+        AgentRun last = newestRunToRetry(ticketId);
+        if (last.getKind() == AgentRunKind.FIX) {
+            // A review send may have queued a run between the read and the locks, so it is read again.
+            lockAsAReviewSend(boardId, ticketId);
+            last = newestRunToRetry(ticketId);
+        }
         agentRunValidator.ensureNoOpenRun(
                 agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES),
                 ticketId, last.getAgentUserId());
@@ -531,6 +535,35 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (ticketId != null) {
             ticketQueryService.lockForUpdate(ticketId);
         }
+    }
+
+    /**
+     * Takes the open pull request's row, then the ticket's, the order a review send takes them in. A FIX
+     * retry queues review comments again, which a send may be queueing at the same moment. Under the same
+     * locks, whichever comes second sees the other's run: the send finds that the newest run serving
+     * comments has changed and refuses, or the retry finds a run open and refuses.
+     *
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_TICKET_FOUND when the
+     *         ticket was deleted meanwhile
+     */
+    private void lockAsAReviewSend(UUID boardId, UUID ticketId) {
+        agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
+                .ifPresent((AgentPullRequest pullRequest) ->
+                        agentPullRequestRepository.findByIdForUpdate(pullRequest.getId()));
+        if (!ticketQueryService.lockForUpdate(ticketId)) {
+            throw agentRunValidator.ticketNotInBoard(boardId, ticketId);
+        }
+    }
+
+    /**
+     * The ticket's newest run, the one a retry starts again.
+     *
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOTHING_TO_RETRY
+     *         when the ticket never had a run
+     */
+    private AgentRun newestRunToRetry(UUID ticketId) {
+        return agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId)
+                .orElseThrow(() -> agentRunValidator.nothingToRetry(ticketId));
     }
 
     /**

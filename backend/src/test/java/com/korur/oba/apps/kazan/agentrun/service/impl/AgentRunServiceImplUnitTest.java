@@ -57,6 +57,7 @@ import com.korur.oba.apps.kazan.agentrun.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireText;
+import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
@@ -1596,6 +1597,7 @@ class AgentRunServiceImplUnitTest {
                     AgentPullRequestState.OPEN)).thenReturn(Optional.of(AgentPullRequest.builder().ticketId(ticketId)
                     .heldRunKind(AgentRunKind.FIX).build()));
             lastRun(AgentRunKind.FIX, AgentRunState.SUCCEEDED);
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(true);
             noOpenRun();
 
             assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoard().getId(), ticketId))
@@ -1630,6 +1632,79 @@ class AgentRunServiceImplUnitTest {
 
             verify(agentPullRequestRepository).resetCiRounds(ticketId, AgentPullRequestState.OPEN, NOW);
             assertThat(queuedRun().getKind()).isEqualTo(AgentRunKind.CI_FIX);
+        }
+
+        private AgentRun failedFixRun(long commentId) {
+            AgentRun fixRun = run(AgentRunKind.FIX, AgentRunState.FAILED);
+            fixRun.setPlanId(planId);
+            fixRun.setReviewComments(List.of(new AgentReviewComment(commentId,
+                    "https://github.com/example/repository/pull/7#discussion_r" + commentId, "octocat", null, null,
+                    "This lookup should ignore case.")));
+            return fixRun;
+        }
+
+        // A FIX retry queues review comments again, which a send may be queueing at the same moment, so it
+        // takes the rows a send takes, in the send's order, before it looks for an open run.
+        @Test
+        void retry_failedFixRun_locksThePullRequestThenTheTicketAndQueuesItsComments() {
+            Ticket ticket = ticketWith(TicketStatus.IN_REVIEW, agentId);
+            AgentPullRequest pullRequest = AgentPullRequest.builder().id(UUID.randomUUID()).ticketId(ticketId)
+                    .state(AgentPullRequestState.OPEN).build();
+            when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
+                    .thenReturn(Optional.of(pullRequest));
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(true);
+            AgentRun last = failedFixRun(1L);
+            when(agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(Optional.of(last));
+            noOpenRun();
+            planApproved();
+            ownerFires();
+            storesTheRun();
+
+            service.retry(person(), organizationId, ticket.getBoard().getId(), ticketId);
+
+            InOrder order = inOrder(agentPullRequestRepository, ticketQueryService, agentRunRepository);
+            order.verify(agentPullRequestRepository).findByIdForUpdate(pullRequest.getId());
+            order.verify(ticketQueryService).lockForUpdate(ticketId);
+            order.verify(agentRunRepository).existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES);
+            order.verify(agentRunRepository).saveAndFlush(any(AgentRun.class));
+            AgentRun queued = queuedRun();
+            assertThat(queued.getKind()).isEqualTo(AgentRunKind.FIX);
+            assertThat(queued.getReviewComments()).isEqualTo(last.getReviewComments());
+        }
+
+        // A send's FIX run that ended before the retry took the locks is the one the person sees last, so
+        // the retry starts that run with its comments, not the older run it read first.
+        @Test
+        void retry_sendQueuedAFixRunThatEndedBeforeTheLocks_retriesThatRun() {
+            Ticket ticket = ticketWith(TicketStatus.IN_REVIEW, agentId);
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(true);
+            AgentRun older = failedFixRun(1L);
+            AgentRun sent = failedFixRun(2L);
+            when(agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId))
+                    .thenReturn(Optional.of(older), Optional.of(sent));
+            noOpenRun();
+            planApproved();
+            ownerFires();
+            storesTheRun();
+
+            service.retry(person(), organizationId, ticket.getBoard().getId(), ticketId);
+
+            assertThat(queuedRun().getReviewComments()).isEqualTo(sent.getReviewComments());
+        }
+
+        @Test
+        void retry_fixRunWhoseTicketWasDeletedBeforeTheLock_throwsNotFoundAndQueuesNothing() {
+            Ticket ticket = ticketWith(TicketStatus.IN_REVIEW, agentId);
+            when(agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId))
+                    .thenReturn(Optional.of(failedFixRun(1L)));
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoard().getId(), ticketId))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_NOT_004"));
+            verify(agentRunRepository, never()).existsByTicketIdAndStateIn(any(), any());
+            verify(agentRunRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test
