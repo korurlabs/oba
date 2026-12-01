@@ -73,6 +73,26 @@ describe("plan routes", () => {
   });
 });
 
+describe("agent run routes", () => {
+  test("the runs of a ticket sit under its board and ticket", () => {
+    expect(API_ROUTES.agentRuns.ticket("b-1", "t-1")).toBe("/kaya/runs/boards/b-1/tickets/t-1");
+    expect(API_ROUTES.agentRuns.start("b-1", "t-1")).toBe("/kaya/runs/boards/b-1/tickets/t-1/start");
+    expect(API_ROUTES.agentRuns.retry("b-1", "t-1")).toBe("/kaya/runs/boards/b-1/tickets/t-1/retry");
+    expect(API_ROUTES.agentRuns.sendReview("b-1", "t-1")).toBe(
+      "/kaya/runs/boards/b-1/tickets/t-1/send-review"
+    );
+    expect(API_ROUTES.agentRuns.cancel("b-1", "t-1", "r-1")).toBe(
+      "/kaya/runs/boards/b-1/tickets/t-1/r-1/cancel"
+    );
+  });
+
+  test("an id is encoded so it cannot add a path segment", () => {
+    expect(API_ROUTES.agentRuns.cancel("a/b", "../t", "r?x")).toBe(
+      "/kaya/runs/boards/a%2Fb/tickets/..%2Ft/r%3Fx/cancel"
+    );
+  });
+});
+
 describe("platform routes", () => {
   test("the user and the organization's members keep the platform paths", () => {
     expect(API_ROUTES.users.me).toBe("/users/me");

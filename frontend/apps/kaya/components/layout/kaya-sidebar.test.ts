@@ -10,10 +10,18 @@ describe("the menu", () => {
     expect(NAV_ITEMS[plans]?.href).toBe("/plans");
   });
 
-  test("Lessons sits at /lessons in Activity, right after Plans", () => {
+  test("Runs sits at /runs in Activity, right after Plans", () => {
+    const labels = NAV_ITEMS.map((item) => item.label);
+    const runs = labels.indexOf("Runs");
+    expect(runs).toBe(labels.indexOf("Plans") + 1);
+    expect(NAV_ITEMS[runs]?.href).toBe("/runs");
+    expect(NAV_ITEMS[runs]?.section).toBe("Activity");
+  });
+
+  test("Lessons sits at /lessons in Activity, right after Runs", () => {
     const labels = NAV_ITEMS.map((item) => item.label);
     const lessons = labels.indexOf("Lessons");
-    expect(lessons).toBe(labels.indexOf("Plans") + 1);
+    expect(lessons).toBe(labels.indexOf("Runs") + 1);
     expect(NAV_ITEMS[lessons]?.href).toBe("/lessons");
     expect(NAV_ITEMS[lessons]?.section).toBe("Activity");
   });
@@ -35,7 +43,14 @@ describe("the menu", () => {
   test("each section lists its pages in order", () => {
     const labelsOf = (section: string) =>
       NAV_ITEMS.filter((item) => item.section === section).map((item) => item.label);
-    expect(labelsOf("Activity")).toEqual(["Machines", "Sessions", "Plans", "Lessons", "Accounts"]);
+    expect(labelsOf("Activity")).toEqual([
+      "Machines",
+      "Sessions",
+      "Plans",
+      "Runs",
+      "Lessons",
+      "Accounts",
+    ]);
     expect(labelsOf("Configuration")).toEqual([
       "Packs",
       "Skills",

@@ -12,7 +12,7 @@ import {
 } from "@oba/ui/sky/table";
 import { Markdown } from "@/features/sessions/components/markdown";
 
-import type { PlanHandoffResponse } from "../schemas";
+import type { PlanHandoffResponse, PlanKind } from "../schemas";
 import {
   parsePlanOutline,
   type OutlineStep,
@@ -245,7 +245,7 @@ function SpecOutlineView({
 }
 
 export type PlanOutlineViewProps = {
-  kind: "SPEC" | "SESSION";
+  kind: PlanKind;
   content: string;
   handoffs: readonly PlanHandoffResponse[];
 };
