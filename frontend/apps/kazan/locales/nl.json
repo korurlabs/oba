@@ -2509,6 +2509,8 @@
       "selected": "{count} van {total} geselecteerd",
       "tooMany": "Selecteer hoogstens {max} opmerkingen.",
       "none": "Selecteer minstens een opmerking.",
+      "releaseHeld": "Versturen geeft de vastgehouden run vrij. De agent werkt daarna op commit {sha}.",
+      "releaseHeldNoHead": "Versturen geeft de vastgehouden run vrij. De lijst met gewijzigde bestanden kon niet worden gelezen, dus de run van de agent leest die opnieuw voordat hij start.",
       "send": "{count, plural, one {# opmerking} other {# opmerkingen}} versturen",
       "cancel": "Annuleren",
       "failed": "De review is niet verstuurd."

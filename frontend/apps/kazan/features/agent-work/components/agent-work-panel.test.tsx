@@ -21,6 +21,7 @@ import type { SendReviewFormProps } from "./send-review-dialog";
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
 const OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98";
+const NOT_HELD = { heldRunKind: null, heldHeadSha: null } as const;
 
 interface WriteState {
   isPending: boolean;
@@ -97,6 +98,8 @@ const { PlanDecisionForm } = await import("./plan-decision-dialog");
 const { SendReviewDialog, SendReviewForm } = await import("./send-review-dialog");
 
 const messages = en.agentWork;
+/** The release words up to the held head, which differs per hold. */
+const RELEASE_HELD_LEAD = messages.review.releaseHeld.slice(0, messages.review.releaseHeld.indexOf("{sha}"));
 
 /** Text as `renderToStaticMarkup` escapes it. */
 function escaped(text: string): string {
@@ -402,6 +405,7 @@ describe("SendReviewForm", () => {
         agentConfigPaths={[]}
         agentConfigUnknown={false}
         commentsUnavailable={false}
+        hold={NOT_HELD}
         isPending={false}
         error={null}
         onCancel={() => undefined}
@@ -477,6 +481,7 @@ describe("SendReviewForm", () => {
           agentConfigPaths={["AGENTS.md"]}
           agentConfigUnknown={false}
           commentsUnavailable={false}
+          hold={NOT_HELD}
           isPending={false}
           error={null}
           onCancel={() => undefined}
@@ -508,6 +513,7 @@ describe("SendReviewForm", () => {
           agentConfigPaths={[]}
           agentConfigUnknown={true}
           commentsUnavailable={false}
+          hold={NOT_HELD}
           isPending={false}
           error={null}
           onCancel={() => undefined}
@@ -563,6 +569,33 @@ describe("SendReviewDialog", () => {
     expect(screen.text()).toContain("AGENTS.md");
     await screen.byTag("form")[0]?.submit();
     expect(sent).toEqual([{ comments: [{ kind: "REVIEW_COMMENT", id: 11 }], heldHeadSha: HEAD_SHA }]);
+  });
+
+  test("says above the send button that the send releases the held run on its short head", async () => {
+    const screen = await renderLive(
+      dialog(pullRequest({ heldRunKind: "FIX", heldPaths: ["AGENTS.md"], heldHeadSha: HEAD_SHA })),
+    );
+    const text = screen.text();
+    const words = messages.review.releaseHeld.replace("{sha}", "0123456");
+    expect(text).toContain(words);
+    expect(text).not.toContain(HEAD_SHA);
+    expect(text).not.toContain(messages.review.releaseHeldNoHead);
+    expect(text.indexOf("AGENTS.md")).toBeLessThan(text.indexOf(words));
+    expect(text.indexOf(words)).toBeLessThan(text.indexOf(messages.review.cancel));
+  });
+
+  test("says that the send releases a run held on a head GitHub never named, and that its run reads the files again", async () => {
+    const screen = await renderLive(dialog(pullRequest({ heldRunKind: "CI_FIX", heldPaths: [], heldHeadSha: null })));
+    const text = screen.text();
+    expect(text).toContain(messages.review.releaseHeldNoHead);
+    expect(text).not.toContain(RELEASE_HELD_LEAD);
+  });
+
+  test("says nothing about a release when nothing is held", async () => {
+    const screen = await renderLive(dialog(pullRequest()));
+    const text = screen.text();
+    expect(text).not.toContain(RELEASE_HELD_LEAD);
+    expect(text).not.toContain(messages.review.releaseHeldNoHead);
   });
 
   test("names no held head when nothing is held", async () => {

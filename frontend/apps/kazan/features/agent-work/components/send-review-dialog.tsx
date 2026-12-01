@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { usePullRequestApprovalView } from "@/features/pull-request-approvals/hooks/use-pull-request-approvals";
+import { SHORT_SHA_LENGTH } from "@/features/pull-request-approvals/schemas";
 import { useSendAgentReview } from "../hooks/use-agent-work";
 import { agentConfigCommentsFirst, reviewCommentKey, reviewSendRequest } from "../lib/agent-work-state";
 import {
@@ -83,6 +84,7 @@ export function SendReviewDialog({
             agentConfigPaths={agentConfigPaths}
             agentConfigUnknown={agentConfigUnknown}
             commentsUnavailable={commentsUnavailable}
+            hold={pullRequest}
             isPending={send.isPending}
             error={send.isError ? send.error : null}
             onCancel={close}
@@ -101,6 +103,12 @@ export interface SendReviewFormProps {
   agentConfigUnknown: boolean;
   /** No GitHub connection, or GitHub could not be read: the list is empty, not partial. */
   commentsUnavailable: boolean;
+  /**
+   * The pull request's hold in the read the dialog shows. A send releases a
+   * held run, so the reader learns before sending on which commit the agent
+   * then works.
+   */
+  hold: Pick<AgentPullRequestResponse, "heldRunKind" | "heldHeadSha">;
   isPending: boolean;
   error: Error | null;
   onCancel: () => void;
@@ -119,6 +127,7 @@ export function SendReviewForm({
   agentConfigPaths,
   agentConfigUnknown,
   commentsUnavailable,
+  hold,
   isPending,
   error,
   onCancel,
@@ -237,6 +246,14 @@ export function SendReviewForm({
         <p className="text-destructive text-sm">{t("review.tooMany", { max: REVIEW_COMMENT_SELECTION_MAX })}</p>
       )}
       {error && <AgentWorkError error={error} action="sendReview" title={t("review.failed")} />}
+      {/* A hold whose head GitHub never named has no file list yet; the released run reads it before it starts. */}
+      {hold.heldRunKind !== null && (
+        <p className="text-foreground text-sm">
+          {hold.heldHeadSha === null
+            ? t("review.releaseHeldNoHead")
+            : t("review.releaseHeld", { sha: hold.heldHeadSha.slice(0, SHORT_SHA_LENGTH) })}
+        </p>
+      )}
 
       <DialogFooter>
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isPending}>

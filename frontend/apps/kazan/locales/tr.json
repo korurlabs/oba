@@ -2509,6 +2509,8 @@
       "selected": "{total} yorumdan {count} seçili",
       "tooMany": "En fazla {max} yorum seçin.",
       "none": "En az bir yorum seçin.",
+      "releaseHeld": "Gönderim, bekletilen çalıştırmayı serbest bırakır; ajan ardından {sha} commit'i üzerinde çalışır.",
+      "releaseHeldNoHead": "Gönderim, bekletilen çalıştırmayı serbest bırakır. Değişen dosyaların listesi okunamadı, bu yüzden ajanın çalıştırması başlamadan önce listeyi yeniden okur.",
       "send": "{count, plural, one {# yorum} other {# yorum}} gönder",
       "cancel": "İptal",
       "failed": "İnceleme gönderilmedi."

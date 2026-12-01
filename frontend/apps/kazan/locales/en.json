@@ -2509,6 +2509,8 @@
       "selected": "{count} of {total} selected",
       "tooMany": "Select at most {max} comments.",
       "none": "Select at least one comment.",
+      "releaseHeld": "Sending releases the held run, and the agent then works on commit {sha}.",
+      "releaseHeldNoHead": "Sending releases the held run. The list of changed files could not be read, so the agent's run reads it again before it starts.",
       "send": "Send {count, plural, one {# comment} other {# comments}}",
       "cancel": "Cancel",
       "failed": "The review was not sent."
