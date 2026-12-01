@@ -101,11 +101,23 @@ public class UserAccessHelper {
             Optional<User> agent = agentUserId == null
                     ? Optional.empty()
                     : userQueryService.findAgent(organizationId, agentUserId);
-            if (agent.isPresent() && agent.get().getAgentDetail() != null
-                    && Objects.equals(actor.getId(), agent.get().getAgentDetail().getOwnerUserId())) {
+            if (agent.isPresent() && ownsAgent(actor, agent.get())) {
                 return;
             }
         }
         requireAdmin(actor, organizationId);
+    }
+
+    /**
+     * Tells whether the actor owns the agent now, the owner part of the rule above. Callers that list what
+     * an actor may act on use it with an agent they found in the organization.
+     *
+     * @param actor the signed-in user
+     * @param agent the agent user
+     * @return true when the agent's current owner is the actor
+     */
+    public static boolean ownsAgent(User actor, User agent) {
+        return agent.getAgentDetail() != null
+                && Objects.equals(actor.getId(), agent.getAgentDetail().getOwnerUserId());
     }
 }

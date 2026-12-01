@@ -36,6 +36,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewCommentResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
@@ -71,6 +72,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -419,6 +421,82 @@ class AgentWorkQueryServiceImplUnitTest {
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
         assertThat(response.callerCanDecide()).isTrue();
+    }
+
+    /** An agent of the organization with the name and owner, as the organization's agent lookup finds it. */
+    private UUID agentOwnedBy(String name, UUID ownerUserId) {
+        UUID id = UUID.randomUUID();
+        User agent = User.builder().id(id).kind(UserKind.AGENT)
+                .profile(UserProfile.builder().firstName(name).build())
+                .agentDetail(UserAgentDetail.builder().organizationId(organizationId).ownerUserId(ownerUserId)
+                        .build())
+                .build();
+        lenient().when(userQueryService.findAgent(organizationId, id)).thenReturn(Optional.of(agent));
+        return id;
+    }
+
+    @Test
+    void getAgentWork_organizationAdmin_mayStartEveryAssignedAgentOrderedByName() {
+        UUID ownAgentId = agentOwnedBy("reviewer", callerId);
+        UUID otherAgentId = agentOwnedBy("Builder", UUID.randomUUID());
+        when(agentTicketQueryService.findAssignedAgentIds(ticketId)).thenReturn(List.of(ownAgentId, otherAgentId));
+        callerHasRole(OrganizationMemberRole.ADMIN);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.startableAgents()).containsExactly(new AgentRef(otherAgentId, "Builder"),
+                new AgentRef(ownAgentId, "reviewer"));
+    }
+
+    @Test
+    void getAgentWork_organizationMember_mayStartOnlyTheAssignedAgentsTheyOwn() {
+        UUID ownAgentId = agentOwnedBy("Builder", callerId);
+        UUID otherAgentId = agentOwnedBy("Reviewer", UUID.randomUUID());
+        when(agentTicketQueryService.findAssignedAgentIds(ticketId)).thenReturn(List.of(otherAgentId, ownAgentId));
+        callerHasRole(OrganizationMemberRole.MEMBER);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.startableAgents()).containsExactly(new AgentRef(ownAgentId, "Builder"));
+    }
+
+    @Test
+    void getAgentWork_agentWithOnlyARunOnTheTicket_isNeverStartable() {
+        UUID unassignedAgentId = agentOwnedBy("Builder", callerId);
+        AgentRun run = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT);
+        run.setAgentUserId(unassignedAgentId);
+        when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+        callerHasRole(OrganizationMemberRole.OWNER);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        verify(userAccessHelper).requireAdminOrAgentOwner(caller, organizationId, Set.of(unassignedAgentId));
+        assertThat(response.runs()).extracting(AgentRunResponse::agentUserId).containsExactly(unassignedAgentId);
+        assertThat(response.startableAgents()).isEmpty();
+    }
+
+    @Test
+    void getAgentWork_assignedIdThatIsNoAgentOfTheOrganization_isNotStartable() {
+        UUID unknownId = UUID.randomUUID();
+        when(agentTicketQueryService.findAssignedAgentIds(ticketId)).thenReturn(List.of(unknownId));
+        when(userQueryService.findAgent(organizationId, unknownId)).thenReturn(Optional.empty());
+        callerHasRole(OrganizationMemberRole.ADMIN);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.startableAgents()).isEmpty();
+    }
+
+    @Test
+    void getAgentWork_agentCaller_mayStartNoAgentEvenItsOwn() {
+        User agentCaller = User.builder().id(callerId).kind(UserKind.AGENT).build();
+        UUID assignedAgentId = agentOwnedBy("Builder", callerId);
+        when(agentTicketQueryService.findAssignedAgentIds(ticketId)).thenReturn(List.of(assignedAgentId));
+
+        AgentWorkResponse response = service.getAgentWork(agentCaller, organizationId, boardId, ticketId);
+
+        assertThat(response.startableAgents()).isEmpty();
+        verify(userQueryService, never()).findAgent(any(), any());
     }
 
     @Test

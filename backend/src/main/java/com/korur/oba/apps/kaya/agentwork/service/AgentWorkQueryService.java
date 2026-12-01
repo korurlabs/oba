@@ -18,7 +18,10 @@ public interface AgentWorkQueryService {
 
     /**
      * Reads everything the ticket's runs in Kaya show: the runs, the plan versions with their decisions,
-     * the pull request of the ticket's agent runs and the review on it a person may still send to the agent.
+     * the pull request of the ticket's agent runs, the review on it a person may still send to the agent,
+     * and the agents assigned to the ticket that the caller may start: all of them for a person who is an
+     * ADMIN or OWNER, else those the caller owns now, so an owner who may not list the organization's agents
+     * can still start their own.
      * An ADMIN or OWNER reads it, and so does the owner of an agent assigned to the ticket or with a run on
      * it, since that owner answers for the agent's work. Ticket text in Kaya reaches no one else, so the text
      * of a private board does not reach members who are not on it.

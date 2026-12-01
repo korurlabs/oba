@@ -95,6 +95,19 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
     }
 
     @Test
+    void getAgentWork_agentOwnerWhoIsAMember_getsTheAssignedAgentAsStartable() throws Exception {
+        String agentName = jdbcTemplate.queryForObject("SELECT first_name FROM shrine.users WHERE id = ?::uuid",
+                String.class, agentId);
+
+        mockMvc.perform(in(tenant, get(ticketRunsPath(ticketId)), agentOwnerJwt(), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.callerCanDecide").value(false))
+                .andExpect(jsonPath("$.data.startableAgents.length()").value(1))
+                .andExpect(jsonPath("$.data.startableAgents[0].id").value(agentId))
+                .andExpect(jsonPath("$.data.startableAgents[0].name").value(agentName));
+    }
+
+    @Test
     void getAgentWork_boardMemberWhoIsNeitherAdminNorAgentOwner_isRefused() throws Exception {
         assertRefusedWithIncorrectRole(() -> get(ticketRunsPath(ticketId)), null);
     }

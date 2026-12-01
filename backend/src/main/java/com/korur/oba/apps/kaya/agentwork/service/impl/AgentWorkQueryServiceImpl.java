@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,6 +25,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewCommentResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
@@ -92,7 +94,8 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId)
                 .orElseThrow(() -> agentRunValidator.ticketNotInBoard(boardId, ticketId));
         List<AgentRun> runs = agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId);
-        userAccessHelper.requireAdminOrAgentOwner(user, organizationId, agentsOf(ticketId, runs));
+        List<UUID> assignedAgentIds = agentTicketQueryService.findAssignedAgentIds(ticketId);
+        userAccessHelper.requireAdminOrAgentOwner(user, organizationId, agentsOf(assignedAgentIds, runs));
         Map<UUID, String> kayaSessionIds = agentRunSessionLinker.kayaSessionIdsOf(organizationId, runs);
         List<AgentRunResponse> runResponses = runs.stream()
                 .map((AgentRun run) -> agentRunMapper.toResponse(run, kayaSessionIds.get(run.getId())))
@@ -100,21 +103,49 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         List<AgentPlanResponse> plans = mapPlans(organizationId, ticketId, runs);
         AgentPullRequest pullRequest = findPullRequest(organizationId, ticketId).orElse(null);
         ReviewRead review = readReview(organizationId, pullRequest);
+        boolean callerCanDecide = canDecide(user, organizationId);
         return new AgentWorkResponse(runResponses, plans,
                 pullRequest == null ? null : agentRunMapper.toPullRequestResponse(pullRequest), review.comments(),
-                canDecide(user, organizationId), review.unavailable());
+                callerCanDecide, review.unavailable(),
+                startableAgents(user, organizationId, assignedAgentIds, callerCanDecide));
     }
 
     /**
      * The agents whose owners read the ticket's work: those assigned to it, who may be started on it, and
      * those with a run on it, whose work stays theirs to read after they are unassigned.
      */
-    private Set<UUID> agentsOf(UUID ticketId, List<AgentRun> runs) {
-        Set<UUID> agentUserIds = new LinkedHashSet<>(agentTicketQueryService.findAssignedAgentIds(ticketId));
+    private Set<UUID> agentsOf(List<UUID> assignedAgentIds, List<AgentRun> runs) {
+        Set<UUID> agentUserIds = new LinkedHashSet<>(assignedAgentIds);
         for (AgentRun run : runs) {
             agentUserIds.add(run.getAgentUserId());
         }
         return agentUserIds;
+    }
+
+    /**
+     * The ticket's agents the caller may start, by the rule a start checks: only a person starts a run, an
+     * ADMIN or OWNER of the organization starts any agent assigned to the ticket, and anyone else only the
+     * assigned agents they own now. An agent that only has a run on the ticket is left out, since a start
+     * needs an assigned agent, and so is an id that is no agent of the organization. Kaya shows the
+     * organization's agent list to an ADMIN or OWNER only, so this is how an owning MEMBER finds the agent.
+     *
+     * @param callerIsAdmin whether the caller is a person who is an ADMIN or OWNER of the organization
+     * @return the agents ordered by name, ignoring case; empty for an agent caller
+     */
+    private List<AgentRef> startableAgents(User user, UUID organizationId, List<UUID> assignedAgentIds,
+                                           boolean callerIsAdmin) {
+        if (AgentValidator.isAgent(user)) {
+            return List.of();
+        }
+        List<AgentRef> startable = new ArrayList<>(assignedAgentIds.size());
+        for (UUID agentUserId : assignedAgentIds) {
+            userQueryService.findAgent(organizationId, agentUserId)
+                    .filter((User agent) -> callerIsAdmin || UserAccessHelper.ownsAgent(user, agent))
+                    .map(agentRunMapper::toAgentRef)
+                    .ifPresent(startable::add);
+        }
+        startable.sort(Comparator.comparing(AgentRef::name, String.CASE_INSENSITIVE_ORDER));
+        return startable;
     }
 
     /**

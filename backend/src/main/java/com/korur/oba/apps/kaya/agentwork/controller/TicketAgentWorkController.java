@@ -79,7 +79,8 @@ public class TicketAgentWorkController {
     @Operation(summary = "Get agent work",
             description = "Returns the ticket's agent runs and plan versions, newest first, the open pull request "
                     + "of its agent runs or else the newest one, the counting review comments on an open pull "
-                    + "request a person may still send to the agent, and whether the caller may decide a plan. "
+                    + "request a person may still send to the agent, whether the caller may decide a plan, and "
+                    + "the agents assigned to the ticket the caller may start (startableAgents). "
                     + "An ADMIN or OWNER reads it, and so does the owner of an agent assigned to the ticket or with a run "
                     + "on it. When the organization has no GitHub connection or GitHub "
                     + "cannot be read, the comments are empty and reviewCommentsUnavailable is true")

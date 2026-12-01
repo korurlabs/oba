@@ -21,6 +21,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestRef;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewCommentResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
@@ -229,6 +230,16 @@ public interface AgentRunMapper {
             return firstName;
         }
         return lastName != null ? lastName : AgentRunConstant.UNNAMED_USER_DISPLAY_NAME;
+    }
+
+    /**
+     * Maps an agent to the pick a person makes, with the name its runs show.
+     *
+     * @param agent the agent user
+     * @return the agent's ID and display name
+     */
+    default AgentRef toAgentRef(User agent) {
+        return new AgentRef(agent.getId(), toDisplayName(agent));
     }
 
     /**

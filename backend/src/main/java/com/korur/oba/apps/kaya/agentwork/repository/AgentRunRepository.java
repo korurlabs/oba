@@ -49,9 +49,9 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
      * spells it as an administrator typed it, a run records it as GitHub wrote it, and a run
      * missed over a difference in case would let the owner of its agent approve.
      *
-     * Native, so a deleted ticket still gives its key and a deleted agent still gives its
-     * current owner: deleting either after the pull request was opened does not let that
-     * owner approve it.
+     * The key comes from Kaya's copy of the ticket, which a deletion only marks, so a deleted
+     * ticket still gives its key; native, so a deleted agent still gives its current owner:
+     * deleting either after the pull request was opened does not let that owner approve it.
      *
      * @param organizationId     ID of the organization that owns the GitHub integration
      * @param repositoryFullName repository as "owner/name"
@@ -63,11 +63,11 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             SELECT r.id AS runId,
                    r.agent_user_id AS agentUserId,
                    p.ticket_id AS ticketId,
-                   t.key AS ticketKey,
+                   t.ticket_key AS ticketKey,
                    r.agent_owner_user_id AS runAgentOwnerUserId,
                    u.agent_owner_user_id AS currentAgentOwnerUserId
             FROM kaya.agent_pull_requests p
-            JOIN kazan.tickets t ON t.id = p.ticket_id
+            JOIN kaya.agent_tickets t ON t.ticket_id = p.ticket_id
             JOIN kaya.agent_runs r ON r.id = p.agent_run_id OR r.ticket_id = p.ticket_id
             JOIN shrine.users u ON u.id = r.agent_user_id
             WHERE p.organization_id = :organizationId
