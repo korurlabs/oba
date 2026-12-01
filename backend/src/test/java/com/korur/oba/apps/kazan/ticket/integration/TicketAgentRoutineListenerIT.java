@@ -116,7 +116,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
 
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
         verify(anthropicRoutineClient, timeout(10_000)).fire(eq(ROUTINE_ID), eq(SECRET), text.capture());
-        String runId = jdbcTemplate.queryForObject("SELECT r.id::text FROM kazan.ticket_agent_runs r "
+        String runId = jdbcTemplate.queryForObject("SELECT r.id::text FROM kaya.agent_runs r "
                 + "JOIN kazan.tickets t ON t.id = r.ticket_id WHERE t.key = ? AND r.agent_user_id = ?::uuid",
                 String.class, key, agentId);
         Map<String, Object> input = JsonPath.read(text.getValue(), "$");
@@ -174,7 +174,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         createTicketKey("assigneeIds", agentId);
 
         verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
-        assertEquals(0L, count("SELECT count(*) FROM kazan.ticket_agent_runs WHERE agent_user_id = ?::uuid", agentId));
+        assertEquals(0L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid", agentId));
     }
 
     @Test

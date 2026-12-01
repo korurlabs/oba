@@ -1,0 +1,37 @@
+package com.korur.oba.apps.kaya.agentwork.dto.request;
+
+// 1. Framework-level
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+// 3. Java SDK
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+
+/**
+ * Request payload a session sends when it starts a QUEUED run of its agent. The session's ids are
+ * stored on the run and in the agent's audit log, so a start can be traced to the session that made it.
+ */
+@Schema(description = "Agent run start request")
+public record AgentRunStartRequest(
+
+        // The session's own id, from CLAUDE_CODE_REMOTE_SESSION_ID.
+        @Schema(description = "ID of the session that starts the run", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "session_01AbCdEfGhIjKlMnOpQrStUv")
+        @NotBlank(message = "Session ID is required")
+        @Size(max = AgentRunConstant.MAX_SESSION_ID_LENGTH, message = "Session ID must be at most 200 characters")
+        String sessionId,
+
+        // A session without a URL keeps the one its fire stored.
+        @Schema(description = "HTTPS URL of the session; when null the run keeps the URL its fire stored",
+                nullable = true, example = "https://claude.ai/code/session_01AbCdEfGhIjKlMnOpQrStUv")
+        @Size(max = AgentRunConstant.MAX_SESSION_URL_LENGTH, message = "Session URL must be at most 2000 characters")
+        @Pattern(regexp = "^https://\\S+$", message = "Session URL must be an HTTPS URL without spaces")
+        String sessionUrl
+) {
+}

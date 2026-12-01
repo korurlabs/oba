@@ -75,7 +75,7 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  * first for an empty database. {@code mvn test} runs the unit tests only and needs neither.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"kaya.session.stream.heartbeat=PT1S", "oba.kazan.agent-pull-requests.sweep-enabled=false"})
+        properties = {"kaya.session.stream.heartbeat=PT1S", "oba.kaya.agent-pull-requests.sweep-enabled=false"})
 @AutoConfigureMockMvc
 @Import(TestJwtDecoderConfiguration.class)
 @MockitoSpyBean(types = {SettingsService.class, GithubClient.class, GithubApprovalsClient.class})

@@ -210,25 +210,25 @@ class PullRequestApprovalIT extends AbstractAgentIT {
                 """, ticketId, ticketKey(ticketId), boardId, tenant.owner().getUser().getId());
         UUID planRunId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO kaya.agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                                      kind, state)
-                VALUES (?, ?, ?, ?, ?, 'PLAN'::kazan_ticket_agent_run_kind_enum, 'SUCCEEDED'::kazan_ticket_agent_run_state_enum)
+                VALUES (?, ?, ?, ?, ?, 'PLAN'::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum)
                 """, planRunId, organizationId, ticketId, planner, plannerOwner);
         UUID planId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_plans (id, organization_id, ticket_id, agent_user_id, run_id, version_number,
+                INSERT INTO kaya.agent_plans (id, organization_id, ticket_id, agent_user_id, run_id, version_number,
                                                       repository_full_name, content, content_sha256, ticket_sha256, state)
-                VALUES (?, ?, ?, ?, ?, 1, ?, 'plan', ?, ?, 'APPROVED'::kazan_ticket_agent_plan_state_enum)
+                VALUES (?, ?, ?, ?, ?, 1, ?, 'plan', ?, ?, 'APPROVED'::kaya_agent_plan_state_enum)
                 """, planId, organizationId, ticketId, planner, planRunId, APPROVAL_REPOSITORY, "a".repeat(64),
                 "b".repeat(64));
         UUID buildRunId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO kaya.agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                                      plan_id, kind, state)
-                VALUES (?, ?, ?, ?, ?, ?, 'BUILD'::kazan_ticket_agent_run_kind_enum, 'SUCCEEDED'::kazan_ticket_agent_run_state_enum)
+                VALUES (?, ?, ?, ?, ?, ?, 'BUILD'::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum)
                 """, buildRunId, organizationId, ticketId, builder, ownerAtTheRun, planId);
         jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                               repository_full_name, number, url, head_branch)
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'claude/sidebar')
                 """, organizationId, ticketId, planId, buildRunId, APPROVAL_REPOSITORY, number,
@@ -242,12 +242,12 @@ class PullRequestApprovalIT extends AbstractAgentIT {
      */
     private void pushedToByFixRun(UUID ticketId, UUID ownerAtTheRun) {
         jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
                                                      plan_id, kind, state)
-                SELECT organization_id, ticket_id, agent_user_id, ?, plan_id, 'FIX'::kazan_ticket_agent_run_kind_enum,
-                       'SUCCEEDED'::kazan_ticket_agent_run_state_enum
-                FROM kazan.ticket_agent_runs
-                WHERE ticket_id = ? AND kind = 'BUILD'::kazan_ticket_agent_run_kind_enum
+                SELECT organization_id, ticket_id, agent_user_id, ?, plan_id, 'FIX'::kaya_agent_run_kind_enum,
+                       'SUCCEEDED'::kaya_agent_run_state_enum
+                FROM kaya.agent_runs
+                WHERE ticket_id = ? AND kind = 'BUILD'::kaya_agent_run_kind_enum
                 """, ownerAtTheRun, ticketId);
     }
 

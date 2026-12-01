@@ -7,7 +7,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.agentrun.constant.AgentWorkflowConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.support.AbstractTenantIT;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;

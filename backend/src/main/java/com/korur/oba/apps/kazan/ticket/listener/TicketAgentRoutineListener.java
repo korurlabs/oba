@@ -11,8 +11,8 @@ import lombok.RequiredArgsConstructor;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
-import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
@@ -25,7 +25,7 @@ import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
  * Each handler runs inside the transaction of the ticket change, so the run and the change commit or roll
  * back together: a refused run (an open run already, or the ticket's plan runs of the day used) refuses the
  * change, and a rolled-back change queues nothing. The routine is fired only after the commit, by
- * {@link com.korur.oba.apps.kazan.agentrun.listener.AgentRunFireListener}.
+ * {@link com.korur.oba.apps.kaya.agentwork.listener.AgentRunFireListener}.
  *
  * It lives in Kazan, which owns the ticket and the run, so the agent and connector code stays free of
  * tickets. {@link AgentRunService#enqueuePlan} skips a person, an agent that cannot be started and a change

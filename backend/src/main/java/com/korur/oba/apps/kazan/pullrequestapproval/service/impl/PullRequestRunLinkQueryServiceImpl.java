@@ -17,8 +17,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.agentrun.dto.projection.AgentRunOfPullRequestProjection;
-import com.korur.oba.apps.kazan.agentrun.service.AgentRunQueryService;
+import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
 import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestRunLinkQueryService;
 

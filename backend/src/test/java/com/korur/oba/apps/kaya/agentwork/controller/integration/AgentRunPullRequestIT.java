@@ -1,0 +1,153 @@
+package com.korur.oba.apps.kaya.agentwork.controller.integration;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.dto.GithubCommitListPayload;
+import com.korur.oba.connect.github.dto.GithubCommitPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
+import com.korur.oba.connect.github.enums.GithubPullRequestState;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * A BUILD run's finish links the pull request its session reports, over HTTP with the agent's token, and
+ * that link is what keeps the agent's owner from approving the agent's own work: after the finish, the
+ * owner's approval of the pull request is refused with 403 KAZ_SEC_012 and reason AGENT_OWNER, and no
+ * approval is stored or posted. A pull request whose head branch lives in a fork is refused at the finish
+ * with 403 KAY_AGW_002, nothing is linked and the run stays RUNNING.
+ *
+ * GitHub is played by the GitHub client spies, as in the approval tests: the tenant's organization stands
+ * for the one that owns the GitHub integration, and the repository, the pull request, its commits and its
+ * files are stubbed. No test reaches GitHub.
+ */
+class AgentRunPullRequestIT extends AbstractAgentRunIT {
+
+    private static final String APPROVALS = "/kazan/pull-request-approvals";
+
+    @Autowired
+    private GithubClient githubClient;
+
+    @Autowired
+    private GithubApprovalsClient githubApprovalsClient;
+
+    private String agentId;
+    private String token;
+    private BuildRun build;
+    private int number;
+    private String headSha;
+    private String url;
+
+    @BeforeEach
+    void setUpStartedBuildRun() throws Exception {
+        agentId = fireableAgent();
+        token = issueToken(tenant, agentId);
+        build = queuedBuildRun(agentId);
+        number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
+        headSha = randomSha();
+        url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
+        jdbcTemplate.update("UPDATE shrine.organization_members SET github_login = ? WHERE id = ?",
+                "owner-" + uniqueSuffix(), tenant.owner().getId());
+
+        doReturn(true).when(githubClient).isEnabledFor(tenant.organization().getId());
+        doReturn(List.of(new GithubRepositoryPayload(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                APPROVAL_REPOSITORY, true))).when(githubClient).listRepositories();
+        doReturn(new GithubCommitListPayload(List.of(new GithubCommitPayload(headSha, "agent-bot", "Build")), true))
+                .when(githubClient).listPullRequestCommits(APPROVAL_REPOSITORY, number);
+        doReturn(new GithubPullRequestFileListPayload(
+                List.of(new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified", headSha)), true))
+                .when(githubClient).listPullRequestFiles(APPROVAL_REPOSITORY, number);
+        doReturn(true).when(githubApprovalsClient).isConfigured();
+
+        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + build.runId() + "/start"),
+                        "{\"sessionId\":\"session-build\"}"))
+                .andExpect(status().isOk());
+    }
+
+    private static String randomSha() {
+        byte[] bytes = new byte[20];
+        ThreadLocalRandom.current().nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
+    }
+
+    /** Stubs the pull request as GitHub answers it, with its head branch in the given repository. */
+    private void stubPullRequest(String headRepository) {
+        String branch = "claude/" + jdbcTemplate.queryForObject("SELECT lower(key) FROM kazan.tickets WHERE id = ?::uuid",
+                String.class, build.ticketId());
+        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, "agent-bot",
+                Instant.parse("2026-11-30T08:00:00Z"), url, branch, "main", headSha, headRepository, 1)))
+                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+    }
+
+    private long linkedPullRequests() {
+        return count("SELECT count(*) FROM kaya.agent_pull_requests WHERE agent_run_id = ?::uuid",
+                build.runId());
+    }
+
+    @Test
+    void finishRun_buildRunReportsItsPullRequest_linksItAndTheOwnersApprovalIsRefusedAsAgentOwner() throws Exception {
+        stubPullRequest(APPROVAL_REPOSITORY);
+
+        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + build.runId() + "/finish"),
+                        "{\"pullRequestUrl\":\"" + url + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value("SUCCEEDED"));
+
+        Map<String, Object> linked = jdbcTemplate.queryForMap("SELECT ticket_id::text AS ticket_id, "
+                + "plan_id::text AS plan_id, repository_full_name, number, head_sha, state::text AS state "
+                + "FROM kaya.agent_pull_requests WHERE agent_run_id = ?::uuid", build.runId());
+        assertEquals(build.ticketId(), linked.get("ticket_id"));
+        assertEquals(build.planId(), linked.get("plan_id"));
+        assertEquals(APPROVAL_REPOSITORY, linked.get("repository_full_name"));
+        assertEquals(number, linked.get("number"));
+        assertEquals(headSha, linked.get("head_sha"));
+        assertEquals("OPEN", linked.get("state"));
+
+        mockMvc.perform(in(tenant, post(APPROVALS), ownerJwt(tenant), "{\"repository\":\"" + APPROVAL_REPOSITORY
+                        + "\",\"number\":" + number + ",\"headSha\":\"" + headSha + "\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_012"))
+                .andExpect(jsonPath("$.error.errorValues.reason").value("AGENT_OWNER"));
+
+        assertEquals(0L, count("SELECT count(*) FROM kazan.pull_request_approvals WHERE repository_full_name = ? "
+                + "AND pr_number = ?", APPROVAL_REPOSITORY, number));
+        verify(githubApprovalsClient, never()).createApprovalCheckRun(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void finishRun_pullRequestFromAFork_answers403AndLinksNothingAndKeepsTheRunRunning() throws Exception {
+        stubPullRequest("someone-else/" + APPROVAL_REPOSITORY.substring(APPROVAL_REPOSITORY.indexOf('/') + 1));
+
+        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + build.runId() + "/finish"),
+                        "{\"pullRequestUrl\":\"" + url + "\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("KAY_AGW_002"));
+
+        assertEquals(0L, linkedPullRequests());
+        assertEquals("RUNNING", run(build.runId()).get("state"));
+    }
+}

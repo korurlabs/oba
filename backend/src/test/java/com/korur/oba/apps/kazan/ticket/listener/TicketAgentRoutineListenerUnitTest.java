@@ -24,9 +24,9 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
-import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
-import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
@@ -73,7 +73,7 @@ class TicketAgentRoutineListenerUnitTest {
     @Test
     void onTicketAssigneesAdded_runRefused_throwsTheRefusal() {
         UUID agentId = UUID.randomUUID();
-        ConflictException refusal = new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_OPEN,
+        ConflictException refusal = new ConflictException(ExceptionDomainKayaError.AGW_RUN_OPEN,
                 Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
         when(agentRunService.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN)).thenThrow(refusal);
 

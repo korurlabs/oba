@@ -26,7 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.agentrun.helper.AgentConfigPathMatcher;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentConfigPathMatcher;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestApprovalReview;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.request.PullRequestApprovalQueryRequest;
