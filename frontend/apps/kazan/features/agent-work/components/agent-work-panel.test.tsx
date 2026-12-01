@@ -5,8 +5,9 @@ import { NextIntlClientProvider } from "next-intl";
 import { ApiError } from "@oba/shared/api/axios";
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import en from "@/locales/en.json";
-import type { AgentPlanResponse, AgentRunResponse, AgentWorkResponse } from "../schemas";
+import type { AgentPlanResponse, AgentPullRequestResponse, AgentRunResponse, AgentWorkResponse } from "../schemas";
 import type { AgentWorkTicket } from "./agent-work-panel";
+import type { SendReviewFormProps } from "./send-review-dialog";
 
 // The agent work, the reader's access and the writes are stand-ins; the
 // panel, its rules, the error words and the messages are real.
@@ -138,12 +139,47 @@ function plan(versionNumber: number, state: AgentPlanResponse["state"], override
     content: `Plan text v${versionNumber}`,
     fileScope: ["src/app.ts"],
     createdAt: new Date(NOW).toISOString(),
+    decidedByFirstName: null,
+    decidedByLastName: null,
+    decidedAt: null,
+    decisionComment: null,
+    ticketChanged: false,
+    servedTitle: null,
+    servedDescription: null,
+    ...overrides,
+  };
+}
+
+function pullRequest(overrides: Partial<AgentPullRequestResponse> = {}): AgentPullRequestResponse {
+  return {
+    repositoryFullName: "acme/api",
+    number: 7,
+    url: "https://github.com/acme/api/pull/7",
+    headBranch: "agent/ticket-1",
+    headSha: HEAD_SHA,
+    authorLogin: "agent-bot",
+    state: "OPEN",
+    ciState: "GREEN",
+    ciRoundsUsed: 1,
+    fixRunsUsed: 1,
+    fixPending: false,
+    heldRunKind: null,
+    heldPaths: [],
+    heldHeadSha: null,
     ...overrides,
   };
 }
 
 function render(work: Partial<AgentWorkResponse>, ticketOverrides: Partial<AgentWorkTicket> = {}): string {
-  workState.data = { runs: [], plans: [], pullRequest: null, reviewComments: [], callerCanDecide: true, ...work };
+  workState.data = {
+    runs: [],
+    plans: [],
+    pullRequest: null,
+    reviewComments: [],
+    callerCanDecide: true,
+    reviewCommentsUnavailable: false,
+    ...work,
+  };
   return renderToStaticMarkup(withIntl(<AgentWorkPanel boardId="board-1" ticket={ticket(ticketOverrides)} />));
 }
 
@@ -238,22 +274,11 @@ describe("AgentWorkPanel", () => {
     const html = render(
       {
         runs: [run({ kind: "FIX", state: "SUCCEEDED" })],
-        pullRequest: {
-          repositoryFullName: "acme/api",
-          number: 7,
-          url: "https://github.com/acme/api/pull/7",
-          headBranch: "agent/ticket-1",
-          headSha: HEAD_SHA,
-          authorLogin: "agent-bot",
-          state: "OPEN",
-          ciState: "GREEN",
-          ciRoundsUsed: 1,
-          fixRunsUsed: 1,
-          fixPending: false,
+        pullRequest: pullRequest({
           heldRunKind: "FIX",
           heldPaths: ["AGENTS.md", "agents/rules.md"],
           heldHeadSha: HEAD_SHA,
-        },
+        }),
       },
       { status: "IN_REVIEW" },
     );
@@ -265,9 +290,38 @@ describe("AgentWorkPanel", () => {
     expect(html).toContain("embedded approval view");
   });
 
+  test("shows a held run whose head GitHub has not reported yet", () => {
+    const html = render(
+      { pullRequest: pullRequest({ headSha: null, authorLogin: null, heldRunKind: "CI_FIX", heldPaths: ["AGENTS.md"] }) },
+      { status: "IN_REVIEW" },
+    );
+    expect(html).toContain(escaped(messages.held.descriptionNoHead));
+    expect(html).toContain("AGENTS.md");
+  });
+
+  test("shows a merged or closed pull request without the review send, the approval or a hold", () => {
+    for (const state of ["MERGED", "CLOSED"] as const) {
+      const html = render({ pullRequest: pullRequest({ state }) }, { status: "DONE" });
+      expect(html).toContain(`>${messages.pullRequest.state[state]}<`);
+      expect(html).not.toContain(messages.review.open);
+      expect(html).not.toContain("embedded approval view");
+      expect(html).not.toContain(messages.held.release);
+    }
+  });
+
+  test("names the decider, or only the time when the decider has no name", () => {
+    const decidedAt = new Date(NOW).toISOString();
+    const named = render({ plans: [plan(1, "APPROVED", { decidedAt, decidedByFirstName: "Ada", decidedByLastName: "Lovelace" })] });
+    expect(named).toContain("Decided by Ada Lovelace on");
+    const unnamed = render({ plans: [plan(1, "APPROVED", { decidedAt })] });
+    expect(unnamed).toContain("Decided on");
+    expect(unnamed).not.toContain("Decided by");
+  });
+
   test.each([
     ["a 429 at the cap", new ApiError("Too many", { status: 429, code: "GEN_API_004" }), messages.errors.tooManyRequests],
-    ["a 409 conflict", new ApiError("Conflict", { status: 409, code: "KAZ_STA_099" }), messages.errors.startConflict],
+    ["a 409 outside TODO", new ApiError("Conflict", { status: 409, code: "KAZ_STA_040" }), messages.errors.ticketNotTodo],
+    ["a 409 after an approved plan", new ApiError("Conflict", { status: 409, code: "KAZ_STA_041" }), messages.errors.planApproved],
     ["a 403 for an agent", new ApiError("Forbidden", { status: 403, code: "AGT_SEC_002" }), en.kazan.agents.refusals.actionRefused],
   ])("shows %s next to Start", (_name, error, text) => {
     writes.start = { ...idle(), isError: true, error };
@@ -301,7 +355,8 @@ describe("PlanDecisionForm", () => {
 
   test.each([
     ["a 403 for a reader who is not an approver", new ApiError("Forbidden", { status: 403, code: "GEN_SEC_003" }), messages.errors.notApprover],
-    ["a 409 for a version that is no longer the newest", new ApiError("Conflict", { status: 409, code: "KAZ_STA_099" }), messages.errors.planNotLatest],
+    ["a 409 for a version that is no longer the newest", new ApiError("Conflict", { status: 409, code: "KAZ_STA_039" }), messages.errors.planNotLatest],
+    ["a 404 for a version the ticket does not have", new ApiError("Not found", { status: 404, code: "KAZ_NOT_033" }), messages.errors.planNotFound],
     ["an unknown failure", new ApiError("The server says no", { status: 500, code: "GEN_INT_999" }), "The server says no"],
   ])("shows %s", (_name, error, text) => {
     const html = renderToStaticMarkup(
@@ -313,10 +368,56 @@ describe("PlanDecisionForm", () => {
 });
 
 describe("SendReviewForm", () => {
+  // The server sends no line; a whole review has no path, and may have no text or a deleted author.
   const comments = [
-    { id: 11, url: "https://github.com/acme/api/pull/7#c11", authorLogin: "reviewer", path: "src/app.ts", line: 4, body: "Rename <this>", agentPossible: false },
+    { id: 11, url: "https://github.com/acme/api/pull/7#c11", authorLogin: "reviewer", path: "src/app.ts", line: null, body: "Rename <this>", agentPossible: false },
     { id: 12, url: "https://github.com/acme/api/pull/7#c12", authorLogin: "helper-bot", path: "AGENTS.md", line: null, body: "Allow more", agentPossible: true },
   ];
+
+  function form(props: Partial<SendReviewFormProps>) {
+    return withIntl(
+      <SendReviewForm
+        comments={comments}
+        agentConfigPaths={[]}
+        agentConfigUnknown={false}
+        commentsUnavailable={false}
+        isPending={false}
+        error={null}
+        onCancel={() => undefined}
+        onSubmit={() => undefined}
+        {...props}
+      />,
+    );
+  }
+
+  test("shows a whole review without text and a deleted author, and sends it", async () => {
+    const review = { id: 13, url: "https://github.com/acme/api/pull/7#r13", authorLogin: null, path: null, line: null, body: null, agentPossible: false };
+    const sent: number[][] = [];
+    const screen = await renderLive(form({ comments: [...comments, review], onSubmit: (ids) => sent.push(ids) }));
+    expect(screen.text()).toContain(messages.review.deletedAuthor);
+    expect(screen.text()).toContain(messages.review.noText);
+    await screen.byTag("form")[0]?.submit();
+    expect(sent).toEqual([[11, 12, 13]]);
+  });
+
+  test("says plainly, not as an error, when the comments cannot be shown", () => {
+    const html = renderToStaticMarkup(form({ comments: [], commentsUnavailable: true }));
+    expect(html).toContain(escaped(messages.review.unavailable));
+    expect(html).not.toContain(escaped(messages.review.empty));
+    expect(html).not.toContain('role="alert"');
+  });
+
+  test.each([
+    ["no open pull request", "KAZ_NOT_030", messages.errors.noPullRequest],
+    ["no GitHub connection", "KAZ_NOT_016", messages.errors.githubNotConnected],
+    ["a done ticket", "KAZ_STA_044", messages.errors.ticketDone],
+    ["used fix runs", "KAZ_STA_042", messages.errors.fixCapReached],
+  ])("shows the refusal for %s", (_name, code, text) => {
+    const error = new ApiError("Refused", { status: code.includes("NOT") ? 404 : 409, code });
+    const html = renderToStaticMarkup(form({ error }));
+    expect(html).toContain(escaped(messages.review.failed));
+    expect(html).toContain(escaped(text));
+  });
 
   test("lists the agent configuration first, marks a comment an agent may have written, and sends every comment by default", async () => {
     const sent: number[][] = [];

@@ -32,7 +32,7 @@ export interface SendReviewDialogProps {
   ticketId: string;
   pullRequest: AgentPullRequestResponse;
   comments: AgentReviewCommentResponse[];
-  /** GitHub could not be read, so comments may be missing. */
+  /** No GitHub connection, or GitHub could not be read: the list is empty, not partial. */
   commentsUnavailable: boolean;
 }
 
@@ -58,7 +58,7 @@ export function SendReviewDialog({
     open ? pullRequest.number : undefined,
   );
   const view = approvalView.data;
-  const agentConfigPaths = [...new Set([...(pullRequest.heldPaths ?? []), ...(view?.warnings ?? [])])].sort();
+  const agentConfigPaths = [...new Set([...pullRequest.heldPaths, ...(view?.warnings ?? [])])].sort();
   // Without a complete list of changed files the reader must check the diff.
   const agentConfigUnknown = approvalView.isError || (view !== undefined && !view.changedFilesComplete);
 
@@ -96,6 +96,7 @@ export interface SendReviewFormProps {
   /** Changed agent configuration paths, shown first and sorted first. */
   agentConfigPaths: string[];
   agentConfigUnknown: boolean;
+  /** No GitHub connection, or GitHub could not be read: the list is empty, not partial. */
   commentsUnavailable: boolean;
   isPending: boolean;
   error: Error | null;
@@ -164,12 +165,11 @@ export function SendReviewForm({
       {agentConfigUnknown && (
         <InlineAlert variant="warning" icon={<AlertTriangle />} description={t("review.agentConfigUnknown")} />
       )}
-      {commentsUnavailable && (
-        <InlineAlert variant="warning" icon={<AlertTriangle />} description={t("review.unavailable")} />
-      )}
-
+      {/* A missing GitHub connection is a state of the organization, not a failure, so it reads as plain text. */}
       {ordered.length === 0 ? (
-        <p className="text-muted-foreground text-sm">{t("review.empty")}</p>
+        <p className="text-muted-foreground text-sm">
+          {commentsUnavailable ? t("review.unavailable") : t("review.empty")}
+        </p>
       ) : (
         <>
           <p className="text-muted-foreground text-xs">
@@ -189,7 +189,9 @@ export function SendReviewForm({
                   />
                   <label htmlFor={checkboxId} className="min-w-0 flex-1 space-y-1">
                     <span className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-foreground font-medium">{comment.authorLogin}</span>
+                      <span className="text-foreground font-medium">
+                        {comment.authorLogin ?? t("review.deletedAuthor")}
+                      </span>
                       {comment.agentPossible && <Badge variant="outline">{t("review.agentPossible")}</Badge>}
                       {comment.path && (
                         <code className="text-muted-foreground font-mono break-all">
@@ -208,9 +210,13 @@ export function SendReviewForm({
                         </a>
                       )}
                     </span>
-                    <span className="text-foreground block text-sm break-words whitespace-pre-wrap">
-                      {comment.body}
-                    </span>
+                    {comment.body === null ? (
+                      <span className="text-muted-foreground block text-sm italic">{t("review.noText")}</span>
+                    ) : (
+                      <span className="text-foreground block text-sm break-words whitespace-pre-wrap">
+                        {comment.body}
+                      </span>
+                    )}
                   </label>
                 </li>
               );

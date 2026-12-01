@@ -2445,6 +2445,7 @@
       "fileScope": "Değiştireceği dosyalar",
       "noFileScope": "Dosya belirtilmedi.",
       "decided": "{name} tarafından {time} tarihinde karar verildi",
+      "decidedNoName": "{time} tarihinde karar verildi",
       "decisionComment": "Yorum",
       "approve": "Onayla",
       "reject": "Reddet",
@@ -2491,6 +2492,7 @@
     "held": {
       "title": "Bir {kind} çalıştırması bir kişiyi bekliyor",
       "description": "{sha} head commit ajan yapılandırmasını değiştiriyor, bu yüzden ajan kendiliğinden devam etmez. Bu yolları kontrol edin, sonra çalıştırmayı serbest bırakın.",
+      "descriptionNoHead": "Head commit ajan yapılandırmasını değiştiriyor, bu yüzden ajan kendiliğinden devam etmez. Bu yolları kontrol edin, sonra çalıştırmayı serbest bırakın.",
       "release": "Serbest bırak ve tekrar dene"
     },
     "review": {
@@ -2498,10 +2500,12 @@
       "title": "İncelemeyi ajana gönder",
       "description": "Ajan, seçili bıraktığınız yorumları düzeltir.",
       "agentPossible": "Bir ajan yazmış olabilir",
+      "deletedAuthor": "Silinmiş hesap",
+      "noText": "Metinsiz inceleme",
       "agentConfigTitle": "Bu pull request ajan yapılandırmasını değiştiriyor",
       "agentConfigUnknown": "Değişen ajan yapılandırması okunamadı. Göndermeden önce GitHub üzerindeki farkı inceleyin.",
       "empty": "Henüz bir düzeltmeye sayılan inceleme yorumu yok.",
-      "unavailable": "GitHub okunamadı, bu yüzden bazı inceleme yorumları eksik olabilir.",
+      "unavailable": "İnceleme yorumları gösterilemiyor: bu kuruluş için GitHub bağlı değil veya şu anda okunamadı.",
       "selected": "{total} yorumdan {count} seçili",
       "tooMany": "En fazla {max} yorum seçin.",
       "none": "En az bir yorum seçin.",
@@ -2515,13 +2519,14 @@
       "started": "Ajan çalıştırması başladı",
       "retried": "Ajan çalıştırması yeniden başladı",
       "cancelled": "Ajan çalıştırması iptal edildi",
-      "reviewSent": "İnceleme ajana gönderildi"
+      "reviewSent": "İnceleme ajana gönderildi",
+      "reviewPending": "İnceleme gönderildi. Ajan, mevcut çalıştırma bitince düzeltir."
     },
     "errors": {
       "notApprover": "Bir planı yalnızca kuruluşun yöneticisi veya sahibi onaylayabilir ya da reddedebilir.",
-      "roleRefused": "Bunun için bu panoda Üye rolüne ihtiyacınız var.",
-      "planNotLatest": "Bu sürüm artık onay bekleyen en yeni plan değil. Panel şimdi güncel durumu gösteriyor.",
-      "commentRequired": "Planı neden reddettiğinizi yazın.",
+      "organizationRoleRefused": "Bunun için kuruluşta Üye rolüne ihtiyacınız var.",
+      "boardRoleRefused": "Bunun için bu panoda Üye rolüne ihtiyacınız var.",
+      "notBoardMember": "Bu panonun üyesi değilsiniz.",
       "tooManyRequests": "Şu an çok fazla ajan çalıştırması var. Daha sonra tekrar deneyin.",
       "runOpen": "Bu biletin sırada veya çalışan bir ajan çalıştırması zaten var. Bitmesini bekleyin ya da önce iptal edin.",
       "runNotRunning": "Bu çalıştırma zaten bitti.",
@@ -2529,12 +2534,18 @@
       "notHeld": "Pull request üzerinde artık bekletilen bir çalıştırma yok. Biri serbest bırakmış olabilir.",
       "notFireable": "Ajan başlatılamıyor: etkin bir sahibi veya rutini yok. Ajanı düzeltin, sonra tekrar deneyin.",
       "heldAgain": "Pull request, ajan yapılandırmasını değiştiren yeni bir head commit aldı, bu yüzden çalıştırma bekletilmeye devam ediyor. Yeni yolları kontrol edin.",
-      "agentNotStartable": "Ajan artık bu bilete atanmış değil veya artık başlatılamıyor.",
-      "runNotFound": "Bu çalıştırma artık yok.",
-      "startConflict": "Ajan başlatılamıyor: bilet TODO durumunda değil, onaylı bir planı veya açık bir çalıştırması var.",
-      "noPullRequest": "Biletin açık bir pull request kaydı yok.",
+      "planNotLatest": "Bu sürüm artık onay bekleyen en yeni plan değil. Panel şimdi güncel durumu gösteriyor.",
+      "ticketNotTodo": "Başlatılmadı: bilet TODO durumunda değil.",
+      "planApproved": "Plan onaylandı, bu yüzden yeni bir plan çalıştırması başlamaz. Derleme başarısız olduysa Tekrar dene kullanın.",
       "fixCapReached": "Ajan bu pull request için tüm inceleme düzeltme çalıştırmalarını kullandı.",
-      "commentsNotCounting": "Bazı yorumlar artık bir düzeltmeye sayılmıyor. Panel şimdi güncel listeyi gösteriyor."
+      "ticketDone": "Bilet tamamlandı, bu yüzden ajan artık üzerinde çalışmıyor.",
+      "agentNotStartable": "Ajan artık bu bilete atanmış değil veya artık başlatılamıyor.",
+      "commentRequired": "Planı neden reddettiğinizi yazın.",
+      "commentsNotCounting": "Bazı yorumlar artık bir düzeltmeye sayılmıyor. Panel şimdi güncel listeyi gösteriyor.",
+      "runNotFound": "Bu çalıştırma artık yok.",
+      "noPullRequest": "Biletin açık bir pull request kaydı yok.",
+      "githubNotConnected": "Bu kuruluş için GitHub bağlı değil, bu yüzden inceleme gönderilemiyor.",
+      "planNotFound": "Bu plan sürümü artık bilette yok. Panel şimdi güncel durumu gösteriyor."
     }
   }
 }

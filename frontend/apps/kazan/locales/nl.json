@@ -2445,6 +2445,7 @@
       "fileScope": "Bestanden die het wijzigt",
       "noFileScope": "Geen bestanden genoemd.",
       "decided": "Besloten door {name} op {time}",
+      "decidedNoName": "Besloten op {time}",
       "decisionComment": "Opmerking",
       "approve": "Goedkeuren",
       "reject": "Afwijzen",
@@ -2491,6 +2492,7 @@
     "held": {
       "title": "Een {kind}-run wacht op een persoon",
       "description": "Head {sha} wijzigt agentconfiguratie, dus de agent gaat niet zelf verder. Controleer deze paden en geef de run daarna vrij.",
+      "descriptionNoHead": "De head wijzigt agentconfiguratie, dus de agent gaat niet zelf verder. Controleer deze paden en geef de run daarna vrij.",
       "release": "Vrijgeven en opnieuw"
     },
     "review": {
@@ -2498,10 +2500,12 @@
       "title": "Review naar agent sturen",
       "description": "De agent verwerkt de opmerkingen die geselecteerd blijven.",
       "agentPossible": "Mogelijk geschreven door een agent",
+      "deletedAuthor": "Verwijderd account",
+      "noText": "Review zonder tekst",
       "agentConfigTitle": "Deze pull request wijzigt agentconfiguratie",
       "agentConfigUnknown": "De gewijzigde agentconfiguratie kon niet worden gelezen. Bekijk de diff op GitHub voordat je verstuurt.",
       "empty": "Er tellen nog geen reviewopmerkingen mee voor een fix.",
-      "unavailable": "GitHub kon niet worden gelezen, dus er kunnen reviewopmerkingen ontbreken.",
+      "unavailable": "Reviewopmerkingen kunnen niet worden getoond: GitHub is niet gekoppeld aan deze organisatie, of kon nu niet worden gelezen.",
       "selected": "{count} van {total} geselecteerd",
       "tooMany": "Selecteer hoogstens {max} opmerkingen.",
       "none": "Selecteer minstens een opmerking.",
@@ -2515,13 +2519,14 @@
       "started": "Agentrun gestart",
       "retried": "Agentrun opnieuw gestart",
       "cancelled": "Agentrun geannuleerd",
-      "reviewSent": "Review naar de agent gestuurd"
+      "reviewSent": "Review naar de agent gestuurd",
+      "reviewPending": "Review verstuurd. De agent verwerkt hem als de huidige run klaar is."
     },
     "errors": {
       "notApprover": "Alleen een beheerder of eigenaar van de organisatie mag een plan goedkeuren of afwijzen.",
-      "roleRefused": "Hiervoor heb je de rol Lid op dit board nodig.",
-      "planNotLatest": "Deze versie is niet meer het nieuwste plan dat op goedkeuring wacht. Het paneel toont nu de huidige stand.",
-      "commentRequired": "Schrijf waarom je het plan afwijst.",
+      "organizationRoleRefused": "Hiervoor heb je de rol Lid in de organisatie nodig.",
+      "boardRoleRefused": "Hiervoor heb je de rol Lid op dit board nodig.",
+      "notBoardMember": "Je bent geen lid van dit board.",
       "tooManyRequests": "Te veel agentruns op dit moment. Probeer het later opnieuw.",
       "runOpen": "Dit ticket heeft al een agentrun in de wachtrij of in uitvoering. Wacht tot die klaar is of annuleer hem eerst.",
       "runNotRunning": "Deze run is al klaar.",
@@ -2529,12 +2534,18 @@
       "notHeld": "Er wordt geen run meer vastgehouden op de pull request. Iemand heeft hem misschien vrijgegeven.",
       "notFireable": "De agent kan niet starten: hij heeft geen actieve eigenaar of geen routine. Herstel de agent en probeer het opnieuw.",
       "heldAgain": "De pull request heeft een nieuwe head die agentconfiguratie wijzigt, dus de run blijft vastgehouden. Controleer de nieuwe paden.",
-      "agentNotStartable": "De agent is niet meer aan het ticket toegewezen of kan niet meer starten.",
-      "runNotFound": "Deze run bestaat niet meer.",
-      "startConflict": "De agent kan niet starten: het ticket staat niet op TODO, heeft een goedgekeurd plan of een open run.",
-      "noPullRequest": "Het ticket heeft geen open pull request.",
+      "planNotLatest": "Deze versie is niet meer het nieuwste plan dat op goedkeuring wacht. Het paneel toont nu de huidige stand.",
+      "ticketNotTodo": "Niet gestart: het ticket staat niet op TODO.",
+      "planApproved": "Het plan is goedgekeurd, dus er start geen nieuwe planrun. Gebruik Opnieuw als de build mislukte.",
       "fixCapReached": "De agent heeft al zijn reviewfixruns voor deze pull request gebruikt.",
-      "commentsNotCounting": "Sommige opmerkingen tellen niet meer mee voor een fix. Het paneel toont nu de huidige lijst."
+      "ticketDone": "Het ticket is klaar, dus de agent werkt er niet meer aan.",
+      "agentNotStartable": "De agent is niet meer aan het ticket toegewezen of kan niet meer starten.",
+      "commentRequired": "Schrijf waarom je het plan afwijst.",
+      "commentsNotCounting": "Sommige opmerkingen tellen niet meer mee voor een fix. Het paneel toont nu de huidige lijst.",
+      "runNotFound": "Deze run bestaat niet meer.",
+      "noPullRequest": "Het ticket heeft geen open pull request.",
+      "githubNotConnected": "GitHub is niet gekoppeld aan deze organisatie, dus de review kan niet worden verstuurd.",
+      "planNotFound": "Deze planversie bestaat niet meer op het ticket. Het paneel toont nu de huidige stand."
     }
   }
 }

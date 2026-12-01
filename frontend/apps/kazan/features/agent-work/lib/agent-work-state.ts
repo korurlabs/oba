@@ -6,9 +6,18 @@ import {
   PLAN_RUN_CAP_WINDOW_HOURS,
   type AgentPlanResponse,
   type AgentReviewCommentResponse,
+  type AgentReviewSendResponse,
   type AgentRunResponse,
   type AgentWorkResponse,
 } from "../schemas";
+
+/**
+ * How long after a plan decision the panel waits for the run it queues. The
+ * server queues that run after its answer, so the read right after the
+ * decision may not show it yet; a decision that queues nothing (too many
+ * rejections, the plan run cap) ends the wait when this window ends.
+ */
+export const DECISION_RUN_WAIT_MS = 2 * 60 * 1000;
 
 const OPEN_RUN_STATES: readonly AgentRunState[] = [AgentRunState.QUEUED, AgentRunState.RUNNING];
 const RETRYABLE_RUN_STATES: readonly AgentRunState[] = [
@@ -79,10 +88,31 @@ export function planRunsInWindow(runs: readonly AgentRunResponse[], now: number)
  */
 export function startBlock(work: AgentWorkResponse, ticketStatus: string, now: number): StartBlock | null {
   if (ticketStatus !== "TODO") return "notTodo";
-  if (openRun(work)) return "runOpen";
   if (work.plans.some((plan) => plan.state === AgentPlanState.APPROVED)) return "planApproved";
+  if (openRun(work)) return "runOpen";
   if (planRunsInWindow(work.runs, now) >= PLAN_RUN_CAP) return "capReached";
   return null;
+}
+
+/**
+ * True while the run a plan decision queues has not shown yet: the newest
+ * version was approved or rejected less than {@link DECISION_RUN_WAIT_MS}
+ * before `now`, no run is open, and no run was created since the decision.
+ */
+export function awaitsDecisionRun(work: AgentWorkResponse, now: number): boolean {
+  const newest = plansNewestFirst(work.plans)[0];
+  if (!newest?.decidedAt || openRun(work)) return false;
+  const decidedAt = Date.parse(newest.decidedAt);
+  if (now - decidedAt > DECISION_RUN_WAIT_MS) return false;
+  return !work.runs.some((run) => Date.parse(run.createdAt) >= decidedAt);
+}
+
+/**
+ * The words for a sent review: the FIX run is queued, or it waits for the
+ * open run to end when the server answered 202 with `fixPending`.
+ */
+export function reviewSentMessageKey(response: AgentReviewSendResponse | undefined): string {
+  return response?.fixPending ? "messages.reviewPending" : "messages.reviewSent";
 }
 
 /**

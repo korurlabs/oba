@@ -13,11 +13,23 @@ export const PLAN_RUN_CAP_WINDOW_HOURS = 24;
 
 // ── Error codes the panel reacts to ─────────────────────────────────
 
+/**
+ * The refusals of the agent work endpoints, keyed by the name of their words
+ * under `agentWork.errors`. A code that is not listed shows the server's own
+ * message.
+ */
 export const AGENT_WORK_ERROR_CODES = {
   /** An agent called; only a person starts, retries, cancels, decides or sends a review (403). */
   agentRefused: AGENT_ACTION_REFUSED_CODE,
-  /** The caller lacks the role the action needs, such as an approver's organization role (403). */
-  roleRefused: "GEN_SEC_003",
+  /**
+   * The caller's organization role is too low (403): below MEMBER for a
+   * write, or not ADMIN or OWNER for a plan decision.
+   */
+  organizationRoleRefused: "GEN_SEC_003",
+  /** The caller's board role is below MEMBER (403). */
+  boardRoleRefused: "KAZ_SEC_002",
+  /** The caller, a person or an agent, is not a member of the board (404). */
+  notBoardMember: "KAZ_NOT_002",
   /** The plan run cap or the retry rate is reached (429). */
   tooManyRequests: "GEN_API_004",
   /** The ticket has a queued or running agent run (409). */
@@ -32,10 +44,30 @@ export const AGENT_WORK_ERROR_CODES = {
   notFireable: "KAZ_STA_036",
   /** The pull request moved to a head that changes agent configuration again (409). */
   heldAgain: "KAZ_STA_037",
+  /** The plan version is no longer the newest PROPOSED one (409). */
+  planNotLatest: "KAZ_STA_039",
+  /** Start on a ticket that is not in TODO (409). */
+  ticketNotTodo: "KAZ_STA_040",
+  /** Start on a ticket whose plan is approved (409). */
+  planApproved: "KAZ_STA_041",
+  /** The pull request used all its review fix runs (409). */
+  fixCapReached: "KAZ_STA_042",
+  /** The ticket is done, so no review is sent to the agent (409). */
+  ticketDone: "KAZ_STA_044",
   /** The run's agent is no longer assigned or can no longer start (422). */
   agentNotStartable: "KAZ_VAL_066",
+  /** A rejection without a comment (422). */
+  commentRequired: "KAZ_VAL_081",
+  /** A selected comment no longer counts toward a fix (422). */
+  commentsNotCounting: "KAZ_VAL_082",
   /** The run does not exist on this ticket (404). */
   runNotFound: "KAZ_NOT_022",
+  /** The ticket has no open pull request of an agent run (404). */
+  noPullRequest: "KAZ_NOT_030",
+  /** The organization has no GitHub connection, so no review is sent (404). */
+  githubNotConnected: "KAZ_NOT_016",
+  /** The ticket has no such plan version (404). */
+  planNotFound: "KAZ_NOT_033",
 } as const;
 
 // ── Enum Schemas ────────────────────────────────────────────────────
@@ -118,26 +150,34 @@ export const agentPlanResponseSchema = agentPlanVersionResponseSchema.extend({
   /** The paths the agent said it would change. */
   fileScope: z.array(z.string()),
   createdAt: z.string(),
-  decidedByFirstName: z.string().nullable().optional(),
-  decidedByLastName: z.string().nullable().optional(),
-  decidedAt: z.string().nullable().optional(),
-  decisionComment: z.string().nullable().optional(),
+  /** Null while undecided, or when the decider has no name. */
+  decidedByFirstName: z.string().nullable(),
+  decidedByLastName: z.string().nullable(),
+  /** Null while undecided. */
+  decidedAt: z.string().nullable(),
+  /** Null when the decider gave none. */
+  decisionComment: z.string().nullable(),
   /** True when the ticket's title or description changed after the plan run read them. */
-  ticketChanged: z.boolean().optional(),
-  /** The title the plan run read. */
-  servedTitle: z.string().nullable().optional(),
-  /** The description the plan run read. */
-  servedDescription: z.string().nullable().optional(),
+  ticketChanged: z.boolean(),
+  /** The title the plan run read; null when that run is gone. */
+  servedTitle: z.string().nullable(),
+  /** The description the plan run read; null when it had none. */
+  servedDescription: z.string().nullable(),
 });
 
-/** The pull request the ticket's agent opened, with its CI and fix loop state. */
+/**
+ * The pull request the ticket's agent opened, with its CI and fix loop state:
+ * the open one, or else the newest one, which may be MERGED or CLOSED.
+ */
 export const agentPullRequestResponseSchema = z.object({
   repositoryFullName: z.string(),
   number: z.number(),
   url: z.string(),
   headBranch: z.string(),
-  headSha: z.string(),
-  authorLogin: z.string(),
+  /** Null until GitHub reported a head. */
+  headSha: z.string().nullable(),
+  /** Null until GitHub reported who opened it. */
+  authorLogin: z.string().nullable(),
   state: AgentPullRequestStateSchema,
   ciState: AgentPullRequestCiStateSchema,
   ciRoundsUsed: z.number(),
@@ -149,21 +189,29 @@ export const agentPullRequestResponseSchema = z.object({
    * configuration; null when nothing is held. A person releases it by Retry.
    */
   heldRunKind: AgentRunKindSchema.nullable(),
-  /** The agent configuration paths that held the run. */
-  heldPaths: z.array(z.string()).nullable(),
-  /** The head commit the hold is bound to. */
+  /** The agent configuration paths that held the run; empty when nothing is held. */
+  heldPaths: z.array(z.string()),
+  /** The head commit the hold is bound to; null when nothing is held. */
   heldHeadSha: z.string().nullable(),
 });
 
-/** A pull request review comment that counts toward the next FIX run. */
+/**
+ * A review, a diff comment or a conversation comment on the open pull
+ * request that counts toward the next FIX run.
+ */
 export const agentReviewCommentResponseSchema = z.object({
+  /** GitHub's ID of the review or comment, the ID a send names. */
   id: z.number(),
   url: z.string(),
-  authorLogin: z.string(),
+  /** Null for a deleted GitHub account. */
+  authorLogin: z.string().nullable(),
+  /** The file a diff comment is on; null for a whole review or a conversation comment. */
   path: z.string().nullable(),
+  /** GitHub's list gives no line, so the server always sends null. */
   line: z.number().nullable(),
-  body: z.string(),
-  /** The author may be an agent: its login belongs to an agent or the agent's owner. */
+  /** Null for a review that asks for changes without text. */
+  body: z.string().nullable(),
+  /** The author may be an agent: its login belongs to a person who owns an agent with a run on the pull request. */
   agentPossible: z.boolean(),
 });
 
@@ -172,11 +220,31 @@ export const agentWorkResponseSchema = z.object({
   runs: z.array(agentRunResponseSchema),
   plans: z.array(agentPlanResponseSchema),
   pullRequest: agentPullRequestResponseSchema.nullable(),
+  /** Empty unless the pull request is OPEN. */
   reviewComments: z.array(agentReviewCommentResponseSchema),
-  /** True when the reader is an approver: a person with the organization role ADMIN or OWNER. */
+  /**
+   * True when the reader is an approver: a person, not an agent, with the
+   * organization role ADMIN or OWNER and the board role MEMBER or higher.
+   */
   callerCanDecide: z.boolean(),
-  /** True when GitHub could not be read, so the review comments may be missing. */
-  reviewCommentsUnavailable: z.boolean().optional(),
+  /**
+   * True when the pull request is open but its review comments cannot be
+   * shown: the organization has no GitHub connection, or GitHub could not be
+   * read. The list is then empty, never partial.
+   */
+  reviewCommentsUnavailable: z.boolean(),
+});
+
+/**
+ * The outcome of "send review": 201 with the queued FIX run, or 202 with
+ * `fixPending` and no run while another run is open; the FIX run follows
+ * when that run ends.
+ */
+export const agentReviewSendResponseSchema = z.object({
+  fixPending: z.boolean(),
+  run: agentRunResponseSchema.nullable(),
+  /** The number of comments sent. */
+  commentCount: z.number(),
 });
 
 // ── Form Schema ─────────────────────────────────────────────────────
@@ -204,4 +272,5 @@ export type AgentPlanResponse = z.infer<typeof agentPlanResponseSchema>;
 export type AgentPullRequestResponse = z.infer<typeof agentPullRequestResponseSchema>;
 export type AgentReviewCommentResponse = z.infer<typeof agentReviewCommentResponseSchema>;
 export type AgentWorkResponse = z.infer<typeof agentWorkResponseSchema>;
+export type AgentReviewSendResponse = z.infer<typeof agentReviewSendResponseSchema>;
 export type AgentPlanDecisionFormValues = z.infer<typeof agentPlanDecisionFormSchema>;

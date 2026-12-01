@@ -1,12 +1,23 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError } from "@oba/shared/api/axios";
-import { agentPlanDecisionFormSchema, type AgentPlanResponse, type AgentRunResponse, type AgentWorkResponse } from "../schemas";
+import en from "@/locales/en.json";
+import nl from "@/locales/nl.json";
+import tr from "@/locales/tr.json";
+import {
+  AGENT_WORK_ERROR_CODES,
+  agentPlanDecisionFormSchema,
+  type AgentPlanResponse,
+  type AgentRunResponse,
+  type AgentWorkResponse,
+} from "../schemas";
 import { agentWorkErrorMessage } from "./agent-work-errors";
 import {
   agentConfigCommentsFirst,
+  awaitsDecisionRun,
   canRetry,
   decidablePlan,
   planRunsInWindow,
+  reviewSentMessageKey,
   startBlock,
 } from "./agent-work-state";
 
@@ -31,7 +42,11 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
   };
 }
 
-function plan(versionNumber: number, state: AgentPlanResponse["state"]): AgentPlanResponse {
+function plan(
+  versionNumber: number,
+  state: AgentPlanResponse["state"],
+  overrides: Partial<AgentPlanResponse> = {},
+): AgentPlanResponse {
   return {
     id: `plan-${versionNumber}`,
     versionNumber,
@@ -40,12 +55,28 @@ function plan(versionNumber: number, state: AgentPlanResponse["state"]): AgentPl
     repositoryFullName: "acme/api",
     content: "Plan",
     fileScope: [],
-    createdAt: new Date(NOW).toISOString(),
+    createdAt: new Date(NOW - 2 * HOUR).toISOString(),
+    decidedByFirstName: null,
+    decidedByLastName: null,
+    decidedAt: null,
+    decisionComment: null,
+    ticketChanged: false,
+    servedTitle: null,
+    servedDescription: null,
+    ...overrides,
   };
 }
 
 function work(overrides: Partial<AgentWorkResponse> = {}): AgentWorkResponse {
-  return { runs: [], plans: [], pullRequest: null, reviewComments: [], callerCanDecide: true, ...overrides };
+  return {
+    runs: [],
+    plans: [],
+    pullRequest: null,
+    reviewComments: [],
+    callerCanDecide: true,
+    reviewCommentsUnavailable: false,
+    ...overrides,
+  };
 }
 
 describe("decidablePlan", () => {
@@ -71,8 +102,10 @@ describe("startBlock", () => {
     expect(startBlock(work({ runs: [run({ state: "QUEUED" })] }), "TODO", NOW)).toBe("runOpen");
   });
 
-  test("refuses a ticket with an approved plan", () => {
+  test("refuses a ticket with an approved plan, before an open run as the server does", () => {
     expect(startBlock(work({ plans: [plan(1, "APPROVED")] }), "TODO", NOW)).toBe("planApproved");
+    const building = work({ plans: [plan(1, "APPROVED")], runs: [run({ kind: "BUILD", state: "RUNNING" })] });
+    expect(startBlock(building, "TODO", NOW)).toBe("planApproved");
   });
 
   test("refuses at three plan runs in 24 hours and counts only plan runs in the window", () => {
@@ -128,23 +161,77 @@ describe("agentPlanDecisionFormSchema", () => {
   });
 });
 
+describe("awaitsDecisionRun", () => {
+  const decidedAt = new Date(NOW - 30 * 1000).toISOString();
+
+  test("waits for the run an approval or a rejection queues", () => {
+    expect(awaitsDecisionRun(work({ plans: [plan(1, "APPROVED", { decidedAt })] }), NOW)).toBe(true);
+    expect(awaitsDecisionRun(work({ plans: [plan(1, "REJECTED", { decidedAt })] }), NOW)).toBe(true);
+  });
+
+  test("stops once a run was created after the decision or a run is open", () => {
+    const queued = run({ kind: "BUILD", state: "SUCCEEDED", createdAt: new Date(NOW - 20 * 1000).toISOString() });
+    expect(awaitsDecisionRun(work({ plans: [plan(1, "APPROVED", { decidedAt })], runs: [queued] }), NOW)).toBe(false);
+    const open = run({ state: "RUNNING" });
+    expect(awaitsDecisionRun(work({ plans: [plan(1, "APPROVED", { decidedAt })], runs: [open] }), NOW)).toBe(false);
+  });
+
+  test("does not wait for an undecided version or after the wait window", () => {
+    expect(awaitsDecisionRun(work({ plans: [plan(1, "PROPOSED")] }), NOW)).toBe(false);
+    const longAgo = new Date(NOW - 3 * 60 * 1000).toISOString();
+    expect(awaitsDecisionRun(work({ plans: [plan(1, "REJECTED", { decidedAt: longAgo })] }), NOW)).toBe(false);
+  });
+});
+
+describe("reviewSentMessageKey", () => {
+  test("names a queued FIX run, or a review that waits for the open run (202)", () => {
+    expect(reviewSentMessageKey({ fixPending: false, run: run({ kind: "FIX", state: "QUEUED" }), commentCount: 2 })).toBe(
+      "messages.reviewSent",
+    );
+    expect(reviewSentMessageKey({ fixPending: true, run: null, commentCount: 2 })).toBe("messages.reviewPending");
+  });
+});
+
 describe("agentWorkErrorMessage", () => {
+  const refusal = (status: number, code: string) => new ApiError("Refused", { status, code });
+
   test.each([
-    ["an agent caller", new ApiError("Forbidden", { status: 403, code: "AGT_SEC_002" }), "decide", { agentKey: "agents.refusals.actionRefused" }],
-    ["a reader who is not an approver", new ApiError("Forbidden", { status: 403, code: "GEN_SEC_003" }), "decide", { key: "errors.notApprover" }],
-    ["a role refusal elsewhere", new ApiError("Forbidden", { status: 403, code: "GEN_SEC_003" }), "start", { key: "errors.roleRefused" }],
-    ["a decision on an older version", new ApiError("Conflict", { status: 409, code: "KAZ_STA_099" }), "decide", { key: "errors.planNotLatest" }],
-    ["an open run on start", new ApiError("Conflict", { status: 409, code: "KAZ_STA_021" }), "start", { key: "errors.runOpen" }],
-    ["another start conflict", new ApiError("Conflict", { status: 409, code: "KAZ_STA_099" }), "start", { key: "errors.startConflict" }],
-    ["the plan run cap", new ApiError("Too many", { status: 429, code: "GEN_API_004" }), "start", { key: "errors.tooManyRequests" }],
-    ["a held run moved again", new ApiError("Conflict", { status: 409, code: "KAZ_STA_037" }), "retry", { key: "errors.heldAgain" }],
-    ["a cancel of an ended run", new ApiError("Conflict", { status: 409, code: "KAZ_STA_024" }), "cancel", { key: "errors.runNotRunning" }],
+    ["an agent caller", refusal(403, "AGT_SEC_002"), "decide", { agentKey: "agents.refusals.actionRefused" }],
+    ["a reader who is not an approver", refusal(403, "GEN_SEC_003"), "decide", { key: "errors.notApprover" }],
+    ["an organization role below MEMBER", refusal(403, "GEN_SEC_003"), "start", { key: "errors.organizationRoleRefused" }],
+    ["a board role below MEMBER", refusal(403, "KAZ_SEC_002"), "decide", { key: "errors.boardRoleRefused" }],
+    ["a reader who is not on the board", refusal(404, "KAZ_NOT_002"), "load", { key: "errors.notBoardMember" }],
+    ["a plan version the ticket does not have", refusal(404, "KAZ_NOT_033"), "decide", { key: "errors.planNotFound" }],
+    ["a decision on an older version", refusal(409, "KAZ_STA_039"), "decide", { key: "errors.planNotLatest" }],
+    ["a rejection without a comment", refusal(422, "KAZ_VAL_081"), "decide", { key: "errors.commentRequired" }],
+    ["a start outside TODO", refusal(409, "KAZ_STA_040"), "start", { key: "errors.ticketNotTodo" }],
+    ["a start after an approved plan", refusal(409, "KAZ_STA_041"), "start", { key: "errors.planApproved" }],
+    ["an open run on start", refusal(409, "KAZ_STA_021"), "start", { key: "errors.runOpen" }],
+    ["an agent that cannot start", refusal(422, "KAZ_VAL_066"), "start", { key: "errors.agentNotStartable" }],
+    ["the plan run cap", refusal(429, "GEN_API_004"), "start", { key: "errors.tooManyRequests" }],
+    ["a held run moved again", refusal(409, "KAZ_STA_037"), "retry", { key: "errors.heldAgain" }],
+    ["a cancel of an ended run", refusal(409, "KAZ_STA_024"), "cancel", { key: "errors.runNotRunning" }],
+    ["a send without an open pull request", refusal(404, "KAZ_NOT_030"), "sendReview", { key: "errors.noPullRequest" }],
+    ["a send without a GitHub connection", refusal(404, "KAZ_NOT_016"), "sendReview", { key: "errors.githubNotConnected" }],
+    ["a send on a done ticket", refusal(409, "KAZ_STA_044"), "sendReview", { key: "errors.ticketDone" }],
+    ["a send after the fix runs are used", refusal(409, "KAZ_STA_042"), "sendReview", { key: "errors.fixCapReached" }],
+    ["a send to an agent that cannot be fired", refusal(409, "KAZ_STA_036"), "sendReview", { key: "errors.notFireable" }],
+    ["a comment that no longer counts", refusal(422, "KAZ_VAL_082"), "sendReview", { key: "errors.commentsNotCounting" }],
   ] as const)("names %s", (_name, error, action, expected) => {
     expect(agentWorkErrorMessage(error, action)).toEqual(expected);
   });
 
-  test("leaves an unknown failure to the server's message", () => {
-    expect(agentWorkErrorMessage(new ApiError("Down", { status: 500, code: "GEN_INT_001" }), "load")).toBeNull();
+  test("leaves an unknown failure to the server's message, whatever its status", () => {
+    expect(agentWorkErrorMessage(refusal(500, "GEN_INT_001"), "load")).toBeNull();
+    expect(agentWorkErrorMessage(refusal(404, "KAZ_NOT_004"), "sendReview")).toBeNull();
+    expect(agentWorkErrorMessage(refusal(409, "KAZ_STA_099"), "start")).toBeNull();
     expect(agentWorkErrorMessage(new Error("network"), "load")).toBeNull();
+  });
+
+  test("has words in every language for every refusal it names", () => {
+    const names = Object.keys(AGENT_WORK_ERROR_CODES).filter((name) => name !== "agentRefused");
+    for (const errors of [en.agentWork.errors, nl.agentWork.errors, tr.agentWork.errors]) {
+      expect(Object.keys(errors).sort()).toEqual([...names, "notApprover"].sort());
+    }
   });
 });

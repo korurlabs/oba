@@ -266,6 +266,7 @@ function HeldRunNotice({
 }) {
   const t = useTranslations("agentWork");
   const release = useRetryAgentRun(boardId, ticketId);
+  // The hold names its head; the last reported head stands in, and either may be unknown.
   const heldSha = pullRequest.heldHeadSha ?? pullRequest.headSha;
 
   return (
@@ -280,10 +281,12 @@ function HeldRunNotice({
               {t("held.title", { kind: pullRequest.heldRunKind ? t(`runs.kind.${pullRequest.heldRunKind}`) : "" })}
             </p>
             <p>
-              {t("held.description", { sha: heldSha.slice(0, SHORT_SHA_LENGTH) })}
+              {heldSha
+                ? t("held.description", { sha: heldSha.slice(0, SHORT_SHA_LENGTH) })
+                : t("held.descriptionNoHead")}
             </p>
             <ul aria-label={t("held.title", { kind: "" })} className="text-foreground space-y-0.5 font-mono text-xs">
-              {(pullRequest.heldPaths ?? []).map((path) => (
+              {pullRequest.heldPaths.map((path) => (
                 <li key={path} className="break-all">
                   {path}
                 </li>
@@ -379,7 +382,7 @@ function PullRequestSection({
           ticketId={ticketId}
           pullRequest={pullRequest}
           comments={work.reviewComments}
-          commentsUnavailable={work.reviewCommentsUnavailable === true}
+          commentsUnavailable={work.reviewCommentsUnavailable}
         />
       )}
     </div>

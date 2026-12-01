@@ -2445,6 +2445,7 @@
       "fileScope": "Files it will change",
       "noFileScope": "No files named.",
       "decided": "Decided by {name} on {time}",
+      "decidedNoName": "Decided on {time}",
       "decisionComment": "Comment",
       "approve": "Approve",
       "reject": "Reject",
@@ -2491,6 +2492,7 @@
     "held": {
       "title": "A {kind} run waits for a person",
       "description": "Head {sha} changes agent configuration, so the agent does not continue on its own. Check these paths, then release the run.",
+      "descriptionNoHead": "The head changes agent configuration, so the agent does not continue on its own. Check these paths, then release the run.",
       "release": "Release and retry"
     },
     "review": {
@@ -2498,10 +2500,12 @@
       "title": "Send review to agent",
       "description": "The agent fixes the comments you leave selected.",
       "agentPossible": "Possibly written by an agent",
+      "deletedAuthor": "Deleted account",
+      "noText": "Review without text",
       "agentConfigTitle": "This pull request changes agent configuration",
       "agentConfigUnknown": "The changed agent configuration could not be read. Check the diff on GitHub before you send.",
       "empty": "No review comments count toward a fix yet.",
-      "unavailable": "GitHub could not be read, so review comments may be missing.",
+      "unavailable": "Review comments cannot be shown: GitHub is not connected for this organization, or it could not be read just now.",
       "selected": "{count} of {total} selected",
       "tooMany": "Select at most {max} comments.",
       "none": "Select at least one comment.",
@@ -2515,13 +2519,14 @@
       "started": "Agent run started",
       "retried": "Agent run started again",
       "cancelled": "Agent run cancelled",
-      "reviewSent": "Review sent to the agent"
+      "reviewSent": "Review sent to the agent",
+      "reviewPending": "Review sent. The agent fixes it when the current run ends."
     },
     "errors": {
       "notApprover": "Only an admin or owner of the organization may approve or reject a plan.",
-      "roleRefused": "You need the Member role on this board for this.",
-      "planNotLatest": "This version is no longer the newest plan waiting for approval. The panel now shows the current state.",
-      "commentRequired": "Write why you reject the plan.",
+      "organizationRoleRefused": "You need the Member role in the organization for this.",
+      "boardRoleRefused": "You need the Member role on this board for this.",
+      "notBoardMember": "You are not a member of this board.",
       "tooManyRequests": "Too many agent runs for now. Try again later.",
       "runOpen": "This ticket already has a queued or running agent run. Wait for it to end or cancel it first.",
       "runNotRunning": "This run already ended.",
@@ -2529,12 +2534,18 @@
       "notHeld": "No run is held on the pull request any more. Someone may have released it.",
       "notFireable": "The agent cannot be started: it has no active owner or no routine. Fix the agent, then retry.",
       "heldAgain": "The pull request has a new head that changes agent configuration, so the run stays held. Check the new paths.",
-      "agentNotStartable": "The agent is no longer assigned to the ticket or can no longer start.",
-      "runNotFound": "This run no longer exists.",
-      "startConflict": "The agent cannot start: the ticket is not in TODO, has an approved plan or an open run.",
-      "noPullRequest": "The ticket has no open pull request.",
+      "planNotLatest": "This version is no longer the newest plan waiting for approval. The panel now shows the current state.",
+      "ticketNotTodo": "Not started: the ticket is not in TODO.",
+      "planApproved": "The plan is approved, so no new plan run starts. Use Retry when the build failed.",
       "fixCapReached": "The agent has used all its review fix runs for this pull request.",
-      "commentsNotCounting": "Some comments no longer count toward a fix. The panel now shows the current list."
+      "ticketDone": "The ticket is done, so the agent does not work on it any more.",
+      "agentNotStartable": "The agent is no longer assigned to the ticket or can no longer start.",
+      "commentRequired": "Write why you reject the plan.",
+      "commentsNotCounting": "Some comments no longer count toward a fix. The panel now shows the current list.",
+      "runNotFound": "This run no longer exists.",
+      "noPullRequest": "The ticket has no open pull request.",
+      "githubNotConnected": "GitHub is not connected for this organization, so the review cannot be sent.",
+      "planNotFound": "This plan version no longer exists on the ticket. The panel now shows the current state."
     }
   }
 }

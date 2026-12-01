@@ -18,7 +18,7 @@ import {
   startAgentRun,
 } from "../api";
 import { isAgent } from "@/lib/agent-member";
-import { openRun } from "../lib/agent-work-state";
+import { awaitsDecisionRun, openRun, reviewSentMessageKey } from "../lib/agent-work-state";
 import {
   AgentPlanDecision,
   type AgentPlanDecisionRequest,
@@ -34,11 +34,16 @@ export { AGENT_WORK_KEYS };
 /** How often the panel reads again while a run is queued or running. */
 export const AGENT_WORK_POLL_MS = 15_000;
 
+/** How often the panel reads again while it waits for the run a plan decision queues. */
+export const AGENT_WORK_DECISION_POLL_MS = 5_000;
+
 /**
  * The agent work of one ticket. Disabled until the organization is known
  * and while `enabled` is false. While a run is open it is read again every
- * {@link AGENT_WORK_POLL_MS}, only while the tab is visible, so a finished
- * run and a new plan version show without a reload.
+ * {@link AGENT_WORK_POLL_MS}, and right after a plan decision every
+ * {@link AGENT_WORK_DECISION_POLL_MS} until the run it queues shows, only
+ * while the tab is visible, so a finished run, a new plan version and the
+ * run a decision queued show without a reload.
  */
 export function useAgentWork(boardId: string, ticketId: string, enabled: boolean) {
   const orgId = useChatOrganizationId();
@@ -48,7 +53,9 @@ export function useAgentWork(boardId: string, ticketId: string, enabled: boolean
     enabled: enabled && !!orgId && !!boardId && !!ticketId,
     refetchInterval: (query) => {
       const work = query.state.data as AgentWorkResponse | undefined;
-      return work && openRun(work) ? AGENT_WORK_POLL_MS : false;
+      if (!work) return false;
+      if (openRun(work)) return AGENT_WORK_POLL_MS;
+      return awaitsDecisionRun(work, Date.now()) ? AGENT_WORK_DECISION_POLL_MS : false;
     },
     refetchIntervalInBackground: false,
   });
@@ -76,11 +83,11 @@ export function useAgentWorkAccess(boardId: string): { canControl: boolean } {
  * that caused it. The agent work is read again on a failure too, because a
  * refusal usually means the work changed: another person decided, a run ended.
  */
-function useAgentWorkWrite<TVariables>(
+function useAgentWorkWrite<TVariables, TResponse = unknown>(
   boardId: string,
   ticketId: string,
-  mutationFn: (variables: TVariables) => Promise<unknown>,
-  successMessage: (variables: TVariables) => string,
+  mutationFn: (variables: TVariables) => Promise<TResponse>,
+  successMessage: (variables: TVariables, response: TResponse) => string,
 ) {
   const queryClient = useQueryClient();
   const orgId = useChatOrganizationId();
@@ -96,8 +103,8 @@ function useAgentWorkWrite<TVariables>(
 
   return useMutation({
     mutationFn,
-    onSuccess: async (_response, variables) => {
-      toast.success(successMessage(variables));
+    onSuccess: async (response, variables) => {
+      toast.success(successMessage(variables, response));
       await refresh();
     },
     onError: async () => {
@@ -155,6 +162,6 @@ export function useSendAgentReview(boardId: string, ticketId: string) {
     boardId,
     ticketId,
     (request: AgentReviewSendRequest) => sendAgentReview(boardId, ticketId, request),
-    () => t("messages.reviewSent"),
+    (_request, response) => t(reviewSentMessageKey(response.data) as never),
   );
 }

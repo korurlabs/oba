@@ -14,6 +14,8 @@ const STATE_BADGE_VARIANT: Record<AgentPlanState, "default" | "secondary" | "des
   SUPERSEDED: "outline",
 };
 
+const DECIDED_AT_FORMAT = { dateStyle: "medium", timeStyle: "short" } as const;
+
 interface PlanVersionViewProps {
   plan: AgentPlanResponse;
   /** Set only on the newest PROPOSED version for an approver: opens the decision dialog. */
@@ -93,10 +95,9 @@ export function PlanVersionView({ plan, onDecide }: PlanVersionViewProps) {
       {plan.decidedAt && (
         <div className="space-y-1 text-xs">
           <p className="text-muted-foreground">
-            {t("plans.decided", {
-              name: decider,
-              time: format.dateTime(new Date(plan.decidedAt), { dateStyle: "medium", timeStyle: "short" }),
-            })}
+            {decider
+              ? t("plans.decided", { name: decider, time: format.dateTime(new Date(plan.decidedAt), DECIDED_AT_FORMAT) })
+              : t("plans.decidedNoName", { time: format.dateTime(new Date(plan.decidedAt), DECIDED_AT_FORMAT) })}
           </p>
           {plan.decisionComment && (
             <p className="text-foreground break-words whitespace-pre-wrap">
