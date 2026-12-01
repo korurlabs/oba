@@ -1019,7 +1019,6 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void noOpenRun_queuesAFixRunWithTheCommentsAsRead() {
             stubReadable();
-            stubHeadOnGithub(OTHER_SHA, 1);
             // The ticket the queue reads is the board's ticket the lock reads, so it is stubbed last.
             stubQueueable();
             stubLocked(TicketStatus.IN_REVIEW);
@@ -1035,7 +1034,7 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(AgentRunKind.FIX, queued.getKind());
             assertEquals(List.of(first, second), queued.getReviewComments());
             assertEquals(OWNER_USER_ID, queued.getSentByUserId());
-            assertEquals(OTHER_SHA, queued.getClassifiedHeadSha(), "the run is bound to the head read at the send");
+            assertNull(queued.getClassifiedHeadSha(), "no head's files were read, so the fire reads them");
             assertEquals(1, pullRequest.getFixRunsUsed());
             assertFalse(response.fixPending());
             assertSame(mapped, response.run());
@@ -1045,12 +1044,44 @@ class AgentPullRequestServiceImplUnitTest {
             InOrder locks = inOrder(agentPullRequestRepository, ticketQueryService);
             locks.verify(agentPullRequestRepository).findByIdForUpdate(pullRequest.getId());
             locks.verify(ticketQueryService).lockForUpdate(TICKET_ID);
+            verify(githubClient, never()).getPullRequest(anyString(), anyInt());
+        }
+
+        // CI never holds a green pull request, so its files were never checked for agent configuration;
+        // the run the send queues reads them before it fires and is held there, where a person sees the paths.
+        @Test
+        void noOpenRunAndAgentConfigurationOnTheHead_holdsTheSentRunAtTheFire() {
+            pullRequest.setCiState(AgentPullRequestCiState.GREEN);
+            stubReadable();
+            stubQueueable();
+            stubLocked(TicketStatus.IN_REVIEW);
+            send(11L, 12L);
+            AgentRun queued = savedRun();
+            stubHeadOnGithub(HEAD_SHA, 2);
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA),
+                    file(AGENT_CONFIG_PATH, HEAD_SHA)), true), List.of(AGENT_CONFIG_PATH));
+            when(agentRunRepository.end(queued.getId(), AgentRunState.CANCELLED,
+                    AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE, null, AgentRunConstant.QUEUED_STATES, AT))
+                    .thenReturn(1);
+
+            boolean held = service.holdBeforeFire(queued);
+
+            assertTrue(held, "the sent run never reaches a session on a head that changes agent configuration");
+            assertEquals(AgentRunKind.FIX, pullRequest.getHeldRunKind());
+            assertEquals(HEAD_SHA, pullRequest.getHeldHeadSha());
+            assertArrayEquals(new String[] {AGENT_CONFIG_PATH}, pullRequest.getHeldPaths());
+            assertEquals(0, pullRequest.getFixRunsUsed(), "a run that never ran gives its fix run back");
+            assertTrue(pullRequest.isFixPending());
+            assertEquals(List.of(first, second), pullRequest.getPendingReviewComments());
+            assertEquals(OWNER_USER_ID, pullRequest.getPendingSentByUserId());
+            verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID, String.format(
+                    AgentPullRequestConstant.COMMENT_HELD_AGENT_CONFIG, AgentRunKind.FIX, 7,
+                    String.format(AgentPullRequestConstant.HELD_ON_COMMIT, HEAD_SHA), AGENT_CONFIG_PATH));
         }
 
         @Test
         void openRun_keepsTheCommentsOnThePullRequestUntilItEnds() {
             stubReadable();
-            stubHeadOnGithub(HEAD_SHA, 1);
             stubLocked(TicketStatus.IN_PROGRESS);
             when(agentRunRepository.existsByTicketIdAndStateIn(TICKET_ID, AgentRunConstant.OPEN_STATES))
                     .thenReturn(true);
@@ -1074,7 +1105,6 @@ class AgentPullRequestServiceImplUnitTest {
             pullRequest.setHeldPaths(new String[] {AGENT_CONFIG_PATH});
             pullRequest.setHeldHeadSha(HEAD_SHA);
             stubReadable();
-            stubHeadOnGithub(OTHER_SHA, 1);
             stubQueueable();
             stubLocked(TicketStatus.IN_REVIEW);
 
@@ -1091,7 +1121,6 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void ticketDoneWhileGithubWasRead_isRefusedUnderTheLock() {
             stubReadable();
-            stubHeadOnGithub(HEAD_SHA, 1);
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
             when(ticketQueryService.findEntityById(TICKET_ID)).thenReturn(
                     Optional.of(ticket(boardId, TicketStatus.IN_REVIEW)),
@@ -1107,7 +1136,6 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void agentThatCannotBeFired_isRefused() {
             stubReadable();
-            stubHeadOnGithub(HEAD_SHA, 1);
             stubLocked(TicketStatus.IN_REVIEW);
             when(agentRoutineService.findFiringOwner(ORGANIZATION_ID, AGENT_USER_ID)).thenReturn(Optional.empty());
 

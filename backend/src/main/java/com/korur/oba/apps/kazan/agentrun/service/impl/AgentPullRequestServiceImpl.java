@@ -290,10 +290,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // is asked to fix is what the person saw, whatever is edited on GitHub afterwards.
         List<AgentReviewComment> sent = selectSent(ticketId, countingReviewComments.read(snapshot),
                 request.commentIds());
-        GithubPullRequestPayload head = readHead(snapshot);
-        String headSha = head == null ? null : head.headSha();
         AgentReviewSendResponse response = transactionTemplate.execute((TransactionStatus status) ->
-                sendLocked(caller, organizationId, ticketId, snapshot.getId(), sent, headSha));
+                sendLocked(caller, organizationId, ticketId, snapshot.getId(), sent));
         if (response == null) {
             throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
         }
@@ -304,12 +302,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * Stores the send under the pull request's row lock, then the ticket's, the order the hold before a
      * fire and a close keep. The ticket and the fix runs left are checked again, since a run may have
      * ended, been queued or pushed while GitHub was read.
-     *
-     * @param headSha the pull request's head read on GitHub for this send, or null when it could not be
-     *                read, which leaves the check of the changed files to the moment the run fires
      */
     private AgentReviewSendResponse sendLocked(User caller, UUID organizationId, UUID ticketId, UUID pullRequestId,
-                                               List<AgentReviewComment> sent, String headSha) {
+                                               List<AgentReviewComment> sent) {
         AgentPullRequest pullRequest = lockOpen(pullRequestId);
         if (pullRequest == null) {
             throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
@@ -329,8 +324,11 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             return new AgentReviewSendResponse(true, null, sent.size());
         }
         // A held run was held on the head whose agent configuration paths the send dialog showed, so the
-        // send releases it on that head; a head pushed since is read again before the run fires.
-        String classifiedHeadSha = pullRequest.getHeldRunKind() != null ? pullRequest.getHeldHeadSha() : headSha;
+        // send releases it on that head; a head pushed since is read again before the run fires. Without a
+        // hold nobody read the changed files of any head, and a pull request whose CI is green was never
+        // checked for agent configuration, so the run is queued on no head and the check before the fire
+        // reads the files and holds the run on a match.
+        String classifiedHeadSha = pullRequest.getHeldRunKind() != null ? pullRequest.getHeldHeadSha() : null;
         pullRequest.setHeldRunKind(null);
         pullRequest.setHeldPaths(null);
         pullRequest.setHeldHeadSha(null);
@@ -712,7 +710,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * makes the one-open-run index refuse this one, which rolls the whole change back.
      *
      * @param classifiedHeadSha the head whose changed files were read for agent configuration before
-     *                          the run was queued, which the check before the fire compares with GitHub
+     *                          the run was queued, which the check before the fire compares with GitHub;
+     *                          null when no files were read, so that check reads them
      * @return the run, or empty when the ticket is gone or DONE or the agent cannot be fired
      */
     private Optional<AgentRun> queueRun(AgentPullRequest pullRequest, AgentRunKind kind, UUID agentUserId,

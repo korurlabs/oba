@@ -22,6 +22,8 @@ import com.korur.oba.apps.kazan.agentrun.service.AgentRunSweepService;
 import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -318,8 +320,9 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     // ---------- send review ----------
 
     /**
-     * An open pull request of the build run on a head GitHub reports too, with one diff comment and one
-     * conversation comment that count. The build run ended unless it is to stay open.
+     * An open pull request of the build run on a head GitHub reports too, whose files change no agent
+     * configuration, with one diff comment and one conversation comment that count. The build run ended
+     * unless it is to stay open.
      */
     private PullRequestUnderReview pullRequestUnderReview(boolean buildEnded) throws Exception {
         BuildRun build = queuedBuildRun(agentId);
@@ -342,6 +345,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, "agent-bot",
                 Instant.parse("2026-11-30T08:00:00Z"), url, "claude/review", "main", headSha, APPROVAL_REPOSITORY, 1)))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+        // A sent FIX run reads the changed files before it fires.
+        doReturn(new GithubPullRequestFileListPayload(List.of(
+                new GithubPullRequestFilePayload("src/menu.ts", null, "modified", headSha)), true))
+                .when(githubClient).listPullRequestFiles(APPROVAL_REPOSITORY, number);
         doReturn(List.of()).when(githubClient).listReviews(APPROVAL_REPOSITORY, number);
         stubDiffComment(number, "Rename this");
         doReturn(List.of(new GithubIssueCommentPayload(ISSUE_COMMENT_ID, "reviewer-two", "User", "And add a test",
