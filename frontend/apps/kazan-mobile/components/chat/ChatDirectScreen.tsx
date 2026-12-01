@@ -22,6 +22,7 @@ import {
   useChatScreenRequest,
   type ChatScreenRequest,
 } from "@/components/chat/chatScreenRequests";
+import { ChatReadReceiptsProvider } from "@/components/chat/ChatReadReceipts";
 import { ConnectionBanner } from "@/components/chat/ConnectionBanner";
 import { useChatDirectDisplay } from "@/components/chat/useChatDirectDisplay";
 import { useKeyboardOverlap } from "@/components/chat/useKeyboardOverlap";
@@ -289,23 +290,25 @@ export function ChatDirectScreen() {
     >
       {header}
       <ConnectionBanner />
-      <ChatMessageList
-        key={channelId}
-        channelId={channelId}
-        unreadMarker={unreadMarker}
-        newMessageCount={newMessageCount}
-        clearNewMessageCount={clearNewMessageCount}
-        onLongPress={onLongPress}
-        onSwipeReply={onSwipeReply}
-        onReactionPress={onReactionPress}
-        onOpenAttachment={onOpenAttachment}
-        onOpenAuthor={(userId: string) =>
-          router.push({ pathname: "/chat/user", params: { userId } })
-        }
-        outboxText={outboxText}
-        jumpTo={jumpTarget}
-        onJumpHandled={onJumpHandled}
-      />
+      <ChatReadReceiptsProvider channelId={channelId} threadId={null} meId={meId}>
+        <ChatMessageList
+          key={channelId}
+          channelId={channelId}
+          unreadMarker={unreadMarker}
+          newMessageCount={newMessageCount}
+          clearNewMessageCount={clearNewMessageCount}
+          onLongPress={onLongPress}
+          onSwipeReply={onSwipeReply}
+          onReactionPress={onReactionPress}
+          onOpenAttachment={onOpenAttachment}
+          onOpenAuthor={(userId: string) =>
+            router.push({ pathname: "/chat/user", params: { userId } })
+          }
+          outboxText={outboxText}
+          jumpTo={jumpTarget}
+          onJumpHandled={onJumpHandled}
+        />
+      </ChatReadReceiptsProvider>
       <TypingLine names={typingNames} />
       <SafeAreaView edges={overlap > 0 ? [] : ["bottom"]}>
         <ChatComposer

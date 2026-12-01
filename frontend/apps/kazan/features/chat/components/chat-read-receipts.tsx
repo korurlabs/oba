@@ -139,12 +139,16 @@ export function ChatReadReceiptMark({ message }: { message: ChatMessageResponse 
       aria-label={text}
       title={text}
       data-receipt={receipt.state}
-      className={cn(
-        "inline-flex shrink-0 items-center",
-        receipt.state === "readByAll" ? "text-primary" : "text-muted-foreground",
-      )}
+      className="inline-flex shrink-0 items-center"
     >
-      <Icon className="h-3.5 w-3.5" aria-hidden />
+      {/* The colour sits on the icon itself: a message's header colours its icons muted. */}
+      <Icon
+        className={cn(
+          "h-3.5 w-3.5",
+          receipt.state === "readByAll" ? "text-primary!" : "text-muted-foreground",
+        )}
+        aria-hidden
+      />
     </span>
   );
 }

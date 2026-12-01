@@ -22,6 +22,7 @@ import { ChatConnectionBanner } from "../chat-connection-banner";
 import { ChatMessageActionsProvider } from "../chat-message-actions";
 import { ChatMessageList, type ChatMessageListHandle } from "../chat-message-list";
 import { ChatReactions } from "../chat-reactions";
+import { ChatReadReceiptsProvider } from "../chat-read-receipts";
 import { ChatDirectHeader } from "./chat-direct-header";
 import { useChatDirectDisplay } from "./use-direct-display";
 
@@ -148,23 +149,26 @@ export function ChatDirectConversation({
       <ChatConnectionBanner />
       <div className="flex min-h-0 flex-1 flex-col">
         {/* No onOpenThread: direct conversations have no threads. */}
-        <ChatMessageActionsProvider onReply={reply} onEdit={setEditing} onFocusComposer={focusComposer}>
-          <ChatMessageList
-            ref={listRef}
-            threadId={null}
-            jumpTo={jumpTo}
-            label={t("logLabel", { title })}
-            startLabel={t("start")}
-            unreadMarker={marker}
-            onSent={clearMarker}
-            newMessageCount={channelNewMessageCount}
-            onNewestShown={onNewestShown}
-            renderFooter={renderFooter}
-            emptyState={
-              <EmptyState Icon={MessageCircle} title={t("noMessagesYet")} description={t("sayHi", { name: title })} />
-            }
-          />
-        </ChatMessageActionsProvider>
+        {/* Ticks and "Read by" as in a channel: a direct message reads as WhatsApp's one-to-one. */}
+        <ChatReadReceiptsProvider channelId={conversation.id} threadId={null}>
+          <ChatMessageActionsProvider onReply={reply} onEdit={setEditing} onFocusComposer={focusComposer}>
+            <ChatMessageList
+              ref={listRef}
+              threadId={null}
+              jumpTo={jumpTo}
+              label={t("logLabel", { title })}
+              startLabel={t("start")}
+              unreadMarker={marker}
+              onSent={clearMarker}
+              newMessageCount={channelNewMessageCount}
+              onNewestShown={onNewestShown}
+              renderFooter={renderFooter}
+              emptyState={
+                <EmptyState Icon={MessageCircle} title={t("noMessagesYet")} description={t("sayHi", { name: title })} />
+              }
+            />
+          </ChatMessageActionsProvider>
+        </ChatReadReceiptsProvider>
       </div>
       <ChatComposer
         ref={composerRef}
