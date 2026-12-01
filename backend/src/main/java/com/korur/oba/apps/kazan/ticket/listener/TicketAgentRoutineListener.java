@@ -18,12 +18,12 @@ import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentTicketAssignedEvent;
-import com.korur.oba.shrine.agent.event.AgentTicketClosedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
 
 /**
@@ -45,6 +45,7 @@ import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
 public class TicketAgentRoutineListener {
 
     private final TicketQueryService ticketQueryService;
+    private final AgentTicketChangePublisher agentTicketChangePublisher;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
@@ -76,24 +77,26 @@ public class TicketAgentRoutineListener {
     }
 
     /**
-     * Publishes the ticket as closed: a person decided the work is done.
+     * Publishes the ticket as closed: a person decided the work is done. The move is written first, so
+     * agent work's cancel of the ticket's runs takes the ticket row before the run rows.
      *
      * @param event the move to DONE, before its commit
      */
     @EventListener
     public void onTicketMovedToDone(TicketMovedToDoneEvent event) {
-        applicationEventPublisher.publishEvent(new AgentTicketClosedEvent(event.organizationId(),
-                List.of(event.ticketId()), AgentTicketClosure.DONE));
+        agentTicketChangePublisher.publishClosed(event.organizationId(), List.of(event.ticketId()),
+                AgentTicketClosure.DONE);
     }
 
     /**
-     * Publishes every deleted ticket, sub-tickets included, as closed.
+     * Publishes every deleted ticket, sub-tickets included, as closed. The delete is written first, so
+     * agent work's cancel of the tickets' runs takes the ticket rows before the run rows.
      *
      * @param event the delete, before its commit
      */
     @EventListener
     public void onTicketsDeleted(TicketsDeletedEvent event) {
-        applicationEventPublisher.publishEvent(new AgentTicketClosedEvent(event.organizationId(),
-                event.ticketIds(), AgentTicketClosure.DELETED));
+        agentTicketChangePublisher.publishClosed(event.organizationId(), event.ticketIds(),
+                AgentTicketClosure.DELETED);
     }
 }

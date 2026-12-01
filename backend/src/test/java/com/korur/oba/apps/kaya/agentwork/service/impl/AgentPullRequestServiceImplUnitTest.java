@@ -465,8 +465,8 @@ class AgentPullRequestServiceImplUnitTest {
             verify(githubClient, never()).listPullRequestFiles(anyString(), anyInt());
             assertEquals(AgentPullRequestCiState.RED, pullRequest.getCiState());
             assertEquals(MAX_CI_ROUNDS, pullRequest.getCiRoundsUsed());
-            verify(agentRunTicketReporter).move(TICKET_ID, AGENT_USER_ID, AgentPullRequestConstant.STATUSES_RESET_TO_TODO,
-                    AgentTicketStage.TODO);
+            verify(agentRunTicketReporter).move(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
+                    AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
             verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_CI_ROUNDS_USED, MAX_CI_ROUNDS, 7));
         }

@@ -103,7 +103,6 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
-import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
@@ -159,8 +158,6 @@ class AgentRunServiceImplUnitTest {
     @Mock
     private TicketQueryService ticketQueryService;
     @Mock
-    private TicketService ticketService;
-    @Mock
     private AgentTicketQueryService agentTicketQueryService;
     @Mock
     private UserQueryService userQueryService;
@@ -208,7 +205,7 @@ class AgentRunServiceImplUnitTest {
                 .thenAnswer((InvocationOnMock invocation) -> assignees.contains(invocation.<UUID>getArgument(1)));
         service = new AgentRunServiceImpl(agentRunRepository, agentTicketQueryService, agentPlanVersionRepository, agentPlanReader,
                 new AgentRunValidator(loggingService), agentWorkflowReader, planService, planQueryService,
-                repositoryQueryService, new AgentRunProperties(), agentRoutineService, ticketQueryService, ticketService,
+                repositoryQueryService, new AgentRunProperties(), agentRoutineService, ticketQueryService,
                 userQueryService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, boardAccessService, agentValidator, userAuditRecorder,
                 githubClient, agentPullRequestServiceProvider, fileScopeOverlap, agentRunTicketReporter,
@@ -674,9 +671,7 @@ class AgentRunServiceImplUnitTest {
             order.verify(ticketQueryService).lockForUpdate(ticketId);
             order.verify(agentRunRepository).end(eq(build.getId()), eq(AgentRunState.FAILED),
                     eq(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED), isNull(), any(), any());
-            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
-                    AgentTicketStage.TODO);
-            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId, String.format(
+            verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId, String.format(
                     AgentWorkflowConstant.COMMENT_WORKFLOW_NOT_PUBLISHED, AgentRunKind.BUILD, "agent-run-build",
                     "agent-run-build.md"));
             // The failed run was never fired, so it held no slot and asks for no further fire.
@@ -695,7 +690,7 @@ class AgentRunServiceImplUnitTest {
 
             verify(agentRunRepository).recordFire(runId, RoutineFireStatus.FIRED, SESSION_URL, NOW);
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
-            verifyNoInteractions(ticketService, agentRunTicketReporter, applicationEventPublisher);
+            verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 
         // A rate limit or a vendor failure keeps the run QUEUED for the sweeper's refire.
@@ -708,7 +703,7 @@ class AgentRunServiceImplUnitTest {
 
             verify(agentRunRepository).recordFire(runId, status, null, NOW);
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
-            verifyNoInteractions(ticketService, agentRunTicketReporter);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         @Test
@@ -725,9 +720,7 @@ class AgentRunServiceImplUnitTest {
             InOrder order = inOrder(ticketQueryService, agentRunRepository);
             order.verify(ticketQueryService).lockForUpdate(ticketId);
             order.verify(agentRunRepository).recordFire(run.getId(), RoutineFireStatus.UNAUTHORIZED, null, NOW);
-            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
-                    AgentTicketStage.TODO);
-            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
+            verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_FIRE_UNAUTHORIZED, AgentRunKind.PLAN));
             // The next run would meet the same refused secret, so nothing else is fired.
             verifyNoInteractions(applicationEventPublisher);
@@ -743,7 +736,7 @@ class AgentRunServiceImplUnitTest {
 
             // The ticket row is locked before the end is tried, but the ticket is neither read nor written.
             verify(agentTicketQueryService, never()).findLive(any());
-            verifyNoInteractions(ticketService, agentRunTicketReporter);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         @Test
@@ -755,7 +748,7 @@ class AgentRunServiceImplUnitTest {
 
             service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
 
-            verifyNoInteractions(ticketService, agentRunTicketReporter);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         @Test
@@ -768,9 +761,7 @@ class AgentRunServiceImplUnitTest {
 
             service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
 
-            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
-                    AgentTicketStage.TODO);
-            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
+            verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_FIRE_UNAUTHORIZED, AgentRunKind.PLAN));
         }
     }
@@ -792,9 +783,7 @@ class AgentRunServiceImplUnitTest {
             order.verify(ticketQueryService).lockForUpdate(ticketId);
             order.verify(agentRunRepository).end(eq(run.getId()), eq(AgentRunState.FAILED),
                     eq(AgentRunConstant.REASON_FIRE_SKIPPED), isNull(), any(), any());
-            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
-                    AgentTicketStage.TODO);
-            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
+            verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_FIRE_SKIPPED, AgentRunKind.BUILD));
             verifyNoInteractions(applicationEventPublisher);
         }
@@ -863,9 +852,7 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                     any());
             verify(agentRunRepository, never()).recordWorkflow(any(), any());
-            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
-                    AgentTicketStage.TODO);
-            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId, String.format(
+            verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId, String.format(
                     AgentWorkflowConstant.COMMENT_WORKFLOW_NOT_PUBLISHED, AgentRunKind.FIX, "agent-run-fix",
                     "agent-run-fix.md"));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
@@ -882,7 +869,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun result = service.start(agent(), run.getId(), SESSION_ID, SESSION_URL);
 
             assertThat(result.getState()).isEqualTo(AgentRunState.RUNNING);
-            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_START,
+            verify(agentRunTicketReporter).move(organizationId, ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_START,
                     AgentTicketStage.IN_PROGRESS);
         }
 
@@ -948,7 +935,7 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                     any());
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
-            verifyNoInteractions(ticketService, userAuditRecorder, agentWorkflowReader);
+            verifyNoInteractions(agentRunTicketReporter, userAuditRecorder, agentWorkflowReader);
         }
 
         @Test
@@ -961,7 +948,7 @@ class AgentRunServiceImplUnitTest {
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_018"));
             verify(agentTicketQueryService, never()).findLive(ticketId);
-            verifyNoInteractions(ticketService, userAuditRecorder);
+            verifyNoInteractions(agentRunTicketReporter, userAuditRecorder);
         }
 
         // A build serves the text the approver read the plan against, never a later edit of the ticket.
@@ -984,7 +971,7 @@ class AgentRunServiceImplUnitTest {
 
             service.start(agent(), run.getId(), SESSION_ID, SESSION_URL);
 
-            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_START,
+            verify(agentRunTicketReporter).move(organizationId, ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_START,
                     AgentTicketStage.IN_PROGRESS);
         }
 
@@ -1006,7 +993,7 @@ class AgentRunServiceImplUnitTest {
 
             service.start(agent(), run.getId(), SESSION_ID, SESSION_URL);
 
-            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_FIX_START,
+            verify(agentRunTicketReporter).move(organizationId, ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_FIX_START,
                     AgentTicketStage.IN_PROGRESS);
         }
 
@@ -1024,7 +1011,7 @@ class AgentRunServiceImplUnitTest {
                     .isInstanceOf(IllegalStateException.class);
             verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                     any());
-            verifyNoInteractions(ticketService);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         @Test
@@ -1036,7 +1023,7 @@ class AgentRunServiceImplUnitTest {
                     .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_001"));
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
-            verifyNoInteractions(ticketService);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         @Test
@@ -1068,7 +1055,7 @@ class AgentRunServiceImplUnitTest {
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_017"));
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
-            verifyNoInteractions(ticketService);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         // A scheduled pickup and a refire start the same run: the conditional update lets one through.
@@ -1090,7 +1077,7 @@ class AgentRunServiceImplUnitTest {
                         assertThat(exception.getErrorValues())
                                 .containsEntry(AgentRunConstant.FIELD_STATE, AgentRunState.RUNNING.name());
                     });
-            verifyNoInteractions(ticketService);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         @Test
@@ -1105,7 +1092,7 @@ class AgentRunServiceImplUnitTest {
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_018"));
             verify(agentRunRepository, never()).start(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                     any());
-            verifyNoInteractions(ticketService);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         @Test
@@ -1423,9 +1410,7 @@ class AgentRunServiceImplUnitTest {
             AgentRunResponse result = service.fail(agent, run.getId(), new AgentRunFailRequest(REASON, DETAIL));
 
             assertThat(result).isEqualTo(response);
-            verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
-                    AgentTicketStage.TODO);
-            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
+            verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
                     String.format(AgentRunConstant.COMMENT_RUN_FAILED, AgentRunKind.BUILD, REASON, SESSION_URL));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
         }
@@ -1439,7 +1424,7 @@ class AgentRunServiceImplUnitTest {
                     .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_001"));
             verify(agentRunRepository, never()).endAndClear(any(), any(), any(), any(), any(), any());
-            verifyNoInteractions(ticketService, agentRunTicketReporter, applicationEventPublisher);
+            verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 
         @Test
@@ -1448,7 +1433,7 @@ class AgentRunServiceImplUnitTest {
                     new AgentRunFailRequest(REASON, DETAIL)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
-            verifyNoInteractions(agentRunRepository, ticketService, agentRunTicketReporter);
+            verifyNoInteractions(agentRunRepository, agentRunTicketReporter);
         }
 
         @Test
@@ -1461,7 +1446,7 @@ class AgentRunServiceImplUnitTest {
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
             verify(agentRunRepository, never()).endAndClear(any(), any(), any(), any(), any(), any());
-            verifyNoInteractions(ticketService, agentRunTicketReporter);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         // A person's cancel can end the run between the read and the end; that end stands.
@@ -1476,7 +1461,7 @@ class AgentRunServiceImplUnitTest {
             assertThatThrownBy(() -> service.fail(agent(), run.getId(), new AgentRunFailRequest(REASON, DETAIL)))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019"));
-            verifyNoInteractions(ticketService, agentRunTicketReporter, applicationEventPublisher);
+            verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 
         // A fail writes the ticket after the run; a ticket change that cancels runs takes the ticket row
@@ -1495,12 +1480,11 @@ class AgentRunServiceImplUnitTest {
 
             service.fail(agent, run.getId(), new AgentRunFailRequest(REASON, DETAIL));
 
-            InOrder order = inOrder(ticketQueryService, agentRunRepository, ticketService);
+            InOrder order = inOrder(ticketQueryService, agentRunRepository, agentRunTicketReporter);
             order.verify(ticketQueryService).lockForUpdate(ticketId);
             order.verify(agentRunRepository).endAndClear(run.getId(), AgentRunState.FAILED, REASON, DETAIL,
                     AgentRunConstant.RUNNING_STATES, NOW);
-            order.verify(ticketService).moveForAgentRun(ticketId, agentId, AgentRunConstant.STATUSES_RESET_ON_FAILURE,
-                    AgentTicketStage.TODO);
+            order.verify(agentRunTicketReporter).reportEnd(eq(organizationId), eq(agentId), eq(ticketId), anyString());
         }
     }
 
@@ -1903,7 +1887,7 @@ class AgentRunServiceImplUnitTest {
             verify(agentValidator).ensureCallerIsNotAgent(person, AgentConstant.ACTION_AGENT_RUN_CONTROL);
             verify(boardAccessService).verifyBoardAccess(organizationId, boardId, personId, BoardMemberRole.MEMBER);
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
-            verifyNoInteractions(ticketService, agentRunTicketReporter);
+            verifyNoInteractions(agentRunTicketReporter);
         }
 
         @Test
@@ -2162,11 +2146,13 @@ class AgentRunServiceImplUnitTest {
             decidedPlan(AgentPlanState.REJECTED, 3, 3);
             openRun(false);
             noReplanYet(3L);
+            String runsUrl = "https://kaya.example.com/runs/boards/board/tickets/ticket";
+            when(agentRunTicketReporter.ticketRunsUrl(any(UUID.class), eq(ticketId))).thenReturn(runsUrl);
 
             service.queueAfterDecision(ticketId, planId);
 
             verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
-                    String.format(AgentRunConstant.COMMENT_PLAN_REJECTED_TOO_OFTEN, 3, 3L));
+                    String.format(AgentRunConstant.COMMENT_PLAN_REJECTED_TOO_OFTEN, 3, 3L, runsUrl));
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
             verifyNoInteractions(applicationEventPublisher);
         }

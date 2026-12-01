@@ -17,4 +17,7 @@ public final class AgentWorkflowServiceLogConstant {
                     + "workflowId={}";
     public static final String WORKFLOW_NOT_IN_PACKS =
             "No required pack delivers the agent workflow: organizationId={}, workflow={}, requiredPacks={}";
+    public static final String WORKFLOW_BLANK =
+            "The agent workflow a required pack delivers is blank, so it is not served: organizationId={}, "
+                    + "workflow={}, packId={}, versionId={}, workflowId={}";
 }

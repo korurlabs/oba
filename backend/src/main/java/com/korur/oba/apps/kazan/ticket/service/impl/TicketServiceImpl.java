@@ -923,7 +923,9 @@ public class TicketServiceImpl implements TicketService {
         }
 
         // Restore the ticket and all its cascade-deleted children recursively.
-        restoreTicketWithChildren(ticketId);
+        List<UUID> restoredTicketIds = new ArrayList<>();
+        restoreTicketWithChildren(ticketId, restoredTicketIds);
+        agentTicketChangePublisher.publishRestored(restoredTicketIds);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_RESTORED, ticketId);
@@ -932,10 +934,13 @@ public class TicketServiceImpl implements TicketService {
     /**
      * Restores a ticket and all its cascade-deleted children:
      * comments, assignees, reviewers, ticket-labels, and sub-tickets recursively.
+     * Every restored ticket is added to restoredTicketIds, so agent work can serve
+     * the agents' tickets among them again.
      */
-    private void restoreTicketWithChildren(UUID ticketId) {
+    private void restoreTicketWithChildren(UUID ticketId, List<UUID> restoredTicketIds) {
         // Restore the ticket itself.
         ticketRepository.restoreById(ticketId);
+        restoredTicketIds.add(ticketId);
 
         // Restore all cascade-deleted children.
         int restoredComments = commentRepository.restoreAllByTicketId(ticketId);
@@ -955,7 +960,7 @@ public class TicketServiceImpl implements TicketService {
                     deletedSubTickets.size(), ticketId);
 
             for (Ticket subTicket : deletedSubTickets) {
-                restoreTicketWithChildren(subTicket.getId());
+                restoreTicketWithChildren(subTicket.getId(), restoredTicketIds);
             }
         }
     }

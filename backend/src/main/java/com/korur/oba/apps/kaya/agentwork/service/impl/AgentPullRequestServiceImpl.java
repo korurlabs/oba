@@ -88,6 +88,12 @@ import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullReques
  * is open on the ticket. A change that no longer fits is dropped, and the next delivery or sweep
  * reads the pull request again.
  *
+ * The methods that apply a GitHub delivery or a sweep's reading never join a caller's transaction.
+ * Each change step is its own short transaction that commits on return, so the pull request's row
+ * lock and a database connection are never held while GitHub answers, a step that already applied
+ * stays applied when a later GitHub read fails, and the fire request a step queues goes out when
+ * that step commits rather than when the whole delivery or sweep ends.
+ *
  * CI is judged only while no run is open on the ticket, so a run's own pushes never move the
  * ticket to review in the middle of the run, and a red head never queues a CI_FIX run that the
  * one-open-run rule would refuse. The sweeper judges the head once the run has ended.
@@ -217,8 +223,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 clearPendingFix(pullRequest);
                 loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FIX_CAP_REACHED, pullRequestId,
                         pullRequest.getNumber(), pullRequest.getFixRunsUsed());
-                agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId.get(),
-                        AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
+                agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
+                        agentUserId.get(), AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
                 agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId.get(),
                         pullRequest.getTicketId(), String.format(AgentPullRequestConstant.COMMENT_FIX_RUNS_USED,
                                 pullRequest.getNumber(), pullRequest.getFixRunsUsed()));
@@ -606,8 +612,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             }
             if (agentUserId.isPresent()) {
                 if (!merged) {
-                    agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId.get(),
-                            AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
+                    agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
+                            agentUserId.get(), AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
                 }
                 agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId.get(),
                         pullRequest.getTicketId(), String.format(merged ? AgentPullRequestConstant.COMMENT_MERGED
@@ -706,7 +712,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             comment = String.format(AgentPullRequestConstant.COMMENT_CI_NOT_RUN, pullRequest.getNumber(),
                     agentPullRequestProperties.getCiMissingAfter().toMinutes());
         } else if (!CiVerdict.hasFixRoundLeft(pullRequest.getCiRoundsUsed(), agentPullRequestProperties.getMaxCiRounds())) {
-            agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId,
+            agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(), agentUserId,
                     AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
             agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
                     String.format(AgentPullRequestConstant.COMMENT_CI_ROUNDS_USED, pullRequest.getCiRoundsUsed(),
@@ -715,7 +721,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         } else {
             return;
         }
-        agentRunTicketReporter.move(pullRequest.getTicketId(), agentUserId,
+        agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(), agentUserId,
                 AgentPullRequestConstant.STATUSES_LEFT_FOR_REVIEW, AgentTicketStage.IN_REVIEW);
         agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
                 comment);

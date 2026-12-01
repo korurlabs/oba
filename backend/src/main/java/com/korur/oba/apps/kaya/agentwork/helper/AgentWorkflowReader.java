@@ -58,7 +58,8 @@ public class AgentWorkflowReader {
      *
      * @param organizationId the organization of the run
      * @param kind           the kind of the run
-     * @return the workflow with its text, or empty when no required pack delivers it
+     * @return the workflow with its text, or empty when no required pack delivers it or the deepest pack
+     *         that delivers it has a blank text, which has no steps for a session to follow
      */
     public Optional<ServedWorkflow> findActive(UUID organizationId, AgentRunKind kind) {
         String name = AgentWorkflowConstant.WORKFLOW_OF_KIND.get(kind);
@@ -73,9 +74,15 @@ public class AgentWorkflowReader {
                     .filter((Workflow found) -> relativePath.equals(found.getRelativePath()))
                     .findFirst();
             if (workflow.isPresent()) {
+                ServedWorkflow served = served(organizationId, workflow.get().getId(), name);
+                if (served.workflow().content().isBlank()) {
+                    loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentWorkflowServiceLogConstant.WORKFLOW_BLANK,
+                            organizationId, name, candidate.pack().getId(), versionId, workflow.get().getId());
+                    return Optional.empty();
+                }
                 loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentWorkflowServiceLogConstant.WORKFLOW_SERVED,
                         organizationId, name, candidate.pack().getId(), versionId, workflow.get().getId());
-                return Optional.of(served(organizationId, workflow.get().getId(), name));
+                return Optional.of(served);
             }
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentWorkflowServiceLogConstant.WORKFLOW_NOT_IN_PACKS,

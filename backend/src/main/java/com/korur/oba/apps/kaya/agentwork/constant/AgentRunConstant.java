@@ -154,7 +154,9 @@ public final class AgentRunConstant {
 
     /**
      * A pull request URL as GitHub builds it: owner, repository and number. The owner and repository
-     * follow GitHub's character rules, so the parts can be passed to the GitHub API as they are.
+     * follow GitHub's character rules, so the parts can be passed to the GitHub API as they are. The
+     * number has at most nine digits, so it always fits an int: a longer one is refused as an invalid
+     * URL instead of failing the parse.
      */
     public static final Pattern PULL_REQUEST_URL =
             Pattern.compile("^https://github\\.com/([A-Za-z0-9](?:-?[A-Za-z0-9]){0,38})/([A-Za-z0-9._-]{1,100})"
@@ -326,6 +328,13 @@ public final class AgentRunConstant {
     public static final String COMMENT_PLAN_WAITING = "Plan v%d is waiting for approval: [review the plan in Kaya](%s)";
 
     /**
+     * The Kaya page of a ticket's agent runs, after the web app's origin: its board and its ticket. A person
+     * starts a new plan run there.
+     */
+    public static final String TICKET_RUNS_PAGE_PATH = "/runs/boards/%s/tickets/%s";
+    public static final String URL_PATH_SEPARATOR = "/";
+
+    /**
      * A ticket whose plan was rejected this many times is not planned again by itself: a person clarifies
      * the ticket and presses Start, so a plan that keeps missing stops spending sessions.
      */
@@ -341,9 +350,11 @@ public final class AgentRunConstant {
     public static final String FIELD_FIX_RUNS = "fixRuns";
     public static final String COMMENT_BUILD_WAITS = "Build waits for %s: shared files %s";
     public static final String COMMENT_PLAN_REJECTED_TOO_OFTEN = "Plan v%d was rejected. The ticket has %d rejected "
-            + "plan versions, so no new plan run is queued. Clarify the ticket, then press Start in the agent panel.";
+            + "plan versions, so no new plan run is queued. Clarify the ticket, then press Start on "
+            + "[the ticket's agent runs in Kaya](%s).";
     public static final String COMMENT_PLAN_RUN_CAP_REACHED = "Plan v%d was rejected. No new plan run is queued: the "
-            + "ticket used its %d plan runs of the last 24 hours. Press Start in the agent panel later.";
+            + "ticket used its %d plan runs of the last 24 hours. Press Start on [the ticket's agent runs in Kaya](%s) "
+            + "later.";
     public static final String COMMENT_DECISION_NOT_QUEUED = "Plan v%d was %s, but no run was queued: the agent is no "
             + "longer assigned or cannot be started.";
 }

@@ -80,7 +80,6 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
-import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
@@ -129,7 +128,6 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final AgentRunProperties agentRunProperties;
     private final AgentRoutineService agentRoutineService;
     private final TicketQueryService ticketQueryService;
-    private final TicketService ticketService;
     private final UserQueryService userQueryService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final Clock clock;
@@ -315,7 +313,8 @@ public class AgentRunServiceImpl implements AgentRunService {
         Set<AgentTicketStage> leftStatuses = run.getKind() == AgentRunKind.FIX || run.getKind() == AgentRunKind.CI_FIX
                 ? AgentRunConstant.STATUSES_LEFT_ON_FIX_START
                 : AgentRunConstant.STATUSES_LEFT_ON_START;
-        ticketService.moveForAgentRun(run.getTicketId(), agent.getId(), leftStatuses, AgentTicketStage.IN_PROGRESS);
+        agentRunTicketReporter.move(organizationId, run.getTicketId(), agent.getId(), leftStatuses,
+                AgentTicketStage.IN_PROGRESS);
         AgentRun startedRun = agentRunRepository.findById(runId)
                 .orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
         recordStart(agent, startedRun);
@@ -907,9 +906,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (ticket.isEmpty()) {
             return;
         }
-        ticketService.moveForAgentRun(run.getTicketId(), run.getAgentUserId(),
-                AgentRunConstant.STATUSES_RESET_ON_FAILURE, AgentTicketStage.TODO);
-        agentRunTicketReporter.comment(run.getOrganizationId(), run.getAgentUserId(), run.getTicketId(), comment);
+        agentRunTicketReporter.reportEnd(run.getOrganizationId(), run.getAgentUserId(), run.getTicketId(), comment);
     }
 
     /**
@@ -1123,7 +1120,8 @@ public class AgentRunServiceImpl implements AgentRunService {
         long rejected = agentPlanReader.countRejected(ticketId);
         if (rejected >= AgentRunConstant.MAX_REJECTED_PLAN_VERSIONS) {
             agentRunTicketReporter.reportEnd(plan.row().getOrganizationId(), plan.row().getAgentUserId(), ticketId,
-                    String.format(AgentRunConstant.COMMENT_PLAN_REJECTED_TOO_OFTEN, plan.row().getVersionNumber(), rejected));
+                    String.format(AgentRunConstant.COMMENT_PLAN_REJECTED_TOO_OFTEN, plan.row().getVersionNumber(),
+                            rejected, agentRunTicketReporter.ticketRunsUrl(ticket.getBoardId(), ticketId)));
             skipDecision(plan, AgentRunServiceLogConstant.SKIP_REJECTED_TOO_OFTEN, bySweep);
             return false;
         }
@@ -1132,7 +1130,8 @@ public class AgentRunServiceImpl implements AgentRunService {
                 Instant.now(clock).minus(agentRunProperties.getPlanRunWindow()));
         if (planRuns >= maxPlanRuns) {
             agentRunTicketReporter.reportEnd(plan.row().getOrganizationId(), plan.row().getAgentUserId(), ticketId,
-                    String.format(AgentRunConstant.COMMENT_PLAN_RUN_CAP_REACHED, plan.row().getVersionNumber(), maxPlanRuns));
+                    String.format(AgentRunConstant.COMMENT_PLAN_RUN_CAP_REACHED, plan.row().getVersionNumber(),
+                            maxPlanRuns, agentRunTicketReporter.ticketRunsUrl(ticket.getBoardId(), ticketId)));
             skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_RUN_CAP_REACHED, bySweep);
             return false;
         }

@@ -30,6 +30,7 @@ import com.korur.oba.apps.kazan.milestone.service.MilestoneService;
 import com.korur.oba.apps.kazan.project.repository.ProjectRepository;
 import com.korur.oba.apps.kazan.sprint.helper.SprintLifecycleHelper;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -59,6 +60,7 @@ public class BoardHelper {
     private final BoardMemberSpecialtyRepository boardMemberSpecialtyRepository;
     private final ProjectRepository projectRepository;
     private final TicketHelper ticketHelper;
+    private final AgentTicketChangePublisher agentTicketChangePublisher;
     private final BoardMemberQueryService boardMemberQueryService;
     private final MilestoneService milestoneService;
     private final SprintLifecycleHelper sprintLifecycleHelper;
@@ -67,7 +69,8 @@ public class BoardHelper {
     /**
      * Restores all cascade-deleted children of a board: backlog, labels,
      * members with specialties, projects, board-sprint links, and tickets
-     * with their children. Each board-sprint link comes back with a slug that
+     * with their children. Agent work hears of every restored ticket an agent
+     * is assigned to, so it serves the ticket again. Each board-sprint link comes back with a slug that
      * is free on the board, through
      * {@link SprintLifecycleHelper#restoreLinksOfBoard(UUID)}.
      *
@@ -107,6 +110,7 @@ public class BoardHelper {
         for (Ticket ticket : deletedTickets) {
             ticketHelper.restoreTicketChildren(ticket.getId());
         }
+        agentTicketChangePublisher.publishRestored(deletedTickets.stream().map(Ticket::getId).toList());
         loggingService.info(LOG_PREFIX, LogLayer.HELPER,
                 BoardServiceLogConstant.BOARD_RESTORE_TICKETS, boardId);
     }
