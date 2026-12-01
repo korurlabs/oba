@@ -30,7 +30,6 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestDeliveryRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestPusherRepository;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -38,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Runs the queries of the loop on agent pull requests and of the run sweep against the
- * Flyway-migrated PostgreSQL schema: the delivery and pusher records that make a redelivery a
+ * Flyway-migrated PostgreSQL schema: the delivery records that make a redelivery a
  * no-op, the lookups of a pull request by number and by head, and the conditional updates a
  * sweep makes, which change a run only while it is still in the state the sweep read.
  *
@@ -66,9 +65,6 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
     @Autowired
     private AgentPullRequestDeliveryRepository agentPullRequestDeliveryRepository;
 
-    @Autowired
-    private PullRequestPusherRepository pullRequestPusherRepository;
-
     private final List<UUID> organizationIds = new ArrayList<>();
     private final List<UUID> boardIds = new ArrayList<>();
     private final List<UUID> userIds = new ArrayList<>();
@@ -76,7 +72,6 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
     @AfterEach
     void cleanUp() {
         for (UUID id : organizationIds) {
-            jdbc.update("DELETE FROM kazan.pull_request_pushers WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.agent_pull_requests WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.plans WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.agent_runs WHERE organization_id = ?", id);
@@ -93,7 +88,7 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         }
     }
 
-    // ── Deliveries and pushers ─────────────────────────────────────────────
+    // ── Deliveries ─────────────────────────────────────────────────────────
 
     @Test
     void insertDelivery_sameDeliveryIdTwice_storesOneRow() {
@@ -112,26 +107,6 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         assertThat(again).isZero();
         assertThat(count("SELECT count(*) FROM kaya.agent_pull_request_deliveries WHERE github_delivery_id = ?",
                 deliveryId)).isEqualTo(1);
-    }
-
-    @Test
-    void insertPusher_sameDeliveryIdTwice_storesOneRow() {
-        // Arrange
-        UUID organization = organization();
-        String repository = repository();
-        String deliveryId = UUID.randomUUID().toString();
-
-        // Act
-        int first = inTransaction(() -> pullRequestPusherRepository.insertIfAbsent(deliveryId, repository, NUMBER,
-                "OPENED", "ada-dev", HEAD_SHA, now(), organization));
-        int again = inTransaction(() -> pullRequestPusherRepository.insertIfAbsent(deliveryId, repository, NUMBER,
-                "SYNCHRONIZE", "mallory", HEAD_SHA, now(), organization));
-
-        // Assert
-        assertThat(first).isEqualTo(1);
-        assertThat(again).isZero();
-        assertThat(jdbc.queryForList("SELECT sender_login FROM kazan.pull_request_pushers WHERE github_delivery_id = ?",
-                String.class, deliveryId)).containsExactly("ada-dev");
     }
 
     // ── Lookups of a pull request ──────────────────────────────────────────

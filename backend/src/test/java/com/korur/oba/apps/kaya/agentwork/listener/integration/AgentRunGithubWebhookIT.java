@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -25,10 +24,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * GitHub deliveries of pull request pushes end to end, signed as GitHub signs them, through the
- * webhook controller and the listener of agent runs to the database: every opened pull request of
- * the installation gets its pusher recorded, linked to an agent run or not; a linked one also gets
- * its head. A redelivery of the same delivery id records nothing twice and never moves the head
- * back to the commit it named.
+ * webhook controller and the listener of agent runs to the database: a pull request an agent run
+ * opened gets its head, and a pull request no run opened gets nothing. A redelivery of the same
+ * delivery id records nothing twice and never moves the head back to the commit it named.
  */
 class AgentRunGithubWebhookIT extends ObaIntegrationTest {
 
@@ -61,7 +59,7 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     }
 
     @Test
-    void openedDelivery_linkedPullRequest_recordsThePusherAndTheHead() throws Exception {
+    void openedDelivery_linkedPullRequest_recordsTheHead() throws Exception {
         // Arrange
         String repository = repository();
         UUID pullRequestId = openedByAgentRun(repository);
@@ -71,14 +69,12 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         deliver(deliveryId, pullRequest("opened", repository, FIRST_SHA));
 
         // Assert
-        assertThat(pushers(repository)).containsExactly(Map.of("action", "OPENED", "sender_login", "ada-dev",
-                "head_sha", FIRST_SHA, "github_delivery_id", deliveryId));
         assertThat(headOf(pullRequestId)).isEqualTo(FIRST_SHA);
         assertThat(deliveriesOf(pullRequestId)).isEqualTo(1);
     }
 
     @Test
-    void openedDelivery_unlinkedPullRequest_recordsOnlyThePusher() throws Exception {
+    void openedDelivery_unlinkedPullRequest_recordsNoAgentPullRequest() throws Exception {
         // Arrange
         String repository = repository();
         String deliveryId = UUID.randomUUID().toString();
@@ -87,8 +83,6 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         deliver(deliveryId, pullRequest("opened", repository, FIRST_SHA));
 
         // Assert
-        assertThat(pushers(repository)).containsExactly(Map.of("action", "OPENED", "sender_login", "ada-dev",
-                "head_sha", FIRST_SHA, "github_delivery_id", deliveryId));
         assertThat(count("SELECT count(*) FROM kaya.agent_pull_requests WHERE repository_full_name = ?",
                 repository)).isZero();
     }
@@ -107,24 +101,8 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         deliver(opened, pullRequest("opened", repository, FIRST_SHA));
 
         // Assert
-        assertThat(pushers(repository)).extracting((Map<String, Object> row) -> row.get("github_delivery_id"))
-                .containsExactlyInAnyOrder(opened, pushed);
         assertThat(headOf(pullRequestId)).isEqualTo(SECOND_SHA);
         assertThat(deliveriesOf(pullRequestId)).isEqualTo(2);
-    }
-
-    @Test
-    void redelivery_unlinkedPullRequest_recordsThePusherOnce() throws Exception {
-        // Arrange
-        String repository = repository();
-        String deliveryId = UUID.randomUUID().toString();
-        deliver(deliveryId, pullRequest("opened", repository, FIRST_SHA));
-
-        // Act
-        deliver(deliveryId, pullRequest("opened", repository, FIRST_SHA));
-
-        // Assert
-        assertThat(pushers(repository)).hasSize(1);
     }
 
     // ── Deliveries ──────────────────────────────────────────────────────────
@@ -157,12 +135,6 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     }
 
     // ── Reads ───────────────────────────────────────────────────────────────
-
-    private List<Map<String, Object>> pushers(String repository) {
-        return jdbcTemplate.queryForList("SELECT action::text AS action, sender_login, head_sha, github_delivery_id "
-                + "FROM kazan.pull_request_pushers WHERE repository_full_name = ? AND pr_number = ? "
-                + "AND organization_id = ?", repository, NUMBER, GITHUB_WEBHOOK_ORGANIZATION_ID);
-    }
 
     private String headOf(UUID pullRequestId) {
         return jdbcTemplate.queryForObject("SELECT head_sha FROM kaya.agent_pull_requests WHERE id = ?",
