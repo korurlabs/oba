@@ -783,11 +783,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * pages are read, to a commit whose own changes only remove files, so that a page read on it names
      * nothing but the base. The list is therefore held when the number of entries differs from the number
      * of files GitHub counts on the head, which a page cut short or left empty changes, and when a page
-     * holds no entry naming the head, as {@link #pageReadOnHead} checks. A pull request that only removes
-     * files, or whose list holds a full page of removals in a row, is held the same way and waits for a
-     * person who reads the diff and releases the run: holding a rare clean pull request costs less than
-     * firing on files read from another commit. A removed agent configuration path is still found from its
-     * path.
+     * holds no entry naming the head, as {@link #pageReadOnHead} checks. A clean pull request is held the
+     * same way when any page of its list holds only removals: one that only removes files, one with a full
+     * page of removals, and one whose shorter last page holds only removals, such as 101 files whose last
+     * in GitHub's order is a removal. Removals in a row that cross a page boundary do not hold the run as
+     * long as each page keeps an entry that is not a removal. Such a run waits for a person who reads the
+     * diff and releases it: holding a rare clean pull request costs less than firing on files read from
+     * another commit. A removed agent configuration path is still found from its path.
      *
      * @param head the pull request as read on GitHub right before the files: the head the entries must
      *             name and the number of files GitHub counts on it
