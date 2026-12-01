@@ -2199,7 +2199,7 @@
       "back": "Geri",
       "close": "Kapat",
       "newMessage": "Yeni mesaj",
-      "search": "Mesajlarda ara",
+      "search": "Kişi veya mesaj ara",
       "listLabel": "Sohbetler",
       "loading": "Yükleniyor…",
       "loadError": "Mesajlar yüklenemedi.",
@@ -2258,7 +2258,34 @@
       "left": "Gruptan ayrıldın",
       "deleted": "Grup silindi",
       "start": "Sohbetin başlangıcı",
-      "composerPlaceholderGroup": "{name} grubuna yaz"
+      "composerPlaceholderGroup": "{name} grubuna yaz",
+      "pin": "Üst çubuğa sabitle",
+      "unpin": "Üst çubuktan kaldır",
+      "sectionConversations": "Sohbetler",
+      "sectionPeople": "Kişiler",
+      "sectionMessages": "Mesajlar",
+      "searching": "Aranıyor…",
+      "searchError": "Mesajlarda arama yapılamadı.",
+      "noMessageMatch": "Eşleşen mesaj yok.",
+      "messagePerson": "{name} kişisine mesaj gönder",
+      "openMessage": "{title} içindeki mesajı aç",
+      "you": "Sen"
+    },
+    "userCard": {
+      "unknown": "Bilinmeyen üye",
+      "you": "{name} (sen)",
+      "online": "Çevrimiçi",
+      "offline": "Çevrimdışı",
+      "formerMember": "Artık üye değil",
+      "message": "{name} kişisine mesaj gönder",
+      "quickMessage": "Hızlı mesaj gönder",
+      "send": "Gönder",
+      "role": {
+        "OWNER": "Sahip",
+        "ADMIN": "Yönetici",
+        "MEMBER": "Üye",
+        "GUEST": "Misafir"
+      }
     }
   },
   "pullRequests": {

@@ -138,9 +138,7 @@ export function chatSystemText(
     case ChatSystemEvent.GROUP_CREATED:
       return byMe ? { key: "groupCreatedByMe", values: {} } : { key: "groupCreated", values: { actor } };
     case ChatSystemEvent.MEMBERS_ADDED:
-      return byMe
-        ? { key: "membersAddedByMe", values: { names } }
-        : { key: "membersAdded", values: { actor, names } };
+      return byMe ? { key: "membersAddedByMe", values: { names } } : { key: "membersAdded", values: { actor, names } };
     case ChatSystemEvent.MEMBER_REMOVED:
       return byMe
         ? { key: "memberRemovedByMe", values: { names } }
@@ -268,23 +266,54 @@ export function isChatBubbleDrag(start: ChatPoint, current: ChatPoint): boolean 
   return Math.hypot(current.x - start.x, current.y - start.y) >= CHAT_BUBBLE_DRAG_THRESHOLD;
 }
 
-/** Reads a stored position; null for anything that is not one. */
-export function parseChatBubblePosition(raw: string | null): ChatPoint | null {
+/**
+ * Where the bubble sits, kept relative to its nearest corner of the window:
+ * how far from the left or right edge and from the top or bottom edge. A
+ * bubble left at the top right stays at the top right of any window, of any
+ * size, instead of keeping pixels that a smaller window would push it out of.
+ */
+export interface ChatBubbleAnchor {
+  h: "left" | "right";
+  /** Distance from that horizontal edge to the bubble. */
+  dx: number;
+  v: "top" | "bottom";
+  /** Distance from that vertical edge to the bubble. */
+  dy: number;
+}
+
+/** The anchor of a bubble at `point`: its nearest corner and its distance to that corner's edges. */
+export function chatBubbleAnchor(point: ChatPoint, bubble: ChatSize, viewport: ChatSize): ChatBubbleAnchor {
+  const right = point.x + bubble.width / 2 > viewport.width / 2;
+  const bottom = point.y + bubble.height / 2 > viewport.height / 2;
+  return {
+    h: right ? "right" : "left",
+    dx: Math.max(0, Math.round(right ? viewport.width - point.x - bubble.width : point.x)),
+    v: bottom ? "bottom" : "top",
+    dy: Math.max(0, Math.round(bottom ? viewport.height - point.y - bubble.height : point.y)),
+  };
+}
+
+/** The bubble's top-left corner in this window for an anchor, kept inside the window. */
+export function chatBubblePoint(anchor: ChatBubbleAnchor, bubble: ChatSize, viewport: ChatSize): ChatPoint {
+  const x = anchor.h === "right" ? viewport.width - bubble.width - anchor.dx : anchor.dx;
+  const y = anchor.v === "bottom" ? viewport.height - bubble.height - anchor.dy : anchor.dy;
+  return clampChatBubble({ x, y }, bubble, viewport);
+}
+
+/** Reads a stored anchor; null for anything that is not one. */
+export function parseChatBubbleAnchor(raw: string | null): ChatBubbleAnchor | null {
   if (!raw) return null;
   try {
     const value: unknown = JSON.parse(raw);
-    if (
-      typeof value === "object" &&
-      value !== null &&
-      typeof (value as ChatPoint).x === "number" &&
-      typeof (value as ChatPoint).y === "number" &&
-      Number.isFinite((value as ChatPoint).x) &&
-      Number.isFinite((value as ChatPoint).y)
-    ) {
-      return { x: (value as ChatPoint).x, y: (value as ChatPoint).y };
+    if (typeof value !== "object" || value === null) return null;
+    const { h, dx, v, dy } = value as Partial<ChatBubbleAnchor>;
+    if ((h !== "left" && h !== "right") || (v !== "top" && v !== "bottom")) return null;
+    if (typeof dx !== "number" || typeof dy !== "number" || !Number.isFinite(dx) || !Number.isFinite(dy)) {
+      return null;
     }
+    return { h, dx: Math.max(0, dx), v, dy: Math.max(0, dy) };
   } catch {
-    // A position that is no JSON is no position; the bubble starts in its corner.
+    // An anchor that is no JSON is no anchor; the bubble starts in its corner.
   }
   return null;
 }

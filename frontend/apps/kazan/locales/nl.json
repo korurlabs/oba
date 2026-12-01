@@ -2199,7 +2199,7 @@
       "back": "Terug",
       "close": "Sluiten",
       "newMessage": "Nieuw bericht",
-      "search": "Berichten zoeken",
+      "search": "Zoek personen of berichten",
       "listLabel": "Gesprekken",
       "loading": "Laden…",
       "loadError": "Berichten konden niet worden geladen.",
@@ -2258,7 +2258,34 @@
       "left": "Je hebt de groep verlaten",
       "deleted": "Groep verwijderd",
       "start": "Begin van het gesprek",
-      "composerPlaceholderGroup": "Bericht aan {name}"
+      "composerPlaceholderGroup": "Bericht aan {name}",
+      "pin": "Vastzetten in de bovenbalk",
+      "unpin": "Losmaken uit de bovenbalk",
+      "sectionConversations": "Gesprekken",
+      "sectionPeople": "Personen",
+      "sectionMessages": "Berichten",
+      "searching": "Zoeken…",
+      "searchError": "Berichten konden niet worden doorzocht.",
+      "noMessageMatch": "Geen berichten gevonden.",
+      "messagePerson": "Bericht aan {name}",
+      "openMessage": "Open het bericht in {title}",
+      "you": "Jij"
+    },
+    "userCard": {
+      "unknown": "Onbekend lid",
+      "you": "{name} (jij)",
+      "online": "Online",
+      "offline": "Offline",
+      "formerMember": "Geen lid meer",
+      "message": "Bericht aan {name}",
+      "quickMessage": "Stuur een snel bericht",
+      "send": "Versturen",
+      "role": {
+        "OWNER": "Eigenaar",
+        "ADMIN": "Beheerder",
+        "MEMBER": "Lid",
+        "GUEST": "Gast"
+      }
     }
   },
   "pullRequests": {

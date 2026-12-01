@@ -2199,7 +2199,7 @@
       "back": "Back",
       "close": "Close",
       "newMessage": "New message",
-      "search": "Search messages",
+      "search": "Search people or messages",
       "listLabel": "Conversations",
       "loading": "Loading…",
       "loadError": "Messages could not be loaded.",
@@ -2258,7 +2258,34 @@
       "left": "You left the group",
       "deleted": "Group deleted",
       "start": "Start of the conversation",
-      "composerPlaceholderGroup": "Message {name}"
+      "composerPlaceholderGroup": "Message {name}",
+      "pin": "Pin to the top bar",
+      "unpin": "Unpin from the top bar",
+      "sectionConversations": "Conversations",
+      "sectionPeople": "People",
+      "sectionMessages": "Messages",
+      "searching": "Searching…",
+      "searchError": "Messages could not be searched.",
+      "noMessageMatch": "No messages match.",
+      "messagePerson": "Message {name}",
+      "openMessage": "Open the message in {title}",
+      "you": "You"
+    },
+    "userCard": {
+      "unknown": "Unknown member",
+      "you": "{name} (you)",
+      "online": "Online",
+      "offline": "Offline",
+      "formerMember": "No longer a member",
+      "message": "Message {name}",
+      "quickMessage": "Send a quick message",
+      "send": "Send",
+      "role": {
+        "OWNER": "Owner",
+        "ADMIN": "Admin",
+        "MEMBER": "Member",
+        "GUEST": "Guest"
+      }
     }
   },
   "pullRequests": {

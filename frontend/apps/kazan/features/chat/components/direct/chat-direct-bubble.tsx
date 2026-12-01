@@ -8,24 +8,27 @@ import { cn } from "@oba/ui/lib/utils";
 import { useChatDirectUnread } from "../../hooks/use-chat-direct";
 import { useChatOrganizationId } from "../../hooks/use-chat-messages";
 import {
+  chatBubbleAnchor,
+  chatBubblePoint,
   chatPanelPlacement,
-  clampChatBubble,
   defaultChatBubble,
   isChatBubbleDrag,
-  parseChatBubblePosition,
+  parseChatBubbleAnchor,
+  type ChatBubbleAnchor,
   type ChatPoint,
   type ChatSize,
 } from "../../lib/chat-direct";
 import { chatDirectPanel, useChatDirectPanel } from "../../lib/chat-direct-panel";
 import { CHAT_UNREAD_CAP } from "../../schemas";
 import { ChatDirectPanel } from "./chat-direct-panel";
+import { CHAT_DIRECT_TOOLBAR_ATTRIBUTE } from "./chat-direct-toolbar-button";
 
 /** The bubble is a circle of this size. */
 const BUBBLE: ChatSize = { width: 52, height: 52 };
 /** The panel's size on a window that has room for it. */
 const PANEL: ChatSize = { width: 384, height: 580 };
-/** Where the bubble's place is kept, per browser. */
-const POSITION_KEY = "kazan.chat.direct-bubble";
+/** Where the bubble's corner and distances are kept, per browser. */
+const ANCHOR_KEY = "kazan.chat.direct-bubble-anchor";
 /** How far an arrow key moves the bubble while Alt is held. */
 const KEY_STEP = 24;
 
@@ -33,35 +36,45 @@ function viewport(): ChatSize {
   return { width: window.innerWidth, height: window.innerHeight };
 }
 
-function storedPosition(): ChatPoint {
+function storedAnchor(): ChatBubbleAnchor {
   let raw: string | null = null;
   try {
-    raw = window.localStorage.getItem(POSITION_KEY);
+    raw = window.localStorage.getItem(ANCHOR_KEY);
   } catch {
     // Storage refused (a private window): the bubble starts in its corner.
   }
-  const stored = parseChatBubblePosition(raw);
-  return stored ? clampChatBubble(stored, BUBBLE, viewport()) : defaultChatBubble(BUBBLE, viewport());
+  return parseChatBubbleAnchor(raw) ?? chatBubbleAnchor(defaultChatBubble(BUBBLE, viewport()), BUBBLE, viewport());
 }
 
-function storePosition(position: ChatPoint): void {
+function storeAnchor(anchor: ChatBubbleAnchor): void {
   try {
-    window.localStorage.setItem(POSITION_KEY, JSON.stringify(position));
+    window.localStorage.setItem(ANCHOR_KEY, JSON.stringify(anchor));
   } catch {
     // Storage refused: the bubble keeps its place until the page reloads.
   }
 }
 
+/** The toolbar entry's box, which the pinned panel opens under; null when the top bar does not show it. */
+function toolbarBox(): (ChatPoint & ChatSize) | null {
+  const element = document.querySelector(`[${CHAT_DIRECT_TOOLBAR_ATTRIBUTE}]`);
+  if (!element) return null;
+  const box = element.getBoundingClientRect();
+  return { x: box.left, y: box.top, width: box.width, height: box.height };
+}
+
 /**
- * The direct messages on every Kazan page: a round button with the message
- * icon and the unread count, and the panel it opens with the inbox, a
- * conversation, a new message and a group's info.
+ * The direct messages on every Kazan page, floating as a round button with
+ * the message icon and the unread count, or, once pinned, as "Messages" in
+ * the top bar (see `ChatDirectToolbarButton`). Either opens the panel with
+ * the inbox, a conversation, a new message and a group's info.
  *
  * The bubble can be dragged anywhere, so it never sits on what the reader
  * needs; a press that moves less than a few pixels is a click. Its place is
- * kept in this browser and kept inside the window when it shrinks. With Alt
- * held the arrow keys move it, so it can be moved without a pointer. The
- * panel opens towards the side of the window with more room.
+ * kept in this browser relative to its nearest corner of the window, so a
+ * bubble left at the top right stays at the top right of a window of any
+ * size, and it is always kept inside the window. With Alt held the arrow keys
+ * move it. The panel opens towards the side with more room, or under the
+ * toolbar entry when pinned.
  */
 export function ChatDirectBubble() {
   const orgId = useChatOrganizationId();
@@ -74,28 +87,42 @@ export function ChatDirectBubble() {
 
 function Bubble() {
   const t = useTranslations("chat.direct");
-  const { open, view } = useChatDirectPanel();
+  const { open, view, pinned } = useChatDirectPanel();
   const { total } = useChatDirectUnread();
-  const [position, setPosition] = useState<ChatPoint>(storedPosition);
+  const [anchor, setAnchor] = useState<ChatBubbleAnchor>(storedAnchor);
   const [window_, setWindow] = useState<ChatSize>(viewport);
-  const dragRef = useRef<{ pointerId: number; start: ChatPoint; offset: ChatPoint; moved: boolean } | null>(null);
+  // While a drag runs the bubble follows the pointer in pixels; it is anchored when dropped.
+  const [dragPoint, setDragPoint] = useState<ChatPoint | null>(null);
+  const [toolbar, setToolbar] = useState<(ChatPoint & ChatSize) | null>(null);
+  const dragRef = useRef<{
+    pointerId: number;
+    start: ChatPoint;
+    offset: ChatPoint;
+    moved: boolean;
+  } | null>(null);
   const draggedRef = useRef(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
-  // A smaller window keeps the bubble inside it.
   useEffect(() => {
     const onResize = () => {
       setWindow(viewport());
-      setPosition((current) => clampChatBubble(current, BUBBLE, viewport()));
+      if (pinned) setToolbar(toolbarBox());
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
-  }, []);
+  }, [pinned]);
 
-  const moveTo = useCallback((next: ChatPoint, keep: boolean) => {
-    const clamped = clampChatBubble(next, BUBBLE, viewport());
-    setPosition(clamped);
-    if (keep) storePosition(clamped);
+  // The pinned panel is placed under the toolbar entry, measured whenever it opens.
+  useEffect(() => {
+    if (pinned && open) setToolbar(toolbarBox());
+  }, [pinned, open]);
+
+  const position = dragPoint ?? chatBubblePoint(anchor, BUBBLE, window_);
+
+  const drop = useCallback((point: ChatPoint) => {
+    const next = chatBubbleAnchor(point, BUBBLE, viewport());
+    setAnchor(next);
+    storeAnchor(next);
   }, []);
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
@@ -116,7 +143,7 @@ function Bubble() {
     const current = { x: event.clientX, y: event.clientY };
     if (!drag.moved && !isChatBubbleDrag(drag.start, current)) return;
     drag.moved = true;
-    moveTo({ x: current.x - drag.offset.x, y: current.y - drag.offset.y }, false);
+    setDragPoint({ x: current.x - drag.offset.x, y: current.y - drag.offset.y });
   };
 
   const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
@@ -126,8 +153,9 @@ function Bubble() {
     if (drag.moved) {
       // The click that follows a drag must not open or close the panel.
       draggedRef.current = true;
-      moveTo({ x: event.clientX - drag.offset.x, y: event.clientY - drag.offset.y }, true);
+      drop({ x: event.clientX - drag.offset.x, y: event.clientY - drag.offset.y });
     }
+    setDragPoint(null);
   };
 
   const onClick = () => {
@@ -149,12 +177,25 @@ function Bubble() {
     const delta = step[event.key];
     if (!delta) return;
     event.preventDefault();
-    moveTo({ x: position.x + delta.x, y: position.y + delta.y }, true);
+    drop({ x: position.x + delta.x, y: position.y + delta.y });
   };
 
+  // Pinned, the panel opens under the toolbar entry, or at the top right when the bar does not show it.
+  const opener: ChatPoint & ChatSize = pinned
+    ? (toolbar ?? { x: window_.width - 16, y: 16, width: 0, height: 40 })
+    : { ...position, ...BUBBLE };
+  const panelAt = chatPanelPlacement(opener, PANEL, window_);
   const badge = total > CHAT_UNREAD_CAP - 1 ? "99+" : String(total);
   const label = total > 0 ? t("bubbleUnread", { count: total }) : t("bubble");
-  const panelAt = chatPanelPlacement({ ...position, ...BUBBLE }, PANEL, window_);
+
+  const close = () => {
+    chatDirectPanel.close();
+    if (pinned) {
+      document.querySelector<HTMLElement>(`[${CHAT_DIRECT_TOOLBAR_ATTRIBUTE}]`)?.focus();
+    } else {
+      buttonRef.current?.focus();
+    }
+  };
 
   return (
     <>
@@ -162,45 +203,47 @@ function Bubble() {
         <ChatDirectPanel
           view={view}
           style={{ left: panelAt.x, top: panelAt.y, width: panelAt.width, height: panelAt.height }}
-          onClose={() => {
-            chatDirectPanel.close();
-            buttonRef.current?.focus();
-          }}
+          onClose={close}
         />
       )}
-      <button
-        ref={buttonRef}
-        type="button"
-        aria-label={label}
-        aria-expanded={open}
-        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight"
-        title={t("bubbleHint")}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => (dragRef.current = null)}
-        onClick={onClick}
-        onKeyDown={onKeyDown}
-        style={{ left: position.x, top: position.y, width: BUBBLE.width, height: BUBBLE.height }}
-        className={cn(
-          "fixed z-50 flex touch-none items-center justify-center rounded-full select-none",
-          "bg-primary text-primary-foreground shadow-lg transition-[box-shadow,transform] duration-150",
-          "hover:shadow-xl focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
-          "active:scale-95 motion-reduce:transition-none",
-          open && "ring-primary/30 ring-4",
-        )}
-        data-testid="chat-direct-bubble"
-      >
-        <MessageCircle className="h-6 w-6" aria-hidden />
-        {total > 0 && (
-          <span
-            aria-hidden
-            className="bg-destructive text-destructive-foreground ring-background absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums ring-2"
-          >
-            {badge}
-          </span>
-        )}
-      </button>
+      {!pinned && (
+        <button
+          ref={buttonRef}
+          type="button"
+          aria-label={label}
+          aria-expanded={open}
+          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight"
+          title={t("bubbleHint")}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={() => {
+            dragRef.current = null;
+            setDragPoint(null);
+          }}
+          onClick={onClick}
+          onKeyDown={onKeyDown}
+          style={{ left: position.x, top: position.y, width: BUBBLE.width, height: BUBBLE.height }}
+          className={cn(
+            "fixed z-50 flex touch-none items-center justify-center rounded-full select-none",
+            "bg-primary text-primary-foreground shadow-lg transition-[box-shadow,transform] duration-150",
+            "focus-visible:ring-ring hover:shadow-xl focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none",
+            "active:scale-95 motion-reduce:transition-none",
+            open && "ring-primary/30 ring-4",
+          )}
+          data-testid="chat-direct-bubble"
+        >
+          <MessageCircle className="h-6 w-6" aria-hidden />
+          {total > 0 && (
+            <span
+              aria-hidden
+              className="bg-destructive text-destructive-foreground ring-background absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-semibold tabular-nums ring-2"
+            >
+              {badge}
+            </span>
+          )}
+        </button>
+      )}
     </>
   );
 }

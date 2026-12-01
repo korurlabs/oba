@@ -52,7 +52,14 @@ export function ChatDirectPanel({ view, style, onClose }: ChatDirectPanelProps) 
       data-testid="chat-direct-panel"
     >
       {view.kind === "inbox" && <ChatDirectInbox onClose={onClose} />}
-      {view.kind === "conversation" && <ChatDirectConversation key={view.id} channelId={view.id} onClose={onClose} />}
+      {view.kind === "conversation" && (
+        <ChatDirectConversation
+          key={`${view.id}:${view.messageId ?? ""}`}
+          channelId={view.id}
+          jumpTo={view.messageId ?? null}
+          onClose={onClose}
+        />
+      )}
       {view.kind === "new" && <ChatDirectPeoplePicker mode={{ kind: "new" }} onClose={onClose} />}
       {view.kind === "add" && <ChatDirectPeoplePicker mode={{ kind: "add", channelId: view.id }} onClose={onClose} />}
       {view.kind === "info" && <ChatDirectGroupInfo key={view.id} channelId={view.id} onClose={onClose} />}

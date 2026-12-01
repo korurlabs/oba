@@ -36,7 +36,7 @@ export { CHAT_ROW_ATTRIBUTE } from "./chat-message-shell";
 export type ChatMessageSlot = (message: ChatMessageResponse) => ReactNode;
 
 function authorUser(
-  author: { firstName?: string | null; lastName?: string | null; email?: string | null } | null,
+  author: { firstName?: string | null; lastName?: string | null; email?: string | null } | null
 ): UserAvatarUser {
   return {
     firstName: author?.firstName ?? undefined,
@@ -104,7 +104,9 @@ export const ChatMessage = memo(function ChatMessage({
   }
 
   if (message.systemEvent) {
-    return <ChatSystemMessage message={message} meId={meId} dates={dates} highlighted={highlighted} />;
+    return (
+      <ChatSystemMessage message={message} meId={meId} dates={dates} highlighted={highlighted} />
+    );
   }
 
   const own = !!meId && message.author?.userId === meId;
@@ -127,6 +129,7 @@ export const ChatMessage = memo(function ChatMessage({
           side={side}
           grouped={false}
           author={updateAuthor}
+          authorId={update.author?.userId}
           name={getDisplayName(updateAuthor) || t("unknownMember")}
           createdAt={update.createdAt}
           dates={dates}
@@ -162,6 +165,7 @@ export const ChatMessage = memo(function ChatMessage({
           side={side}
           grouped={false}
           author={user}
+          authorId={message.author?.userId}
           name={name}
           createdAt={message.createdAt}
           dates={dates}
@@ -195,12 +199,15 @@ export const ChatMessage = memo(function ChatMessage({
         side={side}
         grouped={grouped}
         author={user}
+        authorId={message.author?.userId}
         name={name}
         createdAt={message.createdAt}
         dates={dates}
         meta={<MessageMeta editedAt={message.editedAt} pinnedAt={message.pinnedAt} dates={dates} />}
         quote={
-          message.replyTo && <ChatReplyPreview replyTo={message.replyTo} users={message.users} onJump={onJumpTo} />
+          message.replyTo && (
+            <ChatReplyPreview replyTo={message.replyTo} users={message.users} onJump={onJumpTo} />
+          )
         }
         footer={footer}
         toolbar={toolbar}
@@ -325,10 +332,15 @@ export function ChatOutboxRow({
         name={getDisplayName(author)}
         createdAt={row.createdAt}
         dates={dates}
-        quote={replyTo && <ChatReplyPreview replyTo={replyTo} users={replyUsers} onJump={onJumpTo} />}
+        quote={
+          replyTo && <ChatReplyPreview replyTo={replyTo} users={replyUsers} onJump={onJumpTo} />
+        }
         footer={
           failed ? (
-            <div role="alert" className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs"
+            >
               <span className="text-destructive inline-flex items-center gap-1 font-medium">
                 <AlertCircle className="h-3.5 w-3.5" aria-hidden />
                 {t("notSent")}

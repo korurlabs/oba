@@ -6,18 +6,27 @@ import { toast } from "sonner";
 import {
   addChatGroupMembers,
   createChatGroup,
+  createChatMessage,
   deleteChatGroup,
   forwardChatMessage,
   getChatDirectConversation,
   leaveChatGroup,
   listChatDirectConversations,
+  markChatRead,
   openChatDirect,
   removeChatGroupMember,
   renameChatGroup,
   requireChatData,
+  searchChatMessages,
 } from "../api";
 import { chatDirectUnread } from "../lib/chat-direct";
-import type { ChatDirectConversationResponse, ChatGroupCreateRequest } from "../schemas";
+import { chatDirectPanel } from "../lib/chat-direct-panel";
+import {
+  CHAT_SEARCH_MIN,
+  type ChatDirectConversationResponse,
+  type ChatGroupCreateRequest,
+  type ChatUnreadResponse,
+} from "../schemas";
 import { CHAT_KEYS } from "./query-keys";
 import { useChatChannels } from "./use-chat-channels";
 import { useChatOrganizationId } from "./use-chat-messages";
@@ -200,5 +209,64 @@ export function useForwardChatMessage() {
       await queryClient.invalidateQueries({ queryKey: CHAT_KEYS.directList(requireOrgId(orgId)) });
     },
     onError: toastError,
+  });
+}
+
+/**
+ * Messages someone from their profile card, as Teams does: opens the direct
+ * message with them (the one they already share with the reader, or a new
+ * one), sends the quick message when there is one, and shows the
+ * conversation in the panel at its newest message. The quick message is
+ * marked read, so the conversation opens at it rather than at an older
+ * unread divider.
+ */
+export function useQuickChatDirectMessage() {
+  const queryClient = useQueryClient();
+  const orgId = useChatOrganizationId();
+  return useMutation({
+    mutationFn: async ({ userId, text }: { userId: string; text: string }) => {
+      const conversation = requireChatData(await openChatDirect(userId));
+      const content = text.trim();
+      if (content) {
+        const message = requireChatData(
+          await createChatMessage(
+            { channelId: conversation.id, content, threadId: null, clientNonce: crypto.randomUUID() },
+            [],
+          ),
+        );
+        const unread = requireChatData(
+          await markChatRead({ channelId: conversation.id, threadId: null, lastReadMessageId: message.id }),
+        );
+        queryClient.setQueryData<ChatUnreadResponse>(CHAT_KEYS.unread(requireOrgId(orgId)), unread);
+      }
+      return conversation;
+    },
+    onSuccess: async (conversation: ChatDirectConversationResponse) => {
+      const organizationId = requireOrgId(orgId);
+      storeConversation(queryClient, organizationId, conversation);
+      // The list opens at the newest page, which now ends with the quick message.
+      await queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channel(organizationId, conversation.id) });
+      chatDirectPanel.show({ kind: "conversation", id: conversation.id });
+      await refreshDirect(queryClient, organizationId, conversation.id);
+    },
+    onError: toastError,
+  });
+}
+
+/** How many message matches the inbox search shows. */
+const DIRECT_SEARCH_LIMIT = 20;
+
+/**
+ * Messages of the reader's own direct messages and group chats that match
+ * `q`, newest first, from `CHAT_SEARCH_MIN` characters; the caller debounces.
+ */
+export function useChatDirectSearch(q: string) {
+  const orgId = useChatOrganizationId();
+  const text = q.trim();
+  return useQuery({
+    queryKey: CHAT_KEYS.search(orgId ?? "", text, null, "direct"),
+    queryFn: async () =>
+      requireChatData(await searchChatMessages({ q: text, direct: true, limit: DIRECT_SEARCH_LIMIT })).items,
+    enabled: !!orgId && text.length >= CHAT_SEARCH_MIN,
   });
 }

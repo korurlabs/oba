@@ -13,8 +13,10 @@ import {
   chatSystemText,
   clampChatBubble,
   defaultChatBubble,
+  chatBubbleAnchor,
+  chatBubblePoint,
   isChatBubbleDrag,
-  parseChatBubblePosition,
+  parseChatBubbleAnchor,
 } from "./chat-direct";
 
 const ME = "me";
@@ -196,10 +198,32 @@ describe("bubble position", () => {
     expect(isChatBubbleDrag({ x: 0, y: 0 }, { x: 4, y: 0 })).toBe(true);
   });
 
-  it("reads only a stored point", () => {
-    expect(parseChatBubblePosition('{"x":10,"y":20}')).toEqual({ x: 10, y: 20 });
-    expect(parseChatBubblePosition("not json")).toBeNull();
-    expect(parseChatBubblePosition('{"x":"10"}')).toBeNull();
-    expect(parseChatBubblePosition(null)).toBeNull();
+  it("keeps a bubble left at the top right at the top right of a smaller window", () => {
+    const anchor = chatBubbleAnchor({ x: 1124, y: 70 }, bubble, viewport);
+    expect(anchor).toEqual({ h: "right", dx: 20, v: "top", dy: 70 });
+    expect(chatBubblePoint(anchor, bubble, { width: 800, height: 500 })).toEqual({ x: 724, y: 70 });
+  });
+
+  it("keeps a bubble at the bottom left at the bottom left", () => {
+    const anchor = chatBubbleAnchor({ x: 30, y: 700 }, bubble, viewport);
+    expect(anchor).toEqual({ h: "left", dx: 30, v: "bottom", dy: 44 });
+    expect(chatBubblePoint(anchor, bubble, { width: 1600, height: 1000 })).toEqual({ x: 30, y: 900 });
+  });
+
+  it("keeps an anchor too far for a small window inside it", () => {
+    const point = chatBubblePoint({ h: "left", dx: 2000, v: "top", dy: 2000 }, bubble, { width: 400, height: 300 });
+    expect(point).toEqual({ x: 328, y: 228 });
+  });
+
+  it("reads only a stored anchor", () => {
+    expect(parseChatBubbleAnchor('{"h":"right","dx":20,"v":"top","dy":70}')).toEqual({
+      h: "right",
+      dx: 20,
+      v: "top",
+      dy: 70,
+    });
+    expect(parseChatBubbleAnchor('{"x":10,"y":20}')).toBeNull();
+    expect(parseChatBubbleAnchor("not json")).toBeNull();
+    expect(parseChatBubbleAnchor(null)).toBeNull();
   });
 });

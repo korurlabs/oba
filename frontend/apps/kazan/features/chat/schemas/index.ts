@@ -304,6 +304,8 @@ export const chatReadStateRequestSchema = z.object({
 export const chatSearchParamsSchema = z.object({
   q: z.string().min(CHAT_SEARCH_MIN).max(CHAT_SEARCH_MAX),
   channelId: z.string().optional(),
+  /** Search the reader's direct messages and group chats instead of the channels. */
+  direct: z.boolean().optional(),
   authorId: z.string().optional(),
   before: z.string().optional(),
   limit: z.number().int().min(1).max(CHAT_PAGE_SIZE).optional(),

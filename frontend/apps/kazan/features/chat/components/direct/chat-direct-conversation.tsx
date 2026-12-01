@@ -33,7 +33,16 @@ import { useChatDirectDisplay } from "./use-direct-display";
  * it is open, so new messages, edits, reactions and typing arrive live, and
  * it is marked read as its newest messages show.
  */
-export function ChatDirectConversation({ channelId, onClose }: { channelId: string; onClose: () => void }) {
+export function ChatDirectConversation({
+  channelId,
+  jumpTo = null,
+  onClose,
+}: {
+  channelId: string;
+  /** A message to open at, from a search; null opens at the newest or the unread divider. */
+  jumpTo?: string | null;
+  onClose: () => void;
+}) {
   const t = useTranslations("chat.direct");
   const meId = useChatMeId();
   const { data: conversation, isPending, isError, error } = useChatDirectConversation(channelId);
@@ -143,6 +152,7 @@ export function ChatDirectConversation({ channelId, onClose }: { channelId: stri
           <ChatMessageList
             ref={listRef}
             threadId={null}
+            jumpTo={jumpTo}
             label={t("logLabel", { title })}
             startLabel={t("start")}
             unreadMarker={marker}

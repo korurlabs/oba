@@ -12,6 +12,7 @@ import { GrantedApp } from "@oba/shared/features/users/schema";
 import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
 import { ChatDirectBubble } from "@/features/chat/components/direct/chat-direct-bubble";
+import { ChatDirectToolbarButton } from "@/features/chat/components/direct/chat-direct-toolbar-button";
 import { IncidentAlertWatcher } from "@/features/incidents/components/incident-alert-watcher";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { useDarkMode } from "@/hooks/use-dark-mode";
@@ -96,6 +97,8 @@ function KazanFrame({ children }: { children: ReactNode }) {
       actions={
         <>
           <OrganizationSelector app={GrantedApp.KAZAN} />
+          {/* Shown only while the direct messages are pinned to the top bar. */}
+          <ChatDirectToolbarButton />
           <AppSwitcher currentAppId="kazan" />
           <ProfileDropdown
             profileHref={profileHref}
