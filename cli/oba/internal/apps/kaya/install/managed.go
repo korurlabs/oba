@@ -99,12 +99,32 @@ var cloudStopEvents = map[string]bool{"Stop": true, "SubagentStop": true}
 var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptSubmit": true, "UserPromptExpansion": true}
 
 // cloudDenyRules refuse a cloud session the commands that review or merge a pull request, change
-// a ruleset or force a push. They match command text only, so they add depth to the limits
-// outside the session and are no seal on their own.
+// a ruleset, start, rerun, cancel, enable or disable a GitHub Actions workflow, change a webhook,
+// create a repository, call the GraphQL API or force a push. GitHub lets the session do all of
+// that as the routine's owner. GraphQL is refused as a whole because one mutation reaches each of
+// the refused REST actions. A * matches any text, spaces and slashes included, so a gh api rule
+// holds wherever the flags stand. The rules match command text only, so they add depth to the
+// limits outside the session and are no seal on their own.
 var cloudDenyRules = []string{
 	"Bash(gh api *pulls/*/reviews*)",
 	"Bash(gh api *pulls/*/merge*)",
 	"Bash(gh api *rulesets*)",
+	"Bash(gh api *actions/workflows/*/dispatches*)",
+	"Bash(gh api *actions/workflows/*/disable*)",
+	"Bash(gh api *actions/workflows/*/enable*)",
+	"Bash(gh api *actions/runs/*/rerun*)",
+	"Bash(gh api *actions/runs/*cancel*)",
+	"Bash(gh api *actions/jobs/*/rerun*)",
+	"Bash(gh api */hooks*)",
+	"Bash(gh api *orgs/*/repos*)",
+	"Bash(gh api *user/repos*)",
+	"Bash(gh api *graphql*)",
+	"Bash(gh pr review*)",
+	"Bash(gh pr merge*)",
+	"Bash(gh workflow *)",
+	"Bash(gh run rerun*)",
+	"Bash(gh run cancel*)",
+	"Bash(gh repo create*)",
 	"Bash(git push --force*)",
 	"Bash(git push -f*)",
 	"Bash(git push * +*)",

@@ -367,8 +367,14 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 		t.Fatal(err)
 	}
 	wantPermissions := `{"disableBypassPermissionsMode":"disable","deny":["Bash(gh api *pulls/*/reviews*)",` +
-		`"Bash(gh api *pulls/*/merge*)","Bash(gh api *rulesets*)","Bash(git push --force*)","Bash(git push -f*)",` +
-		`"Bash(git push * +*)"]}`
+		`"Bash(gh api *pulls/*/merge*)","Bash(gh api *rulesets*)",` +
+		`"Bash(gh api *actions/workflows/*/dispatches*)","Bash(gh api *actions/workflows/*/disable*)",` +
+		`"Bash(gh api *actions/workflows/*/enable*)","Bash(gh api *actions/runs/*/rerun*)",` +
+		`"Bash(gh api *actions/runs/*cancel*)","Bash(gh api *actions/jobs/*/rerun*)","Bash(gh api */hooks*)",` +
+		`"Bash(gh api *orgs/*/repos*)","Bash(gh api *user/repos*)","Bash(gh api *graphql*)",` +
+		`"Bash(gh pr review*)","Bash(gh pr merge*)","Bash(gh workflow *)","Bash(gh run rerun*)",` +
+		`"Bash(gh run cancel*)","Bash(gh repo create*)",` +
+		`"Bash(git push --force*)","Bash(git push -f*)","Bash(git push * +*)"]}`
 	if got := compactJSON(t, policy.Permissions); got != wantPermissions {
 		t.Fatalf("permissions = %s, want %s", got, wantPermissions)
 	}
