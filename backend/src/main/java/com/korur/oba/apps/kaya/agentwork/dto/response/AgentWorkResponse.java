@@ -11,7 +11,7 @@ import java.util.List;
 // 4. Internal
 
 /**
- * Everything the agent panel of a ticket shows: the runs, the plan versions, the pull request with the
+ * Everything the ticket's runs in Kaya show: the runs, the plan versions, the pull request with the
  * review a person may still send to the agent, and whether the reader may decide a plan.
  */
 @Schema(description = "Agent work of a ticket")

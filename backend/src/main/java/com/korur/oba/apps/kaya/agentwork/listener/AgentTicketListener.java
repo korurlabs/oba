@@ -75,7 +75,7 @@ public class AgentTicketListener {
     @EventListener
     public void onAgentTicketUnassigned(AgentTicketUnassignedEvent event) {
         agentTicketService.recordUnassigned(event.ticketId(), event.removedUserIds());
-        agentRunService.cancelOpenRunsOf(event.ticketId(), event.removedUserIds(),
+        agentRunService.cancelOpenRunsOf(event.organizationId(), event.ticketId(), event.removedUserIds(),
                 AgentRunConstant.REASON_AGENT_UNASSIGNED);
     }
 
@@ -92,7 +92,7 @@ public class AgentTicketListener {
                 ? AgentRunConstant.REASON_TICKET_DONE
                 : AgentRunConstant.REASON_TICKET_DELETED;
         for (UUID ticketId : event.ticketIds()) {
-            agentRunService.cancelOpenRuns(ticketId, reason);
+            agentRunService.cancelOpenRuns(event.organizationId(), ticketId, reason);
         }
     }
 }

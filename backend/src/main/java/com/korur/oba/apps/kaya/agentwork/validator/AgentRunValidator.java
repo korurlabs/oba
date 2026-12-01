@@ -27,7 +27,6 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
-import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -489,12 +488,12 @@ public class AgentRunValidator {
     /**
      * @param run            the build run
      * @param organizationId its organization, which does not own the GitHub integration
-     * @return NOT_GITHUB_NOT_CONFIGURED, logged
+     * @return AGW_GITHUB_NOT_CONFIGURED, logged
      */
     public NotFoundException githubNotConfigured(AgentRun run, UUID organizationId) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.GITHUB_NOT_CONFIGURED,
                 run.getId(), organizationId);
-        return new NotFoundException(ExceptionDomainKazanError.NOT_GITHUB_NOT_CONFIGURED,
+        return new NotFoundException(ExceptionDomainKayaError.AGW_GITHUB_NOT_CONFIGURED,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString()));
     }
 
@@ -502,12 +501,12 @@ public class AgentRunValidator {
      * @param run        the build run
      * @param repository the repository the URL names, which the GitHub installation does not list, so it is
      *                   not a repository of the GitHub organization the installation belongs to
-     * @return NOT_GITHUB_REPOSITORY_FOUND naming the repository, logged
+     * @return AGW_GITHUB_REPOSITORY_NOT_FOUND naming the repository, logged
      */
     public NotFoundException githubRepositoryNotFound(AgentRun run, String repository) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.GITHUB_REPOSITORY_NOT_FOUND,
                 run.getId(), repository);
-        return new NotFoundException(ExceptionDomainKazanError.NOT_GITHUB_REPOSITORY_FOUND,
+        return new NotFoundException(ExceptionDomainKayaError.AGW_GITHUB_REPOSITORY_NOT_FOUND,
                 Map.of(AgentRunConstant.FIELD_REPOSITORY, repository));
     }
 
@@ -515,12 +514,12 @@ public class AgentRunValidator {
      * @param run        the build run
      * @param repository the repository the URL names
      * @param number     the pull request number the URL names
-     * @return NOT_GITHUB_PULL_REQUEST_FOUND naming the URL's parts, logged
+     * @return AGW_GITHUB_PULL_REQUEST_NOT_FOUND naming the URL's parts, logged
      */
     public NotFoundException pullRequestNotFound(AgentRun run, String repository, int number) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PULL_REQUEST_NOT_FOUND,
                 run.getId(), repository, number);
-        return new NotFoundException(ExceptionDomainKazanError.NOT_GITHUB_PULL_REQUEST_FOUND,
+        return new NotFoundException(ExceptionDomainKayaError.AGW_GITHUB_PULL_REQUEST_NOT_FOUND,
                 Map.of(AgentRunConstant.FIELD_REPOSITORY, repository));
     }
 

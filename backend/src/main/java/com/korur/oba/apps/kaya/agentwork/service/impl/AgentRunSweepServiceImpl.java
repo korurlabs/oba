@@ -32,6 +32,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
@@ -42,7 +43,6 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunSweepService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
-import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -70,7 +70,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     private final AgentPullRequestService agentPullRequestService;
     private final AgentPullRequestProperties agentPullRequestProperties;
     private final AgentRunTicketReporter agentRunTicketReporter;
-    private final TicketQueryService ticketQueryService;
+    private final AgentTicketLock agentTicketLock;
     private final GithubClient githubClient;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final TransactionTemplate transactionTemplate;
@@ -146,7 +146,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
         for (AgentPlanVersion plan : agentPlanVersionRepository.findApprovedWithoutBuild(PlanReviewState.APPROVED,
                 AgentRunKind.BUILD, AgentRunConstant.OPEN_STATES)) {
             try {
-                if (agentRunService.queueApprovedBuild(plan.getTicketId(), plan.getId())) {
+                if (agentRunService.queueApprovedBuild(plan.getOrganizationId(), plan.getTicketId(), plan.getId())) {
                     queued++;
                 }
             } catch (RuntimeException e) {
@@ -348,9 +348,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
      * while the sweep waits for the ticket: a deadlock. A run whose ticket is gone has no row to lock.
      */
     private void lockTicketBeforeTheRun(AgentRun run) {
-        if (run.getTicketId() != null) {
-            ticketQueryService.lockForUpdate(run.getTicketId());
-        }
+        agentTicketLock.lock(run.getOrganizationId(), run.getTicketId());
     }
 
     private static String sessionUrlOf(AgentRun run) {

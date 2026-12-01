@@ -18,7 +18,6 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
-import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -56,12 +55,12 @@ public class AgentPullRequestValidator {
      *
      * @param ticketId       the ticket
      * @param organizationId the caller's organization
-     * @return NOT_GITHUB_NOT_CONFIGURED naming the ticket
+     * @return AGW_GITHUB_NOT_CONFIGURED naming the ticket
      */
     public NotFoundException githubNotConfigured(UUID ticketId, UUID organizationId) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentPullRequestExceptionLogConstant.GITHUB_NOT_CONFIGURED,
                 ticketId, organizationId);
-        return new NotFoundException(ExceptionDomainKazanError.NOT_GITHUB_NOT_CONFIGURED,
+        return new NotFoundException(ExceptionDomainKayaError.AGW_GITHUB_NOT_CONFIGURED,
                 Map.of(AgentPullRequestConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
 

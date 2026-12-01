@@ -81,6 +81,18 @@ public final class PullRequestApprovalConstant {
      */
     public static final String APPROVAL_UNIQUE_CONSTRAINT = "pull_request_approvals_repository_pr_number_head_sha_uk";
 
+    // ── GitHub actions ──────────────────────────────────────────────────────
+
+    /**
+     * The pull_request action of a delivery that opened a pull request.
+     */
+    public static final String ACTION_OPENED = "opened";
+
+    /**
+     * The pull_request action of a delivery that pushed to an open pull request.
+     */
+    public static final String ACTION_SYNCHRONIZE = "synchronize";
+
     // ── Configuration ───────────────────────────────────────────────────────
 
     /**

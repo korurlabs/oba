@@ -15,7 +15,7 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 
 /**
  * Request payload a session sends when its run cannot finish: a reason code that the ticket comment and
- * the agent panel show, and an optional detail.
+ * the run in Kaya show, and an optional detail.
  */
 @Schema(description = "Agent run fail request")
 public record AgentRunFailRequest(

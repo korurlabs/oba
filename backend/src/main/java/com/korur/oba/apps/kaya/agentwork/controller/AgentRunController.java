@@ -207,8 +207,8 @@ public class AgentRunController {
                     + "longer has (KAY_AGW_002)"),
             @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
                     + "caller is not an agent (KAY_AGW_012); the organization does not own the GitHub "
-                    + "integration (KAZ_NOT_016); the GitHub installation does not list the repository "
-                    + "(KAZ_NOT_017); GitHub has no such pull request (KAZ_NOT_018); GitHub reports the pull "
+                    + "integration (KAY_AGW_040); the GitHub installation does not list the repository "
+                    + "(KAY_AGW_041); GitHub has no such pull request (KAY_AGW_042); GitHub reports the pull "
                     + "request closed or merged (KAY_AGW_013)"),
             @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAY_AGW_019), a PLAN run "
                     + "submitted no plan (KAY_AGW_021), or the pull request or another open one of the ticket is "

@@ -53,6 +53,7 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentWorkflowReader;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
 import com.korur.oba.apps.kaya.agentwork.listener.AgentRunFireListener;
@@ -79,7 +80,6 @@ import com.korur.oba.apps.kaya.repository.helper.RemoteUrlHelper;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
-import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
@@ -127,7 +127,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final RepositoryQueryService repositoryQueryService;
     private final AgentRunProperties agentRunProperties;
     private final AgentRoutineService agentRoutineService;
-    private final TicketQueryService ticketQueryService;
+    private final AgentTicketLock agentTicketLock;
     private final UserQueryService userQueryService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final Clock clock;
@@ -248,7 +248,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         boolean refused = result.status() == RoutineFireStatus.UNAUTHORIZED;
         if (refused) {
             agentRunRepository.findById(runId)
-                    .ifPresent((AgentRun run) -> lockTicketBeforeItsRuns(run.getTicketId()));
+                    .ifPresent((AgentRun run) -> lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId()));
         }
         agentRunRepository.recordFire(runId, result.status(), result.sessionUrl(), Instant.now(clock));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FIRE_RECORDED,
@@ -284,7 +284,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         agentRunValidator.ensureNotWaiting(run);
 
         agentRunRepository.lockFires(AgentRunConstant.FIRE_LOCK_KEY_PREFIX + agent.getId());
-        boolean ticketLive = run.getTicketId() != null && ticketQueryService.lockForUpdate(run.getTicketId());
+        boolean ticketLive = agentTicketLock.lock(organizationId, run.getTicketId());
         Optional<AgentTicket> ticket = ticketLive ? findTicket(run) : Optional.empty();
         if (ticket.isEmpty() || ticket.get().getStage() == AgentTicketStage.DONE
                 || !isAssignee(ticket.get(), agent.getId())) {
@@ -339,7 +339,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         // its ticket row. Under that row the run's stored state holds until this submit commits, so a run
         // ended since the first read stores no version. A ticket gone now cancelled the run with it. The
         // ticket row is taken before the plan row, as every writer of the ticket's agent plan does.
-        if (run.getTicketId() == null || !ticketQueryService.lockForUpdate(run.getTicketId())) {
+        if (!agentTicketLock.lock(run.getOrganizationId(), run.getTicketId())) {
             throw agentRunValidator.ticketClosed(run);
         }
         agentRunValidator.ensureStillRunning(run, agentRunRepository.findStateById(run.getId())
@@ -392,7 +392,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                 ? readPullRequest(run, pullRequestOf(run, pullRequestUrl))
                 : null;
 
-        lockTicketBeforeItsRuns(run.getTicketId());
+        lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId());
         if (pullRequest != null) {
             linkPullRequest(run, pullRequest);
         }
@@ -414,7 +414,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         AgentRun run = runOfAgent(agent, runId);
         agentRunValidator.ensureRunning(run);
 
-        lockTicketBeforeItsRuns(run.getTicketId());
+        lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId());
         endForCall(run, AgentRunState.FAILED, request.reason(), request.detail(), AgentRunConstant.RUNNING_STATES);
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_FAILED_BY_SESSION,
                 runId, run.getTicketId(), run.getAgentUserId(), request.reason());
@@ -445,7 +445,7 @@ public class AgentRunServiceImpl implements AgentRunService {
             // fire of a queued FIX run may have held that run after the check above, which takes no lock; its
             // comments are then the pending fix again and the person has not seen the held paths, so a hold
             // found under the locks refuses the retry instead of queuing the same comments a second time.
-            Optional<AgentPullRequest> held = lockAsAReviewSend(boardId, ticketId)
+            Optional<AgentPullRequest> held = lockAsAReviewSend(organizationId, boardId, ticketId)
                     .filter((AgentPullRequest pullRequest) -> pullRequest.getHeldRunKind() != null);
             if (ticket.getStage() != AgentTicketStage.DONE && held.isPresent()) {
                 throw agentPullRequestValidator.heldDuringRetry(held.get());
@@ -494,10 +494,10 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     @Override
     @Transactional
-    public void queueAfterDecision(UUID ticketId, UUID planId) {
+    public void queueAfterDecision(UUID organizationId, UUID ticketId, UUID planId) {
         // The ticket row is taken before the plan is read, so a plan run's submit or finish, which take it
         // too, cannot change the versions or the open run between the read and the queue.
-        if (!ticketQueryService.lockForUpdate(ticketId)) {
+        if (!agentTicketLock.lock(organizationId, ticketId)) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_SKIPPED,
                     planId, ticketId, AgentRunServiceLogConstant.SKIP_TICKET_DONE);
             return;
@@ -509,9 +509,9 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     @Override
     @Transactional
-    public boolean queueApprovedBuild(UUID ticketId, UUID planId) {
+    public boolean queueApprovedBuild(UUID organizationId, UUID ticketId, UUID planId) {
         // The ticket row is taken first, as the decision's own queue takes it, so the two never both queue.
-        if (!ticketQueryService.lockForUpdate(ticketId)) {
+        if (!agentTicketLock.lock(organizationId, ticketId)) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_SKIPPED,
                     planId, ticketId, AgentRunServiceLogConstant.SKIP_TICKET_DONE);
             return false;
@@ -530,7 +530,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
         boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
         // The row is taken before the ticket is read, so its status and runs hold until the run is stored.
-        if (!ticketQueryService.lockForUpdate(ticketId)) {
+        if (!agentTicketLock.lock(organizationId, ticketId)) {
             throw agentRunValidator.ticketNotInBoard(boardId, ticketId);
         }
         AgentTicket ticket = ticketOfBoard(boardId, ticketId);
@@ -573,7 +573,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                 .filter((AgentRun candidate) -> ticketId.equals(candidate.getTicketId()))
                 .orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
 
-        lockTicketBeforeItsRuns(ticketId);
+        lockTicketBeforeItsRuns(organizationId, ticketId);
         endForCall(run, AgentRunState.CANCELLED, AgentRunConstant.REASON_CANCELLED_BY_USER, null,
                 AgentRunConstant.OPEN_STATES);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_CANCELLED_BY_USER,
@@ -583,8 +583,8 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     @Override
     @Transactional
-    public void cancelOpenRunsOf(UUID ticketId, Collection<UUID> agentUserIds, String reason) {
-        lockTicketBeforeItsRuns(ticketId);
+    public void cancelOpenRunsOf(UUID organizationId, UUID ticketId, Collection<UUID> agentUserIds, String reason) {
+        lockTicketBeforeItsRuns(organizationId, ticketId);
         for (AgentRun run : agentRunRepository.findAllByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES)) {
             if (agentUserIds.contains(run.getAgentUserId())) {
                 cancel(run, reason);
@@ -594,8 +594,8 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     @Override
     @Transactional
-    public void cancelOpenRuns(UUID ticketId, String reason) {
-        lockTicketBeforeItsRuns(ticketId);
+    public void cancelOpenRuns(UUID organizationId, UUID ticketId, String reason) {
+        lockTicketBeforeItsRuns(organizationId, ticketId);
         for (AgentRun run : agentRunRepository.findAllByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES)) {
             cancel(run, reason);
         }
@@ -611,10 +611,8 @@ public class AgentRunServiceImpl implements AgentRunService {
      * A ticket deleted in the same transaction is not returned, but its row is already locked by that
      * change; a run whose ticket is gone has no row to lock.
      */
-    private void lockTicketBeforeItsRuns(UUID ticketId) {
-        if (ticketId != null) {
-            ticketQueryService.lockForUpdate(ticketId);
-        }
+    private void lockTicketBeforeItsRuns(UUID organizationId, UUID ticketId) {
+        agentTicketLock.lock(organizationId, ticketId);
     }
 
     /**
@@ -631,13 +629,13 @@ public class AgentRunServiceImpl implements AgentRunService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_TICKET_NOT_FOUND when the
      *         ticket was deleted meanwhile
      */
-    private Optional<AgentPullRequest> lockAsAReviewSend(UUID boardId, UUID ticketId) {
+    private Optional<AgentPullRequest> lockAsAReviewSend(UUID organizationId, UUID boardId, UUID ticketId) {
         Optional<AgentPullRequest> locked = agentPullRequestRepository
                 .findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
                 .flatMap((AgentPullRequest pullRequest) ->
                         agentPullRequestRepository.findByIdForUpdate(pullRequest.getId()));
         locked.ifPresent(entityManager::refresh);
-        if (!ticketQueryService.lockForUpdate(ticketId)) {
+        if (!agentTicketLock.lock(organizationId, ticketId)) {
             throw agentRunValidator.ticketNotInBoard(boardId, ticketId);
         }
         return locked.filter((AgentPullRequest pullRequest) -> pullRequest.getState() == AgentPullRequestState.OPEN);
@@ -886,7 +884,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private void failClaimedRun(UUID runId, String reason, String commentFormat) {
         AgentRun run = agentRunRepository.findById(runId)
                 .orElseThrow(() -> agentRunValidator.runNotFound(runId, null));
-        lockTicketBeforeItsRuns(run.getTicketId());
+        lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId());
         if (end(run, AgentRunState.FAILED, reason) == 0) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_ENDED_BEFORE_FIRE_RECORDED,
                     runId, reason);
@@ -961,7 +959,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (workflow.isPresent()) {
             return workflow;
         }
-        lockTicketBeforeItsRuns(run.getTicketId());
+        lockTicketBeforeItsRuns(run.getOrganizationId(), run.getTicketId());
         if (end(run, AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED) == 0) {
             return workflow;
         }

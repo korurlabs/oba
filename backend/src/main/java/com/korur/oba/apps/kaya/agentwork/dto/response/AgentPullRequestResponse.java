@@ -14,11 +14,11 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 
 /**
- * The pull request an agent run opened for the ticket, as the agent panel shows it: its state, the verdict
+ * The pull request an agent run opened for the ticket, as the ticket's runs in Kaya show it: its state, the verdict
  * of its checks, the automatic rounds it used, a review waiting for the open run to end, and the run Kaya
  * holds because the pull request changes agent configuration.
  */
-@Schema(description = "Pull request of the ticket's agent runs in the agent panel")
+@Schema(description = "Pull request of the ticket's agent runs in Kaya")
 public record AgentPullRequestResponse(
         @Schema(description = "Repository as owner/name", example = "korurlabs/sandbox")
         String repositoryFullName,

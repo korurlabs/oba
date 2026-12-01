@@ -14,10 +14,10 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPlanState;
 
 /**
- * One plan version as the agent panel shows it: the text an approver reads, its decision, and whether the
+ * One plan version as the ticket's runs in Kaya show it: the text an approver reads, its decision, and whether the
  * ticket changed after the plan run read it, with the title and description that run read.
  */
-@Schema(description = "Agent plan version in the agent panel")
+@Schema(description = "Agent plan version among the ticket's runs in Kaya")
 public record AgentPlanResponse(
         @Schema(description = "ID of the plan version, which the ticket's runs name",
                 example = "7c6d5e4f-3a2b-4c1d-9e8f-7a6b5c4d3e2f")

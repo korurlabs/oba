@@ -53,7 +53,8 @@ public class AgentPlanReviewedListener {
         try {
             agentPlanVersionRepository.findByPlanVersionId(event.versionId())
                     .ifPresent((AgentPlanVersion version) ->
-                            agentRunService.queueAfterDecision(version.getTicketId(), version.getId()));
+                            agentRunService.queueAfterDecision(version.getOrganizationId(), version.getTicketId(),
+                                    version.getId()));
         } catch (RuntimeException failure) {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the decision has
             // committed and an async listener has no caller to rethrow to, and the sweep queues the build of

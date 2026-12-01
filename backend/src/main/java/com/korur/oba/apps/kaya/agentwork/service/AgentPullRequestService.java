@@ -150,7 +150,7 @@ public interface AgentPullRequestService {
      * @return whether the send waits for an open run, the queued run otherwise, and the number of comments sent
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_TICKET_NOT_FOUND when the
      *         ticket is not on the board, NOT_AGENT_PULL_REQUEST_FOUND without an open pull request of an
-     *         agent run, NOT_GITHUB_NOT_CONFIGURED without a GitHub connection
+     *         agent run, AGW_GITHUB_NOT_CONFIGURED without a GitHub connection
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_TICKET_DONE when the
      *         ticket is done, STA_AGENT_PULL_REQUEST_FIX_RUNS_USED when no FIX run is left,
      *         STA_AGENT_RUN_NOT_FIREABLE when the agent cannot be fired, STA_AGENT_RUN_HELD_ON_OTHER_HEAD when

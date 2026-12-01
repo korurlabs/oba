@@ -35,6 +35,12 @@ public class AgentTicketQueryServiceImpl implements AgentTicketQueryService {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean isLive(UUID organizationId, UUID ticketId) {
+        return agentTicketRepository.existsByIdAndOrganizationIdAndDeletedAtIsNull(ticketId, organizationId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isAgentAssigned(UUID ticketId, UUID agentUserId) {
         return agentTicketAssigneeRepository.existsByTicketIdAndAgentUserId(ticketId, agentUserId);
     }

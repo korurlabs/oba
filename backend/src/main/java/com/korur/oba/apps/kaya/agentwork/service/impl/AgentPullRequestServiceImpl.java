@@ -42,6 +42,7 @@ import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.CiVerdict;
 import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
@@ -57,7 +58,6 @@ import com.korur.oba.apps.kaya.agentwork.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
-import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
@@ -122,7 +122,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final ReviewEventFilter reviewEventFilter;
     private final AgentRunTicketReporter agentRunTicketReporter;
     private final AgentRoutineService agentRoutineService;
-    private final TicketQueryService ticketQueryService;
+    private final AgentTicketLock agentTicketLock;
     private final GithubClient githubClient;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final TransactionTemplate transactionTemplate;
@@ -335,7 +335,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         if (pullRequest == null) {
             throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
         }
-        ticketQueryService.lockForUpdate(ticketId);
+        agentTicketLock.lock(organizationId, ticketId);
         AgentTicketStage status = agentTicketQueryService.findLive(ticketId).map(AgentTicket::getStage)
                 .orElse(AgentTicketStage.DONE);
         ensureFixRunPossible(ticketId, status, pullRequest.getFixRunsUsed());
@@ -525,7 +525,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private boolean holdInsteadOfFire(AgentRun run, UUID pullRequestId, Classification classification) {
         String headSha = classification.headSha();
         AgentPullRequest pullRequest = lockOpen(pullRequestId);
-        ticketQueryService.lockForUpdate(run.getTicketId());
+        agentTicketLock.lock(run.getOrganizationId(), run.getTicketId());
         // A close cancels the ticket's open runs itself. A merge leaves no open pull request to hold the run
         // on, and a run left queued would fire later on the head these files held.
         String reason = pullRequest == null
@@ -565,7 +565,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * @return true: the run is not fired, whether this ended it or it ended meanwhile
      */
     private boolean endWithoutOpenPullRequest(AgentRun run) {
-        ticketQueryService.lockForUpdate(run.getTicketId());
+        agentTicketLock.lock(run.getOrganizationId(), run.getTicketId());
         if (agentRunRepository.end(run.getId(), AgentRunState.CANCELLED,
                 AgentPullRequestConstant.REASON_PULL_REQUEST_ENDED, null, AgentRunConstant.QUEUED_STATES,
                 clock.instant()) > 0) {
@@ -611,7 +611,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
 
             Optional<UUID> agentUserId = agentOf(pullRequest);
             if (!merged) {
-                agentRunService.cancelOpenRuns(pullRequest.getTicketId(),
+                agentRunService.cancelOpenRuns(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
                         AgentPullRequestConstant.REASON_PULL_REQUEST_CLOSED);
             }
             if (agentUserId.isPresent()) {

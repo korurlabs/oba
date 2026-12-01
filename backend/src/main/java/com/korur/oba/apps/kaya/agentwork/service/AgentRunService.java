@@ -157,9 +157,9 @@ public interface AgentRunService {
      * @param request the pull request the run opened, or null for a run that opens none
      * @return the SUCCEEDED run
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
-     *         agent's organization has no such run, or the caller is not an agent; NOT_GITHUB_NOT_CONFIGURED
-     *         when the organization does not own the GitHub integration; NOT_GITHUB_REPOSITORY_FOUND when the
-     *         GitHub installation does not list the repository; NOT_GITHUB_PULL_REQUEST_FOUND when GitHub has
+     *         agent's organization has no such run, or the caller is not an agent; AGW_GITHUB_NOT_CONFIGURED
+     *         when the organization does not own the GitHub integration; AGW_GITHUB_REPOSITORY_NOT_FOUND when the
+     *         GitHub installation does not list the repository; AGW_GITHUB_PULL_REQUEST_NOT_FOUND when GitHub has
      *         no such pull request
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SEC_AGENT_RUN_OF_ANOTHER_AGENT
      *         when the run belongs to another agent; SEC_AGENT_RUN_PULL_REQUEST_FROM_FORK when the pull
@@ -253,20 +253,22 @@ public interface AgentRunService {
      * were removed from the ticket's assignees. The ticket row is locked before any run row, as a start
      * does.
      *
-     * @param ticketId     the ticket
-     * @param agentUserIds the removed assignees; a person among them has no run
-     * @param reason       the reason code the run records
+     * @param organizationId the ticket's organization
+     * @param ticketId       the ticket
+     * @param agentUserIds   the removed assignees; a person among them has no run
+     * @param reason         the reason code the run records
      */
-    void cancelOpenRunsOf(UUID ticketId, Collection<UUID> agentUserIds, String reason);
+    void cancelOpenRunsOf(UUID organizationId, UUID ticketId, Collection<UUID> agentUserIds, String reason);
 
     /**
      * Cancels the open run of a ticket, whichever agent it belongs to, in the caller's transaction: the
      * ticket was moved to DONE or deleted. The ticket row is locked before any run row, as a start does.
      *
-     * @param ticketId the ticket
-     * @param reason   the reason code the run records
+     * @param organizationId the ticket's organization
+     * @param ticketId       the ticket
+     * @param reason         the reason code the run records
      */
-    void cancelOpenRuns(UUID ticketId, String reason);
+    void cancelOpenRuns(UUID organizationId, UUID ticketId, String reason);
 
     /**
      * Queues the run a committed decision on the ticket's AGENT plan asks for: a BUILD run for an approved
@@ -275,10 +277,11 @@ public interface AgentRunService {
      * has too many rejected versions or used its plan runs of the day, which is commented on the ticket.
      * Nothing is queued while the ticket has an open run; the end of that plan run queues it instead.
      *
-     * @param ticketId the ticket of the plan
-     * @param planId   the decided version, as its agent plan version row
+     * @param organizationId organization of the plan
+     * @param ticketId       the ticket of the plan
+     * @param planId         the decided version, as its agent plan version row
      */
-    void queueAfterDecision(UUID ticketId, UUID planId);
+    void queueAfterDecision(UUID organizationId, UUID ticketId, UUID planId);
 
     /**
      * Queues the BUILD run of an approved version that never got one, for the sweep: the queue after the
@@ -286,11 +289,12 @@ public interface AgentRunService {
      * {@link #queueAfterDecision}. The sweep repeats the call every few minutes, so a skip is logged at debug
      * and an agent that still cannot be started is not commented on again; the decision's own queue did that.
      *
-     * @param ticketId the ticket of the plan
-     * @param planId   the approved version, as its agent plan version row
+     * @param organizationId organization of the plan
+     * @param ticketId       the ticket of the plan
+     * @param planId         the approved version, as its agent plan version row
      * @return true when a BUILD run was queued, waiting for another ticket or not
      */
-    boolean queueApprovedBuild(UUID ticketId, UUID planId);
+    boolean queueApprovedBuild(UUID organizationId, UUID ticketId, UUID planId);
 
     /**
      * Queues a PLAN run for a person who pressed Start in the agent panel.

@@ -104,7 +104,7 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_RUN_PULL_REQUEST_REPOSITORY_MISMATCH("KAY_AGW_004", "The pull request is in another repository than the approved plan names.", ExceptionCategory.VAL),
     AGW_RUN_PULL_REQUEST_BRANCH_MISMATCH("KAY_AGW_005", "The pull request comes from another branch than the run's brief names.", ExceptionCategory.VAL),
     AGW_PLAN_FILE_SCOPE_INVALID("KAY_AGW_006", "Each file scope entry is a path or directory prefix relative to the repository root: no leading slash, no backslash, no '.' or '..' segment and no control character.", ExceptionCategory.VAL),
-    AGW_REVIEW_COMMENT_NOT_COUNTING("KAY_AGW_008", "Each comment, named by its kind and id, must be a counting review comment of the ticket's open pull request, made since its last fix run started. Reload the agent panel and send again.", ExceptionCategory.VAL),
+    AGW_REVIEW_COMMENT_NOT_COUNTING("KAY_AGW_008", "Each comment, named by its kind and id, must be a counting review comment of the ticket's open pull request, made since its last fix run started. Reload the ticket's runs in Kaya and send again.", ExceptionCategory.VAL),
     AGW_RUN_REPOSITORY_NOT_ALLOWED("KAY_AGW_009", "Agent runs may not work in this repository. Choose one of the repositories the organization allows for agent runs.", ExceptionCategory.VAL),
     AGW_RUN_PULL_REQUEST_REPORT("KAY_AGW_010", "A build run finishes with the URL of the pull request it opened, and no other run reports a pull request.", ExceptionCategory.VAL),
     AGW_RUN_AGENT_NOT_STARTABLE("KAY_AGW_011", "The agent of this run is no longer assigned to the ticket, or it can no longer be started, so the run cannot be retried.", ExceptionCategory.VAL),
@@ -130,10 +130,13 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     AGW_PULL_REQUEST_FIX_RUNS_USED("KAY_AGW_033", "The pull request used all its fix runs. Fix the review by hand or close the pull request.", ExceptionCategory.STA),
     AGW_RUN_WAITING("KAY_AGW_034", "This run waits for the build of another ticket that changes the same files, so it cannot start yet.", ExceptionCategory.STA),
     AGW_TICKET_DONE("KAY_AGW_035", "The ticket is done, so no agent run is queued for it.", ExceptionCategory.STA),
-    AGW_RUN_HELD_ON_OTHER_HEAD("KAY_AGW_036", "The run of this pull request is held on another head than the agent panel showed, or it was held after the panel loaded, so the send does not release it. The details name the head the run is held on and the agent configuration paths that hold it. Reload the agent panel, read the paths, then send again.", ExceptionCategory.STA),
-    AGW_REVIEW_SENT_MEANWHILE("KAY_AGW_037", "Another send queued a fix run with this pull request's review while the comments were read, so some of them may already be sent. Reload the agent panel and send again.", ExceptionCategory.STA),
-    AGW_RUN_HELD_DURING_RETRY("KAY_AGW_038", "The run of this pull request was held while the retry waited, because the pull request changes agent configuration or its files could not be read, so the retry does not release it. The details name the head the run is held on and the agent configuration paths that hold it. Reload the agent panel, read the paths, then retry.", ExceptionCategory.STA),
-    AGW_TICKET_NOT_FOUND("KAY_AGW_039", "Ticket not found.", ExceptionCategory.NOT);
+    AGW_RUN_HELD_ON_OTHER_HEAD("KAY_AGW_036", "The run of this pull request is held on another head than the ticket's runs in Kaya showed, or it was held after they loaded, so the send does not release it. The details name the head the run is held on and the agent configuration paths that hold it. Reload the ticket's runs in Kaya, read the paths, then send again.", ExceptionCategory.STA),
+    AGW_REVIEW_SENT_MEANWHILE("KAY_AGW_037", "Another send queued a fix run with this pull request's review while the comments were read, so some of them may already be sent. Reload the ticket's runs in Kaya and send again.", ExceptionCategory.STA),
+    AGW_RUN_HELD_DURING_RETRY("KAY_AGW_038", "The run of this pull request was held while the retry waited, because the pull request changes agent configuration or its files could not be read, so the retry does not release it. The details name the head the run is held on and the agent configuration paths that hold it. Reload the ticket's runs in Kaya, read the paths, then retry.", ExceptionCategory.STA),
+    AGW_TICKET_NOT_FOUND("KAY_AGW_039", "Ticket not found.", ExceptionCategory.NOT),
+    AGW_GITHUB_NOT_CONFIGURED("KAY_AGW_040", "GitHub is not connected for this organization.", ExceptionCategory.NOT),
+    AGW_GITHUB_REPOSITORY_NOT_FOUND("KAY_AGW_041", "GitHub repository not found.", ExceptionCategory.NOT),
+    AGW_GITHUB_PULL_REQUEST_NOT_FOUND("KAY_AGW_042", "Pull request not found on GitHub.", ExceptionCategory.NOT);
 
     // KAY_BRN_001 to KAY_BRN_003 are retired: they refused approvals and cancellations of branch runs, which no longer exist.
 

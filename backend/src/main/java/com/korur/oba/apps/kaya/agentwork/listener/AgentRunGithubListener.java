@@ -19,8 +19,6 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
-import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestPusherAction;
-import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestPusherService;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
 import com.korur.oba.connect.github.dto.event.GithubIssueCommentEvent;
@@ -28,7 +26,6 @@ import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestReviewEvent;
 import com.korur.oba.connect.github.dto.event.GithubReviewCommentEvent;
 import com.korur.oba.connect.github.dto.event.GithubWorkflowRunEvent;
-import com.korur.oba.connect.github.properties.GithubProperties;
 import com.korur.oba.connect.routine.core.constant.RoutineConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -37,16 +34,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.apps.kaya.agentwork.constant.listener.AgentRunGithubListenerLogConstant.*;
 
 /**
- * Applies the GitHub deliveries the webhook publishes to the pull requests agent runs opened, and
- * records who pushed to every pull request of the installation.
+ * Applies the GitHub deliveries the webhook publishes to the pull requests agent runs opened.
  *
  * The listener runs in the webhook's request, after the signature was checked. A failure is not
  * caught: the webhook answers 500, GitHub shows the delivery as failed, and the change is applied
  * again by a redelivery or by the sweeper, which reads the pull request on GitHub. A delivery
  * applied before changes nothing, because its ID is recorded with the change it made.
  *
- * - pull_request opened and synchronize: the sender is recorded as a pusher, for the approval
- *   check, and a push moves the head of an agent's pull request;
+ * - pull_request opened and synchronize: a push moves the head of an agent's pull request;
  * - pull_request closed: the agent's pull request ends, merged or not;
  * - pull_request_review submitted, pull_request_review_comment created, issue_comment created:
  *   the review is recorded when {@link ReviewEventFilter} counts it;
@@ -62,15 +57,12 @@ public class AgentRunGithubListener {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentRunGithubListener.class);
 
     private final AgentPullRequestService agentPullRequestService;
-    private final PullRequestPusherService pullRequestPusherService;
     private final ReviewEventFilter reviewEventFilter;
-    private final GithubProperties githubProperties;
     private final Clock clock;
     private final LoggingService loggingService;
 
     /**
-     * Records the pusher of an opened or pushed pull request and applies the push or the end to an
-     * agent's pull request.
+     * Applies the push or the end to an agent's pull request.
      *
      * @param event the delivery
      */
@@ -80,8 +72,6 @@ public class AgentRunGithubListener {
         String action = context.action();
         if (AgentPullRequestConstant.ACTION_OPENED.equals(action)
                 || AgentPullRequestConstant.ACTION_SYNCHRONIZE.equals(action)) {
-            recordPusher(event, AgentPullRequestConstant.ACTION_OPENED.equals(action)
-                    ? PullRequestPusherAction.OPENED : PullRequestPusherAction.SYNCHRONIZE);
             agentPullRequestService.applyPush(context.organizationId(), context.deliveryId(),
                     context.repositoryFullName(), event.number(), event.headSha());
         } else if (AgentPullRequestConstant.ACTION_CLOSED.equals(action)) {
@@ -163,27 +153,6 @@ public class AgentRunGithubListener {
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, PENDING_FIXES_FAILED, e, event.organizationId(),
                     event.agentUserId());
         }
-    }
-
-    /**
-     * Records the sender of the delivery for the approval check, for every pull request of the
-     * installation, linked to a ticket or not, and only for the organization the GitHub App is
-     * configured for.
-     */
-    private void recordPusher(GithubPullRequestEvent event, PullRequestPusherAction action) {
-        GithubDeliveryContext context = event.context();
-        if (!context.organizationId().equals(githubProperties.getOrganizationId())) {
-            loggingService.warn(LOG_PREFIX, LogLayer.HANDLER, PUSHER_SKIPPED_OTHER_ORGANIZATION, context.deliveryId(),
-                    context.organizationId());
-            return;
-        }
-        if (context.senderLogin() == null || event.headSha() == null) {
-            loggingService.warn(LOG_PREFIX, LogLayer.HANDLER, PUSHER_SKIPPED_INCOMPLETE, context.deliveryId(),
-                    context.repositoryFullName(), event.number());
-            return;
-        }
-        pullRequestPusherService.recordPusher(context.organizationId(), context.deliveryId(),
-                context.repositoryFullName(), event.number(), action, context.senderLogin(), event.headSha());
     }
 
     private void recordCountingEvent(GithubDeliveryContext context, String githubEvent, int number, Instant at) {

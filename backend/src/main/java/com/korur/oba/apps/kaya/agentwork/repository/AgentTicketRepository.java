@@ -31,6 +31,13 @@ public interface AgentTicketRepository extends JpaRepository<AgentTicket, UUID>,
     Optional<AgentTicket> findByIdAndDeletedAtIsNull(UUID id);
 
     /**
+     * @param id             the ticket
+     * @param organizationId the ticket's organization
+     * @return whether the ticket has a copy in the organization that is not deleted
+     */
+    boolean existsByIdAndOrganizationIdAndDeletedAtIsNull(UUID id, UUID organizationId);
+
+    /**
      * Inserts the copy of a ticket unless it already has one.
      *
      * Two agents assigned to one ticket at the same moment both find no copy: the second insert waits for

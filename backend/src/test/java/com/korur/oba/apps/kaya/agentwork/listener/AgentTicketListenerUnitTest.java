@@ -113,7 +113,7 @@ class AgentTicketListenerUnitTest {
 
         InOrder order = inOrder(agentTicketService, agentRunService);
         order.verify(agentTicketService).recordUnassigned(ticketId, removed);
-        order.verify(agentRunService).cancelOpenRunsOf(ticketId, removed, AgentRunConstant.REASON_AGENT_UNASSIGNED);
+        order.verify(agentRunService).cancelOpenRunsOf(organizationId, ticketId, removed, AgentRunConstant.REASON_AGENT_UNASSIGNED);
     }
 
     @Test
@@ -123,7 +123,7 @@ class AgentTicketListenerUnitTest {
 
         InOrder order = inOrder(agentTicketService, agentRunService);
         order.verify(agentTicketService).recordClosed(List.of(ticketId), AgentTicketClosure.DONE);
-        order.verify(agentRunService).cancelOpenRuns(ticketId, AgentRunConstant.REASON_TICKET_DONE);
+        order.verify(agentRunService).cancelOpenRuns(organizationId, ticketId, AgentRunConstant.REASON_TICKET_DONE);
     }
 
     @Test
@@ -134,8 +134,8 @@ class AgentTicketListenerUnitTest {
                 AgentTicketClosure.DELETED));
 
         verify(agentTicketService).recordClosed(List.of(ticketId, subTicketId), AgentTicketClosure.DELETED);
-        verify(agentRunService).cancelOpenRuns(ticketId, AgentRunConstant.REASON_TICKET_DELETED);
-        verify(agentRunService).cancelOpenRuns(subTicketId, AgentRunConstant.REASON_TICKET_DELETED);
+        verify(agentRunService).cancelOpenRuns(organizationId, ticketId, AgentRunConstant.REASON_TICKET_DELETED);
+        verify(agentRunService).cancelOpenRuns(organizationId, subTicketId, AgentRunConstant.REASON_TICKET_DELETED);
     }
 
     // The run and the ticket change commit or roll back together, which only a listener that runs

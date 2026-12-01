@@ -24,6 +24,16 @@ public interface AgentTicketQueryService {
     Optional<AgentTicket> findLive(UUID ticketId);
 
     /**
+     * Reads the copy with a query of its own, so a copy loaded earlier in the transaction does not hide a
+     * change committed since.
+     *
+     * @param organizationId the ticket's organization
+     * @param ticketId       the ticket
+     * @return whether the ticket has a copy in the organization that is not deleted
+     */
+    boolean isLive(UUID organizationId, UUID ticketId);
+
+    /**
      * @param ticketId    the ticket
      * @param agentUserId the agent
      * @return whether the agent is still among the ticket's assignees

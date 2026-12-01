@@ -18,8 +18,6 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
-import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestPusherAction;
-import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestPusherService;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
 import com.korur.oba.connect.github.dto.GithubReviewPayload;
@@ -28,7 +26,6 @@ import com.korur.oba.connect.github.dto.event.GithubIssueCommentEvent;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestReviewEvent;
 import com.korur.oba.connect.github.dto.event.GithubWorkflowRunEvent;
-import com.korur.oba.connect.github.mock_data.GithubWebhookMocks;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.AT;
@@ -40,7 +37,6 @@ import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.workflowRun;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -58,9 +54,6 @@ class AgentRunGithubListenerUnitTest {
     private AgentPullRequestService agentPullRequestService;
 
     @Mock
-    private PullRequestPusherService pullRequestPusherService;
-
-    @Mock
     private ReviewEventFilter reviewEventFilter;
 
     @Mock
@@ -70,39 +63,25 @@ class AgentRunGithubListenerUnitTest {
 
     @BeforeEach
     void setUp() {
-        listener = new AgentRunGithubListener(agentPullRequestService, pullRequestPusherService, reviewEventFilter,
-                GithubWebhookMocks.webhookProperties("secret", ORGANIZATION_ID), Clock.fixed(AT, ZoneOffset.UTC),
-                loggingService);
+        listener = new AgentRunGithubListener(agentPullRequestService, reviewEventFilter,
+                Clock.fixed(AT, ZoneOffset.UTC), loggingService);
     }
 
     @Test
-    void onPullRequest_opened_recordsThePusherAndAppliesThePush() {
+    void onPullRequest_opened_appliesThePush() {
         GithubDeliveryContext context = context(ORGANIZATION_ID, "opened");
 
         listener.onPullRequest(pullRequest(context, false));
 
-        verify(pullRequestPusherService).recordPusher(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7,
-                PullRequestPusherAction.OPENED, "ada-dev", HEAD_SHA);
         verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, HEAD_SHA);
     }
 
     @Test
-    void onPullRequest_synchronize_recordsTheSenderAsSynchronizePusher() {
-        GithubDeliveryContext context = context(ORGANIZATION_ID, "synchronize");
-
-        listener.onPullRequest(pullRequest(context, false));
-
-        verify(pullRequestPusherService).recordPusher(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7,
-                PullRequestPusherAction.SYNCHRONIZE, "ada-dev", HEAD_SHA);
-    }
-
-    @Test
-    void onPullRequest_otherOrganization_recordsNoPusherButAppliesThePush() {
+    void onPullRequest_synchronizeOfAnyOrganization_appliesThePush() {
         GithubDeliveryContext context = context(UUID.randomUUID(), "synchronize");
 
         listener.onPullRequest(pullRequest(context, false));
 
-        verifyNoInteractions(pullRequestPusherService);
         verify(agentPullRequestService).applyPush(context.organizationId(), context.deliveryId(), REPOSITORY, 7,
                 HEAD_SHA);
     }
@@ -114,14 +93,13 @@ class AgentRunGithubListenerUnitTest {
         listener.onPullRequest(pullRequest(context, true));
 
         verify(agentPullRequestService).applyClose(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true);
-        verifyNoInteractions(pullRequestPusherService);
     }
 
     @Test
     void onPullRequest_reopened_changesNothing() {
         listener.onPullRequest(pullRequest(context(ORGANIZATION_ID, "reopened"), false));
 
-        verifyNoInteractions(pullRequestPusherService, agentPullRequestService);
+        verifyNoInteractions(agentPullRequestService);
     }
 
     @Test
@@ -184,14 +162,12 @@ class AgentRunGithubListenerUnitTest {
     }
 
     @Test
-    void onPullRequest_pushWithoutSender_appliesThePushWithoutAPusher() {
+    void onPullRequest_pushWithoutSender_appliesThePush() {
         GithubDeliveryContext context = new GithubDeliveryContext(ORGANIZATION_ID, UUID.randomUUID().toString(),
                 "synchronize", REPOSITORY, null, null);
 
         listener.onPullRequest(pullRequest(context, false));
 
-        verify(pullRequestPusherService, never()).recordPusher(any(), anyString(), anyString(), anyInt(), any(),
-                anyString(), anyString());
         verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, HEAD_SHA);
     }
 

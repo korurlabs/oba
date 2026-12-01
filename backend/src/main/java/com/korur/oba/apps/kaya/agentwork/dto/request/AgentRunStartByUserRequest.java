@@ -12,7 +12,7 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * Request payload of a person's Start of a plan run in the agent panel.
+ * Request payload of a person's Start of a plan run on the ticket's runs in Kaya.
  */
 @Schema(description = "Agent plan run start request")
 public record AgentRunStartByUserRequest(

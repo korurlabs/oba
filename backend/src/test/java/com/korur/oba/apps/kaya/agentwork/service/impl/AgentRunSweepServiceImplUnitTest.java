@@ -33,6 +33,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
@@ -42,7 +43,6 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
-import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -88,7 +88,7 @@ class AgentRunSweepServiceImplUnitTest {
     @Mock
     private AgentRunTicketReporter agentRunTicketReporter;
     @Mock
-    private TicketQueryService ticketQueryService;
+    private AgentTicketLock agentTicketLock;
     @Mock
     private AgentTicketQueryService agentTicketQueryService;
     @Mock
@@ -114,7 +114,7 @@ class AgentRunSweepServiceImplUnitTest {
         properties = new AgentPullRequestProperties();
         properties.setMaxFiresPerRun(MAX_FIRES_PER_RUN);
         service = new AgentRunSweepServiceImpl(agentRunRepository, agentTicketQueryService, agentPullRequestRepository, agentPullRequestService,
-                properties, agentRunTicketReporter, ticketQueryService, githubClient, applicationEventPublisher,
+                properties, agentRunTicketReporter, agentTicketLock, githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap,
                 agentPlanVersionRepository, agentRunService);
     }
@@ -144,8 +144,8 @@ class AgentRunSweepServiceImplUnitTest {
 
             verify(agentRunRepository, never()).unfire(any(), any(), any(), anyInt(), any());
             // The ticket row is taken before the run row, so a person's change of the ticket never deadlocks.
-            InOrder order = inOrder(ticketQueryService, agentRunRepository, agentRunTicketReporter);
-            order.verify(ticketQueryService).lockForUpdate(TICKET_ID);
+            InOrder order = inOrder(agentTicketLock, agentRunRepository, agentRunTicketReporter);
+            order.verify(agentTicketLock).lock(any(), eq(TICKET_ID));
             order.verify(agentRunRepository).end(run.getId(), AgentRunState.FAILED,
                     AgentPullRequestConstant.REASON_FIRE_LOST, null, AgentRunConstant.QUEUED_STATES, AT);
             order.verify(agentRunTicketReporter).reportEnd(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
@@ -224,8 +224,8 @@ class AgentRunSweepServiceImplUnitTest {
             assertEquals(1, service.endOverdueRuns());
 
             // The ticket row is taken before the run row, so a person's change of the ticket never deadlocks.
-            InOrder order = inOrder(ticketQueryService, agentRunRepository, agentRunTicketReporter);
-            order.verify(ticketQueryService).lockForUpdate(TICKET_ID);
+            InOrder order = inOrder(agentTicketLock, agentRunRepository, agentRunTicketReporter);
+            order.verify(agentTicketLock).lock(any(), eq(TICKET_ID));
             order.verify(agentRunRepository).end(run.getId(), AgentRunState.TIMED_OUT,
                     AgentPullRequestConstant.REASON_DEADLINE_PASSED, null, AgentRunConstant.OPEN_STATES, AT);
             order.verify(agentRunTicketReporter).reportEnd(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
@@ -323,13 +323,13 @@ class AgentRunSweepServiceImplUnitTest {
             AgentPlanVersion queued = approvedPlan();
             AgentPlanVersion agentNotStartable = approvedPlan();
             approvedWithoutBuild(queued, agentNotStartable);
-            when(agentRunService.queueApprovedBuild(TICKET_ID, queued.getId())).thenReturn(true);
-            when(agentRunService.queueApprovedBuild(TICKET_ID, agentNotStartable.getId())).thenReturn(false);
+            when(agentRunService.queueApprovedBuild(ORGANIZATION_ID, TICKET_ID, queued.getId())).thenReturn(true);
+            when(agentRunService.queueApprovedBuild(ORGANIZATION_ID, TICKET_ID, agentNotStartable.getId())).thenReturn(false);
 
             assertEquals(1, service.queueApprovedBuilds());
 
-            verify(agentRunService).queueApprovedBuild(TICKET_ID, queued.getId());
-            verify(agentRunService).queueApprovedBuild(TICKET_ID, agentNotStartable.getId());
+            verify(agentRunService).queueApprovedBuild(ORGANIZATION_ID, TICKET_ID, queued.getId());
+            verify(agentRunService).queueApprovedBuild(ORGANIZATION_ID, TICKET_ID, agentNotStartable.getId());
         }
 
         @Test
@@ -338,8 +338,8 @@ class AgentRunSweepServiceImplUnitTest {
             AgentPlanVersion queued = approvedPlan();
             approvedWithoutBuild(failing, queued);
             IllegalStateException failure = new IllegalStateException("database unavailable");
-            when(agentRunService.queueApprovedBuild(TICKET_ID, failing.getId())).thenThrow(failure);
-            when(agentRunService.queueApprovedBuild(TICKET_ID, queued.getId())).thenReturn(true);
+            when(agentRunService.queueApprovedBuild(ORGANIZATION_ID, TICKET_ID, failing.getId())).thenThrow(failure);
+            when(agentRunService.queueApprovedBuild(ORGANIZATION_ID, TICKET_ID, queued.getId())).thenReturn(true);
 
             assertEquals(1, service.queueApprovedBuilds());
 

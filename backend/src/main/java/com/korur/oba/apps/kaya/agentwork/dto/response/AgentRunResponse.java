@@ -14,7 +14,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 
 /**
- * One agent run as a session or the agent panel sees it: its kind and state, its session on the web, the
+ * One agent run as a session or the ticket's runs in Kaya see it: its kind and state, its session on the web, the
  * Kaya session that recorded it, and how it ended. The ticket text it served and the fire bookkeeping stay on the server.
  */
 @Schema(description = "Agent run")

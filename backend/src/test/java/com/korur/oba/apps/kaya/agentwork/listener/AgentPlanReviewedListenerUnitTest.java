@@ -47,12 +47,13 @@ class AgentPlanReviewedListenerUnitTest {
     @Test
     void onAgentPlanReviewed_versionOfTheRunTable_queuesTheRunOfItsTicket() {
         UUID rowId = UUID.randomUUID();
-        AgentPlanVersion row = AgentPlanVersion.builder().id(rowId).ticketId(ticketId).build();
+        AgentPlanVersion row = AgentPlanVersion.builder().id(rowId).organizationId(organizationId).ticketId(ticketId)
+                .build();
         when(agentPlanVersionRepository.findByPlanVersionId(planVersionId)).thenReturn(Optional.of(row));
 
         listener.onAgentPlanReviewed(new AgentPlanReviewedEvent(organizationId, ticketId, planId, planVersionId));
 
-        verify(agentRunService).queueAfterDecision(ticketId, rowId);
+        verify(agentRunService).queueAfterDecision(organizationId, ticketId, rowId);
     }
 
     @Test
@@ -67,13 +68,14 @@ class AgentPlanReviewedListenerUnitTest {
     @Test
     void onAgentPlanReviewed_queueingFails_doesNotRethrow() {
         UUID rowId = UUID.randomUUID();
-        AgentPlanVersion row = AgentPlanVersion.builder().id(rowId).ticketId(ticketId).build();
+        AgentPlanVersion row = AgentPlanVersion.builder().id(rowId).organizationId(organizationId).ticketId(ticketId)
+                .build();
         when(agentPlanVersionRepository.findByPlanVersionId(planVersionId)).thenReturn(Optional.of(row));
-        doThrow(new IllegalStateException("queue down")).when(agentRunService).queueAfterDecision(ticketId, rowId);
+        doThrow(new IllegalStateException("queue down")).when(agentRunService).queueAfterDecision(organizationId, ticketId, rowId);
 
         assertDoesNotThrow(() -> listener.onAgentPlanReviewed(
                 new AgentPlanReviewedEvent(organizationId, ticketId, planId, planVersionId)));
 
-        verify(agentRunService).queueAfterDecision(ticketId, rowId);
+        verify(agentRunService).queueAfterDecision(organizationId, ticketId, rowId);
     }
 }
