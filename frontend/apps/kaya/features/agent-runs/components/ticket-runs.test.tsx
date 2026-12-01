@@ -111,6 +111,7 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
     state: "SUCCEEDED",
     planId: null,
     sessionUrl: null,
+    kayaSessionId: null,
     failureReason: null,
     createdAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
     startedAt: null,
@@ -323,6 +324,21 @@ describe("TicketRuns", () => {
     expect(linked).toContain("Open session");
     const unsafe = render({ runs: [run({ sessionUrl: "javascript:alert(1)" })] });
     expect(unsafe).not.toContain("Open session");
+  });
+
+  test("links a run Kaya recorded to its Kaya session page in the same tab", () => {
+    const html = render({
+      runs: [
+        run({
+          sessionUrl: "https://claude.ai/code/session_1",
+          kayaSessionId: "3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60",
+        }),
+      ],
+    });
+    expect(html).toContain('href="/sessions/3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60"');
+    expect(html).toContain("Open session");
+    expect(html).not.toContain('href="https://claude.ai/code/session_1"');
+    expect(html).not.toContain('target="_blank"');
   });
 
   test("shows a held fix run with its head and paths and a release", () => {

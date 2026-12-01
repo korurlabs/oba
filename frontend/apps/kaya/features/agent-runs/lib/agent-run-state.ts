@@ -170,3 +170,20 @@ export function agentConfigCommentsFirst(
 export function safeHttpsUrl(url: string | null | undefined): string | null {
   return url && /^https:\/\//.test(url) ? url : null;
 }
+
+/** Where a run's session opens: its page in Kaya, or its session on the web. */
+export type RunSessionLink = { href: string; inKaya: boolean };
+
+/**
+ * Where a run's session opens. Once Kaya holds the recording of the run's
+ * session, its session page in Kaya opens, keyed by the Claude Code session id
+ * like every session page; until then the session on the web opens, over https
+ * only. A run without either has no link.
+ */
+export function runSessionLink(run: AgentRunResponse): RunSessionLink | null {
+  if (run.kayaSessionId) {
+    return { href: `/sessions/${encodeURIComponent(run.kayaSessionId)}`, inKaya: true };
+  }
+  const url = safeHttpsUrl(run.sessionUrl);
+  return url === null ? null : { href: url, inKaya: false };
+}

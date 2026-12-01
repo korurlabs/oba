@@ -19,6 +19,7 @@ import {
   reviewCommentKey,
   reviewSendRequest,
   reviewSentText,
+  runSessionLink,
   safeHttpsUrl,
   startBlock,
   waitingPlan,
@@ -37,6 +38,7 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
     state: "SUCCEEDED",
     planId: null,
     sessionUrl: null,
+    kayaSessionId: null,
     failureReason: null,
     createdAt: new Date(NOW - HOUR).toISOString(),
     startedAt: null,
@@ -264,6 +266,37 @@ describe("safeHttpsUrl", () => {
     expect(safeHttpsUrl("javascript:alert(1)")).toBeNull();
     expect(safeHttpsUrl(null)).toBeNull();
     expect(safeHttpsUrl(undefined)).toBeNull();
+  });
+});
+
+describe("runSessionLink", () => {
+  const WEB_SESSION = "https://claude.ai/code/session_1";
+  const CLAUDE_SESSION_ID = "3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60";
+
+  test("opens the Kaya session page once Kaya recorded the run's session", () => {
+    expect(
+      runSessionLink(run({ sessionUrl: WEB_SESSION, kayaSessionId: CLAUDE_SESSION_ID }))
+    ).toEqual({ href: `/sessions/${CLAUDE_SESSION_ID}`, inKaya: true });
+  });
+
+  test("encodes the session id into the path", () => {
+    expect(runSessionLink(run({ kayaSessionId: "a/b?c" }))?.href).toBe("/sessions/a%2Fb%3Fc");
+  });
+
+  test("opens the session on the web until Kaya recorded it", () => {
+    expect(runSessionLink(run({ sessionUrl: WEB_SESSION, kayaSessionId: null }))).toEqual({
+      href: WEB_SESSION,
+      inKaya: false,
+    });
+    expect(runSessionLink(run({ sessionUrl: WEB_SESSION, kayaSessionId: undefined }))).toEqual({
+      href: WEB_SESSION,
+      inKaya: false,
+    });
+  });
+
+  test("gives no link without a recording or an https session", () => {
+    expect(runSessionLink(run())).toBeNull();
+    expect(runSessionLink(run({ sessionUrl: "javascript:alert(1)" }))).toBeNull();
   });
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 
 import { Badge } from "@oba/ui/sky/badge";
@@ -7,7 +8,7 @@ import { Button } from "@oba/ui/sky/button";
 import { dateTimeText } from "@/lib/format-time";
 
 import { useCancelAgentRun, useRetryAgentRun } from "../hooks/use-agent-runs";
-import { isOpenRun, runsNewestFirst, safeHttpsUrl } from "../lib/agent-run-state";
+import { isOpenRun, runSessionLink, runsNewestFirst } from "../lib/agent-run-state";
 import { AgentRunState, type AgentRunResponse } from "../schemas";
 import { AgentRunError } from "./agent-run-error";
 import { RUN_KIND_LABELS, RUN_STATE_BADGES, agentName } from "./agent-run-data";
@@ -82,7 +83,7 @@ function AgentRunRow({
   isRetrying: boolean;
 }) {
   const state = RUN_STATE_BADGES[run.state];
-  const sessionUrl = safeHttpsUrl(run.sessionUrl);
+  const session = runSessionLink(run);
   const times: [string, string | null | undefined][] = [
     ["Created", run.createdAt],
     ["Started", run.startedAt],
@@ -96,17 +97,22 @@ function AgentRunRow({
         <span className="text-sm font-medium">{RUN_KIND_LABELS[run.kind]}</span>
         <Badge variant={state.variant}>{state.label}</Badge>
         <span className="text-muted-foreground text-xs">{agent}</span>
-        {sessionUrl !== null && (
-          <a
-            href={sessionUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline"
-          >
-            Open session
-            <ExternalLink className="size-3" aria-hidden />
-          </a>
-        )}
+        {session !== null &&
+          (session.inKaya ? (
+            <Link href={session.href} className="text-primary text-xs font-medium hover:underline">
+              Open session
+            </Link>
+          ) : (
+            <a
+              href={session.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-primary inline-flex items-center gap-1 text-xs font-medium hover:underline"
+            >
+              Open session
+              <ExternalLink className="size-3" aria-hidden />
+            </a>
+          ))}
         <span className="ml-auto flex gap-2">
           {onRetry && (
             <Button

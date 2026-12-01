@@ -152,6 +152,11 @@ export const agentRunResponseSchema = z.object({
   planId: z.string().nullish(),
   /** The session that runs it, once a fire or start stored one. */
   sessionUrl: z.string().nullish(),
+  /**
+   * The Claude Code session id of the Kaya session that recorded the run's
+   * session, the key of its session page; null until Kaya holds that recording.
+   */
+  kayaSessionId: z.string().nullish(),
   /** Why the run failed or was cancelled, as the agent or the server wrote it. */
   failureReason: z.string().nullish(),
   createdAt: z.string(),
