@@ -33,6 +33,7 @@ import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.service.ChatServiceLogConstant;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageForwardRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatUserResponse;
@@ -43,6 +44,7 @@ import com.korur.oba.apps.kazan.chat.entity.ChatMessageMention;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessageTicketRef;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.kazan.chat.enums.ChatDirectKind;
 import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatNotificationsChangedEvent;
@@ -84,6 +86,7 @@ import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import com.korur.oba.shrine.storage.dto.request.attachment.AttachmentCreateRequest;
+import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
@@ -244,6 +247,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         if (request.replyToMessageId() != null) {
             replyTarget = chatValidator.ensureMessageExists(organizationId, request.replyToMessageId());
             ensureReplyInChannel(replyTarget, channel);
+            chatValidator.ensureNotSystemMessage(replyTarget);
             chatValidator.ensureReplyInConversation(replyTarget, request.threadId());
         }
         if (request.dailyUpdateId() != null) {
@@ -308,11 +312,86 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     @Override
     @Transactional
+    public List<ChatMessageResponse> forwardMessage(User user, UUID organizationId, UUID messageId,
+                                                    ChatMessageForwardRequest request) {
+        ChatMessage source = chatValidator.ensureMessageExists(organizationId, messageId);
+        chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), source.getChannelId());
+        chatValidator.ensureNotSystemMessage(source);
+        chatValidator.ensureNotDailyUpdate(source);
+        chatValidator.ensureNotPullRequestShare(source);
+
+        // Every target is checked before anything is written, so a forward
+        // to one conversation the caller cannot read stores nothing.
+        List<ChatChannel> targets = new ArrayList<>();
+        for (UUID channelId : new LinkedHashSet<>(request.channelIds())) {
+            targets.add(chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId));
+        }
+        String content = forwardedContent(user, organizationId, source);
+        ChatTokens tokens = chatTokenParser.parse(content);
+        Map<UUID, Ticket> ticketsById = resolveTickets(user, organizationId, tokens);
+        // The source was read under the caller's channel access, so its files are theirs to copy.
+        List<AttachmentContent> files = attachmentQueryService.getEntityAttachmentContents(organizationId,
+                StorageEntityType.CHAT_MESSAGE, source.getId());
+        chatValidator.ensureWithinLimits(user.getId(), content, files.size(), tokens, null, null);
+
+        List<ChatMessageResponse> forwarded = new ArrayList<>();
+        for (ChatChannel target : targets) {
+            chatSendRateLimiter.acquire(user.getId());
+            ChatMessage message = chatMessageMapper.toEntity(new ChatMessageCreateRequest(content, target.getId(),
+                    null, null, null, null, UUID.randomUUID().toString()));
+            message.setForwarded(true);
+            chatMessageMapperHelper.setCreateRelations(message, user, organizationId, null, tokens, ticketsById,
+                    Set.of());
+            message = chatMessageRepository.saveAndFlush(message);
+            for (AttachmentContent file : files) {
+                attachmentService.storeAttachmentContent(user, organizationId, StorageEntityType.CHAT_MESSAGE,
+                        message.getId(), file);
+            }
+            publishMessageEvent(ChatMessageChangedEvent.Type.CREATED, message, null);
+            publishPushRequest(user, organizationId, target, null, message, tokens, null, null, !files.isEmpty());
+            forwarded.add(chatMessageMapperHelper.toResponse(message, user, organizationId, null));
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MESSAGE_FORWARDED,
+                messageId, user.getId(), targets.size(), files.size());
+        return forwarded;
+    }
+
+    /**
+     * The text of a forwarded copy: the source's text with every user token
+     * written as a plain name, so the copy notifies nobody, and every ticket
+     * token the forwarder cannot open written as the ticket's key, so the copy
+     * does not refer to a ticket its author cannot reach.
+     */
+    private String forwardedContent(User user, UUID organizationId, ChatMessage source) {
+        ChatTokens sourceTokens = chatTokenParser.parse(source.getContent());
+        Map<UUID, ChatUserResponse> users = chatMessageMapperHelper.resolveUsers(organizationId,
+                sourceTokens.userIds());
+        String content = chatTokenParser.renderUsersPlain(source.getContent(), users);
+        if (sourceTokens.ticketIds().isEmpty()) {
+            return content;
+        }
+        Set<UUID> reachable = new HashSet<>();
+        for (Ticket ticket : ticketQueryService.getAccessibleTickets(user.getId(), organizationId,
+                sourceTokens.ticketIds())) {
+            reachable.add(ticket.getId());
+        }
+        for (ChatMessageTicketRef ref : source.getTicketRefs()) {
+            if (!reachable.contains(ref.getTicketId())) {
+                content = content.replace(ChatConstant.TICKET_TOKEN_START + ref.getTicketId()
+                        + ChatConstant.TOKEN_END, ref.getTicketKey());
+            }
+        }
+        return content;
+    }
+
+    @Override
+    @Transactional
     public ChatMessageResponse editMessage(User user, UUID organizationId, UUID messageId,
                                            ChatMessageUpdateRequest request) {
         ChatMessage message = chatValidator.ensureMessageExists(organizationId, messageId);
         ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(),
                 message.getChannelId());
+        chatValidator.ensureNotSystemMessage(message);
         chatValidator.ensureNotDailyUpdate(message);
         chatValidator.ensureNotPullRequestShare(message);
         chatValidator.ensureAuthor(message, user);
@@ -357,6 +436,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     public void deleteMessage(User user, UUID organizationId, UUID messageId) {
         ChatMessage message = chatValidator.ensureMessageExists(organizationId, messageId);
         chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), message.getChannelId());
+        chatValidator.ensureNotSystemMessage(message);
         chatValidator.ensureNotDailyUpdate(message);
         chatValidator.ensureNotPullRequestShare(message);
         chatValidator.ensureCanDelete(message, user, findRole(organizationId, user));
@@ -370,6 +450,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     public ChatMessageResponse setPinned(User user, UUID organizationId, UUID messageId, boolean pinned) {
         ChatMessage message = chatValidator.ensureMessageExists(organizationId, messageId);
         chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), message.getChannelId());
+        chatValidator.ensureNotSystemMessage(message);
         chatValidator.ensureCanPin(message, user, findRole(organizationId, user));
 
         if (pinned == (message.getPinnedAt() != null)) {
@@ -522,7 +603,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     /**
      * The users who can read a channel: every active member of the
      * organization for a public channel, the active members on the member
-     * list for a private one.
+     * list for a private one or a direct conversation.
      */
     private Set<UUID> channelReaderIds(UUID organizationId, ChatChannel channel) {
         Set<UUID> readerIds = new LinkedHashSet<>();
@@ -530,7 +611,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 : organizationMemberQueryService.listActiveMemberSummaries(organizationId, Instant.now())) {
             readerIds.add(member.getUserId());
         }
-        if (channel.getVisibility() == ChatChannelVisibility.PRIVATE) {
+        if (channel.getVisibility() != ChatChannelVisibility.PUBLIC) {
             readerIds.retainAll(new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId())));
         }
         return readerIds;
@@ -597,7 +678,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             return Set.of();
         }
         Set<UUID> online = new LinkedHashSet<>(realtimeSessionRegistry.onlineUserIds(organizationId));
-        if (channel.getVisibility() == ChatChannelVisibility.PRIVATE) {
+        if (channel.getVisibility() != ChatChannelVisibility.PUBLIC) {
             online.retainAll(new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId())));
         }
         return online;
@@ -748,6 +829,12 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 recipients.putIfAbsent(mention.getUserId(), PushKind.HERE);
             }
         }
+        if (channel.getVisibility() == ChatChannelVisibility.DIRECT) {
+            // Every message of a direct conversation is meant for its members.
+            for (UUID memberId : chatChannelMemberRepository.findUserIdsByChannelId(channel.getId())) {
+                recipients.putIfAbsent(memberId, PushKind.DIRECT);
+            }
+        }
         recipients.remove(user.getId());
         if (recipients.isEmpty()) {
             return;
@@ -770,7 +857,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 message.getId(),
                 user.getId(),
                 Map.copyOf(recipients),
-                pushConversation(channel, thread),
+                pushConversation(channel, thread, pushSenderName(users.get(user.getId()))),
                 pushSenderName(users.get(user.getId())),
                 text,
                 attachmentsOnly));
@@ -780,9 +867,16 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     /**
      * The title of a chat push: "#general" in the channel, the thread's
-     * title and its channel in a thread.
+     * title and its channel in a thread. A direct message is titled with its
+     * sender's name, a group chat with its name, or "Group chat" without one.
      */
-    private static String pushConversation(ChatChannel channel, ChatThread thread) {
+    private static String pushConversation(ChatChannel channel, ChatThread thread, String senderName) {
+        if (channel.getDirectKind() == ChatDirectKind.ONE_TO_ONE) {
+            return senderName;
+        }
+        if (channel.getDirectKind() == ChatDirectKind.GROUP) {
+            return channel.getName().isBlank() ? ChatConstant.PUSH_GROUP_FALLBACK_TITLE : channel.getName();
+        }
         String channelName = ChatConstant.PUSH_CHANNEL_PREFIX + channel.getName();
         return thread == null ? channelName : thread.getTitle() + ChatConstant.PUSH_THREAD_SEPARATOR + channelName;
     }

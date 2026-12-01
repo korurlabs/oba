@@ -55,6 +55,7 @@ public class ChatReactionServiceImpl implements ChatReactionService {
                                                          ChatReactionRequest request) {
         ChatMessage message = chatValidator.ensureMessageExists(organizationId, messageId);
         chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), message.getChannelId());
+        chatValidator.ensureNotSystemMessage(message);
         String emoji = request.emoji();
         chatValidator.ensureEmojiValid(messageId, emoji);
 

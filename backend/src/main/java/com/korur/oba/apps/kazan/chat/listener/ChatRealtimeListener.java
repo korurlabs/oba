@@ -400,12 +400,17 @@ public class ChatRealtimeListener {
 
     /**
      * The users told of a private channel's change: its members, the users
-     * the change added or removed, and the online owners and admins.
+     * the change added or removed, and the online owners and admins. A direct
+     * message or group chat is no business of owners and admins, so only its
+     * members and the users added or removed hear of it.
      */
     private Set<UUID> privateChannelAudience(ChatChannelChangedEvent event) {
         Set<UUID> recipients =
                 new LinkedHashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(event.channelId()));
         recipients.addAll(event.affectedUserIds());
+        if (event.visibility() == ChatChannelVisibility.DIRECT) {
+            return recipients;
+        }
         Set<UUID> managers = new LinkedHashSet<>(organizationMemberQueryService.findActiveUserIdsByRoles(
                 event.organizationId(), Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)));
         managers.retainAll(realtimeSessionRegistry.onlineUserIds(event.organizationId()));

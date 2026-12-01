@@ -12,6 +12,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageForwardRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.dailyupdate.entity.DailyUpdate;
@@ -64,6 +65,23 @@ public interface ChatMessageService {
      * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException
      *         GEN_API_004 when the sender sends faster than the send rate
      */
+    /**
+     * Forwards a message to other conversations: each gets a new message of
+     * the caller, marked forwarded, with the text and copies of the files. It
+     * names neither the original author nor the original conversation, and
+     * notifies nobody it names: user mentions become plain text, and a ticket
+     * the caller cannot open becomes its key. A daily update, a pull request
+     * share and a system message are not forwarded.
+     *
+     * @param user           the caller, author of the copies
+     * @param organizationId the request's organization
+     * @param messageId      the message to forward, in a conversation the caller reads
+     * @param request        the conversations to forward to, each one the caller reads
+     * @return the new messages, one per conversation, as the caller sees them
+     */
+    List<ChatMessageResponse> forwardMessage(User user, UUID organizationId, UUID messageId,
+                                             ChatMessageForwardRequest request);
+
     ChatMessageResponse postMessage(User user, UUID organizationId, ChatMessageCreateRequest request,
                                     List<MultipartFile> files);
 

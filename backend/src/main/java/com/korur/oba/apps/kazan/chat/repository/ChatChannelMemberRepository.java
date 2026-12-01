@@ -16,6 +16,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.dto.projection.ChatChannelMemberCountProjection;
+import com.korur.oba.apps.kazan.chat.dto.projection.ChatChannelMemberProjection;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannelMember;
 
 /**
@@ -123,4 +124,23 @@ public interface ChatChannelMemberRepository extends JpaRepository<ChatChannelMe
             WHERE channel_id = :channelId
             """, nativeQuery = true)
     int deleteAllByChannelId(@Param("channelId") UUID channelId);
+
+    /**
+     * Finds the member lists of several channels with each member's join
+     * time, longest-standing first in each channel, the user ID breaking ties.
+     * The first row of a group chat is the member who takes over when its
+     * owner leaves.
+     *
+     * @param channelIds IDs of the channels, not empty
+     * @return one row per channel and member
+     */
+    @Query(value = """
+            SELECT cm.channel_id AS channelId,
+                   cm.user_id AS userId,
+                   cm.created_at AS joinedAt
+            FROM kazan.chat_channel_members cm
+            WHERE cm.channel_id IN (:channelIds)
+            ORDER BY cm.channel_id, cm.created_at, cm.user_id
+            """, nativeQuery = true)
+    List<ChatChannelMemberProjection> findMembersByChannelIds(@Param("channelIds") Collection<UUID> channelIds);
 }

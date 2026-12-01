@@ -14,8 +14,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.chat.dto.projection.ChatDirectConversationProjection;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
+import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
@@ -42,12 +44,16 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
 
     /**
      * Finds the live channels of an organization in creation order, the order
-     * of the channel list before a user's own order is applied.
+     * of the channel list before a user's own order is applied. The channel
+     * list passes {@link ChatChannelVisibility#DIRECT}, so direct messages and
+     * group chats, of which an organization has many, are never loaded for it.
      *
      * @param organizationId ID of the organization
+     * @param excluded       the visibility left out
      * @return the channels, oldest first, the ID breaking ties
      */
-    List<ChatChannel> findByOrganizationIdOrderByCreatedAtAscIdAsc(UUID organizationId);
+    List<ChatChannel> findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(UUID organizationId,
+                                                                                    ChatChannelVisibility excluded);
 
     /**
      * Checks whether a live channel of an organization already uses the given slug.
@@ -72,7 +78,8 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
     /**
      * Finds the IDs of the live channels of an organization a user can read:
      * the public ones and the private ones with the user on the member list.
-     * Search, unread counts and thread lists take these IDs as their scope.
+     * Search across channels takes these IDs as its scope; direct messages and
+     * group chats are left out of it, since they are searched from inside.
      *
      * @param organizationId ID of the organization
      * @param userId         ID of the user
@@ -82,6 +89,7 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
             SELECT c.id FROM kazan.chat_channels c
             WHERE c.organization_id = :organizationId
               AND c.deleted = false
+              AND c.visibility <> 'DIRECT'
               AND (c.visibility = 'PUBLIC'
                    OR EXISTS (SELECT 1 FROM kazan.chat_channel_members cm
                               WHERE cm.channel_id = c.id
@@ -206,4 +214,83 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
             ON CONFLICT DO NOTHING
             """, nativeQuery = true)
     int insertInitialChannelsIfAbsent(@Param("organizationId") UUID organizationId);
+
+    /**
+     * Finds the live one-to-one conversation of a pair in an organization.
+     *
+     * @param organizationId ID of the organization
+     * @param directKey      the pair's two user IDs, sorted and joined by a colon
+     * @return the conversation, empty when the pair has none
+     */
+    Optional<ChatChannel> findByOrganizationIdAndDirectKey(UUID organizationId, String directKey);
+
+    /**
+     * Creates the one-to-one conversation of a pair unless a live one exists,
+     * in one statement through the unique index chat_channels_direct_key_uk,
+     * so two people opening it at the same moment get one conversation.
+     *
+     * @param id             ID of the new conversation
+     * @param organizationId ID of the organization
+     * @param createdBy      the user who opened it
+     * @param directKey      the pair's two user IDs, sorted and joined by a colon
+     * @param slug           the conversation's slug, unique in the organization
+     * @return 1 when it was created, 0 when the pair already had one
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO kazan.chat_channels
+                (id, name, slug, type, purpose, visibility, organization_id, created_by_id, direct_kind, direct_key,
+                 deleted, created_at, updated_at)
+            VALUES (:id, '', :slug, CAST('TEXT' AS kazan_chat_channel_type_enum),
+                    CAST('GENERAL' AS kazan_chat_channel_purpose_enum),
+                    CAST('DIRECT' AS kazan_chat_channel_visibility_enum), :organizationId, :createdBy,
+                    CAST('ONE_TO_ONE' AS kazan_chat_direct_kind_enum), :directKey, false, now(), now())
+            ON CONFLICT (organization_id, direct_key) WHERE deleted = false AND direct_key IS NOT NULL DO NOTHING
+            """, nativeQuery = true)
+    int insertDirectIfAbsent(@Param("id") UUID id,
+                             @Param("organizationId") UUID organizationId,
+                             @Param("createdBy") UUID createdBy,
+                             @Param("directKey") String directKey,
+                             @Param("slug") String slug);
+
+    /**
+     * Finds the live direct messages and group chats of an organization a
+     * user is a member of, with each one's newest live message, most recent
+     * activity first: the inbox. The newest message is found through
+     * chat_messages_channel_id_created_at_idx, one probe per conversation.
+     *
+     * @param organizationId ID of the organization
+     * @param userId         ID of the member
+     * @param channelId      only this conversation; null for every one
+     * @param limit          most conversations returned
+     * @return the conversations, most recent activity first, the ID breaking ties
+     */
+    @Query(value = """
+            SELECT c.id AS channelId,
+                   lm.id AS lastMessageId,
+                   COALESCE(lm.created_at, c.created_at) AS lastActivityAt
+            FROM kazan.chat_channels c
+            JOIN kazan.chat_channel_members cm
+              ON cm.channel_id = c.id
+             AND cm.user_id = :userId
+            LEFT JOIN LATERAL (
+                SELECT m.id, m.created_at
+                FROM kazan.chat_messages m
+                WHERE m.channel_id = c.id
+                  AND m.thread_id IS NULL
+                  AND m.deleted = false
+                ORDER BY m.created_at DESC, m.id DESC
+                LIMIT 1
+            ) lm ON true
+            WHERE c.organization_id = :organizationId
+              AND c.deleted = false
+              AND c.visibility = 'DIRECT'
+              AND (CAST(:channelId AS uuid) IS NULL OR c.id = CAST(:channelId AS uuid))
+            ORDER BY lastActivityAt DESC, c.id
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<ChatDirectConversationProjection> findDirectConversations(@Param("organizationId") UUID organizationId,
+                                                                  @Param("userId") UUID userId,
+                                                                  @Param("channelId") UUID channelId,
+                                                                  @Param("limit") int limit);
 }

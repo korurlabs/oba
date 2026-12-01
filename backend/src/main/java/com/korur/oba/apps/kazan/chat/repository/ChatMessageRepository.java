@@ -779,9 +779,12 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      * the read position; the ORDER BY keeps the planner on that index, where
      * LIMIT alone would make a sequential scan look cheaper.
      *
+     * A system message of a group chat (system_event set) is never unread.
+     *
      * Each row also counts the unread messages that notify the user
      * (mentionCount), with the same unread filters, the same cap and the
-     * same index walk: a message that mentions everyone, that has a mention
+     * same index walk: every message of a direct message or group chat
+     * (visibility DIRECT), a message that mentions everyone, that has a mention
      * row for the user (a direct mention, or a here mention that reached the
      * user while online), or that replies to a live message of the user. A
      * reply to a message the user deleted notifies nobody. The mention rows
@@ -822,7 +825,8 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
             readable AS (
                 SELECT r.user_id AS user_id,
                        GREATEST(r.joined_at, COALESCE(cm.created_at, r.joined_at)) AS joined_at,
-                       c.id AS channel_id
+                       c.id AS channel_id,
+                       c.visibility = 'DIRECT' AS direct
                 FROM reader r
                 JOIN kazan.chat_channels c
                   ON c.organization_id = :organizationId
@@ -866,6 +870,7 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                     WHERE m.channel_id = rc.channel_id
                       AND m.thread_id IS NULL
                       AND m.deleted = false
+                      AND m.system_event IS NULL
                       AND m.author_id <> rc.user_id
                       AND (m.created_at, m.id) > (COALESCE(rs.last_read_at, rc.joined_at), rs.last_read_message_id)
                     ORDER BY m.created_at DESC, m.id DESC
@@ -878,9 +883,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                     WHERE m.channel_id = rc.channel_id
                       AND m.thread_id IS NULL
                       AND m.deleted = false
+                      AND m.system_event IS NULL
                       AND m.author_id <> rc.user_id
                       AND (m.created_at, m.id) > (COALESCE(rs.last_read_at, rc.joined_at), rs.last_read_message_id)
-                      AND (m.mentions_everyone
+                      AND (rc.direct
+                           OR m.mentions_everyone
                            OR EXISTS (SELECT 1 FROM kazan.chat_message_mentions mm
                                       WHERE mm.message_id = m.id
                                         AND mm.user_id = rc.user_id)

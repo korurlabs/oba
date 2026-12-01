@@ -96,7 +96,7 @@ class ChatChannelQueryServiceImplUnitTest {
             ChatChannel joined = channel("Release", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
             ChatChannel hidden = channel("Board", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
             givenRole(OrganizationMemberRole.MEMBER);
-            when(chatChannelRepository.findByOrganizationIdOrderByCreatedAtAscIdAsc(organizationId))
+            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general, updates, joined, hidden));
             when(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(),
                     List.of(joined.getId(), hidden.getId()))).thenReturn(List.of(joined.getId()));
@@ -122,7 +122,7 @@ class ChatChannelQueryServiceImplUnitTest {
             // Arrange
             ChatChannel hidden = channel("Board", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
             givenRole(OrganizationMemberRole.ADMIN);
-            when(chatChannelRepository.findByOrganizationIdOrderByCreatedAtAscIdAsc(organizationId))
+            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(hidden));
             when(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(),
                     List.of(hidden.getId()))).thenReturn(List.of());
@@ -144,7 +144,7 @@ class ChatChannelQueryServiceImplUnitTest {
             // Arrange
             ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
             givenRole(OrganizationMemberRole.GUEST);
-            when(chatChannelRepository.findByOrganizationIdOrderByCreatedAtAscIdAsc(organizationId))
+            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
                     .thenReturn(List.of(general));
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(4L);
 

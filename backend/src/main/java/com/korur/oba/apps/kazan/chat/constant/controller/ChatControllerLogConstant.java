@@ -92,4 +92,27 @@ public final class ChatControllerLogConstant {
     public static final String CHAT_CHANNEL_MEMBERS_ADD_COMPLETED = "Add chat channel members request completed";
     public static final String CHAT_CHANNEL_MEMBER_REMOVE_REQUEST = "Received request to remove chat channel member";
     public static final String CHAT_CHANNEL_MEMBER_REMOVE_COMPLETED = "Remove chat channel member request completed";
+
+    public static final String CHAT_MESSAGE_FORWARD_REQUEST = "Received request to forward a chat message";
+    public static final String CHAT_MESSAGE_FORWARD_COMPLETED = "Forward chat message request completed";
+
+    // ── Direct messages ──────────────────────────────────────────────────────
+    public static final String CHAT_DIRECT_LIST_REQUEST = "Received request to list direct conversations";
+    public static final String CHAT_DIRECT_LIST_COMPLETED = "List direct conversations request completed";
+    public static final String CHAT_DIRECT_GET_REQUEST = "Received request to get a direct conversation";
+    public static final String CHAT_DIRECT_GET_COMPLETED = "Get direct conversation request completed";
+    public static final String CHAT_DIRECT_OPEN_REQUEST = "Received request to open a direct message";
+    public static final String CHAT_DIRECT_OPEN_COMPLETED = "Open direct message request completed";
+    public static final String CHAT_GROUP_CREATE_REQUEST = "Received request to create a group chat";
+    public static final String CHAT_GROUP_CREATE_COMPLETED = "Create group chat request completed";
+    public static final String CHAT_GROUP_UPDATE_REQUEST = "Received request to rename a group chat";
+    public static final String CHAT_GROUP_UPDATE_COMPLETED = "Rename group chat request completed";
+    public static final String CHAT_GROUP_MEMBERS_ADD_REQUEST = "Received request to add group chat members";
+    public static final String CHAT_GROUP_MEMBERS_ADD_COMPLETED = "Add group chat members request completed";
+    public static final String CHAT_GROUP_MEMBER_REMOVE_REQUEST = "Received request to remove a group chat member";
+    public static final String CHAT_GROUP_MEMBER_REMOVE_COMPLETED = "Remove group chat member request completed";
+    public static final String CHAT_GROUP_LEAVE_REQUEST = "Received request to leave a group chat";
+    public static final String CHAT_GROUP_LEAVE_COMPLETED = "Leave group chat request completed";
+    public static final String CHAT_GROUP_DELETE_REQUEST = "Received request to delete a group chat";
+    public static final String CHAT_GROUP_DELETE_COMPLETED = "Delete group chat request completed";
 }

@@ -38,6 +38,7 @@ import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerResponseConstant;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageForwardRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageQueryRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatReactionRequest;
@@ -189,6 +190,44 @@ public class ChatController {
                 ChatControllerLogConstant.CHAT_MESSAGE_CREATE_COMPLETED);
 
         return ResponseUtil.created(ChatControllerResponseConstant.RESPONSE_CHAT_MESSAGE_CREATED, response);
+    }
+
+    /**
+     * Forwards a message to other conversations.
+     */
+    @PostMapping("/messages/{messageId}/forward")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Forward chat message",
+            description = "Posts a copy of the message, by the caller and marked forwarded, in each named channel, "
+                    + "direct message or group chat (at most 5). The copy keeps the text and the files but names "
+                    + "neither the original author nor the original conversation and notifies nobody it names: user "
+                    + "mentions become plain text, and a ticket the caller cannot open becomes its key. Each copy is a "
+                    + "new message for its conversation's readers, with its own pushes")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "403", description = "GUEST role, membership or organization disabled"),
+            @ApiResponse(responseCode = "404", description = "Message (KAZ_NOT_013) or a conversation (KAZ_NOT_015) "
+                    + "not found or not readable"),
+            @ApiResponse(responseCode = "422", description = "A daily update (KAZ_VAL_047), a pull request share, or "
+                    + "a system message (KAZ_VAL_066), or more than 5 conversations (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "429", description = "Sending faster than the send rate (GEN_API_004)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<ChatMessageResponse>>> forwardMessage(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID messageId,
+            @Valid @RequestBody ChatMessageForwardRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MESSAGE_FORWARD_REQUEST);
+
+        List<ChatMessageResponse> response = chatMessageService.forwardMessage(user, organizationId, messageId,
+                request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_MESSAGE_FORWARD_COMPLETED);
+
+        return ResponseUtil.created(ChatControllerResponseConstant.RESPONSE_CHAT_MESSAGE_FORWARDED, response);
     }
 
     /**
