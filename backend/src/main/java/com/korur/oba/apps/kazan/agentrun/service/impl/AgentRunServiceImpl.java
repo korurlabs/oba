@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -61,6 +62,7 @@ import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentWorkflowVersionQueryService;
+import com.korur.oba.apps.kazan.agentrun.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentWorkflowVersionValidator;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
@@ -131,6 +133,8 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final ObjectProvider<AgentPullRequestService> agentPullRequestServiceProvider;
     private final FileScopeOverlap fileScopeOverlap;
     private final AgentRunTicketReporter agentRunTicketReporter;
+    private final AgentPullRequestValidator agentPullRequestValidator;
+    private final EntityManager entityManager;
 
     @Override
     @Transactional
@@ -368,8 +372,15 @@ public class AgentRunServiceImpl implements AgentRunService {
 
         AgentRun last = newestRunToRetry(ticketId);
         if (last.getKind() == AgentRunKind.FIX) {
-            // A review send may have queued a run between the read and the locks, so it is read again.
-            lockAsAReviewSend(boardId, ticketId);
+            // A review send may have queued a run between the read and the locks, so it is read again. The
+            // fire of a queued FIX run may have held that run after the check above, which takes no lock; its
+            // comments are then the pending fix again and the person has not seen the held paths, so a hold
+            // found under the locks refuses the retry instead of queuing the same comments a second time.
+            Optional<AgentPullRequest> held = lockAsAReviewSend(boardId, ticketId)
+                    .filter((AgentPullRequest pullRequest) -> pullRequest.getHeldRunKind() != null);
+            if (ticket.getStatus() != TicketStatus.DONE && held.isPresent()) {
+                throw agentPullRequestValidator.heldDuringRetry(held.get());
+            }
             last = newestRunToRetry(ticketId);
         }
         agentRunValidator.ensureNoOpenRun(
@@ -543,16 +554,24 @@ public class AgentRunServiceImpl implements AgentRunService {
      * locks, whichever comes second sees the other's run: the send finds that the newest run serving
      * comments has changed and refuses, or the retry finds a run open and refuses.
      *
+     * The row may already sit in the persistence context as the check for a held run read it before the
+     * lock, and the locking query does not overwrite it, so it is read again under the lock: a hold that a
+     * fire stored while the retry waited is then seen.
+     *
+     * @return the open pull request as its row lock found it, or empty when the ticket has none
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_TICKET_FOUND when the
      *         ticket was deleted meanwhile
      */
-    private void lockAsAReviewSend(UUID boardId, UUID ticketId) {
-        agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
-                .ifPresent((AgentPullRequest pullRequest) ->
+    private Optional<AgentPullRequest> lockAsAReviewSend(UUID boardId, UUID ticketId) {
+        Optional<AgentPullRequest> locked = agentPullRequestRepository
+                .findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
+                .flatMap((AgentPullRequest pullRequest) ->
                         agentPullRequestRepository.findByIdForUpdate(pullRequest.getId()));
+        locked.ifPresent(entityManager::refresh);
         if (!ticketQueryService.lockForUpdate(ticketId)) {
             throw agentRunValidator.ticketNotInBoard(boardId, ticketId);
         }
+        return locked.filter((AgentPullRequest pullRequest) -> pullRequest.getState() == AgentPullRequestState.OPEN);
     }
 
     /**

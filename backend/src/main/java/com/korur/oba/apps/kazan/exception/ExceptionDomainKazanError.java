@@ -167,6 +167,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_AGENT_TICKET_DONE("KAZ_STA_044", "The ticket is done, so no agent run is queued for it.", ExceptionCategory.STA),
     STA_AGENT_RUN_HELD_ON_OTHER_HEAD("KAZ_STA_045", "The run of this pull request is held on another head than the agent panel showed, or it was held after the panel loaded, so the send does not release it. The details name the head the run is held on and the agent configuration paths that hold it. Reload the agent panel, read the paths, then send again.", ExceptionCategory.STA),
     STA_AGENT_REVIEW_SENT_MEANWHILE("KAZ_STA_046", "Another send queued a fix run with this pull request's review while the comments were read, so some of them may already be sent. Reload the agent panel and send again.", ExceptionCategory.STA),
+    STA_AGENT_RUN_HELD_DURING_RETRY("KAZ_STA_047", "The run of this pull request was held while the retry waited, because the pull request changes agent configuration or its files could not be read, so the retry does not release it. The details name the head the run is held on and the agent configuration paths that hold it. Reload the agent panel, read the paths, then retry.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

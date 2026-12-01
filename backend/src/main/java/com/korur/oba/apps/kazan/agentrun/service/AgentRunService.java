@@ -178,6 +178,9 @@ public interface AgentRunService {
      * When the open pull request of a ticket that is not DONE holds a FIX or CI_FIX run because it changes
      * agent configuration, the retry releases that run instead, through
      * {@link AgentPullRequestService#releaseHeldRun}, and queues the held kind.
+     * A run held after the retry read the ticket, while a FIX retry waited for the pull request and ticket
+     * locks, is not released: the person has not seen its paths, and a held FIX run's review comments
+     * already wait as the pull request's pending fix.
      *
      * @param user           the person; an agent is refused
      * @param organizationId the organization of the board
@@ -196,7 +199,8 @@ public interface AgentRunService {
      *         PLAN retry finds the ticket's PLAN runs of the day used
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_HELD when
      *         a concurrent release took the held run first; STA_AGENT_RUN_NOT_FIREABLE when the held run's
-     *         agent cannot be fired, which keeps the hold
+     *         agent cannot be fired, which keeps the hold; STA_AGENT_RUN_HELD_DURING_RETRY when a FIX retry
+     *         finds under its locks a run held after it read the ticket
      */
     AgentRunResponse retry(User user, UUID organizationId, UUID boardId, UUID ticketId);
 

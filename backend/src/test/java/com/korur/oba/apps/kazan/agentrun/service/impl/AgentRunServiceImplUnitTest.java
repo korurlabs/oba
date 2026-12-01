@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -34,6 +35,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
+import jakarta.persistence.EntityManager;
 import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
@@ -52,6 +54,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
 import com.korur.oba.apps.kaya.identity.service.UserAuditRecorder;
+import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.service.AgentRunServiceLogConstant;
@@ -81,6 +84,7 @@ import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentWorkflowVersionQueryService;
+import com.korur.oba.apps.kazan.agentrun.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentWorkflowVersionValidator;
 import com.korur.oba.apps.kazan.board.entity.Board;
@@ -170,6 +174,8 @@ class AgentRunServiceImplUnitTest {
     private FileScopeOverlap fileScopeOverlap;
     @Mock
     private AgentRunTicketReporter agentRunTicketReporter;
+    @Mock
+    private EntityManager entityManager;
 
     private AgentRunServiceImpl service;
 
@@ -186,7 +192,8 @@ class AgentRunServiceImplUnitTest {
                 new AgentWorkflowVersionValidator(organizationMemberQueryService, loggingService), new AgentRunProperties(), agentRoutineService, ticketQueryService, ticketService, commentService,
                 userQueryService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, boardAccessService, agentValidator, userAuditRecorder,
-                githubClient, agentPullRequestServiceProvider, fileScopeOverlap, agentRunTicketReporter);
+                githubClient, agentPullRequestServiceProvider, fileScopeOverlap, agentRunTicketReporter,
+                new AgentPullRequestValidator(loggingService), entityManager);
     }
 
     // ---------- fixtures ----------
@@ -1491,6 +1498,9 @@ class AgentRunServiceImplUnitTest {
     @Nested
     class Retry {
 
+        private static final String HELD_HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
+        private static final String HELD_PATH = ".claude/settings.json";
+
         private final UUID planId = UUID.randomUUID();
 
         private Ticket ticketWith(TicketStatus status, UUID... assigneeIds) {
@@ -1590,13 +1600,16 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
-        // A DONE ticket is a person's decision that the work is over, so a hold left on it is not released.
+        // A DONE ticket is a person's decision that the work is over, so a hold left on it is not released,
+        // neither before the locks nor under them.
         @Test
         void retry_doneTicketWhosePullRequestHoldsARun_throwsConflictAndReleasesNothing() {
             Ticket ticket = ticketWith(TicketStatus.DONE, agentId);
-            lenient().when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId,
-                    AgentPullRequestState.OPEN)).thenReturn(Optional.of(AgentPullRequest.builder().ticketId(ticketId)
-                    .heldRunKind(AgentRunKind.FIX).build()));
+            AgentPullRequest held = AgentPullRequest.builder().id(UUID.randomUUID()).ticketId(ticketId)
+                    .state(AgentPullRequestState.OPEN).heldRunKind(AgentRunKind.FIX).build();
+            when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
+                    .thenReturn(Optional.of(held));
+            when(agentPullRequestRepository.findByIdForUpdate(held.getId())).thenReturn(Optional.of(held));
             lastRun(AgentRunKind.FIX, AgentRunState.SUCCEEDED);
             when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(true);
             noOpenRun();
@@ -1706,6 +1719,56 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).existsByTicketIdAndStateIn(any(), any());
             verify(agentRunRepository, never()).saveAndFlush(any());
             verifyNoInteractions(applicationEventPublisher);
+        }
+
+        // The fire of the FIX run a send queued held it while the retry waited for the locks: its comments
+        // are the pending fix again, and the person pressed Retry without seeing the held paths. A retry
+        // that missed the hold would queue the same comments a second time, so the hold is read under the
+        // locks and refuses the retry.
+        @Test
+        void retry_fixRunHeldByItsFireWhileTheRetryWaitedForTheLocks_throwsConflictAndQueuesNothing() {
+            Ticket ticket = ticketWith(TicketStatus.IN_REVIEW, agentId);
+            AgentPullRequest pullRequest = AgentPullRequest.builder().id(UUID.randomUUID()).ticketId(ticketId)
+                    .state(AgentPullRequestState.OPEN).build();
+            when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
+                    .thenReturn(Optional.of(pullRequest));
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            // The locking query keeps the row as the check before the locks read it; only reading it again
+            // under the lock shows the hold the fire stored meanwhile.
+            doAnswer((InvocationOnMock invocation) -> {
+                pullRequest.setHeldRunKind(AgentRunKind.FIX);
+                pullRequest.setHeldHeadSha(HELD_HEAD_SHA);
+                pullRequest.setHeldPaths(new String[] {HELD_PATH});
+                pullRequest.setFixPending(true);
+                return null;
+            }).when(entityManager).refresh(pullRequest);
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(true);
+            AgentRun queuedBySend = failedFixRun(1L);
+            queuedBySend.setState(AgentRunState.QUEUED);
+            AgentRun heldAtFire = failedFixRun(1L);
+            heldAtFire.setState(AgentRunState.CANCELLED);
+            when(agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId))
+                    .thenReturn(Optional.of(queuedBySend), Optional.of(heldAtFire));
+            // What a retry that missed the hold would go on to find, so it would queue the comments again.
+            lenient().when(agentPlanRepository.findByIdAndState(planId, AgentPlanState.APPROVED)).thenReturn(
+                    Optional.of(AgentPlan.builder().id(planId).state(AgentPlanState.APPROVED).build()));
+            lenient().when(agentRoutineService.findFiringOwner(organizationId, agentId))
+                    .thenReturn(Optional.of(ownerId));
+            lenient().when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
+                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+
+            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoard().getId(), ticketId))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAZ_STA_047");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(AgentPullRequestConstant.FIELD_TICKET_ID, ticketId.toString())
+                                .containsEntry(AgentPullRequestConstant.FIELD_HELD_HEAD_SHA, HELD_HEAD_SHA)
+                                .containsEntry(AgentPullRequestConstant.FIELD_HELD_PATHS, List.of(HELD_PATH));
+                    });
+            verify(agentRunRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(agentPullRequestServiceProvider, applicationEventPublisher);
+            assertThat(pullRequest.getHeldRunKind()).isEqualTo(AgentRunKind.FIX);
+            assertThat(pullRequest.isFixPending()).isTrue();
         }
 
         @Test

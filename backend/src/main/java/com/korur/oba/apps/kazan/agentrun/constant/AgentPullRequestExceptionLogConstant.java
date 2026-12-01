@@ -23,6 +23,8 @@ public final class AgentPullRequestExceptionLogConstant {
             + "send named: pullRequestId={}, ticketId={}, heldHeadSha={}, namedHeldHeadSha={}";
     public static final String REVIEW_SENT_MEANWHILE = "Review not sent, a fix run took review comments since they "
             + "were read: ticketId={}, servedBefore={}, servedNow={}";
+    public static final String RUN_HELD_DURING_RETRY = "Run not retried, a run was held on the pull request while "
+            + "the retry waited: pullRequestId={}, ticketId={}, heldRunKind={}, heldHeadSha={}";
     public static final String GITHUB_NOT_CONFIGURED =
             "Review not sent, GitHub is not connected for the organization: ticketId={}, organizationId={}";
 }

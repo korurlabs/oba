@@ -129,6 +129,25 @@ public class AgentPullRequestValidator {
     }
 
     /**
+     * Builds the refusal for a retry that finds under its locks a run held after it read the ticket: the
+     * check before a fire held the run while the retry waited. The held run's review comments are the pull
+     * request's pending fix again, so queuing them for the retry as well would send them to the agent
+     * twice. The person pressed Retry without having seen the held agent configuration paths, so the
+     * retry does not release the hold either. The refusal names the head the run is held on and the paths
+     * that hold it, so the reloaded panel shows what the next retry releases.
+     *
+     * @param pullRequest the pull request under its row lock, with the run held
+     * @return STA_AGENT_RUN_HELD_DURING_RETRY naming the ticket, the held head and the held paths
+     */
+    public ConflictException heldDuringRetry(AgentPullRequest pullRequest) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentPullRequestExceptionLogConstant.RUN_HELD_DURING_RETRY,
+                pullRequest.getId(), pullRequest.getTicketId(), pullRequest.getHeldRunKind(),
+                pullRequest.getHeldHeadSha());
+        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_HELD_DURING_RETRY,
+                heldErrorValues(pullRequest));
+    }
+
+    /**
      * Builds the refusal for a review send whose comments were read before another send, or the pending
      * fix, queued a FIX run that took comments: that run may serve some of the same comments, and a
      * second FIX run would ask the agent to fix them twice and spend a fix run on it.

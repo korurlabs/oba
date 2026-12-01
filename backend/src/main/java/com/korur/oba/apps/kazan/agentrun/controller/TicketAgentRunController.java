@@ -74,7 +74,8 @@ public class TicketAgentRunController {
             @ApiResponse(responseCode = "409", description = "The ticket has an open run (KAZ_STA_021), "
                     + "nothing to retry (KAZ_STA_028), also when the held run's plan is no longer APPROVED, another "
                     + "release took the held run first (KAZ_STA_035), the held run's agent cannot be fired and the "
-                    + "hold stays (KAZ_STA_036), or the pull request's new head holds the run again (KAZ_STA_037)"),
+                    + "hold stays (KAZ_STA_036), the pull request's new head holds the run again (KAZ_STA_037), or "
+                    + "a run was held while the retry waited, so it stays held (KAZ_STA_047)"),
             @ApiResponse(responseCode = "422", description = "The agent is no longer assigned or cannot be "
                     + "started (KAZ_VAL_066)"),
             @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day "
