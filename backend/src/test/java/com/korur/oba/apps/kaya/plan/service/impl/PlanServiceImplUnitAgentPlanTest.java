@@ -1,0 +1,399 @@
+package com.korur.oba.apps.kaya.plan.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
+import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
+import com.korur.oba.apps.kaya.plan.entity.Plan;
+import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
+import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
+import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
+import com.korur.oba.apps.kaya.plan.enums.PlanKind;
+import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
+import com.korur.oba.apps.kaya.plan.enums.PlanVersionSource;
+import com.korur.oba.apps.kaya.plan.event.AgentPlanReviewedEvent;
+import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
+import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
+import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
+import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.util.FileHashUtil;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
+import com.korur.oba.shrine.identity.entity.User;
+
+/**
+ * The AGENT plan rules of {@link PlanServiceImpl}: how an agent run submits a version, who may decide it,
+ * that a decision is final and queues the run after commit, and that no session delivery marks AGENT
+ * feedback delivered.
+ */
+@ExtendWith(MockitoExtension.class)
+class PlanServiceImplUnitAgentPlanTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-01T10:00:00Z");
+
+    @Mock
+    private PlanRepository planRepository;
+    @Mock
+    private PlanVersionRepository planVersionRepository;
+    @Mock
+    private PlanFeedbackRepository planFeedbackRepository;
+    @Mock
+    private UserAccessHelper userAccessHelper;
+    @Mock
+    private AgentValidator agentValidator;
+    @Mock
+    private PlanMapper planMapper;
+    @Mock
+    private ApplicationEventPublisher applicationEventPublisher;
+
+    private PlanServiceImpl planService;
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID ticketId = UUID.randomUUID();
+    private final UUID repositoryId = UUID.randomUUID();
+    private final UUID agentUserId = UUID.randomUUID();
+    private final User admin = User.builder().id(UUID.randomUUID()).build();
+
+    @BeforeEach
+    void setUp() {
+        planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
+                userAccessHelper, agentValidator, planMapper, new LoggingService(), applicationEventPublisher,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private Plan agentPlan(PlanReviewState state, int latest) {
+        return Plan.builder().id(UUID.randomUUID()).organizationId(organizationId).repositoryId(repositoryId)
+                .kind(PlanKind.AGENT).ticketId(ticketId).title("t").userId(agentUserId).reviewState(state)
+                .latestVersionNumber(latest).build();
+    }
+
+    private PlanVersion versionOf(Plan plan, int number) {
+        return PlanVersion.builder().id(UUID.randomUUID()).planId(plan.getId()).number(number)
+                .lineCount(10).build();
+    }
+
+    private PlanVersion givenLockedPlanWithVersion(Plan plan, int number) {
+        PlanVersion version = versionOf(plan, number);
+        when(planRepository.findByIdAndOrganizationIdForUpdate(plan.getId(), organizationId))
+                .thenReturn(Optional.of(plan));
+        when(planVersionRepository.findByPlanIdAndNumber(plan.getId(), number)).thenReturn(Optional.of(version));
+        return version;
+    }
+
+    private void givenFeedbackSaved() {
+        when(planMapper.toFeedbackEntity(any(), any(), any(), any()))
+                .thenReturn(PlanFeedback.builder().id(UUID.randomUUID()).build());
+        when(planFeedbackRepository.save(any(PlanFeedback.class)))
+                .thenAnswer((org.mockito.invocation.InvocationOnMock call) -> call.getArgument(0));
+    }
+
+    @Nested
+    class GiveFeedbackOnAgentPlan {
+
+        @Test
+        void approve_adminOnOpenPlan_approvesAndPublishesTheReviewedEvent() {
+            Plan plan = agentPlan(PlanReviewState.OPEN, 2);
+            PlanVersion version = givenLockedPlanWithVersion(plan, 2);
+            givenFeedbackSaved();
+
+            planService.giveFeedback(admin, organizationId, plan.getId(),
+                    new PlanFeedbackRequest(2, PlanFeedbackDecision.APPROVE, null, null, null, null));
+
+            assertEquals(PlanReviewState.APPROVED, plan.getReviewState());
+            assertEquals(1, plan.getOpenFeedbackCount());
+            verify(userAccessHelper).requireAdmin(admin, organizationId);
+            verify(userAccessHelper, never()).requireAdminOrSelf(any(), any(), any());
+            verify(applicationEventPublisher).publishEvent(
+                    new AgentPlanReviewedEvent(organizationId, ticketId, plan.getId(), version.getId()));
+        }
+
+        @Test
+        void requestChanges_adminOnOpenPlan_marksChangesRequestedAndPublishesTheEvent() {
+            Plan plan = agentPlan(PlanReviewState.OPEN, 1);
+            PlanVersion version = givenLockedPlanWithVersion(plan, 1);
+            givenFeedbackSaved();
+
+            planService.giveFeedback(admin, organizationId, plan.getId(),
+                    new PlanFeedbackRequest(1, PlanFeedbackDecision.REQUEST_CHANGES, "split the migration",
+                            null, null, null));
+
+            assertEquals(PlanReviewState.CHANGES_REQUESTED, plan.getReviewState());
+            verify(applicationEventPublisher).publishEvent(
+                    new AgentPlanReviewedEvent(organizationId, ticketId, plan.getId(), version.getId()));
+        }
+
+        @Test
+        void approve_theAgentOfThePlan_throwsForbiddenAndRecordsNothing() {
+            Plan plan = agentPlan(PlanReviewState.OPEN, 1);
+            givenLockedPlanWithVersion(plan, 1);
+            User own = User.builder().id(agentUserId).build();
+
+            ForbiddenException refusal = assertThrows(ForbiddenException.class, () -> planService.giveFeedback(
+                    own, organizationId, plan.getId(),
+                    new PlanFeedbackRequest(1, PlanFeedbackDecision.APPROVE, null, null, null, null)));
+
+            assertEquals(ExceptionSecurityError.INCORRECT_ROLE.getCode(), refusal.getErrorCode());
+            verify(planFeedbackRepository, never()).save(any());
+            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+        }
+
+        @Test
+        void approve_memberWithoutAdminRole_isRefusedAndRecordsNothing() {
+            Plan plan = agentPlan(PlanReviewState.OPEN, 1);
+            givenLockedPlanWithVersion(plan, 1);
+            doThrow(new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE))
+                    .when(userAccessHelper).requireAdmin(admin, organizationId);
+
+            assertThrows(ForbiddenException.class, () -> planService.giveFeedback(admin, organizationId,
+                    plan.getId(), new PlanFeedbackRequest(1, PlanFeedbackDecision.APPROVE, null, null, null, null)));
+
+            verify(planFeedbackRepository, never()).save(any());
+            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+        }
+
+        @Test
+        void approve_planAlreadyDecided_throwsConflictAndRecordsNothing() {
+            Plan plan = agentPlan(PlanReviewState.APPROVED, 1);
+            givenLockedPlanWithVersion(plan, 1);
+
+            ConflictException refusal = assertThrows(ConflictException.class, () -> planService.giveFeedback(
+                    admin, organizationId, plan.getId(),
+                    new PlanFeedbackRequest(1, PlanFeedbackDecision.APPROVE, null, null, null, null)));
+
+            assertEquals("KAY_PLN_005", refusal.getErrorCode());
+            verify(planFeedbackRepository, never()).save(any());
+            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+        }
+
+        @Test
+        void requestChanges_planAlreadySentBack_throwsConflict() {
+            Plan plan = agentPlan(PlanReviewState.CHANGES_REQUESTED, 1);
+            givenLockedPlanWithVersion(plan, 1);
+
+            assertThrows(ConflictException.class, () -> planService.giveFeedback(admin, organizationId,
+                    plan.getId(), new PlanFeedbackRequest(1, PlanFeedbackDecision.REQUEST_CHANGES, "again",
+                            null, null, null)));
+
+            verify(planFeedbackRepository, never()).save(any());
+        }
+
+        @Test
+        void comment_onAgentPlan_isNotADecisionAndQueuesNothing() {
+            Plan plan = agentPlan(PlanReviewState.OPEN, 1);
+            givenLockedPlanWithVersion(plan, 1);
+            givenFeedbackSaved();
+
+            planService.giveFeedback(admin, organizationId, plan.getId(),
+                    new PlanFeedbackRequest(1, PlanFeedbackDecision.COMMENT, "why this file?", null, null, null));
+
+            assertEquals(PlanReviewState.OPEN, plan.getReviewState());
+            verify(userAccessHelper, never()).requireAdmin(any(), any());
+            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+        }
+
+        @Test
+        void approve_planOfASession_checksAdminOrSelfAndPublishesNoAgentEvent() {
+            Plan plan = Plan.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .repositoryId(repositoryId).kind(PlanKind.SESSION).title("t").userId(admin.getId())
+                    .latestVersionNumber(1).build();
+            givenLockedPlanWithVersion(plan, 1);
+            givenFeedbackSaved();
+
+            planService.giveFeedback(admin, organizationId, plan.getId(),
+                    new PlanFeedbackRequest(1, PlanFeedbackDecision.APPROVE, null, null, null, null));
+
+            verify(userAccessHelper).requireAdminOrSelf(admin, organizationId, admin.getId());
+            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+        }
+    }
+
+    @Nested
+    class WithdrawFeedbackOnAgentPlan {
+
+        @Test
+        void decision_onAgentPlan_throwsConflictBecauseItQueuedARun() {
+            Plan plan = agentPlan(PlanReviewState.APPROVED, 1);
+            UUID feedbackId = UUID.randomUUID();
+            PlanFeedback feedback = PlanFeedback.builder().id(feedbackId).planId(plan.getId())
+                    .reviewerId(admin.getId()).decision(PlanFeedbackDecision.APPROVE).build();
+            when(planRepository.findByIdAndOrganizationIdForUpdate(plan.getId(), organizationId))
+                    .thenReturn(Optional.of(plan));
+            when(planFeedbackRepository.findByIdAndPlanId(feedbackId, plan.getId()))
+                    .thenReturn(Optional.of(feedback));
+
+            ConflictException refusal = assertThrows(ConflictException.class,
+                    () -> planService.withdrawFeedback(admin, organizationId, plan.getId(), feedbackId));
+
+            assertEquals("KAY_PLN_006", refusal.getErrorCode());
+            verify(planFeedbackRepository, never()).delete(any(PlanFeedback.class));
+            assertEquals(PlanReviewState.APPROVED, plan.getReviewState());
+        }
+
+        @Test
+        void comment_onAgentPlan_isWithdrawn() {
+            Plan plan = agentPlan(PlanReviewState.OPEN, 1);
+            plan.setOpenFeedbackCount(1);
+            UUID feedbackId = UUID.randomUUID();
+            PlanFeedback feedback = PlanFeedback.builder().id(feedbackId).planId(plan.getId())
+                    .reviewerId(admin.getId()).decision(PlanFeedbackDecision.COMMENT).build();
+            when(planRepository.findByIdAndOrganizationIdForUpdate(plan.getId(), organizationId))
+                    .thenReturn(Optional.of(plan));
+            when(planFeedbackRepository.findByIdAndPlanId(feedbackId, plan.getId()))
+                    .thenReturn(Optional.of(feedback));
+
+            planService.withdrawFeedback(admin, organizationId, plan.getId(), feedbackId);
+
+            verify(planFeedbackRepository).delete(feedback);
+            assertEquals(0, plan.getOpenFeedbackCount());
+        }
+    }
+
+    @Nested
+    class Acknowledge {
+
+        @Test
+        void agentPlanFeedback_isNeverMarkedDelivered() {
+            Plan plan = agentPlan(PlanReviewState.APPROVED, 1);
+            UUID feedbackId = UUID.randomUUID();
+            when(planFeedbackRepository.findPlanIdsOfPending(anyCollection())).thenReturn(List.of(plan.getId()));
+            when(planRepository.findByIdAndOrganizationIdForUpdate(plan.getId(), organizationId))
+                    .thenReturn(Optional.of(plan));
+            MachinePrincipal principal = mock(MachinePrincipal.class);
+            when(principal.organizationId()).thenReturn(organizationId);
+            when(principal.userId()).thenReturn(agentUserId);
+
+            int acknowledged = planService.acknowledge(principal, "session-1", List.of(feedbackId));
+
+            assertEquals(0, acknowledged);
+            verify(planFeedbackRepository, never()).markDelivered(any(), any(), any(), any());
+        }
+    }
+
+    @Nested
+    class SubmitAgentVersion {
+
+        @Test
+        void noPlanYet_createsAnAgentPlanAndStoresVersionOne() {
+            when(planRepository.findByOrganizationIdAndTicketIdAndKind(organizationId, ticketId, PlanKind.AGENT))
+                    .thenReturn(Optional.empty());
+            Plan created = agentPlan(PlanReviewState.OPEN, 0);
+            when(planRepository.save(any(Plan.class))).thenAnswer((org.mockito.invocation.InvocationOnMock call) -> {
+                Plan saved = call.getArgument(0);
+                return saved.getId() == null ? created : saved;
+            });
+            when(planVersionRepository.save(any(PlanVersion.class)))
+                    .thenAnswer((org.mockito.invocation.InvocationOnMock call) -> call.getArgument(0));
+
+            PlanVersion version = planService.submitAgentVersion(organizationId, ticketId, agentUserId,
+                    repositoryId, "Plan title", "line one\nline two\nline three");
+
+            assertEquals(1, version.getNumber());
+            assertEquals(PlanVersionSource.AGENT_RUN, version.getSource());
+            assertEquals(3, version.getLineCount());
+            assertEquals(NOW, version.getCapturedAt());
+            assertEquals(FileHashUtil.sha256Hex("line one\nline two\nline three".getBytes(StandardCharsets.UTF_8)),
+                    version.getContentSha256());
+            assertEquals(created.getId(), version.getPlanId());
+            ArgumentCaptor<Plan> plans = ArgumentCaptor.forClass(Plan.class);
+            verify(planRepository, org.mockito.Mockito.atLeast(2)).save(plans.capture());
+            Plan first = plans.getAllValues().get(0);
+            assertEquals(PlanKind.AGENT, first.getKind());
+            assertEquals(ticketId, first.getTicketId());
+            assertEquals(organizationId, first.getOrganizationId());
+            assertEquals(agentUserId, first.getUserId());
+            assertEquals(1, created.getLatestVersionNumber());
+            assertEquals(PlanReviewState.OPEN, created.getReviewState());
+            assertEquals("Plan title", created.getTitle());
+        }
+
+        @Test
+        void existingDecidedPlan_addsNextVersionAndReopensReview() {
+            Plan existing = agentPlan(PlanReviewState.CHANGES_REQUESTED, 2);
+            UUID newRepositoryId = UUID.randomUUID();
+            UUID newAgentId = UUID.randomUUID();
+            when(planRepository.findByOrganizationIdAndTicketIdAndKind(organizationId, ticketId, PlanKind.AGENT))
+                    .thenReturn(Optional.of(existing));
+            when(planRepository.findByIdAndOrganizationIdForUpdate(existing.getId(), organizationId))
+                    .thenReturn(Optional.of(existing));
+            when(planVersionRepository.save(any(PlanVersion.class)))
+                    .thenAnswer((org.mockito.invocation.InvocationOnMock call) -> call.getArgument(0));
+
+            PlanVersion version = planService.submitAgentVersion(organizationId, ticketId, newAgentId,
+                    newRepositoryId, "Second try", "revised");
+
+            assertEquals(3, version.getNumber());
+            assertEquals(3, existing.getLatestVersionNumber());
+            assertEquals(PlanReviewState.OPEN, existing.getReviewState());
+            assertEquals(newAgentId, existing.getUserId());
+            assertEquals(newRepositoryId, existing.getRepositoryId());
+            assertEquals("Second try", existing.getTitle());
+            assertEquals(NOW, existing.getLastChangedAt());
+            verify(planRepository).save(existing);
+        }
+
+        @Test
+        void titleLongerThanTheLimit_isTruncated() {
+            Plan existing = agentPlan(PlanReviewState.OPEN, 0);
+            when(planRepository.findByOrganizationIdAndTicketIdAndKind(organizationId, ticketId, PlanKind.AGENT))
+                    .thenReturn(Optional.of(existing));
+            when(planRepository.findByIdAndOrganizationIdForUpdate(existing.getId(), organizationId))
+                    .thenReturn(Optional.of(existing));
+            when(planVersionRepository.save(any(PlanVersion.class)))
+                    .thenAnswer((org.mockito.invocation.InvocationOnMock call) -> call.getArgument(0));
+
+            planService.submitAgentVersion(organizationId, ticketId, agentUserId, repositoryId, "x".repeat(450), "c");
+
+            assertEquals(300, existing.getTitle().length());
+        }
+
+        @Test
+        void singleLineContent_countsOneLine() {
+            Plan existing = agentPlan(PlanReviewState.OPEN, 0);
+            when(planRepository.findByOrganizationIdAndTicketIdAndKind(organizationId, ticketId, PlanKind.AGENT))
+                    .thenReturn(Optional.of(existing));
+            when(planRepository.findByIdAndOrganizationIdForUpdate(existing.getId(), organizationId))
+                    .thenReturn(Optional.of(existing));
+            when(planVersionRepository.save(any(PlanVersion.class)))
+                    .thenAnswer((org.mockito.invocation.InvocationOnMock call) -> call.getArgument(0));
+
+            PlanVersion version = planService.submitAgentVersion(organizationId, ticketId, agentUserId,
+                    repositoryId, "t", "only line");
+
+            assertEquals(1, version.getLineCount());
+            assertSame(existing.getId(), version.getPlanId());
+        }
+    }
+}

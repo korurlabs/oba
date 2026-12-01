@@ -1,0 +1,79 @@
+package com.korur.oba.apps.kaya.agentwork.listener;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.plan.event.AgentPlanReviewedEvent;
+import com.korur.oba.dojo.logging.service.LoggingService;
+
+@ExtendWith(MockitoExtension.class)
+class AgentPlanReviewedListenerUnitTest {
+
+    @Mock
+    private AgentPlanVersionRepository agentPlanVersionRepository;
+    @Mock
+    private AgentRunService agentRunService;
+
+    private AgentPlanReviewedListener listener;
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID ticketId = UUID.randomUUID();
+    private final UUID planId = UUID.randomUUID();
+    private final UUID planVersionId = UUID.randomUUID();
+
+    @BeforeEach
+    void setUp() {
+        listener = new AgentPlanReviewedListener(agentPlanVersionRepository, agentRunService, new LoggingService());
+    }
+
+    @Test
+    void onAgentPlanReviewed_versionOfTheRunTable_queuesTheRunOfItsTicket() {
+        UUID rowId = UUID.randomUUID();
+        AgentPlanVersion row = AgentPlanVersion.builder().id(rowId).ticketId(ticketId).build();
+        when(agentPlanVersionRepository.findByPlanVersionId(planVersionId)).thenReturn(Optional.of(row));
+
+        listener.onAgentPlanReviewed(new AgentPlanReviewedEvent(organizationId, ticketId, planId, planVersionId));
+
+        verify(agentRunService).queueAfterDecision(ticketId, rowId);
+    }
+
+    @Test
+    void onAgentPlanReviewed_noRowForTheVersion_queuesNothing() {
+        when(agentPlanVersionRepository.findByPlanVersionId(planVersionId)).thenReturn(Optional.empty());
+
+        listener.onAgentPlanReviewed(new AgentPlanReviewedEvent(organizationId, ticketId, planId, planVersionId));
+
+        verifyNoInteractions(agentRunService);
+    }
+
+    @Test
+    void onAgentPlanReviewed_queueingFails_doesNotRethrow() {
+        UUID rowId = UUID.randomUUID();
+        AgentPlanVersion row = AgentPlanVersion.builder().id(rowId).ticketId(ticketId).build();
+        when(agentPlanVersionRepository.findByPlanVersionId(planVersionId)).thenReturn(Optional.of(row));
+        doThrow(new IllegalStateException("queue down")).when(agentRunService).queueAfterDecision(ticketId, rowId);
+
+        assertDoesNotThrow(() -> listener.onAgentPlanReviewed(
+                new AgentPlanReviewedEvent(organizationId, ticketId, planId, planVersionId)));
+
+        verify(agentRunService).queueAfterDecision(ticketId, rowId);
+    }
+}

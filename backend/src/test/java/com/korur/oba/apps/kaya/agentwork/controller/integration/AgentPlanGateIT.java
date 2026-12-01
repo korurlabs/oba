@@ -1,0 +1,291 @@
+package com.korur.oba.apps.kaya.agentwork.controller.integration;
+
+// 1. Framework-level
+import org.springframework.test.web.servlet.ResultActions;
+
+// 2. Third-party
+import org.awaitility.Awaitility;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+// 3. Java SDK
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
+import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
+import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
+import com.korur.oba.dojo.util.FileHashUtil;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * The plan gate of an agent run end to end: the run's agent submits its plan on its machine token, people
+ * decide it as plan feedback in Kaya, and the decision queues the next run. Everything is the real
+ * application; only the vendor client is a spy.
+ *
+ * What a plan gate protects: an approval lets an agent change a repository, so only a human ADMIN or OWNER
+ * decides, never an agent credential and never a member; a decision queues exactly one run; and the
+ * feedback on an agent's plan reaches the agent only through the brief of that run, never through the
+ * session-start delivery of Kaya plan feedback.
+ */
+class AgentPlanGateIT extends AbstractAgentRunIT {
+
+    private static final String PLAN_DECIDED = "KAY_PLN_005";
+    private static final String WORKFLOW_NOT_PUBLISHED = "KAY_AGW_026";
+    private static final String PENDING_FEEDBACK = "/kaya/delivery/plan-feedback";
+
+    private String agentId;
+    private String agentToken;
+    private String machineToken;
+    private String ticketId;
+    private String planRunId;
+    private String planId;
+    private String secondAgentId;
+    private String secondMachineToken;
+
+    @BeforeEach
+    void setUpSubmittedPlan() throws Exception {
+        // An agent may plan a change only to a repository its organization keeps ACTIVE in Kaya.
+        listActiveRepository(APPROVAL_REPOSITORY);
+        agentId = fireableAgent();
+        agentToken = issueToken(tenant, agentId);
+        machineToken = issueMachineToken(agentId);
+        ticketId = createTicket(agentId);
+        planRunId = runIdOf(ticketId, agentId);
+        awaitFired(planRunId);
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + planRunId + "/start"),
+                        "{\"sessionId\":\"session-plan\"}"))
+                .andExpect(status().isOk());
+        planId = read(mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + planRunId + "/plan"),
+                        "{\"repository\":\"" + APPROVAL_REPOSITORY + "\",\"content\":\"# Plan\\nChange the lookup.\","
+                                + "\"fileScope\":[\"backend/src/\"]}"))
+                .andExpect(status().is2xxSuccessful()).andReturn(), "$.data.planId");
+    }
+
+    /** Connects the GitHub repository to the tenant in Kaya under its normalised remote, ACTIVE. */
+    private void listActiveRepository(String repositoryFullName) {
+        jdbcTemplate.update("""
+                INSERT INTO kaya.repositories (organization_id, name, remote_url, status)
+                VALUES (?::uuid, ?, ?, 'ACTIVE'::repository_repository_status_enum)
+                """, tenant.id(), repositoryFullName.substring(repositoryFullName.indexOf('/') + 1),
+                "github.com/" + repositoryFullName);
+    }
+
+    private static String feedbackPath(String planId) {
+        return "/kaya/plans/" + planId + "/feedback";
+    }
+
+    private static String decision(String decision, String comment) {
+        String commentField = comment == null ? "" : ",\"comment\":\"" + comment + "\"";
+        return "{\"versionNumber\":1,\"decision\":\"" + decision + "\"" + commentField + "}";
+    }
+
+    private ResultActions decideAsAdmin(String decision, String comment) throws Exception {
+        return mockMvc.perform(in(tenant, post(feedbackPath(planId)), jwtOf(tenant.admin().getUser()),
+                decision(decision, comment)));
+    }
+
+    /** The plan run ends once its plan is submitted, so a decision can queue the next run. */
+    private void finishPlanRun() throws Exception {
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + planRunId + "/finish"), null))
+                .andExpect(status().isOk());
+    }
+
+    private long runsOfKind(String kind) {
+        return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = ?::kaya_agent_run_kind_enum", ticketId, kind);
+    }
+
+    private String reviewState() {
+        return jdbcTemplate.queryForObject("SELECT review_state::text FROM kaya.plans WHERE id = ?::uuid",
+                String.class, planId);
+    }
+
+    private void assertNoDecisionStored() {
+        assertEquals(0L, count("SELECT count(*) FROM kaya.plan_feedback WHERE plan_id = ?::uuid "
+                + "AND decision <> 'COMMENT'::plan_plan_feedback_decision_enum", planId));
+        assertEquals("OPEN", reviewState());
+        assertEquals(0L, runsOfKind("BUILD"));
+    }
+
+    @Test
+    void submitPlan_runsAgentOnItsMachineToken_storesAnOpenAgentPlanOfTheTicket() {
+        Map<String, Object> plan = jdbcTemplate.queryForMap("SELECT kind::text AS kind, ticket_id::text AS ticket_id, "
+                + "user_id::text AS user_id, review_state::text AS review_state, latest_version_number "
+                + "FROM kaya.plans WHERE id = ?::uuid", planId);
+        assertEquals("AGENT", plan.get("kind"));
+        assertEquals(ticketId, plan.get("ticket_id"));
+        assertEquals(agentId, plan.get("user_id"));
+        assertEquals("OPEN", plan.get("review_state"));
+        assertEquals(1, plan.get("latest_version_number"));
+        assertEquals(1L, count("SELECT count(*) FROM kaya.agent_plan_versions WHERE plan_id = ?::uuid "
+                + "AND run_id = ?::uuid AND repository_full_name = ?", planId, planRunId, APPROVAL_REPOSITORY));
+    }
+
+    @Test
+    void approve_adminOfTheOrganization_queuesTheBuildRunOfTheApprovedVersion() throws Exception {
+        finishPlanRun();
+
+        decideAsAdmin("APPROVE", null).andExpect(status().is2xxSuccessful());
+
+        assertEquals("APPROVED", reviewState());
+        Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(1L, runsOfKind("BUILD")));
+        assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs r JOIN kaya.agent_plan_versions v "
+                + "ON v.id = r.plan_id WHERE r.ticket_id = ?::uuid AND r.kind = 'BUILD'::kaya_agent_run_kind_enum "
+                + "AND v.plan_id = ?::uuid AND r.agent_user_id = ?::uuid", ticketId, planId, agentId));
+    }
+
+    @Test
+    void approve_decisionGivenTwice_isRefusedAndQueuesOneBuildRun() throws Exception {
+        finishPlanRun();
+        decideAsAdmin("APPROVE", null).andExpect(status().is2xxSuccessful());
+        Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(1L, runsOfKind("BUILD")));
+
+        decideAsAdmin("APPROVE", null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value(PLAN_DECIDED));
+
+        assertEquals(1L, runsOfKind("BUILD"));
+    }
+
+    @Test
+    void requestChanges_adminOfTheOrganization_queuesAPlanRunWhoseBriefCarriesTheFeedback() throws Exception {
+        finishPlanRun();
+
+        decideAsAdmin("REQUEST_CHANGES", "Keep the old lookup for the API clients.")
+                .andExpect(status().is2xxSuccessful());
+
+        assertEquals("CHANGES_REQUESTED", reviewState());
+        Awaitility.await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertEquals(2L, runsOfKind("PLAN")));
+        assertEquals(0L, runsOfKind("BUILD"));
+        String replanRunId = jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
+                + "AND kind = 'PLAN'::kaya_agent_run_kind_enum AND id <> ?::uuid", String.class, ticketId, planRunId);
+        awaitFired(replanRunId);
+
+        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + replanRunId + "/start"),
+                        "{\"sessionId\":\"session-replan\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("PLAN"))
+                .andExpect(jsonPath("$.data.earlierPlans.length()").value(1))
+                .andExpect(jsonPath("$.data.earlierPlans[0].versionNumber").value(1))
+                .andExpect(jsonPath("$.data.earlierPlans[0].state").value("REJECTED"))
+                .andExpect(jsonPath("$.data.earlierPlans[0].decisionComment")
+                        .value("Keep the old lookup for the API clients."));
+    }
+
+    @Test
+    void giveFeedback_agentTokenAndMachineToken_areRefusedAndDecideNothing() throws Exception {
+        finishPlanRun();
+
+        assertRefusedToAgentCredentials(agentToken, machineToken, () -> post(feedbackPath(planId)),
+                decision("APPROVE", null));
+        assertRefusedToAgentCredentials(agentToken, machineToken, () -> post(feedbackPath(planId)),
+                decision("REQUEST_CHANGES", "no"));
+
+        assertNoDecisionStored();
+    }
+
+    @Test
+    void giveFeedback_memberOfTheOrganization_isRefusedAndDecidesNothing() throws Exception {
+        finishPlanRun();
+
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), jwtOf(tenant.member().getUser()),
+                        decision("APPROVE", null)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), jwtOf(tenant.member().getUser()),
+                        decision("REQUEST_CHANGES", "no")))
+                .andExpect(status().isForbidden());
+
+        assertNoDecisionStored();
+    }
+
+    @Test
+    void getPendingPlanFeedback_agentPlanOfAnAgentSession_doesNotReturnTheAgentPlanFeedback() throws Exception {
+        finishPlanRun();
+        // A session of the agent's machine is the latest session of the plan, which is what would make a
+        // plan of any other kind deliverable to that session.
+        String sessionId = "agent-plan-" + uniqueSuffix();
+        String sessionRowId = jdbcTemplate.queryForObject("""
+                INSERT INTO kaya.sessions (organization_id, repository_id, machine_id, session_id, title, started_at,
+                                           last_event_at, user_id)
+                SELECT p.organization_id, p.repository_id, m.id, ?, 'agent session', now(), now(), p.user_id
+                FROM kaya.plans p JOIN kaya.machines m ON m.user_id = p.user_id
+                WHERE p.id = ?::uuid
+                RETURNING id::text
+                """, String.class, sessionId, planId);
+        jdbcTemplate.update("UPDATE kaya.plans SET latest_session_id = ?::uuid WHERE id = ?::uuid",
+                sessionRowId, planId);
+        decideAsAdmin("REQUEST_CHANGES", "Split it in two.").andExpect(status().is2xxSuccessful());
+        assertEquals(1L, count("SELECT count(*) FROM kaya.plan_feedback WHERE plan_id = ?::uuid "
+                + "AND delivered_at IS NULL", planId));
+
+        mockMvc.perform(asAgent(machineToken, get(PENDING_FEEDBACK).param("sessionId", sessionId), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+
+        assertEquals(1L, count("SELECT count(*) FROM kaya.plan_feedback WHERE plan_id = ?::uuid "
+                + "AND delivered_at IS NULL", planId));
+    }
+
+    @Test
+    void startRun_publishedWorkflow_servesTheActivePackFileWithItsSha256() throws Exception {
+        String content = "Follow the plan loop of the pack.";
+        String workflowId = publishAgentWorkflow(AgentWorkflowConstant.WORKFLOW_PLAN, content);
+        String secondTicketId = createTicket(createSecondAgent());
+        String secondRunId = runIdOf(secondTicketId, secondAgentId);
+        awaitFired(secondRunId);
+
+        mockMvc.perform(asAgent(secondMachineToken, post(AGENT_RUNS + secondRunId + "/start"),
+                        "{\"sessionId\":\"session-pack\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.workflow.name").value(AgentWorkflowConstant.WORKFLOW_PLAN))
+                .andExpect(jsonPath("$.data.workflow.content").value(content))
+                .andExpect(jsonPath("$.data.workflow.sha256")
+                        .value(FileHashUtil.sha256Hex(content.getBytes(StandardCharsets.UTF_8))));
+
+        assertEquals(workflowId, run(secondRunId).get("workflow_id"));
+        assertEquals(workflowSha256(workflowId), FileHashUtil.sha256Hex(content.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void startRun_packWithoutThePlanWorkflow_failsTheRunWithWorkflowNotPublished() throws Exception {
+        String secondTicketId = createTicket(createSecondAgent());
+        String secondRunId = runIdOf(secondTicketId, secondAgentId);
+        awaitFired(secondRunId);
+        // The required pack delivers the build and fix workflows but not the plan workflow.
+        unpublishAgentWorkflows();
+        AgentWorkflowFixture.publish(jdbcTemplate, UUID.fromString(tenant.id()),
+                UUID.fromString(ownerUserId(tenant)), Map.of(AgentWorkflowConstant.WORKFLOW_BUILD, "build",
+                        AgentWorkflowConstant.WORKFLOW_FIX, "fix"));
+
+        mockMvc.perform(asAgent(secondMachineToken, post(AGENT_RUNS + secondRunId + "/start"),
+                        "{\"sessionId\":\"session-missing\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value(WORKFLOW_NOT_PUBLISHED))
+                .andExpect(jsonPath("$.error.errorValues.workflow").value(AgentWorkflowConstant.WORKFLOW_PLAN));
+
+        Map<String, Object> stored = run(secondRunId);
+        assertEquals("FAILED", stored.get("state"));
+        assertEquals(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, stored.get("failure_reason"));
+        assertNull(stored.get("workflow_id"));
+    }
+
+    /**
+     * A second agent with its own machine, whose first plan run is served its workflow after the test changed
+     * the pack; the first agent's plan run was started in setup under the original pack.
+     */
+    private String createSecondAgent() throws Exception {
+        secondAgentId = fireableAgent();
+        secondMachineToken = issueMachineToken(secondAgentId);
+        return secondAgentId;
+    }
+}
