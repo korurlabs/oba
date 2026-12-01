@@ -54,7 +54,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * any other organization is answered as if GitHub were not connected. Agent
  * credentials are refused, and so is a person without a GitHub login on
  * that membership or who opened, pushed to, wrote a commit of, or owns the
- * agent that opened the pull request.
+ * agent of a run on the pull request, or owned it when that run was created.
  */
 @RestController
 @RequiredArgsConstructor

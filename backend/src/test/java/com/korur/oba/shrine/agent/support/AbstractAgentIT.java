@@ -39,6 +39,15 @@ public abstract class AbstractAgentIT extends AbstractTenantIT {
         return tenant.owner().getUser().getId().toString();
     }
 
+    /**
+     * Makes the tenant's OWNER, an ACTIVE person and an ACTIVE member, the owner of the agent. A routine
+     * fires only for an agent with such an owner.
+     */
+    protected void giveAgentToTenantOwner(Tenant tenant, String agentId) {
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
+                ownerUserId(tenant), agentId);
+    }
+
     /** Issues the token of an agent as the OWNER and returns the plaintext, shown once. */
     protected String issueToken(Tenant tenant, String agentId) throws Exception {
         return read(mockMvc.perform(in(tenant, post("/organizations/" + tenant.id() + "/agents/" + agentId + "/token"),

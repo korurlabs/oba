@@ -4,16 +4,20 @@ package com.korur.oba.apps.kazan.comment.service.impl;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -174,6 +178,31 @@ class CommentServiceImplUnitTest {
             assertThrows(ForbiddenException.class, () ->
                     commentServiceImpl.deleteComment(user, organizationId, boardId, ticketId, commentId));
             verify(commentRepository, never()).delete(any());
+        }
+    }
+
+    @Nested
+    class CreateAgentComment {
+
+        // The comment reports an agent run's failure, so it is written in the agent's name without the board
+        // access check a person's comment goes through.
+        @Test
+        void agentAndTicket_savesTheCommentInTheAgentsNameWithoutAnAccessCheck() {
+            // Arrange
+            User agent = User.builder().id(UUID.randomUUID()).build();
+            Ticket ticket = Ticket.builder().id(UUID.randomUUID()).build();
+            when(commentRepository.save(any(Comment.class))).thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+
+            // Act
+            commentServiceImpl.createAgentComment(agent, ticket, "The PLAN run failed.");
+
+            // Assert
+            ArgumentCaptor<Comment> saved = ArgumentCaptor.forClass(Comment.class);
+            verify(commentRepository).save(saved.capture());
+            assertThat(saved.getValue().getAuthor()).isSameAs(agent);
+            assertThat(saved.getValue().getTicket()).isSameAs(ticket);
+            assertThat(saved.getValue().getContent()).isEqualTo("The PLAN run failed.");
+            verifyNoInteractions(boardAccessService, ticketValidator, commentValidator);
         }
     }
 }

@@ -1,7 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import { useTranslations } from "next-intl";
-import { ExternalLink } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -21,9 +22,10 @@ export interface DocumentTemplatePreviewDialogProps {
 }
 
 /**
- * The read-only view of a template that every member may open: its PDF,
- * embedded and with a link that opens it in a new tab. The PDF link is signed for a short time, so
- * the template is loaded again each time the dialog opens.
+ * The read-only view of a template that every member may open: its PDF shown inline,
+ * with links that open it in a new tab and download it. It opens from a template's
+ * row and from the edit dialog. The PDF link is signed for a short time, so the
+ * template is loaded again each time the dialog opens.
  */
 export function DocumentTemplatePreviewDialog({
   templateId,
@@ -34,12 +36,27 @@ export function DocumentTemplatePreviewDialog({
   const open = templateId !== null;
   const template = useDocumentTemplate(templateId ?? "", { enabled: open });
   const stored = template.data?.data;
+  // The dialog opens from a button rather than a DialogTrigger, so Radix has no
+  // trigger to hand the focus back to and would drop it on the page body.
+  const opener = useRef<HTMLElement | null>(null);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-4xl">
-        <DialogHeader>
-          <DialogTitle>{stored?.name ?? t("previewTitle")}</DialogTitle>
+      <DialogContent
+        className="sm:max-w-4xl"
+        onOpenAutoFocus={() => {
+          opener.current =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (opener.current === null) return;
+          event.preventDefault();
+          opener.current.focus();
+          opener.current = null;
+        }}
+      >
+        <DialogHeader className="min-w-0">
+          <DialogTitle className="truncate">{stored?.name ?? t("previewTitle")}</DialogTitle>
           <DialogDescription>
             {stored
               ? `${t(`types.${stored.type}`)} · ${t(`languages.${stored.language}`)}`
@@ -56,7 +73,7 @@ export function DocumentTemplatePreviewDialog({
         ) : stored === undefined ? (
           <TableLoading label={t("loadingOne")} />
         ) : (
-          <DocumentTemplatePreviewContent template={stored} />
+          <DocumentTemplatePreviewContent key={stored.id} template={stored} />
         )}
       </DialogContent>
     </Dialog>
@@ -64,8 +81,10 @@ export function DocumentTemplatePreviewDialog({
 }
 
 /**
- * The read-only content of a template: the embedded PDF with a new-tab link.
- * `noFilesText` replaces the text shown while no files are stored.
+ * The read-only content of a template: the embedded PDF, with links that open it in
+ * a new tab and download it. Storage serves the signed PDF link as application/pdf
+ * and inline, so the frame shows it in place. `noFilesText` replaces the text shown
+ * while no files are stored.
  */
 export function DocumentTemplatePreviewContent({
   template,
@@ -87,15 +106,25 @@ export function DocumentTemplatePreviewContent({
         title={t("previewFrameTitle", { name: template.name })}
         className="h-[65vh] w-full rounded-md border"
       />
-      <a
-        href={template.pdfUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-primary inline-flex items-center gap-1 self-start text-sm hover:underline"
-      >
-        <ExternalLink className="size-4" aria-hidden="true" />
-        {t("openPdf")}
-      </a>
+      <div className="flex flex-wrap gap-4">
+        <a
+          href={template.pdfUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary inline-flex items-center gap-1 text-sm hover:underline"
+        >
+          <ExternalLink className="size-4" aria-hidden="true" />
+          {t("openPdf")}
+        </a>
+        <a
+          href={template.pdfUrl}
+          download={`${template.name}.pdf`}
+          className="text-primary inline-flex items-center gap-1 text-sm hover:underline"
+        >
+          <Download className="size-4" aria-hidden="true" />
+          {t("downloadPdf")}
+        </a>
+      </div>
     </div>
   );
 }

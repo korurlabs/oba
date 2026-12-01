@@ -42,4 +42,6 @@ public final class AgentRoutineServiceLogConstant {
     public static final String SKIP_NOT_ROUTINE_FLOW = "agent not on the routine flow";
     public static final String SKIP_NO_ROUTINE_VENDOR = "provider has no routine vendor";
     public static final String SKIP_NO_ROUTINE = "agent has no routine";
+    public static final String SKIP_OWNER_NOT_ACTIVE_PERSON =
+            "agent owner is not an ACTIVE person and ACTIVE member of the organization";
 }

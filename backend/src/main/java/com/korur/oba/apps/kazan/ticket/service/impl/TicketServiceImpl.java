@@ -58,6 +58,9 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketLabel;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.event.IncidentOpenedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
@@ -346,6 +349,14 @@ public class TicketServiceImpl implements TicketService {
         }
 
         List<UUID> addedAssigneeIds = new ArrayList<>();
+        List<UUID> removedAssigneeIds = new ArrayList<>();
+        if (request.assigneeIds() != null) {
+            for (UUID currentAssigneeId : currentAssigneeIds) {
+                if (!request.assigneeIds().contains(currentAssigneeId)) {
+                    removedAssigneeIds.add(currentAssigneeId);
+                }
+            }
+        }
         if (request.assigneeIds() != null) {
             for (UUID assigneeId : request.assigneeIds()) {
                 if (!currentAssigneeIds.contains(assigneeId)) {
@@ -441,6 +452,16 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
 
+        // Removals and a move to DONE end an agent's run before an added agent queues one, so
+        // replacing one agent by another in a single update does not meet the first agent's run.
+        if (!removedAssigneeIds.isEmpty()) {
+            applicationEventPublisher.publishEvent(new TicketAssigneesRemovedEvent(
+                    organizationId, ticket.getId(), removedAssigneeIds, user.getId()));
+        }
+        if (previousStatus != TicketStatus.DONE && ticket.getStatus() == TicketStatus.DONE) {
+            applicationEventPublisher.publishEvent(new TicketMovedToDoneEvent(
+                    organizationId, ticket.getId(), user.getId()));
+        }
         if (!addedAssigneeIds.isEmpty()) {
             publishAssigneesAdded(ticket, organizationId, user, addedAssigneeIds);
         }
@@ -467,10 +488,46 @@ public class TicketServiceImpl implements TicketService {
 
         // Validate ticket exists and delete.
         Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
+        List<UUID> deletedTicketIds = new ArrayList<>();
+        collectTicketAndSubTicketIds(ticket, deletedTicketIds);
         ticketRepository.delete(ticket);
+        applicationEventPublisher.publishEvent(new TicketsDeletedEvent(organizationId, deletedTicketIds, user.getId()));
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_DELETED, ticketId);
+    }
+
+    @Override
+    @Transactional
+    public boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<TicketStatus> fromStatuses,
+                                   TicketStatus targetStatus) {
+        Optional<Ticket> found = ticketRepository.findById(ticketId);
+        if (found.isEmpty() || !fromStatuses.contains(found.get().getStatus())) {
+            return false;
+        }
+        Ticket ticket = found.get();
+        TicketStatus previousStatus = ticket.getStatus();
+        ticket.setStatus(targetStatus);
+        // A top-level backlog ticket stays TODO, whatever the run does.
+        ticketStatusNormalizer.normalizeBacklogStatus(ticket);
+        if (ticket.getStatus() == previousStatus) {
+            return false;
+        }
+        ticketRepository.save(ticket);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_MOVED_FOR_AGENT_RUN,
+                ticketId, agentUserId, previousStatus, ticket.getStatus());
+        return true;
+    }
+
+    /**
+     * Collects the ticket's id and those of its live sub-tickets at every depth, which its delete takes
+     * along.
+     */
+    private static void collectTicketAndSubTicketIds(Ticket ticket, List<UUID> ids) {
+        ids.add(ticket.getId());
+        for (Ticket subTicket : ticket.getSubTickets()) {
+            collectTicketAndSubTicketIds(subTicket, ids);
+        }
     }
 
     @Override

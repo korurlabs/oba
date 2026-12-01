@@ -14,8 +14,8 @@ import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 
 /**
  * What an approval decision reads about one pull request: GitHub's facts at
- * the time of reading, the pushers Kazan recorded, the agent run that opened
- * it and the approval of its head.
+ * the time of reading, the pushers Kazan recorded, the agent runs on it and
+ * the approval of its head.
  *
  * @param repositoryFullName   the repository as the approval list spells it
  * @param pullRequest          the pull request, with its author and head commit
@@ -24,7 +24,7 @@ import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
  * @param pusherLogins         the GitHub logins that opened or pushed to the pull request, sorted
  * @param warnings             the changed agent configuration paths, each once
  * @param changedFilesComplete false when GitHub listed only part of the changed files
- * @param runLink              the agent run that opened it, null when no run did
+ * @param runLink              the agent runs on it and their agents' owners, null when no run opened it
  * @param approval             the approval of the head commit, null when the head is not approved
  */
 public record PullRequestApprovalReview(

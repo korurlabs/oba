@@ -29,7 +29,7 @@ public enum PullRequestApprovalRefusal {
     // The approver authored a commit of the pull request.
     COMMIT_AUTHOR,
 
-    // The approver owns the agent whose run opened the pull request.
+    // The approver owns the agent of a run on the pull request, or owned it when that run was created.
     AGENT_OWNER,
 
     // The head commit is approved already.

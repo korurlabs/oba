@@ -1,0 +1,44 @@
+package com.korur.oba.apps.kazan.agentrun.constant.service;
+
+/**
+ * Log messages of the agent run services. They carry ids, kinds and states only, never ticket text.
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class AgentRunServiceLogConstant {
+
+    private AgentRunServiceLogConstant() {
+    }
+
+    public static final String RUN_QUEUED =
+            "Agent run queued: organizationId={}, ticketId={}, agentUserId={}, runId={}, kind={}";
+    public static final String RUN_CLAIMED_FOR_FIRE =
+            "Agent run claimed for a fire: organizationId={}, agentUserId={}, runId={}, kind={}";
+    public static final String RUN_FIRE_RECORDED =
+            "Agent run fire recorded: runId={}, status={}, httpStatus={}";
+    public static final String RUN_STARTED =
+            "Agent run started: runId={}, agentUserId={}, kind={}, sessionId={}";
+    public static final String RUN_CANCELLED =
+            "Agent run cancelled: runId={}, ticketId={}, agentUserId={}, reason={}";
+    public static final String RUN_FAILED =
+            "Agent run failed: runId={}, ticketId={}, agentUserId={}, reason={}";
+    public static final String RUN_FAILURE_NOT_COMMENTED =
+            "Agent run failure not commented, its agent is gone: runId={}, ticketId={}, agentUserId={}";
+
+    // Skips: nothing is wrong, the change starts nothing.
+    public static final String ENQUEUE_SKIPPED =
+            "Agent run not queued: organizationId={}, ticketId={}, userId={}, reason={}";
+    public static final String NO_RUN_TO_FIRE =
+            "No agent run to fire: organizationId={}, agentUserId={}, reason={}";
+    public static final String RUN_ENDED_BEFORE_FIRE_RECORDED =
+            "Agent run ended before its fire was recorded: runId={}, outcome={}";
+
+    // Skip reasons.
+    public static final String SKIP_ACTOR_NOT_PERSON = "the change was not made by a person";
+    public static final String SKIP_NOT_FIREABLE = "not an agent that can be started";
+    public static final String SKIP_TICKET_NOT_TODO = "the ticket is not in TODO";
+    public static final String SKIP_PLAN_APPROVED = "the ticket has an approved plan";
+    public static final String SKIP_TICKET_OF_OTHER_ORGANIZATION = "the ticket belongs to another organization";
+    public static final String SKIP_NOTHING_QUEUED = "nothing queued";
+    public static final String SKIP_AGENT_BUSY = "the agent runs as many runs as it may";
+    public static final String SKIP_FIRE_BUDGET_USED = "the routine's fire budget for the hour is used";
+}

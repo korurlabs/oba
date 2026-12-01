@@ -692,6 +692,7 @@
     "previewNoFiles": "This template has no files yet. An admin uploads its HTML and PDF file.",
     "previewFrameTitle": "PDF of {name}",
     "openPdf": "Open the PDF in a new tab",
+    "downloadPdf": "Download the PDF",
     "types": {
       "PROPOSAL": "Proposal",
       "NDA": "NDA",

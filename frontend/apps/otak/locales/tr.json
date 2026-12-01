@@ -692,6 +692,7 @@
     "previewNoFiles": "Bu şablonun henüz dosyası yok. HTML ve PDF dosyasını bir yönetici yükler.",
     "previewFrameTitle": "{name} PDF'i",
     "openPdf": "PDF'i yeni sekmede aç",
+    "downloadPdf": "PDF'i indir",
     "types": {
       "PROPOSAL": "Teklif",
       "NDA": "Gizlilik sözleşmesi",

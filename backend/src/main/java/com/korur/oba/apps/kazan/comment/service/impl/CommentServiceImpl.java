@@ -70,6 +70,19 @@ public class CommentServiceImpl implements CommentService {
     }
 
     @Override
+    public void createAgentComment(User agent, Ticket ticket, String content) {
+        Comment comment = Comment.builder()
+                .content(content)
+                .ticket(ticket)
+                .author(agent)
+                .build();
+        comment = commentRepository.save(comment);
+
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AGENT_COMMENT_CREATED, comment.getId(), ticket.getId(),
+                agent.getId());
+    }
+
+    @Override
     public CommentDetailResponse updateComment(
             User user,
             UUID organizationId,

@@ -1,86 +1,84 @@
 package com.korur.oba.apps.kazan.ticket.listener;
 
 // 1. Framework-level
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.ticket.constant.listener.TicketAgentRoutineListenerLogConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
-import com.korur.oba.connect.routine.core.constant.RoutineConstant;
-import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
-import com.korur.oba.dojo.logging.enums.LogLayer;
-import com.korur.oba.dojo.logging.enums.LogPrefix;
-import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
-import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
 
 /**
- * Fires the routine of each agent a ticket change assigned, with the ticket key as the routine's
- * only input, so the agent's hosted session starts on the ticket.
+ * Starts and stops an agent's work on a ticket as the ticket changes: an agent a person assigns gets a
+ * PLAN run, and removing the agent, moving the ticket to DONE or deleting it cancels the agent's open run.
  *
- * Only a person starts an agent: an assignment an agent made fires nothing. The ticket service already
- * refuses an agent that assigns another agent; this listener holds the same rule for any change that
- * reaches it.
+ * Each handler runs inside the transaction of the ticket change, so the run and the change commit or roll
+ * back together: a refused run (an open run already, or the ticket's plan runs of the day used) refuses the
+ * change, and a rolled-back change queues nothing. The routine is fired only after the commit, by
+ * {@link com.korur.oba.apps.kazan.agentrun.listener.AgentRunFireListener}.
  *
- * It lives in Kazan, which owns the ticket and the event, so the agent and connector code stays free
- * of tickets. {@link AgentRoutineService#fire} answers empty for a person, an API agent, a disabled
- * agent and an agent without a routine, so every added assignee is passed on without a lookup here.
- *
- * The handler runs after the commit, so a rolled-back assignment fires nothing, and on the routine
- * executor, so the request never waits for the vendor. The fire records its own result on the
- * agent's routine, which the Agents page shows. A failure is logged at error and not re-thrown: the
- * assignment has committed and stays, the routine's daily schedule picks the ticket up, and one
- * agent's failure does not stop the next agent's fire.
+ * It lives in Kazan, which owns the ticket and the run, so the agent and connector code stays free of
+ * tickets. {@link AgentRunService#enqueuePlan} skips a person, an agent that cannot be started and a change
+ * an agent made, so every added assignee is passed on without a lookup here.
  */
 @Component
 @RequiredArgsConstructor
 public class TicketAgentRoutineListener {
 
-    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketAgentRoutineListener.class);
-
-    private final AgentRoutineService agentRoutineService;
-    private final LoggingService loggingService;
+    private final AgentRunService agentRunService;
 
     /**
-     * Fires the routine of every agent among the added assignees, when a person added them.
+     * Queues a PLAN run for every agent among the added assignees.
      *
-     * @param event the committed assignment
+     * @param event the assignment, before its commit
      */
-    @Async(RoutineConstant.EXECUTOR_BEAN_NAME)
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @EventListener
     public void onTicketAssigneesAdded(TicketAssigneesAddedEvent event) {
-        if (event.actorKind() != UserKind.HUMAN) {
-            loggingService.info(LOG_PREFIX, LogLayer.HANDLER,
-                    TicketAgentRoutineListenerLogConstant.ROUTINE_NOT_FIRED_FOR_NON_PERSON,
-                    event.organizationId(), event.ticketKey(), event.actorId(), event.actorKind());
-            return;
-        }
         for (UUID userId : event.addedUserIds()) {
-            fire(event, userId);
+            agentRunService.enqueuePlan(event.organizationId(), event.ticketId(), userId, event.actorKind());
         }
     }
 
-    private void fire(TicketAssigneesAddedEvent event, UUID userId) {
-        try {
-            Optional<RoutineFireResult> result = agentRoutineService.fire(
-                    event.organizationId(), userId, event.ticketKey());
-            if (result.isPresent()) {
-                loggingService.info(LOG_PREFIX, LogLayer.HANDLER, TicketAgentRoutineListenerLogConstant.ROUTINE_FIRED,
-                        event.organizationId(), event.ticketKey(), userId, result.get().status());
-            }
-        } catch (RuntimeException failure) {
-            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, TicketAgentRoutineListenerLogConstant.ROUTINE_FIRE_FAILED,
-                    failure, event.organizationId(), event.ticketKey(), userId);
+    /**
+     * Cancels the open run of every agent among the removed assignees.
+     *
+     * @param event the removal, before its commit
+     */
+    @EventListener
+    public void onTicketAssigneesRemoved(TicketAssigneesRemovedEvent event) {
+        agentRunService.cancelOpenRunsOf(event.ticketId(), event.removedUserIds(),
+                AgentRunConstant.REASON_AGENT_UNASSIGNED);
+    }
+
+    /**
+     * Cancels the ticket's open run: a person decided the work is done.
+     *
+     * @param event the move to DONE, before its commit
+     */
+    @EventListener
+    public void onTicketMovedToDone(TicketMovedToDoneEvent event) {
+        agentRunService.cancelOpenRuns(event.ticketId(), AgentRunConstant.REASON_TICKET_DONE);
+    }
+
+    /**
+     * Cancels the open run of every deleted ticket, sub-tickets included.
+     *
+     * @param event the delete, before its commit
+     */
+    @EventListener
+    public void onTicketsDeleted(TicketsDeletedEvent event) {
+        for (UUID ticketId : event.ticketIds()) {
+            agentRunService.cancelOpenRuns(ticketId, AgentRunConstant.REASON_TICKET_DELETED);
         }
     }
 }

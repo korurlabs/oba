@@ -209,17 +209,29 @@ public class AgentValidator {
             throw new ValidationException(ExceptionDomainAgentError.VAL_OWNER_INVALID,
                     Map.of(AgentConstant.FIELD_FLOW, flow.name()));
         }
-        User owner = ownerMember == null ? null : ownerMember.getUser();
-        if (owner != null
-                && ownerMember.getStatus() == OrganizationMemberStatus.ACTIVE
-                && owner.getKind() == UserKind.HUMAN
-                && owner.getStatus() == UserStatus.ACTIVE) {
+        if (isActivePersonMember(ownerMember)) {
             return;
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentValidatorLogConstant.AGENT_OWNER_REFUSED,
                 organizationId, ownerUserId);
         throw new ValidationException(ExceptionDomainAgentError.VAL_OWNER_INVALID,
                 Map.of(AgentConstant.FIELD_OWNER_USER_ID, ownerUserId.toString()));
+    }
+
+    /**
+     * Whether a membership belongs to a person who can answer for an agent: an ACTIVE member who is a
+     * person and an ACTIVE user. Members and users are soft-deleted, so a removed one is never found and
+     * arrives here as null.
+     *
+     * @param member the membership of the agent's organization, or null when there is none
+     * @return true when the member may own an agent and the agent may run for them
+     */
+    public boolean isActivePersonMember(OrganizationMember member) {
+        User user = member == null ? null : member.getUser();
+        return user != null
+                && member.getStatus() == OrganizationMemberStatus.ACTIVE
+                && user.getKind() == UserKind.HUMAN
+                && user.getStatus() == UserStatus.ACTIVE;
     }
 
     private ValidationException targetRefused(UUID agentId, String action) {
