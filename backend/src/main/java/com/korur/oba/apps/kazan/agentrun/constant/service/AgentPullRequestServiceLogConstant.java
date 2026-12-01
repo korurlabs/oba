@@ -49,6 +49,8 @@ public final class AgentPullRequestServiceLogConstant {
             "Head of an agent pull request moved before a fix run fired, its files are clean: runId={}, pullRequestId={}, queuedOnHead={}, headSha={}";
     public static final String RUN_HELD_BEFORE_FIRE =
             "Fix run held instead of fired, the head of its pull request moved: runId={}, pullRequestId={}, headSha={}";
+    public static final String RUN_ENDED_PULL_REQUEST_ENDED =
+            "Fix run held before its fire ended, its pull request is no longer open: runId={}, pullRequestId={}, headSha={}";
     public static final String PENDING_FIX_FAILED =
             "Pending fix run could not be queued: pullRequestId={}";
 }

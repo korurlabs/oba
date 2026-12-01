@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.invocation.InvocationOnMock;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -13,9 +14,11 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
 import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
@@ -28,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -53,6 +57,9 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
 
     @Autowired
     private GithubClient githubClient;
+
+    @Autowired
+    private AgentPullRequestService agentPullRequestService;
 
     private String agentId;
     private String token;
@@ -210,6 +217,45 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals(pushedHead, pullRequest.get("held_head_sha"));
         assertEquals(AGENT_CONFIG_PATH, pullRequest.get("held_paths"));
         assertEquals(0, pullRequest.get("ci_rounds_used"), "a run that never ran gives its CI round back");
+    }
+
+    /**
+     * The check before the fire read the pull request before GitHub, and a push webhook moves the head while
+     * the files are read. The hold must start from the row the lock finds: the pushed head and its pending CI
+     * stay recorded, not the head and the red CI read before GitHub was called.
+     */
+    @Test
+    void retryRun_headPushedWhileTheFilesAreReadBeforeTheFire_holdKeepsThePushedHeadAndItsPendingCi()
+            throws Exception {
+        BuildRun build = queuedBuildRun(agentId);
+        int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
+        String releasedHead = randomSha();
+        String pushedHead = randomSha();
+        String pullRequestId = heldCiFixPullRequest(build, number, releasedHead);
+        stubHeadOnGithub(number, pushedHead);
+        GithubPullRequestFileListPayload files = new GithubPullRequestFileListPayload(List.of(
+                new GithubPullRequestFilePayload(AGENT_CONFIG_PATH, null, "added")), true);
+        doAnswer((InvocationOnMock invocation) -> {
+            agentPullRequestService.applyPush(UUID.fromString(tenant.id()), UUID.randomUUID().toString(),
+                    APPROVAL_REPOSITORY, number, pushedHead);
+            return files;
+        }).when(githubClient).listPullRequestFiles(APPROVAL_REPOSITORY, number);
+
+        String releasedRunId = read(mockMvc.perform(in(tenant, post(runsOf(build.ticketId()) + "/retry"),
+                        ownerJwt(tenant), null))
+                .andExpect(status().isCreated())
+                .andReturn(), "$.data.id");
+        awaitFireRoundsDone();
+
+        assertEquals("CANCELLED", run(releasedRunId).get("state"));
+        Map<String, Object> pullRequest = jdbcTemplate.queryForMap("SELECT head_sha, ci_state::text AS ci_state, "
+                + "held_run_kind::text AS held_run_kind, held_head_sha, state::text AS state "
+                + "FROM kazan.ticket_agent_pull_requests WHERE id = ?::uuid", pullRequestId);
+        assertEquals(pushedHead, pullRequest.get("head_sha"), "the push recorded during the read is kept");
+        assertEquals("PENDING", pullRequest.get("ci_state"), "the pushed head waits for its own CI");
+        assertEquals("OPEN", pullRequest.get("state"));
+        assertEquals("CI_FIX", pullRequest.get("held_run_kind"));
+        assertEquals(pushedHead, pullRequest.get("held_head_sha"));
     }
 
     /**

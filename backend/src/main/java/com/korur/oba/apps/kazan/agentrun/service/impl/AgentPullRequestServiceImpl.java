@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -101,6 +102,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final LoggingService loggingService;
+    private final EntityManager entityManager;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -344,17 +346,25 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * is given back, and a FIX run's review comments become the pull request's pending fix again, which
      * the release queues.
      *
+     * The hold starts from the row as the lock found it, so a push, a merge or review comments that a
+     * webhook recorded while GitHub was read are kept. A head recorded meanwhile still holds the run:
+     * the hold names the head whose files were read, and a release reads the files of any other head
+     * before it queues a run.
+     *
      * @return true: the run is held, or it or the pull request ended meanwhile
      */
     private boolean holdInsteadOfFire(AgentRun run, UUID pullRequestId, Hold hold, String headSha) {
         AgentPullRequest pullRequest = lockOpen(pullRequestId);
-        if (pullRequest == null) {
-            // The pull request ended meanwhile, and its end cancelled the ticket's open runs.
-            return true;
-        }
         ticketQueryService.lockForUpdate(run.getTicketId());
         if (agentRunRepository.end(run.getId(), AgentRunState.CANCELLED, AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE,
                 null, AgentRunConstant.QUEUED_STATES, clock.instant()) == 0) {
+            return true;
+        }
+        if (pullRequest == null) {
+            // A close cancels the ticket's open runs itself. A merge leaves no open pull request to hold the
+            // run on, and a run left queued would fire later on the head these files held.
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_ENDED_PULL_REQUEST_ENDED, run.getId(),
+                    pullRequestId, headSha);
             return true;
         }
         if (run.getKind() == AgentRunKind.CI_FIX) {
@@ -635,8 +645,16 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
 
     // ── Reads ───────────────────────────────────────────────────────────────
 
+    /**
+     * Locks the pull request's row and returns it while it is open. The row may already sit in the
+     * persistence context with values read before the lock, which the locking query does not
+     * overwrite, and the entity writes every column back; so it is read again under the lock, and a
+     * change never restores what a webhook recorded while GitHub was read.
+     */
     private AgentPullRequest lockOpen(UUID id) {
-        return agentPullRequestRepository.findByIdForUpdate(id)
+        Optional<AgentPullRequest> locked = agentPullRequestRepository.findByIdForUpdate(id);
+        locked.ifPresent(entityManager::refresh);
+        return locked
                 .filter((AgentPullRequest pullRequest) -> pullRequest.getState() == AgentPullRequestState.OPEN)
                 .orElse(null);
     }

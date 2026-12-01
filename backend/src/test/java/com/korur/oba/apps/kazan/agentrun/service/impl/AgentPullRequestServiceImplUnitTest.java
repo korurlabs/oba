@@ -6,6 +6,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 // 2. Third-party
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -85,6 +86,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -141,6 +143,8 @@ class AgentPullRequestServiceImplUnitTest {
     private PlatformTransactionManager transactionManager;
     @Mock
     private LoggingService loggingService;
+    @Mock
+    private EntityManager entityManager;
 
     private AgentPullRequestServiceImpl service;
     private AgentRun openingRun;
@@ -155,7 +159,8 @@ class AgentPullRequestServiceImplUnitTest {
                 agentRunValidator,
                 agentValidator, properties, agentConfigPathMatcher, reviewEventFilter, agentRunTicketReporter,
                 agentRoutineService, ticketQueryService, githubClient, applicationEventPublisher,
-                new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService);
+                new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService,
+                entityManager);
         openingRun = run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
         pullRequest = openPullRequest(ORGANIZATION_ID, TICKET_ID, openingRun.getId());
     }
@@ -654,6 +659,33 @@ class AgentPullRequestServiceImplUnitTest {
             verify(agentRunTicketReporter).comment(eq(ORGANIZATION_ID), eq(AGENT_USER_ID), eq(TICKET_ID),
                     contains(AGENT_CONFIG_PATH));
             verify(agentRunRepository, never()).recordClassifiedHead(any(), any(), any());
+        }
+
+        // The row was read before GitHub; a merge committed during the reads must not be written back as open.
+        @Test
+        void pullRequestMergedWhileGithubWasRead_endsTheRunAndWritesNoHold() {
+            AgentRun ciFix = queuedFixRun(AgentRunKind.CI_FIX);
+            pullRequest.setCiRoundsUsed(1);
+            stubOpen();
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            doAnswer((InvocationOnMock invocation) -> {
+                invocation.<AgentPullRequest>getArgument(0).setState(AgentPullRequestState.MERGED);
+                return null;
+            }).when(entityManager).refresh(pullRequest);
+            stubHeadOnGithub(OTHER_SHA);
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH)), true),
+                    List.of(AGENT_CONFIG_PATH));
+            when(agentRunRepository.end(ciFix.getId(), AgentRunState.CANCELLED,
+                    AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE, null, AgentRunConstant.QUEUED_STATES, AT))
+                    .thenReturn(1);
+
+            boolean held = service.holdBeforeFire(ciFix);
+
+            assertTrue(held, "the run is not fired on the head whose files held it");
+            assertEquals(AgentPullRequestState.MERGED, pullRequest.getState());
+            assertNull(pullRequest.getHeldRunKind());
+            assertEquals(1, pullRequest.getCiRoundsUsed());
+            verify(agentRunTicketReporter, never()).comment(any(), any(), any(), anyString());
         }
 
         @Test
