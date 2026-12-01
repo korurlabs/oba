@@ -130,7 +130,7 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
                 headSha);
         return new GithubPullRequestPayload(open.number(), open.title(), GithubPullRequestState.MERGED,
                 open.authorLogin(), open.updatedAt(), open.url(), open.headRef(), open.baseRef(), headSha,
-                open.headRepository());
+                open.headRepository(), open.changedFiles());
     }
 
     /**
@@ -420,7 +420,7 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
                     PullRequestApprovalMocks.AUTHOR_LOGIN, HEAD_SHA);
             GithubPullRequestPayload second = new GithubPullRequestPayload(first.number() + 1, first.title(),
                     first.state(), first.authorLogin(), first.updatedAt(), first.url(), first.headRef(),
-                    first.baseRef(), HEAD_SHA, first.headRepository());
+                    first.baseRef(), HEAD_SHA, first.headRepository(), first.changedFiles());
             openPullRequests(first, second);
             checkRunsOn(HEAD_SHA);
 

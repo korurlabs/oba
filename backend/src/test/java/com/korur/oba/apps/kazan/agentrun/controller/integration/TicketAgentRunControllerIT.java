@@ -152,7 +152,7 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
         String headSha = randomSha();
         String pullRequestId = heldCiFixPullRequest(build, number, headSha);
-        stubHeadOnGithub(number, headSha);
+        stubHeadOnGithub(number, headSha, 1);
 
         mockMvc.perform(asAgent(token, post(runsOf(build.ticketId()) + "/retry"), null))
                 .andExpect(status().isForbidden())
@@ -195,7 +195,7 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         String releasedHead = randomSha();
         String pushedHead = randomSha();
         String pullRequestId = heldCiFixPullRequest(build, number, releasedHead);
-        stubHeadOnGithub(number, pushedHead);
+        stubHeadOnGithub(number, pushedHead, 2);
         doReturn(new GithubPullRequestFileListPayload(List.of(
                 new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified", pushedHead),
                 new GithubPullRequestFilePayload(AGENT_CONFIG_PATH, null, "added", pushedHead)), true))
@@ -234,7 +234,7 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         String releasedHead = randomSha();
         String pushedHead = randomSha();
         String pullRequestId = heldCiFixPullRequest(build, number, releasedHead);
-        stubHeadOnGithub(number, pushedHead);
+        stubHeadOnGithub(number, pushedHead, 1);
         GithubPullRequestFileListPayload files = new GithubPullRequestFileListPayload(List.of(
                 new GithubPullRequestFilePayload(AGENT_CONFIG_PATH, null, "added", pushedHead)), true);
         doAnswer((InvocationOnMock invocation) -> {
@@ -320,10 +320,11 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
                 number, "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, headSha, headSha);
     }
 
-    private void stubHeadOnGithub(int number, String headSha) {
+    /** Stubs the pull request as GitHub answers it, on the given head and counting the given changed files. */
+    private void stubHeadOnGithub(int number, String headSha, int changedFiles) {
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, "agent-bot",
                 Instant.parse("2026-11-30T08:00:00Z"), "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
-                "claude/held", "main", headSha, APPROVAL_REPOSITORY)))
+                "claude/held", "main", headSha, APPROVAL_REPOSITORY, changedFiles)))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
     }
 

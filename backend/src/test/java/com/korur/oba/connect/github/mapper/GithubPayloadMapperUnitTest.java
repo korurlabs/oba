@@ -41,7 +41,7 @@ class GithubPayloadMapperUnitTest {
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
                 new GithubApiUser("ada-dev", "User"),
                 new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha", repository),
-                new GithubApiBranchRef("main", "base-sha", repository));
+                new GithubApiBranchRef("main", "base-sha", repository), 4);
     }
 
     private GithubApiIssue apiIssue(String state, Boolean draft, GithubApiIssuePullRequest pullRequest) {
@@ -118,7 +118,7 @@ class GithubPayloadMapperUnitTest {
             GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(379, "Mobile menu",
                     GithubPullRequestState.CLOSED, "ada-dev", UPDATED_AT,
                     "https://github.com/senseylabs/fabrikam/pull/379", "feature/x", "main",
-                    "0123456789abcdef0123456789abcdef01234567", FULL_NAME);
+                    "0123456789abcdef0123456789abcdef01234567", FULL_NAME, 3);
 
             // Act
             GithubPullRequestSummaryPayload result = mapper.toSummaryPayload(pullRequest);
@@ -147,6 +147,7 @@ class GithubPayloadMapperUnitTest {
             assertThat(result.baseRef()).isEqualTo("main");
             assertThat(result.headSha()).isEqualTo("head-sha");
             assertThat(result.headRepository()).isEqualTo(FULL_NAME);
+            assertThat(result.changedFiles()).isEqualTo(4);
             assertThat(result.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
         }
     }

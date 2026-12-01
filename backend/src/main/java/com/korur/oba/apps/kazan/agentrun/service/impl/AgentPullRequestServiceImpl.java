@@ -740,11 +740,10 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * head must wait for a person. Runs are queued and held on the head this returns, never on the head
      * oba recorded, which a webhook may not have moved yet.
      *
-     * Each entry of GitHub's list of a pull request's files names the commit it was read from
-     * (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files), and the list is read in
-     * pages, one request each, while the head may move. So the head is read before and after the files,
-     * and every entry but a removal, which names the base, must name the head read first. A head that
-     * cannot be read or moved in between, and an entry of another commit or of none, hold the run as an
+     * GitHub's list of a pull request's files is read in pages, one request each, while the head may move
+     * (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files). So the head is read before
+     * and after the files, and the list must show that it was read on the head read first, as
+     * {@link #readHold} checks. A head that cannot be read or moved in between holds the run as an
      * unreadable list does: a list read while the head moved away and back again may describe the other
      * head.
      *
@@ -752,34 +751,48 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      *                          the files of whatever head GitHub names
      */
     private Classification classifyHead(AgentPullRequest pullRequest, String classifiedHeadSha) {
-        String headSha = readHeadSha(pullRequest);
-        if (headSha == null) {
+        GithubPullRequestPayload head = readHead(pullRequest);
+        if (head == null) {
             return new Classification(null, Hold.UNREADABLE);
         }
+        String headSha = head.headSha();
         if (sameHead(headSha, classifiedHeadSha)) {
             return new Classification(headSha, Hold.NONE);
         }
-        Hold hold = readHold(pullRequest, headSha);
+        Hold hold = readHold(pullRequest, head);
         if (hold.unreadable()) {
             return new Classification(headSha, hold);
         }
-        String headAfterRead = readHeadSha(pullRequest);
-        if (!sameHead(headSha, headAfterRead)) {
+        GithubPullRequestPayload headAfterRead = readHead(pullRequest);
+        String headShaAfterRead = headAfterRead == null ? null : headAfterRead.headSha();
+        if (!sameHead(headSha, headShaAfterRead)) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, HEAD_MOVED_DURING_READ,
-                    pullRequest.getRepositoryFullName(), pullRequest.getNumber(), headSha, headAfterRead);
+                    pullRequest.getRepositoryFullName(), pullRequest.getNumber(), headSha, headShaAfterRead);
             return new Classification(headSha, Hold.UNREADABLE);
         }
         return new Classification(headSha, hold);
     }
 
     /**
-     * Reads the changed files of the pull request on its current head. A failed or partial read, or
-     * an entry read on another commit than that head, holds the run, so a file list Kazan could not
-     * see in full on that head never lets agent configuration through.
+     * Reads the changed files of the pull request on the head read right before them. A failed or partial
+     * read holds the run, and so does a list that does not show it was read on that head, so a file list
+     * Kazan could not see in full on that head never lets agent configuration through.
      *
-     * @param headSha the head read on GitHub right before the files
+     * Each entry names the commit GitHub read it from: the head for a file the pull request adds or
+     * changes, the base for a file it removes. Whoever pushes can move the head away and back while the
+     * pages are read, to a commit whose own changes only remove files, so that a page read on it names
+     * nothing but the base. The list is therefore held when the number of entries differs from the number
+     * of files GitHub counts on the head, which a page cut short or left empty changes, and when a page
+     * holds no entry naming the head, as {@link #pageReadOnHead} checks. A pull request that only removes
+     * files, or whose list holds a full page of removals in a row, is held the same way and waits for a
+     * person who reads the diff and releases the run: holding a rare clean pull request costs less than
+     * firing on files read from another commit. A removed agent configuration path is still found from its
+     * path.
+     *
+     * @param head the pull request as read on GitHub right before the files: the head the entries must
+     *             name and the number of files GitHub counts on it
      */
-    private Hold readHold(AgentPullRequest pullRequest, String headSha) {
+    private Hold readHold(AgentPullRequest pullRequest, GithubPullRequestPayload head) {
         GithubPullRequestFileListPayload files;
         try {
             files = githubClient.listPullRequestFiles(pullRequest.getRepositoryFullName(), pullRequest.getNumber());
@@ -796,23 +809,58 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     pullRequest.getNumber());
             return Hold.UNREADABLE;
         }
-        for (GithubPullRequestFilePayload file : files.files()) {
-            if (!GithubConstant.FILE_STATUS_REMOVED.equals(file.status()) && !sameHead(headSha, file.commitSha())) {
-                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FILES_OF_ANOTHER_COMMIT,
-                        pullRequest.getRepositoryFullName(), pullRequest.getNumber(), headSha, file.filename(),
-                        file.commitSha());
+        List<GithubPullRequestFilePayload> entries = files.files();
+        if (head.changedFiles() == null || head.changedFiles().intValue() != entries.size()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FILES_COUNT_DIFFERS, pullRequest.getRepositoryFullName(),
+                    pullRequest.getNumber(), head.headSha(), entries.size(), head.changedFiles());
+            return Hold.UNREADABLE;
+        }
+        // Every page GitHub served but the last is full, so these chunks are the pages as they were read.
+        for (int start = 0; start < entries.size(); start += GithubConstant.ACTIVITY_PER_PAGE) {
+            List<GithubPullRequestFilePayload> page = entries.subList(start,
+                    Math.min(entries.size(), start + GithubConstant.ACTIVITY_PER_PAGE));
+            int pageNumber = GithubConstant.FIRST_PAGE + start / GithubConstant.ACTIVITY_PER_PAGE;
+            if (!pageReadOnHead(pullRequest, head.headSha(), page, pageNumber)) {
                 return Hold.UNREADABLE;
             }
         }
-        List<String> paths = agentConfigPathMatcher.findAgentConfigPaths(files.files());
+        List<String> paths = agentConfigPathMatcher.findAgentConfigPaths(entries);
         return paths.isEmpty() ? Hold.NONE : new Hold(true, false, List.copyOf(paths));
     }
 
     /**
-     * The pull request's head on GitHub now; null when GitHub cannot be read or names no head, which
-     * holds the run, as an unreadable file list does.
+     * Whether one page of the files list shows it was read on the head: every entry but a removal names the
+     * head, and at least one entry does, because a removal names the base on whatever head it was read.
+     *
+     * @param pageNumber the page as GitHub numbers it, for the log
      */
-    private String readHeadSha(AgentPullRequest pullRequest) {
+    private boolean pageReadOnHead(AgentPullRequest pullRequest, String headSha,
+                                   List<GithubPullRequestFilePayload> page, int pageNumber) {
+        boolean namesTheHead = false;
+        for (GithubPullRequestFilePayload file : page) {
+            if (GithubConstant.FILE_STATUS_REMOVED.equals(file.status())) {
+                continue;
+            }
+            if (!sameHead(headSha, file.commitSha())) {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FILES_OF_ANOTHER_COMMIT,
+                        pullRequest.getRepositoryFullName(), pullRequest.getNumber(), headSha, file.filename(),
+                        file.commitSha());
+                return false;
+            }
+            namesTheHead = true;
+        }
+        if (!namesTheHead) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FILES_PAGE_WITHOUT_HEAD,
+                    pullRequest.getRepositoryFullName(), pullRequest.getNumber(), headSha, pageNumber);
+        }
+        return namesTheHead;
+    }
+
+    /**
+     * The pull request as GitHub holds it now, with its head; null when GitHub cannot be read or names no
+     * head, which holds the run, as an unreadable file list does.
+     */
+    private GithubPullRequestPayload readHead(AgentPullRequest pullRequest) {
         Optional<GithubPullRequestPayload> onGithub;
         try {
             onGithub = githubClient.getPullRequest(pullRequest.getRepositoryFullName(), pullRequest.getNumber());
@@ -824,12 +872,14 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     pullRequest.getRepositoryFullName(), pullRequest.getNumber());
             return null;
         }
-        String headSha = onGithub.map(GithubPullRequestPayload::headSha).orElse(null);
-        if (headSha == null) {
+        GithubPullRequestPayload head = onGithub
+                .filter((GithubPullRequestPayload found) -> found.headSha() != null)
+                .orElse(null);
+        if (head == null) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, HEAD_UNREADABLE, pullRequest.getRepositoryFullName(),
                     pullRequest.getNumber());
         }
-        return headSha;
+        return head;
     }
 
     /**

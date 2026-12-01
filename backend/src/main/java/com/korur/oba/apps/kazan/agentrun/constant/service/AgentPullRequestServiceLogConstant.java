@@ -49,6 +49,10 @@ public final class AgentPullRequestServiceLogConstant {
             "Head of an agent pull request moved while its changed files were read, the fix run is held: repository={}, number={}, headBefore={}, headAfter={}";
     public static final String FILES_OF_ANOTHER_COMMIT =
             "Changed files of an agent pull request were not all read on its head, the fix run is held: repository={}, number={}, headSha={}, filename={}, fileCommitSha={}";
+    public static final String FILES_PAGE_WITHOUT_HEAD =
+            "A page of the changed files of an agent pull request names no change on its head, the fix run is held: repository={}, number={}, headSha={}, page={}";
+    public static final String FILES_COUNT_DIFFERS =
+            "Changed files of an agent pull request differ in number from GitHub's count on its head, the fix run is held: repository={}, number={}, headSha={}, filesRead={}, changedFiles={}";
     public static final String HEAD_CLASSIFIED_BEFORE_FIRE =
             "Head of an agent pull request moved before a fix run fired, its files are clean: runId={}, pullRequestId={}, queuedOnHead={}, headSha={}";
     public static final String RUN_HELD_BEFORE_FIRE =

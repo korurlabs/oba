@@ -20,6 +20,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -225,7 +226,7 @@ class AgentPullRequestServiceImplUnitTest {
         void redHeadWithRoundsLeft_queuesACiFixRun() {
             pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
             stubRedHead(1);
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA)), true), List.of());
             stubQueueable();
 
@@ -249,7 +250,7 @@ class AgentPullRequestServiceImplUnitTest {
         void githubHeadAheadOfTheRecordedHead_queuesTheCiFixRunOnTheHeadWhoseFilesWereRead() {
             pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
             stubRedHead(1);
-            stubHeadOnGithub(OTHER_SHA);
+            stubHeadOnGithub(OTHER_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", OTHER_SHA)), true), List.of());
             stubQueueable();
 
@@ -263,7 +264,8 @@ class AgentPullRequestServiceImplUnitTest {
         void headMovesWhileTheFilesAreRead_holdsTheCiFixRunAsUnreadable() {
             pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
             stubRedHead(1);
-            when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(githubHead(HEAD_SHA), githubHead(OTHER_SHA));
+            when(githubClient.getPullRequest(REPOSITORY, 7))
+                    .thenReturn(githubHead(HEAD_SHA, 1), githubHead(OTHER_SHA, 1));
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA)), true), List.of());
 
             service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
@@ -278,7 +280,7 @@ class AgentPullRequestServiceImplUnitTest {
         void entriesReadOnTwoHeads_holdsTheCiFixRunAsUnreadable() {
             pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
             stubRedHead(1);
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 2);
             when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenReturn(new GithubPullRequestFileListPayload(
                     List.of(file("src/menu.ts", HEAD_SHA), file("src/footer.ts", OTHER_SHA)), true));
 
@@ -293,7 +295,7 @@ class AgentPullRequestServiceImplUnitTest {
         void entryWithoutAReadableCommit_holdsTheCiFixRunAsUnreadable() {
             pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
             stubRedHead(1);
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 2);
             when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenReturn(new GithubPullRequestFileListPayload(
                     List.of(file("src/menu.ts", HEAD_SHA), file("src/footer.ts", null)), true));
 
@@ -308,7 +310,7 @@ class AgentPullRequestServiceImplUnitTest {
         void removedEntriesNamingTheBase_queueTheCiFixRun() {
             pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
             stubRedHead(1);
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 2);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA),
                     new GithubPullRequestFilePayload("src/old-menu.ts", null, GithubConstant.FILE_STATUS_REMOVED,
                             BASE_SHA)), true), List.of());
@@ -320,10 +322,93 @@ class AgentPullRequestServiceImplUnitTest {
             assertNull(pullRequest.getHeldRunKind());
         }
 
+        // The head moved away and back while the list was read, to a commit whose only change removes a file:
+        // the list read on it names nothing but the base, and the head's own changes are missing from it.
+        @Test
+        void listOfOnlyRemovalsWhileTheHeadStaysTheSame_holdsTheCiFixRunAsUnreadable() {
+            pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
+            stubRedHead(1);
+            stubHeadOnGithub(HEAD_SHA, 1);
+            when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenReturn(new GithubPullRequestFileListPayload(
+                    removals(1), true));
+
+            service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
+
+            assertHeldAsUnreadable();
+            assertEquals(HEAD_SHA, pullRequest.getHeldHeadSha());
+            verify(agentConfigPathMatcher, never()).findAgentConfigPaths(any());
+        }
+
+        // One page, read on such a commit, among pages read on the head: the count alone cannot tell, since the
+        // page is as full as the page of the head it replaces.
+        @Test
+        void fullPageOfOnlyRemovalsBeforeEntriesOnTheHead_holdsTheCiFixRunAsUnreadable() {
+            pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
+            stubRedHead(1);
+            List<GithubPullRequestFilePayload> entries = removals(GithubConstant.ACTIVITY_PER_PAGE);
+            entries.add(file("src/menu.ts", HEAD_SHA));
+            stubHeadOnGithub(HEAD_SHA, entries.size());
+            when(githubClient.listPullRequestFiles(REPOSITORY, 7))
+                    .thenReturn(new GithubPullRequestFileListPayload(entries, true));
+
+            service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
+
+            assertHeldAsUnreadable();
+            verify(agentConfigPathMatcher, never()).findAgentConfigPaths(any());
+        }
+
+        // A removal names the base whatever head it was read on, so one change naming the head vouches for a
+        // page, wherever on the page it stands.
+        @Test
+        void pageWhoseOnlyChangeNamesTheHead_queuesTheCiFixRun() {
+            pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
+            stubRedHead(1);
+            List<GithubPullRequestFilePayload> entries = removals(GithubConstant.ACTIVITY_PER_PAGE - 1);
+            entries.add(file("src/menu.ts", HEAD_SHA));
+            entries.add(file("src/nav.ts", HEAD_SHA));
+            stubHeadOnGithub(HEAD_SHA, entries.size());
+            stubFiles(new GithubPullRequestFileListPayload(entries, true), List.of());
+            stubQueueable();
+
+            service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
+
+            assertEquals(HEAD_SHA, savedRun().getClassifiedHeadSha());
+            assertNull(pullRequest.getHeldRunKind());
+        }
+
+        // A page served empty or cut short ends the list before the files GitHub counts on the head.
+        @Test
+        void fewerEntriesThanGithubCountsOnTheHead_holdsTheCiFixRunAsUnreadable() {
+            pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
+            stubRedHead(1);
+            stubHeadOnGithub(HEAD_SHA, 2);
+            when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenReturn(new GithubPullRequestFileListPayload(
+                    List.of(file("src/menu.ts", HEAD_SHA)), true));
+
+            service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
+
+            assertHeldAsUnreadable();
+            verify(agentConfigPathMatcher, never()).findAgentConfigPaths(any());
+        }
+
+        @Test
+        void headWithoutAFileCount_holdsTheCiFixRunAsUnreadable() {
+            pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
+            stubRedHead(1);
+            when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(githubHead(HEAD_SHA, null));
+            when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenReturn(new GithubPullRequestFileListPayload(
+                    List.of(file("src/menu.ts", HEAD_SHA)), true));
+
+            service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
+
+            assertHeldAsUnreadable();
+            verify(agentConfigPathMatcher, never()).findAgentConfigPaths(any());
+        }
+
         @Test
         void everyEntryOnTheHead_holdsOnTheAgentConfigurationPathsItNames() {
             stubRedHead(1);
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 3);
             stubFiles(new GithubPullRequestFileListPayload(List.of(
                     new GithubPullRequestFilePayload("src/menu.ts", "src/nav.ts", "renamed", HEAD_SHA),
                     new GithubPullRequestFilePayload(AGENT_CONFIG_PATH, null, "added", HEAD_SHA),
@@ -358,7 +443,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void agentConfigurationInTheFiles_holdsTheCiFixRun() {
             stubRedHead(1);
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 2);
             stubFiles(new GithubPullRequestFileListPayload(
                     List.of(file("src/menu.ts", HEAD_SHA), file(AGENT_CONFIG_PATH, HEAD_SHA)), true),
                     List.of(AGENT_CONFIG_PATH));
@@ -380,7 +465,7 @@ class AgentPullRequestServiceImplUnitTest {
             GithubPullRequestFileListPayload files = new GithubPullRequestFileListPayload(List.of(
                     new GithubPullRequestFilePayload(".claude", null, "added", HEAD_SHA),
                     file("notes/skills/review/SKILL.md", HEAD_SHA)), true);
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 2);
             when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenReturn(files);
             AgentConfigPathMatcher realMatcher = new AgentConfigPathMatcher();
             when(agentConfigPathMatcher.findAgentConfigPaths(files.files()))
@@ -400,7 +485,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void fileListThatFailsToLoad_holdsTheCiFixRun() {
             stubRedHead(1);
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 1);
             when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenThrow(new IllegalStateException("GitHub 502"));
 
             service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
@@ -411,7 +496,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void fileListReadInPart_holdsTheCiFixRun() {
             stubRedHead(1);
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 1);
             when(githubClient.listPullRequestFiles(REPOSITORY, 7))
                     .thenReturn(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA)), false));
 
@@ -424,7 +509,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void redelivery_queuesNoSecondRun() {
             stubRedHead(0);
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA)), true), List.of());
 
             service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
@@ -514,7 +599,7 @@ class AgentPullRequestServiceImplUnitTest {
         void commentsSentDuringARun_queueAFixRunWithThem() {
             List<AgentReviewComment> comments = pendingComments();
             stubPendingFix();
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA)), true), List.of());
             stubQueueable();
 
@@ -533,7 +618,7 @@ class AgentPullRequestServiceImplUnitTest {
         void agentConfigurationInTheFiles_holdsTheFixRunAndKeepsTheComments() {
             List<AgentReviewComment> comments = pendingComments();
             stubPendingFix();
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH, HEAD_SHA)), true),
                     List.of(AGENT_CONFIG_PATH));
 
@@ -551,7 +636,7 @@ class AgentPullRequestServiceImplUnitTest {
         void githubHeadAheadOfTheRecordedHead_queuesTheFixRunOnTheHeadWhoseFilesWereRead() {
             pendingComments();
             stubPendingFix();
-            stubHeadOnGithub(OTHER_SHA);
+            stubHeadOnGithub(OTHER_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", OTHER_SHA)), true), List.of());
             stubQueueable();
 
@@ -565,7 +650,7 @@ class AgentPullRequestServiceImplUnitTest {
         void githubHeadAheadOfTheRecordedHeadWithAgentConfiguration_holdsTheFixRunOnTheHeadWhoseFilesWereRead() {
             pendingComments();
             stubPendingFix();
-            stubHeadOnGithub(OTHER_SHA);
+            stubHeadOnGithub(OTHER_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH, OTHER_SHA)), true),
                     List.of(AGENT_CONFIG_PATH));
 
@@ -640,7 +725,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubLocked();
             stubPlanApproved();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 2);
             stubFiles(new GithubPullRequestFileListPayload(
                     List.of(file("src/menu.ts", HEAD_SHA), file(AGENT_CONFIG_PATH, HEAD_SHA)), true),
                     List.of(AGENT_CONFIG_PATH));
@@ -665,7 +750,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubLocked();
             stubPlanApproved();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH, HEAD_SHA)), true),
                     List.of(AGENT_CONFIG_PATH));
             ConflictException refused = assertThrows(ConflictException.class,
@@ -690,7 +775,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubPlanApproved();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
             stubQueueable();
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", HEAD_SHA)), true), List.of());
 
             AgentRun released = service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID);
@@ -710,7 +795,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubPlanApproved();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
             stubQueueable();
-            stubHeadOnGithub(UNRECORDED_SHA);
+            stubHeadOnGithub(UNRECORDED_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", UNRECORDED_SHA)), true),
                     List.of());
 
@@ -727,7 +812,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubLocked();
             stubPlanApproved();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
-            stubHeadOnGithub(UNRECORDED_SHA);
+            stubHeadOnGithub(UNRECORDED_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH, UNRECORDED_SHA)), true),
                     List.of(AGENT_CONFIG_PATH));
 
@@ -817,7 +902,7 @@ class AgentPullRequestServiceImplUnitTest {
             pullRequest.setCiRoundsUsed(1);
             stubOpen();
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
-            stubHeadOnGithub(OTHER_SHA);
+            stubHeadOnGithub(OTHER_SHA, 2);
             stubFiles(new GithubPullRequestFileListPayload(
                     List.of(file("src/menu.ts", OTHER_SHA), file(AGENT_CONFIG_PATH, OTHER_SHA)), true),
                     List.of(AGENT_CONFIG_PATH));
@@ -854,7 +939,7 @@ class AgentPullRequestServiceImplUnitTest {
                 invocation.<AgentPullRequest>getArgument(0).setState(AgentPullRequestState.MERGED);
                 return null;
             }).when(entityManager).refresh(pullRequest);
-            stubHeadOnGithub(OTHER_SHA);
+            stubHeadOnGithub(OTHER_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH, OTHER_SHA)), true),
                     List.of(AGENT_CONFIG_PATH));
             when(agentRunRepository.end(ciFix.getId(), AgentRunState.CANCELLED,
@@ -918,7 +1003,7 @@ class AgentPullRequestServiceImplUnitTest {
             pullRequest.setCiRoundsUsed(1);
             stubOpen();
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH, HEAD_SHA)), true),
                     List.of(AGENT_CONFIG_PATH));
             when(agentRunRepository.end(ciFix.getId(), AgentRunState.CANCELLED,
@@ -940,7 +1025,7 @@ class AgentPullRequestServiceImplUnitTest {
             pullRequest.setFixRunsUsed(1);
             stubOpen();
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
-            stubHeadOnGithub(OTHER_SHA);
+            stubHeadOnGithub(OTHER_SHA, 1);
             when(githubClient.listPullRequestFiles(REPOSITORY, 7))
                     .thenReturn(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", OTHER_SHA)), false));
             when(agentRunRepository.end(fix.getId(), AgentRunState.CANCELLED,
@@ -960,7 +1045,7 @@ class AgentPullRequestServiceImplUnitTest {
         void headUnchanged_firesWithoutReadingTheFiles() {
             AgentRun ciFix = queuedFixRun(AgentRunKind.CI_FIX);
             stubOpen();
-            stubHeadOnGithub(HEAD_SHA);
+            stubHeadOnGithub(HEAD_SHA, 1);
 
             boolean held = service.holdBeforeFire(ciFix);
 
@@ -976,7 +1061,7 @@ class AgentPullRequestServiceImplUnitTest {
         void headMovedAndTheNewHeadIsClean_recordsItAsTheRunsHeadAndFires() {
             AgentRun fix = queuedFixRun(AgentRunKind.FIX);
             stubOpen();
-            stubHeadOnGithub(OTHER_SHA);
+            stubHeadOnGithub(OTHER_SHA, 1);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts", OTHER_SHA)), true), List.of());
 
             boolean held = service.holdBeforeFire(fix);
@@ -1034,13 +1119,14 @@ class AgentPullRequestServiceImplUnitTest {
 
     // ── Shared stubs ────────────────────────────────────────────────────────
 
-    private void stubHeadOnGithub(String headSha) {
-        when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(githubHead(headSha));
+    private void stubHeadOnGithub(String headSha, int changedFiles) {
+        when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(githubHead(headSha, changedFiles));
     }
 
-    private static Optional<GithubPullRequestPayload> githubHead(String headSha) {
+    /** The pull request as GitHub answers it, on the given head and counting the given changed files. */
+    private static Optional<GithubPullRequestPayload> githubHead(String headSha, Integer changedFiles) {
         return Optional.of(new GithubPullRequestPayload(7, "Build", GithubPullRequestState.OPEN, "agent-bot", AT, null,
-                "claude/loop", "main", headSha, REPOSITORY));
+                "claude/loop", "main", headSha, REPOSITORY, changedFiles));
     }
 
     private void stubFiles(GithubPullRequestFileListPayload files, List<String> agentConfigPaths) {
@@ -1069,5 +1155,15 @@ class AgentPullRequestServiceImplUnitTest {
     /** A file the pull request changes, as GitHub lists it when read on the given commit. */
     private static GithubPullRequestFilePayload file(String filename, String commitSha) {
         return new GithubPullRequestFilePayload(filename, null, "modified", commitSha);
+    }
+
+    /** Files the pull request removes, as GitHub lists them: each entry names the base, on any head. */
+    private static List<GithubPullRequestFilePayload> removals(int count) {
+        List<GithubPullRequestFilePayload> removals = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            removals.add(new GithubPullRequestFilePayload("docs/old-" + index + ".md", null,
+                    GithubConstant.FILE_STATUS_REMOVED, BASE_SHA));
+        }
+        return removals;
     }
 }
