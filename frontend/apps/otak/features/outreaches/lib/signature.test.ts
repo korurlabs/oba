@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DocumentTemplateListItem } from "@/features/document-templates/schemas";
-import { signatureChoices, signatureTemplateQuery } from "./signature";
+import { signatureChoices, signatureOptions, signatureTemplateQuery } from "./signature";
 
 function template(overrides: Partial<DocumentTemplateListItem>): DocumentTemplateListItem {
   return {
@@ -41,5 +41,32 @@ describe("signatureChoices", () => {
 
   test("the rows of the previous language are no choice while the new ones load", () => {
     expect(signatureChoices([template({ language: "NL" })], "EN")).toEqual([]);
+  });
+});
+
+describe("signatureOptions", () => {
+  const rows = [
+    template({ id: "a", name: "Kort" }),
+    template({ id: "no-html", name: "Oud", ready: false }),
+  ];
+
+  test("lists the usable signatures by name", () => {
+    expect(signatureOptions(rows, "NL", "", "Unavailable")).toEqual([
+      { value: "a", label: "Kort" },
+    ]);
+  });
+
+  test("keeps a selected signature that is no longer usable, by its name", () => {
+    expect(signatureOptions(rows, "NL", "no-html", "Unavailable")).toEqual([
+      { value: "a", label: "Kort" },
+      { value: "no-html", label: "Oud" },
+    ]);
+  });
+
+  test("labels a selected signature the list no longer holds as unavailable", () => {
+    expect(signatureOptions(rows, "NL", "gone", "Unavailable")).toEqual([
+      { value: "a", label: "Kort" },
+      { value: "gone", label: "Unavailable" },
+    ]);
   });
 });

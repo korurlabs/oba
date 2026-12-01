@@ -1,3 +1,4 @@
+import type { SelectOption } from "@oba/shared/features/form";
 import {
   DocumentType,
   type DocumentLanguage,
@@ -27,4 +28,28 @@ export function signatureChoices(
     (template) =>
       template.type === DocumentType.SIGNATURE && template.ready && template.language === language
   );
+}
+
+/**
+ * The options of a signature select: the usable signatures by name, and the
+ * selected one as well when it is no longer usable (not ready, or its
+ * template moved to another language), so a stored signature stays visible
+ * instead of an empty select that still sends it. It keeps its name when the
+ * list still holds it, otherwise `unavailableLabel`.
+ */
+export function signatureOptions(
+  templates: readonly DocumentTemplateListItem[],
+  language: DocumentLanguage,
+  selectedId: string,
+  unavailableLabel: string
+): SelectOption[] {
+  const options = signatureChoices(templates, language).map((template) => ({
+    value: template.id,
+    label: template.name,
+  }));
+  if (selectedId === "" || options.some((option) => option.value === selectedId)) {
+    return options;
+  }
+  const stored = templates.find((template) => template.id === selectedId);
+  return [...options, { value: selectedId, label: stored?.name ?? unavailableLabel }];
 }

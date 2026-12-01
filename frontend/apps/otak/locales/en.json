@@ -985,7 +985,8 @@
       "signature": "Signature",
       "signaturePlaceholder": "No signature",
       "signatureHint": "Placed under the mail. Only signatures in the mail's language are listed.",
-      "signaturesLoadError": "The signatures could not be loaded."
+      "signaturesLoadError": "The signatures could not be loaded.",
+      "signatureUnavailable": "Signature (unavailable)"
     },
     "attachments": {
       "filesLegend": "Attach files",

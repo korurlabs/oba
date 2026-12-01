@@ -196,7 +196,11 @@ function OutreachFormFields({
   const campaigns = useCampaignOptions();
   const isMail = isMailOutreach(outreach);
   const language = useWatch({ control, name: "language" });
-  const signatures = useSignatureOptions(language, { enabled: isMail });
+  const signatureTemplateId = useWatch({ control, name: "signatureTemplateId" });
+  const signatures = useSignatureOptions(language, {
+    enabled: isMail,
+    selectedId: signatureTemplateId,
+  });
 
   // A signature is written in one language and the server refuses it under a
   // mail in another, so a new language drops the picked signature. The ref

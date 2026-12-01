@@ -985,7 +985,8 @@
       "signature": "Handtekening",
       "signaturePlaceholder": "Geen handtekening",
       "signatureHint": "Komt onder de mail. Alleen handtekeningen in de taal van de mail staan in de lijst.",
-      "signaturesLoadError": "De handtekeningen konden niet worden geladen."
+      "signaturesLoadError": "De handtekeningen konden niet worden geladen.",
+      "signatureUnavailable": "Handtekening (niet beschikbaar)"
     },
     "attachments": {
       "filesLegend": "Bestanden bijvoegen",

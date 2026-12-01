@@ -985,7 +985,8 @@
       "signature": "İmza",
       "signaturePlaceholder": "İmza yok",
       "signatureHint": "E-postanın altına eklenir. Yalnızca e-postanın dilindeki imzalar listelenir.",
-      "signaturesLoadError": "İmzalar yüklenemedi."
+      "signaturesLoadError": "İmzalar yüklenemedi.",
+      "signatureUnavailable": "İmza (kullanılamıyor)"
     },
     "attachments": {
       "filesLegend": "Dosya ekle",
