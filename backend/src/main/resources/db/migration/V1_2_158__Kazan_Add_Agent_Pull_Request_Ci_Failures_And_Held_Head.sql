@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan Add Agent Pull Request Ci Failures And Held Head
--- V1_2_157__Kazan_Add_Agent_Pull_Request_Ci_Failures_And_Held_Head.sql
+-- V1_2_158__Kazan_Add_Agent_Pull_Request_Ci_Failures_And_Held_Head.sql
 --
 -- kazan.ticket_agent_pull_requests.ci_failures holds the GitHub Actions
 -- workflow runs that failed on the head of an agent run's pull request when

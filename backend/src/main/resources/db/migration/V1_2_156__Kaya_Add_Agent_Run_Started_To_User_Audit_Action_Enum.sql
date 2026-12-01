@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kaya: Add AGENT_RUN_STARTED To User Audit Action Enum
--- V1_2_154__Kaya_Add_Agent_Run_Started_To_User_Audit_Action_Enum.sql
+-- V1_2_156__Kaya_Add_Agent_Run_Started_To_User_Audit_Action_Enum.sql
 --
 -- Extends identity_user_audit_entry_action_enum with AGENT_RUN_STARTED, the entry
 -- written on an agent's user each time a session starts one of its Kazan agent runs,
