@@ -149,6 +149,7 @@ export const API_ROUTES = {
     members: "/kazan/chat/members",
     unread: "/kazan/chat/unread",
     readState: "/kazan/chat/read-state",
+    readReceipts: "/kazan/chat/read-receipts",
     threads: "/kazan/chat/threads",
     thread: (threadId: string) => `/kazan/chat/threads/${threadId}`,
     threadMessages: (threadId: string) => `/kazan/chat/threads/${threadId}/messages`,

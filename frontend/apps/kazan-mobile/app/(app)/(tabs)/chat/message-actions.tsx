@@ -23,6 +23,7 @@ import {
   type ChatMessageActionId,
 } from "@/components/chat/chatMessageActions";
 import { ChatEmojiPicker, ChatReactionPicker } from "@/components/chat/ChatReactionPicker";
+import { ChatReadBySection } from "@/components/chat/ChatReadReceipts";
 import { requestChatScreen } from "@/components/chat/chatScreenRequests";
 import { BottomSheet, useSheet } from "@/components/kazan/BottomSheet";
 import { EmptyState } from "@/components/kazan/EmptyState";
@@ -265,6 +266,7 @@ function MessageActionsContent() {
           })}
         </ListSection>
       ) : null}
+      <ChatReadBySection message={message} meId={meId} />
       {actions.includes("delete") ? (
         <ListSection>
           <ListRow

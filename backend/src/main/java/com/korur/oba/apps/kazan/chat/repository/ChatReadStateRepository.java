@@ -11,10 +11,12 @@ import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.chat.dto.projection.ChatReadReceiptProjection;
 import com.korur.oba.apps.kazan.chat.entity.ChatReadState;
 
 /**
@@ -151,6 +153,95 @@ public interface ChatReadStateRepository extends JpaRepository<ChatReadState, UU
                               @Param("threadId") UUID threadId,
                               @Param("messageId") UUID messageId,
                               @Param("messageCreatedAt") Instant messageCreatedAt);
+
+    /**
+     * Finds every reader of a channel with the reader's position in the
+     * channel itself, for its read receipts.
+     *
+     * The readers are the people (kind HUMAN, so no agent) with an ACTIVE
+     * membership and an ACTIVE account who can read the channel: everyone of
+     * a public channel, the member list of a private one. memberSince is the
+     * later of the organization membership's and the channel membership's
+     * created_at, the same join time the unread counts start from, so a
+     * reader who joined after a message does not count for it. A reader
+     * without a read state has null position fields. One row per reader,
+     * each read state found through chat_read_states_channel_uk.
+     *
+     * @param organizationId ID of the organization of the channel
+     * @param channelId      ID of the channel; the caller has checked that it is live and readable
+     * @return the readers ordered by user ID
+     */
+    @Query(value = """
+            SELECT om.user_id AS userId,
+                   GREATEST(om.created_at, COALESCE(cm.created_at, om.created_at)) AS memberSince,
+                   rs.last_read_message_id AS lastReadMessageId,
+                   rs.last_read_at AS lastReadAt
+            FROM shrine.organization_members om
+            JOIN shrine.users u ON u.id = om.user_id
+            JOIN kazan.chat_channels c ON c.id = :channelId
+            LEFT JOIN kazan.chat_channel_members cm
+                   ON cm.channel_id = c.id
+                  AND cm.user_id = om.user_id
+            LEFT JOIN kazan.chat_read_states rs
+                   ON rs.user_id = om.user_id
+                  AND rs.channel_id = c.id
+                  AND rs.thread_id IS NULL
+            WHERE om.organization_id = :organizationId
+              AND om.deleted = false
+              AND om.status = 'ACTIVE'
+              AND u.deleted = false
+              AND u.status = 'ACTIVE'
+              AND u.kind = 'HUMAN'
+              AND (c.visibility = 'PUBLIC' OR cm.id IS NOT NULL)
+            ORDER BY om.user_id
+            """, nativeQuery = true)
+    List<ChatReadReceiptProjection> findChannelReadReceipts(@Param("organizationId") UUID organizationId,
+                                                            @Param("channelId") UUID channelId);
+
+    /**
+     * Finds every reader of a thread with the reader's position in it, for
+     * its read receipts.
+     *
+     * The readers are the thread's members who are people (kind HUMAN) with
+     * an ACTIVE membership and an ACTIVE account and who still read the
+     * thread's channel, the same readers the thread's unread counts reach.
+     * A member follows the whole thread, so memberSince is the thread's
+     * creation for every reader. A reader without a read state has null
+     * position fields.
+     *
+     * @param organizationId ID of the organization of the thread
+     * @param threadId       ID of the thread; the caller has checked that it is live and readable
+     * @return the readers ordered by user ID
+     */
+    @Query(value = """
+            SELECT tm.user_id AS userId,
+                   t.created_at AS memberSince,
+                   rs.last_read_message_id AS lastReadMessageId,
+                   rs.last_read_at AS lastReadAt
+            FROM kazan.chat_thread_members tm
+            JOIN kazan.chat_threads t ON t.id = tm.thread_id
+            JOIN kazan.chat_channels c ON c.id = t.channel_id
+            JOIN shrine.organization_members om
+              ON om.user_id = tm.user_id
+             AND om.organization_id = :organizationId
+             AND om.deleted = false
+             AND om.status = 'ACTIVE'
+            JOIN shrine.users u ON u.id = tm.user_id
+            LEFT JOIN kazan.chat_channel_members cm
+                   ON cm.channel_id = c.id
+                  AND cm.user_id = tm.user_id
+            LEFT JOIN kazan.chat_read_states rs
+                   ON rs.user_id = tm.user_id
+                  AND rs.thread_id = tm.thread_id
+            WHERE tm.thread_id = :threadId
+              AND u.deleted = false
+              AND u.status = 'ACTIVE'
+              AND u.kind = 'HUMAN'
+              AND (c.visibility = 'PUBLIC' OR cm.id IS NOT NULL)
+            ORDER BY tm.user_id
+            """, nativeQuery = true)
+    List<ChatReadReceiptProjection> findThreadReadReceipts(@Param("organizationId") UUID organizationId,
+                                                           @Param("threadId") UUID threadId);
 
     /**
      * Removes a user's read state of a thread, when the user leaves it.

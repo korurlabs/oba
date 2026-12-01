@@ -90,6 +90,8 @@ async function resyncAfterUnreadableSignal(
 async function applyOpenChannelChanged(queryClient: QueryClient, orgId: string, channelId: string): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channel(orgId, channelId) }),
+    // A changed member list changes who the read receipts count.
+    queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channelReadReceipts(orgId, channelId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.pins(orgId, channelId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channelThreads(orgId, channelId) }),
   ]);

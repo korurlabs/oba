@@ -47,6 +47,7 @@ import com.korur.oba.apps.kazan.chat.dto.response.ChatMemberResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessagePageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatReactionSummaryResponse;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptsResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.apps.kazan.chat.service.ChatMemberQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
@@ -486,6 +487,46 @@ public class ChatController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_UNREAD_GET_COMPLETED);
 
         return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_UNREAD_RETRIEVED, response);
+    }
+
+    /**
+     * Reads every reader's position in the channel, or in a thread, so the
+     * client draws the read receipts of all its messages from one request.
+     */
+    @GetMapping("/read-receipts")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Get chat read receipts",
+            description = "Every reader of the channel (threadId omitted) or of the thread, with memberSince and the "
+                    + "read position: ACTIVE people of the organization who read the channel, or the thread's members "
+                    + "who still read its channel; agents are left out. A reader has read a message when "
+                    + "(lastReadAt, lastReadMessageId) is at or after the message's (createdAt, id), and counts for it "
+                    + "only when memberSince is at or before its createdAt. READ_RECEIPT signals on the topic "
+                    + "/topic/organizations/{organizationId}/chat/channels/{channelId}/read-receipts "
+                    + "carry later moves")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed parameter"),
+            @ApiResponse(responseCode = "403", description = "Membership or organization disabled"),
+            @ApiResponse(responseCode = "404", description = "Channel not found or not readable (KAZ_NOT_015), or thread of the channel not found (KAZ_NOT_014)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ChatReadReceiptsResponse>> getReadReceipts(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Parameter(description = "The channel, or the channel of the thread", required = true)
+            @RequestParam UUID channelId,
+            @Parameter(description = "The thread; omitted for the channel itself")
+            @RequestParam(required = false) UUID threadId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_READ_RECEIPTS_GET_REQUEST);
+
+        ChatReadReceiptsResponse response = chatReadStateQueryService.getReadReceipts(user, organizationId,
+                channelId, threadId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_READ_RECEIPTS_GET_COMPLETED);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_READ_RECEIPTS_RETRIEVED, response);
     }
 
     /**

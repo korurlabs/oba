@@ -24,6 +24,7 @@ import {
 } from "@/components/chat/chatDisplay";
 import { ChatMarkdownView, type ChatMarkdownHandlers } from "@/components/chat/ChatMarkdownView";
 import { ChatPendingImages } from "@/components/chat/ChatPendingImages";
+import { ChatReadReceiptMark } from "@/components/chat/ChatReadReceipts";
 import { ChatSwipeToReply } from "@/components/chat/ChatSwipeToReply";
 import { chatThreadSummaryPeople } from "@/components/chat/chatThreadModel";
 import { Avatar, AvatarStack } from "@/components/ui/avatar";
@@ -510,6 +511,12 @@ function ChatMessageRowImpl({
             }
           />
         )}
+        {own && !message.deleted ? (
+          // The ticks sit under the content, as in WhatsApp; the mark reads the conversation's receipts itself.
+          <View className="mt-0.5 px-1">
+            <ChatReadReceiptMark message={message} />
+          </View>
+        ) : null}
         <ChatReactions message={message} onReactionPress={onReactionPress} />
         {hideThreadSummary ? null : (
           <ChatThreadSummary

@@ -10,6 +10,7 @@ import {
   chatMessagePageSchema,
   chatMessageResponseSchema,
   chatReactionSummaryResponseSchema,
+  chatReadReceiptsResponseSchema,
   chatThreadPageSchema,
   chatThreadResponseSchema,
   chatTicketSuggestionSchema,
@@ -25,6 +26,7 @@ import {
   type ChatMessagePage,
   type ChatMessageResponse,
   type ChatReactionSummaryResponse,
+  type ChatReadReceiptsResponse,
   type ChatReadStateRequest,
   type ChatThreadCreateRequest,
   type ChatThreadPage,
@@ -375,6 +377,22 @@ export async function searchChatTickets(search: string): Promise<ChatTicketSugge
 export async function getChatUnread(): Promise<ChatUnread> {
   const response = await api.get(API_ROUTES.chat.unread, SILENT);
   return readData(chatUnreadSchema, response.data);
+}
+
+/**
+ * Every reader of the channel (`threadId` null) or of one of its threads with
+ * their read position: one request per conversation, from which each
+ * message's ticks and "Read by" list are worked out.
+ */
+export async function getChatReadReceipts(
+  channelId: string,
+  threadId: string | null
+): Promise<ChatReadReceiptsResponse> {
+  const response = await api.get(API_ROUTES.chat.readReceipts, {
+    ...SILENT,
+    params: threadId ? { channelId, threadId } : { channelId },
+  });
+  return readData(chatReadReceiptsResponseSchema, response.data);
 }
 
 /** Moves the read position; the answer is the reader's whole unread state. */

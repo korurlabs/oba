@@ -2159,6 +2159,13 @@
         "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
         "noKazanAccess": "Iedereen die je toevoegt moet toegang tot Kazan hebben. Een eigenaar of beheerder kan Kazan toekennen in Ulak."
       }
+    },
+    "receipts": {
+      "sent": "Verzonden",
+      "readBy": "Gelezen door {read} van {total}",
+      "readByAll": "Door iedereen gelezen",
+      "readHeading": "Gelezen",
+      "notReadYet": "Nog niet gelezen"
     }
   },
   "pullRequests": {

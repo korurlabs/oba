@@ -2159,6 +2159,13 @@
         "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
         "noKazanAccess": "Eklediğiniz herkesin Kazan erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
       }
+    },
+    "receipts": {
+      "sent": "Gönderildi",
+      "readBy": "{total} kişiden {read} kişi okudu",
+      "readByAll": "Herkes okudu",
+      "readHeading": "Okuyanlar",
+      "notReadYet": "Henüz okumayanlar"
     }
   },
   "pullRequests": {

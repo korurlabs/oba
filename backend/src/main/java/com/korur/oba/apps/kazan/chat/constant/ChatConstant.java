@@ -354,6 +354,7 @@ public final class ChatConstant {
     public static final String SIGNAL_TYPING = "TYPING";
     public static final String SIGNAL_PRESENCE = "PRESENCE";
     public static final String SIGNAL_CHANNEL_CHANGED = "CHANNEL_CHANGED";
+    public static final String SIGNAL_READ_RECEIPT = "READ_RECEIPT";
 
     /**
      * Destination of typing frames under the application prefix "/app", so a
@@ -397,6 +398,16 @@ public final class ChatConstant {
      * channel, so only its readers receive them.
      */
     public static final String CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX = CHAT_TOPIC_SUFFIX + "/channels/";
+
+    /**
+     * Appended to a channel topic for the read receipt topic of that channel:
+     * "/topic/organizations/{organizationId}/chat/channels/{channelId}/read-receipts".
+     * The receipts have a topic of their own, with the channel topic's
+     * readers, so a client built before them never receives a signal type it
+     * cannot parse (which it would answer by refetching the conversation), and
+     * only clients that draw receipts pay for the traffic.
+     */
+    public static final String CHAT_CHANNEL_READ_RECEIPTS_TOPIC_SUFFIX = "/read-receipts";
 
     /**
      * Per-user queue a publisher passes to the bus together with the user and

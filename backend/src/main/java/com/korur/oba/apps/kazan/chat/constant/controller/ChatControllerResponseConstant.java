@@ -23,6 +23,7 @@ public final class ChatControllerResponseConstant {
     public static final String RESPONSE_CHAT_MEMBERS_RETRIEVED = "Chat members retrieved successfully";
     public static final String RESPONSE_CHAT_UNREAD_RETRIEVED = "Chat unread counts retrieved successfully";
     public static final String RESPONSE_CHAT_READ_STATE_UPDATED = "Chat read position updated successfully";
+    public static final String RESPONSE_CHAT_READ_RECEIPTS_RETRIEVED = "Chat read receipts retrieved successfully";
     public static final String RESPONSE_CHAT_THREAD_CREATED = "Chat thread created successfully";
     public static final String RESPONSE_CHAT_THREADS_RETRIEVED = "Chat threads retrieved successfully";
     public static final String RESPONSE_CHAT_THREAD_RETRIEVED = "Chat thread retrieved successfully";

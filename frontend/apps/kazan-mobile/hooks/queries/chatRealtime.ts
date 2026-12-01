@@ -58,6 +58,18 @@ export function chatChannelDestination(organizationId: string, channelId: string
   return realtimeOrganizationTopic(organizationId, `/chat/channels/${channelId}`);
 }
 
+/**
+ * One channel's READ_RECEIPT signals, for the channel and its threads: a topic
+ * of its own with the channel topic's readers, so only screens that draw
+ * read receipts receive them.
+ */
+export function chatChannelReadReceiptsDestination(
+  organizationId: string,
+  channelId: string
+): string {
+  return realtimeOrganizationTopic(organizationId, `/chat/channels/${channelId}/read-receipts`);
+}
+
 /** The reader's own signals: unread state, thread membership, private channel changes. */
 export const CHAT_USER_DESTINATION = "/user/queue/chat";
 
@@ -134,6 +146,10 @@ export function useChatChannelListRealtime(): void {
           queryClient.invalidateQueries({ queryKey: chatKeys.membersAll(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.unread(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.preview(orgId, signal.channelId) }),
+          // A changed member list changes who the read receipts count.
+          queryClient.invalidateQueries({
+            queryKey: chatKeys.channelReadReceipts(orgId, signal.channelId),
+          }),
         ])
       );
     } else if (signal.type === "THREAD_MEMBERSHIP_CHANGED") {

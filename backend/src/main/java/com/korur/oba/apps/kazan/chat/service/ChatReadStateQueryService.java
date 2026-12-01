@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptsResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -45,4 +46,18 @@ public interface ChatReadStateQueryService {
      * @return the counts per user; a user without an active membership is absent
      */
     Map<UUID, ChatUnreadResponse> getUnreadByUsers(UUID organizationId, Collection<UUID> userIds);
+
+    /**
+     * Reads the read position of every reader of a channel, or of one of its
+     * threads, in one query, from which the client draws the receipts of
+     * every message of the conversation. The caller must be able to read the
+     * channel, and the thread must belong to it.
+     *
+     * @param user           the caller
+     * @param organizationId the request's organization
+     * @param channelId      the channel, or the channel of the thread
+     * @param threadId       the thread; null for the channel itself
+     * @return the readers and their positions
+     */
+    ChatReadReceiptsResponse getReadReceipts(User user, UUID organizationId, UUID channelId, UUID threadId);
 }

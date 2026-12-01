@@ -62,6 +62,14 @@ export const chatKeys = {
   preview: (orgId: string, channelId: string) =>
     [...chatKeys.previewsAll(orgId), channelId] as const,
   unread: (orgId: string) => [...chatKeys.all(orgId), "unread"] as const,
+  /** The read receipts of every conversation. */
+  readReceiptsAll: (orgId: string) => [...chatKeys.all(orgId), "read-receipts"] as const,
+  /** The read receipts of a channel and of each of its threads. */
+  channelReadReceipts: (orgId: string, channelId: string) =>
+    [...chatKeys.readReceiptsAll(orgId), channelId] as const,
+  /** One conversation's read receipts; `threadId` null for the channel itself. */
+  readReceipts: (orgId: string, channelId: string, threadId: string | null) =>
+    [...chatKeys.channelReadReceipts(orgId, channelId), threadId ?? "channel"] as const,
   /** One message as the preview of a link to it shows it; null when the reader cannot see it. */
   message: (orgId: string, messageId: string) =>
     [...chatKeys.all(orgId), "message", messageId] as const,

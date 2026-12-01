@@ -2159,6 +2159,13 @@
         "notAllowed": "Only an owner or admin of the organization can do this.",
         "noKazanAccess": "Everyone you add must have Kazan access. An owner or admin can grant Kazan in Ulak."
       }
+    },
+    "receipts": {
+      "sent": "Sent",
+      "readBy": "Read by {read} of {total}",
+      "readByAll": "Read by everyone",
+      "readHeading": "Read",
+      "notReadYet": "Not read yet"
     }
   },
   "pullRequests": {

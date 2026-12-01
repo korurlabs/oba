@@ -144,6 +144,7 @@ export const API_ROUTES = {
     members: "/kazan/chat/members",
     unread: "/kazan/chat/unread",
     readState: "/kazan/chat/read-state",
+    readReceipts: "/kazan/chat/read-receipts",
     channels: "/kazan/chat/channels",
     channel: (channelId: string): string => `/kazan/chat/channels/${encode(channelId)}`,
     channelMembers: (channelId: string): string =>

@@ -33,6 +33,7 @@ import {
 import { ConnectionBanner } from "@/components/chat/ConnectionBanner";
 import { useChatChannelMenu } from "@/components/chat/useChatChannelMenu";
 import { useKeyboardOverlap } from "@/components/chat/useKeyboardOverlap";
+import { ChatReadReceiptsProvider } from "@/components/chat/ChatReadReceipts";
 import { ActionSheet, type ActionSheetAction } from "@/components/kazan/ActionSheet";
 import { EmptyState } from "@/components/kazan/EmptyState";
 import { BAR_TITLE_MAX_FONT_SCALE } from "@/components/kazan/stackHeader";
@@ -433,22 +434,24 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     >
       {header}
       <ConnectionBanner />
-      <ChatMessageList
-        key={channelId}
-        channelId={channelId}
-        unreadMarker={unreadMarker}
-        newMessageCount={newMessageCount}
-        clearNewMessageCount={clearNewMessageCount}
-        onLongPress={share ? undefined : onLongPress}
-        onSwipeReply={canReact ? onSwipeReply : undefined}
-        onReactionPress={canReact ? onReactionPress : undefined}
-        onOpenThread={share ? undefined : onOpenThread}
-        onOpenAttachment={share ? undefined : onOpenAttachment}
-        outboxText={outboxText}
-        jumpTo={jumpTarget}
-        onJumpHandled={onJumpHandled}
-        goneExpected={channelMenu.goneExpected}
-      />
+      <ChatReadReceiptsProvider channelId={channelId} threadId={null} meId={meId}>
+        <ChatMessageList
+          key={channelId}
+          channelId={channelId}
+          unreadMarker={unreadMarker}
+          newMessageCount={newMessageCount}
+          clearNewMessageCount={clearNewMessageCount}
+          onLongPress={share ? undefined : onLongPress}
+          onSwipeReply={canReact ? onSwipeReply : undefined}
+          onReactionPress={canReact ? onReactionPress : undefined}
+          onOpenThread={share ? undefined : onOpenThread}
+          onOpenAttachment={share ? undefined : onOpenAttachment}
+          outboxText={outboxText}
+          jumpTo={jumpTarget}
+          onJumpHandled={onJumpHandled}
+          goneExpected={channelMenu.goneExpected}
+        />
+      </ChatReadReceiptsProvider>
       <TypingLine names={typingNames} />
       {/* Under the tab bar on iOS the composer needs the safe area; above the keyboard it does not. */}
       <SafeAreaView edges={overlap > 0 ? [] : ["bottom"]}>

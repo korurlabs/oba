@@ -76,6 +76,7 @@ import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "./chat-c
 import { ChatConnectionBanner } from "./chat-connection-banner";
 import { ChatMembersPopover } from "./chat-members-popover";
 import { ChatMessageActionsProvider } from "./chat-message-actions";
+import { ChatReadReceiptsProvider } from "./chat-read-receipts";
 import { ChatMessageList, type ChatMessageListHandle } from "./chat-message-list";
 import { ChatPinsPopover } from "./chat-pins-popover";
 import { ChatReactions } from "./chat-reactions";
@@ -567,24 +568,26 @@ function ChatChannel({ orgId }: { orgId: string }) {
                   nothing before the URL is replaced with a readable one.
                 */}
                 {channel ? (
-                  <ChannelMessageList
-                    key={
-                      filter
-                        ? [channel.id, filter.day, filter.authorId, filter.pullRequestStatuses.join(",")].join(":")
-                        : channel.id
-                    }
-                    channelId={channel.id}
-                    listRef={channelListRef}
-                    label={t("logLabelNamed", { name: channel.name })}
-                    filter={filter}
-                    onShowToday={showToday}
-                    jumpTo={listJump}
-                    onJumpConsumed={onJumpConsumed}
-                    newMessageCount={channelNewMessageCount}
-                    onNewestShown={onNewestShown}
-                    renderFooter={renderFooter}
-                    onChannelLost={lostOpenChannel}
-                  />
+                  <ChatReadReceiptsProvider channelId={channel.id} threadId={null}>
+                    <ChannelMessageList
+                      key={
+                        filter
+                          ? [channel.id, filter.day, filter.authorId, filter.pullRequestStatuses.join(",")].join(":")
+                          : channel.id
+                      }
+                      channelId={channel.id}
+                      listRef={channelListRef}
+                      label={t("logLabelNamed", { name: channel.name })}
+                      filter={filter}
+                      onShowToday={showToday}
+                      jumpTo={listJump}
+                      onJumpConsumed={onJumpConsumed}
+                      newMessageCount={channelNewMessageCount}
+                      onNewestShown={onNewestShown}
+                      renderFooter={renderFooter}
+                      onChannelLost={lostOpenChannel}
+                    />
+                  </ChatReadReceiptsProvider>
                 ) : (
                   <div className="flex flex-1 flex-col items-center justify-center">
                     <Loader2 className="text-muted-foreground h-8 w-8 animate-spin" />

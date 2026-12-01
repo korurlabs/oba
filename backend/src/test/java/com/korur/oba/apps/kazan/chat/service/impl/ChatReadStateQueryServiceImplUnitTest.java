@@ -9,6 +9,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -16,17 +21,32 @@ import static org.mockito.Mockito.when;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.kazan.chat.dto.projection.ChatReadReceiptProjection;
 import com.korur.oba.apps.kazan.chat.dto.projection.ChatUnreadCountProjection;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatConversationUnreadResponse;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptResponse;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptsResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
+import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
+import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.mapper.ChatReadStateMapperImpl;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.kazan.chat.repository.ChatReadStateRepository;
+import com.korur.oba.apps.kazan.chat.repository.ChatThreadRepository;
+import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
+import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
+import com.korur.oba.apps.kazan.dailyupdate.service.DailyUpdateQueryService;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,6 +54,21 @@ class ChatReadStateQueryServiceImplUnitTest {
 
     @Mock
     private ChatMessageRepository chatMessageRepository;
+
+    @Mock
+    private ChatReadStateRepository chatReadStateRepository;
+
+    @Mock
+    private ChatChannelQueryService chatChannelQueryService;
+
+    @Mock
+    private ChatThreadRepository chatThreadRepository;
+
+    @Mock
+    private DailyUpdateQueryService dailyUpdateQueryService;
+
+    @Mock
+    private AppAccessValidator appAccessValidator;
 
     private ChatReadStateQueryServiceImpl service;
 
@@ -43,7 +78,15 @@ class ChatReadStateQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new ChatReadStateQueryServiceImpl(chatMessageRepository, new ChatReadStateMapperImpl());
+        LoggingService loggingService = new LoggingService();
+        ChatValidator validator = new ChatValidator(chatMessageRepository, chatThreadRepository,
+                dailyUpdateQueryService, null, appAccessValidator, loggingService);
+        service = new ChatReadStateQueryServiceImpl(chatMessageRepository, chatReadStateRepository,
+                chatChannelQueryService, validator, new ChatReadStateMapperImpl());
+        ChatChannel channel = ChatChannel.builder().name("General").organizationId(organizationId).build();
+        channel.setId(channelId);
+        lenient().when(chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId))
+                .thenReturn(channel);
     }
 
     @Nested
@@ -182,6 +225,101 @@ class ChatReadStateQueryServiceImplUnitTest {
             assertThat(unread).isEmpty();
             verifyNoInteractions(chatMessageRepository);
         }
+    }
+
+    @Nested
+    class GetReadReceipts {
+
+        private final UUID readerId = UUID.randomUUID();
+        private final UUID otherId = UUID.randomUUID();
+        private final UUID lastReadId = UUID.randomUUID();
+        private final Instant memberSince = Instant.parse("2026-09-01T08:00:00Z");
+        private final Instant lastReadAt = Instant.parse("2026-12-01T09:15:00Z");
+
+        @Test
+        void channel_returnsEveryReaderWithItsPosition() {
+            // Arrange
+            when(chatReadStateRepository.findChannelReadReceipts(organizationId, channelId)).thenReturn(List.of(
+                    new ReceiptRow(readerId, memberSince, lastReadId, lastReadAt),
+                    new ReceiptRow(otherId, memberSince, null, null)));
+
+            // Act
+            ChatReadReceiptsResponse receipts = service.getReadReceipts(user, organizationId, channelId, null);
+
+            // Assert
+            assertThat(receipts).isEqualTo(new ChatReadReceiptsResponse(channelId, null, List.of(
+                    new ChatReadReceiptResponse(readerId, memberSince, lastReadId, lastReadAt),
+                    new ChatReadReceiptResponse(otherId, memberSince, null, null))));
+            verify(chatReadStateRepository, never()).findThreadReadReceipts(any(), any());
+        }
+
+        @Test
+        void thread_returnsTheThreadReaders() {
+            // Arrange
+            ChatThread thread = storedThread(channelId);
+            when(chatReadStateRepository.findThreadReadReceipts(organizationId, thread.getId())).thenReturn(List.of(
+                    new ReceiptRow(readerId, memberSince, lastReadId, lastReadAt)));
+
+            // Act
+            ChatReadReceiptsResponse receipts = service.getReadReceipts(user, organizationId, channelId,
+                    thread.getId());
+
+            // Assert
+            assertThat(receipts).isEqualTo(new ChatReadReceiptsResponse(channelId, thread.getId(), List.of(
+                    new ChatReadReceiptResponse(readerId, memberSince, lastReadId, lastReadAt))));
+            verify(chatReadStateRepository, never()).findChannelReadReceipts(any(), any());
+        }
+
+        @Test
+        void threadOfAnotherChannel_isNotFound() {
+            // Arrange
+            ChatThread thread = storedThread(UUID.randomUUID());
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.getReadReceipts(user, organizationId, channelId, thread.getId()))
+                    .isInstanceOf(NotFoundException.class);
+            verifyNoInteractions(chatReadStateRepository);
+        }
+
+        @Test
+        void unknownThread_isNotFound() {
+            // Arrange
+            UUID unknownThreadId = UUID.randomUUID();
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.getReadReceipts(user, organizationId, channelId, unknownThreadId))
+                    .isInstanceOf(NotFoundException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ExceptionDomainKazanError.NOT_CHAT_THREAD_FOUND.getCode());
+            verifyNoInteractions(chatReadStateRepository);
+        }
+
+        @Test
+        void unreadableChannel_isRefusedBeforeAnyRead() {
+            // Arrange
+            UUID hiddenChannelId = UUID.randomUUID();
+            NotFoundException refusal = new NotFoundException(ExceptionDomainKazanError.NOT_CHAT_CHANNEL_FOUND,
+                    Map.of(ChatConstant.FIELD_CHANNEL_ID, hiddenChannelId));
+            when(chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), hiddenChannelId))
+                    .thenThrow(refusal);
+
+            // Act and Assert
+            assertThatThrownBy(() -> service.getReadReceipts(user, organizationId, hiddenChannelId, null))
+                    .isSameAs(refusal);
+            verifyNoInteractions(chatReadStateRepository);
+        }
+
+        private ChatThread storedThread(UUID threadChannelId) {
+            ChatThread thread = ChatMocks.thread(organizationId, UUID.randomUUID(), user.getId());
+            thread.setChannelId(threadChannelId);
+            when(chatThreadRepository.findByIdAndOrganizationId(thread.getId(), organizationId))
+                    .thenReturn(Optional.of(thread));
+            return thread;
+        }
+    }
+
+    private record ReceiptRow(UUID getUserId, Instant getMemberSince, UUID getLastReadMessageId,
+                              Instant getLastReadAt) implements ChatReadReceiptProjection {
     }
 
     private record UnreadRow(UUID getUserId, UUID getChannelId, UUID getThreadId, Integer getUnread,

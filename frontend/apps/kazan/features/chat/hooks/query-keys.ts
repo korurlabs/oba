@@ -103,6 +103,13 @@ export const CHAT_KEYS = {
   /** One message by ID, the preview of a message link; one entry per message however often it is linked. */
   message: (orgId: string, messageId: string) => [...CHAT_KEYS.all(orgId), "message", messageId] as const,
   unread: (orgId: string) => [...CHAT_KEYS.all(orgId), "unread"] as const,
+  /** The read receipts of every conversation of every channel. */
+  readReceiptsAll: (orgId: string) => [...CHAT_KEYS.all(orgId), "read-receipts"] as const,
+  /** The read receipts of a channel and of each of its threads. */
+  channelReadReceipts: (orgId: string, channelId: string) => [...CHAT_KEYS.readReceiptsAll(orgId), channelId] as const,
+  /** One conversation's `ChatReadReceiptsResponse`; `threadId` null for the channel itself. */
+  readReceipts: (orgId: string, channelId: string, threadId: string | null) =>
+    [...CHAT_KEYS.channelReadReceipts(orgId, channelId), threadId ?? "channel"] as const,
 };
 
 /** Segments right after the organization ID whose data is `InfiniteData<ChatMessagePage>`. */

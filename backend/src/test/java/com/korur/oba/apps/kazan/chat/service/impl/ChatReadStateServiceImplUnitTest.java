@@ -130,7 +130,7 @@ class ChatReadStateServiceImplUnitTest {
             verify(applicationEventPublisher).publishEvent(captor.capture());
             assertThat(captor.getValue()).isEqualTo(
                     new ChatReadStateChangedEvent(organizationId, message.getChannelId(), user.getId(), null,
-                            message.getId()));
+                            message.getId(), message.getCreatedAt()));
             verify(chatChannelQueryService).verifyChannelAccess(organizationId, user.getId(), channelId);
         }
 
@@ -229,6 +229,7 @@ class ChatReadStateServiceImplUnitTest {
             ArgumentCaptor<ChatReadStateChangedEvent> captor = ArgumentCaptor.forClass(ChatReadStateChangedEvent.class);
             verify(applicationEventPublisher).publishEvent(captor.capture());
             assertThat(captor.getValue().threadId()).isEqualTo(thread.getId());
+            assertThat(captor.getValue().lastReadAt()).isEqualTo(message.getCreatedAt());
         }
 
         @Test

@@ -219,20 +219,27 @@ export function HoverToolbar({
 
 // ── Message ─────────────────────────────────────────────────────────
 
-/** "(edited)" with its time in a tooltip, and the pin mark; nothing when neither applies. */
+/**
+ * "(edited)" with its time in a tooltip, the pin mark, and the read receipt of
+ * the reader's own message (`children`); nothing when none applies. A receipt
+ * that renders nothing (still loading) leaves the element empty, which hides
+ * it, so a grouped message gets no blank line.
+ */
 export function MessageMeta({
   editedAt,
   pinnedAt,
   dates,
+  children,
 }: {
   editedAt: string | null | undefined;
   pinnedAt: string | null | undefined;
   dates: UseDateFormat;
+  children?: ReactNode;
 }) {
   const t = useTranslations("chat.message");
-  if (!editedAt && !pinnedAt) return null;
+  if (!editedAt && !pinnedAt && !children) return null;
   return (
-    <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[11px]">
+    <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[11px] empty:hidden">
       {editedAt && (
         <TooltipProvider>
           <Tooltip>
@@ -253,6 +260,7 @@ export function MessageMeta({
           <span className="sr-only">{t("pinned")}</span>
         </span>
       )}
+      {children}
     </span>
   );
 }

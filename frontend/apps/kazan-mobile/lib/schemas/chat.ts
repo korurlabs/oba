@@ -495,6 +495,26 @@ export const chatTicketSuggestionSchema = z.object({
  * organization, whom the server refuses to mention or add to a channel; only
  * `true` counts as access.
  */
+/**
+ * One reader of a channel or a thread and how far they have read it. A reader
+ * has read a message when (`lastReadAt`, `lastReadMessageId`) is at or after
+ * the message's (`createdAt`, `id`), and counts for it only when
+ * `memberSince` is at or before its `createdAt`.
+ */
+export const chatReadReceiptResponseSchema = z.object({
+  userId: z.string(),
+  memberSince: z.string(),
+  lastReadMessageId: z.string().nullable(),
+  lastReadAt: z.string().nullable(),
+});
+
+/** Every reader of a channel (`threadId` null) or of one of its threads, with their positions. */
+export const chatReadReceiptsResponseSchema = z.object({
+  channelId: z.string(),
+  threadId: z.string().nullable(),
+  readers: z.array(chatReadReceiptResponseSchema),
+});
+
 export const chatMemberResponseSchema = z.object({
   userId: z.string(),
   firstName: z.string().nullable(),
@@ -573,6 +593,19 @@ export const chatSignalSchema = z.discriminatedUnion("type", [
   chatChannelSignalSchema,
 ]);
 
+/**
+ * A reader's position moved forward. It arrives on the channel's read receipt
+ * topic only, never on the channel topic, so builds from before it never see it.
+ */
+export const chatReadReceiptSignalSchema = z.object({
+  type: z.literal("READ_RECEIPT"),
+  channelId: z.string(),
+  threadId: z.string().nullable(),
+  userId: z.string(),
+  lastReadMessageId: z.string(),
+  lastReadAt: z.string(),
+});
+
 export const chatUnreadSignalSchema = z.object({
   type: z.literal("UNREAD_CHANGED"),
   unread: chatUnreadSchema,
@@ -619,6 +652,9 @@ export type ChatConversationUnreadResponse = z.infer<typeof chatConversationUnre
 export type ChatUnread = z.infer<typeof chatUnreadSchema>;
 export type ChatChannelResponse = z.infer<typeof chatChannelResponseSchema>;
 export type ChatMemberResponse = z.infer<typeof chatMemberResponseSchema>;
+export type ChatReadReceiptResponse = z.infer<typeof chatReadReceiptResponseSchema>;
+export type ChatReadReceiptsResponse = z.infer<typeof chatReadReceiptsResponseSchema>;
+export type ChatReadReceiptSignal = z.infer<typeof chatReadReceiptSignalSchema>;
 export type ChatMessageSignal = z.infer<typeof chatMessageSignalSchema>;
 export type ChatChannelSignal = z.infer<typeof chatChannelSignalSchema>;
 export type ChatSignal = z.infer<typeof chatSignalSchema>;
