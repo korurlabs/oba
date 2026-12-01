@@ -27,8 +27,8 @@ import com.korur.oba.connect.github.dto.GithubReviewPayload;
 /**
  * Reads the review on a pull request of an agent run that a person may still send to the agent:
  * the reviews, diff comments and conversation comments that {@link ReviewEventFilter} counts and
- * that were written after the ticket's newest FIX run took its comments. The agent panel lists
- * exactly these and a send accepts only these, so a person can never send a comment the panel does
+ * that were written after the ticket's newest FIX run took its comments. The ticket's runs in Kaya list
+ * exactly these and a send accepts only these, so a person can never send a comment the runs page does
  * not show, nor one a FIX run already served.
  *
  * The boundary is the creation of that FIX run, not its start: a FIX run takes its comments when it
@@ -36,7 +36,7 @@ import com.korur.oba.connect.github.dto.GithubReviewPayload;
  * FIX run cancelled before it started served nothing and sets no boundary.
  *
  * Each comment carries the kind of the list it was read from, since each list has IDs of its own: the
- * panel and a send name a comment by its kind and ID together.
+ * runs page and a send name a comment by its kind and ID together.
  */
 @Component
 @RequiredArgsConstructor

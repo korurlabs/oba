@@ -49,8 +49,10 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * plan run and a person's send of review to the agent. A person approves or sends back the plan an agent
  * proposed as Kaya plan feedback on the ticket's AGENT plan.
  *
- * Every call names the organization in the X-Organization-ID header and needs Kaya access. Every member of
- * the board with that access reads the agent work. An agent token is refused with 403 AGT_SEC_002 on every
+ * Every call names the organization in the X-Organization-ID header and needs Kaya access. The agent work is
+ * read by an ADMIN or OWNER of the organization and by the owner of an agent assigned to the ticket or with
+ * a run on it; a start or a send is open to an ADMIN or OWNER and to the owner of the agent it puts to
+ * work, since that owner answers for the agent and its session usage pays for the run. An agent token is refused with 403 AGT_SEC_002 on every
  * call, the read included, because Kaya's web API serves people; a write also refuses an agent whatever its
  * role, because a start or a send lets an agent work in the repository, so a session steered by
  * text it read must never start work.
@@ -70,7 +72,7 @@ public class TicketAgentWorkController {
     private final LoggingService loggingService;
 
     /**
-     * Reads the ticket's agent work for its agent panel.
+     * Reads the ticket's agent work for the ticket's runs in Kaya.
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
@@ -78,7 +80,8 @@ public class TicketAgentWorkController {
             description = "Returns the ticket's agent runs and plan versions, newest first, the open pull request "
                     + "of its agent runs or else the newest one, the counting review comments on an open pull "
                     + "request a person may still send to the agent, and whether the caller may decide a plan. "
-                    + "Any member of the board reads it. When the organization has no GitHub connection or GitHub "
+                    + "An ADMIN or OWNER reads it, and so does the owner of an agent assigned to the ticket or with a run "
+                    + "on it. When the organization has no GitHub connection or GitHub "
                     + "cannot be read, the comments are empty and reviewCommentsUnavailable is true")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
@@ -86,9 +89,10 @@ public class TicketAgentWorkController {
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), not a member of the "
                     + "organization, membership or organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005), "
-                    + "or no Kaya access (APP_SEC_001)"),
-            @ApiResponse(responseCode = "404", description = "Board not found (KAZ_NOT_001), ticket not found "
-                    + "(KAZ_NOT_004), or the caller is not a member of the board (KAZ_NOT_002)"),
+                    + "no Kaya access (APP_SEC_001), or neither an ADMIN or OWNER nor the owner of one of the "
+                    + "ticket's agents (GEN_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
+                    + "(KAY_AGW_039)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentWorkResponse>> getAgentWork(
@@ -119,8 +123,8 @@ public class TicketAgentWorkController {
                     + "an unreadable body: malformed JSON or an agentUserId that is not a UUID (GEN_API_001)"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
-                    + "(APP_SEC_001), or the caller is not a MEMBER of the board"),
-            @ApiResponse(responseCode = "404", description = "Board not found (KAZ_NOT_001) or ticket not found "
+                    + "(APP_SEC_001), or neither an ADMIN or OWNER nor the owner of the agent (GEN_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
                     + "(KAY_AGW_039)"),
             @ApiResponse(responseCode = "409", description = "The ticket is not in TODO (KAY_AGW_031), has an "
                     + "approved plan (KAY_AGW_032) or has an open run (KAY_AGW_016)"),
@@ -165,8 +169,9 @@ public class TicketAgentWorkController {
                     + "as an unknown comment kind (GEN_API_001)"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
-                    + "(APP_SEC_001), or the caller is not a MEMBER of the board"),
-            @ApiResponse(responseCode = "404", description = "Board not found (KAZ_NOT_001), ticket not found "
+                    + "(APP_SEC_001), or neither an ADMIN or OWNER nor the owner of the agent that opened the pull "
+                    + "request (GEN_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
                     + "(KAY_AGW_039), no open pull request of an agent run (KAY_AGW_014) or no GitHub connection "
                     + "(KAY_AGW_040)"),
             @ApiResponse(responseCode = "409", description = "The ticket is done (KAY_AGW_035), the pull request "

@@ -113,12 +113,12 @@ public class AgentPullRequestValidator {
 
     /**
      * Builds the refusal for a review send that would release a run held on another head than the one
-     * the send names, or a run held after the agent panel loaded, so held agent configuration paths are
+     * the send names, or a run held after the runs page loaded, so held agent configuration paths are
      * never released without the person having seen them. The refusal names the head the run is held on
-     * and the paths that hold it, so the reloaded panel shows exactly what the next send releases.
+     * and the paths that hold it, so the reloaded runs page shows exactly what the next send releases.
      *
      * @param pullRequest      the pull request under its row lock, with the run held
-     * @param namedHeldHeadSha the held head the send named, or null when the panel showed no hold
+     * @param namedHeldHeadSha the held head the send named, or null when the runs page showed no hold
      * @return STA_AGENT_RUN_HELD_ON_OTHER_HEAD naming the ticket, the held head and the held paths
      */
     public ConflictException heldOnOtherHead(AgentPullRequest pullRequest, String namedHeldHeadSha) {
@@ -134,7 +134,7 @@ public class AgentPullRequestValidator {
      * request's pending fix again, so queuing them for the retry as well would send them to the agent
      * twice. The person pressed Retry without having seen the held agent configuration paths, so the
      * retry does not release the hold either. The refusal names the head the run is held on and the paths
-     * that hold it, so the reloaded panel shows what the next retry releases.
+     * that hold it, so the reloaded runs page shows what the next retry releases.
      *
      * @param pullRequest the pull request under its row lock, with the run held
      * @return STA_AGENT_RUN_HELD_DURING_RETRY naming the ticket, the held head and the held paths

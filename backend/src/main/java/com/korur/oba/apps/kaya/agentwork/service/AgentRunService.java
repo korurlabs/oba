@@ -213,9 +213,11 @@ public interface AgentRunService {
      * @param boardId        the board
      * @param ticketId       the ticket
      * @return the QUEUED run
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent caller
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent caller;
+     *         GEN_SEC_003 when the person is neither an ADMIN or OWNER nor the owner of the agent the retry
+     *         queues
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_TICKET_NOT_FOUND when the
-     *         board has no such ticket
+     *         board of the organization has no such ticket
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_OPEN when the
      *         ticket has an open run; STA_AGENT_RUN_NOTHING_TO_RETRY when the ticket is DONE, never had a
      *         run, its newest run succeeded, or its plan is no longer APPROVED
@@ -240,9 +242,10 @@ public interface AgentRunService {
      * @param ticketId       the ticket
      * @param runId          the run
      * @return the CANCELLED run
-     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent caller
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException AGT_SEC_002 for an agent caller;
+     *         GEN_SEC_003 when the person is neither an ADMIN or OWNER nor the owner of the run's agent
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_TICKET_NOT_FOUND when the
-     *         board has no such ticket; NOT_AGENT_RUN_FOUND when the ticket has no such run
+     *         board of the organization has no such ticket; NOT_AGENT_RUN_FOUND when the ticket has no such run
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_RUNNING
      *         when the run had ended
      */
@@ -297,14 +300,16 @@ public interface AgentRunService {
     boolean queueApprovedBuild(UUID organizationId, UUID ticketId, UUID planId);
 
     /**
-     * Queues a PLAN run for a person who pressed Start in the agent panel.
+     * Queues a PLAN run for a person who pressed Start on the ticket's runs in Kaya.
      *
-     * @param user           the person, never an agent
+     * @param user           the person, never an agent; an ADMIN or OWNER, or the agent's owner
      * @param organizationId the organization
      * @param boardId        the board of the ticket
      * @param ticketId       the ticket, in TODO and without an approved plan or an open run
      * @param agentUserId    an assigned agent that can be started
      * @return the QUEUED run
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the person is
+     *         neither an ADMIN or OWNER nor the agent's owner
      */
     AgentRunResponse startPlan(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID agentUserId);
 }

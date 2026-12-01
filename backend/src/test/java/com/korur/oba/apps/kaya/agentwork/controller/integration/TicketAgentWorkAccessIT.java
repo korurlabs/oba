@@ -1,0 +1,180 @@
+package com.korur.oba.apps.kaya.agentwork.controller.integration;
+
+// 1. Framework-level
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+// 2. Third-party
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+// 3. Java SDK
+import java.util.function.Supplier;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Who reads and acts on a ticket's agent work in Kaya, over HTTP. An ADMIN or OWNER of the organization does,
+ * and so does the person who owns the agent, since that owner answers for the agent's work and pays its
+ * session usage. A member of the ticket's board who is none of these is refused with 403 GEN_SEC_003 and
+ * nothing is queued or ended for them, so being on the board grants nothing here. Another organization
+ * never reaches the ticket: under its own header the ticket is unknown (404 KAY_AGW_039), and under this
+ * organization's header its people are no members (403).
+ *
+ * The agent is owned by the tenant's MEMBER, so the ADMIN and the OWNER pass by their role alone.
+ */
+class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
+
+    private static final String INCORRECT_ROLE = "GEN_SEC_003";
+    private static final String TICKET_NOT_FOUND = "KAY_AGW_039";
+
+    private String agentId;
+    private String ticketId;
+    private String runId;
+    private OrganizationMember boardMember;
+
+    @BeforeEach
+    void setUpAgentOfTheMember() throws Exception {
+        agentId = fireableAgent();
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
+                personId(), agentId);
+        boardMember = createActiveMember(tenant.organization(), tenant.domain(), OrganizationMemberRole.MEMBER);
+        mockMvc.perform(in(tenant, post("/kazan/boards/" + boardId + "/members"), ownerJwt(tenant),
+                        "{\"userId\":\"" + boardMember.getUser().getId() + "\",\"role\":\"MEMBER\"}"))
+                .andExpect(status().is2xxSuccessful());
+        ticketId = createTicket(agentId);
+        runId = runIdOf(ticketId, agentId);
+        awaitFired(runId);
+    }
+
+    private RequestPostProcessor adminJwt() {
+        return jwtOf(tenant.admin().getUser());
+    }
+
+    private RequestPostProcessor agentOwnerJwt() {
+        return jwtOf(tenant.member().getUser());
+    }
+
+    private RequestPostProcessor boardMemberJwt() {
+        return jwtOf(boardMember.getUser());
+    }
+
+    private String runState() {
+        return jdbcTemplate.queryForObject("SELECT state::text FROM kaya.agent_runs WHERE id = ?::uuid",
+                String.class, runId);
+    }
+
+    private long runCount() {
+        return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", ticketId);
+    }
+
+    private void assertRefusedWithIncorrectRole(Supplier<MockHttpServletRequestBuilder> request, String body)
+            throws Exception {
+        mockMvc.perform(in(tenant, request.get(), boardMemberJwt(), body))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(INCORRECT_ROLE));
+    }
+
+    @Test
+    void getAgentWork_adminOwnerAndAgentOwner_readTheRuns() throws Exception {
+        for (RequestPostProcessor reader : new RequestPostProcessor[] {adminJwt(), ownerJwt(tenant), agentOwnerJwt()}) {
+            mockMvc.perform(in(tenant, get(ticketRunsPath(ticketId)), reader, null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.runs[0].id").value(runId))
+                    .andExpect(jsonPath("$.data.runs[0].agentUserId").value(agentId));
+        }
+    }
+
+    @Test
+    void getAgentWork_boardMemberWhoIsNeitherAdminNorAgentOwner_isRefused() throws Exception {
+        assertRefusedWithIncorrectRole(() -> get(ticketRunsPath(ticketId)), null);
+    }
+
+    @Test
+    void getAgentWork_ownerOfAnotherOrganization_neverReachesTheTicket() throws Exception {
+        Tenant other = newTenant();
+
+        mockMvc.perform(in(other, get(ticketRunsPath(ticketId)), ownerJwt(other), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value(TICKET_NOT_FOUND));
+        mockMvc.perform(in(tenant, get(ticketRunsPath(ticketId)), ownerJwt(other), null))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cancelRun_boardMemberWhoIsNeitherAdminNorAgentOwner_isRefusedAndTheRunStaysOpen() throws Exception {
+        assertRefusedWithIncorrectRole(() -> post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), null);
+
+        assertEquals("QUEUED", runState());
+    }
+
+    @Test
+    void cancelRun_ownerOfAnotherOrganization_isNotFoundAndTheRunStaysOpen() throws Exception {
+        Tenant other = newTenant();
+
+        mockMvc.perform(in(other, post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), ownerJwt(other), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value(TICKET_NOT_FOUND));
+
+        assertEquals("QUEUED", runState());
+    }
+
+    @Test
+    void cancelRun_agentOwnerWhoIsAMember_cancelsTheRun() throws Exception {
+        mockMvc.perform(in(tenant, post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), agentOwnerJwt(), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value("CANCELLED"));
+
+        assertEquals("CANCELLED", runState());
+    }
+
+    @Test
+    void cancelRun_adminWhoOwnsNoAgent_cancelsTheRun() throws Exception {
+        mockMvc.perform(in(tenant, post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), adminJwt(), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.state").value("CANCELLED"));
+
+        assertEquals("CANCELLED", runState());
+    }
+
+    @Test
+    void retryRun_boardMemberWhoIsNeitherAdminNorAgentOwner_isRefusedAndQueuesNothing() throws Exception {
+        mockMvc.perform(in(tenant, post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), ownerJwt(tenant), null))
+                .andExpect(status().isOk());
+
+        assertRefusedWithIncorrectRole(() -> post(ticketRunsPath(ticketId) + "/retry"), null);
+
+        assertEquals(1L, runCount());
+    }
+
+    @Test
+    void retryRun_agentOwnerWhoIsAMember_queuesTheRunAgain() throws Exception {
+        mockMvc.perform(in(tenant, post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), ownerJwt(tenant), null))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(in(tenant, post(ticketRunsPath(ticketId) + "/retry"), agentOwnerJwt(), null))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.kind").value("PLAN"))
+                .andExpect(jsonPath("$.data.agentUserId").value(agentId));
+
+        assertEquals(2L, runCount());
+    }
+
+    @Test
+    void startPlanRun_boardMemberWhoIsNeitherAdminNorAgentOwner_isRefusedBeforeTheTicketsStateIsChecked()
+            throws Exception {
+        assertRefusedWithIncorrectRole(() -> post(ticketRunsPath(ticketId) + "/start"),
+                "{\"agentUserId\":\"" + agentId + "\"}");
+
+        assertEquals(1L, runCount());
+    }
+}

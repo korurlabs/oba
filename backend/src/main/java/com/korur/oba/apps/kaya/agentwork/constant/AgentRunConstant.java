@@ -281,7 +281,7 @@ public final class AgentRunConstant {
     public static final String REASON_TICKET_CLOSED = "TICKET_CLOSED";
 
     /**
-     * A person cancelled the run in the agent panel.
+     * A person cancelled the run in Kaya.
      */
     public static final String REASON_CANCELLED_BY_USER = "CANCELLED_BY_USER";
 

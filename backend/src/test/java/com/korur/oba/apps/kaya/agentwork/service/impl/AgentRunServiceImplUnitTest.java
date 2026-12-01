@@ -110,6 +110,7 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -1607,7 +1608,7 @@ class AgentRunServiceImplUnitTest {
             AgentRunResponse result = service.retry(person, organizationId, ticket.getBoardId(), ticketId);
 
             assertThat(result).isSameAs(response);
-            verify(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
+            verifyNoInteractions(userAccessHelper);
             verify(agentRunRepository, never()).findFirstByTicketIdOrderByCreatedAtDesc(any());
             verify(agentRunRepository, never()).saveAndFlush(any());
             verify(agentPullRequestRepository, never()).resetCiRounds(any(), any(), any());
@@ -1633,6 +1634,32 @@ class AgentRunServiceImplUnitTest {
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_023"));
             verifyNoInteractions(agentPullRequestServiceProvider);
             verify(agentRunRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void retry_neitherAdminNorOwnerOfTheRunsAgent_throwsForbiddenAndQueuesNothing() {
+            User person = person();
+            AgentTicket ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
+            lastRun(AgentRunKind.BUILD, AgentRunState.FAILED);
+            ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
+            doThrow(refused).when(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
+
+            assertThatThrownBy(() -> service.retry(person, organizationId, ticket.getBoardId(), ticketId))
+                    .isSameAs(refused);
+            verify(agentRunRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(agentTicketLock, applicationEventPublisher);
+        }
+
+        @Test
+        void retry_ticketOfAnotherOrganization_throwsNotFoundBeforeTheAccessCheck() {
+            User person = person();
+            AgentTicket foreign = ticket(AgentTicketStage.IN_REVIEW, UUID.randomUUID(), agentId);
+            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(foreign));
+
+            assertThatThrownBy(() -> service.retry(person, organizationId, foreign.getBoardId(), ticketId))
+                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_039"));
+            verifyNoInteractions(userAccessHelper, agentTicketLock, applicationEventPublisher);
         }
 
         // A run spends its owner's session usage, so only a person starts one again.
@@ -1943,6 +1970,20 @@ class AgentRunServiceImplUnitTest {
                     AgentRunConstant.REASON_CANCELLED_BY_USER, null, AgentRunConstant.OPEN_STATES, NOW);
             verify(agentRunRepository, never()).end(any(), any(), any(), any(), any(), any());
             verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        void cancelByUser_neitherAdminNorOwnerOfTheRunsAgent_throwsForbiddenAndCancelsNothing() {
+            User person = person();
+            UUID boardId = boardOfTheTicket();
+            AgentRun run = storedRun(AgentRunState.RUNNING);
+            ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
+            doThrow(refused).when(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
+
+            assertThatThrownBy(() -> service.cancelByUser(person, organizationId, boardId, ticketId, run.getId()))
+                    .isSameAs(refused);
+            verify(agentRunRepository, never()).endAndClear(any(), any(), any(), any(), any(), any());
+            verifyNoInteractions(agentTicketLock, applicationEventPublisher);
         }
 
         @Test
@@ -2472,6 +2513,19 @@ class AgentRunServiceImplUnitTest {
 
         private void ownerFires() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
+        }
+
+        @Test
+        void startPlan_neitherAdminNorOwnerOfTheAgent_throwsForbiddenAndQueuesNothing() {
+            User person = person();
+            AgentTicket ticket = lockedTicket(AgentTicketStage.TODO, agentId);
+            ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
+            doThrow(refused).when(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
+
+            assertThatThrownBy(() -> service.startPlan(person, organizationId, ticket.getBoardId(), ticketId, agentId))
+                    .isSameAs(refused);
+            verify(agentRunRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(agentRoutineService, applicationEventPublisher);
         }
 
         @Test

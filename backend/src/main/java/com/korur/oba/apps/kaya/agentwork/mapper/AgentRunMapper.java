@@ -34,7 +34,7 @@ import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 
 /**
  * Maps agent runs, plan versions and linked pull requests to the responses of the
- * agent run API, to the agent panel of a ticket and to the parts of a run's brief.
+ * agent run API, to the ticket's runs in Kaya and to the parts of a run's brief.
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface AgentRunMapper {
@@ -75,10 +75,10 @@ public interface AgentRunMapper {
     @Mapping(target = "state", source = "state")
     AgentPlanVersionResponse toPlanVersionResponse(AgentPlanVersionView plan);
 
-    // -------------Agent panel-----------//
+    // -------------Ticket runs-----------//
 
     /**
-     * Maps a plan version as the agent panel shows it.
+     * Maps a plan version as the ticket's runs in Kaya show it.
      *
      * @param plan          the plan version
      * @param decider       the person who decided it; null while undecided
@@ -104,7 +104,7 @@ public interface AgentRunMapper {
     AgentPlanResponse toPlanResponse(AgentPlanVersionView plan, User decider, AgentRun planRun, boolean ticketChanged);
 
     /**
-     * Maps a pull request of the ticket's agent runs as the agent panel shows it.
+     * Maps a pull request of the ticket's agent runs as the ticket's runs in Kaya show it.
      *
      * @param pullRequest the pull request
      */
@@ -125,7 +125,7 @@ public interface AgentRunMapper {
     AgentPullRequestResponse toPullRequestResponse(AgentPullRequest pullRequest);
 
     /**
-     * Maps a counting review comment as the agent panel lists it.
+     * Maps a counting review comment as the ticket's runs in Kaya list it.
      *
      * @param comment       the comment as GitHub shows it now
      * @param agentPossible whether its author owns an agent with a run on the pull request

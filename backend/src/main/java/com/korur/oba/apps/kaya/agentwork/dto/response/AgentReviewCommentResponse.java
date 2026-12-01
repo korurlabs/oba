@@ -15,7 +15,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
  * GitHub shows it now, with a mark when its author owns an agent with a run on the pull request: the
  * agent posts as its person, so such text may be the agent's own.
  *
- * The comment is named by its kind and its ID together, in the panel and in a send: each kind is a
+ * The comment is named by its kind and its ID together, in the ticket's runs and in a send: each kind is a
  * GitHub list with IDs of its own.
  */
 @Schema(description = "Counting review comment a person may send to the agent")

@@ -12,14 +12,16 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Read operations behind the agent panel of a ticket.
+ * Read operations behind the ticket's runs in Kaya.
  */
 public interface AgentWorkQueryService {
 
     /**
-     * Reads everything the agent panel of a ticket shows: the runs, the plan versions with their decisions,
+     * Reads everything the ticket's runs in Kaya show: the runs, the plan versions with their decisions,
      * the pull request of the ticket's agent runs and the review on it a person may still send to the agent.
-     * Any member of the board reads it, an agent session included, because reading starts no work.
+     * An ADMIN or OWNER reads it, and so does the owner of an agent assigned to the ticket or with a run on
+     * it, since that owner answers for the agent's work. Ticket text in Kaya reaches no one else, so the text
+     * of a private board does not reach members who are not on it.
      *
      * The review is read on GitHub only while the pull request is open. When the organization has no GitHub
      * connection or GitHub cannot be read, the list stays empty and the response says the review is
@@ -30,8 +32,10 @@ public interface AgentWorkQueryService {
      * @param boardId        the ticket's board
      * @param ticketId       the ticket
      * @return the ticket's agent work
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_BOARD_FOUND, NOT_TICKET_FOUND
-     *         or NOT_BOARD_MEMBER_FOUND when the board or ticket is not there or the caller is not on the board
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_TICKET_NOT_FOUND when the
+     *         ticket is not on that board of the organization
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the caller is
+     *         neither an ADMIN or OWNER nor the owner of one of the ticket's agents
      */
     AgentWorkResponse getAgentWork(User user, UUID organizationId, UUID boardId, UUID ticketId);
 }

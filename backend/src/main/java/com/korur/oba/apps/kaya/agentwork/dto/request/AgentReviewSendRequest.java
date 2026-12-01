@@ -24,8 +24,8 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 @Schema(description = "Agent review send request")
 public record AgentReviewSendRequest(
 
-        @Schema(description = "The counting comments to send, each named by its kind and GitHub ID as the agent "
-                + "panel lists it; 1 to 100 entries. A comment named twice is sent once",
+        @Schema(description = "The counting comments to send, each named by its kind and GitHub ID as the read of "
+                + "the ticket's agent work lists it; 1 to 100 entries. A comment named twice is sent once",
                 requiredMode = Schema.RequiredMode.REQUIRED)
         @NotEmpty(message = "At least one comment is required")
         @Size(max = AgentPullRequestConstant.MAX_SENT_REVIEW_COMMENTS,

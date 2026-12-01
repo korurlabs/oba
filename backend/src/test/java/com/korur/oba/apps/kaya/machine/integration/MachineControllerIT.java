@@ -19,7 +19,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.dojo.security.token.handler.KayaMachineTokenKindHandler;
 import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
 import com.korur.oba.shrine.identity.enums.AgentFlow;

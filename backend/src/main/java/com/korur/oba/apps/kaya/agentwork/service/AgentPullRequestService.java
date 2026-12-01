@@ -115,13 +115,16 @@ public interface AgentPullRequestService {
      * skips the read of the changed files; on a newer head it reads them again, and agent
      * configuration or an unreadable list holds the run again on that head and refuses the release.
      * A held run builds on the plan of the pull request, so it is queued only while that plan is
-     * APPROVED. The release runs in its own transaction, so a renewed hold stays when it refuses. The
-     * caller checks the person's role on the board.
+     * APPROVED. The release runs in its own transaction, so a renewed hold stays when it refuses. Only an
+     * ADMIN or OWNER or the owner of the agent that opened the pull request releases it, since the run
+     * spends that owner's session usage.
      *
      * @param caller         the person who releases
      * @param organizationId the caller's organization
      * @param ticketId       the ticket
      * @return the queued run
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the person is
+     *         neither an ADMIN or OWNER nor the owner of the agent that opened the pull request
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_HELD_AGAIN
      *         when the new head holds the run again, naming the head it is now held on and the agent
      *         configuration paths that hold it, STA_AGENT_RUN_NOTHING_TO_RETRY when the plan is no
@@ -148,8 +151,10 @@ public interface AgentPullRequestService {
      * @param request        the comments to send, each named by its kind and GitHub ID, and the held head the
      *                       send dialog showed
      * @return whether the send waits for an open run, the queued run otherwise, and the number of comments sent
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_TICKET_NOT_FOUND when the
-     *         ticket is not on the board, NOT_AGENT_PULL_REQUEST_FOUND without an open pull request of an
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the person is
+     *         neither an ADMIN or OWNER nor the owner of the agent that opened the pull request
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_TICKET_NOT_FOUND when the
+     *         ticket is not on that board of the organization, NOT_AGENT_PULL_REQUEST_FOUND without an open pull request of an
      *         agent run, AGW_GITHUB_NOT_CONFIGURED without a GitHub connection
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_TICKET_DONE when the
      *         ticket is done, STA_AGENT_PULL_REQUEST_FIX_RUNS_USED when no FIX run is left,

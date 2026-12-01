@@ -56,7 +56,7 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServiceLogConstant.*;
 
 /**
- * Implementation of the read behind the agent panel of a ticket.
+ * Implementation of the read behind the ticket's runs in Kaya.
  *
  * The review is read on GitHub under no transaction, so no database connection waits on it; each lookup
  * in Kaya's own records runs in a transaction of its own. A GitHub failure empties only the review and
@@ -159,7 +159,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     }
 
     /**
-     * Finds the pull request the panel shows: the open one of the ticket's agent runs, else the newest, so
+     * Finds the pull request the runs page shows: the open one of the ticket's agent runs, else the newest, so
      * a merged or closed pull request stays visible after the work ended.
      */
     private Optional<AgentPullRequest> findPullRequest(UUID organizationId, UUID ticketId) {
@@ -232,7 +232,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     }
 
     /**
-     * The review as read for the panel.
+     * The review as read for the runs page.
      *
      * @param comments    the counting comments, oldest first; empty when unavailable
      * @param unavailable true when the pull request is open but the organization has no GitHub connection or

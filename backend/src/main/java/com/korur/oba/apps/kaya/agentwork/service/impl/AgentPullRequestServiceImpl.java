@@ -360,7 +360,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             return new AgentReviewSendResponse(true, null, sent.size());
         }
         // A send releases a held run only on the head whose agent configuration paths its dialog showed. A
-        // run held after the panel loaded, or held again on another head, keeps its hold until a person has
+        // run held after the runs page loaded, or held again on another head, keeps its hold until a person has
         // seen its paths. A hold on an unread head names no head and no path, and its run reads the files
         // again before it fires.
         if (pullRequest.getHeldRunKind() != null && !sameHead(namedHeldHeadSha, pullRequest.getHeldHeadSha())) {

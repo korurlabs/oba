@@ -41,7 +41,8 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * configuration, and Cancel ends an open run.
  *
  * Every call names the organization in the X-Organization-ID header and needs Kaya access and the MEMBER
- * role on the ticket's board. An agent is refused with 403 AGT_SEC_002 whatever its role, because a run
+ * role. It is open to an ADMIN or OWNER of the organization and to the owner of the agent whose run it
+ * queues or ends, since that owner answers for the agent. An agent is refused with 403 AGT_SEC_002 whatever its role, because a run
  * spends its owner's session usage and works in the repository, so a session steered by text it read must
  * not start or stop one.
  */
@@ -71,8 +72,9 @@ public class TicketAgentRunController {
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
-                    + "(APP_SEC_001), or the caller is not a MEMBER of the board"),
-            @ApiResponse(responseCode = "404", description = "Board not found (KAZ_NOT_001) or ticket not found "
+                    + "(APP_SEC_001), or neither an ADMIN or OWNER nor the owner of the agent the retry queues "
+                    + "(GEN_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
                     + "(KAY_AGW_039)"),
             @ApiResponse(responseCode = "409", description = "The ticket has an open run (KAY_AGW_016), "
                     + "nothing to retry (KAY_AGW_023), also when the held run's plan is no longer APPROVED, another "
@@ -111,8 +113,8 @@ public class TicketAgentRunController {
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
-                    + "(APP_SEC_001), or the caller is not a MEMBER of the board"),
-            @ApiResponse(responseCode = "404", description = "Board not found (KAZ_NOT_001), ticket not found "
+                    + "(APP_SEC_001), or neither an ADMIN or OWNER nor the owner of the run's agent (GEN_SEC_003)"),
+            @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
                     + "(KAY_AGW_039), or the ticket has no such run (KAY_AGW_012)"),
             @ApiResponse(responseCode = "409", description = "The run had ended (KAY_AGW_019)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

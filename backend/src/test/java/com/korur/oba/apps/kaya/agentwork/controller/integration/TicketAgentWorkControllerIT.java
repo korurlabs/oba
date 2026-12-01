@@ -570,22 +570,23 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.callerCanDecide").value(true));
     }
 
-    // An organization member who is not on the board learns nothing about the board's agent work.
+    // A member who neither runs the organization nor owns one of the ticket's agents learns nothing about its work.
     @Test
-    void getAgentWork_memberWhoIsNotOnTheBoard_answers404() throws Exception {
+    void getAgentWork_memberWhoIsNeitherAdminNorAgentOwner_isRefused() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
 
         mockMvc.perform(in(tenant, get(agentWorkPath(ticketId)), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_002"));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("GEN_SEC_003"));
     }
 
-    // Deciding a plan is an organization right in Kaya, so the board role does not give or take it.
+    // Deciding a plan is an organization right in Kaya, so owning the agent lets a member read but not decide.
     @Test
-    void getAgentWork_boardViewerWhoIsOnlyAnOrganizationMember_readsTheWorkButMayNotDecide() throws Exception {
+    void getAgentWork_memberWhoOwnsTheAgent_readsTheWorkButMayNotDecide() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
         proposedPlan(ticketId, 1, "frontend/");
-        addToBoard(personId(), "VIEWER");
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
+                personId(), agentId);
 
         mockMvc.perform(in(tenant, get(agentWorkPath(ticketId)), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())

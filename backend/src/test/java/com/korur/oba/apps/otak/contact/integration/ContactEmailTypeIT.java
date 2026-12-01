@@ -15,7 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.apps.otak.contact.enums.ContactEmailType;
 
 /**

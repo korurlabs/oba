@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 import com.jayway.jsonpath.JsonPath;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.connect.realtime.service.RealtimeTicketStore;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.event.AppAccessRevokedEvent;

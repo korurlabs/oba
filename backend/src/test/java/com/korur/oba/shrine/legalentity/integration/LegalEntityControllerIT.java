@@ -21,7 +21,7 @@ import com.jayway.jsonpath.JsonPath;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**

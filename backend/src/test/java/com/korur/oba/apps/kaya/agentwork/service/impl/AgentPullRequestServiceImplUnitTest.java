@@ -736,6 +736,23 @@ class AgentPullRequestServiceImplUnitTest {
         private final User caller = User.builder().id(OWNER_USER_ID).build();
 
         @Test
+        void callerNeitherAdminNorOwnerOfTheAgent_isRefusedBeforeAnyLockOrGithubRead() {
+            holdCiFixOn(OTHER_SHA);
+            when(agentPullRequestRepository.findFirstByTicketIdAndState(TICKET_ID, AgentPullRequestState.OPEN))
+                    .thenReturn(Optional.of(pullRequest));
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
+            doThrow(refused).when(userAccessHelper).requireAdminOrAgentOwner(caller, ORGANIZATION_ID,
+                    List.of(AGENT_USER_ID));
+
+            assertSame(refused, assertThrows(ForbiddenException.class,
+                    () -> service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID)));
+            assertEquals(AgentRunKind.CI_FIX, pullRequest.getHeldRunKind());
+            verify(agentPullRequestRepository, never()).findByIdForUpdate(any());
+            verifyNoInteractions(githubClient, transactionManager);
+        }
+
+        @Test
         void heldCiFixRun_queuesItAndClearsTheHold() {
             holdCiFixOn(HEAD_SHA);
             stubLocked();

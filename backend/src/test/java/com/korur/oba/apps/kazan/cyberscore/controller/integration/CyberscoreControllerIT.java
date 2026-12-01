@@ -27,7 +27,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.apps.kazan.cyberscore.dto.derived.CyberscoreCalculation;
 import com.korur.oba.apps.kazan.cyberscore.entity.CyberscoreCheck;
 import com.korur.oba.apps.kazan.cyberscore.repository.CyberscoreCheckRepository;

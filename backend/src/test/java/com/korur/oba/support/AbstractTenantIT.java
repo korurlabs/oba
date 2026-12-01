@@ -1,4 +1,4 @@
-package com.korur.oba.apps.kaya.support;
+package com.korur.oba.support;
 
 // 1. Framework-level
 import org.springframework.http.MediaType;
@@ -24,7 +24,6 @@ import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationStatus;
-import com.korur.oba.support.ObaIntegrationTest;
 
 // 3. Java SDK
 import java.util.UUID;
