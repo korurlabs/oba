@@ -694,14 +694,15 @@ export function ChatMessageList({
       return;
     }
     const oldestLoaded = messages[0];
-    // A read message before the list's day, or with a person or statuses
-    // chosen, is outside the list: loading around it would not show the
-    // divider.
+    // A read message before the list's day, or with a person, statuses or
+    // reviewers chosen, is outside the list: loading around it would not show
+    // the divider.
     const readOutsideFilter =
       !!filter &&
       !!marker.lastReadAt &&
       (!!filter.authorId ||
         (filter.pullRequestStatuses?.length ?? 0) > 0 ||
+        (filter.reviewerIds?.length ?? 0) > 0 ||
         (filter.day !== null && updateDayOf(marker.lastReadAt) < filter.day));
     if (
       marker.lastReadMessageId &&

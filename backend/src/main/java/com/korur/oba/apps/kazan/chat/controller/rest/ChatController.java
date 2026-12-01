@@ -104,14 +104,17 @@ public class ChatController {
                     + "Europe/Istanbul) and authorId keep only the messages of that day and author, cursors included. "
                     + "Optional pullRequestStatuses (comma-separated DRAFT, OPEN, IN_REVIEW, MERGED, DISCUSS) keeps "
                     + "only pull request share entries whose live share has one of them, in every page direction; "
-                    + "plain messages and deleted thread roots are then left out. The filters combine with AND")
+                    + "plain messages and deleted thread roots are then left out. Optional reviewerIds "
+                    + "(comma-separated user IDs, at most 50) keeps only pull request share entries whose live share "
+                    + "names any of them as a reviewer, likewise. The filters combine with AND")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed parameter"),
             @ApiResponse(responseCode = "403", description = "Membership or organization disabled"),
             @ApiResponse(responseCode = "404", description = "Channel not found or not readable (KAZ_NOT_015), or cursor message not in it (KAZ_NOT_013)"),
             @ApiResponse(responseCode = "422", description = "More than one cursor (KAZ_VAL_049), limit outside 1 to 50, "
-                    + "or an unknown pullRequestStatuses value (GEN_VAL_001)"),
+                    + "an unknown pullRequestStatuses value or a malformed reviewerIds value (GEN_VAL_001), "
+                    + "or more than 50 reviewerIds"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatMessagePageResponse>> listChannelMessages(

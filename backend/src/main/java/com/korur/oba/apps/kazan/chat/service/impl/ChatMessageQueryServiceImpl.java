@@ -72,6 +72,9 @@ public class ChatMessageQueryServiceImpl implements ChatMessageQueryService {
             .comparing(ChatMessage::getCreatedAt)
             .thenComparing(ChatMessage::getId, ChatMessageQueryServiceImpl::compareUuidBytes);
 
+    /** The stand-in of the reviewer IN list while no reviewer is chosen; no user has the nil UUID. */
+    private static final UUID NO_REVIEWER = new UUID(0L, 0L);
+
     private final ChatMessageRepository chatMessageRepository;
     private final ChatChannelRepository chatChannelRepository;
     private final ChatChannelQueryService chatChannelQueryService;
@@ -96,30 +99,36 @@ public class ChatMessageQueryServiceImpl implements ChatMessageQueryService {
         List<String> pullRequestStatuses = pullRequestStatusNames(anyPullRequestStatus
                 ? List.of(PullRequestShareStatus.values())
                 : chosenStatuses);
+        List<UUID> chosenReviewers = request.getReviewerIds();
+        boolean anyReviewer = chosenReviewers == null || chosenReviewers.isEmpty();
+        // A native IN list cannot be empty: unused while anyReviewer is true, the nil UUID stands in.
+        List<UUID> reviewerIds = anyReviewer ? List.of(NO_REVIEWER) : List.copyOf(chosenReviewers);
         return readPage(user, organizationId, channelId, request, new PageSource() {
             @Override
             public List<ChatMessage> latest(int limit) {
                 return chatMessageRepository.findLatestChannelMessages(channelId, day.start(), day.end(), authorId,
-                        anyPullRequestStatus, pullRequestStatuses, limit);
+                        anyPullRequestStatus, pullRequestStatuses, anyReviewer, reviewerIds, limit);
             }
 
             @Override
             public List<ChatMessage> before(ChatMessage cursor, int limit) {
                 return chatMessageRepository.findChannelMessagesBefore(channelId, day.start(), day.end(), authorId,
-                        anyPullRequestStatus, pullRequestStatuses, cursor.getCreatedAt(), cursor.getId(), limit);
+                        anyPullRequestStatus, pullRequestStatuses, anyReviewer, reviewerIds, cursor.getCreatedAt(),
+                        cursor.getId(), limit);
             }
 
             @Override
             public List<ChatMessage> after(ChatMessage cursor, int limit) {
                 return chatMessageRepository.findChannelMessagesAfter(channelId, day.start(), day.end(), authorId,
-                        anyPullRequestStatus, pullRequestStatuses, cursor.getCreatedAt(), cursor.getId(), limit);
+                        anyPullRequestStatus, pullRequestStatuses, anyReviewer, reviewerIds, cursor.getCreatedAt(),
+                        cursor.getId(), limit);
             }
 
             @Override
             public List<ChatMessage> around(ChatMessage cursor, int olderLimit, int newerLimit) {
                 return chatMessageRepository.findChannelMessagesAround(channelId, day.start(), day.end(), authorId,
-                        anyPullRequestStatus, pullRequestStatuses, cursor.getCreatedAt(), cursor.getId(), olderLimit,
-                        newerLimit);
+                        anyPullRequestStatus, pullRequestStatuses, anyReviewer, reviewerIds, cursor.getCreatedAt(),
+                        cursor.getId(), olderLimit, newerLimit);
             }
         });
     }

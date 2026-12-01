@@ -78,13 +78,17 @@ export async function removeChatChannelMember(channelId: string, userId: string)
 
 /**
  * A channel page, oldest first; no cursor asks for the newest page.
- * `pullRequestStatuses` goes out comma-separated, which is how the server
- * binds its list; an empty list is left out.
+ * `pullRequestStatuses` and `reviewerIds` go out comma-separated, which is
+ * how the server binds its lists; an empty list is left out.
  */
 export async function listChannelMessages(params: ChatChannelMessageQueryParams) {
-  const { pullRequestStatuses, ...rest } = params;
+  const { pullRequestStatuses, reviewerIds, ...rest } = params;
   const res = await api.get<ApiResponse<ChatMessagePage>>(API_ROUTES.chat.messages, {
-    params: filterEmptyValues({ ...rest, pullRequestStatuses: pullRequestStatuses?.join(",") }),
+    params: filterEmptyValues({
+      ...rest,
+      pullRequestStatuses: pullRequestStatuses?.join(","),
+      reviewerIds: reviewerIds?.join(","),
+    }),
   });
   return res.data;
 }

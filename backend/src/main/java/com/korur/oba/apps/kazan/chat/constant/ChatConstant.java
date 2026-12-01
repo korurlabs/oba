@@ -282,6 +282,11 @@ public final class ChatConstant {
      */
     public static final int MAX_CHANNEL_MEMBERS_PER_REQUEST = 200;
 
+    /**
+     * Most reviewers a channel page may be narrowed to at once.
+     */
+    public static final int MAX_REVIEWER_FILTERS = 50;
+
     // ── Paging and search ────────────────────────────────────────────────────
 
     /**

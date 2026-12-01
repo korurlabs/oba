@@ -2179,8 +2179,10 @@
     },
     "filters": {
       "status": "Status",
+      "reviewer": "Reviewer",
+      "reviewersUnavailable": "The members could not be loaded.",
       "empty": "No pull requests match these filters.",
-      "emptyDescription": "Choose other statuses or another person in the filters."
+      "emptyDescription": "Choose other statuses, another person or other reviewers in the filters."
     },
     "states": {
       "OPEN": "Open",

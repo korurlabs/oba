@@ -17,6 +17,8 @@ import {
   SHARE_STATUS_STYLE,
   pullRequestFilterCount,
   pullRequestPersonOptions,
+  pullRequestReviewerOptions,
+  togglePullRequestReviewer,
   togglePullRequestStatus,
 } from "@/components/pull-requests/pullRequestModel";
 import { PullRequestStatusPill } from "@/components/pull-requests/PullRequestPills";
@@ -31,13 +33,14 @@ import { useActiveOrganizationId } from "@/lib/organizationStore";
 import type { ChatMemberResponse } from "@/lib/schemas/chat";
 import type { PullRequestChannelFilter } from "@/lib/schemas/pullRequests";
 
-type FilterView = "main" | "status" | "person";
+type FilterView = "main" | "status" | "person" | "reviewer";
 
 /**
- * Narrows the pull requests channel by share status (any number) and by the
- * person who wrote (one). Each choice applies at once; Clear all lifts both.
- * With a status chosen the server leaves out plain messages, which the
- * footer says.
+ * Narrows the pull requests channel by share status (any number), by the
+ * person who wrote (one) and by share reviewer (any number; a share naming
+ * any of them is kept). Each choice applies at once; Clear all lifts them
+ * all. With a status or a reviewer chosen the server leaves out plain
+ * messages, which the footer says.
  */
 export default function PullRequestFilterSheet() {
   const { t } = useTranslation();
@@ -64,6 +67,8 @@ export default function PullRequestFilterSheet() {
         <FilterMain filter={filter} channelId={channelId} onOpen={setView} onChange={apply} />
       ) : view === "status" ? (
         <FilterStatus filter={filter} onBack={() => setView("main")} onChange={apply} />
+      ) : view === "reviewer" ? (
+        <FilterReviewer filter={filter} onBack={() => setView("main")} onChange={apply} />
       ) : (
         <FilterPerson
           filter={filter}
@@ -98,6 +103,13 @@ function FilterMain({
 }) {
   const { t } = useTranslation();
   const personName: string | null = usePersonName(filter.personId);
+  const firstReviewerName: string | null = usePersonName(filter.reviewerIds[0] ?? null);
+  const reviewerValue: string =
+    filter.reviewerIds.length === 0
+      ? t("prFilterAnyone")
+      : filter.reviewerIds.length === 1
+        ? (firstReviewerName ?? t("chatUnknownMember"))
+        : t("prFilterSelected", { count: filter.reviewerIds.length });
   const statusValue: string =
     filter.statuses.length === 0
       ? t("prFilterAnyStatus")
@@ -121,6 +133,13 @@ function FilterMain({
           accessory="chevron"
           disabled={!channelId}
           onPress={channelId ? () => onOpen("person") : undefined}
+        />
+        <ListRow
+          title={t("prFilterReviewer")}
+          value={reviewerValue}
+          badge={filter.reviewerIds.length > 0 ? filter.reviewerIds.length : null}
+          accessory="chevron"
+          onPress={() => onOpen("reviewer")}
         />
       </ListSection>
       {pullRequestFilterCount(filter) > 0 ? (
@@ -265,6 +284,97 @@ function FilterPerson({
       </View>
       {body}
       {people.length === 0 && authors.data && search.trim() ? (
+        <Text variant="footnote" className="px-8 pt-2 text-muted-foreground">
+          {t("prFilterPeopleNone")}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function FilterReviewer({
+  filter,
+  onBack,
+  onChange,
+}: {
+  filter: PullRequestChannelFilter;
+  onBack: () => void;
+  onChange: (filter: PullRequestChannelFilter) => void;
+}) {
+  const { t } = useTranslation();
+  const colors = useThemeColors();
+  const [search, setSearch] = React.useState<string>("");
+  const members = useChatMembers();
+  const options: (ChatMemberResponse | string)[] = React.useMemo(
+    () => pullRequestReviewerOptions(members.data ?? [], filter.reviewerIds, search),
+    [members.data, filter.reviewerIds, search]
+  );
+
+  const body = (() => {
+    if (members.isError && !members.data) {
+      return (
+        <InlineError
+          message={t("prFilterReviewersError")}
+          onRetry={() => void members.refetch()}
+          className="mx-4 mt-4"
+        />
+      );
+    }
+    if (!members.data) {
+      return <ActivityIndicator className="py-4" color={colors.mutedForeground} />;
+    }
+    return (
+      <ListSection
+        header={
+          filter.reviewerIds.length > 0
+            ? t("prFilterSelected", { count: filter.reviewerIds.length })
+            : t("prFilterReviewer")
+        }
+        footer={t("prFilterReviewersFooter", { shown: options.length, total: members.data.length })}
+      >
+        {options.map((option) => {
+          // A chosen reviewer who is no member any more is known by ID only.
+          const userId: string = typeof option === "string" ? option : option.userId;
+          const name: string =
+            typeof option === "string" ? t("chatUnknownMember") : chatMemberName(option);
+          const toggle = (): void =>
+            onChange({
+              ...filter,
+              reviewerIds: togglePullRequestReviewer(filter.reviewerIds, userId),
+            });
+          return (
+            <ListRow
+              key={userId}
+              title={name}
+              subtitle={typeof option === "string" ? undefined : (option.email ?? undefined)}
+              avatar={{ name }}
+              accessory="checkbox"
+              checked={filter.reviewerIds.includes(userId)}
+              onCheckedChange={toggle}
+              onPress={toggle}
+            />
+          );
+        })}
+      </ListSection>
+    );
+  })();
+
+  return (
+    <View className="pb-6">
+      <BackRow onBack={onBack} />
+      <View className="px-4 pt-2">
+        <Input
+          value={search}
+          onChangeText={setSearch}
+          placeholder={t("prFilterPeopleSearch")}
+          accessibilityLabel={t("prFilterPeopleSearch")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+        />
+      </View>
+      {body}
+      {options.length === 0 && members.data && search.trim() ? (
         <Text variant="footnote" className="px-8 pt-2 text-muted-foreground">
           {t("prFilterPeopleNone")}
         </Text>

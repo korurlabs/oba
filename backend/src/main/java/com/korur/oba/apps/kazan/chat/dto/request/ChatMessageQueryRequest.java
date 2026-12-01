@@ -7,6 +7,8 @@ import org.springframework.format.annotation.DateTimeFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -88,6 +90,18 @@ public class ChatMessageQueryRequest {
             + "comma-separated; null or empty applies no filter; channel page only", nullable = true,
             example = "IN_REVIEW")
     private List<PullRequestShareStatus> pullRequestStatuses;
+
+    /**
+     * Keep only pull request share entries whose live share names any of these
+     * users as a reviewer; plain messages and placeholders of deleted thread
+     * roots are dropped. Null or empty applies no filter. Applies to a channel
+     * page; a thread page ignores it.
+     */
+    @Schema(description = "Keep only pull request share entries whose share names any of these users as a "
+            + "reviewer, comma-separated, at most 50; null or empty applies no filter; channel page only",
+            nullable = true, example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
+    @Size(max = ChatConstant.MAX_REVIEWER_FILTERS, message = "At most 50 reviewers can be chosen")
+    private List<@NotNull UUID> reviewerIds;
 
     /**
      * Page size.
