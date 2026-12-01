@@ -36,6 +36,7 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
+import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
@@ -87,6 +88,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     private final GithubClient githubClient;
     private final LoggingService loggingService;
     private final AgentRunSessionLinker agentRunSessionLinker;
+    private final RunAgentReader runAgentReader;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -97,8 +99,10 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         List<UUID> assignedAgentIds = agentTicketQueryService.findAssignedAgentIds(ticketId);
         userAccessHelper.requireAdminOrAgentOwner(user, organizationId, agentsOf(assignedAgentIds, runs));
         Map<UUID, String> kayaSessionIds = agentRunSessionLinker.kayaSessionIdsOf(organizationId, runs);
+        Map<UUID, User> agentsById = runAgentReader.agentsOf(runs);
         List<AgentRunResponse> runResponses = runs.stream()
-                .map((AgentRun run) -> agentRunMapper.toResponse(run, kayaSessionIds.get(run.getId())))
+                .map((AgentRun run) -> agentRunMapper.toResponse(run, agentsById.get(run.getAgentUserId()),
+                        kayaSessionIds.get(run.getId())))
                 .toList();
         List<AgentPlanResponse> plans = mapPlans(organizationId, ticketId, runs);
         AgentPullRequest pullRequest = findPullRequest(organizationId, ticketId).orElse(null);

@@ -54,6 +54,7 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
+import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
@@ -118,6 +119,8 @@ class AgentWorkQueryServiceImplUnitTest {
     private LoggingService loggingService;
     @Mock
     private AgentRunSessionLinker agentRunSessionLinker;
+    @Mock
+    private RunAgentReader runAgentReader;
 
     private AgentWorkQueryServiceImpl service;
 
@@ -133,7 +136,7 @@ class AgentWorkQueryServiceImplUnitTest {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
                 agentRunQueryService, new AgentRunMapperImpl(), countingReviewComments, reviewEventFilter,
                 agentTicketQueryService, agentRunValidator, userAccessHelper, organizationMemberQueryService,
-                userQueryService, githubClient, loggingService, agentRunSessionLinker);
+                userQueryService, githubClient, loggingService, agentRunSessionLinker, runAgentReader);
         lenient().when(agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId))
                 .thenReturn(Optional.of(AgentTicket.builder().id(ticketId).organizationId(organizationId)
                         .boardId(boardId).build()));
@@ -458,6 +461,26 @@ class AgentWorkQueryServiceImplUnitTest {
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
         assertThat(response.startableAgents()).containsExactly(new AgentRef(ownAgentId, "Builder"));
+    }
+
+    // Kaya shows the organization's agent list to an ADMIN or OWNER only, so each run names its own agent.
+    @Test
+    void getAgentWork_runsOfSeveralAgents_carryEachAgentsNameReadInOneLookup() {
+        AgentRun buildRun = run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT);
+        AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600));
+        AgentRun runOfDeletedAgent = run(AgentRunKind.PLAN, AgentRunState.CANCELLED, AT.minusSeconds(7200));
+        runOfDeletedAgent.setAgentUserId(UUID.randomUUID());
+        List<AgentRun> runs = List.of(buildRun, planRun, runOfDeletedAgent);
+        when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(runs);
+        User agent = User.builder().id(agentId).kind(UserKind.AGENT)
+                .profile(UserProfile.builder().firstName("Builder").build()).build();
+        when(runAgentReader.agentsOf(runs)).thenReturn(Map.of(agentId, agent));
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.runs()).extracting(AgentRunResponse::agentName).containsExactly("Builder", "Builder", null);
+        verify(runAgentReader, times(1)).agentsOf(runs);
+        verify(runAgentReader, never()).agentOf(any());
     }
 
     @Test

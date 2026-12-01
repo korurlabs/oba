@@ -46,6 +46,7 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.CiVerdict;
 import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
+import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestDeliveryRepository;
@@ -132,6 +133,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final CountingReviewComments countingReviewComments;
     private final AgentRunMapper agentRunMapper;
     private final AgentRunSessionLinker agentRunSessionLinker;
+    private final RunAgentReader runAgentReader;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -381,7 +383,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, REVIEW_SENT, pullRequest.getId(), ticketId, run.getId(),
                 sent.size(), caller.getId());
         return new AgentReviewSendResponse(false,
-                agentRunMapper.toResponse(run, agentRunSessionLinker.kayaSessionIdOf(run)), sent.size());
+                agentRunMapper.toResponse(run, runAgentReader.agentOf(run), agentRunSessionLinker.kayaSessionIdOf(run)),
+                sent.size());
     }
 
     /**

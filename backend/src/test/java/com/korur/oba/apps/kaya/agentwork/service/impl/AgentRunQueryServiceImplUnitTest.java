@@ -9,6 +9,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
@@ -18,9 +19,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
@@ -34,6 +37,9 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
+import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
 @ExtendWith(MockitoExtension.class)
@@ -143,5 +149,25 @@ class AgentRunQueryServiceImplUnitTest {
         assertThatThrownBy(() -> service.getStoredState(run))
                 .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                         assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+    }
+
+    // The next run is read among the caller's own runs, so the caller is the run's agent and is not looked up.
+    @Test
+    void findNext_queuedRun_mapsItWithTheCallerAsItsAgent() {
+        UUID agentId = UUID.randomUUID();
+        User agent = User.builder().id(agentId).kind(UserKind.AGENT)
+                .agentDetail(UserAgentDetail.builder().organizationId(organizationId).build()).build();
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId).ticketId(ticketId)
+                .agentUserId(agentId).kind(AgentRunKind.PLAN).state(AgentRunState.QUEUED).build();
+        when(agentRunRepository
+                .findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
+                        organizationId, agentId, AgentRunState.QUEUED))
+                .thenReturn(Optional.of(run));
+        AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, "Builder", AgentRunKind.PLAN,
+                AgentRunState.QUEUED, null, null, null, null, null, null, null, null);
+        when(agentRunMapper.toResponse(run, agent, null)).thenReturn(response);
+
+        assertThat(service.findNext(agent)).contains(response);
+        verifyNoInteractions(userQueryService);
     }
 }

@@ -6,6 +6,7 @@ package com.korur.oba.apps.kaya.agentwork.mapper;
 import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+import org.mapstruct.Named;
 
 // 3. Java SDK
 import java.util.Arrays;
@@ -46,12 +47,14 @@ public interface AgentRunMapper {
      * Maps a run without its served ticket text and fire bookkeeping.
      *
      * @param run           the run
+     * @param agent         the run's agent, whose display name the run shows; null when the agent was deleted
      * @param kayaSessionId the Claude Code session id of the Kaya session that recorded the run's session on
      *                      the web; null when none did
      */
     @Mapping(target = "id", source = "run.id")
     @Mapping(target = "ticketId", source = "run.ticketId")
     @Mapping(target = "agentUserId", source = "run.agentUserId")
+    @Mapping(target = "agentName", source = "agent", qualifiedByName = "toAgentName")
     @Mapping(target = "kind", source = "run.kind")
     @Mapping(target = "state", source = "run.state")
     @Mapping(target = "planId", source = "run.planId")
@@ -62,7 +65,7 @@ public interface AgentRunMapper {
     @Mapping(target = "startedAt", source = "run.startedAt")
     @Mapping(target = "deadlineAt", source = "run.deadlineAt")
     @Mapping(target = "finishedAt", source = "run.finishedAt")
-    AgentRunResponse toResponse(AgentRun run, String kayaSessionId);
+    AgentRunResponse toResponse(AgentRun run, User agent, String kayaSessionId);
 
     /**
      * Maps a stored plan version to the answer of its submit.
@@ -230,6 +233,17 @@ public interface AgentRunMapper {
             return firstName;
         }
         return lastName != null ? lastName : AgentRunConstant.UNNAMED_USER_DISPLAY_NAME;
+    }
+
+    /**
+     * The name a run shows for its agent, the same name its brief and its comments use.
+     *
+     * @param agent the run's agent, or null when the agent was deleted
+     * @return the display name, or null without an agent
+     */
+    @Named("toAgentName")
+    default String toAgentName(User agent) {
+        return agent == null ? null : toDisplayName(agent);
     }
 
     /**

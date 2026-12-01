@@ -77,6 +77,14 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", ticketId);
     }
 
+    /**
+     * The display name of the ticket's agent, which keeps its name as its first name.
+     */
+    private String agentName() {
+        return jdbcTemplate.queryForObject("SELECT first_name FROM shrine.users WHERE id = ?::uuid", String.class,
+                agentId);
+    }
+
     private void assertRefusedWithIncorrectRole(Supplier<MockHttpServletRequestBuilder> request, String body)
             throws Exception {
         mockMvc.perform(in(tenant, request.get(), boardMemberJwt(), body))
@@ -86,18 +94,19 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
 
     @Test
     void getAgentWork_adminOwnerAndAgentOwner_readTheRuns() throws Exception {
+        String agentName = agentName();
         for (RequestPostProcessor reader : new RequestPostProcessor[] {adminJwt(), ownerJwt(tenant), agentOwnerJwt()}) {
             mockMvc.perform(in(tenant, get(ticketRunsPath(ticketId)), reader, null))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.runs[0].id").value(runId))
-                    .andExpect(jsonPath("$.data.runs[0].agentUserId").value(agentId));
+                    .andExpect(jsonPath("$.data.runs[0].agentUserId").value(agentId))
+                    .andExpect(jsonPath("$.data.runs[0].agentName").value(agentName));
         }
     }
 
     @Test
     void getAgentWork_agentOwnerWhoIsAMember_getsTheAssignedAgentAsStartable() throws Exception {
-        String agentName = jdbcTemplate.queryForObject("SELECT first_name FROM shrine.users WHERE id = ?::uuid",
-                String.class, agentId);
+        String agentName = agentName();
 
         mockMvc.perform(in(tenant, get(ticketRunsPath(ticketId)), agentOwnerJwt(), null))
                 .andExpect(status().isOk())
@@ -177,7 +186,8 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, post(ticketRunsPath(ticketId) + "/retry"), agentOwnerJwt(), null))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.kind").value("PLAN"))
-                .andExpect(jsonPath("$.data.agentUserId").value(agentId));
+                .andExpect(jsonPath("$.data.agentUserId").value(agentId))
+                .andExpect(jsonPath("$.data.agentName").value(agentName()));
 
         assertEquals(2L, runCount());
     }

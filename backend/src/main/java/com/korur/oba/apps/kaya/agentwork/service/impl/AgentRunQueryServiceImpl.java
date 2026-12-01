@@ -106,10 +106,12 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         if (organizationId == null) {
             return Optional.empty();
         }
+        // Only the caller's own runs are read, so the caller is the run's agent and needs no lookup.
         return agentRunRepository
                 .findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
                         organizationId, agent.getId(), AgentRunState.QUEUED)
-                .map((AgentRun run) -> agentRunMapper.toResponse(run, agentRunSessionLinker.kayaSessionIdOf(run)));
+                .map((AgentRun run) -> agentRunMapper.toResponse(run, agent,
+                        agentRunSessionLinker.kayaSessionIdOf(run)));
     }
 
     /**

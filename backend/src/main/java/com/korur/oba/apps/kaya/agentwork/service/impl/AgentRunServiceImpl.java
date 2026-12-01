@@ -56,6 +56,7 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentWorkflowReader;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
+import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
 import com.korur.oba.apps.kaya.agentwork.listener.AgentRunFireListener;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
@@ -148,6 +149,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final AgentPullRequestValidator agentPullRequestValidator;
     private final EntityManager entityManager;
     private final AgentRunSessionLinker agentRunSessionLinker;
+    private final RunAgentReader runAgentReader;
 
     @Override
     @Transactional
@@ -434,7 +436,8 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (ticket.getStage() != AgentTicketStage.DONE && hasHeldRun(ticketId)) {
             AgentRun released = agentPullRequestServiceProvider.getObject()
                     .releaseHeldRun(user, organizationId, ticketId);
-            return agentRunMapper.toResponse(released, agentRunSessionLinker.kayaSessionIdOf(released));
+            return agentRunMapper.toResponse(released, runAgentReader.agentOf(released),
+                    agentRunSessionLinker.kayaSessionIdOf(released));
         }
 
         AgentRun last = newestRunToRetry(ticketId);
@@ -490,7 +493,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(organizationId, last.getAgentUserId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_RETRIED,
                 organizationId, ticketId, last.getAgentUserId(), last.getId(), run.getId(), run.getKind(), user.getId());
-        return agentRunMapper.toResponse(run, agentRunSessionLinker.kayaSessionIdOf(run));
+        return agentRunMapper.toResponse(run, runAgentReader.agentOf(run), agentRunSessionLinker.kayaSessionIdOf(run));
     }
 
     @Override
@@ -561,7 +564,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(organizationId, agentUserId));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_RUN_STARTED_BY_USER,
                 run.getId(), ticketId, agentUserId, user.getId());
-        return agentRunMapper.toResponse(run, agentRunSessionLinker.kayaSessionIdOf(run));
+        return agentRunMapper.toResponse(run, runAgentReader.agentOf(run), agentRunSessionLinker.kayaSessionIdOf(run));
     }
 
     @Override
@@ -831,7 +834,7 @@ public class AgentRunServiceImpl implements AgentRunService {
      */
     private AgentRunResponse responseOf(AgentRun run) {
         return agentRunRepository.findById(run.getId())
-                .map((AgentRun stored) -> agentRunMapper.toResponse(stored,
+                .map((AgentRun stored) -> agentRunMapper.toResponse(stored, runAgentReader.agentOf(stored),
                         agentRunSessionLinker.kayaSessionIdOf(stored)))
                 .orElseThrow(() -> agentRunValidator.runNotFound(run.getId(), run.getOrganizationId()));
     }
