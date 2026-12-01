@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,9 +38,10 @@ import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
+import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentWorkQueryService;
-import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
-import com.korur.oba.apps.kazan.board.service.BoardAccessService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -75,7 +77,9 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     private final AgentRunMapper agentRunMapper;
     private final CountingReviewComments countingReviewComments;
     private final ReviewEventFilter reviewEventFilter;
-    private final BoardAccessService boardAccessService;
+    private final AgentTicketQueryService agentTicketQueryService;
+    private final AgentRunValidator agentRunValidator;
+    private final UserAccessHelper userAccessHelper;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final UserQueryService userQueryService;
     private final GithubClient githubClient;
@@ -85,9 +89,10 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AgentWorkResponse getAgentWork(User user, UUID organizationId, UUID boardId, UUID ticketId) {
-        boardAccessService.verifyTicketAccess(organizationId, boardId, ticketId, user.getId(),
-                BoardMemberRole.VIEWER);
+        agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId)
+                .orElseThrow(() -> agentRunValidator.ticketNotInBoard(boardId, ticketId));
         List<AgentRun> runs = agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId);
+        userAccessHelper.requireAdminOrAgentOwner(user, organizationId, agentsOf(ticketId, runs));
         Map<UUID, String> kayaSessionIds = agentRunSessionLinker.kayaSessionIdsOf(organizationId, runs);
         List<AgentRunResponse> runResponses = runs.stream()
                 .map((AgentRun run) -> agentRunMapper.toResponse(run, kayaSessionIds.get(run.getId())))
@@ -98,6 +103,18 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         return new AgentWorkResponse(runResponses, plans,
                 pullRequest == null ? null : agentRunMapper.toPullRequestResponse(pullRequest), review.comments(),
                 canDecide(user, organizationId), review.unavailable());
+    }
+
+    /**
+     * The agents whose owners read the ticket's work: those assigned to it, who may be started on it, and
+     * those with a run on it, whose work stays theirs to read after they are unassigned.
+     */
+    private Set<UUID> agentsOf(UUID ticketId, List<AgentRun> runs) {
+        Set<UUID> agentUserIds = new LinkedHashSet<>(agentTicketQueryService.findAssignedAgentIds(ticketId));
+        for (AgentRun run : runs) {
+            agentUserIds.add(run.getAgentUserId());
+        }
+        return agentUserIds;
     }
 
     /**

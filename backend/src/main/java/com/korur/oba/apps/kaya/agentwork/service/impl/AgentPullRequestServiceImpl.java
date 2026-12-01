@@ -56,8 +56,7 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
-import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
-import com.korur.oba.apps.kazan.board.service.BoardAccessService;
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
@@ -129,7 +128,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final Clock clock;
     private final LoggingService loggingService;
     private final EntityManager entityManager;
-    private final BoardAccessService boardAccessService;
+    private final UserAccessHelper userAccessHelper;
     private final CountingReviewComments countingReviewComments;
     private final AgentRunMapper agentRunMapper;
     private final AgentRunSessionLinker agentRunSessionLinker;
@@ -272,6 +271,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 .findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
                 .filter((AgentPullRequest candidate) -> organizationId.equals(candidate.getOrganizationId()))
                 .orElseThrow(() -> agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId));
+        // The held run is queued for the agent that opened the pull request, on its owner's session usage.
+        userAccessHelper.requireAdminOrAgentOwner(caller, organizationId, agentOf(snapshot).stream().toList());
         // The person read the files of the head the run was held on. A head pushed since may change agent
         // configuration again, so its files are read once more, before any row is locked.
         Classification recheck = snapshot.getHeldRunKind() == null
@@ -290,14 +291,14 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                                               AgentReviewSendRequest request) {
         // A send spends the agent owner's session usage, so only a person sends one.
         agentValidator.ensureCallerIsNotAgent(caller, AgentConstant.ACTION_AGENT_RUN_CONTROL);
-        boardAccessService.verifyBoardAccess(organizationId, boardId, caller.getId(), BoardMemberRole.MEMBER);
-        AgentTicket ticket = agentTicketQueryService.findLive(ticketId)
-                .filter((AgentTicket candidate) -> boardId.equals(candidate.getBoardId()))
+        AgentTicket ticket = agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId)
                 .orElseThrow(() -> agentRunValidator.ticketNotInBoard(boardId, ticketId));
         AgentPullRequest snapshot = agentPullRequestRepository
                 .findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
                 .filter((AgentPullRequest candidate) -> organizationId.equals(candidate.getOrganizationId()))
                 .orElseThrow(() -> agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId));
+        // The FIX run is queued for the agent that opened the pull request, on its owner's session usage.
+        userAccessHelper.requireAdminOrAgentOwner(caller, organizationId, agentOf(snapshot).stream().toList());
         if (!githubClient.isEnabledFor(organizationId)) {
             throw agentPullRequestValidator.githubNotConfigured(ticketId, organizationId);
         }

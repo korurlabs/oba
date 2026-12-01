@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 // 3. Java SDK
 import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -27,6 +28,12 @@ public interface AgentTicketAssigneeRepository extends JpaRepository<AgentTicket
      * @return whether the agent is among the ticket's assignees
      */
     boolean existsByTicketIdAndAgentUserId(UUID ticketId, UUID agentUserId);
+
+    /**
+     * @param ticketId the ticket
+     * @return the ticket's agent assignees
+     */
+    List<AgentTicketAssignee> findAllByTicketId(UUID ticketId);
 
     /**
      * Removes the given users from the ticket's agent assignees; a person among them matches no row.

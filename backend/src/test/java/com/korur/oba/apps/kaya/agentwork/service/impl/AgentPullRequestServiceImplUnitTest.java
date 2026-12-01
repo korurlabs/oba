@@ -64,15 +64,14 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
-import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
-import com.korur.oba.apps.kazan.board.service.BoardAccessService;
-import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -107,6 +106,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -172,7 +172,7 @@ class AgentPullRequestServiceImplUnitTest {
     @Mock
     private EntityManager entityManager;
     @Mock
-    private BoardAccessService boardAccessService;
+    private UserAccessHelper userAccessHelper;
     @Mock
     private CountingReviewComments countingReviewComments;
     @Mock
@@ -186,6 +186,11 @@ class AgentPullRequestServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(agentTicketQueryService.findLiveOnBoard(any(), any(), any()))
+                .thenAnswer((InvocationOnMock invocation) -> agentTicketQueryService
+                        .findLive(invocation.<UUID>getArgument(2))
+                        .filter((AgentTicket ticket) -> invocation.<UUID>getArgument(0).equals(ticket.getOrganizationId())
+                                && invocation.<UUID>getArgument(1).equals(ticket.getBoardId())));
         AgentPullRequestProperties properties = new AgentPullRequestProperties();
         properties.setMaxCiRounds(MAX_CI_ROUNDS);
         service = new AgentPullRequestServiceImpl(agentPullRequestRepository, agentTicketQueryService,
@@ -195,7 +200,7 @@ class AgentPullRequestServiceImplUnitTest {
                 agentValidator, properties, agentConfigPathMatcher, reviewEventFilter, agentRunTicketReporter,
                 agentRoutineService, agentTicketLock, githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService,
-                entityManager, boardAccessService, countingReviewComments, agentRunMapper, agentRunSessionLinker);
+                entityManager, userAccessHelper, countingReviewComments, agentRunMapper, agentRunSessionLinker);
         openingRun = run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
         pullRequest = openPullRequest(ORGANIZATION_ID, TICKET_ID, openingRun.getId());
     }
@@ -941,14 +946,18 @@ class AgentPullRequestServiceImplUnitTest {
             doThrow(refused).when(agentValidator).ensureCallerIsNotAgent(caller, AgentConstant.ACTION_AGENT_RUN_CONTROL);
 
             assertSame(refused, assertThrows(ForbiddenException.class, () -> send(first)));
-            verifyNoInteractions(boardAccessService, agentTicketLock, githubClient, countingReviewComments);
+            verifyNoInteractions(userAccessHelper, agentTicketLock, githubClient, countingReviewComments);
         }
 
         @Test
-        void callerNotMemberOfTheBoard_isRefusedBeforeTheTicketIsRead() {
-            ForbiddenException refused = new ForbiddenException(ExceptionDomainKazanError.SEC_INSUFFICIENT_BOARD_PERMISSIONS);
-            doThrow(refused).when(boardAccessService).verifyBoardAccess(ORGANIZATION_ID, boardId, OWNER_USER_ID,
-                    BoardMemberRole.MEMBER);
+        void callerNeitherAdminNorAgentOwner_isRefusedBeforeGithubIsRead() {
+            stubTicket(AgentTicketStage.IN_REVIEW);
+            when(agentPullRequestRepository.findFirstByTicketIdAndState(TICKET_ID, AgentPullRequestState.OPEN))
+                    .thenReturn(Optional.of(pullRequest));
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
+            doThrow(refused).when(userAccessHelper).requireAdminOrAgentOwner(caller, ORGANIZATION_ID,
+                    List.of(AGENT_USER_ID));
 
             assertSame(refused, assertThrows(ForbiddenException.class, () -> send(first)));
             verifyNoInteractions(agentTicketLock, githubClient, countingReviewComments);
@@ -958,7 +967,7 @@ class AgentPullRequestServiceImplUnitTest {
         void ticketOnAnotherBoard_isNotFound() {
             when(agentTicketQueryService.findLive(TICKET_ID)).thenReturn(Optional.of(ticket(UUID.randomUUID(),
                     AgentTicketStage.IN_REVIEW)));
-            NotFoundException missing = new NotFoundException(ExceptionDomainKazanError.NOT_TICKET_FOUND, Map.of());
+            NotFoundException missing = new NotFoundException(ExceptionDomainKayaError.AGW_TICKET_NOT_FOUND, Map.of());
             when(agentRunValidator.ticketNotInBoard(boardId, TICKET_ID)).thenReturn(missing);
 
             assertSame(missing, assertThrows(NotFoundException.class, () -> send(first)));

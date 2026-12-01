@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.agentwork.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -22,6 +23,23 @@ public interface AgentTicketQueryService {
      * @return the copy of the ticket while it is not deleted; empty for a null id
      */
     Optional<AgentTicket> findLive(UUID ticketId);
+
+    /**
+     * Finds the ticket a person names by its board in an organization, so a ticket of another board or
+     * organization reads as unknown.
+     *
+     * @param organizationId the organization of the request
+     * @param boardId        the board the request names
+     * @param ticketId       the ticket
+     * @return the copy of the ticket while it is not deleted and sits on that board of that organization
+     */
+    Optional<AgentTicket> findLiveOnBoard(UUID organizationId, UUID boardId, UUID ticketId);
+
+    /**
+     * @param ticketId the ticket
+     * @return the agents assigned to the ticket
+     */
+    List<UUID> findAssignedAgentIds(UUID ticketId);
 
     /**
      * Reads the copy with a query of its own, so a copy loaded earlier in the transaction does not hide a

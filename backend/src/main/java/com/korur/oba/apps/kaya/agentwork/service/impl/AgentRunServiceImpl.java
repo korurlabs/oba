@@ -70,6 +70,7 @@ import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditActorKind;
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.service.UserAuditRecorder;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
@@ -78,8 +79,6 @@ import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.helper.RemoteUrlHelper;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
-import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
-import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
@@ -134,7 +133,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final LoggingService loggingService;
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentRunMapper agentRunMapper;
-    private final BoardAccessService boardAccessService;
+    private final UserAccessHelper userAccessHelper;
     private final AgentValidator agentValidator;
     private final UserAuditRecorder userAuditRecorder;
     private final GithubClient githubClient;
@@ -429,8 +428,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     public AgentRunResponse retry(User user, UUID organizationId, UUID boardId, UUID ticketId) {
         // A run spends its owner's session usage and acts on the repository, so only a person starts one.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
-        boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
-        AgentTicket ticket = ticketOfBoard(boardId, ticketId);
+        AgentTicket ticket = ticketOfBoard(organizationId, boardId, ticketId);
         // A FIX or CI_FIX run Kaya held because the pull request changes agent configuration waits for a
         // person who read the diff; their retry releases it through the hold's own release.
         if (ticket.getStage() != AgentTicketStage.DONE && hasHeldRun(ticketId)) {
@@ -440,6 +438,9 @@ public class AgentRunServiceImpl implements AgentRunService {
         }
 
         AgentRun last = newestRunToRetry(ticketId);
+        // A retry queues the same agent again, on its owner's session usage. A run a send queues meanwhile
+        // is open, so the read again below refuses rather than queues for another agent.
+        userAccessHelper.requireAdminOrAgentOwner(user, organizationId, List.of(last.getAgentUserId()));
         if (last.getKind() == AgentRunKind.FIX) {
             // A review send may have queued a run between the read and the locks, so it is read again. The
             // fire of a queued FIX run may have held that run after the check above, which takes no lock; its
@@ -528,12 +529,12 @@ public class AgentRunServiceImpl implements AgentRunService {
     public AgentRunResponse startPlan(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID agentUserId) {
         // A run spends its owner's session usage and acts on the repository, so only a person starts one.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
-        boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
         // The row is taken before the ticket is read, so its status and runs hold until the run is stored.
         if (!agentTicketLock.lock(organizationId, ticketId)) {
             throw agentRunValidator.ticketNotInBoard(boardId, ticketId);
         }
-        AgentTicket ticket = ticketOfBoard(boardId, ticketId);
+        AgentTicket ticket = ticketOfBoard(organizationId, boardId, ticketId);
+        userAccessHelper.requireAdminOrAgentOwner(user, organizationId, List.of(agentUserId));
         Optional<UUID> ownerUserId = isAssignee(ticket, agentUserId)
                 ? agentRoutineService.findFiringOwner(organizationId, agentUserId)
                 : Optional.empty();
@@ -567,11 +568,11 @@ public class AgentRunServiceImpl implements AgentRunService {
     @Transactional
     public AgentRunResponse cancelByUser(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID runId) {
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
-        boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
-        ticketOfBoard(boardId, ticketId);
+        ticketOfBoard(organizationId, boardId, ticketId);
         AgentRun run = agentRunRepository.findByIdAndOrganizationId(runId, organizationId)
                 .filter((AgentRun candidate) -> ticketId.equals(candidate.getTicketId()))
                 .orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
+        userAccessHelper.requireAdminOrAgentOwner(user, organizationId, List.of(run.getAgentUserId()));
 
         lockTicketBeforeItsRuns(organizationId, ticketId);
         endForCall(run, AgentRunState.CANCELLED, AgentRunConstant.REASON_CANCELLED_BY_USER, null,
@@ -686,12 +687,11 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * Finds a live ticket of the board, so a person with access to one board never acts on another board's
-     * ticket through its id.
+     * Finds a live ticket of the board in the organization, so a request never acts on a ticket of another
+     * board or organization through its id.
      */
-    private AgentTicket ticketOfBoard(UUID boardId, UUID ticketId) {
-        return agentTicketQueryService.findLive(ticketId)
-                .filter((AgentTicket ticket) -> boardId.equals(ticket.getBoardId()))
+    private AgentTicket ticketOfBoard(UUID organizationId, UUID boardId, UUID ticketId) {
+        return agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId)
                 .orElseThrow(() -> agentRunValidator.ticketNotInBoard(boardId, ticketId));
     }
 

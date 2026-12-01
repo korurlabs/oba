@@ -11,6 +11,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -40,6 +42,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPlanState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
@@ -55,11 +58,14 @@ import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
-import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
-import com.korur.oba.apps.kazan.board.service.BoardAccessService;
-import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -95,7 +101,11 @@ class AgentWorkQueryServiceImplUnitTest {
     @Mock
     private ReviewEventFilter reviewEventFilter;
     @Mock
-    private BoardAccessService boardAccessService;
+    private AgentTicketQueryService agentTicketQueryService;
+    @Mock
+    private AgentRunValidator agentRunValidator;
+    @Mock
+    private UserAccessHelper userAccessHelper;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
@@ -120,8 +130,11 @@ class AgentWorkQueryServiceImplUnitTest {
     void setUp() {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
                 agentRunQueryService, new AgentRunMapperImpl(), countingReviewComments, reviewEventFilter,
-                boardAccessService, organizationMemberQueryService, userQueryService, githubClient, loggingService,
-                agentRunSessionLinker);
+                agentTicketQueryService, agentRunValidator, userAccessHelper, organizationMemberQueryService,
+                userQueryService, githubClient, loggingService, agentRunSessionLinker);
+        lenient().when(agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId))
+                .thenReturn(Optional.of(AgentTicket.builder().id(ticketId).organizationId(organizationId)
+                        .boardId(boardId).build()));
     }
 
     private AgentRun run(AgentRunKind kind, AgentRunState state, Instant createdAt) {
@@ -202,8 +215,8 @@ class AgentWorkQueryServiceImplUnitTest {
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
-        verify(boardAccessService).verifyTicketAccess(organizationId, boardId, ticketId, callerId,
-                BoardMemberRole.VIEWER);
+        verify(userAccessHelper).requireAdminOrAgentOwner(caller, organizationId,
+                Set.of(agentId));
         assertThat(response.runs()).extracting(AgentRunResponse::id)
                 .containsExactly(secondPlanRun.getId(), firstPlanRun.getId());
         assertThat(response.plans()).extracting(AgentPlanResponse::versionNumber).containsExactly(2, 1);
@@ -409,15 +422,32 @@ class AgentWorkQueryServiceImplUnitTest {
     }
 
     @Test
-    void getAgentWork_callerNotOnTheBoard_throwsBeforeReadingAnything() {
-        NotFoundException refusal = new NotFoundException(ExceptionDomainKazanError.NOT_BOARD_MEMBER_FOUND,
-                Map.of("boardId", boardId));
-        when(boardAccessService.verifyTicketAccess(organizationId, boardId, ticketId, callerId,
-                BoardMemberRole.VIEWER)).thenThrow(refusal);
+    void getAgentWork_ticketNotOnTheBoard_throwsBeforeReadingAnything() {
+        UUID otherBoardId = UUID.randomUUID();
+        NotFoundException missing = new NotFoundException(ExceptionDomainKayaError.AGW_TICKET_NOT_FOUND, Map.of());
+        when(agentTicketQueryService.findLiveOnBoard(organizationId, otherBoardId, ticketId))
+                .thenReturn(Optional.empty());
+        when(agentRunValidator.ticketNotInBoard(otherBoardId, ticketId)).thenReturn(missing);
 
-        assertThatThrownBy(() -> service.getAgentWork(caller, organizationId, boardId, ticketId)).isSameAs(refusal);
+        assertThatThrownBy(() -> service.getAgentWork(caller, organizationId, otherBoardId, ticketId))
+                .isSameAs(missing);
 
         verifyNoInteractions(agentRunRepository, agentPlanReader, agentPullRequestRepository, githubClient,
-                countingReviewComments);
+                countingReviewComments, userAccessHelper);
+    }
+
+    @Test
+    void getAgentWork_callerNeitherAdminNorOwnerOfTheTicketsAgents_throwsBeforeReadingThePlans() {
+        UUID assignedAgentId = UUID.randomUUID();
+        AgentRun run = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, Instant.parse("2026-04-01T10:00:00Z"));
+        when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+        when(agentTicketQueryService.findAssignedAgentIds(ticketId)).thenReturn(List.of(assignedAgentId));
+        ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
+        doThrow(refused).when(userAccessHelper).requireAdminOrAgentOwner(caller, organizationId,
+                Set.of(assignedAgentId, run.getAgentUserId()));
+
+        assertThatThrownBy(() -> service.getAgentWork(caller, organizationId, boardId, ticketId)).isSameAs(refused);
+
+        verifyNoInteractions(agentPlanReader, agentPullRequestRepository, githubClient, countingReviewComments);
     }
 }

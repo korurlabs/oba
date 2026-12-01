@@ -102,8 +102,7 @@ import com.korur.oba.apps.kaya.plan.service.PlanService;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
-import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
-import com.korur.oba.apps.kazan.board.service.BoardAccessService;
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
@@ -171,7 +170,7 @@ class AgentRunServiceImplUnitTest {
     @Mock
     private AgentRunMapper agentRunMapper;
     @Mock
-    private BoardAccessService boardAccessService;
+    private UserAccessHelper userAccessHelper;
     @Mock
     private AgentValidator agentValidator;
     @Mock
@@ -204,11 +203,16 @@ class AgentRunServiceImplUnitTest {
     void setUp() {
         lenient().when(agentTicketQueryService.isAgentAssigned(any(), any()))
                 .thenAnswer((InvocationOnMock invocation) -> assignees.contains(invocation.<UUID>getArgument(1)));
+        lenient().when(agentTicketQueryService.findLiveOnBoard(any(), any(), any()))
+                .thenAnswer((InvocationOnMock invocation) -> agentTicketQueryService
+                        .findLive(invocation.<UUID>getArgument(2))
+                        .filter((AgentTicket ticket) -> invocation.<UUID>getArgument(0).equals(ticket.getOrganizationId())
+                                && invocation.<UUID>getArgument(1).equals(ticket.getBoardId())));
         service = new AgentRunServiceImpl(agentRunRepository, agentTicketQueryService, agentPlanVersionRepository, agentPlanReader,
                 new AgentRunValidator(loggingService), agentWorkflowReader, planService, planQueryService,
                 repositoryQueryService, new AgentRunProperties(), agentRoutineService, agentTicketLock,
                 userQueryService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
-                agentPullRequestRepository, agentRunMapper, boardAccessService, agentValidator, userAuditRecorder,
+                agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
                 githubClient, agentPullRequestServiceProvider, fileScopeOverlap, agentRunTicketReporter,
                 new AgentPullRequestValidator(loggingService), entityManager, agentRunSessionLinker);
     }
@@ -1575,8 +1579,7 @@ class AgentRunServiceImplUnitTest {
             assertThat(queued.getAgentUserId()).isEqualTo(agentId);
             assertThat(queued.getAgentOwnerUserId()).isEqualTo(ownerId);
             verify(agentValidator).ensureCallerIsNotAgent(person, AgentConstant.ACTION_AGENT_RUN_CONTROL);
-            verify(boardAccessService).verifyBoardAccess(organizationId, ticket.getBoardId(), personId,
-                    BoardMemberRole.MEMBER);
+            verify(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
             verify(agentPullRequestRepository, never()).resetCiRounds(any(), any(), any());
             verify(agentRunRepository, never()).countByTicketIdAndKindAndCreatedAtAfter(any(), any(), any());
@@ -1604,8 +1607,7 @@ class AgentRunServiceImplUnitTest {
             AgentRunResponse result = service.retry(person, organizationId, ticket.getBoardId(), ticketId);
 
             assertThat(result).isSameAs(response);
-            verify(boardAccessService).verifyBoardAccess(organizationId, ticket.getBoardId(), personId,
-                    BoardMemberRole.MEMBER);
+            verify(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
             verify(agentRunRepository, never()).findFirstByTicketIdOrderByCreatedAtDesc(any());
             verify(agentRunRepository, never()).saveAndFlush(any());
             verify(agentPullRequestRepository, never()).resetCiRounds(any(), any(), any());
@@ -1641,7 +1643,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.retry(agent, organizationId, UUID.randomUUID(), ticketId))
                     .isSameAs(refused);
-            verifyNoInteractions(boardAccessService, agentTicketLock, agentRunRepository,
+            verifyNoInteractions(userAccessHelper, agentTicketLock, agentRunRepository,
                     applicationEventPublisher);
         }
 
@@ -1905,7 +1907,7 @@ class AgentRunServiceImplUnitTest {
             order.verify(agentRunRepository).endAndClear(run.getId(), AgentRunState.CANCELLED,
                     AgentRunConstant.REASON_CANCELLED_BY_USER, null, AgentRunConstant.OPEN_STATES, NOW);
             verify(agentValidator).ensureCallerIsNotAgent(person, AgentConstant.ACTION_AGENT_RUN_CONTROL);
-            verify(boardAccessService).verifyBoardAccess(organizationId, boardId, personId, BoardMemberRole.MEMBER);
+            verify(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
             verifyNoInteractions(agentRunTicketReporter);
         }
@@ -1950,7 +1952,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.cancelByUser(agent, organizationId, UUID.randomUUID(), ticketId,
                     UUID.randomUUID())).isSameAs(refused);
-            verifyNoInteractions(boardAccessService, agentRunRepository, applicationEventPublisher);
+            verifyNoInteractions(userAccessHelper, agentRunRepository, applicationEventPublisher);
         }
 
         @Test
@@ -2491,8 +2493,7 @@ class AgentRunServiceImplUnitTest {
             assertThat(stored.getValue().getKind()).isEqualTo(AgentRunKind.PLAN);
             assertThat(stored.getValue().getAgentOwnerUserId()).isEqualTo(ownerId);
             verify(agentValidator).ensureCallerIsNotAgent(person, AgentConstant.ACTION_AGENT_RUN_CONTROL);
-            verify(boardAccessService).verifyBoardAccess(organizationId, ticket.getBoardId(), personId,
-                    BoardMemberRole.MEMBER);
+            verify(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
         }
 

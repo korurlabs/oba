@@ -7,7 +7,10 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -19,12 +22,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.identity.constant.IdentityConstant;
 import com.korur.oba.apps.kaya.identity.constant.service.UserServiceLogConstant;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 
 /**
  * The "ADMIN or self" rule of actions on a user's data: the caller is an ADMIN or OWNER of the
- * organization, or the user acted on.
+ * organization, or the user acted on. An agent's work follows the same rule with the agent's owner in
+ * place of the user, since the owner answers for what the agent does.
  */
 @Component
 @RequiredArgsConstructor
@@ -33,6 +38,7 @@ public class UserAccessHelper {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(UserAccessHelper.class);
 
     private final OrganizationAccessQueryService organizationAccessQueryService;
+    private final UserQueryService userQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -78,5 +84,28 @@ public class UserAccessHelper {
         throw new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE,
                 Map.of(IdentityConstant.FIELD_REQUIRED_ROLE, OrganizationMemberRole.ADMIN.name(),
                         IdentityConstant.FIELD_ACTUAL_ROLE, role.name()));
+    }
+
+    /**
+     * Passes when the actor owns one of the agents now or holds at least ADMIN in the organization. The
+     * owner is read from the agent at the time of the call, so a person who handed an agent over no longer
+     * acts on its work, and an agent of another organization or one that is gone has no owner here.
+     *
+     * @param actor          the signed-in user
+     * @param organizationId the organization of the request
+     * @param agentUserIds   the agents whose work is acted on; empty leaves the ADMIN check alone
+     * @throws ForbiddenException with GEN_SEC_003 and {requiredRole, actualRole} otherwise
+     */
+    public void requireAdminOrAgentOwner(User actor, UUID organizationId, Collection<UUID> agentUserIds) {
+        for (UUID agentUserId : agentUserIds) {
+            Optional<User> agent = agentUserId == null
+                    ? Optional.empty()
+                    : userQueryService.findAgent(organizationId, agentUserId);
+            if (agent.isPresent() && agent.get().getAgentDetail() != null
+                    && Objects.equals(actor.getId(), agent.get().getAgentDetail().getOwnerUserId())) {
+                return;
+            }
+        }
+        requireAdmin(actor, organizationId);
     }
 }

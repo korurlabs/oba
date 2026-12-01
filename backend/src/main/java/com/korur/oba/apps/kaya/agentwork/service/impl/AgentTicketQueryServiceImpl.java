@@ -8,11 +8,13 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentTicketAssignee;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentTicketAssigneeRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentTicketRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
@@ -31,6 +33,22 @@ public class AgentTicketQueryServiceImpl implements AgentTicketQueryService {
     @Transactional(readOnly = true)
     public Optional<AgentTicket> findLive(UUID ticketId) {
         return ticketId == null ? Optional.empty() : agentTicketRepository.findByIdAndDeletedAtIsNull(ticketId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AgentTicket> findLiveOnBoard(UUID organizationId, UUID boardId, UUID ticketId) {
+        return findLive(ticketId)
+                .filter((AgentTicket ticket) -> organizationId.equals(ticket.getOrganizationId())
+                        && boardId.equals(ticket.getBoardId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> findAssignedAgentIds(UUID ticketId) {
+        return agentTicketAssigneeRepository.findAllByTicketId(ticketId).stream()
+                .map(AgentTicketAssignee::getAgentUserId)
+                .toList();
     }
 
     @Override
