@@ -10,6 +10,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 // 3. Java SDK
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -29,6 +30,7 @@ import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -151,5 +153,34 @@ class UserAccessHelperUnitTest {
 
         assertThrows(ForbiddenException.class,
                 () -> helper.requireAdminOrAgentOwner(actor, organization.getId(), List.of(unknownAgent)));
+    }
+
+    private User agentOf(UUID ownerUserId) {
+        return User.builder().id(UUID.randomUUID())
+                .agentDetail(UserAgentDetail.builder().organizationId(organization.getId()).ownerUserId(ownerUserId)
+                        .build())
+                .build();
+    }
+
+    @Test
+    void findOwnedAgentIds_agentsOfSeveralOwners_returnsOnlyTheActorsAgents() {
+        User actorsAgent = agentOf(actor.getId());
+        User othersAgent = agentOf(otherUserId);
+        User agentWithoutOwner = agentOf(null);
+        User person = IdentityMocks.user("grace@example.com");
+        when(userQueryService.getAgentsOfOrganization(organization.getId()))
+                .thenReturn(List.of(actorsAgent, othersAgent, agentWithoutOwner, person));
+
+        Set<UUID> owned = helper.findOwnedAgentIds(actor, organization.getId());
+
+        assertEquals(Set.of(actorsAgent.getId()), owned);
+        verifyNoInteractions(organizationAccessQueryService);
+    }
+
+    @Test
+    void findOwnedAgentIds_actorOwnsNoAgent_returnsEmpty() {
+        when(userQueryService.getAgentsOfOrganization(organization.getId())).thenReturn(List.of(agentOf(otherUserId)));
+
+        assertTrue(helper.findOwnedAgentIds(actor, organization.getId()).isEmpty());
     }
 }

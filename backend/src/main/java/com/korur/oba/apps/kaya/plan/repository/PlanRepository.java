@@ -50,6 +50,15 @@ public interface PlanRepository extends JpaRepository<Plan, UUID>, JpaSpecificat
     Optional<Plan> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
             @Param("organizationId") UUID organizationId);
 
+    /**
+     * The agents that wrote a version of an AGENT plan, whose owners may read it. Empty for the other kinds.
+     *
+     * @param planId the plan id
+     * @return the agents' user ids, each once
+     */
+    @Query("SELECT DISTINCT v.agentUserId FROM AgentPlanVersion v WHERE v.planId = :planId")
+    List<UUID> findAgentUserIdsOfPlan(@Param("planId") UUID planId);
+
     /** The repositories that have plans, for the list's filter options. */
     @Query("SELECT DISTINCT p.repositoryId FROM Plan p WHERE p.organizationId = :organizationId")
     List<UUID> findDistinctRepositoryIds(@Param("organizationId") UUID organizationId);

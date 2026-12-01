@@ -11,7 +11,9 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
@@ -119,5 +121,21 @@ public class UserAccessHelper {
     public static boolean ownsAgent(User actor, User agent) {
         return agent.getAgentDetail() != null
                 && Objects.equals(actor.getId(), agent.getAgentDetail().getOwnerUserId());
+    }
+
+    /**
+     * The agents of the organization the actor owns now, by {@link #ownsAgent}. A list that shows an agent's
+     * work only to its owner filters by these ids, so it shows what {@link #requireAdminOrAgentOwner} lets
+     * the actor open one at a time.
+     *
+     * @param actor          the signed-in user
+     * @param organizationId the organization of the request
+     * @return the ids of the organization's agents whose current owner is the actor; empty when none
+     */
+    public Set<UUID> findOwnedAgentIds(User actor, UUID organizationId) {
+        return userQueryService.getAgentsOfOrganization(organizationId).stream()
+                .filter((User agent) -> ownsAgent(actor, agent))
+                .map(User::getId)
+                .collect(Collectors.toSet());
     }
 }

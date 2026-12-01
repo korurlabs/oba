@@ -45,6 +45,7 @@ public final class PlanConstant {
     public static final String FIELD_USER_ID = "userId";
     public static final String FIELD_TITLE = "title";
     public static final String FIELD_PATH = "path";
+    public static final String FIELD_AGENT_USER_ID = "agentUserId";
 
     // --- Sorting ---
     public static final String FIELD_LAST_CHANGED_AT = "lastChangedAt";

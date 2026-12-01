@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.controller.integration;
 
 // 1. Framework-level
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 2. Third-party
 import org.awaitility.Awaitility;
@@ -20,6 +21,8 @@ import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
 import com.korur.oba.dojo.util.FileHashUtil;
 
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,6 +45,8 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     private static final String PLAN_DECIDED = "KAY_PLN_005";
     private static final String WORKFLOW_NOT_PUBLISHED = "KAY_AGW_026";
     private static final String PENDING_FEEDBACK = "/kaya/delivery/plan-feedback";
+    private static final String PLANS = "/kaya/plans";
+    private static final String ROLE_REFUSED = "GEN_SEC_003";
 
     private String agentId;
     private String agentToken;
@@ -206,6 +211,56 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                 .andExpect(status().isForbidden());
 
         assertNoDecisionStored();
+    }
+
+    @Test
+    void readPlans_memberWhoOwnsNoAgentOfThePlan_listOmitsItAndEveryReadIsRefused() throws Exception {
+        RequestPostProcessor member = jwtOf(tenant.member().getUser());
+
+        mockMvc.perform(in(tenant, get(PLANS).param("amount", "100"), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(not(hasItem(planId))));
+        mockMvc.perform(in(tenant, get(PLANS).param("kind", "AGENT"), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        for (String path : new String[] {PLANS + "/" + planId, PLANS + "/" + planId + "/versions/1",
+                PLANS + "/" + planId + "/versions/1/diff"}) {
+            mockMvc.perform(in(tenant, get(path), member, null))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value(ROLE_REFUSED));
+        }
+    }
+
+    @Test
+    void readPlans_memberWhoOwnsThePlansAgent_listsAndReadsIt() throws Exception {
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
+                tenant.member().getUser().getId().toString(), agentId);
+        RequestPostProcessor member = jwtOf(tenant.member().getUser());
+
+        mockMvc.perform(in(tenant, get(PLANS).param("kind", "AGENT"), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(hasItem(planId)));
+        mockMvc.perform(in(tenant, get(PLANS + "/" + planId), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(planId));
+        mockMvc.perform(in(tenant, get(PLANS + "/" + planId + "/versions/1"), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content").value("# Plan\nChange the lookup."));
+    }
+
+    @Test
+    void readPlans_adminOfTheOrganization_listsAndReadsIt() throws Exception {
+        RequestPostProcessor admin = jwtOf(tenant.admin().getUser());
+
+        mockMvc.perform(in(tenant, get(PLANS).param("kind", "AGENT"), admin, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id").value(hasItem(planId)));
+        mockMvc.perform(in(tenant, get(PLANS + "/" + planId), admin, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(planId));
+        mockMvc.perform(in(tenant, get(PLANS + "/" + planId + "/versions/1/diff"), admin, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.number").value(1));
     }
 
     @Test

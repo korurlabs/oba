@@ -35,15 +35,18 @@ import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 public interface PlanQueryService {
 
     /**
-     * Lists the plans of the organization, newest change first.
+     * Lists the plans of the organization the user may see, newest change first. An AGENT plan is
+     * listed only to an ADMIN or OWNER of the organization or the owner of an agent that wrote one of
+     * its versions; the other kinds to every member.
      *
+     * @param user           the signed-in user
      * @param organizationId the organization of the request
      * @param request        paging (25 by default, at most 100) and filters
      * @return one page of plans with the names of their repository, pack and user
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         request names a session the organization does not have
      */
-    Page<PlanListResponse> listPlans(UUID organizationId, PlanQueryRequest request);
+    Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request);
 
     /**
      * The options of the list's repository, pack and user filters: the values the
@@ -64,32 +67,40 @@ public interface PlanQueryService {
      * @return the plan
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         organization has no such plan
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the plan
+     *         is an AGENT plan the user may not see
      */
     PlanDetailResponse getPlan(User user, UUID organizationId, UUID planId);
 
     /**
      * The content of one version of a plan.
      *
+     * @param user           the signed-in user
      * @param organizationId the organization of the request
      * @param planId         the plan
      * @param number         the version number
      * @return the version's number and content
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         organization has no such plan or the plan no such version
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the plan
+     *         is an AGENT plan the user may not see
      */
-    PlanVersionContentResponse getVersion(UUID organizationId, UUID planId, int number);
+    PlanVersionContentResponse getVersion(User user, UUID organizationId, UUID planId, int number);
 
     /**
      * The unified diff of one version of a plan against the version before it.
      *
+     * @param user           the signed-in user
      * @param organizationId the organization of the request
      * @param planId         the plan
      * @param number         the version number
      * @return the version's number and diff; the diff is empty for version 1
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         organization has no such plan or the plan no such version
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 when the plan
+     *         is an AGENT plan the user may not see
      */
-    PlanVersionDiffResponse getDiff(UUID organizationId, UUID planId, int number);
+    PlanVersionDiffResponse getDiff(User user, UUID organizationId, UUID planId, int number);
 
     /**
      * Resolves a plan within the organization.
