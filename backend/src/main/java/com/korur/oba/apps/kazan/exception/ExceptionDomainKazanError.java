@@ -94,6 +94,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_AGENT_RUN_PULL_REQUEST_REPOSITORY_MISMATCH("KAZ_VAL_068", "The pull request is in another repository than the approved plan names.", ExceptionCategory.VAL),
     VAL_AGENT_RUN_PULL_REQUEST_BRANCH_MISMATCH("KAZ_VAL_069", "The pull request comes from another branch than the run's brief names.", ExceptionCategory.VAL),
     VAL_AGENT_PLAN_FILE_SCOPE_INVALID("KAZ_VAL_070", "Each file scope entry is a path or directory prefix relative to the repository root: no leading slash, no backslash, no '.' or '..' segment and no control character.", ExceptionCategory.VAL),
+    VAL_AGENT_PLAN_REJECTION_COMMENT_MISSING("KAZ_VAL_081", "A rejection needs a comment of 1 to 10,000 characters that tells the agent what to change.", ExceptionCategory.VAL),
+    VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING("KAZ_VAL_082", "Each comment id must be a counting review comment of the ticket's open pull request, made since its last fix run started. Reload the agent panel and send again.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -120,6 +122,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_AGENT_RUN_FOUND("KAZ_NOT_022", "Agent run not found.", ExceptionCategory.NOT),
     NOT_AGENT_RUN_OPEN_PULL_REQUEST_FOUND("KAZ_NOT_023", "No open pull request found: GitHub reports this pull request closed or merged. A build run finishes with the open pull request it opened.", ExceptionCategory.NOT),
     NOT_AGENT_PULL_REQUEST_FOUND("KAZ_NOT_030", "This ticket has no open pull request of an agent run.", ExceptionCategory.NOT),
+    NOT_AGENT_PLAN_FOUND("KAZ_NOT_033", "This ticket has no such plan version.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -156,6 +159,12 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_AGENT_RUN_NOT_HELD("KAZ_STA_035", "No agent run is held on the pull request of this ticket, so there is nothing to release.", ExceptionCategory.STA),
     STA_AGENT_RUN_NOT_FIREABLE("KAZ_STA_036", "The agent of this ticket cannot be fired: it has no active owner or no routine. Fix the agent, then retry.", ExceptionCategory.STA),
     STA_AGENT_RUN_HELD_AGAIN("KAZ_STA_037", "The pull request has a new head since its run was held, so the run stays held: the new head changes agent configuration, its files could not be read, or it moved again during the release. The details name the head the run is held on and the agent configuration paths that hold it. Read the new diff, then retry.", ExceptionCategory.STA),
+    STA_AGENT_PLAN_NOT_LATEST_PROPOSED("KAZ_STA_039", "Only the latest proposed version of a plan can be approved or rejected. Reload the agent panel to see the current version.", ExceptionCategory.STA),
+    STA_AGENT_RUN_TICKET_NOT_TODO("KAZ_STA_040", "A plan run starts only on a ticket in TODO.", ExceptionCategory.STA),
+    STA_AGENT_RUN_PLAN_APPROVED("KAZ_STA_041", "The ticket has an approved plan, so it is built, not planned again. Retry the build instead.", ExceptionCategory.STA),
+    STA_AGENT_PULL_REQUEST_FIX_RUNS_USED("KAZ_STA_042", "The pull request used all its fix runs. Fix the review by hand or close the pull request.", ExceptionCategory.STA),
+    STA_AGENT_RUN_WAITING("KAZ_STA_043", "This run waits for the build of another ticket that changes the same files, so it cannot start yet.", ExceptionCategory.STA),
+    STA_AGENT_TICKET_DONE("KAZ_STA_044", "The ticket is done, so no agent run is queued for it.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

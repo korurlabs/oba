@@ -29,6 +29,7 @@ import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketReporter;
+import com.korur.oba.apps.kazan.agentrun.helper.FileScopeOverlap;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
@@ -69,6 +70,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final LoggingService loggingService;
+    private final FileScopeOverlap fileScopeOverlap;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -133,6 +135,13 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public int fireQueuedRuns() {
         Set<AgentRunFireRequestedEvent> agents = new LinkedHashSet<>();
+        // A merged or closed pull request ends the waits on its ticket at once; a build that failed or was
+        // cancelled without one ends them here, so a waiting build starts once its files are free.
+        for (AgentRun run : agentRunRepository.findAllByStateAndWaitingForTicketIdIsNotNull(AgentRunState.QUEUED)) {
+            if (releaseWait(run)) {
+                agents.add(new AgentRunFireRequestedEvent(run.getOrganizationId(), run.getAgentUserId()));
+            }
+        }
         for (AgentRun run : agentRunRepository.findAllByStateAndFiredAtIsNullAndWaitingForTicketIdIsNull(
                 AgentRunState.QUEUED)) {
             agents.add(new AgentRunFireRequestedEvent(run.getOrganizationId(), run.getAgentUserId()));
@@ -180,6 +189,31 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
      * wait. A refusal for the limit does not count as a fire; the other fires do, and a run whose
      * fires are used up fails as lost. An UNAUTHORIZED answer ended the run when it was recorded.
      */
+    /**
+     * Ends the wait of a run whose ticket waited for a build that ended without an open pull request.
+     *
+     * @return true when the wait ended now
+     */
+    private boolean releaseWait(AgentRun run) {
+        try {
+            Boolean released = transactionTemplate.execute((TransactionStatus status) ->
+                    !fileScopeOverlap.isBuilding(run.getWaitingForTicketId())
+                            && agentRunRepository.endWait(run.getId(), run.getWaitingForTicketId(),
+                            AgentRunState.QUEUED, Instant.now(clock)) == 1);
+            if (Boolean.TRUE.equals(released)) {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, WAIT_RELEASED, run.getId(),
+                        run.getWaitingForTicketId());
+                return true;
+            }
+            return false;
+        } catch (RuntimeException e) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the other waits
+            // must still be checked, and the next sweep checks this one again.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, WAIT_RELEASE_FAILED, e, run.getId());
+            return false;
+        }
+    }
+
     private boolean recoverFire(AgentRun run, Instant now) {
         RoutineFireStatus status = run.getFireStatus();
         if (status == RoutineFireStatus.UNAUTHORIZED) {

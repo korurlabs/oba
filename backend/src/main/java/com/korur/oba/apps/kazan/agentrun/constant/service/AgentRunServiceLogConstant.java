@@ -54,4 +54,22 @@ public final class AgentRunServiceLogConstant {
     public static final String SKIP_NOTHING_QUEUED = "nothing queued";
     public static final String SKIP_AGENT_BUSY = "the agent runs as many runs as it may";
     public static final String SKIP_FIRE_BUDGET_USED = "the routine's fire budget for the hour is used";
+
+    public static final String PLAN_DECIDED =
+            "Agent plan decided: planId={}, ticketId={}, versionNumber={}, state={}, userId={}";
+    public static final String DECISION_SKIPPED =
+            "Agent plan decision queued no run: planId={}, ticketId={}, reason={}";
+    public static final String DECISION_QUEUED =
+            "Agent plan decision queued a run: planId={}, ticketId={}, runId={}, kind={}";
+    public static final String BUILD_WAITS =
+            "Agent build run waits for another ticket: runId={}, ticketId={}, waitingForTicketId={}, paths={}";
+    public static final String PLAN_RUN_STARTED_BY_USER =
+            "Agent plan run queued by a person: runId={}, ticketId={}, agentUserId={}, userId={}";
+    public static final String SKIP_PLAN_NOT_LATEST = "the plan is no longer the latest version";
+    public static final String SKIP_PLAN_NOT_DECIDED = "the plan is not decided";
+    public static final String SKIP_TICKET_DONE = "the ticket is done or gone";
+    public static final String SKIP_RUN_OPEN = "the ticket has an open run, whose end queues the decision";
+    public static final String SKIP_ALREADY_QUEUED = "the decision already queued its run";
+    public static final String SKIP_REJECTED_TOO_OFTEN = "the ticket has too many rejected plan versions";
+    public static final String SKIP_PLAN_RUN_CAP_REACHED = "the ticket used its plan runs of the day";
 }

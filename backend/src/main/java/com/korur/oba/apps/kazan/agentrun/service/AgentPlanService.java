@@ -8,6 +8,7 @@ package com.korur.oba.apps.kazan.agentrun.service;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentPlanDecisionRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.request.AgentPlanSubmitRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.shrine.identity.entity.User;
@@ -38,4 +39,20 @@ public interface AgentPlanService {
      *         VAL_AGENT_RUN_REPOSITORY_NOT_ALLOWED or VAL_AGENT_PLAN_FILE_SCOPE_INVALID
      */
     AgentPlanVersionResponse submit(User agent, UUID runId, AgentPlanSubmitRequest request);
+
+    /**
+     * Approves or rejects the newest proposed version of a ticket's plan for a person who may decide on
+     * agent work: a human ADMIN or OWNER of the organization and MEMBER of the board. A rejection needs a
+     * comment, which the next plan run reads. The run the decision asks for is queued after the commit.
+     *
+     * @param user           the person deciding, never an agent
+     * @param organizationId the organization
+     * @param boardId        the board of the ticket
+     * @param ticketId       the ticket
+     * @param planId         the version decided on
+     * @param request        the version number, the decision and the comment
+     * @return the decided version
+     */
+    AgentPlanVersionResponse decide(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID planId,
+                                    AgentPlanDecisionRequest request);
 }

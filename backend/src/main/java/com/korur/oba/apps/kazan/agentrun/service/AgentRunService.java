@@ -237,4 +237,27 @@ public interface AgentRunService {
      * @param reason   the reason code the run records
      */
     void cancelOpenRuns(UUID ticketId, String reason);
+
+    /**
+     * Queues the run a committed plan decision asks for: a BUILD run for an approved version, which waits
+     * when another ticket builds on the same files, or a new PLAN run for a rejected one, unless the ticket
+     * has too many rejected versions or used its plan runs of the day, which is commented on the ticket.
+     * Nothing is queued while the ticket has an open run; the end of that plan run queues it instead.
+     *
+     * @param ticketId the ticket of the plan
+     * @param planId   the decided version
+     */
+    void queueAfterDecision(UUID ticketId, UUID planId);
+
+    /**
+     * Queues a PLAN run for a person who pressed Start in the agent panel.
+     *
+     * @param user           the person, never an agent
+     * @param organizationId the organization
+     * @param boardId        the board of the ticket
+     * @param ticketId       the ticket, in TODO and without an approved plan or an open run
+     * @param agentUserId    an assigned agent that can be started
+     * @return the QUEUED run
+     */
+    AgentRunResponse startPlan(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID agentUserId);
 }

@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.agentrun.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,17 +18,22 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.service.AgentRunServiceLogConstant;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentPlanDecisionRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.request.AgentPlanSubmitRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanDecision;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
+import com.korur.oba.apps.kazan.agentrun.event.AgentPlanDecidedEvent;
 import com.korur.oba.apps.kazan.agentrun.mapper.AgentRunMapper;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentRunProperties;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentPlanService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunQueryService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
+import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
+import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.comment.service.CommentService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
@@ -35,7 +41,12 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.FileHashUtil;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Implementation of the plan writes of agent runs.
@@ -59,6 +70,10 @@ public class AgentPlanServiceImpl implements AgentPlanService {
     private final CommentService commentService;
     private final Clock clock;
     private final LoggingService loggingService;
+    private final AgentValidator agentValidator;
+    private final BoardAccessService boardAccessService;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     @Override
     @Transactional
@@ -100,6 +115,57 @@ public class AgentPlanServiceImpl implements AgentPlanService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_SUBMITTED,
                 runId, run.getTicketId(), plan.getId(), versionNumber, superseded);
         return agentRunMapper.toPlanVersionResponse(plan);
+    }
+
+    @Override
+    @Transactional
+    public AgentPlanVersionResponse decide(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID planId,
+                                           AgentPlanDecisionRequest request) {
+        // An approval starts a build that works in the repository, so an agent session never decides,
+        // whatever role its owner gave it: text the session read could steer it to approve its own plan.
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_PLAN_DECIDE);
+        ensureApprover(organizationId, user);
+        boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER);
+        // A submit takes the ticket row before it supersedes and adds versions, so under this row and the
+        // plan row the newest version and the plan's state hold until the decision commits.
+        if (!ticketQueryService.lockForUpdate(ticketId)) {
+            throw agentRunValidator.ticketNotInBoard(boardId, ticketId);
+        }
+        ticketQueryService.findEntityById(ticketId)
+                .filter((Ticket ticket) -> ticket.getBoard() != null && boardId.equals(ticket.getBoard().getId()))
+                .orElseThrow(() -> agentRunValidator.ticketNotInBoard(boardId, ticketId));
+        AgentPlan plan = agentPlanRepository.findByIdForUpdate(planId)
+                .filter((AgentPlan found) -> organizationId.equals(found.getOrganizationId())
+                        && ticketId.equals(found.getTicketId()))
+                .orElseThrow(() -> agentRunValidator.planNotFound(planId, ticketId));
+        agentRunValidator.ensureLatestProposed(plan, request.versionNumber(),
+                agentPlanRepository.findMaxVersionNumber(ticketId));
+        String comment = request.comment() == null ? null : request.comment().trim();
+        agentRunValidator.ensureRejectionComment(planId, request.decision(), comment);
+
+        plan.setState(request.decision() == AgentPlanDecision.APPROVE ? AgentPlanState.APPROVED
+                : AgentPlanState.REJECTED);
+        plan.setDecidedByUserId(user.getId());
+        plan.setDecidedAt(Instant.now(clock));
+        plan.setDecisionComment(comment == null || comment.isEmpty() ? null : comment);
+        AgentPlan decided = agentPlanRepository.saveAndFlush(plan);
+        applicationEventPublisher.publishEvent(new AgentPlanDecidedEvent(organizationId, ticketId, planId));
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_DECIDED,
+                planId, ticketId, decided.getVersionNumber(), decided.getState(), user.getId());
+        return agentRunMapper.toPlanVersionResponse(decided);
+    }
+
+    /**
+     * Allows a decision only for a human ADMIN or OWNER of the organization, the approvers of agent work: a
+     * board MEMBER may ask for work, but approving a plan lets an agent change the repository.
+     */
+    private void ensureApprover(UUID organizationId, User user) {
+        OrganizationMemberRole role = organizationMemberQueryService.findMember(organizationId, user.getId())
+                .map(OrganizationMember::getRole)
+                .orElse(null);
+        if (role == null || !role.isAtLeast(OrganizationMemberRole.ADMIN)) {
+            throw agentRunValidator.notApprover(organizationId, user.getId(), role);
+        }
     }
 
     /**

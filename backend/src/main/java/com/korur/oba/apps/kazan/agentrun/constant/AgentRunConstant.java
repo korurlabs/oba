@@ -342,4 +342,26 @@ public final class AgentRunConstant {
      * panel, built from the ticket key, so the comment links the page every reader of the ticket opens.
      */
     public static final String COMMENT_PLAN_WAITING = "Plan v%d is waiting for approval: [open the agent panel](/ticket/%s#agent-work)";
+
+    /**
+     * A ticket whose plan was rejected this many times is not planned again by itself: a person clarifies
+     * the ticket and presses Start, so a plan that keeps missing stops spending sessions.
+     */
+    public static final int MAX_REJECTED_PLAN_VERSIONS = 3;
+    public static final int MAX_DECISION_COMMENT_LENGTH = 10_000;
+    public static final int MAX_SENT_REVIEW_COMMENTS = 100;
+    public static final String LIST_SEPARATOR = ", ";
+    public static final String FIELD_PLAN_ID = "planId";
+    public static final String FIELD_VERSION_NUMBER = "versionNumber";
+    public static final String FIELD_LATEST_VERSION_NUMBER = "latestVersionNumber";
+    public static final String FIELD_COMMENT_ID = "commentId";
+    public static final String FIELD_WAITING_FOR_TICKET_ID = "waitingForTicketId";
+    public static final String FIELD_FIX_RUNS = "fixRuns";
+    public static final String COMMENT_BUILD_WAITS = "Build waits for %s: shared files %s";
+    public static final String COMMENT_PLAN_REJECTED_TOO_OFTEN = "Plan v%d was rejected. The ticket has %d rejected "
+            + "plan versions, so no new plan run is queued. Clarify the ticket, then press Start in the agent panel.";
+    public static final String COMMENT_PLAN_RUN_CAP_REACHED = "Plan v%d was rejected. No new plan run is queued: the "
+            + "ticket used its %d plan runs of the last 24 hours. Press Start in the agent panel later.";
+    public static final String COMMENT_DECISION_NOT_QUEUED = "Plan v%d was %s, but no run was queued: the agent is no "
+            + "longer assigned or cannot be started.";
 }

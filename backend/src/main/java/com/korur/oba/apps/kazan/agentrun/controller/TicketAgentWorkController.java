@@ -1,0 +1,142 @@
+package com.korur.oba.apps.kazan.agentrun.controller;
+
+// 1. Framework-level
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.agentrun.constant.controller.AgentRunControllerLogConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.controller.AgentRunControllerResponseConstant;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentPlanDecisionRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunStartByUserRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionResponse;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kazan.agentrun.service.AgentPlanService;
+import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
+import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.dto.CustomResponse;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.annotation.GetUser;
+import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
+import com.korur.oba.dojo.util.ResponseUtil;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+
+/**
+ * REST controller for the agent panel of a ticket: a person's decision on the plan an agent proposed and
+ * a person's Start of a plan run.
+ *
+ * An agent is refused with 403 AGT_SEC_002 whatever its role, because a decision or a start lets an agent
+ * work in the repository, so a session steered by text it read must never approve or start work.
+ */
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/kazan/boards/{boardId}/tickets/{ticketId}")
+@Tag(name = "Ticket Agent Work", description = "A person's plan decisions and Start in a ticket's agent panel")
+public class TicketAgentWorkController {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketAgentWorkController.class);
+
+    private final AgentPlanService agentPlanService;
+    private final AgentRunService agentRunService;
+    private final LoggingService loggingService;
+
+    /**
+     * Approves or rejects the newest proposed version of the ticket's plan.
+     */
+    @PostMapping("/agent-plans/{planId}/decision")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Decide agent plan",
+            description = "Approves or rejects the newest PROPOSED version of the ticket's plan. Only a human ADMIN "
+                    + "or OWNER of the organization who is a MEMBER of the board decides. Approval queues a BUILD "
+                    + "run, which waits while another ticket builds on the same files; rejection needs a comment "
+                    + "and queues a new PLAN run that reads it, unless the ticket has three rejected versions or "
+                    + "used its plan runs of the day. A refused decision leaves the version unchanged")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
+                    + "an invalid body"),
+            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), a caller who is not "
+                    + "an ADMIN or OWNER of the organization (GEN_SEC_003), or not a MEMBER of the board"),
+            @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004), or the "
+                    + "ticket has no such plan version (KAZ_NOT_033)"),
+            @ApiResponse(responseCode = "409", description = "The version is not the newest PROPOSED one "
+                    + "(KAZ_STA_039)"),
+            @ApiResponse(responseCode = "422", description = "A rejection without a comment (KAZ_VAL_081)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentPlanVersionResponse>> decidePlan(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID boardId,
+            @PathVariable UUID ticketId,
+            @PathVariable UUID planId,
+            @Valid @RequestBody AgentPlanDecisionRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.DECIDE_PLAN_REQUEST);
+
+        AgentPlanVersionResponse response = agentPlanService.decide(user, organizationId, boardId, ticketId, planId,
+                request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.DECIDE_PLAN_COMPLETED);
+
+        return ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_PLAN_DECIDED, response);
+    }
+
+    /**
+     * Queues a PLAN run of an assigned agent for the ticket.
+     */
+    @PostMapping("/agent-runs/start")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Start agent plan run",
+            description = "Queues a PLAN run of an assigned agent that can be started, on a TODO ticket without "
+                    + "an approved plan or an open run, within the ticket's plan runs of the day")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
+                    + "an invalid body"),
+            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), or the caller is "
+                    + "not a MEMBER of the board"),
+            @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004)"),
+            @ApiResponse(responseCode = "409", description = "The ticket is not in TODO (KAZ_STA_040), has an "
+                    + "approved plan (KAZ_STA_041) or has an open run (KAZ_STA_021)"),
+            @ApiResponse(responseCode = "422", description = "The user is not an assigned agent that can be "
+                    + "started (KAZ_VAL_066)"),
+            @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day "
+                    + "(GEN_API_004)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentRunResponse>> startPlanRun(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID boardId,
+            @PathVariable UUID ticketId,
+            @Valid @RequestBody AgentRunStartByUserRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.START_PLAN_RUN_REQUEST);
+
+        AgentRunResponse response = agentRunService.startPlan(user, organizationId, boardId, ticketId,
+                request.agentUserId());
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.START_PLAN_RUN_COMPLETED);
+
+        return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_PLAN_RUN_QUEUED, response);
+    }
+}

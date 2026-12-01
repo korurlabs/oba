@@ -17,4 +17,9 @@ public final class AgentRunControllerResponseConstant {
     public static final String RESPONSE_RUN_FAILED = "Agent run failure recorded successfully";
     public static final String RESPONSE_RUN_RETRIED = "Agent run queued again successfully";
     public static final String RESPONSE_RUN_CANCELLED = "Agent run cancelled successfully";
+    public static final String RESPONSE_AGENT_WORK_RETRIEVED = "Agent work retrieved successfully";
+    public static final String RESPONSE_PLAN_DECIDED = "Agent plan decided successfully";
+    public static final String RESPONSE_PLAN_RUN_QUEUED = "Agent plan run queued successfully";
+    public static final String RESPONSE_REVIEW_SENT = "Review sent to agent successfully";
+    public static final String RESPONSE_REVIEW_PENDING = "Review stored, it is sent when the open run ends";
 }

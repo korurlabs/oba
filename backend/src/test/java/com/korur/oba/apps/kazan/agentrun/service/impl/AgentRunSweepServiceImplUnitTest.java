@@ -31,6 +31,7 @@ import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketReporter;
+import com.korur.oba.apps.kazan.agentrun.helper.FileScopeOverlap;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
@@ -90,6 +91,8 @@ class AgentRunSweepServiceImplUnitTest {
     private PlatformTransactionManager transactionManager;
     @Mock
     private LoggingService loggingService;
+    @Mock
+    private FileScopeOverlap fileScopeOverlap;
 
     private AgentPullRequestProperties properties;
     private AgentRunSweepServiceImpl service;
@@ -100,7 +103,7 @@ class AgentRunSweepServiceImplUnitTest {
         properties.setMaxFiresPerRun(MAX_FIRES_PER_RUN);
         service = new AgentRunSweepServiceImpl(agentRunRepository, agentPullRequestRepository, agentPullRequestService,
                 properties, agentRunTicketReporter, ticketQueryService, githubClient, applicationEventPublisher,
-                new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService);
+                new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap);
     }
 
     @Nested

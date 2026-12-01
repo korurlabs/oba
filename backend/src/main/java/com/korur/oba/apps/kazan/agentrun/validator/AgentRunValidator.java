@@ -12,18 +12,24 @@ import org.hibernate.exception.ConstraintViolationException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunExceptionLogConstant;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanDecision;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -32,6 +38,8 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.organization.constant.OrganizationConstant;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * Refuses agent run requests: a second open run on a ticket, a ticket over its plan runs of the day,
@@ -599,5 +607,152 @@ public class AgentRunValidator {
                 runId, state);
         return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_NOT_RUNNING,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, runId.toString(), AgentRunConstant.FIELD_STATE, state.name()));
+    }
+
+    /**
+     * @param planId   the plan version a person tried to decide
+     * @param ticketId the ticket of the decision
+     * @return a NotFoundException with NOT_AGENT_PLAN_FOUND
+     */
+    public NotFoundException planNotFound(UUID planId, UUID ticketId) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_NOT_FOUND,
+                planId, ticketId);
+        return new NotFoundException(ExceptionDomainKazanError.NOT_AGENT_PLAN_FOUND,
+                Map.of(AgentRunConstant.FIELD_PLAN_ID, planId.toString(),
+                        AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
+    }
+
+    /**
+     * Refuses a decision on a version that is not the ticket's newest PROPOSED one, or not the version the
+     * person read, so nobody approves or rejects a version an agent replaced while they read it.
+     *
+     * @param plan                the plan version, locked
+     * @param versionNumber       the version number the person decided on
+     * @param latestVersionNumber the ticket's highest version number
+     * @throws ConflictException STA_AGENT_PLAN_NOT_LATEST_PROPOSED
+     */
+    public void ensureLatestProposed(AgentPlan plan, int versionNumber, int latestVersionNumber) {
+        if (plan.getState() == AgentPlanState.PROPOSED && Objects.equals(plan.getVersionNumber(), versionNumber)
+                && versionNumber == latestVersionNumber) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_NOT_LATEST_PROPOSED,
+                plan.getId(), plan.getState(), versionNumber, latestVersionNumber);
+        throw new ConflictException(ExceptionDomainKazanError.STA_AGENT_PLAN_NOT_LATEST_PROPOSED,
+                Map.of(AgentRunConstant.FIELD_PLAN_ID, plan.getId().toString(),
+                        AgentRunConstant.FIELD_STATE, plan.getState().name(),
+                        AgentRunConstant.FIELD_LATEST_VERSION_NUMBER, String.valueOf(latestVersionNumber)));
+    }
+
+    /**
+     * Refuses a rejection without a comment: the comment is what the next plan run reads to do better.
+     *
+     * @param planId   the plan version
+     * @param decision the decision
+     * @param comment  the trimmed comment, nullable
+     * @throws ValidationException VAL_AGENT_PLAN_REJECTION_COMMENT_MISSING
+     */
+    public void ensureRejectionComment(UUID planId, AgentPlanDecision decision, String comment) {
+        if (decision != AgentPlanDecision.REJECT || (comment != null && !comment.isEmpty())) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_REJECTION_COMMENT_MISSING,
+                planId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_AGENT_PLAN_REJECTION_COMMENT_MISSING,
+                Map.of(AgentRunConstant.FIELD_PLAN_ID, planId.toString()));
+    }
+
+    /**
+     * @param organizationId the organization
+     * @param userId         the person who tried to decide
+     * @param role           their role in the organization, null when they are no member
+     * @return a ForbiddenException with INCORRECT_ROLE that names ADMIN as the required role
+     */
+    public ForbiddenException notApprover(UUID organizationId, UUID userId, OrganizationMemberRole role) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.DECIDER_NOT_APPROVER,
+                organizationId, userId, role);
+        return new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE,
+                Map.of(OrganizationConstant.FIELD_REQUIRED_ROLE, OrganizationMemberRole.ADMIN.name()));
+    }
+
+    /**
+     * Refuses a person's Start on a ticket that is not in TODO: a plan is made before the work begins.
+     *
+     * @param ticketId the ticket
+     * @param status   its status
+     * @throws ConflictException STA_AGENT_RUN_TICKET_NOT_TODO
+     */
+    public void ensureTicketInTodo(UUID ticketId, TicketStatus status) {
+        if (status == TicketStatus.TODO) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_TICKET_NOT_TODO,
+                ticketId, status);
+        throw new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_TICKET_NOT_TODO,
+                Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
+    }
+
+    /**
+     * @param ticketId the ticket a person pressed Start on
+     * @return a ConflictException with STA_AGENT_RUN_PLAN_APPROVED
+     */
+    public ConflictException planApproved(UUID ticketId) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_PLAN_APPROVED, ticketId);
+        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_PLAN_APPROVED,
+                Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
+    }
+
+    /**
+     * Refuses the start of a run that waits for another ticket's build on the same files. Kazan never fires
+     * such a run, so only a session that read the run id elsewhere asks.
+     *
+     * @param run the run to start
+     * @throws ConflictException STA_AGENT_RUN_WAITING
+     */
+    public void ensureNotWaiting(AgentRun run) {
+        if (run.getWaitingForTicketId() == null) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_WAITING,
+                run.getId(), run.getWaitingForTicketId());
+        throw new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_WAITING,
+                Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
+                        AgentRunConstant.FIELD_WAITING_FOR_TICKET_ID, run.getWaitingForTicketId().toString()));
+    }
+
+    /**
+     * @param ticketId  the ticket whose review a person sent
+     * @param commentId the comment id that is not a counting comment
+     * @return a ValidationException with VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING
+     */
+    public ValidationException commentNotCounting(UUID ticketId, Long commentId) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.REVIEW_COMMENT_NOT_COUNTING,
+                ticketId, commentId);
+        return new ValidationException(ExceptionDomainKazanError.VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING,
+                Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString(),
+                        AgentRunConstant.FIELD_COMMENT_ID, String.valueOf(commentId)));
+    }
+
+    /**
+     * @param ticketId the ticket whose review a person sent
+     * @param fixRuns  the fix runs the pull request may have
+     * @return a ConflictException with STA_AGENT_PULL_REQUEST_FIX_RUNS_USED
+     */
+    public ConflictException fixRunsUsed(UUID ticketId, int fixRuns) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.FIX_RUNS_USED,
+                ticketId, fixRuns);
+        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_PULL_REQUEST_FIX_RUNS_USED,
+                Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString(),
+                        AgentRunConstant.FIELD_FIX_RUNS, String.valueOf(fixRuns)));
+    }
+
+    /**
+     * @param ticketId the done ticket
+     * @return a ConflictException with STA_AGENT_TICKET_DONE
+     */
+    public ConflictException ticketDone(UUID ticketId) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.TICKET_DONE, ticketId);
+        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_TICKET_DONE,
+                Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
 }

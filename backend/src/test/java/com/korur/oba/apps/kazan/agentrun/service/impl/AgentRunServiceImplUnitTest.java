@@ -68,7 +68,9 @@ import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketText;
+import com.korur.oba.apps.kazan.agentrun.helper.FileScopeOverlap;
 import com.korur.oba.apps.kazan.agentrun.mapper.AgentRunMapper;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentRunProperties;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
@@ -160,6 +162,10 @@ class AgentRunServiceImplUnitTest {
     private ObjectProvider<AgentPullRequestService> agentPullRequestServiceProvider;
     @Mock
     private AgentPullRequestService agentPullRequestService;
+    @Mock
+    private FileScopeOverlap fileScopeOverlap;
+    @Mock
+    private AgentRunTicketReporter agentRunTicketReporter;
 
     private AgentRunServiceImpl service;
 
@@ -176,7 +182,7 @@ class AgentRunServiceImplUnitTest {
                 new AgentWorkflowVersionValidator(organizationMemberQueryService, loggingService), new AgentRunProperties(), agentRoutineService, ticketQueryService, ticketService, commentService,
                 userQueryService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, boardAccessService, agentValidator, userAuditRecorder,
-                githubClient, agentPullRequestServiceProvider);
+                githubClient, agentPullRequestServiceProvider, fileScopeOverlap, agentRunTicketReporter);
     }
 
     // ---------- fixtures ----------
@@ -1878,5 +1884,250 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).claimForFire(any(), any(), any());
             verifyNoInteractions(applicationEventPublisher);
         }
+    }
+
+    @Nested
+    class QueueAfterDecision {
+
+        private static final String REPOSITORY = "korurlabs/sandbox";
+        private static final String SHARED_PATH = "backend/src/";
+
+        private final UUID planId = UUID.randomUUID();
+        private final UUID otherTicketId = UUID.randomUUID();
+
+        private AgentPlan decidedPlan(AgentPlanState state, int versionNumber, int latestVersionNumber) {
+            AgentPlan plan = AgentPlan.builder()
+                    .id(planId)
+                    .organizationId(organizationId)
+                    .ticketId(ticketId)
+                    .agentUserId(agentId)
+                    .versionNumber(versionNumber)
+                    .repositoryFullName(REPOSITORY)
+                    .fileScope(new String[] {SHARED_PATH})
+                    .state(state)
+                    .decidedAt(NOW.minus(Duration.ofMinutes(1)))
+                    .build();
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(true);
+            when(agentPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+            when(ticketQueryService.findEntityById(ticketId))
+                    .thenReturn(Optional.of(ticket(TicketStatus.IN_PROGRESS, organizationId, agentId)));
+            when(agentPlanRepository.findMaxVersionNumber(ticketId)).thenReturn(latestVersionNumber);
+            return plan;
+        }
+
+        private void openRun(boolean open) {
+            when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES)).thenReturn(open);
+        }
+
+        private void ownerFiresAndRunIsStored() {
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
+            when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
+                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+        }
+
+        private void noReplanYet(long rejectedVersions) {
+            when(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(eq(ticketId), eq(AgentRunKind.PLAN),
+                    any(Instant.class))).thenReturn(false);
+            when(agentPlanRepository.countByTicketIdAndState(ticketId, AgentPlanState.REJECTED))
+                    .thenReturn(rejectedVersions);
+        }
+
+        private AgentRun queuedRun() {
+            ArgumentCaptor<AgentRun> stored = ArgumentCaptor.forClass(AgentRun.class);
+            verify(agentRunRepository).saveAndFlush(stored.capture());
+            return stored.getValue();
+        }
+
+        @Test
+        void queueAfterDecision_approvedNewestVersion_queuesABuildOnThePlanAndAsksForAFire() {
+            decidedPlan(AgentPlanState.APPROVED, 2, 2);
+            openRun(false);
+            when(agentRunRepository.existsByPlanIdAndKind(planId, AgentRunKind.BUILD)).thenReturn(false);
+            ownerFiresAndRunIsStored();
+            when(fileScopeOverlap.findOverlap(any(AgentPlan.class))).thenReturn(Optional.empty());
+
+            service.queueAfterDecision(ticketId, planId);
+
+            AgentRun queued = queuedRun();
+            assertThat(queued.getKind()).isEqualTo(AgentRunKind.BUILD);
+            assertThat(queued.getPlanId()).isEqualTo(planId);
+            assertThat(queued.getAgentOwnerUserId()).isEqualTo(ownerId);
+            assertThat(queued.getWaitingForTicketId()).isNull();
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        // Two builds on the same files would leave the conflict to a person at review.
+        @Test
+        void queueAfterDecision_anotherTicketBuildsOnTheSameFiles_queuesAWaitingBuildAndSaysWhy() {
+            decidedPlan(AgentPlanState.APPROVED, 1, 1);
+            openRun(false);
+            when(agentRunRepository.existsByPlanIdAndKind(planId, AgentRunKind.BUILD)).thenReturn(false);
+            ownerFiresAndRunIsStored();
+            when(fileScopeOverlap.findOverlap(any(AgentPlan.class)))
+                    .thenReturn(Optional.of(new FileScopeOverlap.Overlap(otherTicketId, List.of(SHARED_PATH))));
+            when(ticketQueryService.findEntityById(otherTicketId))
+                    .thenReturn(Optional.of(Ticket.builder().id(otherTicketId).key("KZN-3").build()));
+
+            service.queueAfterDecision(ticketId, planId);
+
+            assertThat(queuedRun().getWaitingForTicketId()).isEqualTo(otherTicketId);
+            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
+                    "Build waits for KZN-3: shared files backend/src/");
+            verify(applicationEventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void queueAfterDecision_rejectedVersion_queuesANewPlanRunAndAsksForAFire() {
+            decidedPlan(AgentPlanState.REJECTED, 1, 1);
+            openRun(false);
+            noReplanYet(1L);
+            when(agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(eq(ticketId), eq(AgentRunKind.PLAN),
+                    any(Instant.class))).thenReturn(1L);
+            ownerFiresAndRunIsStored();
+
+            service.queueAfterDecision(ticketId, planId);
+
+            AgentRun queued = queuedRun();
+            assertThat(queued.getKind()).isEqualTo(AgentRunKind.PLAN);
+            assertThat(queued.getPlanId()).isNull();
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        @Test
+        void queueAfterDecision_thirdRejectedVersion_queuesNothingAndSendsTheTicketBackToTodoWithAComment() {
+            decidedPlan(AgentPlanState.REJECTED, 3, 3);
+            openRun(false);
+            noReplanYet(3L);
+
+            service.queueAfterDecision(ticketId, planId);
+
+            verify(agentRunTicketReporter).reportEnd(organizationId, agentId, ticketId,
+                    String.format(AgentRunConstant.COMMENT_PLAN_REJECTED_TOO_OFTEN, 3, 3L));
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        // The plan run that proposed the version may still run; its finish queues the decision.
+        @Test
+        void queueAfterDecision_ticketHasAnOpenRun_queuesNothing() {
+            decidedPlan(AgentPlanState.APPROVED, 1, 1);
+            openRun(true);
+
+            service.queueAfterDecision(ticketId, planId);
+
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verifyNoInteractions(applicationEventPublisher, fileScopeOverlap);
+        }
+
+        @Test
+        void queueAfterDecision_newerVersionExists_queuesNothing() {
+            decidedPlan(AgentPlanState.APPROVED, 1, 2);
+
+            service.queueAfterDecision(ticketId, planId);
+
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verifyNoInteractions(applicationEventPublisher, fileScopeOverlap);
+        }
+    }
+
+    @Nested
+    class StartPlan {
+
+        private Ticket lockedTicket(TicketStatus status, UUID... assigneeIds) {
+            Ticket ticket = ticket(status, organizationId, assigneeIds);
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(true);
+            when(ticketQueryService.findEntityById(ticketId)).thenReturn(Optional.of(ticket));
+            return ticket;
+        }
+
+        private void ownerFires() {
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
+        }
+
+        @Test
+        void startPlan_assignedAgentOnTodoTicket_queuesAPlanRunAndAsksForAFire() {
+            User person = person();
+            Ticket ticket = lockedTicket(TicketStatus.TODO, agentId);
+            ownerFires();
+            when(agentPlanRepository.existsByTicketIdAndState(ticketId, AgentPlanState.APPROVED)).thenReturn(false);
+            when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES)).thenReturn(false);
+            when(agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(eq(ticketId), eq(AgentRunKind.PLAN),
+                    any(Instant.class))).thenReturn(0L);
+            when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
+                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+
+            service.startPlan(person, organizationId, ticket.getBoard().getId(), ticketId, agentId);
+
+            ArgumentCaptor<AgentRun> stored = ArgumentCaptor.forClass(AgentRun.class);
+            verify(agentRunRepository).saveAndFlush(stored.capture());
+            assertThat(stored.getValue().getKind()).isEqualTo(AgentRunKind.PLAN);
+            assertThat(stored.getValue().getAgentOwnerUserId()).isEqualTo(ownerId);
+            verify(agentValidator).ensureCallerIsNotAgent(person, AgentConstant.ACTION_AGENT_RUN_CONTROL);
+            verify(boardAccessService).verifyBoardAccess(organizationId, ticket.getBoard().getId(), personId,
+                    BoardMemberRole.MEMBER);
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        @Test
+        void startPlan_ticketNotInTodo_answersConflictAndQueuesNothing() {
+            Ticket ticket = lockedTicket(TicketStatus.IN_REVIEW, agentId);
+            ownerFires();
+
+            assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.getBoard().getId(), ticketId,
+                    agentId))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_STA_040"));
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+        }
+
+        @Test
+        void startPlan_ticketHasAnApprovedPlan_answersConflictAndQueuesNothing() {
+            Ticket ticket = lockedTicket(TicketStatus.TODO, agentId);
+            ownerFires();
+            when(agentPlanRepository.existsByTicketIdAndState(ticketId, AgentPlanState.APPROVED)).thenReturn(true);
+
+            assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.getBoard().getId(), ticketId,
+                    agentId))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_STA_041"));
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+        }
+
+        @Test
+        void startPlan_userIsNotAnAssignedAgent_answersUnprocessableAndQueuesNothing() {
+            Ticket ticket = lockedTicket(TicketStatus.TODO);
+
+            assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.getBoard().getId(), ticketId,
+                    agentId))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_VAL_066"));
+            verifyNoInteractions(agentRoutineService);
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+        }
+
+        @Test
+        void startPlan_agentCaller_isRefusedBeforeAnyRead() {
+            User caller = agent();
+            ForbiddenException refused = refusedAsAgent(caller);
+
+            assertThatThrownBy(() -> service.startPlan(caller, organizationId, UUID.randomUUID(), ticketId, agentId))
+                    .isSameAs(refused);
+            verifyNoInteractions(ticketQueryService, agentRunRepository, applicationEventPublisher);
+        }
+    }
+
+    // Kazan never fires a waiting run, so only a session that read its id elsewhere can ask to start it.
+    @Test
+    void start_runWaitsForAnotherTicket_answersConflictAndTakesNoLock() {
+        AgentRun waiting = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
+        waiting.setWaitingForTicketId(UUID.randomUUID());
+        when(agentRunRepository.findByIdAndOrganizationId(waiting.getId(), organizationId))
+                .thenReturn(Optional.of(waiting));
+
+        assertThatThrownBy(() -> service.start(agent(), waiting.getId(), SESSION_ID, SESSION_URL))
+                .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                        assertThat(exception.getErrorCode()).isEqualTo("KAZ_STA_043"));
+        verify(agentRunRepository, never()).lockFires(anyString());
+        verifyNoInteractions(ticketQueryService);
     }
 }

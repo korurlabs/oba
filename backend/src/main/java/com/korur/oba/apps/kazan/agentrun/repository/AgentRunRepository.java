@@ -430,4 +430,31 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             """)
     int endWait(@Param("id") UUID id, @Param("waitingForTicketId") UUID waitingForTicketId,
                 @Param("queued") AgentRunState queued, @Param("now") Instant now);
+
+    /**
+     * Tells whether a ticket has a run of a kind in one of the states.
+     *
+     * @param ticketId the ticket
+     * @param kind     the run kind
+     * @param states   the states
+     * @return true when such a run exists
+     */
+    boolean existsByTicketIdAndKindAndStateIn(UUID ticketId, AgentRunKind kind, Collection<AgentRunState> states);
+
+    /**
+     * Tells whether a plan version has a run of a kind, in any state.
+     *
+     * @param planId the plan version
+     * @param kind   the run kind
+     * @return true when such a run exists
+     */
+    boolean existsByPlanIdAndKind(UUID planId, AgentRunKind kind);
+
+    /**
+     * Lists the runs in a state that wait for the build of another ticket.
+     *
+     * @param state QUEUED
+     * @return the runs
+     */
+    List<AgentRun> findAllByStateAndWaitingForTicketIdIsNotNull(AgentRunState state);
 }
