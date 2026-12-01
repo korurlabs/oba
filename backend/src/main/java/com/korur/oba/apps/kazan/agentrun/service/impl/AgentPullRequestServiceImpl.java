@@ -183,7 +183,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         }
         AgentPullRequest snapshot = found.get();
         boolean capReached = snapshot.getFixRunsUsed() >= agentPullRequestProperties.getMaxFixRuns();
-        Hold hold = capReached ? Hold.NONE : readHold(snapshot);
+        Classification classification = capReached ? Classification.NOT_READ : classifyHead(snapshot, null);
         transactionTemplate.executeWithoutResult((TransactionStatus status) -> {
             AgentPullRequest pullRequest = lockOpen(pullRequestId);
             if (pullRequest == null || !isPendingFixDue(pullRequest)) {
@@ -204,12 +204,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                                 pullRequest.getNumber(), pullRequest.getFixRunsUsed()));
                 return;
             }
-            if (hold.held()) {
-                holdRun(pullRequest, AgentRunKind.FIX, hold, agentUserId.get(), snapshot.getHeadSha());
+            if (classification.hold().held()) {
+                holdRun(pullRequest, AgentRunKind.FIX, classification.hold(), agentUserId.get(),
+                        classification.headSha());
                 return;
             }
             if (queueRun(pullRequest, AgentRunKind.FIX, agentUserId.get(), pullRequest.getPendingReviewComments(),
-                    pullRequest.getPendingSentByUserId(), snapshot.getHeadSha()).isPresent()) {
+                    pullRequest.getPendingSentByUserId(), classification.headSha()).isPresent()) {
                 clearPendingFix(pullRequest);
             }
         });
@@ -243,8 +244,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 .orElseThrow(() -> agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId));
         // The person read the files of the head the run was held on. A head pushed since may change agent
         // configuration again, so its files are read once more, before any row is locked.
-        Hold recheck = snapshot.getHeldRunKind() == null || sameHead(snapshot.getHeldHeadSha(), snapshot.getHeadSha())
-                ? null : readHold(snapshot);
+        Classification recheck = snapshot.getHeldRunKind() == null
+                || sameHead(snapshot.getHeldHeadSha(), snapshot.getHeadSha()) ? null : classifyHead(snapshot, null);
         Release release = transactionTemplate.execute((TransactionStatus status) ->
                 releaseLocked(caller, organizationId, ticketId, snapshot, recheck));
         if (release == null || release.run().isEmpty()) {
@@ -259,11 +260,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * an unreadable list holds the run again on that head, and a head that moved again after the
      * read keeps the hold for the next release to read.
      *
-     * @param recheck the files of the snapshot's head, or null when the snapshot's head was the held one
+     * @param recheck the head read on GitHub for this release and its files, or null when the snapshot's
+     *                head was the held one
      * @return the queued run, or none when the run stays held, with the pull request as the release left it
      */
     private Release releaseLocked(User caller, UUID organizationId, UUID ticketId,
-                                             AgentPullRequest snapshot, Hold recheck) {
+                                  AgentPullRequest snapshot, Classification recheck) {
         AgentPullRequest pullRequest = lockOpen(snapshot.getId());
         if (pullRequest == null) {
             throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
@@ -288,17 +290,19 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         if (!filesOfCurrentHead) {
             return new Release(Optional.empty(), pullRequest);
         }
-        if (recheck != null && recheck.held()) {
-            holdRun(pullRequest, kind, recheck, agentUserId, snapshot.getHeadSha());
+        if (recheck != null && recheck.hold().held()) {
+            holdRun(pullRequest, kind, recheck.hold(), agentUserId, recheck.headSha());
             return new Release(Optional.empty(), pullRequest);
         }
+        // Without a recheck the held head is the recorded head, and the person read the files of that commit.
+        String classifiedHeadSha = recheck == null ? pullRequest.getHeadSha() : recheck.headSha();
         pullRequest.setHeldRunKind(null);
         pullRequest.setHeldPaths(null);
         pullRequest.setHeldHeadSha(null);
         Optional<AgentRun> run = kind == AgentRunKind.FIX
                 ? queueRun(pullRequest, kind, agentUserId, pullRequest.getPendingReviewComments(),
-                        pullRequest.getPendingSentByUserId(), pullRequest.getHeadSha())
-                : queueRun(pullRequest, kind, agentUserId, null, null, pullRequest.getHeadSha());
+                        pullRequest.getPendingSentByUserId(), classifiedHeadSha)
+                : queueRun(pullRequest, kind, agentUserId, null, null, classifiedHeadSha);
         if (run.isEmpty()) {
             throw agentPullRequestValidator.agentNotFireable(ticketId, agentUserId);
         }
@@ -322,23 +326,16 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             return false;
         }
         AgentPullRequest snapshot = found.get();
-        String headSha = readHeadSha(snapshot);
-        if (headSha != null && sameHead(headSha, run.getClassifiedHeadSha())) {
-            return false;
+        Classification classification = classifyHead(snapshot, run.getClassifiedHeadSha());
+        if (classification.hold().held()) {
+            return holdInsteadOfFire(run, snapshot.getId(), classification);
         }
-        Hold hold = headSha == null ? Hold.UNREADABLE : readHold(snapshot);
-        if (!hold.held()) {
-            // The file list names no commit, so it belongs to the head only when the head did not move
-            // during the read.
-            if (sameHead(headSha, readHeadSha(snapshot))) {
-                agentRunRepository.recordClassifiedHead(run.getId(), headSha, AgentRunState.QUEUED);
-                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_CLASSIFIED_BEFORE_FIRE, run.getId(),
-                        snapshot.getId(), run.getClassifiedHeadSha(), headSha);
-                return false;
-            }
-            hold = Hold.UNREADABLE;
+        if (!sameHead(classification.headSha(), run.getClassifiedHeadSha())) {
+            agentRunRepository.recordClassifiedHead(run.getId(), classification.headSha(), AgentRunState.QUEUED);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_CLASSIFIED_BEFORE_FIRE, run.getId(),
+                    snapshot.getId(), run.getClassifiedHeadSha(), classification.headSha());
         }
-        return holdInsteadOfFire(run, snapshot.getId(), hold, headSha);
+        return false;
     }
 
     /**
@@ -353,7 +350,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      *
      * @return true: the run is held, or it or the pull request ended meanwhile
      */
-    private boolean holdInsteadOfFire(AgentRun run, UUID pullRequestId, Hold hold, String headSha) {
+    private boolean holdInsteadOfFire(AgentRun run, UUID pullRequestId, Classification classification) {
+        String headSha = classification.headSha();
         AgentPullRequest pullRequest = lockOpen(pullRequestId);
         ticketQueryService.lockForUpdate(run.getTicketId());
         if (agentRunRepository.end(run.getId(), AgentRunState.CANCELLED, AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE,
@@ -378,7 +376,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             }
         }
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_HELD_BEFORE_FIRE, run.getId(), pullRequestId, headSha);
-        holdRun(pullRequest, run.getKind(), hold, run.getAgentUserId(), headSha);
+        holdRun(pullRequest, run.getKind(), classification.hold(), run.getAgentUserId(), headSha);
         return true;
     }
 
@@ -481,8 +479,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         } else {
             return;
         }
-        Hold hold = verdict.state() == AgentPullRequestCiState.RED && isCiFixDue(snapshot)
-                ? readHold(snapshot) : Hold.NONE;
+        Classification classification = verdict.state() == AgentPullRequestCiState.RED && isCiFixDue(snapshot)
+                ? classifyHead(snapshot, null) : Classification.NOT_READ;
         transactionTemplate.executeWithoutResult((TransactionStatus status) -> {
             AgentPullRequest pullRequest = lockOpen(id);
             if (pullRequest == null || pullRequest.getCiState() != observed
@@ -499,10 +497,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 applyVerdict(pullRequest, verdict.state(), agentUserId.get());
             }
             if (verdict.state() == AgentPullRequestCiState.RED && isCiFixDue(pullRequest)) {
-                if (hold.held()) {
-                    holdRun(pullRequest, AgentRunKind.CI_FIX, hold, agentUserId.get(), headSha);
+                if (classification.hold().held()) {
+                    holdRun(pullRequest, AgentRunKind.CI_FIX, classification.hold(), agentUserId.get(),
+                            classification.headSha());
                 } else {
-                    queueRun(pullRequest, AgentRunKind.CI_FIX, agentUserId.get(), null, null, headSha);
+                    queueRun(pullRequest, AgentRunKind.CI_FIX, agentUserId.get(), null, null,
+                            classification.headSha());
                 }
             }
         });
@@ -709,6 +709,41 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     }
 
     /**
+     * Reads the pull request's head on GitHub and the files it changes, and says whether a run on that
+     * head must wait for a person. Runs are queued and held on the head this returns, never on the head
+     * oba recorded, which a webhook may not have moved yet.
+     *
+     * GitHub's list of a pull request's files names no commit, so the head is read before and after the
+     * files: a head that moved in between, or that cannot be read, holds the run as an unreadable list
+     * does. GitHub's compare of two commits names the commit, but it needs the Contents permission
+     * (https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps), which the
+     * App's tokens are not given.
+     *
+     * @param classifiedHeadSha a head whose files were read before, which is not read again; null to read
+     *                          the files of whatever head GitHub names
+     */
+    private Classification classifyHead(AgentPullRequest pullRequest, String classifiedHeadSha) {
+        String headSha = readHeadSha(pullRequest);
+        if (headSha == null) {
+            return new Classification(null, Hold.UNREADABLE);
+        }
+        if (sameHead(headSha, classifiedHeadSha)) {
+            return new Classification(headSha, Hold.NONE);
+        }
+        Hold hold = readHold(pullRequest);
+        if (hold.unreadable()) {
+            return new Classification(headSha, hold);
+        }
+        String headAfterRead = readHeadSha(pullRequest);
+        if (!sameHead(headSha, headAfterRead)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, HEAD_MOVED_DURING_READ,
+                    pullRequest.getRepositoryFullName(), pullRequest.getNumber(), headSha, headAfterRead);
+            return new Classification(headSha, Hold.UNREADABLE);
+        }
+        return new Classification(headSha, hold);
+    }
+
+    /**
      * Reads the changed files of the pull request on its current head. A failed or partial read
      * holds the run, so a file list Kazan could not see in full never lets agent configuration
      * through.
@@ -799,6 +834,19 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
 
         private static final Hold NONE = new Hold(false, false, List.of());
         private static final Hold UNREADABLE = new Hold(true, true, List.of());
+    }
+
+    /**
+     * A head read on GitHub and the hold its changed files call for.
+     *
+     * @param headSha the head whose files were read, which a run is queued or held on; null when no head
+     *                was read
+     * @param hold    whether a run on that head waits for a person
+     */
+    private record Classification(String headSha, Hold hold) {
+
+        // Nothing was read; a run queued on no head reads the files right before it fires.
+        private static final Classification NOT_READ = new Classification(null, Hold.NONE);
     }
 
     /**

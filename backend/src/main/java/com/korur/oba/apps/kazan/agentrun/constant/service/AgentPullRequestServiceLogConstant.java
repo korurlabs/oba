@@ -44,7 +44,9 @@ public final class AgentPullRequestServiceLogConstant {
     public static final String PULL_REQUEST_GONE_ON_GITHUB =
             "Agent pull request not found on GitHub, left as it is: pullRequestId={}, repository={}, number={}";
     public static final String HEAD_UNREADABLE =
-            "Head of an agent pull request could not be read on GitHub before a fix run fired, the run is held: repository={}, number={}";
+            "Head of an agent pull request could not be read on GitHub, the fix run is held: repository={}, number={}";
+    public static final String HEAD_MOVED_DURING_READ =
+            "Head of an agent pull request moved while its changed files were read, the fix run is held: repository={}, number={}, headBefore={}, headAfter={}";
     public static final String HEAD_CLASSIFIED_BEFORE_FIRE =
             "Head of an agent pull request moved before a fix run fired, its files are clean: runId={}, pullRequestId={}, queuedOnHead={}, headSha={}";
     public static final String RUN_HELD_BEFORE_FIRE =

@@ -222,6 +222,7 @@ class AgentPullRequestServiceImplUnitTest {
         void redHeadWithRoundsLeft_queuesACiFixRun() {
             pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
             stubRedHead(1);
+            stubHeadOnGithub(HEAD_SHA);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts")), true), List.of());
             stubQueueable();
 
@@ -238,6 +239,34 @@ class AgentPullRequestServiceImplUnitTest {
             assertNull(pullRequest.getHeldRunKind());
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(ORGANIZATION_ID,
                     AGENT_USER_ID));
+        }
+
+        // A webhook not applied yet leaves oba's head behind GitHub's; the run is queued on the head read.
+        @Test
+        void githubHeadAheadOfTheRecordedHead_queuesTheCiFixRunOnTheHeadWhoseFilesWereRead() {
+            pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
+            stubRedHead(1);
+            stubHeadOnGithub(OTHER_SHA);
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts")), true), List.of());
+            stubQueueable();
+
+            service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
+
+            assertEquals(OTHER_SHA, savedRun().getClassifiedHeadSha(), "GitHub's head, not the recorded head");
+        }
+
+        // The file list names no commit, so files read while the head moved belong to no head.
+        @Test
+        void headMovesWhileTheFilesAreRead_holdsTheCiFixRunAsUnreadable() {
+            pullRequest.setCiRoundsUsed(MAX_CI_ROUNDS - 1);
+            stubRedHead(1);
+            when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(githubHead(HEAD_SHA), githubHead(OTHER_SHA));
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts")), true), List.of());
+
+            service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
+
+            assertHeldAsUnreadable();
+            assertEquals(HEAD_SHA, pullRequest.getHeldHeadSha());
         }
 
         @Test
@@ -260,6 +289,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void agentConfigurationInTheFiles_holdsTheCiFixRun() {
             stubRedHead(1);
+            stubHeadOnGithub(HEAD_SHA);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts"), file(AGENT_CONFIG_PATH)), true),
                     List.of(AGENT_CONFIG_PATH));
 
@@ -280,6 +310,7 @@ class AgentPullRequestServiceImplUnitTest {
             GithubPullRequestFileListPayload files = new GithubPullRequestFileListPayload(List.of(
                     new GithubPullRequestFilePayload(".claude", null, "added"),
                     file("notes/skills/review/SKILL.md")), true);
+            stubHeadOnGithub(HEAD_SHA);
             when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenReturn(files);
             AgentConfigPathMatcher realMatcher = new AgentConfigPathMatcher();
             when(agentConfigPathMatcher.findAgentConfigPaths(files.files()))
@@ -299,6 +330,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void fileListThatFailsToLoad_holdsTheCiFixRun() {
             stubRedHead(1);
+            stubHeadOnGithub(HEAD_SHA);
             when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenThrow(new IllegalStateException("GitHub 502"));
 
             service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
@@ -309,6 +341,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void fileListReadInPart_holdsTheCiFixRun() {
             stubRedHead(1);
+            stubHeadOnGithub(HEAD_SHA);
             when(githubClient.listPullRequestFiles(REPOSITORY, 7))
                     .thenReturn(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts")), false));
 
@@ -321,6 +354,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void redelivery_queuesNoSecondRun() {
             stubRedHead(0);
+            stubHeadOnGithub(HEAD_SHA);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts")), true), List.of());
 
             service.applyWorkflowRun(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, HEAD_SHA);
@@ -409,6 +443,7 @@ class AgentPullRequestServiceImplUnitTest {
         void commentsSentDuringARun_queueAFixRunWithThem() {
             List<AgentReviewComment> comments = pendingComments();
             stubPendingFix();
+            stubHeadOnGithub(HEAD_SHA);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts")), true), List.of());
             stubQueueable();
 
@@ -427,6 +462,7 @@ class AgentPullRequestServiceImplUnitTest {
         void agentConfigurationInTheFiles_holdsTheFixRunAndKeepsTheComments() {
             List<AgentReviewComment> comments = pendingComments();
             stubPendingFix();
+            stubHeadOnGithub(HEAD_SHA);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH)), true),
                     List.of(AGENT_CONFIG_PATH));
 
@@ -503,6 +539,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubLocked();
             stubPlanApproved();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            stubHeadOnGithub(HEAD_SHA);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts"), file(AGENT_CONFIG_PATH)), true),
                     List.of(AGENT_CONFIG_PATH));
 
@@ -526,6 +563,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubLocked();
             stubPlanApproved();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+            stubHeadOnGithub(HEAD_SHA);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH)), true),
                     List.of(AGENT_CONFIG_PATH));
             ConflictException refused = assertThrows(ConflictException.class,
@@ -550,6 +588,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubPlanApproved();
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
             stubQueueable();
+            stubHeadOnGithub(HEAD_SHA);
             stubFiles(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts")), true), List.of());
 
             AgentRun released = service.releaseHeldRun(caller, ORGANIZATION_ID, TICKET_ID);
@@ -688,6 +727,53 @@ class AgentPullRequestServiceImplUnitTest {
             verify(agentRunTicketReporter, never()).comment(any(), any(), any(), anyString());
         }
 
+        // The run was queued on GitHub's clean head; a push back to the recorded head brings agent
+        // configuration with it, and that head's files were never read, so the fire reads them.
+        @Test
+        void headBackOnTheRecordedHeadWithAgentConfiguration_readsItsFilesAndHoldsTheRun() {
+            AgentRun ciFix = queuedFixRun(AgentRunKind.CI_FIX);
+            ciFix.setClassifiedHeadSha(OTHER_SHA);
+            pullRequest.setCiRoundsUsed(1);
+            stubOpen();
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            stubHeadOnGithub(HEAD_SHA);
+            stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH)), true),
+                    List.of(AGENT_CONFIG_PATH));
+            when(agentRunRepository.end(ciFix.getId(), AgentRunState.CANCELLED,
+                    AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE, null, AgentRunConstant.QUEUED_STATES, AT))
+                    .thenReturn(1);
+
+            boolean held = service.holdBeforeFire(ciFix);
+
+            assertTrue(held);
+            assertEquals(HEAD_SHA, pullRequest.getHeldHeadSha());
+            assertArrayEquals(new String[] {AGENT_CONFIG_PATH}, pullRequest.getHeldPaths());
+            verify(githubClient).listPullRequestFiles(REPOSITORY, 7);
+        }
+
+        // GitHub lists at most 3000 files; a list cut there may hide agent configuration.
+        @Test
+        void headMovedAndItsFileListIsCut_holdsTheRunAsUnreadable() {
+            AgentRun fix = queuedFixRun(AgentRunKind.FIX);
+            pullRequest.setFixRunsUsed(1);
+            stubOpen();
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            stubHeadOnGithub(OTHER_SHA);
+            when(githubClient.listPullRequestFiles(REPOSITORY, 7))
+                    .thenReturn(new GithubPullRequestFileListPayload(List.of(file("src/menu.ts")), false));
+            when(agentRunRepository.end(fix.getId(), AgentRunState.CANCELLED,
+                    AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE, null, AgentRunConstant.QUEUED_STATES, AT))
+                    .thenReturn(1);
+
+            boolean held = service.holdBeforeFire(fix);
+
+            assertTrue(held);
+            assertEquals(AgentRunKind.FIX, pullRequest.getHeldRunKind());
+            assertEquals(OTHER_SHA, pullRequest.getHeldHeadSha());
+            assertEquals(0, pullRequest.getHeldPaths().length);
+            verify(agentRunRepository, never()).recordClassifiedHead(any(), any(), any());
+        }
+
         @Test
         void headUnchanged_firesWithoutReadingTheFiles() {
             AgentRun ciFix = queuedFixRun(AgentRunKind.CI_FIX);
@@ -759,14 +845,18 @@ class AgentPullRequestServiceImplUnitTest {
                     .thenReturn(Optional.of(pullRequest));
         }
 
-        private void stubHeadOnGithub(String headSha) {
-            when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(Optional.of(new GithubPullRequestPayload(7,
-                    "Build", GithubPullRequestState.OPEN, "agent-bot", AT, null, "claude/loop", "main", headSha,
-                    REPOSITORY)));
-        }
     }
 
     // ── Shared stubs ────────────────────────────────────────────────────────
+
+    private void stubHeadOnGithub(String headSha) {
+        when(githubClient.getPullRequest(REPOSITORY, 7)).thenReturn(githubHead(headSha));
+    }
+
+    private static Optional<GithubPullRequestPayload> githubHead(String headSha) {
+        return Optional.of(new GithubPullRequestPayload(7, "Build", GithubPullRequestState.OPEN, "agent-bot", AT, null,
+                "claude/loop", "main", headSha, REPOSITORY));
+    }
 
     private void stubFiles(GithubPullRequestFileListPayload files, List<String> agentConfigPaths) {
         when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenReturn(files);
