@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.dto.request.SessionQueryRequest;
 import com.korur.oba.apps.kaya.session.dto.response.SessionDetailResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionFiltersResponse;
@@ -109,6 +110,21 @@ public interface SessionQueryService {
      *         id has no entry
      */
     Map<String, Session> findEntitiesBySessionIds(UUID organizationId, Collection<String> sessionIds);
+
+    /**
+     * Finds the sessions that Claude Code sessions on the web recorded, for another domain that keeps the
+     * id of a session on the web and the user that ran it. Only a session of the named user matches: the
+     * recorder reports the id as free text, so a session of another user that names the same id is never
+     * taken for it.
+     *
+     * @param organizationId   the organization the sessions must belong to
+     * @param userIds          the users that ran the sessions on the web; may be empty
+     * @param remoteSessionIds the ids of the sessions on the web, none of them null; may be empty
+     * @return at most one session per user and id of a session on the web, the earliest started one; a
+     *         pair Kaya has no recording of has no row
+     */
+    List<SessionRemoteLinkProjection> findRemoteLinks(UUID organizationId, Collection<UUID> userIds,
+            Collection<String> remoteSessionIds);
 
     /**
      * The handoffs of a feature across the sessions of a repository: the newest snapshot of each

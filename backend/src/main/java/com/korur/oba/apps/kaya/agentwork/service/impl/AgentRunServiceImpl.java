@@ -49,6 +49,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentWorkflowReader;
@@ -70,7 +71,10 @@ import com.korur.oba.apps.kaya.identity.service.UserAuditRecorder;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.service.PlanService;
-import com.korur.oba.apps.kaya.repository.service.RepositoryService;
+import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
+import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
+import com.korur.oba.apps.kaya.repository.helper.RemoteUrlHelper;
+import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.comment.service.CommentService;
@@ -121,7 +125,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final AgentWorkflowReader agentWorkflowReader;
     private final PlanService planService;
     private final PlanQueryService planQueryService;
-    private final RepositoryService repositoryService;
+    private final RepositoryQueryService repositoryQueryService;
     private final AgentRunProperties agentRunProperties;
     private final AgentRoutineService agentRoutineService;
     private final TicketQueryService ticketQueryService;
@@ -147,6 +151,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final AgentRunTicketReporter agentRunTicketReporter;
     private final AgentPullRequestValidator agentPullRequestValidator;
     private final EntityManager entityManager;
+    private final AgentRunSessionLinker agentRunSessionLinker;
 
     @Override
     @Transactional
@@ -326,8 +331,11 @@ public class AgentRunServiceImpl implements AgentRunService {
         AgentRun run = runOfAgent(agent, runId);
         agentRunValidator.ensurePlanRun(run);
         agentRunValidator.ensureRunning(run);
-        String repository = agentRunValidator.ensureRepositoryAllowed(run, request.repository(),
-                agentRunProperties.getAllowedRepositories());
+        RepositoryResponse repository = agentRunValidator.ensureRepositoryAllowed(run, request.repository(),
+                findListedRepository(run.getOrganizationId(), request.repository()));
+        // The list stores host/owner/name; the plan keeps the GitHub "owner/name" its pull requests carry.
+        String repositoryFullName = repository.remoteUrl()
+                .substring(repository.remoteUrl().indexOf(AgentRunConstant.REPOSITORY_SEPARATOR) + 1);
         agentRunValidator.ensureFileScope(run, request.fileScope());
         // A person's cancel, a session's fail or finish and a ticket change end a run only while they hold
         // its ticket row. Under that row the run's stored state holds until this submit commits, so a run
@@ -342,8 +350,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                 .orElseThrow(() -> agentRunValidator.ticketClosed(run));
 
         // The plan names the repository the build will change, so Kaya lists the plan under it.
-        UUID repositoryId = repositoryService.connectRepository(run.getOrganizationId(),
-                GithubConstant.WEB_BASE_URL + repository, null).getId();
+        UUID repositoryId = repository.id();
         Optional<AgentPlanVersionView> previous = agentPlanReader.findLatest(run.getTicketId());
         PlanVersion planVersion = planService.submitAgentVersion(run.getOrganizationId(), run.getTicketId(),
                 run.getAgentUserId(), repositoryId, ticket.getTitle(), request.content());
@@ -355,7 +362,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                 .planId(planVersion.getPlanId())
                 .planVersionId(planVersion.getId())
                 .versionNumber(planVersion.getNumber())
-                .repositoryFullName(repository)
+                .repositoryFullName(repositoryFullName)
                 .ticketSha256(run.getServedSha256())
                 .fileScope(request.fileScope().toArray(new String[0]))
                 .build());
@@ -428,8 +435,9 @@ public class AgentRunServiceImpl implements AgentRunService {
         // A FIX or CI_FIX run Kaya held because the pull request changes agent configuration waits for a
         // person who read the diff; their retry releases it through the hold's own release.
         if (ticket.getStatus() != TicketStatus.DONE && hasHeldRun(ticketId)) {
-            return agentRunMapper.toResponse(
-                    agentPullRequestServiceProvider.getObject().releaseHeldRun(user, organizationId, ticketId));
+            AgentRun released = agentPullRequestServiceProvider.getObject()
+                    .releaseHeldRun(user, organizationId, ticketId);
+            return agentRunMapper.toResponse(released, agentRunSessionLinker.kayaSessionIdOf(released));
         }
 
         AgentRun last = newestRunToRetry(ticketId);
@@ -482,7 +490,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(organizationId, last.getAgentUserId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_RETRIED,
                 organizationId, ticketId, last.getAgentUserId(), last.getId(), run.getId(), run.getKind(), user.getId());
-        return agentRunMapper.toResponse(run);
+        return agentRunMapper.toResponse(run, agentRunSessionLinker.kayaSessionIdOf(run));
     }
 
     @Override
@@ -553,7 +561,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(organizationId, agentUserId));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_RUN_STARTED_BY_USER,
                 run.getId(), ticketId, agentUserId, user.getId());
-        return agentRunMapper.toResponse(run);
+        return agentRunMapper.toResponse(run, agentRunSessionLinker.kayaSessionIdOf(run));
     }
 
     @Override
@@ -801,11 +809,33 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
+     * The ACTIVE repository of the organization's Kaya repository list that a plan's "owner/name" names on
+     * GitHub. An agent works only where the organization's people already record sessions, and an ARCHIVED
+     * repository is closed to agents as it is to recording. The name is matched in the list's normalised
+     * form, so GitHub's case-insensitive names and a ".git" suffix name the same repository.
+     *
+     * @param organizationId the organization of the run
+     * @param repository     the repository the plan names, as "owner/name"
+     * @return the repository, or empty when the list has no ACTIVE repository of that name
+     */
+    private Optional<RepositoryResponse> findListedRepository(UUID organizationId, String repository) {
+        String normalizedRemoteUrl = RemoteUrlHelper.normalize(GithubConstant.WEB_BASE_URL + repository.strip());
+        if (normalizedRemoteUrl == null) {
+            return Optional.empty();
+        }
+        return repositoryQueryService.getRepositories(organizationId).stream()
+                .filter((RepositoryResponse candidate) -> candidate.status() == RepositoryStatus.ACTIVE
+                        && candidate.remoteUrl().equals(normalizedRemoteUrl))
+                .findFirst();
+    }
+
+    /**
      * The run as stored now; the end cleared the loaded one.
      */
     private AgentRunResponse responseOf(AgentRun run) {
         return agentRunRepository.findById(run.getId())
-                .map(agentRunMapper::toResponse)
+                .map((AgentRun stored) -> agentRunMapper.toResponse(stored,
+                        agentRunSessionLinker.kayaSessionIdOf(stored)))
                 .orElseThrow(() -> agentRunValidator.runNotFound(run.getId(), run.getOrganizationId()));
     }
 

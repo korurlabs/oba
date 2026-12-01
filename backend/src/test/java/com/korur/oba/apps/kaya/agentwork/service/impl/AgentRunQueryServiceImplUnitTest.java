@@ -22,6 +22,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentWorkflowReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
@@ -40,6 +41,9 @@ class AgentRunQueryServiceImplUnitTest {
 
     private static final String TITLE = "Add export";
     private static final String DESCRIPTION = "Export the board as CSV.";
+
+    @Mock
+    private AgentRunSessionLinker agentRunSessionLinker;
 
     @Mock
     private AgentRunRepository agentRunRepository;
@@ -70,7 +74,7 @@ class AgentRunQueryServiceImplUnitTest {
     void setUp() {
         service = new AgentRunQueryServiceImpl(agentRunRepository, agentPlanVersionRepository, agentPlanReader,
                 agentPullRequestRepository, agentWorkflowReader, agentRunMapper, ticketQueryService,
-                userQueryService, new AgentRunValidator(loggingService));
+                userQueryService, new AgentRunValidator(loggingService), agentRunSessionLinker);
     }
 
     private void planMadeFrom(String title, String description) {

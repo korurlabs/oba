@@ -9,8 +9,6 @@ import lombok.Setter;
 
 // 3. Java SDK
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
@@ -24,12 +22,6 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 @Setter
 @ConfigurationProperties(prefix = AgentRunConstant.PROPERTIES_PREFIX)
 public class AgentRunProperties {
-
-    /**
-     * Repositories, as "owner/name", a plan may target. A plan names one of them, and the build run's
-     * pull request must be in that repository, so an agent never works in a repository nobody allowed.
-     */
-    private List<String> allowedRepositories = new ArrayList<>();
 
     /**
      * Runs one agent may have fired or running at once. Each is a hosted session on the owner's

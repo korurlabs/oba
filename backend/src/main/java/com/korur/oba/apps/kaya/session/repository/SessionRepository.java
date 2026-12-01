@@ -22,6 +22,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.session.dto.projection.SessionCountProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionMachineUserProjection;
+import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionSubscriptionProjection;
 import com.korur.oba.apps.kaya.session.entity.Session;
 
@@ -61,6 +62,37 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
     Optional<Session> findByOrganizationIdAndSessionId(UUID organizationId, String sessionId);
 
     List<Session> findByOrganizationIdAndSessionIdIn(UUID organizationId, Collection<String> sessionIds);
+
+    /**
+     * Finds the sessions of the given users that a Claude Code session on the web recorded under one of
+     * the given ids. The recorder writes that id only into the SessionStart event, so each session is
+     * matched by its first SessionStart event, which the (session_id, seq) key reaches in a step or two;
+     * the other events of a session are never read. One id may have been recorded by more than one session
+     * of a user, for example after a /clear on the web, so the earliest started one stands for it.
+     *
+     * @param organizationId   the organization the sessions belong to
+     * @param userIds          the users whose sessions are matched, not empty
+     * @param remoteSessionIds the ids of sessions on the web, not empty
+     * @return at most one row per user and id of a session on the web
+     */
+    @Query(value = """
+            SELECT DISTINCT ON (c.user_id, e.remote_session_id)
+                   c.id AS id, c.user_id AS userId, e.remote_session_id AS remoteSessionId
+            FROM kaya.sessions c
+            CROSS JOIN LATERAL (SELECT ev.payload ->> 'remote_session_id' AS remote_session_id
+                                FROM kaya.session_events ev
+                                WHERE ev.session_id = c.id
+                                  AND ev.event = 'SessionStart'
+                                ORDER BY ev.seq
+                                LIMIT 1) e
+            WHERE c.organization_id = :organizationId
+              AND c.user_id IN (:userIds)
+              AND e.remote_session_id IN (:remoteSessionIds)
+            ORDER BY c.user_id, e.remote_session_id, c.started_at, c.id
+            """, nativeQuery = true)
+    List<SessionRemoteLinkProjection> findRemoteLinks(@Param("organizationId") UUID organizationId,
+            @Param("userIds") Collection<UUID> userIds,
+            @Param("remoteSessionIds") Collection<String> remoteSessionIds);
 
     /**
      * Counts the sessions of each given user and finds the last event of the newest one.

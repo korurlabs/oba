@@ -10,6 +10,7 @@ import org.mapstruct.Mapping;
 // 3. Java SDK
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
@@ -44,21 +45,23 @@ public interface AgentRunMapper {
     /**
      * Maps a run without its served ticket text and fire bookkeeping.
      *
-     * @param run the run
+     * @param run           the run
+     * @param kayaSessionId the Kaya session that recorded the run's session on the web; null when none did
      */
-    @Mapping(target = "id", source = "id")
-    @Mapping(target = "ticketId", source = "ticketId")
-    @Mapping(target = "agentUserId", source = "agentUserId")
-    @Mapping(target = "kind", source = "kind")
-    @Mapping(target = "state", source = "state")
-    @Mapping(target = "planId", source = "planId")
-    @Mapping(target = "sessionUrl", source = "sessionUrl")
-    @Mapping(target = "failureReason", source = "failureReason")
-    @Mapping(target = "createdAt", source = "createdAt")
-    @Mapping(target = "startedAt", source = "startedAt")
-    @Mapping(target = "deadlineAt", source = "deadlineAt")
-    @Mapping(target = "finishedAt", source = "finishedAt")
-    AgentRunResponse toResponse(AgentRun run);
+    @Mapping(target = "id", source = "run.id")
+    @Mapping(target = "ticketId", source = "run.ticketId")
+    @Mapping(target = "agentUserId", source = "run.agentUserId")
+    @Mapping(target = "kind", source = "run.kind")
+    @Mapping(target = "state", source = "run.state")
+    @Mapping(target = "planId", source = "run.planId")
+    @Mapping(target = "sessionUrl", source = "run.sessionUrl")
+    @Mapping(target = "kayaSessionId", source = "kayaSessionId")
+    @Mapping(target = "failureReason", source = "run.failureReason")
+    @Mapping(target = "createdAt", source = "run.createdAt")
+    @Mapping(target = "startedAt", source = "run.startedAt")
+    @Mapping(target = "deadlineAt", source = "run.deadlineAt")
+    @Mapping(target = "finishedAt", source = "run.finishedAt")
+    AgentRunResponse toResponse(AgentRun run, UUID kayaSessionId);
 
     /**
      * Maps a stored plan version to the answer of its submit.

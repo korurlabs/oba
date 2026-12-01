@@ -37,6 +37,7 @@ import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.session.constant.service.SessionServiceLogConstant;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionMachineUserProjection;
+import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.dto.request.SessionQueryRequest;
 import com.korur.oba.apps.kaya.session.dto.response.SessionDetailResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionFiltersResponse;
@@ -194,6 +195,15 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         }
         return sessionRepository.findByOrganizationIdAndSessionIdIn(organizationId, sessionIds).stream()
                 .collect(Collectors.toMap(Session::getSessionId, Function.identity()));
+    }
+
+    @Override
+    public List<SessionRemoteLinkProjection> findRemoteLinks(UUID organizationId, Collection<UUID> userIds,
+            Collection<String> remoteSessionIds) {
+        if (userIds == null || userIds.isEmpty() || remoteSessionIds == null || remoteSessionIds.isEmpty()) {
+            return List.of();
+        }
+        return sessionRepository.findRemoteLinks(organizationId, Set.copyOf(userIds), Set.copyOf(remoteSessionIds));
     }
 
     @Override

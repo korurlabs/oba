@@ -48,6 +48,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
@@ -135,6 +136,9 @@ class AgentPullRequestServiceImplUnitTest {
     private static final int MAX_CI_ROUNDS = 2;
 
     @Mock
+    private AgentRunSessionLinker agentRunSessionLinker;
+
+    @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
     private AgentPullRequestDeliveryRepository agentPullRequestDeliveryRepository;
@@ -189,7 +193,7 @@ class AgentPullRequestServiceImplUnitTest {
                 agentValidator, properties, agentConfigPathMatcher, reviewEventFilter, agentRunTicketReporter,
                 agentRoutineService, ticketQueryService, githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService,
-                entityManager, boardAccessService, countingReviewComments, agentRunMapper);
+                entityManager, boardAccessService, countingReviewComments, agentRunMapper, agentRunSessionLinker);
         openingRun = run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
         pullRequest = openPullRequest(ORGANIZATION_ID, TICKET_ID, openingRun.getId());
     }
@@ -1071,8 +1075,8 @@ class AgentPullRequestServiceImplUnitTest {
             when(agentRunRepository.existsByTicketIdAndStateIn(TICKET_ID, AgentRunConstant.OPEN_STATES))
                     .thenReturn(false);
             AgentRunResponse mapped = new AgentRunResponse(UUID.randomUUID(), TICKET_ID, AGENT_USER_ID,
-                    AgentRunKind.FIX, AgentRunState.QUEUED, null, null, null, AT, null, null, null);
-            when(agentRunMapper.toResponse(any(AgentRun.class))).thenReturn(mapped);
+                    AgentRunKind.FIX, AgentRunState.QUEUED, null, null, null, null, AT, null, null, null);
+            when(agentRunMapper.toResponse(any(AgentRun.class), any())).thenReturn(mapped);
 
             AgentReviewSendResponse response = send(second, first, second);
 

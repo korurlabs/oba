@@ -12,6 +12,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -25,6 +26,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -308,21 +310,20 @@ public class AgentRunValidator {
     }
 
     /**
-     * Ensures a plan targets a repository the organization allows agent runs in and returns it as the
-     * allow list spells it, so every plan of one repository is stored under one name. GitHub names are
-     * compared ignoring case, as GitHub does.
+     * Ensures a plan targets a repository the organization allows agent runs in: an ACTIVE repository of
+     * its Kaya repository list, the repositories its people record sessions in. The caller finds that
+     * repository, so the list is read through the repository domain only.
      *
      * @param run        the plan run
      * @param repository the repository the plan names, as "owner/name"
-     * @param allowed    the repositories agent runs may work in
-     * @return the repository as the allow list spells it
+     * @param listed     the ACTIVE listed repository the plan names; empty when the list has none
+     * @return the listed repository
      * @throws ValidationException VAL_AGENT_RUN_REPOSITORY_NOT_ALLOWED naming the repository
      */
-    public String ensureRepositoryAllowed(AgentRun run, String repository, List<String> allowed) {
-        for (String listed : allowed) {
-            if (listed != null && !listed.isBlank() && listed.trim().equalsIgnoreCase(repository.trim())) {
-                return listed.trim();
-            }
+    public RepositoryResponse ensureRepositoryAllowed(AgentRun run, String repository,
+            Optional<RepositoryResponse> listed) {
+        if (listed.isPresent()) {
+            return listed.get();
         }
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.PLAN_REPOSITORY_NOT_ALLOWED,
                 run.getId(), repository);

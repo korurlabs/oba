@@ -31,6 +31,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentWorkflowReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
@@ -61,6 +62,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final TicketQueryService ticketQueryService;
     private final UserQueryService userQueryService;
     private final AgentRunValidator agentRunValidator;
+    private final AgentRunSessionLinker agentRunSessionLinker;
 
     @Override
     public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
@@ -107,7 +109,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         return agentRunRepository
                 .findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
                         organizationId, agent.getId(), AgentRunState.QUEUED)
-                .map(agentRunMapper::toResponse);
+                .map((AgentRun run) -> agentRunMapper.toResponse(run, agentRunSessionLinker.kayaSessionIdOf(run)));
     }
 
     /**

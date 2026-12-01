@@ -21,8 +21,9 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 @Schema(description = "Agent plan submit request")
 public record AgentPlanSubmitRequest(
 
-        // One of the repositories the organization allows agent runs in.
-        @Schema(description = "Repository as owner/name, one of the repositories agent runs may work in",
+        // An ACTIVE GitHub repository of the organization's Kaya repository list.
+        @Schema(description = "Repository as owner/name, an active GitHub repository of the organization's "
+                + "Kaya repository list",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "korurlabs/sandbox")
         @NotBlank(message = "Repository is required")
         @Size(max = AgentRunConstant.MAX_REPOSITORY_LENGTH, message = "Repository must be at most 200 characters")

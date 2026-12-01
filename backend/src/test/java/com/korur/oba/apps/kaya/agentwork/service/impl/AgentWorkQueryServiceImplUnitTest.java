@@ -47,6 +47,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
@@ -80,6 +81,9 @@ class AgentWorkQueryServiceImplUnitTest {
     private static final String OWNER_LOGIN = "agent-owner";
     private static final String REVIEWER_LOGIN = "reviewer-one";
     private static final String HELD_PATH = ".claude/settings.json";
+
+    @Mock
+    private AgentRunSessionLinker agentRunSessionLinker;
 
     @Mock
     private AgentRunRepository agentRunRepository;
@@ -117,7 +121,8 @@ class AgentWorkQueryServiceImplUnitTest {
     void setUp() {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
                 agentRunQueryService, new AgentRunMapperImpl(), countingReviewComments, reviewEventFilter,
-                boardAccessService, organizationMemberQueryService, userQueryService, githubClient, loggingService);
+                boardAccessService, organizationMemberQueryService, userQueryService, githubClient, loggingService,
+                agentRunSessionLinker);
     }
 
     private AgentRun run(AgentRunKind kind, AgentRunState state, Instant createdAt) {

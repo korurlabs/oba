@@ -136,8 +136,8 @@ public interface AgentRunService {
      *         for another kind; STA_AGENT_RUN_NOT_RUNNING when the run is not RUNNING;
      *         STA_AGENT_PLAN_STORED_IN_PARALLEL when another version of the ticket was stored meanwhile
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
-     *         VAL_AGENT_RUN_REPOSITORY_NOT_ALLOWED, VAL_AGENT_PLAN_FILE_SCOPE_INVALID, or
-     *         VAL_REPOSITORY_ARCHIVED when Kaya archived the repository
+     *         VAL_AGENT_RUN_REPOSITORY_NOT_ALLOWED when the repository is not an ACTIVE repository of the
+     *         organization's Kaya repository list, or VAL_AGENT_PLAN_FILE_SCOPE_INVALID
      */
     AgentPlanVersionResponse submitPlan(User agent, UUID runId, AgentPlanSubmitRequest request);
 
