@@ -119,14 +119,17 @@ public class TicketAgentWorkController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
-                    + "an invalid body"),
+                    + "an unreadable body: malformed JSON or a value that cannot be read as its field's type, such "
+                    + "as an unknown decision (GEN_API_001)"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), a caller who is not "
                     + "an ADMIN or OWNER of the organization (GEN_SEC_003), or not a MEMBER of the board"),
             @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004), or the "
                     + "ticket has no such plan version (KAZ_NOT_033)"),
             @ApiResponse(responseCode = "409", description = "The version is not the newest PROPOSED one "
                     + "(KAZ_STA_039)"),
-            @ApiResponse(responseCode = "422", description = "A rejection without a comment (KAZ_VAL_081)"),
+            @ApiResponse(responseCode = "422", description = "A missing or non-positive versionNumber, a missing "
+                    + "decision or a comment over 10,000 characters (GEN_VAL_001), or a rejection without a comment "
+                    + "(KAZ_VAL_081)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentPlanVersionResponse>> decidePlan(
@@ -157,14 +160,14 @@ public class TicketAgentWorkController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
-                    + "an invalid body"),
+                    + "an unreadable body: malformed JSON or an agentUserId that is not a UUID (GEN_API_001)"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), or the caller is "
                     + "not a MEMBER of the board"),
             @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004)"),
             @ApiResponse(responseCode = "409", description = "The ticket is not in TODO (KAZ_STA_040), has an "
                     + "approved plan (KAZ_STA_041) or has an open run (KAZ_STA_021)"),
-            @ApiResponse(responseCode = "422", description = "The user is not an assigned agent that can be "
-                    + "started (KAZ_VAL_066)"),
+            @ApiResponse(responseCode = "422", description = "A missing agentUserId (GEN_VAL_001), or the user is "
+                    + "not an assigned agent that can be started (KAZ_VAL_066)"),
             @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day "
                     + "(GEN_API_004)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -200,7 +203,8 @@ public class TicketAgentWorkController {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "202", description = "A run is open; the FIX run follows when it ends"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
-                    + "an invalid body"),
+                    + "an unreadable body: malformed JSON or a value that cannot be read as its field's type, such "
+                    + "as an unknown comment kind (GEN_API_001)"),
             @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), or the caller is "
                     + "not a MEMBER of the board"),
             @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004), no open "
@@ -209,8 +213,9 @@ public class TicketAgentWorkController {
                     + "used its FIX runs (KAZ_STA_042), the agent cannot be fired (KAZ_STA_036), the run is "
                     + "held on another head than heldHeadSha names (KAZ_STA_045) or another send queued a FIX "
                     + "run while the comments were read (KAZ_STA_046)"),
-            @ApiResponse(responseCode = "422", description = "A kind and ID name no counting comment still to "
-                    + "send (KAZ_VAL_082)"),
+            @ApiResponse(responseCode = "422", description = "No comments or more than 100, a null comment, a "
+                    + "comment without its kind or ID, or a heldHeadSha that is not 40 hexadecimal characters "
+                    + "(GEN_VAL_001), or a kind and ID name no counting comment still to send (KAZ_VAL_082)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentReviewSendResponse>> sendReview(
