@@ -82,6 +82,13 @@ public class PlanServiceImpl implements PlanService {
         // The plan row is locked before the version is checked, so a version stored by the ingest
         // meanwhile either commits first and makes this version old, or waits for this decision.
         Plan plan = lockedPlan(organizationId, planId);
+        if (plan.getKind() == PlanKind.AGENT) {
+            // An AGENT plan is written from a ticket that may sit on a board the member cannot open, so only
+            // the people who may read it write into it: an ADMIN or OWNER, or the owner of an agent that wrote
+            // one of its versions. Checked before the version lookup, so a refused member learns nothing of
+            // the plan's versions; a decision then also needs the decider rule below.
+            userAccessHelper.requireAdminOrAgentOwner(user, organizationId, planRepository.findAgentUserIdsOfPlan(plan.getId()));
+        }
         PlanVersion version = planVersionRepository.findByPlanIdAndNumber(plan.getId(), request.versionNumber()).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.VERSION_NOT_FOUND, request.versionNumber(), planId);
             return new NotFoundException(ExceptionDomainKayaError.NOT_PLAN_FOUND,

@@ -19,6 +19,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -27,6 +28,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -225,6 +227,59 @@ class PlanServiceImplUnitAgentPlanTest {
         }
 
         @Test
+        void comment_memberWhoMayNotReadThePlan_isRefusedBeforeAnyVersionIsReadAndRecordsNothing() {
+            Plan plan = agentPlan(PlanReviewState.OPEN, 1);
+            when(planRepository.findByIdAndOrganizationIdForUpdate(plan.getId(), organizationId))
+                    .thenReturn(Optional.of(plan));
+            when(planRepository.findAgentUserIdsOfPlan(plan.getId())).thenReturn(List.of(agentUserId));
+            User member = User.builder().id(UUID.randomUUID()).build();
+            doThrow(new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE,
+                    Map.of("requiredRole", "ADMIN", "actualRole", "MEMBER")))
+                    .when(userAccessHelper).requireAdminOrAgentOwner(member, organizationId, List.of(agentUserId));
+
+            ForbiddenException refusal = assertThrows(ForbiddenException.class, () -> planService.giveFeedback(
+                    member, organizationId, plan.getId(),
+                    new PlanFeedbackRequest(1, PlanFeedbackDecision.COMMENT, "why this file?", null, null, null)));
+
+            assertEquals(ExceptionSecurityError.INCORRECT_ROLE.getCode(), refusal.getErrorCode());
+            verifyNoInteractions(planVersionRepository, planFeedbackRepository);
+            verify(planRepository, never()).save(any());
+        }
+
+        @Test
+        void comment_ownerOfThePlansAgent_isRecordedAfterTheReaderCheck() {
+            Plan plan = agentPlan(PlanReviewState.OPEN, 1);
+            givenLockedPlanWithVersion(plan, 1);
+            when(planRepository.findAgentUserIdsOfPlan(plan.getId())).thenReturn(List.of(agentUserId));
+            givenFeedbackSaved();
+            User owner = User.builder().id(UUID.randomUUID()).build();
+
+            planService.giveFeedback(owner, organizationId, plan.getId(),
+                    new PlanFeedbackRequest(1, PlanFeedbackDecision.COMMENT, "why this file?", null, null, null));
+
+            verify(userAccessHelper).requireAdminOrAgentOwner(owner, organizationId, List.of(agentUserId));
+            verify(planFeedbackRepository).save(any(PlanFeedback.class));
+            assertEquals(1, plan.getOpenFeedbackCount());
+        }
+
+        @Test
+        void approve_ownerOfThePlansAgentBelowAdmin_passesTheReaderCheckButIsRefusedTheDecision() {
+            Plan plan = agentPlan(PlanReviewState.OPEN, 1);
+            givenLockedPlanWithVersion(plan, 1);
+            when(planRepository.findAgentUserIdsOfPlan(plan.getId())).thenReturn(List.of(agentUserId));
+            User owner = User.builder().id(UUID.randomUUID()).build();
+            doThrow(new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE))
+                    .when(userAccessHelper).requireAdmin(owner, organizationId);
+
+            assertThrows(ForbiddenException.class, () -> planService.giveFeedback(owner, organizationId,
+                    plan.getId(), new PlanFeedbackRequest(1, PlanFeedbackDecision.APPROVE, null, null, null, null)));
+
+            verify(userAccessHelper).requireAdminOrAgentOwner(owner, organizationId, List.of(agentUserId));
+            verify(planFeedbackRepository, never()).save(any());
+            verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
+        }
+
+        @Test
         void approve_planOfASession_checksAdminOrSelfAndPublishesNoAgentEvent() {
             Plan plan = Plan.builder().id(UUID.randomUUID()).organizationId(organizationId)
                     .repositoryId(repositoryId).kind(PlanKind.SESSION).title("t").userId(admin.getId())
@@ -236,6 +291,7 @@ class PlanServiceImplUnitAgentPlanTest {
                     new PlanFeedbackRequest(1, PlanFeedbackDecision.APPROVE, null, null, null, null));
 
             verify(userAccessHelper).requireAdminOrSelf(admin, organizationId, admin.getId());
+            verify(userAccessHelper, never()).requireAdminOrAgentOwner(any(), any(), anyCollection());
             verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
         }
     }

@@ -41,8 +41,10 @@ public interface PlanService {
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_001 for an
      *         APPROVE or REQUEST_CHANGES on a version that is not the latest
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 for an
-     *         APPROVE by a member who is neither the plan's user nor ADMIN or OWNER, and on an AGENT
-     *         plan for an APPROVE or REQUEST_CHANGES by a member below ADMIN or by the plan's own agent
+     *         APPROVE by a member who is neither the plan's user nor ADMIN or OWNER; on an AGENT plan
+     *         for any feedback by a member who is neither ADMIN or OWNER nor the owner of an agent that
+     *         wrote a version of it, and for an APPROVE or REQUEST_CHANGES by a member below ADMIN or by
+     *         the plan's own agent
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_005 for an
      *         APPROVE or REQUEST_CHANGES on an AGENT plan that is already decided
      */

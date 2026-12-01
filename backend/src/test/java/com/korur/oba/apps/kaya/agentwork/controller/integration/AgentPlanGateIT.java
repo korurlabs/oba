@@ -227,6 +227,24 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
     }
 
     @Test
+    void giveFeedback_commentOfAMemberWhoOwnsNoAgentOfThePlan_isRefusedUntilTheMemberOwnsTheAgent() throws Exception {
+        RequestPostProcessor member = jwtOf(tenant.member().getUser());
+
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), member, decision("COMMENT", "Why this file?")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(ROLE_REFUSED));
+        assertEquals(0L, count("SELECT count(*) FROM kaya.plan_feedback WHERE plan_id = ?::uuid", planId));
+
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
+                tenant.member().getUser().getId().toString(), agentId);
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), member, decision("COMMENT", "Why this file?")))
+                .andExpect(status().isCreated());
+        assertEquals(1L, count("SELECT count(*) FROM kaya.plan_feedback WHERE plan_id = ?::uuid "
+                + "AND decision = 'COMMENT'::plan_plan_feedback_decision_enum", planId));
+        assertEquals("OPEN", reviewState());
+    }
+
+    @Test
     void submitPlan_activeKayaRepositoryOutsideTheGithubInstallation_isRefusedAndStoresNoPlan() throws Exception {
         // Recording a session adds a repository to the Kaya list, the agent's own machine included.
         String elsewhere = "korurlabs/elsewhere-" + uniqueSuffix().substring(0, 8);

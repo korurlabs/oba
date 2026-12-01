@@ -226,14 +226,18 @@ public class PlanController {
     @Operation(summary = "Give feedback on a plan",
             description = "APPROVE sets the plan APPROVED and is open to the plan's user, ADMIN and OWNER; "
                     + "REQUEST_CHANGES sets it CHANGES_REQUESTED; COMMENT leaves the state. A decision needs the latest "
-                    + "version, a comment may be on any. The feedback waits until the plan's session receives it")
+                    + "version, a comment may be on any. The feedback waits until the plan's session receives it. On an "
+                    + "AGENT plan every kind is open only to an ADMIN or OWNER or the owner of an agent that wrote a "
+                    + "version of it, and a decision only to an ADMIN or OWNER who is not the plan's agent")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Feedback recorded"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, the plan id is not a "
                     + "UUID, or a malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
-                    + "APPROVE by a member who is neither the plan's user nor ADMIN or OWNER"),
+                    + "APPROVE by a member who is neither the plan's user nor ADMIN or OWNER, any feedback on an AGENT plan "
+                    + "by a member who may not read it, or a decision on an AGENT plan by anyone but an ADMIN or OWNER "
+                    + "who is not its agent"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the organization, or no such version"),
             @ApiResponse(responseCode = "409", description = "KAY_PLN_001: APPROVE or REQUEST_CHANGES on a version that is not "
                     + "the latest"),

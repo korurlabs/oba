@@ -51,7 +51,8 @@ public interface PlanRepository extends JpaRepository<Plan, UUID>, JpaSpecificat
             @Param("organizationId") UUID organizationId);
 
     /**
-     * The agents that wrote a version of an AGENT plan, whose owners may read it. Empty for the other kinds.
+     * The agents that wrote a version of an AGENT plan, whose owners may read it and give feedback on it. Empty
+     * for the other kinds.
      *
      * @param planId the plan id
      * @return the agents' user ids, each once
