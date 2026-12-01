@@ -35,11 +35,11 @@ import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentTicketAssignedEvent;
-import com.korur.oba.shrine.agent.event.AgentTicketClosedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
@@ -52,6 +52,9 @@ class TicketAgentRoutineListenerUnitTest {
 
     @Mock
     private TicketQueryService ticketQueryService;
+
+    @Mock
+    private AgentTicketChangePublisher agentTicketChangePublisher;
 
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
@@ -132,8 +135,9 @@ class TicketAgentRoutineListenerUnitTest {
     void onTicketMovedToDone_publishesTheTicketAsClosedDone() {
         listener.onTicketMovedToDone(new TicketMovedToDoneEvent(organizationId, ticketId, UUID.randomUUID()));
 
-        verify(applicationEventPublisher).publishEvent(new AgentTicketClosedEvent(organizationId, List.of(ticketId),
-                AgentTicketClosure.DONE));
+        // The publisher writes the move before it publishes, so agent work's cancel takes the ticket row first.
+        verify(agentTicketChangePublisher).publishClosed(organizationId, List.of(ticketId), AgentTicketClosure.DONE);
+        verifyNoInteractions(applicationEventPublisher);
     }
 
     @Test
@@ -143,8 +147,9 @@ class TicketAgentRoutineListenerUnitTest {
         listener.onTicketsDeleted(new TicketsDeletedEvent(organizationId, List.of(ticketId, subTicketId),
                 UUID.randomUUID()));
 
-        verify(applicationEventPublisher).publishEvent(new AgentTicketClosedEvent(organizationId,
-                List.of(ticketId, subTicketId), AgentTicketClosure.DELETED));
+        verify(agentTicketChangePublisher).publishClosed(organizationId, List.of(ticketId, subTicketId),
+                AgentTicketClosure.DELETED);
+        verifyNoInteractions(applicationEventPublisher);
     }
 
     // Agent work and the ticket change commit or roll back together, which only a listener that runs

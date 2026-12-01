@@ -205,6 +205,28 @@ class AgentWorkflowReaderUnitTest {
         assertTrue(reader.findActive(organizationId, AgentRunKind.PLAN).isEmpty());
     }
 
+    // An approved pack version may hold an empty workflow file. A blank text gives a session no steps, so the
+    // run is refused as if no pack delivered the workflow, and the ancestor's text does not stand in for it,
+    // because a repository composed from the packs gets the deeper, blank file too.
+    @Test
+    void findActive_deepestPackDeliversABlankWorkflow_returnsEmpty() {
+        UUID rootVersion = UUID.randomUUID();
+        UUID leafVersion = UUID.randomUUID();
+        Pack root = pack("base", rootVersion);
+        Pack leaf = pack("team", leafVersion);
+        Workflow rootBuild = workflow(rootVersion, "agent-run-build.md");
+        Workflow leafBuild = workflow(leafVersion, "agent-run-build.md");
+        when(packQueryService.getRequiredPackIds(organizationId)).thenReturn(List.of(leaf.getId()));
+        when(packQueryService.getChain(organizationId, leaf.getId())).thenReturn(List.of(root, leaf));
+        lenient().when(workflowQueryService.getEntitiesByVersionId(organizationId, rootVersion))
+                .thenReturn(List.of(rootBuild));
+        when(workflowQueryService.getEntitiesByVersionId(organizationId, leafVersion)).thenReturn(List.of(leafBuild));
+        serve(leafBuild, " \n\t\n", 2);
+
+        assertTrue(reader.findActive(organizationId, AgentRunKind.BUILD).isEmpty());
+        verify(workflowQueryService, never()).getWorkflow(organizationId, rootBuild.getId());
+    }
+
     @Test
     void getServed_recordedWorkflow_servesItNamedAfterTheRunKind() {
         UUID versionId = UUID.randomUUID();

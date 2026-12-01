@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -1218,6 +1219,25 @@ class AgentRunServiceImplUnitTest {
             assertThat(linked.getAuthorLogin()).isEqualTo(AUTHOR_LOGIN);
             assertThat(linked.getState()).isEqualTo(AgentPullRequestState.OPEN);
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        // A number of ten digits or more would overflow the int it is parsed into, so the URL pattern refuses it
+        // as a malformed URL before the parse, and GitHub is never asked.
+        @ParameterizedTest
+        @ValueSource(strings = {"https://github.com/korurlabs/sandbox/pull/1000000000",
+                "https://github.com/korurlabs/sandbox/pull/2147483648",
+                "https://github.com/korurlabs/sandbox/pull/99999999999999999999"})
+        void finish_pullRequestNumberBeyondNineDigits_throwsValidationAndReadsNoGithub(String pullRequestUrl) {
+            AgentRun run = run(AgentRunKind.BUILD, AgentRunState.RUNNING);
+            run.setPlanId(planId);
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
+                    .thenReturn(Optional.of(run));
+
+            assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(pullRequestUrl)))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_003"));
+            verifyNoInteractions(githubClient);
+            assertNothingStoredAndRunNotEnded();
         }
 
         @Test

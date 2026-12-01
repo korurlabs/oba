@@ -88,11 +88,15 @@ import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullReques
  * is open on the ticket. A change that no longer fits is dropped, and the next delivery or sweep
  * reads the pull request again.
  *
- * The methods that apply a GitHub delivery or a sweep's reading never join a caller's transaction.
- * Each change step is its own short transaction that commits on return, so the pull request's row
- * lock and a database connection are never held while GitHub answers, a step that already applied
- * stays applied when a later GitHub read fails, and the fire request a step queues goes out when
- * that step commits rather than when the whole delivery or sweep ends.
+ * The methods that apply a GitHub delivery or a sweep's reading never join a caller's transaction,
+ * for two reasons. {@link #applyWorkflowRun} and {@link #reconcile} read GitHub over HTTP between
+ * their change steps: inside a caller's transaction, the pull request's row lock and a database
+ * connection would be held while GitHub answers, and a step that already applied would roll back
+ * when a later read fails. {@link #applyPush}, {@link #applyClose} and {@link #applyCountingEvent}
+ * read nothing from GitHub, but their change step must commit when it returns: the
+ * {@link TransactionTemplate} joins a transaction that is already open, so inside a caller's
+ * transaction the change and the delivery ID recorded with it would wait for the caller's commit,
+ * and a waiting run the change frees would be fired only then.
  *
  * CI is judged only while no run is open on the ticket, so a run's own pushes never move the
  * ticket to review in the middle of the run, and a red head never queues a CI_FIX run that the

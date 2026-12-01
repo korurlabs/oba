@@ -299,6 +299,40 @@ class TicketServiceImplUnitTest {
             verify(ticketReviewerRepository).restoreAllByTicketId(ticketId);
             verify(ticketLabelRepository).restoreAllByTicketId(ticketId);
         }
+
+        // Agent work serves a restored agent's ticket again, sub-tickets included, once its assignees are back.
+        @Test
+        void ticketWithDeletedSubTicket_publishesEveryRestoredTicketAfterTheirAssigneesCameBack() {
+            // Arrange
+            UUID boardId = UUID.randomUUID();
+            UUID ticketId = UUID.randomUUID();
+            UUID subTicketId = UUID.randomUUID();
+            User user = User.builder().build();
+            user.setId(UUID.randomUUID());
+
+            Board board = Board.builder().name("Board").prefix("B").build();
+            board.setId(boardId);
+
+            Ticket ticket = Ticket.builder().title("T").key("B-1").type(TicketType.FEATURE).board(board).createdBy(user).build();
+            ticket.setId(ticketId);
+            ticket.setDeleted(true);
+            Ticket subTicket = Ticket.builder().title("S").key("B-2").type(TicketType.FEATURE).board(board).createdBy(user).build();
+            subTicket.setId(subTicketId);
+            subTicket.setDeleted(true);
+
+            when(boardAccessService.verifyBoardAccess(organizationId, boardId, user.getId(), BoardMemberRole.MEMBER)).thenReturn(board);
+            when(ticketRepository.findByIdWithDeleted(ticketId)).thenReturn(Optional.of(ticket));
+            when(ticketRepository.findDeletedByParentTicketId(ticketId)).thenReturn(List.of(subTicket));
+            when(ticketRepository.findDeletedByParentTicketId(subTicketId)).thenReturn(Collections.emptyList());
+
+            // Act
+            ticketServiceImpl.restoreTicket(user, organizationId, boardId, ticketId);
+
+            // Assert
+            InOrder order = inOrder(ticketAssigneeRepository, agentTicketChangePublisher);
+            order.verify(ticketAssigneeRepository).restoreAllByTicketId(subTicketId);
+            order.verify(agentTicketChangePublisher).publishRestored(List.of(ticketId, subTicketId));
+        }
     }
 
     @Nested
