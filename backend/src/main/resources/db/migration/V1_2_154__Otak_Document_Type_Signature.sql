@@ -1,5 +1,5 @@
 -- Oba Database Schema - Otak: Document Type Signature And Mail Signature Link
--- V1_2_153__Otak_Document_Type_Signature.sql
+-- V1_2_154__Otak_Document_Type_Signature.sql
 --
 -- A mail signature is a document template of the new type SIGNATURE: an HTML
 -- file of the organization that holds one signature table, in one language. The
