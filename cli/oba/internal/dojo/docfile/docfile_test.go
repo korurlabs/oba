@@ -39,7 +39,7 @@ func TestCheckDocumentFile(t *testing.T) {
 	}
 	bad := map[string]string{
 		"mail.md": "use 'oba otak mail-template upload'",
-		"nda.pdf": "a document is an .html file, rendered to PDF on upload, not nda.pdf",
+		"nda.pdf": "a document is an .html file, not nda.pdf",
 	}
 	for path, want := range bad {
 		if err := CheckDocumentFile(path, "a document"); err == nil || !strings.Contains(err.Error(), want) {
