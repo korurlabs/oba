@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
+import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -26,9 +28,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Runs the constraints of the agent work tables of Kazan against the Flyway-migrated PostgreSQL
- * schema: one active run per ticket, one approved plan per ticket, one open pull request per ticket,
- * one row per pull request whatever the case of its repository name, one row per workflow version,
- * one active version per workflow, and the agent owner every run records. It also
+ * schema: one active run per ticket, one AGENT plan per ticket with one agent row per version number,
+ * one open pull request per ticket, one row per pull request whatever the case of its repository name,
+ * the pack workflow a run was served, and the agent owner every run records. It also
  * proves the delete rules that keep plans and pull request links as an audit trail, and the lookup of
  * the run that opened a pull request, which the approval check needs to refuse the owner of that
  * run's agent.
@@ -66,9 +68,8 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     void cleanUp() {
         for (UUID id : organizationIds) {
             jdbc.update("DELETE FROM kaya.agent_pull_requests WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.agent_plans WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM kaya.plans WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.agent_runs WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.agent_workflow_versions WHERE organization_id = ?", id);
         }
         for (UUID id : boardIds) {
             jdbc.update("DELETE FROM kazan.tickets WHERE board_id = ?", id);
@@ -134,18 +135,15 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         return id;
     }
 
-    private UUID plan(UUID organization, UUID ticket, UUID agent, UUID run, int version, String state) {
-        return plan(organization, ticket, agent, run, version, state, "d".repeat(64));
+    /** Stores version 1 of the ticket's AGENT plan, approved by the agent's owner, and returns its agent data row. */
+    private UUID plan(UUID organization, UUID ticket, UUID agent, UUID run) {
+        return AgentPlanFixture.insertApproved(jdbc, organization, ticket, agent, run, "example/repository",
+                "d".repeat(64), agentOwner);
     }
 
-    private UUID plan(UUID organization, UUID ticket, UUID agent, UUID run, int version, String state, String ticketSha256) {
-        UUID id = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO kaya.agent_plans (id, organization_id, ticket_id, agent_user_id, run_id, version_number,
-                                                      repository_full_name, content, content_sha256, ticket_sha256, state)
-                VALUES (?, ?, ?, ?, ?, ?, 'example/repository', 'plan', ?, ?, ?::kaya_agent_plan_state_enum)
-                """, id, organization, ticket, agent, run, version, "a".repeat(64), ticketSha256, state);
-        return id;
+    private UUID kayaPlanOf(UUID agentPlanVersion) {
+        return jdbc.queryForObject("SELECT plan_id FROM kaya.agent_plan_versions WHERE id = ?", UUID.class,
+                agentPlanVersion);
     }
 
     private UUID pullRequest(UUID organization, UUID ticket, UUID plan, UUID agentRun, String repository, int number,
@@ -159,16 +157,6 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         return id;
     }
 
-    private UUID workflowVersion(UUID organization, UUID publisher, String name, int version, boolean active) {
-        UUID id = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO kaya.agent_workflow_versions (id, organization_id, published_by_user_id, name, version_number,
-                                                           content, content_sha256, source_commit, published_at, active)
-                VALUES (?, ?, ?, ?, ?, 'workflow', ?, ?, CURRENT_TIMESTAMP, ?)
-                """, id, organization, publisher, name, version, "b".repeat(64), "c".repeat(40), active);
-        return id;
-    }
-
     private int rowsWithId(String table, UUID id) {
         return jdbc.queryForObject("SELECT count(*) FROM kaya." + table + " WHERE id = ?", Integer.class, id);
     }
@@ -176,10 +164,11 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     private int agentWorkOf(UUID organization) {
         return jdbc.queryForObject("""
                 SELECT (SELECT count(*) FROM kaya.agent_pull_requests WHERE organization_id = ?)
-                     + (SELECT count(*) FROM kaya.agent_plans WHERE organization_id = ?)
+                     + (SELECT count(*) FROM kaya.agent_plan_versions WHERE organization_id = ?)
+                     + (SELECT count(*) FROM kaya.plans WHERE organization_id = ?)
                      + (SELECT count(*) FROM kaya.agent_runs WHERE organization_id = ?)
-                     + (SELECT count(*) FROM kaya.agent_workflow_versions WHERE organization_id = ?)
-                """, Integer.class, organization, organization, organization, organization);
+                     + (SELECT count(*) FROM kaya.workflows WHERE organization_id = ?)
+                """, Integer.class, organization, organization, organization, organization, organization);
     }
 
     @Test
@@ -247,48 +236,67 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     }
 
     @Test
-    void insertPlan_secondApprovedPlanOfTicket_isRefused() {
+    void insertPlan_secondPlanOfTicket_isRefused() {
         UUID organization = organization();
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID run = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        plan(organization, ticket, agent, run, 1, "APPROVED");
+        plan(organization, ticket, agent, run);
 
-        assertThrows(DataIntegrityViolationException.class, () -> plan(organization, ticket, agent, run, 2, "APPROVED"));
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> plan(organization, ticket, agent, run));
+
+        assertTrue(thrown.getMostSpecificCause().getMessage().contains("plans_ticket_id_uk"));
     }
 
     @Test
-    void insertPlan_approvedPlanBesideRejectedAndSupersededPlans_isAllowed() {
+    void insertPlanVersion_laterVersionOfTheTicketsPlan_isAllowed() {
         UUID organization = organization();
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID run = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        plan(organization, ticket, agent, run, 1, "REJECTED");
-        plan(organization, ticket, agent, run, 2, "SUPERSEDED");
+        UUID kayaPlan = kayaPlanOf(plan(organization, ticket, agent, run));
 
-        assertDoesNotThrow(() -> plan(organization, ticket, agent, run, 3, "APPROVED"));
+        assertDoesNotThrow(() -> AgentPlanFixture.addVersion(jdbc, organization, ticket, agent, run, kayaPlan, 2,
+                "example/repository", "d".repeat(64), null));
     }
 
     @Test
-    void insertPlan_sameVersionNumberTwice_isRefused() {
+    void insertPlanVersion_sameVersionNumberOfTheTicketTwice_isRefused() {
         UUID organization = organization();
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID run = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        plan(organization, ticket, agent, run, 1, "PROPOSED");
+        UUID kayaPlan = kayaPlanOf(plan(organization, ticket, agent, run));
+        UUID secondPlanVersion = jdbc.queryForObject("""
+                INSERT INTO kaya.plan_versions (plan_id, number, source, content, content_sha256, line_count,
+                                                captured_at)
+                VALUES (?, 2, 'AGENT_RUN'::plan_plan_version_source_enum, 'plan', ?, 1, now())
+                RETURNING id
+                """, UUID.class, kayaPlan, "a".repeat(64));
 
-        assertThrows(DataIntegrityViolationException.class, () -> plan(organization, ticket, agent, run, 1, "PROPOSED"));
+        DataIntegrityViolationException thrown = assertThrows(DataIntegrityViolationException.class,
+                () -> jdbc.update("""
+                        INSERT INTO kaya.agent_plan_versions (organization_id, ticket_id, agent_user_id, run_id,
+                                                              plan_id, plan_version_id, version_number,
+                                                              repository_full_name, ticket_sha256)
+                        VALUES (?, ?, ?, ?, ?, ?, 1, 'example/repository', ?)
+                        """, organization, ticket, agent, run, kayaPlan, secondPlanVersion, "d".repeat(64)));
+
+        assertTrue(thrown.getMostSpecificCause().getMessage()
+                .contains("agent_plan_versions_ticket_id_version_number_uk"));
     }
 
     @Test
-    void insertPlan_withoutTicketSha256_isRefused() {
+    void insertPlanVersion_withoutTicketSha256_isRefused() {
         UUID organization = organization();
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID run = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> plan(organization, ticket, agent, run, 1, "PROPOSED", null));
+                () -> AgentPlanFixture.insert(jdbc, organization, ticket, agent, run, "example/repository", null,
+                        AgentPlanFixture.Decision.NONE, null, null));
     }
 
     @Test
@@ -297,7 +305,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID planRun = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        UUID plan = plan(organization, ticket, agent, planRun, 1, "APPROVED");
+        UUID plan = plan(organization, ticket, agent, planRun);
         UUID buildRun = runOfPlan(organization, ticket, agent, plan, "BUILD", "SUCCEEDED");
         pullRequest(organization, ticket, plan, buildRun, repository(), 1, "OPEN");
 
@@ -311,7 +319,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID planRun = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        UUID plan = plan(organization, ticket, agent, planRun, 1, "APPROVED");
+        UUID plan = plan(organization, ticket, agent, planRun);
         UUID buildRun = runOfPlan(organization, ticket, agent, plan, "BUILD", "SUCCEEDED");
         pullRequest(organization, ticket, plan, buildRun, repository(), 1, "CLOSED");
 
@@ -326,8 +334,8 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID secondTicket = ticket(organization, agent);
         UUID firstPlanRun = run(organization, firstTicket, agent, "PLAN", "SUCCEEDED");
         UUID secondPlanRun = run(organization, secondTicket, agent, "PLAN", "SUCCEEDED");
-        UUID firstPlan = plan(organization, firstTicket, agent, firstPlanRun, 1, "APPROVED");
-        UUID secondPlan = plan(organization, secondTicket, agent, secondPlanRun, 1, "APPROVED");
+        UUID firstPlan = plan(organization, firstTicket, agent, firstPlanRun);
+        UUID secondPlan = plan(organization, secondTicket, agent, secondPlanRun);
         UUID firstBuildRun = runOfPlan(organization, firstTicket, agent, firstPlan, "BUILD", "SUCCEEDED");
         UUID secondBuildRun = runOfPlan(organization, secondTicket, agent, secondPlan, "BUILD", "SUCCEEDED");
         String repository = repository();
@@ -345,8 +353,8 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID secondTicket = ticket(organization, agent);
         UUID firstPlanRun = run(organization, firstTicket, agent, "PLAN", "SUCCEEDED");
         UUID secondPlanRun = run(organization, secondTicket, agent, "PLAN", "SUCCEEDED");
-        UUID firstPlan = plan(organization, firstTicket, agent, firstPlanRun, 1, "APPROVED");
-        UUID secondPlan = plan(organization, secondTicket, agent, secondPlanRun, 1, "APPROVED");
+        UUID firstPlan = plan(organization, firstTicket, agent, firstPlanRun);
+        UUID secondPlan = plan(organization, secondTicket, agent, secondPlanRun);
         UUID firstBuildRun = runOfPlan(organization, firstTicket, agent, firstPlan, "BUILD", "SUCCEEDED");
         UUID secondBuildRun = runOfPlan(organization, secondTicket, agent, secondPlan, "BUILD", "SUCCEEDED");
         String repository = "Example/Repository-" + UUID.randomUUID();
@@ -380,7 +388,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID planRun = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        UUID plan = plan(organization, ticket, agent, planRun, 1, "APPROVED");
+        UUID plan = plan(organization, ticket, agent, planRun);
 
         assertThrows(DataIntegrityViolationException.class,
                 () -> pullRequest(organization, ticket, plan, null, repository(), 1, "OPEN"));
@@ -392,11 +400,11 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID run = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        UUID plan = plan(organization, ticket, agent, run, 1, "REJECTED");
+        UUID kayaPlan = kayaPlanOf(plan(organization, ticket, agent, run));
 
         assertThrows(DataIntegrityViolationException.class,
                 () -> jdbc.update("DELETE FROM kazan.tickets WHERE id = ?", ticket));
-        assertEquals(1, rowsWithId("agent_plans", plan));
+        assertEquals(1, rowsWithId("plans", kayaPlan));
     }
 
     @Test
@@ -407,7 +415,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID planTicket = ticket(organization, agent);
         UUID pullRequestTicket = ticket(organization, agent);
         UUID planRun = run(organization, planTicket, agent, "PLAN", "SUCCEEDED");
-        UUID plan = plan(organization, planTicket, agent, planRun, 1, "APPROVED");
+        UUID plan = plan(organization, planTicket, agent, planRun);
         UUID buildRun = runOfPlan(organization, planTicket, agent, plan, "BUILD", "SUCCEEDED");
         UUID pullRequest = pullRequest(organization, pullRequestTicket, plan, buildRun, repository(), 1, "MERGED");
 
@@ -422,12 +430,12 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID planRun = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        UUID plan = plan(organization, ticket, agent, planRun, 1, "APPROVED");
+        UUID plan = plan(organization, ticket, agent, planRun);
         UUID buildRun = runOfPlan(organization, ticket, agent, plan, "BUILD", "SUCCEEDED");
         pullRequest(organization, ticket, plan, buildRun, repository(), 1, "MERGED");
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> jdbc.update("DELETE FROM kaya.agent_plans WHERE id = ?", plan));
+                () -> jdbc.update("DELETE FROM kaya.agent_plan_versions WHERE id = ?", plan));
     }
 
     @Test
@@ -436,7 +444,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID planRun = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        UUID plan = plan(organization, ticket, agent, planRun, 1, "APPROVED");
+        UUID plan = plan(organization, ticket, agent, planRun);
         UUID buildRun = runOfPlan(organization, ticket, agent, plan, "BUILD", "SUCCEEDED");
         pullRequest(organization, ticket, plan, buildRun, repository(), 1, "OPEN");
 
@@ -449,11 +457,11 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID organization = organization();
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
-        UUID version = workflowVersion(organization, agent, "agent-run-build", 1, true);
+        UUID workflow = AgentWorkflowFixture.publish(jdbc, organization, agent, "agent-run-build", "workflow");
         UUID planRun = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        UUID plan = plan(organization, ticket, agent, planRun, 1, "APPROVED");
+        UUID plan = plan(organization, ticket, agent, planRun);
         UUID buildRun = runOfPlan(organization, ticket, agent, plan, "BUILD", "SUCCEEDED");
-        jdbc.update("UPDATE kaya.agent_runs SET workflow_version_id = ? WHERE id = ?", version, buildRun);
+        jdbc.update("UPDATE kaya.agent_runs SET workflow_id = ? WHERE id = ?", workflow, buildRun);
         pullRequest(organization, ticket, plan, buildRun, repository(), 1, "OPEN");
 
         jdbc.update("DELETE FROM shrine.organizations WHERE id = ?", organization);
@@ -468,7 +476,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID builder = user();
         UUID ticket = ticket(organization, planner);
         UUID planRun = run(organization, ticket, planner, "PLAN", "SUCCEEDED");
-        UUID plan = plan(organization, ticket, planner, planRun, 1, "APPROVED");
+        UUID plan = plan(organization, ticket, planner, planRun);
         UUID buildRun = runOfPlan(organization, ticket, builder, plan, "BUILD", "SUCCEEDED");
         String repository = repository();
         pullRequest(organization, ticket, plan, buildRun, repository, 7, "OPEN");
@@ -488,7 +496,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID agent = user();
         UUID ticket = ticket(organization, agent);
         UUID planRun = run(organization, ticket, agent, "PLAN", "SUCCEEDED");
-        UUID plan = plan(organization, ticket, agent, planRun, 1, "APPROVED");
+        UUID plan = plan(organization, ticket, agent, planRun);
         UUID buildRun = runOfPlan(organization, ticket, agent, plan, "BUILD", "SUCCEEDED");
         String repository = repository();
         pullRequest(organization, ticket, plan, buildRun, repository, 7, "OPEN");
@@ -499,45 +507,16 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
     }
 
     @Test
-    void insertWorkflowVersion_secondActiveVersionOfWorkflow_isRefused() {
+    void deleteWorkflow_workflowARunWasServed_isRefused() {
         UUID organization = organization();
-        UUID publisher = user();
-        workflowVersion(organization, publisher, "agent-run-plan", 1, true);
+        UUID agent = user();
+        UUID ticket = ticket(organization, agent);
+        UUID workflow = AgentWorkflowFixture.publish(jdbc, organization, agent, "agent-run-plan", "workflow");
+        UUID run = run(organization, ticket, agent, "PLAN", "RUNNING");
+        jdbc.update("UPDATE kaya.agent_runs SET workflow_id = ? WHERE id = ?", workflow, run);
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> workflowVersion(organization, publisher, "agent-run-plan", 2, true));
-    }
-
-    @Test
-    void insertWorkflowVersion_sameVersionNumberTwice_isRefused() {
-        UUID organization = organization();
-        UUID publisher = user();
-        workflowVersion(organization, publisher, "agent-run-plan", 1, false);
-
-        assertThrows(DataIntegrityViolationException.class,
-                () -> workflowVersion(organization, publisher, "agent-run-plan", 1, false));
-    }
-
-    @Test
-    void insertWorkflowVersion_inactiveVersionAndOtherWorkflowAndOtherOrganization_areAllowed() {
-        UUID organization = organization();
-        UUID otherOrganization = organization();
-        UUID publisher = user();
-        workflowVersion(organization, publisher, "agent-run-plan", 1, true);
-
-        assertDoesNotThrow(() -> {
-            workflowVersion(organization, publisher, "agent-run-plan", 2, false);
-            workflowVersion(organization, publisher, "agent-run-build", 1, true);
-            workflowVersion(otherOrganization, publisher, "agent-run-plan", 1, true);
-        });
-    }
-
-    @Test
-    void insertWorkflowVersion_unknownWorkflowName_isRefused() {
-        UUID organization = organization();
-        UUID publisher = user();
-
-        assertThrows(DataIntegrityViolationException.class,
-                () -> workflowVersion(organization, publisher, "agent-run-other", 1, false));
+                () -> jdbc.update("DELETE FROM kaya.workflows WHERE id = ?", workflow));
+        assertEquals(1, rowsWithId("workflows", workflow));
     }
 }

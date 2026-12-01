@@ -227,19 +227,15 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, stored.get("failure_reason"));
         assertNull(stored.get("session_id"));
         assertNull(stored.get("started_at"));
-        assertNull(stored.get("workflow_version_id"));
+        assertNull(stored.get("workflow_id"));
         assertEquals(0L, auditCount(agentId, "AGENT_RUN_STARTED"));
     }
 
     @Test
-    void startRun_publishedWorkflow_recordsTheActiveVersionAndServesItsTextInTheBrief() throws Exception {
+    void startRun_publishedWorkflow_recordsThePackWorkflowAndServesItsTextInTheBrief() throws Exception {
         String content = "Follow the second plan loop.";
-        mockMvc.perform(in(tenant, post("/kazan/agent-workflows"), ownerJwt(tenant),
-                        workflowBody(AgentWorkflowConstant.WORKFLOW_PLAN, content)))
-                .andExpect(status().isCreated());
-        String versionId = activeWorkflowVersionId(AgentWorkflowConstant.WORKFLOW_PLAN);
-        String sha256 = jdbcTemplate.queryForObject("SELECT content_sha256 FROM kaya.agent_workflow_versions "
-                + "WHERE id = ?::uuid", String.class, versionId);
+        String workflowId = publishAgentWorkflow(AgentWorkflowConstant.WORKFLOW_PLAN, content);
+        String sha256 = workflowSha256(workflowId);
 
         startAsAgent("session-workflow")
                 .andExpect(status().isOk())
@@ -248,7 +244,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.workflow.content").value(content))
                 .andExpect(jsonPath("$.data.workflow.sha256").value(sha256));
 
-        assertEquals(versionId, run(runId).get("workflow_version_id"));
+        assertEquals(workflowId, run(runId).get("workflow_id"));
     }
 
     @Test

@@ -15,9 +15,11 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunSweepService;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
@@ -69,8 +71,9 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         return ticketRunsPath(ticketId);
     }
 
-    private String decisionPath(String ticketId, String planId) {
-        return ticketPath(ticketId) + "/plans/" + planId + "/decision";
+    /** The route on which people give feedback on any Kaya plan, an agent's plan included. */
+    private static String feedbackPath(String planId) {
+        return "/kaya/plans/" + planId + "/feedback";
     }
 
     private static String decision(int versionNumber, String decision, String comment) {
@@ -91,25 +94,40 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         return ticketId;
     }
 
-    /** A PROPOSED plan version of the ticket in the approval repository, written by the ticket's plan run. */
-    private String proposedPlan(String ticketId, int versionNumber, String... fileScope) {
-        String runId = jdbcTemplate.queryForObject("""
+    /**
+     * A version of the ticket's AGENT plan in the approval repository, written by the ticket's plan run and
+     * not yet decided. Version 1 creates the Kaya plan, a later one is added to it.
+     */
+    private AgentPlanFixture.Stored proposedPlan(String ticketId, int versionNumber, String... fileScope) {
+        UUID run = UUID.fromString(jdbcTemplate.queryForObject("""
                 SELECT id::text FROM kaya.agent_runs WHERE ticket_id = ?::uuid
                 ORDER BY created_at ASC LIMIT 1
-                """, String.class, ticketId);
-        return jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_plans (organization_id, ticket_id, agent_user_id, run_id, version_number,
-                                                      repository_full_name, content, content_sha256, ticket_sha256,
-                                                      file_scope)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, 'plan', ?, ?, ?::text[])
-                RETURNING id::text
-                """, String.class, tenant.id(), ticketId, agentId, runId, versionNumber, APPROVAL_REPOSITORY,
-                "a".repeat(64), "b".repeat(64), "{" + String.join(",", fileScope) + "}");
+                """, String.class, ticketId));
+        UUID organization = UUID.fromString(tenant.id());
+        UUID ticket = UUID.fromString(ticketId);
+        UUID agent = UUID.fromString(agentId);
+        if (versionNumber == 1) {
+            return AgentPlanFixture.insert(jdbcTemplate, organization, ticket, agent, run, APPROVAL_REPOSITORY,
+                    "b".repeat(64), AgentPlanFixture.Decision.NONE, null, fileScope);
+        }
+        UUID planId = jdbcTemplate.queryForObject("SELECT id FROM kaya.plans WHERE ticket_id = ?", UUID.class,
+                ticket);
+        return AgentPlanFixture.addVersion(jdbcTemplate, organization, ticket, agent, run, planId, versionNumber,
+                APPROVAL_REPOSITORY, "b".repeat(64), fileScope);
     }
 
+    /** The review state of the Kaya plan and the person and words of its newest decision. */
     private Map<String, Object> plan(String planId) {
-        return jdbcTemplate.queryForMap("SELECT state::text AS state, decided_by_user_id::text AS decided_by, "
-                + "decision_comment FROM kaya.agent_plans WHERE id = ?::uuid", planId);
+        return jdbcTemplate.queryForMap("""
+                SELECT p.review_state::text AS state,
+                       (SELECT f.reviewer_id::text FROM kaya.plan_feedback f WHERE f.plan_id = p.id
+                        AND f.decision <> 'COMMENT'::plan_plan_feedback_decision_enum
+                        ORDER BY f.created_at DESC LIMIT 1) AS decided_by,
+                       (SELECT f.comment FROM kaya.plan_feedback f WHERE f.plan_id = p.id
+                        AND f.decision <> 'COMMENT'::plan_plan_feedback_decision_enum
+                        ORDER BY f.created_at DESC LIMIT 1) AS decision_comment
+                FROM kaya.plans p WHERE p.id = ?::uuid
+                """, planId);
     }
 
     private long runsOfKind(String ticketId, String kind) {
@@ -123,7 +141,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
     private void assertStillProposed(String planId) {
         Map<String, Object> stored = plan(planId);
-        assertEquals("PROPOSED", stored.get("state"));
+        assertEquals("OPEN", stored.get("state"));
         assertNull(stored.get("decided_by"));
     }
 
@@ -132,43 +150,46 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     @Test
     void decidePlan_ownerApprovesNewestVersion_storesTheDecisionAndQueuesABuildOnThePlan() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
-        String planId = proposedPlan(ticketId, 1, "frontend/");
+        AgentPlanFixture.Stored stored = proposedPlan(ticketId, 1, "frontend/");
+        String planId = stored.planId().toString();
 
-        mockMvc.perform(in(tenant, post(decisionPath(ticketId, planId)), ownerJwt(tenant),
-                        decision(1, "APPROVE", null)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(planId))
-                .andExpect(jsonPath("$.data.state").value("APPROVED"));
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant), decision(1, "APPROVE", null)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.decision").value("APPROVE"))
+                .andExpect(jsonPath("$.data.versionNumber").value(1));
 
+        assertEquals("APPROVED", plan(planId).get("state"));
         assertEquals(ownerUserId(tenant), plan(planId).get("decided_by"));
         awaitRunsOfKind(ticketId, "BUILD", 1L);
         assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid "
-                + "AND kind = 'BUILD' AND plan_id = ?::uuid AND waiting_for_ticket_id IS NULL", ticketId, planId));
+                + "AND kind = 'BUILD' AND plan_id = ?::uuid AND waiting_for_ticket_id IS NULL", ticketId,
+                stored.agentPlanVersionId().toString()));
     }
 
     @Test
-    void decidePlan_rejectWithComment_queuesANewPlanRunAndKeepsTheComment() throws Exception {
+    void decidePlan_requestChangesWithComment_queuesANewPlanRunAndKeepsTheComment() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
-        String planId = proposedPlan(ticketId, 1, "frontend/");
+        String planId = proposedPlan(ticketId, 1, "frontend/").planId().toString();
 
-        mockMvc.perform(in(tenant, post(decisionPath(ticketId, planId)), ownerJwt(tenant),
-                        decision(1, "REJECT", "Keep the public signature.")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.state").value("REJECTED"));
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant),
+                        decision(1, "REQUEST_CHANGES", "Keep the public signature.")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.decision").value("REQUEST_CHANGES"));
 
+        assertEquals("CHANGES_REQUESTED", plan(planId).get("state"));
         assertEquals("Keep the public signature.", plan(planId).get("decision_comment"));
         awaitRunsOfKind(ticketId, "PLAN", 2L);
     }
 
     @Test
-    void decidePlan_rejectWithoutComment_answers422AndLeavesThePlanUnchanged() throws Exception {
+    void decidePlan_requestChangesWithoutComment_answers422AndLeavesThePlanUnchanged() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
-        String planId = proposedPlan(ticketId, 1, "frontend/");
+        String planId = proposedPlan(ticketId, 1, "frontend/").planId().toString();
 
-        mockMvc.perform(in(tenant, post(decisionPath(ticketId, planId)), ownerJwt(tenant),
-                        decision(1, "REJECT", "  ")))
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant),
+                        decision(1, "REQUEST_CHANGES", null)))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_007"));
+                .andExpect(jsonPath("$.error.code").value("KAY_PLN_002"));
 
         assertStillProposed(planId);
     }
@@ -176,23 +197,39 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     @Test
     void decidePlan_olderVersion_answers409AndLeavesThePlanUnchanged() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
-        String olderPlanId = proposedPlan(ticketId, 1, "frontend/");
+        String planId = proposedPlan(ticketId, 1, "frontend/").planId().toString();
         proposedPlan(ticketId, 2, "frontend/");
 
-        mockMvc.perform(in(tenant, post(decisionPath(ticketId, olderPlanId)), ownerJwt(tenant),
-                        decision(1, "APPROVE", null)))
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant), decision(1, "APPROVE", null)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAY_AGW_030"));
+                .andExpect(jsonPath("$.error.code").value("KAY_PLN_001"));
 
-        assertStillProposed(olderPlanId);
+        assertStillProposed(planId);
+    }
+
+    @Test
+    void decidePlan_planAlreadyDecided_answers409AndQueuesNoSecondBuild() throws Exception {
+        String ticketId = ticketWithEndedPlanRun();
+        String planId = proposedPlan(ticketId, 1, "frontend/").planId().toString();
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant), decision(1, "APPROVE", null)))
+                .andExpect(status().isCreated());
+        awaitRunsOfKind(ticketId, "BUILD", 1L);
+
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant),
+                        decision(1, "REQUEST_CHANGES", "Too late.")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAY_PLN_005"));
+
+        assertEquals("APPROVED", plan(planId).get("state"));
+        assertEquals(1L, runsOfKind(ticketId, "BUILD"));
     }
 
     @Test
     void decidePlan_agentsOwnCredentials_areRefusedAndLeaveThePlanUnchanged() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
-        String planId = proposedPlan(ticketId, 1, "frontend/");
+        String planId = proposedPlan(ticketId, 1, "frontend/").planId().toString();
 
-        assertRefusedToAgentCredentials(agentToken, machineToken, () -> post(decisionPath(ticketId, planId)),
+        assertRefusedToAgentCredentials(agentToken, machineToken, () -> post(feedbackPath(planId)),
                 decision(1, "APPROVE", null));
 
         assertStillProposed(planId);
@@ -202,9 +239,9 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     @Test
     void decidePlan_memberWhoIsNoAdmin_answers403IncorrectRoleAndLeavesThePlanUnchanged() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
-        String planId = proposedPlan(ticketId, 1, "frontend/");
+        String planId = proposedPlan(ticketId, 1, "frontend/").planId().toString();
 
-        mockMvc.perform(in(tenant, post(decisionPath(ticketId, planId)), jwtOf(tenant.member().getUser()),
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), jwtOf(tenant.member().getUser()),
                         decision(1, "APPROVE", null)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error.code").value("GEN_SEC_003"));
@@ -220,11 +257,11 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         // agent's slot before that plan run was fired.
         String ticketId = ticketWithEndedPlanRun();
         BuildRun other = queuedBuildRun(agentId);
-        jdbcTemplate.update("UPDATE kaya.agent_plans SET file_scope = ?::text[] WHERE id = ?::uuid",
+        jdbcTemplate.update("UPDATE kaya.agent_plan_versions SET file_scope = ?::text[] WHERE id = ?::uuid",
                 "{" + SHARED_DIRECTORY + "}", other.planId());
-        String planId = proposedPlan(ticketId, 1, "backend/src/main/App.java", "README.md");
+        String planId = proposedPlan(ticketId, 1, "backend/src/main/App.java", "README.md").planId().toString();
 
-        mockMvc.perform(in(tenant, post(decisionPath(ticketId, planId)), ownerJwt(tenant),
+        mockMvc.perform(in(tenant, post(feedbackPath(planId)), ownerJwt(tenant),
                         decision(1, "APPROVE", null)))
                 .andExpect(status().isOk());
 
@@ -513,7 +550,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     void getAgentWork_ownerOfAPlannedTicket_answersRunsAndPlansAndMayDecide() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
         proposedPlan(ticketId, 1, "frontend/");
-        String newestPlanId = proposedPlan(ticketId, 2, "frontend/", "README.md");
+        String newestPlanId = proposedPlan(ticketId, 2, "frontend/", "README.md").agentPlanVersionId().toString();
 
         mockMvc.perform(in(tenant, get(agentWorkPath(ticketId)), ownerJwt(tenant), null))
                 .andExpect(status().isOk())

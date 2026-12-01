@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
 import com.korur.oba.connect.github.mock_data.GithubWebhookMocks;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -49,7 +50,7 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
             String tickets = "SELECT id FROM kazan.tickets WHERE board_id = ?";
             jdbcTemplate.update("DELETE FROM kaya.agent_pull_requests WHERE ticket_id IN (" + tickets + ")",
                     boardId);
-            jdbcTemplate.update("DELETE FROM kaya.agent_plans WHERE ticket_id IN (" + tickets + ")", boardId);
+            jdbcTemplate.update("DELETE FROM kaya.plans WHERE ticket_id IN (" + tickets + ")", boardId);
             jdbcTemplate.update("DELETE FROM kaya.agent_runs WHERE ticket_id IN (" + tickets + ")", boardId);
             jdbcTemplate.update("DELETE FROM kazan.tickets WHERE board_id = ?", boardId);
             jdbcTemplate.update("DELETE FROM kazan.boards WHERE id = ?", boardId);
@@ -211,12 +212,8 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
                 VALUES (?, 'ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'M'::kazan_mission_rank_enum, ?, ?)
                 """, ticket, "KEY-" + ticket, boardId, owner);
         UUID planRun = insertRun(organization, ticket, agent, owner, "PLAN", null);
-        UUID plan = UUID.randomUUID();
-        jdbcTemplate.update("""
-                INSERT INTO kaya.agent_plans (id, organization_id, ticket_id, agent_user_id, run_id, version_number,
-                                                      repository_full_name, content, content_sha256, ticket_sha256, state)
-                VALUES (?, ?, ?, ?, ?, 1, ?, 'plan', ?, ?, 'APPROVED'::kaya_agent_plan_state_enum)
-                """, plan, organization, ticket, agent, planRun, repository, "a".repeat(64), "b".repeat(64));
+        UUID plan = AgentPlanFixture.insertApproved(jdbcTemplate, organization, ticket, agent, planRun, repository,
+                "b".repeat(64), owner);
         UUID buildRun = insertRun(organization, ticket, agent, owner, "BUILD", plan);
         return jdbcTemplate.queryForObject("""
                 INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,

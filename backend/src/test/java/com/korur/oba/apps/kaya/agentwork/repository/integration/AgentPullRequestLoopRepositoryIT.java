@@ -21,6 +21,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
@@ -77,7 +78,7 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         for (UUID id : organizationIds) {
             jdbc.update("DELETE FROM kazan.pull_request_pushers WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.agent_pull_requests WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.agent_plans WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM kaya.plans WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.agent_runs WHERE organization_id = ?", id);
         }
         for (UUID id : boardIds) {
@@ -333,12 +334,8 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         UUID agent = agent(organization, owner);
         UUID ticket = ticket(organization, owner);
         AgentRun planRun = run(organization, ticket, agent, owner, AgentRunKind.PLAN, null);
-        UUID plan = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO kaya.agent_plans (id, organization_id, ticket_id, agent_user_id, run_id, version_number,
-                                                      repository_full_name, content, content_sha256, ticket_sha256, state)
-                VALUES (?, ?, ?, ?, ?, 1, ?, 'plan', ?, ?, 'APPROVED'::kaya_agent_plan_state_enum)
-                """, plan, organization, ticket, agent, planRun.getId(), repository, "a".repeat(64), "b".repeat(64));
+        UUID plan = AgentPlanFixture.insertApproved(jdbc, organization, ticket, agent, planRun.getId(), repository,
+                "b".repeat(64), owner);
         AgentRun buildRun = run(organization, ticket, agent, owner, AgentRunKind.BUILD, plan);
         AgentPullRequest pullRequest = agentPullRequestRepository.save(AgentPullRequest.builder()
                 .organizationId(organization)

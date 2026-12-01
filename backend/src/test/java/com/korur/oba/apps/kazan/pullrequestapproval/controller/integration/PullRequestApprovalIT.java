@@ -54,6 +54,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestPusherRepository;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -214,13 +215,8 @@ class PullRequestApprovalIT extends AbstractAgentIT {
                                                      kind, state)
                 VALUES (?, ?, ?, ?, ?, 'PLAN'::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum)
                 """, planRunId, organizationId, ticketId, planner, plannerOwner);
-        UUID planId = UUID.randomUUID();
-        jdbcTemplate.update("""
-                INSERT INTO kaya.agent_plans (id, organization_id, ticket_id, agent_user_id, run_id, version_number,
-                                                      repository_full_name, content, content_sha256, ticket_sha256, state)
-                VALUES (?, ?, ?, ?, ?, 1, ?, 'plan', ?, ?, 'APPROVED'::kaya_agent_plan_state_enum)
-                """, planId, organizationId, ticketId, planner, planRunId, APPROVAL_REPOSITORY, "a".repeat(64),
-                "b".repeat(64));
+        UUID planId = AgentPlanFixture.insertApproved(jdbcTemplate, organizationId, ticketId, planner, planRunId,
+                APPROVAL_REPOSITORY, "b".repeat(64), plannerOwner);
         UUID buildRunId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO kaya.agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,

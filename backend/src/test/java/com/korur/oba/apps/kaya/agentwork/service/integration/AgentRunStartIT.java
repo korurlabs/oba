@@ -128,16 +128,14 @@ class AgentRunStartIT extends AbstractAgentRunIT {
     }
 
     @Test
-    void start_publishedWorkflow_recordsTheActiveVersionAndKeepsItAfterALaterPublish() throws Exception {
-        String served = activeWorkflowVersionId(AgentWorkflowConstant.WORKFLOW_PLAN);
+    void start_publishedWorkflow_recordsThePackWorkflowAndKeepsItAfterALaterVersion() throws Exception {
+        String served = activeWorkflowId(AgentWorkflowConstant.WORKFLOW_PLAN);
 
         agentRunService.start(agent, UUID.fromString(runId), "session-workflow", null);
-        mockMvc.perform(in(tenant, post("/kazan/agent-workflows"), ownerJwt(tenant),
-                        workflowBody(AgentWorkflowConstant.WORKFLOW_PLAN, "Follow the changed plan loop.")))
-                .andExpect(status().isCreated());
+        publishAgentWorkflow(AgentWorkflowConstant.WORKFLOW_PLAN, "Follow the changed plan loop.");
 
-        assertEquals(served, run(runId).get("workflow_version_id"));
-        assertNotEquals(served, activeWorkflowVersionId(AgentWorkflowConstant.WORKFLOW_PLAN));
+        assertEquals(served, run(runId).get("workflow_id"));
+        assertNotEquals(served, activeWorkflowId(AgentWorkflowConstant.WORKFLOW_PLAN));
     }
 
     @Test
@@ -153,7 +151,7 @@ class AgentRunStartIT extends AbstractAgentRunIT {
         assertEquals("FAILED", stored.get("state"));
         assertEquals("WORKFLOW_NOT_PUBLISHED", stored.get("failure_reason"));
         assertNull(stored.get("started_at"));
-        assertNull(stored.get("workflow_version_id"));
+        assertNull(stored.get("workflow_id"));
         assertEquals("TODO", ticketStatus(ticketId));
         assertEquals(1L, agentCommentsContaining(ticketId, agentId, "the workflow agent-run-plan has no published"));
     }

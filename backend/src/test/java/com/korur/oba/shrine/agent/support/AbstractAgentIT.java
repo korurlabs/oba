@@ -4,10 +4,10 @@ package com.korur.oba.shrine.agent.support;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 3. Java SDK
-import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
+import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
 import com.korur.oba.apps.kaya.support.AbstractTenantIT;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -21,7 +21,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 public abstract class AbstractAgentIT extends AbstractTenantIT {
 
     protected static final String ROUTINE_ID = "trig_01AbCdEfGh";
-    protected static final String WORKFLOW_SOURCE_COMMIT = "0123456789abcdef0123456789abcdef01234567";
 
     protected RequestPostProcessor ownerJwt(Tenant tenant) {
         return jwtOf(tenant.owner().getUser());
@@ -61,22 +60,12 @@ public abstract class AbstractAgentIT extends AbstractTenantIT {
     }
 
     /**
-     * Publishes a version of every loop workflow in the tenant's organization as its OWNER, so its agent
-     * runs are fired and started; a run whose workflow has no published version fails instead.
+     * Puts every loop workflow into the tenant's required pack as its OWNER proposed it, so its agent runs
+     * are fired and started; a run whose workflow no required pack delivers fails instead.
      */
-    protected void publishAgentWorkflows(Tenant tenant) throws Exception {
-        for (String name : List.of(AgentWorkflowConstant.WORKFLOW_PLAN, AgentWorkflowConstant.WORKFLOW_BUILD,
-                AgentWorkflowConstant.WORKFLOW_FIX)) {
-            mockMvc.perform(in(tenant, post("/kazan/agent-workflows"), ownerJwt(tenant),
-                            workflowBody(name, "Follow the " + name + " loop.")))
-                    .andExpect(status().isCreated());
-        }
-    }
-
-    /** A publish body for the workflow with the given text. */
-    protected static String workflowBody(String name, String content) {
-        return "{\"name\":\"" + name + "\",\"content\":\"" + content + "\",\"sourceCommit\":\""
-                + WORKFLOW_SOURCE_COMMIT + "\"}";
+    protected void publishAgentWorkflows(Tenant tenant) {
+        AgentWorkflowFixture.publishAll(jdbcTemplate, UUID.fromString(tenant.id()),
+                UUID.fromString(ownerUserId(tenant)));
     }
 
     protected static String uniqueAgentName() {

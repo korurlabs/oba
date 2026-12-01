@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -34,6 +35,7 @@ import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.connect.routine.anthropic.client.AnthropicRoutineClient;
@@ -194,15 +196,7 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
                         'SUCCEEDED'::kaya_agent_run_state_enum, now(), ?, ?)
                 RETURNING id::text
                 """, String.class, tenant.id(), ticketId, agentId, ownerUserId(tenant), TITLE, servedSha256);
-        String planId = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_plans (organization_id, ticket_id, agent_user_id, run_id, version_number,
-                                                      repository_full_name, content, content_sha256, ticket_sha256,
-                                                      state)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, 1, ?, 'plan', ?, ?,
-                        'APPROVED'::kaya_agent_plan_state_enum)
-                RETURNING id::text
-                """, String.class, tenant.id(), ticketId, agentId, planRunId, APPROVAL_REPOSITORY, "a".repeat(64),
-                servedSha256);
+        String planId = approvedPlan(ticketId, agentId, planRunId, servedSha256).toString();
         assertEquals(200, assign(ticketId, personId(), agentId).getResponse().getStatus());
         String runId = jdbcTemplate.queryForObject("""
                 INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
@@ -211,6 +205,17 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
                 RETURNING id::text
                 """, String.class, tenant.id(), ticketId, agentId, ownerUserId(tenant), planId);
         return new BuildRun(ticketId, planId, runId);
+    }
+
+    /**
+     * Stores the ticket's AGENT plan as Kaya holds it, version 1 submitted by the run, APPROVED by the
+     * tenant's OWNER for {@link #APPROVAL_REPOSITORY}; returns the id a build run and its pull request name as
+     * their plan.
+     */
+    protected UUID approvedPlan(String ticketId, String agentId, String planRunId, String ticketSha256) {
+        return AgentPlanFixture.insertApproved(jdbcTemplate, UUID.fromString(tenant.id()),
+                UUID.fromString(ticketId), UUID.fromString(agentId), UUID.fromString(planRunId), APPROVAL_REPOSITORY,
+                ticketSha256, UUID.fromString(ownerUserId(tenant)));
     }
 
     /**
@@ -264,23 +269,41 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     protected Map<String, Object> run(String runId) {
         return jdbcTemplate.queryForMap("SELECT state::text AS state, fire_status::text AS fire_status, fired_at, "
                 + "fire_count, session_id, session_url, started_at, deadline_at, finished_at, failure_reason, "
-                + "served_title, served_description, served_sha256, workflow_version_id::text AS workflow_version_id "
+                + "served_title, served_description, served_sha256, workflow_id::text AS workflow_id "
                 + "FROM kaya.agent_runs WHERE id = ?::uuid",
                 runId);
     }
 
     /**
-     * Removes the tenant's published workflow versions, as in an organization that never published one.
-     * Only for a test whose runs have not recorded a version yet.
+     * Leaves the tenant without a current pack version, as an organization that never approved a workflow.
      */
     protected void unpublishAgentWorkflows() {
-        jdbcTemplate.update("DELETE FROM kaya.agent_workflow_versions WHERE organization_id = ?::uuid", tenant.id());
+        AgentWorkflowFixture.unpublishAll(jdbcTemplate, UUID.fromString(tenant.id()));
     }
 
-    /** The id of the tenant's active version of the workflow. */
-    protected String activeWorkflowVersionId(String name) {
-        return jdbcTemplate.queryForObject("SELECT id::text FROM kaya.agent_workflow_versions "
-                + "WHERE organization_id = ?::uuid AND name = ? AND active", String.class, tenant.id(), name);
+    /**
+     * Approves a new version of the tenant's agents pack in which the workflow has the text; the other
+     * workflows keep theirs. Returns the stored workflow file, the row a run records when it is served this
+     * text.
+     */
+    protected String publishAgentWorkflow(String name, String content) {
+        return AgentWorkflowFixture.publish(jdbcTemplate, UUID.fromString(tenant.id()),
+                UUID.fromString(ownerUserId(tenant)), name, content).toString();
+    }
+
+    /** The id of the tenant's current file of the workflow, the one a run started now is served. */
+    protected String activeWorkflowId(String name) {
+        return jdbcTemplate.queryForObject("""
+                SELECT w.id::text FROM kaya.workflows w
+                JOIN kaya.packs p ON p.current_version_id = w.version_id
+                WHERE p.organization_id = ?::uuid AND w.relative_path = ?
+                """, String.class, tenant.id(), name + AgentWorkflowConstant.WORKFLOW_FILE_EXTENSION);
+    }
+
+    /** The SHA-256 the brief serves for the stored workflow file. */
+    protected String workflowSha256(String workflowId) {
+        return jdbcTemplate.queryForObject("SELECT b.sha256 FROM kaya.workflows w JOIN kaya.blobs b "
+                + "ON b.id = w.content_blob_id WHERE w.id = ?::uuid", String.class, workflowId);
     }
 
     /** The number of comments the agent wrote on the ticket that contain the text. */
