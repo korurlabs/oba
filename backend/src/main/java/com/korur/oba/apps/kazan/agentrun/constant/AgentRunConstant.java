@@ -349,7 +349,6 @@ public final class AgentRunConstant {
      */
     public static final int MAX_REJECTED_PLAN_VERSIONS = 3;
     public static final int MAX_DECISION_COMMENT_LENGTH = 10_000;
-    public static final int MAX_SENT_REVIEW_COMMENTS = 100;
     public static final String LIST_SEPARATOR = ", ";
     public static final String FIELD_PLAN_ID = "planId";
     public static final String FIELD_VERSION_NUMBER = "versionNumber";
