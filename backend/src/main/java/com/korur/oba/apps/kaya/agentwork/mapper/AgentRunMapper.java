@@ -13,6 +13,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentCiFailureRef;
@@ -24,18 +25,15 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewCommentResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
-import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkflowRef;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentWorkflowVersion;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.shrine.identity.constant.UserConstant;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 
 /**
- * Maps agent runs, plan versions, workflow versions and linked pull requests to the responses of the
+ * Maps agent runs, plan versions and linked pull requests to the responses of the
  * agent run API, to the agent panel of a ticket and to the parts of a run's brief.
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
@@ -67,11 +65,12 @@ public interface AgentRunMapper {
      *
      * @param plan the plan version
      */
-    @Mapping(target = "id", source = "id")
-    @Mapping(target = "versionNumber", source = "versionNumber")
+    @Mapping(target = "id", source = "row.id")
+    @Mapping(target = "planId", source = "row.planId")
+    @Mapping(target = "versionNumber", source = "row.versionNumber")
     @Mapping(target = "sha256", source = "contentSha256")
     @Mapping(target = "state", source = "state")
-    AgentPlanVersionResponse toPlanVersionResponse(AgentPlan plan);
+    AgentPlanVersionResponse toPlanVersionResponse(AgentPlanVersionView plan);
 
     // -------------Agent panel-----------//
 
@@ -83,22 +82,23 @@ public interface AgentRunMapper {
      * @param planRun       the plan run that stored it, which holds the ticket text it read; null when gone
      * @param ticketChanged whether the ticket's title or description changed after that run read them
      */
-    @Mapping(target = "id", source = "plan.id")
-    @Mapping(target = "versionNumber", source = "plan.versionNumber")
-    @Mapping(target = "repositoryFullName", source = "plan.repositoryFullName")
+    @Mapping(target = "id", source = "plan.row.id")
+    @Mapping(target = "planId", source = "plan.row.planId")
+    @Mapping(target = "versionNumber", source = "plan.row.versionNumber")
+    @Mapping(target = "repositoryFullName", source = "plan.row.repositoryFullName")
     @Mapping(target = "content", source = "plan.content")
     @Mapping(target = "sha256", source = "plan.contentSha256")
-    @Mapping(target = "fileScope", source = "plan.fileScope")
+    @Mapping(target = "fileScope", source = "plan.row.fileScope")
     @Mapping(target = "state", source = "plan.state")
     @Mapping(target = "decidedByFirstName", source = "decider.profile.firstName")
     @Mapping(target = "decidedByLastName", source = "decider.profile.lastName")
     @Mapping(target = "decidedAt", source = "plan.decidedAt")
     @Mapping(target = "decisionComment", source = "plan.decisionComment")
-    @Mapping(target = "createdAt", source = "plan.createdAt")
+    @Mapping(target = "createdAt", source = "plan.row.createdAt")
     @Mapping(target = "ticketChanged", source = "ticketChanged")
     @Mapping(target = "servedTitle", source = "planRun.servedTitle")
     @Mapping(target = "servedDescription", source = "planRun.servedDescription")
-    AgentPlanResponse toPlanResponse(AgentPlan plan, User decider, AgentRun planRun, boolean ticketChanged);
+    AgentPlanResponse toPlanResponse(AgentPlanVersionView plan, User decider, AgentRun planRun, boolean ticketChanged);
 
     /**
      * Maps a pull request of the ticket's agent runs as the agent panel shows it.
@@ -144,32 +144,21 @@ public interface AgentRunMapper {
      *
      * @param plan the plan version
      */
-    @Mapping(target = "versionNumber", source = "versionNumber")
-    @Mapping(target = "repository", source = "repositoryFullName")
+    @Mapping(target = "versionNumber", source = "row.versionNumber")
+    @Mapping(target = "repository", source = "row.repositoryFullName")
     @Mapping(target = "content", source = "content")
     @Mapping(target = "sha256", source = "contentSha256")
-    @Mapping(target = "fileScope", source = "fileScope")
+    @Mapping(target = "fileScope", source = "row.fileScope")
     @Mapping(target = "state", source = "state")
     @Mapping(target = "decisionComment", source = "decisionComment")
-    AgentPlanVersionRef toPlanVersionRef(AgentPlan plan);
+    AgentPlanVersionRef toPlanVersionRef(AgentPlanVersionView plan);
 
     /**
      * Maps plan versions as a brief serves them, in the given order.
      *
      * @param plans the plan versions
      */
-    List<AgentPlanVersionRef> toPlanVersionRefs(List<AgentPlan> plans);
-
-    /**
-     * Maps a published workflow version as a brief serves it.
-     *
-     * @param version the workflow version
-     */
-    @Mapping(target = "name", source = "name")
-    @Mapping(target = "versionNumber", source = "versionNumber")
-    @Mapping(target = "content", source = "content")
-    @Mapping(target = "sha256", source = "contentSha256")
-    AgentWorkflowRef toWorkflowRef(AgentWorkflowVersion version);
+    List<AgentPlanVersionRef> toPlanVersionRefs(List<AgentPlanVersionView> plans);
 
     /**
      * Maps a linked pull request as a fix run's brief serves it, with the head the run builds on.

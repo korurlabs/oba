@@ -11,8 +11,8 @@ import java.util.Map;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 
 /**
- * Constants for the loop workflows a run follows: their names, the workflow of each run kind, the limits of a
- * published version, and the reason and ticket comment of a run whose workflow has no published version.
+ * Constants for the loop workflows a run follows: their names, the workflow of each run kind, the file a
+ * pack delivers each one in, and the reason and ticket comment of a run whose workflow no pack serves.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -29,11 +29,6 @@ public final class AgentWorkflowConstant {
     public static final String WORKFLOW_FIX = "agent-run-fix";
 
     /**
-     * The names a version can be published under, the same list the table's check constraint holds.
-     */
-    public static final String WORKFLOW_NAME_REGEX = "^(agent-run-plan|agent-run-build|agent-run-fix)$";
-
-    /**
      * The workflow each run kind follows. A CI fix works on the same pull request as a review fix, so both
      * follow the fix workflow.
      */
@@ -43,27 +38,11 @@ public final class AgentWorkflowConstant {
             AgentRunKind.FIX, WORKFLOW_FIX,
             AgentRunKind.CI_FIX, WORKFLOW_FIX);
 
-    // ── Published versions ──────────────────────────────────────────────────
-
     /**
-     * Longest workflow text, in characters.
+     * Extension of a workflow file. A pack delivers a workflow at .agents/workflows/{name}.md and Kaya stores
+     * its path relative to that folder, so the workflow named agent-run-plan is stored as agent-run-plan.md.
      */
-    public static final int MAX_CONTENT_LENGTH = 100_000;
-
-    /**
-     * A full commit SHA of the source repository, as git prints it: 40 lower-case hexadecimal characters.
-     */
-    public static final String SOURCE_COMMIT_REGEX = "^[0-9a-f]{40}$";
-
-    /**
-     * Key prefix of the advisory lock that serialises the publishes of one workflow of one organization.
-     */
-    public static final String PUBLISH_LOCK_KEY_PREFIX = "kaya-agent-workflow-publish:";
-
-    /**
-     * Separator between the organization and the workflow name in the publish lock key.
-     */
-    public static final String LOCK_KEY_SEPARATOR = ":";
+    public static final String WORKFLOW_FILE_EXTENSION = ".md";
 
     // ── Field names ─────────────────────────────────────────────────────────
 
@@ -72,14 +51,15 @@ public final class AgentWorkflowConstant {
     // ── Failure reason and ticket comment ───────────────────────────────────
 
     /**
-     * The run's workflow has no published version in the organization, so there is no text to serve.
+     * No required pack of the organization delivers the run's workflow, so there is no text to serve.
      */
     public static final String REASON_WORKFLOW_NOT_PUBLISHED = "WORKFLOW_NOT_PUBLISHED";
 
     /**
-     * A run that failed because its workflow has no published version: the run kind and the workflow name.
+     * A run that failed because no required pack delivers its workflow: the run kind, the workflow name and
+     * its file.
      */
     public static final String COMMENT_WORKFLOW_NOT_PUBLISHED =
-            "The %s run failed: the workflow %s has no published version. An ADMIN must publish it, then retry"
-                    + " the run.";
+            "The %s run failed: no required pack of the organization delivers the workflow %s at"
+                    + " .agents/workflows/%s. An ADMIN must add it to a required pack in Kaya, then retry the run.";
 }

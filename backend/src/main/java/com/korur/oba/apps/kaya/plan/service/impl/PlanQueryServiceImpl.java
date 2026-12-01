@@ -62,7 +62,9 @@ import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanVersionSummaryResp
 import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
+import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
+import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
@@ -207,6 +209,33 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     }
 
     @Override
+    public Optional<Plan> findAgentPlan(UUID organizationId, UUID ticketId) {
+        return planRepository.findByOrganizationIdAndTicketIdAndKind(organizationId, ticketId, PlanKind.AGENT);
+    }
+
+    @Override
+    public String getPlanPageUrl(UUID planId) {
+        return webOrigin() + PlanConstant.PLAN_PAGE_PATH + planId;
+    }
+
+    @Override
+    public List<PlanVersion> getVersionEntities(UUID planId) {
+        return planVersionRepository.findByPlanIdOrderByNumberAsc(planId);
+    }
+
+    @Override
+    public Map<UUID, PlanFeedback> getDecisionsByVersionId(UUID planId) {
+        Map<UUID, PlanFeedback> decisions = new HashMap<>();
+        // Oldest first, so a later decision on the same version replaces an earlier one.
+        for (PlanFeedback feedback : planFeedbackRepository.findByPlanIdOrderByCreatedAtAscIdAsc(planId)) {
+            if (feedback.getDecision() != PlanFeedbackDecision.COMMENT) {
+                decisions.put(feedback.getVersionId(), feedback);
+            }
+        }
+        return decisions;
+    }
+
+    @Override
     public List<PlanFeedbackDeliveryResponse> getPendingFeedback(MachinePrincipal principal,
             PlanFeedbackDeliveryQueryRequest request) {
         boolean sessionsGiven = request.getSessionId() != null && !request.getSessionId().isEmpty();
@@ -229,7 +258,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.READING_PENDING_FOR_SESSIONS,
                 sessionIds.size(), principal.userId(), principal.organizationId());
         Set<String> wanted = new HashSet<>(sessionIds);
-        List<Plan> plans = planRepository.findWithPendingFeedback(principal.organizationId(), principal.userId());
+        List<Plan> plans = planRepository.findWithPendingFeedback(principal.organizationId(), principal.userId(), PlanKind.AGENT);
         Map<UUID, Session> sessions = latestSessionsOf(principal.organizationId(), plans);
         List<Plan> matching = plans.stream()
                 .filter(plan -> {
@@ -258,7 +287,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
             return List.of();
         }
         UUID repositoryId = repository.get().id();
-        List<Plan> plans = planRepository.findWithPendingFeedback(principal.organizationId(), principal.userId()).stream()
+        List<Plan> plans = planRepository.findWithPendingFeedback(principal.organizationId(), principal.userId(), PlanKind.AGENT).stream()
                 .filter(plan -> plan.getRepositoryId().equals(repositoryId))
                 .toList();
         Map<UUID, Session> sessions = latestSessionsOf(principal.organizationId(), plans);
@@ -284,11 +313,16 @@ public class PlanQueryServiceImpl implements PlanQueryService {
 
     /**
      * The approval rule of a plan without the refusal: the user linked to the plan's user, or an
-     * ADMIN or OWNER of the organization. It is the rule PlanService applies to an APPROVE, so the
-     * page offers Approve exactly when the API accepts it.
+     * ADMIN or OWNER of the organization. An AGENT plan is decided only by an ADMIN or OWNER who is
+     * not its agent, and only while its latest version is undecided. It is the rule PlanService
+     * applies to an APPROVE, so the page offers Approve exactly when the API accepts it.
      */
     private boolean canApprove(User user, UUID organizationId, Plan plan) {
-        if (user.getId().equals(plan.getUserId())) {
+        boolean agentPlan = plan.getKind() == PlanKind.AGENT;
+        if (agentPlan && (user.getId().equals(plan.getUserId()) || plan.getReviewState() != PlanReviewState.OPEN)) {
+            return false;
+        }
+        if (!agentPlan && user.getId().equals(plan.getUserId())) {
             return true;
         }
         return organizationAccessQueryService.verifyTenantAccess(user, organizationId).getRole().isAtLeast(OrganizationMemberRole.ADMIN);

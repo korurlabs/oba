@@ -32,7 +32,6 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunStartRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
-import com.korur.oba.apps.kaya.agentwork.service.AgentPlanService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -66,7 +65,6 @@ public class AgentRunController {
 
     private final AgentRunService agentRunService;
     private final AgentRunQueryService agentRunQueryService;
-    private final AgentPlanService agentPlanService;
     private final LoggingService loggingService;
 
     /**
@@ -149,8 +147,10 @@ public class AgentRunController {
     @PostMapping("/{runId}/plan")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Submit agent plan",
-            description = "Stores the plan as the ticket's next version in state PROPOSED, marks earlier "
-                    + "PROPOSED versions SUPERSEDED and comments in the agent's name that it waits for approval")
+            description = "Stores the plan as the next version of the ticket's AGENT plan in Kaya, creating that "
+                    + "plan with its first version, opens it for review again and comments in the agent's name that "
+                    + "it waits for approval. A human ADMIN or OWNER approves it or requests changes as plan "
+                    + "feedback; an earlier version that nobody decided on is superseded")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Malformed body"),
@@ -166,8 +166,8 @@ public class AgentRunController {
                     + "run (KAY_AGW_022), or another version of the ticket was stored at the same time "
                     + "(KAY_AGW_024)"),
             @ApiResponse(responseCode = "422", description = "A field out of its limits (GEN_VAL_001), a "
-                    + "repository agent runs may not work in (KAY_AGW_009), or a file scope entry that is not a "
-                    + "repository path (KAY_AGW_006)"),
+                    + "repository agent runs may not work in (KAY_AGW_009), a file scope entry that is not a "
+                    + "repository path (KAY_AGW_006), or a repository Kaya archived (KAY_VAL_002)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AgentPlanVersionResponse>> submitPlan(
@@ -176,7 +176,7 @@ public class AgentRunController {
             @RequestBody @Valid AgentPlanSubmitRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SUBMIT_PLAN_REQUEST);
 
-        AgentPlanVersionResponse response = agentPlanService.submit(user, runId, request);
+        AgentPlanVersionResponse response = agentRunService.submitPlan(user, runId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SUBMIT_PLAN_COMPLETED);
 

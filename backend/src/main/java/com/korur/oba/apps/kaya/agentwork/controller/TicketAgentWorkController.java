@@ -25,14 +25,11 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.controller.AgentRunControllerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.controller.AgentRunControllerResponseConstant;
-import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanDecisionRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewSendRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunStartByUserRequest;
-import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewSendResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
-import com.korur.oba.apps.kaya.agentwork.service.AgentPlanService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentWorkQueryService;
@@ -48,25 +45,25 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the agent work of a ticket: the read of the ticket's agent work, a person's decision
- * on the plan an agent proposed, a person's Start of a plan run and a person's send of review to the agent.
+ * REST controller for the agent work of a ticket: the read of the ticket's agent work, a person's Start of a
+ * plan run and a person's send of review to the agent. A person approves or sends back the plan an agent
+ * proposed as Kaya plan feedback on the ticket's AGENT plan.
  *
  * Every call names the organization in the X-Organization-ID header and needs Kaya access. Every member of
  * the board with that access reads the agent work. An agent token is refused with 403 AGT_SEC_002 on every
  * call, the read included, because Kaya's web API serves people; a write also refuses an agent whatever its
- * role, because a decision, a start or a send lets an agent work in the repository, so a session steered by
- * text it read must never approve or start work.
+ * role, because a start or a send lets an agent work in the repository, so a session steered by
+ * text it read must never start work.
  */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/kaya/runs/boards/{boardId}/tickets/{ticketId}")
-@Tag(name = "Ticket Agent Work", description = "The agent work of a ticket, and a person's plan decisions, Start "
-        + "and review sends")
+@Tag(name = "Ticket Agent Work", description = "The agent work of a ticket, and a person's Start and review "
+        + "sends")
 public class TicketAgentWorkController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketAgentWorkController.class);
 
-    private final AgentPlanService agentPlanService;
     private final AgentRunService agentRunService;
     private final AgentPullRequestService agentPullRequestService;
     private final AgentWorkQueryService agentWorkQueryService;
@@ -106,52 +103,6 @@ public class TicketAgentWorkController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.GET_AGENT_WORK_COMPLETED);
 
         return ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_AGENT_WORK_RETRIEVED, response);
-    }
-
-    /**
-     * Approves or rejects the newest proposed version of the ticket's plan.
-     */
-    @PostMapping("/plans/{planId}/decision")
-    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "Decide agent plan",
-            description = "Approves or rejects the newest PROPOSED version of the ticket's plan. Only a human ADMIN "
-                    + "or OWNER of the organization who is a MEMBER of the board decides. Approval queues a BUILD "
-                    + "run, which waits while another ticket builds on the same files; rejection needs a comment "
-                    + "and queues a new PLAN run that reads it, unless the ticket has three rejected versions or "
-                    + "used its plan runs of the day. A refused decision leaves the version unchanged")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
-                    + "an unreadable body: malformed JSON or a value that cannot be read as its field's type, such "
-                    + "as an unknown decision (GEN_API_001)"),
-            @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
-                    + "(APP_SEC_001), a caller who is not an ADMIN or OWNER of the organization (GEN_SEC_003), or "
-                    + "not a MEMBER of the board"),
-            @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004), or the "
-                    + "ticket has no such plan version (KAY_AGW_015)"),
-            @ApiResponse(responseCode = "409", description = "The version is not the newest PROPOSED one "
-                    + "(KAY_AGW_030)"),
-            @ApiResponse(responseCode = "422", description = "A missing or non-positive versionNumber, a missing "
-                    + "decision or a comment over 10,000 characters (GEN_VAL_001), or a rejection without a comment "
-                    + "(KAY_AGW_007)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<AgentPlanVersionResponse>> decidePlan(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID boardId,
-            @PathVariable UUID ticketId,
-            @PathVariable UUID planId,
-            @Valid @RequestBody AgentPlanDecisionRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.DECIDE_PLAN_REQUEST);
-
-        AgentPlanVersionResponse response = agentPlanService.decide(user, organizationId, boardId, ticketId, planId,
-                request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.DECIDE_PLAN_COMPLETED);
-
-        return ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_PLAN_DECIDED, response);
     }
 
     /**

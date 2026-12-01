@@ -30,13 +30,14 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewSendCommentRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewSendRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewSendResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPlanState;
@@ -47,12 +48,12 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentConfigPathMatcher;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestDeliveryRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
@@ -140,7 +141,7 @@ class AgentPullRequestServiceImplUnitTest {
     @Mock
     private AgentRunRepository agentRunRepository;
     @Mock
-    private AgentPlanRepository agentPlanRepository;
+    private AgentPlanReader agentPlanReader;
     @Mock
     private AgentRunService agentRunService;
     @Mock
@@ -183,7 +184,7 @@ class AgentPullRequestServiceImplUnitTest {
         AgentPullRequestProperties properties = new AgentPullRequestProperties();
         properties.setMaxCiRounds(MAX_CI_ROUNDS);
         service = new AgentPullRequestServiceImpl(agentPullRequestRepository, agentPullRequestDeliveryRepository,
-                agentRunRepository, agentPlanRepository, agentRunService, new AgentPullRequestValidator(loggingService),
+                agentRunRepository, agentPlanReader, agentRunService, new AgentPullRequestValidator(loggingService),
                 agentRunValidator,
                 agentValidator, properties, agentConfigPathMatcher, reviewEventFilter, agentRunTicketReporter,
                 agentRoutineService, ticketQueryService, githubClient, applicationEventPublisher,
@@ -853,8 +854,7 @@ class AgentPullRequestServiceImplUnitTest {
         void planNoLongerApproved_isRefusedAndKeepsTheHold() {
             holdCiFixOn(HEAD_SHA);
             stubLocked();
-            when(agentPlanRepository.findByIdAndState(pullRequest.getPlanId(), AgentPlanState.APPROVED))
-                    .thenReturn(Optional.empty());
+            when(agentPlanReader.findApproved(pullRequest.getPlanId())).thenReturn(Optional.empty());
             when(agentRunValidator.nothingToRetry(TICKET_ID)).thenReturn(
                     new ConflictException(ExceptionDomainKayaError.AGW_RUN_NOTHING_TO_RETRY, Map.of()));
 
@@ -905,8 +905,9 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         private void stubPlanApproved() {
-            when(agentPlanRepository.findByIdAndState(pullRequest.getPlanId(), AgentPlanState.APPROVED))
-                    .thenReturn(Optional.of(AgentPlan.builder().id(pullRequest.getPlanId()).build()));
+            when(agentPlanReader.findApproved(pullRequest.getPlanId())).thenReturn(Optional.of(new AgentPlanVersionView(
+                    AgentPlanVersion.builder().id(pullRequest.getPlanId()).build(), "1. Fix it.", "a".repeat(64),
+                    AgentPlanState.APPROVED, UUID.randomUUID(), AT, null)));
         }
 
         private void stubLocked() {

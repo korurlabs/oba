@@ -233,16 +233,16 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
               @Param("servedDescription") String servedDescription, @Param("servedSha256") String servedSha256);
 
     /**
-     * Records the workflow version a run was served at its start, so its brief keeps serving that
-     * version after a later publish.
+     * Records the pack workflow file a run was served at its start, so its brief keeps serving that text
+     * after a newer pack version is approved.
      *
-     * @param id                the run
-     * @param workflowVersionId the active version of the run's workflow at its start
+     * @param id         the run
+     * @param workflowId the workflow file the required packs delivered at the run's start
      * @return 1 when the run exists
      */
     @Modifying
-    @Query("UPDATE AgentRun r SET r.workflowVersionId = :workflowVersionId WHERE r.id = :id")
-    int recordWorkflowVersion(@Param("id") UUID id, @Param("workflowVersionId") UUID workflowVersionId);
+    @Query("UPDATE AgentRun r SET r.workflowId = :workflowId WHERE r.id = :id")
+    int recordWorkflow(@Param("id") UUID id, @Param("workflowId") UUID workflowId);
 
     /**
      * Records the head whose changed files were read again right before a fix run's fire, while the

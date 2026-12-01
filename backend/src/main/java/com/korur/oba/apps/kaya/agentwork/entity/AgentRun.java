@@ -42,7 +42,7 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * a record of what the agent did, so ticketId becomes null when the ticket
  * row is removed.
  *
- * Organization, ticket, agent, agent owner, plan and workflow version are
+ * Organization, ticket, agent, agent owner, plan version and workflow are
  * plain ids, not relations: a run is read and changed alone, and loads no
  * ticket or user, whose soft-deleted rows a relation could not load.
  */
@@ -109,10 +109,10 @@ public class AgentRun extends BaseEntity {
     private UUID planId;
 
     /**
-     * Workflow version the run was served when it started; null until then.
+     * Pack workflow file the run was served when it started; null until then.
      */
-    @Column(name = "workflow_version_id", nullable = true)
-    private UUID workflowVersionId;
+    @Column(name = "workflow_id", nullable = true)
+    private UUID workflowId;
 
     /**
      * Review comments a person sent for a fix run, as they read when sent;

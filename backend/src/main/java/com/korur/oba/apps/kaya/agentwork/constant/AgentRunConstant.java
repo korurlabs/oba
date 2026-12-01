@@ -338,10 +338,10 @@ public final class AgentRunConstant {
     public static final String EMAIL_AT_SIGN = "@";
 
     /**
-     * A plan version that waits for a person's decision: its number and a link to the ticket's agent
-     * panel, built from the ticket key, so the comment links the page every reader of the ticket opens.
+     * A plan version that waits for a person's decision: its number and the absolute link of the AGENT
+     * plan's page in Kaya, where a person approves it or requests changes.
      */
-    public static final String COMMENT_PLAN_WAITING = "Plan v%d is waiting for approval: [open the agent panel](/ticket/%s#agent-work)";
+    public static final String COMMENT_PLAN_WAITING = "Plan v%d is waiting for approval: [review the plan in Kaya](%s)";
 
     /**
      * A ticket whose plan was rejected this many times is not planned again by itself: a person clarifies

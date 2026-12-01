@@ -7,6 +7,8 @@ import org.springframework.data.domain.Page;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -21,6 +23,8 @@ import com.korur.oba.apps.kaya.plan.dto.response.PlanListResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionContentResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionDiffResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
+import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
+import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 
 /**
  * Reads the plans of an organization for the plans list and the plan page, and the feedback that
@@ -106,6 +110,41 @@ public interface PlanQueryService {
      * @return true when at least one plan names the pack
      */
     boolean existsForPack(UUID organizationId, UUID packId);
+
+    /**
+     * Finds the AGENT plan of a ticket, which the ticket's agent runs propose versions of.
+     *
+     * @param organizationId the organization of the ticket
+     * @param ticketId       the ticket
+     * @return the plan, or empty while no run of the ticket submitted one
+     */
+    Optional<Plan> findAgentPlan(UUID organizationId, UUID ticketId);
+
+    /**
+     * Loads the versions of a plan, oldest first.
+     *
+     * @param planId the plan, already resolved within its organization
+     * @return the versions with their content
+     */
+    List<PlanVersion> getVersionEntities(UUID planId);
+
+    /**
+     * Finds the decision on each version of a plan: its newest APPROVE or REQUEST_CHANGES. A version
+     * nobody decided on is not in the map.
+     *
+     * @param planId the plan, already resolved within its organization
+     * @return the deciding feedback by version id
+     */
+    Map<UUID, PlanFeedback> getDecisionsByVersionId(UUID planId);
+
+    /**
+     * Builds the absolute link of a plan's page in the Kaya web app, for a text read outside it, such as a
+     * ticket comment.
+     *
+     * @param planId the plan
+     * @return the page's URL
+     */
+    String getPlanPageUrl(UUID planId);
 
     /**
      * The pending feedback the CLI asks for, in one of two forms: by session ids

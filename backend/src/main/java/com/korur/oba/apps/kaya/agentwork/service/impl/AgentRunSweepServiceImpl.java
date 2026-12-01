@@ -23,10 +23,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentPlanState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
@@ -34,12 +33,13 @@ import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunSweepService;
+import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -76,7 +76,7 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     private final Clock clock;
     private final LoggingService loggingService;
     private final FileScopeOverlap fileScopeOverlap;
-    private final AgentPlanRepository agentPlanRepository;
+    private final AgentPlanVersionRepository agentPlanVersionRepository;
     private final AgentRunService agentRunService;
 
     @Override
@@ -142,8 +142,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public int queueApprovedBuilds() {
         int queued = 0;
-        for (AgentPlan plan : agentPlanRepository.findApprovedWithoutBuild(AgentPlanState.APPROVED, AgentRunKind.BUILD,
-                AgentRunConstant.OPEN_STATES)) {
+        for (AgentPlanVersion plan : agentPlanVersionRepository.findApprovedWithoutBuild(PlanReviewState.APPROVED,
+                AgentRunKind.BUILD, AgentRunConstant.OPEN_STATES)) {
             try {
                 if (agentRunService.queueApprovedBuild(plan.getTicketId(), plan.getId())) {
                     queued++;

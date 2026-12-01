@@ -32,39 +32,45 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkflowServiceLogConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentWorkflowVersion;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPlanState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentWorkflowReader;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
 import com.korur.oba.apps.kaya.agentwork.listener.AgentRunFireListener;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
-import com.korur.oba.apps.kaya.agentwork.service.AgentWorkflowVersionQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
-import com.korur.oba.apps.kaya.agentwork.validator.AgentWorkflowVersionValidator;
 import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditActorKind;
 import com.korur.oba.apps.kaya.identity.service.UserAuditRecorder;
+import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
+import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
+import com.korur.oba.apps.kaya.plan.service.PlanService;
+import com.korur.oba.apps.kaya.repository.service.RepositoryService;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.comment.service.CommentService;
@@ -74,6 +80,7 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.service.TicketService;
 import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
@@ -106,10 +113,13 @@ public class AgentRunServiceImpl implements AgentRunService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentRunServiceImpl.class);
 
     private final AgentRunRepository agentRunRepository;
-    private final AgentPlanRepository agentPlanRepository;
+    private final AgentPlanVersionRepository agentPlanVersionRepository;
+    private final AgentPlanReader agentPlanReader;
     private final AgentRunValidator agentRunValidator;
-    private final AgentWorkflowVersionQueryService agentWorkflowVersionQueryService;
-    private final AgentWorkflowVersionValidator agentWorkflowVersionValidator;
+    private final AgentWorkflowReader agentWorkflowReader;
+    private final PlanService planService;
+    private final PlanQueryService planQueryService;
+    private final RepositoryService repositoryService;
     private final AgentRunProperties agentRunProperties;
     private final AgentRoutineService agentRoutineService;
     private final TicketQueryService ticketQueryService;
@@ -158,7 +168,7 @@ public class AgentRunServiceImpl implements AgentRunService {
             return skipEnqueue(organizationId, ticketId, agentUserId, AgentRunServiceLogConstant.SKIP_TICKET_NOT_TODO);
         }
         // An approved plan is built, not planned again; a person retries the build instead.
-        if (agentPlanRepository.existsByTicketIdAndState(ticketId, AgentPlanState.APPROVED)) {
+        if (agentPlanReader.hasApproved(ticketId)) {
             return skipEnqueue(organizationId, ticketId, agentUserId, AgentRunServiceLogConstant.SKIP_PLAN_APPROVED);
         }
         agentRunValidator.ensureNoOpenRun(
@@ -282,7 +292,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         agentRunValidator.ensureAgentNotBusy(
                 agentRunRepository.countByAgentUserIdAndState(agent.getId(), AgentRunState.RUNNING),
                 agentRunProperties.getMaxBusyRunsPerAgent(), run);
-        AgentWorkflowVersion workflow = activeWorkflowOrFail(run).orElseThrow(() -> agentWorkflowVersionValidator
+        AgentWorkflowReader.ServedWorkflow workflow = activeWorkflowOrFail(run).orElseThrow(() -> agentRunValidator
                 .workflowNotPublished(run, AgentWorkflowConstant.WORKFLOW_OF_KIND.get(run.getKind())));
 
         ServedText served = servedTextOf(run, ticket.get());
@@ -294,7 +304,7 @@ public class AgentRunServiceImpl implements AgentRunService {
             // Another start or a cancel came first; the update cleared the loaded run, so read it again.
             throw agentRunValidator.notQueued(agentRunRepository.findById(runId).orElse(run));
         }
-        agentRunRepository.recordWorkflowVersion(runId, workflow.getId());
+        agentRunRepository.recordWorkflow(runId, workflow.workflowId());
 
         Set<TicketStatus> leftStatuses = run.getKind() == AgentRunKind.FIX || run.getKind() == AgentRunKind.CI_FIX
                 ? AgentRunConstant.STATUSES_LEFT_ON_FIX_START
@@ -310,6 +320,56 @@ public class AgentRunServiceImpl implements AgentRunService {
 
     @Override
     @Transactional
+    public AgentPlanVersionResponse submitPlan(User agent, UUID runId, AgentPlanSubmitRequest request) {
+        AgentRun run = runOfAgent(agent, runId);
+        agentRunValidator.ensurePlanRun(run);
+        agentRunValidator.ensureRunning(run);
+        String repository = agentRunValidator.ensureRepositoryAllowed(run, request.repository(),
+                agentRunProperties.getAllowedRepositories());
+        agentRunValidator.ensureFileScope(run, request.fileScope());
+        // A person's cancel, a session's fail or finish and a ticket change end a run only while they hold
+        // its ticket row. Under that row the run's stored state holds until this submit commits, so a run
+        // ended since the first read stores no version. A ticket gone now cancelled the run with it. The
+        // ticket row is taken before the plan row, as every writer of the ticket's agent plan does.
+        if (run.getTicketId() == null || !ticketQueryService.lockForUpdate(run.getTicketId())) {
+            throw agentRunValidator.ticketClosed(run);
+        }
+        agentRunValidator.ensureStillRunning(run, agentRunRepository.findStateById(run.getId())
+                .orElseThrow(() -> agentRunValidator.runNotFound(runId, run.getOrganizationId())));
+        Ticket ticket = ticketQueryService.findEntityById(run.getTicketId())
+                .orElseThrow(() -> agentRunValidator.ticketClosed(run));
+
+        // The plan names the repository the build will change, so Kaya lists the plan under it.
+        UUID repositoryId = repositoryService.connectRepository(run.getOrganizationId(),
+                GithubConstant.WEB_BASE_URL + repository, null).getId();
+        Optional<AgentPlanVersionView> previous = agentPlanReader.findLatest(run.getTicketId());
+        PlanVersion planVersion = planService.submitAgentVersion(run.getOrganizationId(), run.getTicketId(),
+                run.getAgentUserId(), repositoryId, ticket.getTitle(), request.content());
+        AgentPlanVersion version = storePlanVersion(run, AgentPlanVersion.builder()
+                .organizationId(run.getOrganizationId())
+                .ticketId(run.getTicketId())
+                .agentUserId(run.getAgentUserId())
+                .runId(run.getId())
+                .planId(planVersion.getPlanId())
+                .planVersionId(planVersion.getId())
+                .versionNumber(planVersion.getNumber())
+                .repositoryFullName(repository)
+                .ticketSha256(run.getServedSha256())
+                .fileScope(request.fileScope().toArray(new String[0]))
+                .build());
+
+        commentService.createAgentComment(agent, ticket, String.format(AgentRunConstant.COMMENT_PLAN_WAITING,
+                version.getVersionNumber(), planQueryService.getPlanPageUrl(version.getPlanId())));
+        boolean superseded = previous.filter((AgentPlanVersionView plan) -> plan.state() == AgentPlanState.PROPOSED)
+                .isPresent();
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PLAN_SUBMITTED,
+                runId, run.getTicketId(), version.getPlanId(), version.getVersionNumber(), superseded);
+        return agentRunMapper.toPlanVersionResponse(new AgentPlanVersionView(version, planVersion.getContent(),
+                planVersion.getContentSha256(), AgentPlanState.PROPOSED, null, null, null));
+    }
+
+    @Override
+    @Transactional
     public AgentRunResponse finish(User agent, UUID runId, AgentRunFinishRequest request) {
         AgentRun run = runOfAgent(agent, runId);
         agentRunValidator.ensureRunning(run);
@@ -317,7 +377,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                 : request.pullRequestUrl().trim();
         agentRunValidator.ensurePullRequestReport(run, pullRequestUrl);
         if (run.getKind() == AgentRunKind.PLAN) {
-            agentRunValidator.ensurePlanSubmitted(agentPlanRepository.existsByRunId(runId), run);
+            agentRunValidator.ensurePlanSubmitted(agentPlanVersionRepository.existsByRunId(runId), run);
         }
         // GitHub is read before any row is locked, so no ticket change waits while GitHub answers.
         PullRequestOnGithub pullRequest = run.getKind() == AgentRunKind.BUILD
@@ -334,8 +394,8 @@ public class AgentRunServiceImpl implements AgentRunService {
         // A person may decide on the version while its plan run still runs; the decision then waited for
         // this end, so it is queued now, under the ticket row this finish holds.
         if (run.getKind() == AgentRunKind.PLAN && run.getTicketId() != null) {
-            agentPlanRepository.findFirstByTicketIdOrderByVersionNumberDesc(run.getTicketId())
-                    .ifPresent((AgentPlan plan) -> queueDecision(plan, false));
+            agentPlanReader.findLatest(run.getTicketId())
+                    .ifPresent((AgentPlanVersionView plan) -> queueDecision(plan, false));
         }
         return responseOf(run);
     }
@@ -391,7 +451,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         }
         // Work after a plan is built on the plan a person approved, never on one that lost its approval.
         if (last.getKind() != AgentRunKind.PLAN && (last.getPlanId() == null
-                || agentPlanRepository.findByIdAndState(last.getPlanId(), AgentPlanState.APPROVED).isEmpty())) {
+                || agentPlanReader.findApproved(last.getPlanId()).isEmpty())) {
             throw agentRunValidator.nothingToRetry(ticketId);
         }
         Optional<UUID> ownerUserId = isAssignee(ticket, last.getAgentUserId())
@@ -433,9 +493,9 @@ public class AgentRunServiceImpl implements AgentRunService {
                     planId, ticketId, AgentRunServiceLogConstant.SKIP_TICKET_DONE);
             return;
         }
-        agentPlanRepository.findById(planId)
-                .filter((AgentPlan plan) -> ticketId.equals(plan.getTicketId()))
-                .ifPresent((AgentPlan plan) -> queueDecision(plan, false));
+        agentPlanReader.find(planId)
+                .filter((AgentPlanVersionView plan) -> ticketId.equals(plan.row().getTicketId()))
+                .ifPresent((AgentPlanVersionView plan) -> queueDecision(plan, false));
     }
 
     @Override
@@ -447,10 +507,10 @@ public class AgentRunServiceImpl implements AgentRunService {
                     planId, ticketId, AgentRunServiceLogConstant.SKIP_TICKET_DONE);
             return false;
         }
-        return agentPlanRepository.findById(planId)
-                .filter((AgentPlan plan) -> ticketId.equals(plan.getTicketId())
-                        && plan.getState() == AgentPlanState.APPROVED)
-                .map((AgentPlan plan) -> queueDecision(plan, true))
+        return agentPlanReader.find(planId)
+                .filter((AgentPlanVersionView plan) -> ticketId.equals(plan.row().getTicketId())
+                        && plan.state() == AgentPlanState.APPROVED)
+                .map((AgentPlanVersionView plan) -> queueDecision(plan, true))
                 .orElse(false);
     }
 
@@ -473,7 +533,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         }
         agentRunValidator.ensureTicketInTodo(ticketId, ticket.getStatus());
         // An approved plan is built, not planned again; a person retries the build instead.
-        if (agentPlanRepository.existsByTicketIdAndState(ticketId, AgentPlanState.APPROVED)) {
+        if (agentPlanReader.hasApproved(ticketId)) {
             throw agentRunValidator.planApproved(ticketId);
         }
         agentRunValidator.ensureNoOpenRun(
@@ -638,8 +698,8 @@ public class AgentRunServiceImpl implements AgentRunService {
             throw agentRunValidator.pullRequestUrlInvalid(run, pullRequestUrl);
         }
         String repository = matcher.group(1) + AgentRunConstant.REPOSITORY_SEPARATOR + matcher.group(2);
-        AgentPlan plan = Optional.ofNullable(run.getPlanId())
-                .flatMap(agentPlanRepository::findById)
+        AgentPlanVersion plan = Optional.ofNullable(run.getPlanId())
+                .flatMap(agentPlanVersionRepository::findById)
                 .orElseThrow(() -> agentRunValidator.planTextMissing(run));
         agentRunValidator.ensurePullRequestRepository(run, repository, plan.getRepositoryFullName());
         return new PullRequestCoordinates(repository, Integer.parseInt(matcher.group(3)), plan);
@@ -841,16 +901,30 @@ public class AgentRunServiceImpl implements AgentRunService {
     }
 
     /**
-     * The active version of the workflow a run of this kind follows, which its brief serves. A session never
-     * reads its workflow from its own checkout, which the branch it works on may have changed, so a run whose
-     * workflow has no published version cannot start: it ends as FAILED, its ticket goes back to TODO with a
-     * comment that names the workflow, and a run that was fired frees its agent's slot for the next run.
-     *
-     * @return the active version; empty when there is none, whether the run failed now or had ended before
+     * Stores the version's run row at once, so a version another run stored meanwhile under the same number
+     * is refused here as a conflict and not at the commit.
      */
-    private Optional<AgentWorkflowVersion> activeWorkflowOrFail(AgentRun run) {
-        Optional<AgentWorkflowVersion> workflow =
-                agentWorkflowVersionQueryService.findActive(run.getOrganizationId(), run.getKind());
+    private AgentPlanVersion storePlanVersion(AgentRun run, AgentPlanVersion version) {
+        try {
+            return agentPlanVersionRepository.saveAndFlush(version);
+        } catch (DataIntegrityViolationException exception) {
+            agentRunValidator.ensureNoParallelPlan(exception, run);
+            throw exception;
+        }
+    }
+
+    /**
+     * The workflow a run of this kind follows, as the organization's required packs deliver it now, which its
+     * brief serves. A session never reads its workflow from its own checkout, which the branch it works on may
+     * have changed, so a run whose workflow no required pack delivers cannot start: it ends as FAILED, its
+     * ticket goes back to TODO with a comment that names the workflow, and a run that was fired frees its
+     * agent's slot for the next run.
+     *
+     * @return the served workflow; empty when there is none, whether the run failed now or had ended before
+     */
+    private Optional<AgentWorkflowReader.ServedWorkflow> activeWorkflowOrFail(AgentRun run) {
+        Optional<AgentWorkflowReader.ServedWorkflow> workflow =
+                agentWorkflowReader.findActive(run.getOrganizationId(), run.getKind());
         if (workflow.isPresent()) {
             return workflow;
         }
@@ -862,7 +936,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentWorkflowServiceLogConstant.RUN_WORKFLOW_NOT_PUBLISHED,
                 run.getId(), run.getTicketId(), run.getAgentUserId(), workflowName);
         reportFailure(run, String.format(AgentWorkflowConstant.COMMENT_WORKFLOW_NOT_PUBLISHED, run.getKind(),
-                workflowName));
+                workflowName, workflowName + AgentWorkflowConstant.WORKFLOW_FILE_EXTENSION));
         if (run.getFiredAt() != null) {
             applicationEventPublisher.publishEvent(
                     new AgentRunFireRequestedEvent(run.getOrganizationId(), run.getAgentUserId()));
@@ -881,8 +955,8 @@ public class AgentRunServiceImpl implements AgentRunService {
                     AgentRunTicketText.sha256(ticket.getTitle(), ticket.getDescription()));
         }
         AgentRun planRun = Optional.ofNullable(run.getPlanId())
-                .flatMap(agentPlanRepository::findById)
-                .map(AgentPlan::getRunId)
+                .flatMap(agentPlanVersionRepository::findById)
+                .map(AgentPlanVersion::getRunId)
                 .flatMap(agentRunRepository::findById)
                 .filter((AgentRun candidate) -> candidate.getServedSha256() != null)
                 .orElseThrow(() -> agentRunValidator.planTextMissing(run));
@@ -928,15 +1002,18 @@ public class AgentRunServiceImpl implements AgentRunService {
      * @param bySweep whether the sweep asks, which repeats the call every few minutes
      * @return true when a run was queued
      */
-    private boolean queueDecision(AgentPlan plan, boolean bySweep) {
-        UUID ticketId = plan.getTicketId();
+    private boolean queueDecision(AgentPlanVersionView plan, boolean bySweep) {
+        UUID ticketId = plan.row().getTicketId();
         Optional<Ticket> ticket = ticketQueryService.findEntityById(ticketId)
                 .filter((Ticket found) -> found.getStatus() != TicketStatus.DONE);
         if (ticket.isEmpty()) {
             skipDecision(plan, AgentRunServiceLogConstant.SKIP_TICKET_DONE, bySweep);
             return false;
         }
-        if (plan.getVersionNumber().intValue() != agentPlanRepository.findMaxVersionNumber(ticketId)) {
+        boolean latest = agentPlanReader.findLatest(ticketId)
+                .filter((AgentPlanVersionView newest) -> newest.row().getId().equals(plan.row().getId()))
+                .isPresent();
+        if (!latest) {
             skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_NOT_LATEST, bySweep);
             return false;
         }
@@ -944,10 +1021,10 @@ public class AgentRunServiceImpl implements AgentRunService {
             skipDecision(plan, AgentRunServiceLogConstant.SKIP_RUN_OPEN, bySweep);
             return false;
         }
-        if (plan.getState() == AgentPlanState.APPROVED) {
+        if (plan.state() == AgentPlanState.APPROVED) {
             return queueBuild(plan, ticket.get(), bySweep);
         }
-        if (plan.getState() == AgentPlanState.REJECTED) {
+        if (plan.state() == AgentPlanState.REJECTED) {
             return queueReplan(plan, ticket.get(), bySweep);
         }
         skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_NOT_DECIDED, bySweep);
@@ -960,8 +1037,8 @@ public class AgentRunServiceImpl implements AgentRunService {
      *
      * @return true when the run was queued, waiting or not
      */
-    private boolean queueBuild(AgentPlan plan, Ticket ticket, boolean bySweep) {
-        if (agentRunRepository.existsByPlanIdAndKind(plan.getId(), AgentRunKind.BUILD)) {
+    private boolean queueBuild(AgentPlanVersionView plan, Ticket ticket, boolean bySweep) {
+        if (agentRunRepository.existsByPlanIdAndKind(plan.row().getId(), AgentRunKind.BUILD)) {
             skipDecision(plan, AgentRunServiceLogConstant.SKIP_ALREADY_QUEUED, bySweep);
             return false;
         }
@@ -969,14 +1046,14 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (ownerUserId.isEmpty()) {
             return false;
         }
-        Optional<FileScopeOverlap.Overlap> overlap = fileScopeOverlap.findOverlap(plan);
+        Optional<FileScopeOverlap.Overlap> overlap = fileScopeOverlap.findOverlap(plan.row());
         AgentRun run = storeQueued(AgentRun.builder()
-                .organizationId(plan.getOrganizationId())
-                .ticketId(plan.getTicketId())
-                .agentUserId(plan.getAgentUserId())
+                .organizationId(plan.row().getOrganizationId())
+                .ticketId(plan.row().getTicketId())
+                .agentUserId(plan.row().getAgentUserId())
                 .agentOwnerUserId(ownerUserId.get())
                 .kind(AgentRunKind.BUILD)
-                .planId(plan.getId())
+                .planId(plan.row().getId())
                 .waitingForTicketId(overlap.map(FileScopeOverlap.Overlap::ticketId).orElse(null))
                 .build());
         if (overlap.isPresent()) {
@@ -984,17 +1061,17 @@ public class AgentRunServiceImpl implements AgentRunService {
             String blockingKey = ticketQueryService.findEntityById(blockingTicketId)
                     .map(Ticket::getKey)
                     .orElse(blockingTicketId.toString());
-            agentRunTicketReporter.comment(plan.getOrganizationId(), plan.getAgentUserId(), plan.getTicketId(),
+            agentRunTicketReporter.comment(plan.row().getOrganizationId(), plan.row().getAgentUserId(), plan.row().getTicketId(),
                     String.format(AgentRunConstant.COMMENT_BUILD_WAITS, blockingKey,
                             String.join(AgentRunConstant.LIST_SEPARATOR, overlap.get().paths())));
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.BUILD_WAITS,
-                    run.getId(), plan.getTicketId(), blockingTicketId, overlap.get().paths());
+                    run.getId(), plan.row().getTicketId(), blockingTicketId, overlap.get().paths());
             return true;
         }
         applicationEventPublisher.publishEvent(
-                new AgentRunFireRequestedEvent(plan.getOrganizationId(), plan.getAgentUserId()));
+                new AgentRunFireRequestedEvent(plan.row().getOrganizationId(), plan.row().getAgentUserId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_QUEUED,
-                plan.getId(), plan.getTicketId(), run.getId(), run.getKind());
+                plan.row().getId(), plan.row().getTicketId(), run.getId(), run.getKind());
         return true;
     }
 
@@ -1005,17 +1082,17 @@ public class AgentRunServiceImpl implements AgentRunService {
      *
      * @return true when the run was queued
      */
-    private boolean queueReplan(AgentPlan plan, Ticket ticket, boolean bySweep) {
-        UUID ticketId = plan.getTicketId();
-        if (plan.getDecidedAt() == null || agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticketId,
-                AgentRunKind.PLAN, plan.getDecidedAt())) {
+    private boolean queueReplan(AgentPlanVersionView plan, Ticket ticket, boolean bySweep) {
+        UUID ticketId = plan.row().getTicketId();
+        if (plan.decidedAt() == null || agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticketId,
+                AgentRunKind.PLAN, plan.decidedAt())) {
             skipDecision(plan, AgentRunServiceLogConstant.SKIP_ALREADY_QUEUED, bySweep);
             return false;
         }
-        long rejected = agentPlanRepository.countByTicketIdAndState(ticketId, AgentPlanState.REJECTED);
+        long rejected = agentPlanReader.countRejected(ticketId);
         if (rejected >= AgentRunConstant.MAX_REJECTED_PLAN_VERSIONS) {
-            agentRunTicketReporter.reportEnd(plan.getOrganizationId(), plan.getAgentUserId(), ticketId,
-                    String.format(AgentRunConstant.COMMENT_PLAN_REJECTED_TOO_OFTEN, plan.getVersionNumber(), rejected));
+            agentRunTicketReporter.reportEnd(plan.row().getOrganizationId(), plan.row().getAgentUserId(), ticketId,
+                    String.format(AgentRunConstant.COMMENT_PLAN_REJECTED_TOO_OFTEN, plan.row().getVersionNumber(), rejected));
             skipDecision(plan, AgentRunServiceLogConstant.SKIP_REJECTED_TOO_OFTEN, bySweep);
             return false;
         }
@@ -1023,8 +1100,8 @@ public class AgentRunServiceImpl implements AgentRunService {
         long planRuns = agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
                 Instant.now(clock).minus(agentRunProperties.getPlanRunWindow()));
         if (planRuns >= maxPlanRuns) {
-            agentRunTicketReporter.reportEnd(plan.getOrganizationId(), plan.getAgentUserId(), ticketId,
-                    String.format(AgentRunConstant.COMMENT_PLAN_RUN_CAP_REACHED, plan.getVersionNumber(), maxPlanRuns));
+            agentRunTicketReporter.reportEnd(plan.row().getOrganizationId(), plan.row().getAgentUserId(), ticketId,
+                    String.format(AgentRunConstant.COMMENT_PLAN_RUN_CAP_REACHED, plan.row().getVersionNumber(), maxPlanRuns));
             skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_RUN_CAP_REACHED, bySweep);
             return false;
         }
@@ -1033,16 +1110,16 @@ public class AgentRunServiceImpl implements AgentRunService {
             return false;
         }
         AgentRun run = storeQueued(AgentRun.builder()
-                .organizationId(plan.getOrganizationId())
+                .organizationId(plan.row().getOrganizationId())
                 .ticketId(ticketId)
-                .agentUserId(plan.getAgentUserId())
+                .agentUserId(plan.row().getAgentUserId())
                 .agentOwnerUserId(ownerUserId.get())
                 .kind(AgentRunKind.PLAN)
                 .build());
         applicationEventPublisher.publishEvent(
-                new AgentRunFireRequestedEvent(plan.getOrganizationId(), plan.getAgentUserId()));
+                new AgentRunFireRequestedEvent(plan.row().getOrganizationId(), plan.row().getAgentUserId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_QUEUED,
-                plan.getId(), ticketId, run.getId(), run.getKind());
+                plan.row().getId(), ticketId, run.getId(), run.getKind());
         return true;
     }
 
@@ -1051,18 +1128,18 @@ public class AgentRunServiceImpl implements AgentRunService {
      * longer be started gets no run, and the ticket says so, so the decision is not lost without a trace.
      * The sweep, which tries again every few minutes until the agent can be started, does not say it again.
      */
-    private Optional<UUID> fireableOwnerOf(AgentPlan plan, Ticket ticket, boolean bySweep) {
-        Optional<UUID> ownerUserId = isAssignee(ticket, plan.getAgentUserId())
-                ? agentRoutineService.findFiringOwner(plan.getOrganizationId(), plan.getAgentUserId())
+    private Optional<UUID> fireableOwnerOf(AgentPlanVersionView plan, Ticket ticket, boolean bySweep) {
+        Optional<UUID> ownerUserId = isAssignee(ticket, plan.row().getAgentUserId())
+                ? agentRoutineService.findFiringOwner(plan.row().getOrganizationId(), plan.row().getAgentUserId())
                 : Optional.empty();
         if (ownerUserId.isEmpty() && bySweep) {
             skipDecision(plan, AgentRunServiceLogConstant.SKIP_NOT_FIREABLE, true);
         } else if (ownerUserId.isEmpty()) {
-            agentRunTicketReporter.comment(plan.getOrganizationId(), plan.getAgentUserId(), plan.getTicketId(),
-                    String.format(AgentRunConstant.COMMENT_DECISION_NOT_QUEUED, plan.getVersionNumber(),
-                            plan.getState().name().toLowerCase(Locale.ROOT)));
+            agentRunTicketReporter.comment(plan.row().getOrganizationId(), plan.row().getAgentUserId(), plan.row().getTicketId(),
+                    String.format(AgentRunConstant.COMMENT_DECISION_NOT_QUEUED, plan.row().getVersionNumber(),
+                            plan.state().name().toLowerCase(Locale.ROOT)));
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_SKIPPED,
-                    plan.getId(), plan.getTicketId(), AgentRunServiceLogConstant.SKIP_NOT_FIREABLE);
+                    plan.row().getId(), plan.row().getTicketId(), AgentRunServiceLogConstant.SKIP_NOT_FIREABLE);
         }
         return ownerUserId;
     }
@@ -1071,13 +1148,13 @@ public class AgentRunServiceImpl implements AgentRunService {
      * Logs why a decision queued no run. The sweep repeats its call every few minutes for as long as the
      * reason holds, so its skips are logged at debug.
      */
-    private void skipDecision(AgentPlan plan, String reason, boolean bySweep) {
+    private void skipDecision(AgentPlanVersionView plan, String reason, boolean bySweep) {
         if (bySweep) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_SKIPPED,
-                    plan.getId(), plan.getTicketId(), reason);
+                    plan.row().getId(), plan.row().getTicketId(), reason);
         } else {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_SKIPPED,
-                    plan.getId(), plan.getTicketId(), reason);
+                    plan.row().getId(), plan.row().getTicketId(), reason);
         }
     }
 
@@ -1091,7 +1168,7 @@ public class AgentRunServiceImpl implements AgentRunService {
                                        GithubPullRequestPayload pullRequest) {
     }
 
-    private record PullRequestCoordinates(String repository, int number, AgentPlan plan) {
+    private record PullRequestCoordinates(String repository, int number, AgentPlanVersion plan) {
     }
 
     /**

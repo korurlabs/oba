@@ -10,14 +10,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 // 4. Internal
 
 /**
- * The loop workflow a run follows, as the organization published it: the run never reads a workflow
- * from its checkout.
+ * The loop workflow a run follows, as a required pack of the organization delivers it in an approved
+ * version: the run never reads a workflow from its checkout.
  */
 @Schema(description = "Loop workflow served to a run")
 public record AgentWorkflowRef(
         @Schema(description = "Name of the workflow", example = "agent-run-plan")
         String name,
-        @Schema(description = "Published version number", example = "3")
+        @Schema(description = "Number of the pack version that delivers the workflow", example = "3")
         Integer versionNumber,
         @Schema(description = "Text of the workflow", example = "# Plan run\n1. Read the ticket.")
         String content,

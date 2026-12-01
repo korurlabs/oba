@@ -34,9 +34,6 @@ public final class AgentRunControllerLogConstant {
     public static final String GET_AGENT_WORK_REQUEST = "Received request to get the agent work of a ticket";
     public static final String GET_AGENT_WORK_COMPLETED = "Get agent work request completed";
 
-    public static final String DECIDE_PLAN_REQUEST = "Received request to decide agent plan";
-    public static final String DECIDE_PLAN_COMPLETED = "Decide agent plan request completed";
-
     public static final String START_PLAN_RUN_REQUEST = "Received request to start agent plan run";
     public static final String START_PLAN_RUN_COMPLETED = "Start agent plan run request completed";
 

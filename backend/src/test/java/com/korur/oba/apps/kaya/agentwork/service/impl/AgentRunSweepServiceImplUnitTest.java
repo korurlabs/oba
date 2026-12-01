@@ -26,20 +26,20 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentPlanState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.FileScopeOverlap;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
@@ -100,7 +100,7 @@ class AgentRunSweepServiceImplUnitTest {
     @Mock
     private FileScopeOverlap fileScopeOverlap;
     @Mock
-    private AgentPlanRepository agentPlanRepository;
+    private AgentPlanVersionRepository agentPlanVersionRepository;
     @Mock
     private AgentRunService agentRunService;
 
@@ -114,7 +114,7 @@ class AgentRunSweepServiceImplUnitTest {
         service = new AgentRunSweepServiceImpl(agentRunRepository, agentPullRequestRepository, agentPullRequestService,
                 properties, agentRunTicketReporter, ticketQueryService, githubClient, applicationEventPublisher,
                 new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap,
-                agentPlanRepository, agentRunService);
+                agentPlanVersionRepository, agentRunService);
     }
 
     @Nested
@@ -322,8 +322,8 @@ class AgentRunSweepServiceImplUnitTest {
 
         @Test
         void approvedPlansWithoutABuild_asksForEachBuildAndCountsTheQueuedOnes() {
-            AgentPlan queued = approvedPlan();
-            AgentPlan agentNotStartable = approvedPlan();
+            AgentPlanVersion queued = approvedPlan();
+            AgentPlanVersion agentNotStartable = approvedPlan();
             approvedWithoutBuild(queued, agentNotStartable);
             when(agentRunService.queueApprovedBuild(TICKET_ID, queued.getId())).thenReturn(true);
             when(agentRunService.queueApprovedBuild(TICKET_ID, agentNotStartable.getId())).thenReturn(false);
@@ -336,8 +336,8 @@ class AgentRunSweepServiceImplUnitTest {
 
         @Test
         void oneBuildCannotBeQueued_logsItAtErrorAndStillQueuesTheOthers() {
-            AgentPlan failing = approvedPlan();
-            AgentPlan queued = approvedPlan();
+            AgentPlanVersion failing = approvedPlan();
+            AgentPlanVersion queued = approvedPlan();
             approvedWithoutBuild(failing, queued);
             IllegalStateException failure = new IllegalStateException("database unavailable");
             when(agentRunService.queueApprovedBuild(TICKET_ID, failing.getId())).thenThrow(failure);
@@ -349,18 +349,17 @@ class AgentRunSweepServiceImplUnitTest {
                     eq(failing.getId()), eq(TICKET_ID));
         }
 
-        private AgentPlan approvedPlan() {
-            return AgentPlan.builder()
+        private AgentPlanVersion approvedPlan() {
+            return AgentPlanVersion.builder()
                     .id(UUID.randomUUID())
                     .organizationId(ORGANIZATION_ID)
                     .ticketId(TICKET_ID)
                     .agentUserId(AGENT_USER_ID)
-                    .state(AgentPlanState.APPROVED)
                     .build();
         }
 
-        private void approvedWithoutBuild(AgentPlan... plans) {
-            when(agentPlanRepository.findApprovedWithoutBuild(AgentPlanState.APPROVED, AgentRunKind.BUILD,
+        private void approvedWithoutBuild(AgentPlanVersion... plans) {
+            when(agentPlanVersionRepository.findApprovedWithoutBuild(PlanReviewState.APPROVED, AgentRunKind.BUILD,
                     AgentRunConstant.OPEN_STATES)).thenReturn(List.of(plans));
         }
     }

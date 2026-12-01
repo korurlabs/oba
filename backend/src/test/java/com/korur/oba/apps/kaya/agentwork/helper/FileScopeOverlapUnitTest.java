@@ -18,11 +18,11 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 
@@ -32,7 +32,7 @@ class FileScopeOverlapUnitTest {
     private static final String REPOSITORY = "korurlabs/sandbox";
 
     @Mock
-    private AgentPlanRepository agentPlanRepository;
+    private AgentPlanVersionRepository agentPlanVersionRepository;
     @Mock
     private AgentRunRepository agentRunRepository;
     @Mock
@@ -42,11 +42,11 @@ class FileScopeOverlapUnitTest {
     private final UUID ticketId = UUID.randomUUID();
 
     private FileScopeOverlap overlap() {
-        return new FileScopeOverlap(agentPlanRepository, agentRunRepository, agentPullRequestRepository);
+        return new FileScopeOverlap(agentPlanVersionRepository, agentRunRepository, agentPullRequestRepository);
     }
 
-    private AgentPlan plan(UUID planTicketId, String... fileScope) {
-        return AgentPlan.builder().id(UUID.randomUUID()).organizationId(organizationId).ticketId(planTicketId)
+    private AgentPlanVersion plan(UUID planTicketId, String... fileScope) {
+        return AgentPlanVersion.builder().id(UUID.randomUUID()).organizationId(organizationId).ticketId(planTicketId)
                 .repositoryFullName(REPOSITORY).fileScope(fileScope).build();
     }
 
@@ -80,8 +80,8 @@ class FileScopeOverlapUnitTest {
     @Test
     void findOverlap_otherTicketBuildsOnASharedFile_namesThatTicketAndThePaths() {
         UUID otherTicketId = UUID.randomUUID();
-        AgentPlan approved = plan(ticketId, "backend/src/", "README.md");
-        when(agentPlanRepository.findPlansInBuild(organizationId, ticketId, REPOSITORY, AgentRunKind.BUILD,
+        AgentPlanVersion approved = plan(ticketId, "backend/src/", "README.md");
+        when(agentPlanVersionRepository.findPlansInBuild(organizationId, ticketId, REPOSITORY, AgentRunKind.BUILD,
                 AgentRunConstant.OPEN_STATES, AgentPullRequestState.OPEN))
                 .thenReturn(List.of(plan(UUID.randomUUID(), "frontend/"), plan(otherTicketId, "backend/src/main/")));
 
@@ -92,8 +92,8 @@ class FileScopeOverlapUnitTest {
 
     @Test
     void findOverlap_noSharedFile_findsNothing() {
-        AgentPlan approved = plan(ticketId, "backend/src/");
-        when(agentPlanRepository.findPlansInBuild(organizationId, ticketId, REPOSITORY, AgentRunKind.BUILD,
+        AgentPlanVersion approved = plan(ticketId, "backend/src/");
+        when(agentPlanVersionRepository.findPlansInBuild(organizationId, ticketId, REPOSITORY, AgentRunKind.BUILD,
                 AgentRunConstant.OPEN_STATES, AgentPullRequestState.OPEN))
                 .thenReturn(List.of(plan(UUID.randomUUID(), "frontend/")));
 

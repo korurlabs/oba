@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -18,20 +19,17 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentWorkflowVersion;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentPlanState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentWorkflowVersionRepository;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -59,13 +57,10 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
     private AgentRunRepository agentRunRepository;
 
     @Autowired
-    private AgentPlanRepository agentPlanRepository;
+    private AgentPlanVersionRepository agentPlanVersionRepository;
 
     @Autowired
     private AgentPullRequestRepository agentPullRequestRepository;
-
-    @Autowired
-    private AgentWorkflowVersionRepository agentWorkflowVersionRepository;
 
     private final List<UUID> organizationIds = new ArrayList<>();
     private final List<UUID> boardIds = new ArrayList<>();
@@ -75,9 +70,9 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
     void cleanUp() {
         for (UUID id : organizationIds) {
             jdbc.update("DELETE FROM kaya.agent_pull_requests WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.agent_plans WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM kaya.agent_plan_versions WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.agent_runs WHERE organization_id = ?", id);
-            jdbc.update("DELETE FROM kaya.agent_workflow_versions WHERE organization_id = ?", id);
+            jdbc.update("DELETE FROM kaya.plans WHERE organization_id = ?", id);
         }
         for (UUID id : boardIds) {
             jdbc.update("DELETE FROM kazan.tickets WHERE board_id = ?", id);
@@ -164,20 +159,75 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
                 .build());
     }
 
-    private AgentPlan plan(UUID organization, UUID ticket, UUID agent, UUID run, AgentPlanState state) {
-        return agentPlanRepository.save(AgentPlan.builder()
+    /**
+     * The ticket's AGENT plan in Kaya's plan domain and one version of it.
+     */
+    private record KayaPlanVersion(UUID planId, UUID planVersionId) {
+    }
+
+    /**
+     * Inserts the ticket's AGENT plan with one version, the plan and text people review.
+     */
+    private KayaPlanVersion kayaPlanVersion(UUID organization, UUID ticket, UUID agent, int number) {
+        UUID repositoryId = jdbc.queryForObject("""
+                INSERT INTO kaya.repositories (organization_id, name, remote_url) VALUES (?, 'repository', ?)
+                RETURNING id
+                """, UUID.class, organization, "https://github.com/" + repository());
+        UUID planId = jdbc.queryForObject("""
+                INSERT INTO kaya.plans (organization_id, repository_id, kind, ticket_id, title, latest_version_number,
+                                        last_changed_at, user_id)
+                VALUES (?, ?, 'AGENT'::plan_plan_kind_enum, ?, 'plan', ?, now(), ?)
+                RETURNING id
+                """, UUID.class, organization, repositoryId, ticket, number, agent);
+        UUID planVersionId = jdbc.queryForObject("""
+                INSERT INTO kaya.plan_versions (plan_id, number, source, content, content_sha256, line_count,
+                                                captured_at)
+                VALUES (?, ?, 'AGENT_RUN'::plan_plan_version_source_enum, 'plan', ?, 1, now())
+                RETURNING id
+                """, UUID.class, planId, number, "a".repeat(64));
+        return new KayaPlanVersion(planId, planVersionId);
+    }
+
+    /**
+     * Saves version 1 of the ticket's plan with what the plan run adds to it.
+     */
+    private AgentPlanVersion plan(UUID organization, UUID ticket, UUID agent, UUID run) {
+        KayaPlanVersion kaya = kayaPlanVersion(organization, ticket, agent, 1);
+        return agentPlanVersionRepository.save(AgentPlanVersion.builder()
                 .organizationId(organization)
                 .ticketId(ticket)
                 .agentUserId(agent)
                 .runId(run)
+                .planId(kaya.planId())
+                .planVersionId(kaya.planVersionId())
                 .versionNumber(1)
                 .repositoryFullName("example/repository")
-                .content("plan")
-                .contentSha256("a".repeat(64))
                 .ticketSha256("b".repeat(64))
                 .fileScope(new String[] {"backend/src/main/java/com/example/Service.java"})
-                .state(state)
                 .build());
+    }
+
+    /**
+     * Inserts the fix workflow file of an approved pack version, the row a run names once it is
+     * served its workflow.
+     */
+    private UUID workflow(UUID organization, UUID proposer) {
+        UUID packId = jdbc.queryForObject("INSERT INTO kaya.packs (organization_id, name) VALUES (?, 'agents') RETURNING id",
+                UUID.class, organization);
+        UUID versionId = jdbc.queryForObject("""
+                INSERT INTO kaya.versions (organization_id, pack_id, number, status, proposed_by, source)
+                VALUES (?, ?, 1, 'APPROVED'::version_version_status_enum, ?, 'SEED'::version_version_source_enum)
+                RETURNING id
+                """, UUID.class, organization, packId, proposer);
+        byte[] content = "workflow".getBytes(StandardCharsets.UTF_8);
+        UUID blobId = jdbc.queryForObject(
+                "INSERT INTO kaya.blobs (organization_id, sha256, content, size) VALUES (?, ?, ?, ?) RETURNING id",
+                UUID.class, organization, "c".repeat(64), content, content.length);
+        return jdbc.queryForObject("""
+                INSERT INTO kaya.workflows (organization_id, version_id, content_blob_id, relative_path, title)
+                VALUES (?, ?, ?, 'agent-run-fix.md', 'Agent run fix')
+                RETURNING id
+                """, UUID.class, organization, versionId, blobId);
     }
 
     private AgentPullRequest pullRequest(UUID organization, UUID ticket, UUID plan, UUID agentRun, String repository,
@@ -202,7 +252,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
      */
     private AgentRun openedByBuildRun(UUID organization, UUID ticket, UUID planner, UUID builder, String repository) {
         AgentRun planRun = run(organization, ticket, planner, null, AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
-        AgentPlan plan = plan(organization, ticket, planner, planRun.getId(), AgentPlanState.APPROVED);
+        AgentPlanVersion plan = plan(organization, ticket, planner, planRun.getId());
         AgentRun buildRun = run(organization, ticket, builder, plan.getId(), AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
         pullRequest(organization, ticket, plan.getId(), buildRun.getId(), repository, NUMBER);
         return buildRun;
@@ -216,17 +266,8 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         UUID agent = agent(organization, owner);
         UUID ticket = ticket(organization, owner, key());
         AgentRun planRun = run(organization, ticket, agent, null, AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
-        AgentPlan plan = plan(organization, ticket, agent, planRun.getId(), AgentPlanState.APPROVED);
-        AgentWorkflowVersion workflow = agentWorkflowVersionRepository.save(AgentWorkflowVersion.builder()
-                .organizationId(organization)
-                .name("agent-run-fix")
-                .versionNumber(1)
-                .content("workflow")
-                .contentSha256("c".repeat(64))
-                .sourceCommit("d".repeat(40))
-                .publishedByUserId(owner)
-                .publishedAt(now())
-                .build());
+        AgentPlanVersion plan = plan(organization, ticket, agent, planRun.getId());
+        UUID workflow = workflow(organization, owner);
         List<AgentReviewComment> comments = List.of(
                 new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT, 1873625419L,
                         "https://github.com/example/repository/pull/7#discussion_r1", "octocat", "src/App.java", 42,
@@ -245,7 +286,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
                 .kind(AgentRunKind.FIX)
                 .state(AgentRunState.FAILED)
                 .planId(plan.getId())
-                .workflowVersionId(workflow.getId())
+                .workflowId(workflow)
                 .reviewComments(comments)
                 .sentByUserId(owner)
                 .fireStatus(RoutineFireStatus.FIRED)
@@ -314,21 +355,18 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
                 "Run the tests twice."));
 
         // Act
-        AgentPlan plan = agentPlanRepository.save(AgentPlan.builder()
+        KayaPlanVersion kaya = kayaPlanVersion(organization, ticket, agent, 2);
+        AgentPlanVersion plan = agentPlanVersionRepository.save(AgentPlanVersion.builder()
                 .organizationId(organization)
                 .ticketId(ticket)
                 .agentUserId(agent)
                 .runId(planRun.getId())
+                .planId(kaya.planId())
+                .planVersionId(kaya.planVersionId())
                 .versionNumber(2)
                 .repositoryFullName("example/repository")
-                .content("plan text")
-                .contentSha256("a".repeat(64))
                 .ticketSha256("b".repeat(64))
                 .fileScope(new String[] {"backend/", "AGENTS.md"})
-                .state(AgentPlanState.REJECTED)
-                .decidedByUserId(owner)
-                .decidedAt(at)
-                .decisionComment("Split the migration out.")
                 .build());
         AgentPullRequest pullRequest = agentPullRequestRepository.save(AgentPullRequest.builder()
                 .organizationId(organization)
@@ -353,7 +391,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
                 .heldRunKind(AgentRunKind.CI_FIX)
                 .heldPaths(new String[] {".github/ci.yml"})
                 .build());
-        AgentPlan readPlan = agentPlanRepository.findById(plan.getId()).orElseThrow();
+        AgentPlanVersion readPlan = agentPlanVersionRepository.findById(plan.getId()).orElseThrow();
         AgentPullRequest readPullRequest = agentPullRequestRepository.findById(pullRequest.getId()).orElseThrow();
 
         // Assert
@@ -376,7 +414,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         UUID agent = agent(organization, owner);
         UUID ticket = ticket(organization, owner, key());
         AgentRun planRun = run(organization, ticket, agent, null, AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
-        AgentPlan plan = plan(organization, ticket, agent, planRun.getId(), AgentPlanState.APPROVED);
+        AgentPlanVersion plan = plan(organization, ticket, agent, planRun.getId());
         AgentRun buildRun = run(organization, ticket, agent, plan.getId(), AgentRunKind.BUILD, AgentRunState.RUNNING);
 
         // Act
@@ -391,33 +429,6 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(read.isFixPending()).isFalse();
         assertThat(read.getHeldRunKind()).isNull();
         assertThat(read.getHeldPaths()).isNull();
-    }
-
-    @Test
-    void save_workflowVersion_readsBackTheSameVersionInactive() {
-        // Arrange
-        UUID organization = organization();
-        UUID publisher = human();
-        Instant at = now();
-
-        // Act
-        AgentWorkflowVersion saved = agentWorkflowVersionRepository.save(AgentWorkflowVersion.builder()
-                .organizationId(organization)
-                .name("agent-run-build")
-                .versionNumber(3)
-                .content("workflow text")
-                .contentSha256("c".repeat(64))
-                .sourceCommit("d".repeat(40))
-                .publishedByUserId(publisher)
-                .publishedAt(at)
-                .build());
-
-        // Assert
-        AgentWorkflowVersion read = agentWorkflowVersionRepository.findById(saved.getId()).orElseThrow();
-        assertThat(read).usingRecursiveComparison()
-                .ignoringFields("createdAt", "updatedAt")
-                .isEqualTo(saved);
-        assertThat(read.isActive()).isFalse();
     }
 
     /**
@@ -435,7 +446,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
     }
 
     private AgentRun planRunOf(AgentRun buildRun) {
-        UUID planRunId = agentPlanRepository.findById(buildRun.getPlanId()).orElseThrow().getRunId();
+        UUID planRunId = agentPlanVersionRepository.findById(buildRun.getPlanId()).orElseThrow().getRunId();
         return agentRunRepository.findById(planRunId).orElseThrow();
     }
 

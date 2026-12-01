@@ -211,7 +211,7 @@ public class AgentPullRequest extends BaseEntity {
      * Agent configuration paths that caused the hold; null when no run is held.
      *
      * An array rather than a List, for the reason given on
-     * {@link AgentPlan#getFileScope()}.
+     * {@link AgentPlanVersion#getFileScope()}.
      */
     @Column(name = "held_paths", columnDefinition = "TEXT[]", nullable = true)
     private String[] heldPaths;

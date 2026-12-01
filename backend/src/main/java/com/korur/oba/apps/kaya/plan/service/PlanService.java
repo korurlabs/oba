@@ -13,6 +13,7 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanFeedbackRequest;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
+import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 
 /**
  * The writes of plans: a member's feedback and its withdrawal, and the CLI's acknowledgement that a
@@ -40,7 +41,10 @@ public interface PlanService {
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_001 for an
      *         APPROVE or REQUEST_CHANGES on a version that is not the latest
      * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException GEN_SEC_003 for an
-     *         APPROVE by a member who is neither the plan's user nor ADMIN or OWNER
+     *         APPROVE by a member who is neither the plan's user nor ADMIN or OWNER, and on an AGENT
+     *         plan for an APPROVE or REQUEST_CHANGES by a member below ADMIN or by the plan's own agent
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_PLN_005 for an
+     *         APPROVE or REQUEST_CHANGES on an AGENT plan that is already decided
      */
     PlanFeedbackResponse giveFeedback(User user, UUID organizationId, UUID planId, PlanFeedbackRequest request);
 
@@ -74,4 +78,21 @@ public interface PlanService {
      * @return the number of rows marked now
      */
     int acknowledge(MachinePrincipal principal, String sessionId, List<UUID> feedbackIds);
+
+    /**
+     * Stores the plan an agent's PLAN run submitted as the next version of the ticket's AGENT plan,
+     * creating the plan with its first version. The new version is open for review again, and the
+     * plan follows the repository the version names. The caller holds the ticket row, so two submits
+     * of one ticket never store one number twice.
+     *
+     * @param organizationId the organization of the run
+     * @param ticketId       the ticket the run plans
+     * @param agentUserId    the agent that runs it, which becomes the plan's user
+     * @param repositoryId   the Kaya repository the plan is for
+     * @param title          the plan's title, cut to 300 characters
+     * @param content        the plan text, 1 to 200,000 characters
+     * @return the stored version
+     */
+    PlanVersion submitAgentVersion(UUID organizationId, UUID ticketId, UUID agentUserId, UUID repositoryId,
+            String title, String content);
 }

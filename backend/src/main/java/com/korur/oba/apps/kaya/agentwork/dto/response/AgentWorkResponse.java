@@ -27,8 +27,8 @@ public record AgentWorkResponse(
                 + "oldest first; empty without an open pull request, or when the organization has no GitHub "
                 + "connection or GitHub could not be read")
         List<AgentReviewCommentResponse> reviewComments,
-        @Schema(description = "True when the reader may approve or reject a plan: a person, not an agent, who is "
-                + "an ADMIN or OWNER of the organization and a MEMBER or higher of the board", example = "true")
+        @Schema(description = "True when the reader may approve a plan or request changes in Kaya: a person, not "
+                + "an agent, who is an ADMIN or OWNER of the organization", example = "true")
         boolean callerCanDecide,
         @Schema(description = "True when the pull request is open but its review cannot be shown: the organization "
                 + "has no GitHub connection, or GitHub could not be read. The list is then empty instead of "

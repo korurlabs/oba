@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,26 +20,25 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewCommentResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentWorkQueryService;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
-import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -68,14 +68,13 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentWorkQueryServiceImpl.class);
 
     private final AgentRunRepository agentRunRepository;
-    private final AgentPlanRepository agentPlanRepository;
+    private final AgentPlanReader agentPlanReader;
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentRunQueryService agentRunQueryService;
     private final AgentRunMapper agentRunMapper;
     private final CountingReviewComments countingReviewComments;
     private final ReviewEventFilter reviewEventFilter;
     private final BoardAccessService boardAccessService;
-    private final BoardMemberQueryService boardMemberQueryService;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final UserQueryService userQueryService;
     private final GithubClient githubClient;
@@ -93,7 +92,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         ReviewRead review = readReview(organizationId, pullRequest);
         return new AgentWorkResponse(runResponses, plans,
                 pullRequest == null ? null : agentRunMapper.toPullRequestResponse(pullRequest), review.comments(),
-                canDecide(user, organizationId, boardId), review.unavailable());
+                canDecide(user, organizationId), review.unavailable());
     }
 
     /**
@@ -101,7 +100,8 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
      * read and whether the ticket changed since.
      */
     private List<AgentPlanResponse> mapPlans(UUID organizationId, UUID ticketId, List<AgentRun> runs) {
-        List<AgentPlan> plans = agentPlanRepository.findAllByTicketIdOrderByVersionNumberDesc(ticketId);
+        List<AgentPlanVersionView> plans = new ArrayList<>(agentPlanReader.listOfTicket(ticketId));
+        Collections.reverse(plans);
         if (plans.isEmpty()) {
             return List.of();
         }
@@ -111,18 +111,18 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         }
         Map<UUID, User> decidersById = findDeciders(plans);
         List<AgentPlanResponse> responses = new ArrayList<>(plans.size());
-        for (AgentPlan plan : plans) {
-            boolean ticketChanged = agentRunQueryService.isTicketChangedSincePlan(organizationId, plan.getId());
-            User decider = plan.getDecidedByUserId() == null ? null : decidersById.get(plan.getDecidedByUserId());
-            responses.add(agentRunMapper.toPlanResponse(plan, decider, runsById.get(plan.getRunId()),
+        for (AgentPlanVersionView plan : plans) {
+            boolean ticketChanged = agentRunQueryService.isTicketChangedSincePlan(organizationId, plan.row().getId());
+            User decider = plan.decidedByUserId() == null ? null : decidersById.get(plan.decidedByUserId());
+            responses.add(agentRunMapper.toPlanResponse(plan, decider, runsById.get(plan.row().getRunId()),
                     ticketChanged));
         }
         return responses;
     }
 
-    private Map<UUID, User> findDeciders(List<AgentPlan> plans) {
+    private Map<UUID, User> findDeciders(List<AgentPlanVersionView> plans) {
         List<UUID> deciderIds = plans.stream()
-                .map(AgentPlan::getDecidedByUserId)
+                .map(AgentPlanVersionView::decidedByUserId)
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
@@ -196,19 +196,17 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     }
 
     /**
-     * Tells whether the caller may approve or reject a plan, by the checks the decision itself makes: a
-     * person, not an agent, who is an ADMIN or OWNER of the organization and a MEMBER or higher of the board.
+     * Tells whether the caller may approve a plan or request changes, by the checks the Kaya plan feedback
+     * makes on an AGENT plan: a person, not an agent, who is an ADMIN or OWNER of the organization.
      */
-    private boolean canDecide(User user, UUID organizationId, UUID boardId) {
+    private boolean canDecide(User user, UUID organizationId) {
         if (AgentValidator.isAgent(user)) {
             return false;
         }
-        boolean approver = organizationMemberQueryService.findMember(organizationId, user.getId())
+        return organizationMemberQueryService.findMember(organizationId, user.getId())
                 .map(OrganizationMember::getRole)
                 .filter((OrganizationMemberRole role) -> role.isAtLeast(OrganizationMemberRole.ADMIN))
                 .isPresent();
-        return approver
-                && boardMemberQueryService.getContributorBoardIds(user.getId(), organizationId).contains(boardId);
     }
 
     /**

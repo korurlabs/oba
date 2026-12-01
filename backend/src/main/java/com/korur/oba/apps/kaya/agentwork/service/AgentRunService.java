@@ -11,8 +11,10 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
@@ -114,6 +116,30 @@ public interface AgentRunService {
      *         STA_AGENT_RUN_AGENT_BUSY when the agent runs as many runs as it may
      */
     AgentRun start(User agent, UUID runId, String sessionId, String sessionUrl);
+
+    /**
+     * Stores the plan a RUNNING PLAN run proposes as the next version of the ticket's AGENT plan in Kaya,
+     * creating that plan with its first version, with the repository, the file scope and the SHA-256 of
+     * the ticket text the run served, and comments in the agent's name that it waits for approval. The new
+     * version is open for review; an earlier version nobody decided on is superseded by it. A person
+     * decides it as plan feedback, after which {@link #queueAfterDecision} queues the run it asks for.
+     *
+     * @param agent   the calling agent
+     * @param runId   the PLAN run
+     * @param request the repository, the plan text and the file scope
+     * @return the stored version
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
+     *         agent's organization has no such run, or the caller is not an agent
+     * @throws com.korur.oba.dojo.exception.internal.auth.ForbiddenException SEC_AGENT_RUN_OF_ANOTHER_AGENT
+     *         when the run belongs to another agent
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_PLAN_RUN
+     *         for another kind; STA_AGENT_RUN_NOT_RUNNING when the run is not RUNNING;
+     *         STA_AGENT_PLAN_STORED_IN_PARALLEL when another version of the ticket was stored meanwhile
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
+     *         VAL_AGENT_RUN_REPOSITORY_NOT_ALLOWED, VAL_AGENT_PLAN_FILE_SCOPE_INVALID, or
+     *         VAL_REPOSITORY_ARCHIVED when Kaya archived the repository
+     */
+    AgentPlanVersionResponse submitPlan(User agent, UUID runId, AgentPlanSubmitRequest request);
 
     /**
      * Ends the agent's RUNNING run as SUCCEEDED for its session, which frees one of the agent's slots, so
@@ -243,13 +269,14 @@ public interface AgentRunService {
     void cancelOpenRuns(UUID ticketId, String reason);
 
     /**
-     * Queues the run a committed plan decision asks for: a BUILD run for an approved version, which waits
-     * when another ticket builds on the same files, or a new PLAN run for a rejected one, unless the ticket
+     * Queues the run a committed decision on the ticket's AGENT plan asks for: a BUILD run for an approved
+     * version, which waits when another ticket builds on the same files, or a new PLAN run for a version a
+     * person requested changes on, unless the ticket
      * has too many rejected versions or used its plan runs of the day, which is commented on the ticket.
      * Nothing is queued while the ticket has an open run; the end of that plan run queues it instead.
      *
      * @param ticketId the ticket of the plan
-     * @param planId   the decided version
+     * @param planId   the decided version, as its agent plan version row
      */
     void queueAfterDecision(UUID ticketId, UUID planId);
 
@@ -260,7 +287,7 @@ public interface AgentRunService {
      * and an agent that still cannot be started is not commented on again; the decision's own queue did that.
      *
      * @param ticketId the ticket of the plan
-     * @param planId   the approved version
+     * @param planId   the approved version, as its agent plan version row
      * @return true when a BUILD run was queued, waiting for another ticket or not
      */
     boolean queueApprovedBuild(UUID ticketId, UUID planId);

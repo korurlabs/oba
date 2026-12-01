@@ -30,13 +30,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServiceLogConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewCommentResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPlanState;
@@ -45,17 +46,16 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
-import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
@@ -84,7 +84,7 @@ class AgentWorkQueryServiceImplUnitTest {
     @Mock
     private AgentRunRepository agentRunRepository;
     @Mock
-    private AgentPlanRepository agentPlanRepository;
+    private AgentPlanReader agentPlanReader;
     @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
@@ -95,8 +95,6 @@ class AgentWorkQueryServiceImplUnitTest {
     private ReviewEventFilter reviewEventFilter;
     @Mock
     private BoardAccessService boardAccessService;
-    @Mock
-    private BoardMemberQueryService boardMemberQueryService;
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
@@ -117,10 +115,9 @@ class AgentWorkQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanRepository, agentPullRequestRepository,
+        service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
                 agentRunQueryService, new AgentRunMapperImpl(), countingReviewComments, reviewEventFilter,
-                boardAccessService, boardMemberQueryService, organizationMemberQueryService, userQueryService,
-                githubClient, loggingService);
+                boardAccessService, organizationMemberQueryService, userQueryService, githubClient, loggingService);
     }
 
     private AgentRun run(AgentRunKind kind, AgentRunState state, Instant createdAt) {
@@ -135,21 +132,27 @@ class AgentWorkQueryServiceImplUnitTest {
                 .build();
     }
 
-    private AgentPlan plan(AgentRun planRun, int versionNumber, AgentPlanState state) {
-        return AgentPlan.builder()
+    private AgentPlanVersionView plan(AgentRun planRun, int versionNumber, AgentPlanState state) {
+        return decided(planRun, versionNumber, state, null, null, null);
+    }
+
+    private AgentPlanVersionView decided(AgentRun planRun, int versionNumber, AgentPlanState state, UUID deciderId,
+                                         Instant decidedAt, String comment) {
+        AgentPlanVersion row = AgentPlanVersion.builder()
                 .id(UUID.randomUUID())
                 .organizationId(organizationId)
                 .ticketId(ticketId)
                 .agentUserId(agentId)
                 .runId(planRun.getId())
+                .planId(UUID.randomUUID())
+                .planVersionId(UUID.randomUUID())
                 .versionNumber(versionNumber)
                 .repositoryFullName(AgentPullRequestMocks.REPOSITORY)
-                .content("1. Add the export.")
-                .contentSha256("a".repeat(64))
                 .fileScope(new String[] {"backend/src/main/java/com/example/"})
-                .state(state)
                 .createdAt(planRun.getCreatedAt())
                 .build();
+        return new AgentPlanVersionView(row, "1. Add the export.", "a".repeat(64), state, deciderId, decidedAt,
+                comment);
     }
 
     private AgentPullRequest openPullRequest() {
@@ -180,21 +183,18 @@ class AgentWorkQueryServiceImplUnitTest {
         AgentRun secondPlanRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600));
         secondPlanRun.setServedTitle(TITLE);
         secondPlanRun.setServedDescription(DESCRIPTION);
-        AgentPlan rejected = plan(firstPlanRun, 1, AgentPlanState.REJECTED);
         UUID deciderId = UUID.randomUUID();
-        rejected.setDecidedByUserId(deciderId);
-        rejected.setDecidedAt(AT.minusSeconds(5400));
-        rejected.setDecisionComment("Keep the old lookup.");
-        AgentPlan proposed = plan(secondPlanRun, 2, AgentPlanState.PROPOSED);
+        AgentPlanVersionView rejected = decided(firstPlanRun, 1, AgentPlanState.REJECTED, deciderId,
+                AT.minusSeconds(5400), "Keep the old lookup.");
+        AgentPlanVersionView proposed = plan(secondPlanRun, 2, AgentPlanState.PROPOSED);
         User decider = User.builder().id(deciderId).kind(UserKind.HUMAN)
                 .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
         when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId))
                 .thenReturn(List.of(secondPlanRun, firstPlanRun));
-        when(agentPlanRepository.findAllByTicketIdOrderByVersionNumberDesc(ticketId))
-                .thenReturn(List.of(proposed, rejected));
+        when(agentPlanReader.listOfTicket(ticketId)).thenReturn(List.of(rejected, proposed));
         when(userQueryService.getUserEntitiesByIds(List.of(deciderId))).thenReturn(List.of(decider));
-        when(agentRunQueryService.isTicketChangedSincePlan(organizationId, proposed.getId())).thenReturn(true);
-        when(agentRunQueryService.isTicketChangedSincePlan(organizationId, rejected.getId())).thenReturn(false);
+        when(agentRunQueryService.isTicketChangedSincePlan(organizationId, proposed.row().getId())).thenReturn(true);
+        when(agentRunQueryService.isTicketChangedSincePlan(organizationId, rejected.row().getId())).thenReturn(false);
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
@@ -223,8 +223,8 @@ class AgentWorkQueryServiceImplUnitTest {
     @Test
     void getAgentWork_planRunGone_servedTextIsNull() {
         AgentRun goneRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT);
-        AgentPlan proposed = plan(goneRun, 1, AgentPlanState.PROPOSED);
-        when(agentPlanRepository.findAllByTicketIdOrderByVersionNumberDesc(ticketId)).thenReturn(List.of(proposed));
+        AgentPlanVersionView proposed = plan(goneRun, 1, AgentPlanState.PROPOSED);
+        when(agentPlanReader.listOfTicket(ticketId)).thenReturn(List.of(proposed));
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
@@ -374,7 +374,7 @@ class AgentWorkQueryServiceImplUnitTest {
         AgentWorkResponse response = service.getAgentWork(agent, organizationId, boardId, ticketId);
 
         assertThat(response.callerCanDecide()).isFalse();
-        verifyNoInteractions(organizationMemberQueryService, boardMemberQueryService);
+        verifyNoInteractions(organizationMemberQueryService);
     }
 
     @Test
@@ -384,24 +384,20 @@ class AgentWorkQueryServiceImplUnitTest {
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
         assertThat(response.callerCanDecide()).isFalse();
-        verifyNoInteractions(boardMemberQueryService);
     }
 
     @Test
-    void getAgentWork_adminWhoOnlyViewsTheBoard_cannotDecide() {
+    void getAgentWork_organizationAdmin_canDecide() {
         callerHasRole(OrganizationMemberRole.ADMIN);
-        when(boardMemberQueryService.getContributorBoardIds(callerId, organizationId))
-                .thenReturn(List.of(UUID.randomUUID()));
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
-        assertThat(response.callerCanDecide()).isFalse();
+        assertThat(response.callerCanDecide()).isTrue();
     }
 
     @Test
-    void getAgentWork_ownerWhoContributesToTheBoard_canDecide() {
+    void getAgentWork_organizationOwner_canDecide() {
         callerHasRole(OrganizationMemberRole.OWNER);
-        when(boardMemberQueryService.getContributorBoardIds(callerId, organizationId)).thenReturn(List.of(boardId));
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
@@ -417,7 +413,7 @@ class AgentWorkQueryServiceImplUnitTest {
 
         assertThatThrownBy(() -> service.getAgentWork(caller, organizationId, boardId, ticketId)).isSameAs(refusal);
 
-        verifyNoInteractions(agentRunRepository, agentPlanRepository, agentPullRequestRepository, githubClient,
+        verifyNoInteractions(agentRunRepository, agentPlanReader, agentPullRequestRepository, githubClient,
                 countingReviewComments);
     }
 }

@@ -60,4 +60,23 @@ public class UserAccessHelper {
                         IdentityConstant.FIELD_ACTUAL_ROLE, role.name(),
                         IdentityConstant.FIELD_USER_ID, targetUserId.toString()));
     }
+
+    /**
+     * Passes when the actor holds at least ADMIN in the organization.
+     *
+     * @param actor          the signed-in user
+     * @param organizationId the organization of the request
+     * @throws ForbiddenException with GEN_SEC_003 and {requiredRole, actualRole} otherwise
+     */
+    public void requireAdmin(User actor, UUID organizationId) {
+        OrganizationMemberRole role = organizationAccessQueryService.verifyTenantAccess(actor, organizationId).getRole();
+        if (role.isAtLeast(OrganizationMemberRole.ADMIN)) {
+            return;
+        }
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, UserServiceLogConstant.ADMIN_REQUIRED,
+                actor.getId(), role, organizationId);
+        throw new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE,
+                Map.of(IdentityConstant.FIELD_REQUIRED_ROLE, OrganizationMemberRole.ADMIN.name(),
+                        IdentityConstant.FIELD_ACTUAL_ROLE, role.name()));
+    }
 }

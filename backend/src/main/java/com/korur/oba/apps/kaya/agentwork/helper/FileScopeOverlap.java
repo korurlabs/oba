@@ -14,10 +14,10 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 
@@ -34,7 +34,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 @RequiredArgsConstructor
 public class FileScopeOverlap {
 
-    private final AgentPlanRepository agentPlanRepository;
+    private final AgentPlanVersionRepository agentPlanVersionRepository;
     private final AgentRunRepository agentRunRepository;
     private final AgentPullRequestRepository agentPullRequestRepository;
 
@@ -45,11 +45,11 @@ public class FileScopeOverlap {
      * @param plan the approved plan
      * @return the ticket and the plan's entries it shares, empty when none
      */
-    public Optional<Overlap> findOverlap(AgentPlan plan) {
-        List<AgentPlan> building = agentPlanRepository.findPlansInBuild(plan.getOrganizationId(), plan.getTicketId(),
+    public Optional<Overlap> findOverlap(AgentPlanVersion plan) {
+        List<AgentPlanVersion> building = agentPlanVersionRepository.findPlansInBuild(plan.getOrganizationId(), plan.getTicketId(),
                 plan.getRepositoryFullName(), AgentRunKind.BUILD, AgentRunConstant.OPEN_STATES,
                 AgentPullRequestState.OPEN);
-        for (AgentPlan other : building) {
+        for (AgentPlanVersion other : building) {
             List<String> shared = sharedPaths(plan.getFileScope(), other.getFileScope());
             if (!shared.isEmpty()) {
                 return Optional.of(new Overlap(other.getTicketId(), shared));

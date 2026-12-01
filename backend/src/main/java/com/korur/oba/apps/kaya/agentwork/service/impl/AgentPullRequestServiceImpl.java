@@ -32,13 +32,13 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewSendRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewSendResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentPlanState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentConfigPathMatcher;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kaya.agentwork.helper.CiVerdict;
@@ -46,7 +46,6 @@ import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
 import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestDeliveryRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
@@ -99,7 +98,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentPullRequestDeliveryRepository agentPullRequestDeliveryRepository;
     private final AgentRunRepository agentRunRepository;
-    private final AgentPlanRepository agentPlanRepository;
+    private final AgentPlanReader agentPlanReader;
     private final AgentRunService agentRunService;
     private final AgentPullRequestValidator agentPullRequestValidator;
     private final AgentRunValidator agentRunValidator;
@@ -434,7 +433,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 ticketId, caller.getId());
         // A held run builds on the plan a person approved, never on one that lost its approval.
         if (pullRequest.getPlanId() == null
-                || agentPlanRepository.findByIdAndState(pullRequest.getPlanId(), AgentPlanState.APPROVED).isEmpty()) {
+                || agentPlanReader.findApproved(pullRequest.getPlanId()).isEmpty()) {
             throw agentRunValidator.nothingToRetry(ticketId);
         }
         UUID agentUserId = agentOf(pullRequest)

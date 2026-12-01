@@ -66,14 +66,6 @@ public final class AgentRunExceptionLogConstant {
             "Agent run finish refused, the GitHub installation has no such repository: runId={}, repository={}";
     public static final String TICKET_NOT_IN_BOARD =
             "Agent run call refused, the board has no such ticket: boardId={}, ticketId={}";
-    public static final String PLAN_NOT_FOUND =
-            "Agent plan decision refused, the ticket has no such plan: planId={}, ticketId={}";
-    public static final String PLAN_NOT_LATEST_PROPOSED = "Agent plan decision refused, the version is not the "
-            + "latest proposed one: planId={}, state={}, versionNumber={}, latestVersionNumber={}";
-    public static final String PLAN_REJECTION_COMMENT_MISSING =
-            "Agent plan rejection refused, the comment is missing: planId={}";
-    public static final String DECIDER_NOT_APPROVER = "Agent plan decision refused, the caller is not an ADMIN or "
-            + "OWNER of the organization: organizationId={}, userId={}, role={}";
     public static final String RUN_TICKET_NOT_TODO =
             "Agent plan run start refused, the ticket is not in TODO: ticketId={}, status={}";
     public static final String RUN_PLAN_APPROVED =

@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.plan.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -9,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.time.Clock;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,6 +32,7 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.util.FileHashUtil;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
@@ -41,7 +44,10 @@ import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
+import com.korur.oba.apps.kaya.plan.enums.PlanKind;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
+import com.korur.oba.apps.kaya.plan.enums.PlanVersionSource;
+import com.korur.oba.apps.kaya.plan.event.AgentPlanReviewedEvent;
 import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
@@ -65,6 +71,7 @@ public class PlanServiceImpl implements PlanService {
     private final AgentValidator agentValidator;
     private final PlanMapper planMapper;
     private final LoggingService loggingService;
+    private final ApplicationEventPublisher applicationEventPublisher;
     private final Clock clock;
 
     @Override
@@ -82,7 +89,10 @@ public class PlanServiceImpl implements PlanService {
         });
         requireValidFeedback(user, plan, version, request);
         requireLatestForDecision(user, plan, version, request.decision());
-        if (request.decision() == PlanFeedbackDecision.APPROVE) {
+        boolean agentDecision = plan.getKind() == PlanKind.AGENT && DECIDING.contains(request.decision());
+        if (agentDecision) {
+            requireAgentPlanDecider(user, organizationId, plan, version, request.decision());
+        } else if (request.decision() == PlanFeedbackDecision.APPROVE) {
             userAccessHelper.requireAdminOrSelf(user, organizationId, plan.getUserId());
         }
 
@@ -99,6 +109,14 @@ public class PlanServiceImpl implements PlanService {
         planRepository.save(plan);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_RECORDED,
                 user.getId(), request.decision(), planId, version.getNumber(), plan.getReviewState());
+        if (agentDecision) {
+            // The run the decision asks for is queued after the commit, so a decision that rolls back
+            // queues nothing.
+            applicationEventPublisher.publishEvent(new AgentPlanReviewedEvent(organizationId, plan.getTicketId(),
+                    plan.getId(), version.getId()));
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_PLAN_DECIDED,
+                    plan.getId(), plan.getTicketId(), request.decision(), version.getNumber(), user.getId());
+        }
         return planMapper.toFeedbackResponse(feedback, version.getNumber(),
                 planMapper.toReferenceResponse(user.getId(), UserDisplayNameHelper.displayNameOf(user)));
     }
@@ -116,6 +134,12 @@ public class PlanServiceImpl implements PlanService {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_NOT_OWN,
                     user.getId(), feedbackId, feedback.getReviewerId(), planId);
             throw new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE,
+                    Map.of(PlanConstant.FIELD_FEEDBACK_ID, feedbackId.toString()));
+        }
+        if (plan.getKind() == PlanKind.AGENT && DECIDING.contains(feedback.getDecision())) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_DECISION_FINAL,
+                    feedback.getDecision(), feedbackId, planId, user.getId());
+            throw new ConflictException(ExceptionDomainKayaError.PLN_AGENT_DECISION_FINAL,
                     Map.of(PlanConstant.FIELD_FEEDBACK_ID, feedbackId.toString()));
         }
         if (feedback.getDeliveredAt() != null) {
@@ -150,7 +174,10 @@ public class PlanServiceImpl implements PlanService {
             // The lock is taken before the rows are marked, so a concurrent acknowledgement or
             // withdrawal of the same rows sees them marked and lowers the count only once.
             Optional<Plan> locked = planRepository.findByIdAndOrganizationIdForUpdate(planId, principal.organizationId());
-            if (locked.isEmpty() || !locked.get().getUserId().equals(principal.userId())) {
+            // An AGENT plan's feedback reaches its agent only through the brief of the run it queues, so no
+            // session marks it delivered.
+            if (locked.isEmpty() || !locked.get().getUserId().equals(principal.userId())
+                    || locked.get().getKind() == PlanKind.AGENT) {
                 continue;
             }
             Plan plan = locked.get();
@@ -165,6 +192,79 @@ public class PlanServiceImpl implements PlanService {
                     marked, plan.getId(), sessionId, plan.getOpenFeedbackCount());
         }
         return acknowledged;
+    }
+
+    @Override
+    @Transactional
+    public PlanVersion submitAgentVersion(UUID organizationId, UUID ticketId, UUID agentUserId, UUID repositoryId,
+            String title, String content) {
+        Instant now = Instant.now(clock);
+        String planTitle = title.length() > PlanConstant.TITLE_MAX_LENGTH
+                ? title.substring(0, PlanConstant.TITLE_MAX_LENGTH)
+                : title;
+        Plan plan = planRepository.findByOrganizationIdAndTicketIdAndKind(organizationId, ticketId, PlanKind.AGENT)
+                .map((Plan found) -> lockedPlan(organizationId, found.getId()))
+                .orElseGet(() -> createAgentPlan(organizationId, ticketId, agentUserId, repositoryId, planTitle, now));
+        int number = plan.getLatestVersionNumber() + 1;
+        PlanVersion version = planVersionRepository.save(PlanVersion.builder()
+                .planId(plan.getId())
+                .number(number)
+                .source(PlanVersionSource.AGENT_RUN)
+                .content(content)
+                .contentSha256(FileHashUtil.sha256Hex(content.getBytes(StandardCharsets.UTF_8)))
+                .lineCount((int) Math.max(1, content.lines().count()))
+                .capturedAt(now)
+                .build());
+        plan.setTitle(planTitle);
+        plan.setRepositoryId(repositoryId);
+        plan.setUserId(agentUserId);
+        plan.setLatestVersionNumber(number);
+        plan.setLastChangedAt(now);
+        // A decision applies to the version it was given on, so a new version is open for review again.
+        plan.setReviewState(PlanReviewState.OPEN);
+        planRepository.save(plan);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_VERSION_ADDED,
+                number, plan.getId(), ticketId, agentUserId);
+        return version;
+    }
+
+    private Plan createAgentPlan(UUID organizationId, UUID ticketId, UUID agentUserId, UUID repositoryId,
+            String title, Instant now) {
+        Plan plan = planRepository.save(Plan.builder()
+                .organizationId(organizationId)
+                .repositoryId(repositoryId)
+                .kind(PlanKind.AGENT)
+                .ticketId(ticketId)
+                .title(title)
+                .userId(agentUserId)
+                .lastChangedAt(now)
+                .build());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_PLAN_CREATED,
+                plan.getId(), ticketId, organizationId, agentUserId);
+        return plan;
+    }
+
+    /**
+     * The rule of a decision on an AGENT plan. An approval lets an agent change a repository and a
+     * request for changes spends another plan run, so only an ADMIN or OWNER decides, never the plan's
+     * own agent, and only once per version: the decision has queued its run.
+     */
+    private void requireAgentPlanDecider(User user, UUID organizationId, Plan plan, PlanVersion version,
+            PlanFeedbackDecision decision) {
+        if (user.getId().equals(plan.getUserId())) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_PLAN_OWN_DECISION,
+                    decision, user.getId(), plan.getId());
+            throw new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE,
+                    Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString()));
+        }
+        userAccessHelper.requireAdmin(user, organizationId);
+        if (plan.getReviewState() != PlanReviewState.OPEN) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_PLAN_ALREADY_DECIDED,
+                    decision, user.getId(), plan.getId(), version.getNumber(), plan.getReviewState());
+            throw new ConflictException(ExceptionDomainKayaError.PLN_AGENT_PLAN_DECIDED,
+                    Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString(),
+                            PlanConstant.FIELD_REVIEW_STATE, plan.getReviewState().name()));
+        }
     }
 
     private Plan lockedPlan(UUID organizationId, UUID planId) {

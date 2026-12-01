@@ -18,15 +18,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentWorkflowReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kaya.agentwork.service.AgentWorkflowVersionQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
@@ -43,11 +44,13 @@ class AgentRunQueryServiceImplUnitTest {
     @Mock
     private AgentRunRepository agentRunRepository;
     @Mock
-    private AgentPlanRepository agentPlanRepository;
+    private AgentPlanVersionRepository agentPlanVersionRepository;
+    @Mock
+    private AgentPlanReader agentPlanReader;
     @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
-    private AgentWorkflowVersionQueryService agentWorkflowVersionQueryService;
+    private AgentWorkflowReader agentWorkflowReader;
     @Mock
     private AgentRunMapper agentRunMapper;
     @Mock
@@ -65,19 +68,19 @@ class AgentRunQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new AgentRunQueryServiceImpl(agentRunRepository, agentPlanRepository, agentPullRequestRepository,
-                agentWorkflowVersionQueryService, agentRunMapper, ticketQueryService, userQueryService,
-                new AgentRunValidator(loggingService));
+        service = new AgentRunQueryServiceImpl(agentRunRepository, agentPlanVersionRepository, agentPlanReader,
+                agentPullRequestRepository, agentWorkflowReader, agentRunMapper, ticketQueryService,
+                userQueryService, new AgentRunValidator(loggingService));
     }
 
     private void planMadeFrom(String title, String description) {
-        AgentPlan plan = AgentPlan.builder()
+        AgentPlanVersion plan = AgentPlanVersion.builder()
                 .id(planId)
                 .organizationId(organizationId)
                 .ticketId(ticketId)
                 .ticketSha256(AgentRunTicketText.sha256(title, description))
                 .build();
-        when(agentPlanRepository.findByIdAndOrganizationId(planId, organizationId)).thenReturn(Optional.of(plan));
+        when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(plan));
     }
 
     private void ticketReads(String title, String description) {
@@ -111,7 +114,8 @@ class AgentRunQueryServiceImplUnitTest {
 
     @Test
     void isTicketChangedSincePlan_planOfAnotherOrganization_throws404() {
-        when(agentPlanRepository.findByIdAndOrganizationId(planId, organizationId)).thenReturn(Optional.empty());
+        when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(AgentPlanVersion.builder()
+                .id(planId).organizationId(UUID.randomUUID()).ticketId(ticketId).build()));
 
         assertThatThrownBy(() -> service.isTicketChangedSincePlan(organizationId, planId))
                 .isInstanceOf(NotFoundException.class);

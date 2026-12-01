@@ -15,6 +15,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentCiFailureRef;
@@ -23,19 +24,20 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkflowRef;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentPlan;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentWorkflowReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
-import com.korur.oba.apps.kaya.agentwork.service.AgentWorkflowVersionQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
@@ -51,9 +53,10 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 public class AgentRunQueryServiceImpl implements AgentRunQueryService {
 
     private final AgentRunRepository agentRunRepository;
-    private final AgentPlanRepository agentPlanRepository;
+    private final AgentPlanVersionRepository agentPlanVersionRepository;
+    private final AgentPlanReader agentPlanReader;
     private final AgentPullRequestRepository agentPullRequestRepository;
-    private final AgentWorkflowVersionQueryService agentWorkflowVersionQueryService;
+    private final AgentWorkflowReader agentWorkflowReader;
     private final AgentRunMapper agentRunMapper;
     private final TicketQueryService ticketQueryService;
     private final UserQueryService userQueryService;
@@ -67,7 +70,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
 
     @Override
     public boolean isTicketChangedSincePlan(UUID organizationId, UUID planId) {
-        AgentPlan plan = agentPlanRepository.findByIdAndOrganizationId(planId, organizationId)
+        AgentPlanVersion plan = agentPlanVersionRepository.findById(planId)
+                .filter((AgentPlanVersion found) -> organizationId.equals(found.getOrganizationId()))
                 .orElseThrow(() -> agentRunValidator.runNotFound(planId, organizationId));
         Optional<Ticket> ticket = plan.getTicketId() == null ? Optional.empty()
                 : ticketQueryService.findEntityById(plan.getTicketId());
@@ -112,29 +116,25 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
      * fix run also the open pull request and what to fix in it: a FIX run the review comments it was sent,
      * a CI fix run the workflow runs that failed when the head's verdict turned RED.
      *
-     * Every run is served the workflow version its start recorded, read within the run's organization, so
-     * a later publish never changes what a session already follows.
+     * Every run is served the pack workflow its start recorded, read within the run's organization, so a
+     * newer pack version approved later never changes what a session already follows.
      */
     @Override
     public AgentRunBriefResponse getBrief(User agent, UUID runId) {
         AgentRun run = getRunOfAgent(agent, runId);
         Ticket ticket = ticketQueryService.findEntityById(run.getTicketId())
                 .orElseThrow(() -> agentRunValidator.ticketClosed(run));
-        AgentWorkflowRef workflow = Optional.ofNullable(run.getWorkflowVersionId())
-                .flatMap((UUID versionId) -> agentWorkflowVersionQueryService.findById(run.getOrganizationId(),
-                        versionId))
-                .map(agentRunMapper::toWorkflowRef)
-                .orElse(null);
+        AgentWorkflowRef workflow = run.getWorkflowId() == null ? null
+                : agentWorkflowReader.getServed(run.getOrganizationId(), run.getWorkflowId(), run.getKind()).workflow();
         User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
         boolean planRun = run.getKind() == AgentRunKind.PLAN;
         boolean fixRun = run.getKind() == AgentRunKind.FIX || run.getKind() == AgentRunKind.CI_FIX;
 
-        AgentPlan approvedPlan = planRun ? null : Optional.ofNullable(run.getPlanId())
-                .flatMap(agentPlanRepository::findById)
+        AgentPlanVersionView approvedPlan = planRun ? null : Optional.ofNullable(run.getPlanId())
+                .flatMap(agentPlanReader::find)
                 .orElseThrow(() -> agentRunValidator.planTextMissing(run));
         List<AgentPlanVersionRef> earlierPlans = planRun
-                ? agentRunMapper.toPlanVersionRefs(agentPlanRepository.findAllByTicketIdOrderByVersionNumberAsc(
-                        run.getTicketId()))
+                ? agentRunMapper.toPlanVersionRefs(agentPlanReader.listOfTicket(run.getTicketId()))
                 : List.of();
         List<AgentReviewComment> reviewComments = run.getKind() == AgentRunKind.FIX && run.getReviewComments() != null
                 ? run.getReviewComments()
@@ -160,7 +160,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                 agentRunMapper.toDisplayName(owner),
                 workflow,
                 agentRunMapper.toTicketRef(ticket, run),
-                approvedPlan == null ? null : approvedPlan.getRepositoryFullName(),
+                approvedPlan == null ? null : approvedPlan.row().getRepositoryFullName(),
                 planRun ? null : branchOf(ticket),
                 approvedPlan == null ? null : agentRunMapper.toPlanVersionRef(approvedPlan),
                 earlierPlans,
