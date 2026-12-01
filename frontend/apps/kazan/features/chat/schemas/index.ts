@@ -199,7 +199,7 @@ export type ChatChannelPurpose = z.infer<typeof ChatChannelPurposeSchema>;
 export const ChatChannelPurpose = ChatChannelPurposeSchema.enum;
 
 /** `PUBLIC`: every member of the organization reads it; `PRIVATE`: only the users on its member list. */
-export const ChatChannelVisibilitySchema = z.enum(["PUBLIC", "PRIVATE"]);
+export const ChatChannelVisibilitySchema = z.enum(["PUBLIC", "PRIVATE", "DIRECT"]);
 export type ChatChannelVisibility = z.infer<typeof ChatChannelVisibilitySchema>;
 export const ChatChannelVisibility = ChatChannelVisibilitySchema.enum;
 
@@ -207,6 +207,31 @@ export const ChatChannelVisibility = ChatChannelVisibilitySchema.enum;
  * The effective status of a thread. `ARCHIVED` covers an archive by hand and
  * one by inactivity; `CLOSED` is read-only and never archives by itself.
  */
+/** ONE_TO_ONE: a direct message between two people. GROUP: a group chat its owner manages. */
+export const ChatDirectKindSchema = z.enum(["ONE_TO_ONE", "GROUP"]);
+export type ChatDirectKind = z.infer<typeof ChatDirectKindSchema>;
+export const ChatDirectKind = ChatDirectKindSchema.enum;
+
+/** What a system message of a group chat records; the server writes it, nobody changes it. */
+export const ChatSystemEventSchema = z.enum([
+  "GROUP_CREATED",
+  "MEMBERS_ADDED",
+  "MEMBER_REMOVED",
+  "MEMBER_LEFT",
+  "GROUP_RENAMED",
+  "OWNER_CHANGED",
+]);
+export type ChatSystemEvent = z.infer<typeof ChatSystemEventSchema>;
+export const ChatSystemEvent = ChatSystemEventSchema.enum;
+
+/** Most people in a group chat, its owner included. */
+export const CHAT_GROUP_MAX_MEMBERS = 32;
+/** Fewest other people a group starts with; one other person is a direct message. */
+export const CHAT_GROUP_MIN_OTHERS = 2;
+export const CHAT_GROUP_NAME_MAX = 80;
+/** Most conversations one forward reaches. */
+export const CHAT_FORWARD_MAX_TARGETS = 5;
+
 export const ChatThreadStatusSchema = z.enum(["ACTIVE", "CLOSED", "ARCHIVED"]);
 export type ChatThreadStatus = z.infer<typeof ChatThreadStatusSchema>;
 export const ChatThreadStatus = ChatThreadStatusSchema.enum;
@@ -514,6 +539,16 @@ export const chatMessageResponseSchema = z.object({
    * true for its reviewers.
    */
   pullRequestShare: pullRequestShareResponseSchema.nullable(),
+  /**
+   * What a system message of a group chat records; null for every message a
+   * person wrote. The content of GROUP_RENAMED is the new name. Defaults keep
+   * copies cached before the field existed readable.
+   */
+  systemEvent: ChatSystemEventSchema.nullish().transform((value) => value ?? null),
+  /** The users a system message is about; each is in `users`. */
+  systemUserIds: z.array(z.string()).optional().default([]),
+  /** The author forwarded it from another conversation, which it does not name. */
+  forwarded: z.boolean().optional().default(false),
   /** Every author, mentioned and quoted user of the message, by user ID. */
   users: z.record(z.string(), chatUserResponseSchema),
   /**
@@ -615,6 +650,26 @@ export const chatChannelResponseSchema = z.object({
   member: z.boolean(),
   /** The member list's size for a private channel; the organization's active members for a public one. */
   memberCount: z.number(),
+  createdAt: z.string(),
+});
+
+/**
+ * A direct message or group chat the reader is in. It is a channel: its
+ * messages, unread count and realtime topic are those of the channel `id`.
+ */
+export const chatDirectConversationResponseSchema = z.object({
+  id: z.string(),
+  kind: ChatDirectKindSchema,
+  /** A group's name; null for a direct message and for a group without one. */
+  name: z.string().nullable(),
+  /** A group's owner, who alone adds, removes, renames and deletes; null for a direct message. */
+  ownerId: z.string().nullable(),
+  /** Longest-standing first, the reader included. */
+  memberIds: z.array(z.string()),
+  /** The members and the users the last message names. */
+  users: z.record(z.string(), chatUserResponseSchema),
+  lastMessage: chatMessageResponseSchema.nullable(),
+  lastActivityAt: z.string(),
   createdAt: z.string(),
 });
 
@@ -766,6 +821,14 @@ export type ChatConversationUnreadResponse = z.infer<typeof chatConversationUnre
 export type ChatChannelResponse = z.infer<typeof chatChannelResponseSchema>;
 export type ChatUnreadResponse = z.infer<typeof chatUnreadResponseSchema>;
 export type ChatMemberResponse = z.infer<typeof chatMemberResponseSchema>;
+export type ChatDirectConversationResponse = z.infer<typeof chatDirectConversationResponseSchema>;
+export interface ChatGroupCreateRequest {
+  name: string | null;
+  userIds: string[];
+}
+export interface ChatMessageForwardRequest {
+  channelIds: string[];
+}
 export type ChatMessageSignal = z.infer<typeof chatMessageSignalSchema>;
 export type ChatThreadSignal = z.infer<typeof chatThreadSignalSchema>;
 export type ChatReactionSignal = z.infer<typeof chatReactionSignalSchema>;

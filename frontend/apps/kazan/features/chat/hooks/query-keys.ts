@@ -103,6 +103,12 @@ export const CHAT_KEYS = {
   /** One message by ID, the preview of a message link; one entry per message however often it is linked. */
   message: (orgId: string, messageId: string) => [...CHAT_KEYS.all(orgId), "message", messageId] as const,
   unread: (orgId: string) => [...CHAT_KEYS.all(orgId), "unread"] as const,
+  /** The reader's direct messages and group chats, and each one's detail. */
+  directAll: (orgId: string) => [...CHAT_KEYS.all(orgId), "direct"] as const,
+  /** The inbox: every conversation, most recent activity first. */
+  directList: (orgId: string) => [...CHAT_KEYS.directAll(orgId), "list"] as const,
+  /** One conversation's `ChatDirectConversationResponse`. */
+  direct: (orgId: string, channelId: string) => [...CHAT_KEYS.directAll(orgId), channelId] as const,
 };
 
 /** Segments right after the organization ID whose data is `InfiniteData<ChatMessagePage>`. */

@@ -8,9 +8,12 @@ import type {
   ChatChannelMessageQueryParams,
   ChatChannelResponse,
   ChatChannelUpdateRequest,
+  ChatDirectConversationResponse,
+  ChatGroupCreateRequest,
   ChatMemberResponse,
   ChatMembersParams,
   ChatMessageCreateRequest,
+  ChatMessageForwardRequest,
   ChatMessagePage,
   ChatMessageQueryParams,
   ChatMessageResponse,
@@ -238,5 +241,68 @@ export async function joinChatThread(threadId: string) {
 
 export async function leaveChatThread(threadId: string) {
   const res = await api.delete<ApiResponse<ChatThreadResponse>>(API_ROUTES.chat.threadMembership(threadId));
+  return res.data;
+}
+
+// ── Direct messages ─────────────────────────────────────────────────
+
+/** The reader's direct messages and group chats, most recent activity first, each with its newest message. */
+export async function listChatDirectConversations() {
+  const res = await api.get<ApiResponse<ChatDirectConversationResponse[]>>(API_ROUTES.chat.direct);
+  return res.data;
+}
+
+/** One conversation of the reader; 404 `KAZ_NOT_015` when the reader is not in it. */
+export async function getChatDirectConversation(channelId: string) {
+  const res = await api.get<ApiResponse<ChatDirectConversationResponse>>(API_ROUTES.chat.directConversation(channelId));
+  return res.data;
+}
+
+/** The direct message with one person, created the first time; the same one on every later call. */
+export async function openChatDirect(userId: string) {
+  const res = await api.post<ApiResponse<ChatDirectConversationResponse>>(API_ROUTES.chat.direct, { userId });
+  return res.data;
+}
+
+/** A group chat the reader owns, with 2 to 31 other people; 422 `KAZ_VAL_064` otherwise. */
+export async function createChatGroup(data: ChatGroupCreateRequest) {
+  const res = await api.post<ApiResponse<ChatDirectConversationResponse>>(API_ROUTES.chat.directGroups, data);
+  return res.data;
+}
+
+/** Owner only (403 `KAZ_SEC_013`); a blank name removes it. */
+export async function renameChatGroup(channelId: string, name: string) {
+  const res = await api.put<ApiResponse<ChatDirectConversationResponse>>(API_ROUTES.chat.directConversation(channelId), {
+    name,
+  });
+  return res.data;
+}
+
+/** Owner only; people already in the group are skipped. */
+export async function addChatGroupMembers(channelId: string, userIds: string[]) {
+  const res = await api.put<ApiResponse<ChatDirectConversationResponse>>(API_ROUTES.chat.directMembers(channelId), {
+    userIds,
+  });
+  return res.data;
+}
+
+/** Owner only; the removed member loses the group and its history. */
+export async function removeChatGroupMember(channelId: string, userId: string): Promise<void> {
+  await api.delete(API_ROUTES.chat.directMember(channelId, userId));
+}
+
+/** Any member; an owner hands the group to the longest-standing member, the last member deletes it. */
+export async function leaveChatGroup(channelId: string): Promise<void> {
+  await api.delete(API_ROUTES.chat.directMembership(channelId));
+}
+
+/** Owner only; the group is gone for everyone. */
+export async function deleteChatGroup(channelId: string): Promise<void> {
+  await api.delete(API_ROUTES.chat.directConversation(channelId));
+}
+
+/** Posts a copy of the message, marked forwarded, in each conversation; it names nobody and notifies no one it names. */
+export async function forwardChatMessage(messageId: string, data: ChatMessageForwardRequest) {
+  const res = await api.post<ApiResponse<ChatMessageResponse[]>>(API_ROUTES.chat.forward(messageId), data);
   return res.data;
 }

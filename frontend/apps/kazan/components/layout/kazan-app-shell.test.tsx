@@ -28,6 +28,7 @@ const actualDarkMode = { ...(await import("@/hooks/use-dark-mode")) };
 const actualGate = { ...(await import("./app-access-gate")) };
 const actualSync = { ...(await import("./account-session-sync")) };
 const actualTitle = { ...(await import("./chat-unread-title")) };
+const actualBubble = { ...(await import("@/features/chat/components/direct/chat-direct-bubble")) };
 const actualWatcher = {
   ...(await import("@/features/incidents/components/incident-alert-watcher")),
 };
@@ -98,6 +99,10 @@ mock.module("./chat-unread-title", () => ({
   ...actualTitle,
   ChatUnreadTitle: () => <i data-effect="unread-title" />,
 }));
+mock.module("@/features/chat/components/direct/chat-direct-bubble", () => ({
+  ...actualBubble,
+  ChatDirectBubble: () => <i data-effect="direct-bubble" />,
+}));
 mock.module("@/features/incidents/components/incident-alert-watcher", () => ({
   ...actualWatcher,
   IncidentAlertWatcher: () => <i data-effect="incident-alert" />,
@@ -115,6 +120,7 @@ afterAll(() => {
   mock.module("./app-access-gate", () => actualGate);
   mock.module("./account-session-sync", () => actualSync);
   mock.module("./chat-unread-title", () => actualTitle);
+  mock.module("@/features/chat/components/direct/chat-direct-bubble", () => actualBubble);
   mock.module("@/features/incidents/components/incident-alert-watcher", () => actualWatcher);
 });
 
