@@ -22,6 +22,7 @@ import java.util.function.Supplier;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
+import com.korur.oba.apps.kaya.agentwork.support.AgentTicketFixture;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
@@ -75,6 +76,9 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
             jdbc.update("DELETE FROM kaya.agent_pull_requests WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.plans WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.agent_runs WHERE organization_id = ?", id);
+        }
+        for (UUID id : organizationIds) {
+            jdbc.update("DELETE FROM kaya.agent_tickets WHERE organization_id = ?", id);
         }
         for (UUID id : boardIds) {
             jdbc.update("DELETE FROM kazan.tickets WHERE board_id = ?", id);
@@ -413,6 +417,7 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
                 INSERT INTO kazan.tickets (id, title, key, type, mission_rank, board_id, created_by_id)
                 VALUES (?, 'ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'M'::kazan_mission_rank_enum, ?, ?)
                 """, ticketId, "KEY-" + ticketId, boardId, creator);
+        AgentTicketFixture.copyOf(jdbc, ticketId);
         return ticketId;
     }
 

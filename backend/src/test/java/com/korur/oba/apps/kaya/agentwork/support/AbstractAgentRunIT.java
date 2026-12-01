@@ -188,6 +188,7 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
      */
     protected BuildRun queuedBuildRun(String agentId) throws Exception {
         String ticketId = createTicket(new String[] {personId()});
+        AgentTicketFixture.copyOf(jdbcTemplate, UUID.fromString(ticketId));
         String servedSha256 = AgentRunTicketText.sha256(TITLE, null);
         String planRunId = jdbcTemplate.queryForObject("""
                 INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,

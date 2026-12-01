@@ -17,6 +17,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
+import com.korur.oba.apps.kaya.agentwork.support.AgentTicketFixture;
 import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -71,6 +72,9 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
             jdbc.update("DELETE FROM kaya.plans WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.agent_runs WHERE organization_id = ?", id);
         }
+        for (UUID id : organizationIds) {
+            jdbc.update("DELETE FROM kaya.agent_tickets WHERE organization_id = ?", id);
+        }
         for (UUID id : boardIds) {
             jdbc.update("DELETE FROM kazan.tickets WHERE board_id = ?", id);
             jdbc.update("DELETE FROM kazan.boards WHERE id = ?", id);
@@ -108,6 +112,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 INSERT INTO kazan.tickets (id, title, key, type, mission_rank, board_id, created_by_id)
                 VALUES (?, 'ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'M'::kazan_mission_rank_enum, ?, ?)
                 """, ticketId, "KEY-" + ticketId, boardId, creator);
+        AgentTicketFixture.copyOf(jdbc, ticketId);
         return ticketId;
     }
 
@@ -230,7 +235,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID ticket = ticket(organization, agent);
         UUID run = run(organization, ticket, agent, "PLAN", "CANCELLED");
 
-        jdbc.update("DELETE FROM kazan.tickets WHERE id = ?", ticket);
+        jdbc.update("DELETE FROM kaya.agent_tickets WHERE ticket_id = ?", ticket);
 
         assertNull(jdbc.queryForObject("SELECT ticket_id FROM kaya.agent_runs WHERE id = ?", UUID.class, run));
     }
@@ -403,7 +408,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID kayaPlan = kayaPlanOf(plan(organization, ticket, agent, run));
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> jdbc.update("DELETE FROM kazan.tickets WHERE id = ?", ticket));
+                () -> jdbc.update("DELETE FROM kaya.agent_tickets WHERE ticket_id = ?", ticket));
         assertEquals(1, rowsWithId("plans", kayaPlan));
     }
 
@@ -420,7 +425,7 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         UUID pullRequest = pullRequest(organization, pullRequestTicket, plan, buildRun, repository(), 1, "MERGED");
 
         assertThrows(DataIntegrityViolationException.class,
-                () -> jdbc.update("DELETE FROM kazan.tickets WHERE id = ?", pullRequestTicket));
+                () -> jdbc.update("DELETE FROM kaya.agent_tickets WHERE ticket_id = ?", pullRequestTicket));
         assertEquals(1, rowsWithId("agent_pull_requests", pullRequest));
     }
 

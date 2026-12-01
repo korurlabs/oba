@@ -12,10 +12,12 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
+import com.korur.oba.apps.kaya.agentwork.support.AgentTicketFixture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -44,6 +46,7 @@ class AgentRunEnqueueIT extends AbstractAgentRunIT {
     void setUpTicket() throws Exception {
         agentId = fireableAgent();
         ticketId = createTicket(personId());
+        AgentTicketFixture.copyOf(jdbcTemplate, UUID.fromString(ticketId));
     }
 
     /**
@@ -89,6 +92,7 @@ class AgentRunEnqueueIT extends AbstractAgentRunIT {
     @Test
     void assign_twoAgentsToOneTicketAtOnce_storesOneRunAndRefusesTheOtherWith409() throws Exception {
         ticketId = createTicket();
+        AgentTicketFixture.copyOf(jdbcTemplate, UUID.fromString(ticketId));
         String secondAgentId = fireableAgent();
         String pendingAgentId = fireableAgent();
         ExecutorService executor = pool(2);
