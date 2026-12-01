@@ -324,7 +324,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         Optional<AgentPullRequest> found = agentPullRequestRepository
                 .findFirstByTicketIdAndState(run.getTicketId(), AgentPullRequestState.OPEN);
         if (found.isEmpty()) {
-            return false;
+            return endWithoutOpenPullRequest(run);
         }
         AgentPullRequest snapshot = found.get();
         Classification classification = classifyHead(snapshot, run.getClassifiedHeadSha());
@@ -355,15 +355,18 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         String headSha = classification.headSha();
         AgentPullRequest pullRequest = lockOpen(pullRequestId);
         ticketQueryService.lockForUpdate(run.getTicketId());
-        if (agentRunRepository.end(run.getId(), AgentRunState.CANCELLED, AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE,
-                null, AgentRunConstant.QUEUED_STATES, clock.instant()) == 0) {
+        // A close cancels the ticket's open runs itself. A merge leaves no open pull request to hold the run
+        // on, and a run left queued would fire later on the head these files held.
+        String reason = pullRequest == null
+                ? AgentPullRequestConstant.REASON_PULL_REQUEST_ENDED
+                : AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE;
+        if (agentRunRepository.end(run.getId(), AgentRunState.CANCELLED, reason, null, AgentRunConstant.QUEUED_STATES,
+                clock.instant()) == 0) {
             return true;
         }
         if (pullRequest == null) {
-            // A close cancels the ticket's open runs itself. A merge leaves no open pull request to hold the
-            // run on, and a run left queued would fire later on the head these files held.
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_ENDED_PULL_REQUEST_ENDED, run.getId(),
-                    pullRequestId, headSha);
+                    run.getTicketId(), headSha);
             return true;
         }
         if (run.getKind() == AgentRunKind.CI_FIX) {
@@ -378,6 +381,26 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         }
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_HELD_BEFORE_FIRE, run.getId(), pullRequestId, headSha);
         holdRun(pullRequest, run.getKind(), classification.hold(), run.getAgentUserId(), headSha);
+        return true;
+    }
+
+    /**
+     * Ends a queued fix run whose ticket has no open pull request left: it merged or closed while the run
+     * waited for its fire. A close cancels the ticket's open runs itself and a merge does not, and a fix
+     * run fired without an open pull request would build on a head nobody checked.
+     *
+     * Locks the ticket before the run, the order every run end on a ticket keeps.
+     *
+     * @return true: the run is not fired, whether this ended it or it ended meanwhile
+     */
+    private boolean endWithoutOpenPullRequest(AgentRun run) {
+        ticketQueryService.lockForUpdate(run.getTicketId());
+        if (agentRunRepository.end(run.getId(), AgentRunState.CANCELLED,
+                AgentPullRequestConstant.REASON_PULL_REQUEST_ENDED, null, AgentRunConstant.QUEUED_STATES,
+                clock.instant()) > 0) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_ENDED_PULL_REQUEST_ENDED, run.getId(),
+                    run.getTicketId(), run.getClassifiedHeadSha());
+        }
         return true;
     }
 

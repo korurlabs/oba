@@ -33,6 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -256,6 +258,45 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals("OPEN", pullRequest.get("state"));
         assertEquals("CI_FIX", pullRequest.get("held_run_kind"));
         assertEquals(pushedHead, pullRequest.get("held_head_sha"));
+    }
+
+    /**
+     * The pull request merged after a CI fix run failed on it, and a person retries that run. A merge cancels
+     * no run, so the retried run waits QUEUED with no open pull request: the fire ends it instead of firing it
+     * on a head nobody checked, and reads nothing on GitHub.
+     */
+    @Test
+    void retryRun_pullRequestMergedBeforeTheFire_endsTheCiFixRunAndFiresNothing() throws Exception {
+        BuildRun build = queuedBuildRun(agentId);
+        int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
+        String pullRequestId = heldCiFixPullRequest(build, number, randomSha());
+        jdbcTemplate.update("""
+                INSERT INTO kazan.ticket_agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                                     plan_id, kind, state, finished_at, failure_reason)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, 'CI_FIX'::kazan_ticket_agent_run_kind_enum,
+                        'FAILED'::kazan_ticket_agent_run_state_enum, now(), 'VERIFICATION_FAILED')
+                """, tenant.id(), build.ticketId(), agentId, ownerUserId(tenant), build.planId());
+        jdbcTemplate.update("UPDATE kazan.ticket_agent_pull_requests SET state = "
+                + "'MERGED'::kazan_ticket_agent_pull_request_state_enum, held_run_kind = NULL, held_paths = NULL, "
+                + "held_head_sha = NULL WHERE id = ?::uuid", pullRequestId);
+
+        String retriedRunId = read(mockMvc.perform(in(tenant, post(runsOf(build.ticketId()) + "/retry"),
+                        ownerJwt(tenant), null))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.kind").value("CI_FIX"))
+                .andExpect(jsonPath("$.data.state").value("QUEUED"))
+                .andReturn(), "$.data.id");
+        awaitFireRoundsDone();
+
+        Map<String, Object> run = run(retriedRunId);
+        assertEquals("CANCELLED", run.get("state"));
+        assertEquals("PULL_REQUEST_ENDED", run.get("failure_reason"));
+        assertNull(run.get("fired_at"), "the routine was never fired for the run");
+        verify(githubClient, never()).getPullRequest(APPROVAL_REPOSITORY, number);
+        verify(githubClient, never()).listPullRequestFiles(APPROVAL_REPOSITORY, number);
+        assertEquals("MERGED", jdbcTemplate.queryForObject("SELECT state::text FROM "
+                + "kazan.ticket_agent_pull_requests WHERE id = ?::uuid", String.class, pullRequestId));
+        assertNull(heldRunKind(pullRequestId), "an ended pull request holds no run");
     }
 
     /**

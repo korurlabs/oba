@@ -788,7 +788,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubFiles(new GithubPullRequestFileListPayload(List.of(file(AGENT_CONFIG_PATH, OTHER_SHA)), true),
                     List.of(AGENT_CONFIG_PATH));
             when(agentRunRepository.end(ciFix.getId(), AgentRunState.CANCELLED,
-                    AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE, null, AgentRunConstant.QUEUED_STATES, AT))
+                    AgentPullRequestConstant.REASON_PULL_REQUEST_ENDED, null, AgentRunConstant.QUEUED_STATES, AT))
                     .thenReturn(1);
 
             boolean held = service.holdBeforeFire(ciFix);
@@ -798,6 +798,45 @@ class AgentPullRequestServiceImplUnitTest {
             assertNull(pullRequest.getHeldRunKind());
             assertEquals(1, pullRequest.getCiRoundsUsed());
             verify(agentRunTicketReporter, never()).comment(any(), any(), any(), anyString());
+        }
+
+        // A merge does not cancel the ticket's open runs, so a fix run queued before it is still waiting.
+        @Test
+        void pullRequestMergedBeforeTheFire_endsTheRunWithoutReadingGithubOrHoldingIt() {
+            AgentRun ciFix = queuedFixRun(AgentRunKind.CI_FIX);
+            when(agentPullRequestRepository.findFirstByTicketIdAndState(TICKET_ID, AgentPullRequestState.OPEN))
+                    .thenReturn(Optional.empty());
+            when(agentRunRepository.end(ciFix.getId(), AgentRunState.CANCELLED,
+                    AgentPullRequestConstant.REASON_PULL_REQUEST_ENDED, null, AgentRunConstant.QUEUED_STATES, AT))
+                    .thenReturn(1);
+
+            boolean held = service.holdBeforeFire(ciFix);
+
+            assertTrue(held, "a fix run without an open pull request is never fired");
+            InOrder order = inOrder(ticketQueryService, agentRunRepository);
+            order.verify(ticketQueryService).lockForUpdate(TICKET_ID);
+            order.verify(agentRunRepository).end(ciFix.getId(), AgentRunState.CANCELLED,
+                    AgentPullRequestConstant.REASON_PULL_REQUEST_ENDED, null, AgentRunConstant.QUEUED_STATES, AT);
+            verifyNoInteractions(githubClient, agentRunTicketReporter);
+            verify(agentPullRequestRepository, never()).findByIdForUpdate(any());
+            verify(agentRunRepository, never()).recordClassifiedHead(any(), any(), any());
+        }
+
+        // The close's own cancel ended the run meanwhile; the end changes nothing and the fire is still skipped.
+        @Test
+        void pullRequestClosedAndTheRunEndedMeanwhile_firesNothing() {
+            AgentRun fix = queuedFixRun(AgentRunKind.FIX);
+            when(agentPullRequestRepository.findFirstByTicketIdAndState(TICKET_ID, AgentPullRequestState.OPEN))
+                    .thenReturn(Optional.empty());
+            when(agentRunRepository.end(fix.getId(), AgentRunState.CANCELLED,
+                    AgentPullRequestConstant.REASON_PULL_REQUEST_ENDED, null, AgentRunConstant.QUEUED_STATES, AT))
+                    .thenReturn(0);
+
+            boolean held = service.holdBeforeFire(fix);
+
+            assertTrue(held);
+            verify(ticketQueryService).lockForUpdate(TICKET_ID);
+            verifyNoInteractions(githubClient, agentRunTicketReporter);
         }
 
         // The run was queued on GitHub's clean head; a push back to the recorded head brings agent

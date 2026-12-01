@@ -119,6 +119,12 @@ public final class AgentPullRequestConstant {
     public static final String REASON_HELD_BEFORE_FIRE = "HELD_BEFORE_FIRE";
 
     /**
+     * The pull request merged or closed before the fix run fired, so no open pull request is left for the
+     * run to build on.
+     */
+    public static final String REASON_PULL_REQUEST_ENDED = "PULL_REQUEST_ENDED";
+
+    /**
      * The run did not finish before its deadline.
      */
     public static final String REASON_DEADLINE_PASSED = "DEADLINE_PASSED";

@@ -134,13 +134,17 @@ public interface AgentPullRequestService {
      * the brief serves; agent configuration, a file list that could not be read in full, or a head
      * that moved again during the read hold the run on the pull request instead, as a hold at queueing
      * does. A held run ends CANCELLED, gives its round back and comments on the ticket, and a person's
-     * release queues it again.
+     * release queues it again. A run whose ticket has no open pull request left, because it merged or
+     * closed while the run waited, ends CANCELLED with reason PULL_REQUEST_ENDED, is not held and reads
+     * nothing on GitHub.
      *
      * Runs inside the fire claim, under the agent's fire lock, and reads GitHub before it locks the
-     * pull request row; it then locks the pull request row, the ticket and the run, in that order.
+     * pull request row; it then locks the pull request row, the ticket and the run, in that order. With
+     * no open pull request it locks the ticket and then the run.
      *
      * @param run the QUEUED run about to be claimed for a fire
-     * @return true when the run must not be fired: it was held, or it ended meanwhile
+     * @return true when the run must not be fired: it was held, its pull request ended, or it ended
+     *         meanwhile
      */
     boolean holdBeforeFire(AgentRun run);
 }
