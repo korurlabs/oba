@@ -75,7 +75,7 @@ public class TicketAgentWorkController {
      * Reads the ticket's agent work for the ticket's runs in Kaya.
      */
     @GetMapping
-    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Get agent work",
             description = "Returns the ticket's agent runs and plan versions, newest first, the open pull request "
                     + "of its agent runs or else the newest one, the counting review comments on an open pull "
