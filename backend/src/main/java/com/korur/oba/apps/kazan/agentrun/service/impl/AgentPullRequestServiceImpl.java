@@ -16,14 +16,18 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.embedded.AgentReviewComment;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentReviewSendRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentReviewSendResponse;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
@@ -35,7 +39,9 @@ import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentConfigPathMatcher;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kazan.agentrun.helper.CiVerdict;
+import com.korur.oba.apps.kazan.agentrun.helper.CountingReviewComments;
 import com.korur.oba.apps.kazan.agentrun.helper.ReviewEventFilter;
+import com.korur.oba.apps.kazan.agentrun.mapper.AgentRunMapper;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestDeliveryRepository;
@@ -45,6 +51,8 @@ import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kazan.agentrun.validator.AgentRunValidator;
+import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
+import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
@@ -60,6 +68,7 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
@@ -104,6 +113,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final Clock clock;
     private final LoggingService loggingService;
     private final EntityManager entityManager;
+    private final BoardAccessService boardAccessService;
+    private final CountingReviewComments countingReviewComments;
+    private final AgentRunMapper agentRunMapper;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -253,6 +265,117 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             throw agentPullRequestValidator.runHeldAgain(release == null ? snapshot : release.pullRequest());
         }
         return release.run().get();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public AgentReviewSendResponse sendReview(User caller, UUID organizationId, UUID boardId, UUID ticketId,
+                                              AgentReviewSendRequest request) {
+        // A send spends the agent owner's session usage, so only a person sends one.
+        agentValidator.ensureCallerIsNotAgent(caller, AgentConstant.ACTION_AGENT_RUN_CONTROL);
+        boardAccessService.verifyBoardAccess(organizationId, boardId, caller.getId(), BoardMemberRole.MEMBER);
+        Ticket ticket = ticketQueryService.findEntityById(ticketId)
+                .filter((Ticket candidate) -> candidate.getBoard() != null
+                        && boardId.equals(candidate.getBoard().getId()))
+                .orElseThrow(() -> agentRunValidator.ticketNotInBoard(boardId, ticketId));
+        AgentPullRequest snapshot = agentPullRequestRepository
+                .findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
+                .filter((AgentPullRequest candidate) -> organizationId.equals(candidate.getOrganizationId()))
+                .orElseThrow(() -> agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId));
+        if (!githubClient.isEnabledFor(organizationId)) {
+            throw agentPullRequestValidator.githubNotConfigured(ticketId, organizationId);
+        }
+        ensureFixRunPossible(ticketId, ticket.getStatus(), snapshot.getFixRunsUsed());
+        // The comments are read on GitHub before any row is locked, and stored as read, so what the agent
+        // is asked to fix is what the person saw, whatever is edited on GitHub afterwards.
+        List<AgentReviewComment> sent = selectSent(ticketId, countingReviewComments.read(snapshot),
+                request.commentIds());
+        GithubPullRequestPayload head = readHead(snapshot);
+        String headSha = head == null ? null : head.headSha();
+        AgentReviewSendResponse response = transactionTemplate.execute((TransactionStatus status) ->
+                sendLocked(caller, organizationId, ticketId, snapshot.getId(), sent, headSha));
+        if (response == null) {
+            throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
+        }
+        return response;
+    }
+
+    /**
+     * Stores the send under the pull request's row lock, then the ticket's, the order the hold before a
+     * fire and a close keep. The ticket and the fix runs left are checked again, since a run may have
+     * ended, been queued or pushed while GitHub was read.
+     *
+     * @param headSha the pull request's head read on GitHub for this send, or null when it could not be
+     *                read, which leaves the check of the changed files to the moment the run fires
+     */
+    private AgentReviewSendResponse sendLocked(User caller, UUID organizationId, UUID ticketId, UUID pullRequestId,
+                                               List<AgentReviewComment> sent, String headSha) {
+        AgentPullRequest pullRequest = lockOpen(pullRequestId);
+        if (pullRequest == null) {
+            throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
+        }
+        ticketQueryService.lockForUpdate(ticketId);
+        TicketStatus status = ticketQueryService.findEntityById(ticketId).map(Ticket::getStatus)
+                .orElse(TicketStatus.DONE);
+        ensureFixRunPossible(ticketId, status, pullRequest.getFixRunsUsed());
+        UUID agentUserId = agentOf(pullRequest)
+                .orElseThrow(() -> agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId));
+        if (hasOpenRun(ticketId)) {
+            pullRequest.setFixPending(true);
+            pullRequest.setPendingReviewComments(sent);
+            pullRequest.setPendingSentByUserId(caller.getId());
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, REVIEW_PENDING, pullRequest.getId(), ticketId,
+                    sent.size(), caller.getId());
+            return new AgentReviewSendResponse(true, null, sent.size());
+        }
+        // A held run was held on the head whose agent configuration paths the send dialog showed, so the
+        // send releases it on that head; a head pushed since is read again before the run fires.
+        String classifiedHeadSha = pullRequest.getHeldRunKind() != null ? pullRequest.getHeldHeadSha() : headSha;
+        pullRequest.setHeldRunKind(null);
+        pullRequest.setHeldPaths(null);
+        pullRequest.setHeldHeadSha(null);
+        AgentRun run = queueRun(pullRequest, AgentRunKind.FIX, agentUserId, sent, caller.getId(), classifiedHeadSha)
+                .orElseThrow(() -> agentPullRequestValidator.agentNotFireable(ticketId, agentUserId));
+        clearPendingFix(pullRequest);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, REVIEW_SENT, pullRequest.getId(), ticketId, run.getId(),
+                sent.size(), caller.getId());
+        return new AgentReviewSendResponse(false, agentRunMapper.toResponse(run), sent.size());
+    }
+
+    /**
+     * Refuses a send that can never become a FIX run: the ticket is done, or the pull request used every
+     * FIX run.
+     */
+    private void ensureFixRunPossible(UUID ticketId, TicketStatus status, int fixRunsUsed) {
+        if (status == TicketStatus.DONE) {
+            throw agentRunValidator.ticketDone(ticketId);
+        }
+        int maxFixRuns = agentPullRequestProperties.getMaxFixRuns();
+        if (fixRunsUsed >= maxFixRuns) {
+            throw agentRunValidator.fixRunsUsed(ticketId, maxFixRuns);
+        }
+    }
+
+    /**
+     * Picks the selected comments from the counting ones, oldest first, so the agent reads the review in
+     * the order it was written. A repeated ID is sent once.
+     *
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException for an ID that is not a
+     *         counting comment still to send
+     */
+    private List<AgentReviewComment> selectSent(UUID ticketId, List<AgentReviewComment> counting,
+                                                List<Long> commentIds) {
+        Set<Long> selected = new LinkedHashSet<>(commentIds);
+        Set<Long> countingIds = new LinkedHashSet<>();
+        for (AgentReviewComment comment : counting) {
+            countingIds.add(comment.id());
+        }
+        for (Long id : selected) {
+            if (!countingIds.contains(id)) {
+                throw agentRunValidator.commentNotCounting(ticketId, id);
+            }
+        }
+        return counting.stream().filter((AgentReviewComment comment) -> selected.contains(comment.id())).toList();
     }
 
     /**

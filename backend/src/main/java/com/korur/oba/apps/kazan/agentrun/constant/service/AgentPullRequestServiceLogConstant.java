@@ -61,4 +61,8 @@ public final class AgentPullRequestServiceLogConstant {
             "Fix run ended instead of fired, its pull request is no longer open: runId={}, ticketId={}, headSha={}";
     public static final String PENDING_FIX_FAILED =
             "Pending fix run could not be queued: pullRequestId={}";
+    public static final String REVIEW_SENT = "Review sent to agent, a FIX run is queued: pullRequestId={}, ticketId={}, "
+            + "runId={}, comments={}, sentByUserId={}";
+    public static final String REVIEW_PENDING = "Review sent to agent while a run is open, it waits on the pull "
+            + "request: pullRequestId={}, ticketId={}, comments={}, sentByUserId={}";
 }

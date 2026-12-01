@@ -11,12 +11,14 @@ public final class AgentPullRequestExceptionLogConstant {
         // Private constructor to prevent instantiation
     }
 
-    public static final String PULL_REQUEST_NOT_FOUND =
-            "Held run not released, the ticket has no open pull request of an agent run: ticketId={}, organizationId={}";
+    public static final String PULL_REQUEST_NOT_FOUND = "Held run not released or review not sent, the ticket has no "
+            + "open pull request of an agent run: ticketId={}, organizationId={}";
     public static final String RUN_NOT_HELD =
             "Held run not released, no run is held on the pull request: pullRequestId={}, ticketId={}";
     public static final String AGENT_NOT_FIREABLE =
-            "Held run not released, the agent cannot be fired: ticketId={}, agentUserId={}";
+            "Held run not released or review not sent, the agent cannot be fired: ticketId={}, agentUserId={}";
     public static final String RUN_HELD_AGAIN =
             "Held run not released, the pull request's new head holds it again: pullRequestId={}, ticketId={}";
+    public static final String GITHUB_NOT_CONFIGURED =
+            "Review not sent, GitHub is not connected for the organization: ticketId={}, organizationId={}";
 }

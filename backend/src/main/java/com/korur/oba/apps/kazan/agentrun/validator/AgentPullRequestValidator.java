@@ -49,6 +49,21 @@ public class AgentPullRequestValidator {
     }
 
     /**
+     * Builds the refusal for a review sent while the organization has no GitHub connection, so the
+     * comments to send cannot be read.
+     *
+     * @param ticketId       the ticket
+     * @param organizationId the caller's organization
+     * @return NOT_GITHUB_NOT_CONFIGURED naming the ticket
+     */
+    public NotFoundException githubNotConfigured(UUID ticketId, UUID organizationId) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentPullRequestExceptionLogConstant.GITHUB_NOT_CONFIGURED,
+                ticketId, organizationId);
+        return new NotFoundException(ExceptionDomainKazanError.NOT_GITHUB_NOT_CONFIGURED,
+                Map.of(AgentPullRequestConstant.FIELD_TICKET_ID, ticketId.toString()));
+    }
+
+    /**
      * Ensures a run is held on the pull request, so a release never queues a run nobody held.
      *
      * @param pullRequest the pull request, read under its row lock

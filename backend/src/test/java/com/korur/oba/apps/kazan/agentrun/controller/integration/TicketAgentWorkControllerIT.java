@@ -10,15 +10,27 @@ import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunSweepService;
 import com.korur.oba.apps.kazan.agentrun.support.AbstractAgentRunIT;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
+import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
+import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -27,9 +39,14 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
     private static final String AGENT_ACTION_REFUSED = "AGT_SEC_002";
     private static final String SHARED_DIRECTORY = "backend/src/";
+    private static final long DIFF_COMMENT_ID = 7_000_001L;
+    private static final long ISSUE_COMMENT_ID = 7_000_002L;
 
     @Autowired
     private AgentRunSweepService agentRunSweepService;
+
+    @Autowired
+    private GithubClient githubClient;
 
     private String agentId;
     private String token;
@@ -291,5 +308,158 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_AGENT_RUN_CONTROL));
 
         assertEquals(1L, runsOfKind(ticketId, "PLAN"));
+    }
+
+    // ---------- send review ----------
+
+    /**
+     * An open pull request of the build run on a head GitHub reports too, with one diff comment and one
+     * conversation comment that count. The build run ended unless it is to stay open.
+     */
+    private PullRequestUnderReview pullRequestUnderReview(boolean buildEnded) throws Exception {
+        BuildRun build = queuedBuildRun(agentId);
+        if (buildEnded) {
+            jdbcTemplate.update("UPDATE kazan.ticket_agent_runs SET state = 'SUCCEEDED'::kazan_ticket_agent_run_state_enum, "
+                    + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        }
+        // A pull request number is unique per repository across every test class, so each test draws its own.
+        int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
+        String headSha = randomSha();
+        String url = "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number;
+        String pullRequestId = jdbcTemplate.queryForObject("""
+                INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                              repository_full_name, number, url, head_branch, head_sha)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/review', ?)
+                RETURNING id::text
+                """, String.class, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY,
+                number, url, headSha);
+        doReturn(true).when(githubClient).isEnabledFor(tenant.organization().getId());
+        doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, "agent-bot",
+                Instant.parse("2026-11-30T08:00:00Z"), url, "claude/review", "main", headSha, APPROVAL_REPOSITORY, 1)))
+                .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
+        doReturn(List.of()).when(githubClient).listReviews(APPROVAL_REPOSITORY, number);
+        stubDiffComment(number, "Rename this");
+        doReturn(List.of(new GithubIssueCommentPayload(ISSUE_COMMENT_ID, "reviewer-two", "User", "And add a test",
+                url + "#issuecomment-" + ISSUE_COMMENT_ID, Instant.parse("2026-11-30T09:10:00Z"))))
+                .when(githubClient).listIssueComments(APPROVAL_REPOSITORY, number);
+        return new PullRequestUnderReview(build, pullRequestId, number);
+    }
+
+    private void stubDiffComment(int number, String body) {
+        doReturn(List.of(new GithubReviewCommentPayload(DIFF_COMMENT_ID, null, null, "reviewer-one", "User", body,
+                "src/menu.ts", "c1", "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number + "#discussion_r"
+                        + DIFF_COMMENT_ID, Instant.parse("2026-11-30T09:00:00Z"))))
+                .when(githubClient).listReviewComments(APPROVAL_REPOSITORY, number);
+    }
+
+    private record PullRequestUnderReview(BuildRun build, String pullRequestId, int number) {
+    }
+
+    private static String commentIds(long... ids) {
+        StringBuilder joined = new StringBuilder();
+        for (long id : ids) {
+            joined.append(joined.isEmpty() ? "" : ",").append(id);
+        }
+        return "{\"commentIds\":[" + joined + "]}";
+    }
+
+    private static String randomSha() {
+        byte[] bytes = new byte[20];
+        ThreadLocalRandom.current().nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
+    }
+
+    private Map<String, Object> pullRequestRow(String pullRequestId) {
+        return jdbcTemplate.queryForMap("SELECT fix_pending, pending_review_comments::text AS pending, "
+                + "pending_sent_by_user_id::text AS sent_by, fix_runs_used FROM kazan.ticket_agent_pull_requests "
+                + "WHERE id = ?::uuid", pullRequestId);
+    }
+
+    @Test
+    void sendReview_noOpenRun_answers201AndServesTheCommentsAsTheyReadAtTheSend() throws Exception {
+        PullRequestUnderReview review = pullRequestUnderReview(true);
+
+        String runId = read(mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId())
+                                + "/agent-runs/send-review"), ownerJwt(tenant),
+                        commentIds(ISSUE_COMMENT_ID, DIFF_COMMENT_ID)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.fixPending").value(false))
+                .andExpect(jsonPath("$.data.commentCount").value(2))
+                .andExpect(jsonPath("$.data.run.kind").value("FIX"))
+                .andExpect(jsonPath("$.data.run.state").value("QUEUED"))
+                .andExpect(jsonPath("$.data.run.agentUserId").value(agentId))
+                .andReturn(), "$.data.run.id");
+
+        Map<String, Object> stored = jdbcTemplate.queryForMap("SELECT sent_by_user_id::text AS sent_by, "
+                + "plan_id::text AS plan_id FROM kazan.ticket_agent_runs WHERE id = ?::uuid", runId);
+        assertEquals(ownerUserId(tenant), stored.get("sent_by"));
+        assertEquals(review.build().planId(), stored.get("plan_id"));
+        assertEquals(1, pullRequestRow(review.pullRequestId()).get("fix_runs_used"));
+        // An edit on GitHub after the send does not change what the agent is asked to fix.
+        stubDiffComment(review.number(), "Edited after the send");
+        awaitFired(runId);
+        mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + runId + "/start"),
+                        "{\"sessionId\":\"session-review\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.reviewComments.length()").value(2))
+                .andExpect(jsonPath("$.data.reviewComments[0].id").value(DIFF_COMMENT_ID))
+                .andExpect(jsonPath("$.data.reviewComments[0].body").value("Rename this"))
+                .andExpect(jsonPath("$.data.reviewComments[0].path").value("src/menu.ts"))
+                .andExpect(jsonPath("$.data.reviewComments[1].id").value(ISSUE_COMMENT_ID));
+    }
+
+    @Test
+    void sendReview_runOpen_answers202AndKeepsTheCommentsUntilTheRunEnds() throws Exception {
+        PullRequestUnderReview review = pullRequestUnderReview(false);
+
+        mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId()) + "/agent-runs/send-review"),
+                        ownerJwt(tenant), commentIds(DIFF_COMMENT_ID)))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.fixPending").value(true))
+                .andExpect(jsonPath("$.data.commentCount").value(1))
+                .andExpect(jsonPath("$.data.run").doesNotExist());
+
+        Map<String, Object> pullRequest = pullRequestRow(review.pullRequestId());
+        assertEquals(true, pullRequest.get("fix_pending"));
+        assertEquals(ownerUserId(tenant), pullRequest.get("sent_by"));
+        assertTrue(((String) pullRequest.get("pending")).contains("Rename this"));
+        assertEquals(0, pullRequest.get("fix_runs_used"));
+        assertEquals(0L, runsOfKind(review.build().ticketId(), "FIX"));
+    }
+
+    @Test
+    void sendReview_idThatIsNotACountingComment_answers422AndQueuesNothing() throws Exception {
+        PullRequestUnderReview review = pullRequestUnderReview(true);
+
+        mockMvc.perform(in(tenant, post(ticketPath(review.build().ticketId()) + "/agent-runs/send-review"),
+                        ownerJwt(tenant), commentIds(DIFF_COMMENT_ID, 1L)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_082"));
+
+        assertEquals(0L, runsOfKind(review.build().ticketId(), "FIX"));
+        assertEquals(false, pullRequestRow(review.pullRequestId()).get("fix_pending"));
+    }
+
+    @Test
+    void sendReview_agentsOwnToken_answers403AgentActionRefusedAndQueuesNothing() throws Exception {
+        PullRequestUnderReview review = pullRequestUnderReview(true);
+
+        mockMvc.perform(asAgent(token, post(ticketPath(review.build().ticketId()) + "/agent-runs/send-review"),
+                        commentIds(DIFF_COMMENT_ID)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED))
+                .andExpect(jsonPath("$.error.errorValues.action").value(AgentConstant.ACTION_AGENT_RUN_CONTROL));
+
+        assertEquals(0L, runsOfKind(review.build().ticketId(), "FIX"));
+    }
+
+    @Test
+    void sendReview_ticketWithoutAPullRequest_answers404() throws Exception {
+        String ticketId = ticketWithEndedPlanRun();
+
+        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/send-review"), ownerJwt(tenant),
+                        commentIds(DIFF_COMMENT_ID)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_030"));
     }
 }

@@ -140,6 +140,12 @@ public final class AgentPullRequestConstant {
      */
     public static final String ACTION_AGENT_RUN_RELEASE = "AGENT_RUN_RELEASE";
 
+    /**
+     * The most counting comments one "Send review to agent" may name, so one FIX run's brief stays a size a
+     * session reads in full.
+     */
+    public static final int MAX_SENT_REVIEW_COMMENTS = 100;
+
     // ── Ticket comments, written in the agent's name ────────────────────────
 
     /**

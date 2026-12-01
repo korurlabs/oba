@@ -328,6 +328,21 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     Optional<AgentRun> findFirstByTicketIdOrderByCreatedAtDesc(UUID ticketId);
 
     /**
+     * Finds when the ticket's newest run of one kind that took its review comments was created: a run
+     * still QUEUED or one that started. A run cancelled before it started never served its comments,
+     * so it is left out and they count again.
+     *
+     * @param ticketId the ticket
+     * @param kind     the run kind, FIX for the runs that serve review comments
+     * @param queued   the QUEUED state
+     * @return the creation time, or empty when no such run exists
+     */
+    @Query("SELECT MAX(r.createdAt) FROM AgentRun r WHERE r.ticketId = :ticketId AND r.kind = :kind "
+            + "AND (r.startedAt IS NOT NULL OR r.state = :queued)")
+    Optional<Instant> findLatestServedCreatedAt(@Param("ticketId") UUID ticketId, @Param("kind") AgentRunKind kind,
+                                                @Param("queued") AgentRunState queued);
+
+    /**
      * Reads a run's state from the database, never from the persistence context, so a caller that loaded
      * the run earlier in its transaction sees an end another transaction committed since.
      *

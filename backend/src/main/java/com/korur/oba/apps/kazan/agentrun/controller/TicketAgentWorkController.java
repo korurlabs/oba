@@ -25,10 +25,13 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.agentrun.constant.controller.AgentRunControllerLogConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.controller.AgentRunControllerResponseConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.request.AgentPlanDecisionRequest;
+import com.korur.oba.apps.kazan.agentrun.dto.request.AgentReviewSendRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunStartByUserRequest;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentPlanVersionResponse;
+import com.korur.oba.apps.kazan.agentrun.dto.response.AgentReviewSendResponse;
 import com.korur.oba.apps.kazan.agentrun.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kazan.agentrun.service.AgentPlanService;
+import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -58,6 +61,7 @@ public class TicketAgentWorkController {
 
     private final AgentPlanService agentPlanService;
     private final AgentRunService agentRunService;
+    private final AgentPullRequestService agentPullRequestService;
     private final LoggingService loggingService;
 
     /**
@@ -138,5 +142,47 @@ public class TicketAgentWorkController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.START_PLAN_RUN_COMPLETED);
 
         return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_PLAN_RUN_QUEUED, response);
+    }
+
+    /**
+     * Sends the selected counting review comments of the ticket's open pull request to its agent.
+     */
+    @PostMapping("/agent-runs/send-review")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Send review to agent",
+            description = "Sends the selected counting review comments of the ticket's open pull request to the "
+                    + "agent as they read now: queues a FIX run, or waits for the ticket's open run to end and "
+                    + "queues it then. A run held on agent configuration paths is released by the send")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "202", description = "A run is open; the FIX run follows when it ends"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
+                    + "an invalid body"),
+            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), or the caller is "
+                    + "not a MEMBER of the board"),
+            @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004), no open "
+                    + "pull request of an agent run (KAZ_NOT_030) or no GitHub connection (KAZ_NOT_016)"),
+            @ApiResponse(responseCode = "409", description = "The ticket is done (KAZ_STA_044), the pull request "
+                    + "used its FIX runs (KAZ_STA_042) or the agent cannot be fired (KAZ_STA_036)"),
+            @ApiResponse(responseCode = "422", description = "An ID is not a counting comment still to send "
+                    + "(KAZ_VAL_082)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentReviewSendResponse>> sendReview(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID boardId,
+            @PathVariable UUID ticketId,
+            @Valid @RequestBody AgentReviewSendRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SEND_REVIEW_REQUEST);
+
+        AgentReviewSendResponse response = agentPullRequestService.sendReview(user, organizationId, boardId,
+                ticketId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SEND_REVIEW_COMPLETED);
+
+        return response.fixPending()
+                ? ResponseUtil.accepted(AgentRunControllerResponseConstant.RESPONSE_REVIEW_PENDING, response)
+                : ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_REVIEW_SENT, response);
     }
 }
