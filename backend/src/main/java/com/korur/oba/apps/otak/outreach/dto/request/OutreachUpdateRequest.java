@@ -20,6 +20,7 @@ import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
  * Request payload used to change an outreach that was not sent: its contact, its title
  * and, for a MAIL outreach, the subject, body and language of its own mail. The relation and
  * the type are fixed after create; the attachments are replaced through their own endpoint.
+ * The signature of the mail is part of this full update.
  *
  * A full update: every field replaces the stored value. The mail is required for a MAIL
  * outreach and must be null for a WHATSAPP or CALL one, which has no mail; field annotations
@@ -38,6 +39,9 @@ import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
  * @param mail      the new subject, body and language of the outreach's mail; null for
  *                  WHATSAPP and CALL
  * @param campaignId the campaign of the organization the outreach belongs to, or null for none
+ * @param signatureTemplateId the SIGNATURE document template of the organization the mail is sent
+ *                  with, in the new mail's language; null removes the signature; always null for
+ *                  WHATSAPP and CALL
  * @see com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#update
  */
 @Schema(description = "Outreach update request; replaces the contact, the title and, for MAIL, the mail")
@@ -61,6 +65,11 @@ public record OutreachUpdateRequest(
 
         @Schema(description = "Campaign of the organization the outreach belongs to; null for none", nullable = true,
                 example = "3b7c9d1e-4f5a-4b6c-8d7e-9f0a1b2c3d4e")
-        UUID campaignId
+        UUID campaignId,
+
+        @Schema(description = "SIGNATURE document template of the organization placed below the mail's body when "
+                + "it is sent; in the mail's language; null for no signature and for WHATSAPP and CALL", nullable = true,
+                example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
+        UUID signatureTemplateId
 ) {
 }

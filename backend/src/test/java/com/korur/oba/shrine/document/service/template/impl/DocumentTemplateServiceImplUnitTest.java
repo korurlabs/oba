@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -43,6 +44,7 @@ import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.helper.common.StoredDocumentFiles;
+import com.korur.oba.shrine.document.helper.template.SignatureHtmlFilter;
 import com.korur.oba.shrine.document.mapper.template.DocumentTemplateMapperImpl;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
 import com.korur.oba.shrine.document.validator.template.DocumentTemplateValidator;
@@ -94,7 +96,8 @@ class DocumentTemplateServiceImplUnitTest {
         service = new DocumentTemplateServiceImpl(documentTemplateRepository,
                 new DocumentTemplateMapperImpl(blobUrlRewriterMapper),
                 new DocumentTemplateValidator(documentTemplateRepository, loggingService),
-                documentFileStorage, attachmentService, legalEntityQueryService, loggingService);
+                documentFileStorage, new SignatureHtmlFilter(loggingService), attachmentService,
+                legalEntityQueryService, loggingService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
         lenient().when(blobUrlRewriterMapper.rewriteBlobUrl(any()))
@@ -244,6 +247,22 @@ class DocumentTemplateServiceImplUnitTest {
         }
 
         @Test
+        void templateWithFilesIntoSignature_throwsTypeLockedAndSavesNothing() {
+            // Arrange
+            UUID templateId = UUID.randomUUID();
+            when(documentTemplateRepository.findByIdAndOrganizationId(templateId, organizationId))
+                    .thenReturn(Optional.of(stored(templateId, DocumentType.NDA)));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.update(organizationId, user, templateId,
+                    new DocumentTemplateUpdateRequest(DocumentType.SIGNATURE, "Stored", DocumentLanguage.NL, null)))
+                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainDocumentError.STA_DOCUMENT_TEMPLATE_TYPE_LOCKED.getCode()));
+            verify(documentTemplateRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
         void nullLegalEntity_clearsTheStoredOne() {
             // Arrange
             UUID templateId = UUID.randomUUID();
@@ -372,6 +391,49 @@ class DocumentTemplateServiceImplUnitTest {
             assertThatThrownBy(() -> service.replaceFiles(organizationId, user, templateId, html, pdf)).isSameAs(failure);
             verify(documentFileStorage).deleteQuietly("https://blob/new.html", "https://blob/new.pdf");
             verify(documentFileStorage, never()).deleteQuietly("https://blob/old.html", "https://blob/old.pdf");
+        }
+
+        @Test
+        void signatureTemplate_storesOnlyTheFilteredSignatureTableAndNeedsNoPdf() {
+            // Arrange
+            UUID templateId = UUID.randomUUID();
+            DocumentTemplate template = stored(templateId, DocumentType.SIGNATURE);
+            template.setPdfBlobUrl(null);
+            when(documentTemplateRepository.findByIdAndOrganizationId(templateId, organizationId))
+                    .thenReturn(Optional.of(template));
+            when(documentFileStorage.readHtmlPart(html)).thenReturn("<html><body><script>x()</script>"
+                    + "<table id=\"signature\"><tr><td>Jan</td></tr></table></body></html>");
+            when(documentFileStorage.storeSignature(any(), isNull()))
+                    .thenReturn(new StoredDocumentFiles("https://blob/new.html", null));
+            when(documentTemplateRepository.saveAndFlush(template)).thenReturn(template);
+
+            // Act
+            DocumentTemplateDetailResponse response = service.replaceFiles(organizationId, user, templateId, html, null);
+
+            // Assert
+            verify(documentFileStorage).storeSignature(
+                    "<table id=\"signature\"><tbody><tr><td>Jan</td></tr></tbody></table>", null);
+            verify(documentFileStorage, never()).store(any(), any());
+            assertThat(response.ready()).isTrue();
+            assertThat(response.pdfUrl()).isNull();
+        }
+
+        @Test
+        void signatureWithScriptInTheTable_throwsRefusedAndStoresNothing() {
+            // Arrange
+            UUID templateId = UUID.randomUUID();
+            when(documentTemplateRepository.findByIdAndOrganizationId(templateId, organizationId))
+                    .thenReturn(Optional.of(stored(templateId, DocumentType.SIGNATURE)));
+            when(documentFileStorage.readHtmlPart(html))
+                    .thenReturn("<table id=\"signature\"><tr><td><script>x()</script></td></tr></table>");
+
+            // Act and assert
+            assertThatThrownBy(() -> service.replaceFiles(organizationId, user, templateId, html, null))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainDocumentError.VAL_SIGNATURE_HTML_REFUSED.getCode()));
+            verify(documentFileStorage, never()).storeSignature(any(), any());
+            verify(documentTemplateRepository, never()).saveAndFlush(any());
         }
 
         @Test

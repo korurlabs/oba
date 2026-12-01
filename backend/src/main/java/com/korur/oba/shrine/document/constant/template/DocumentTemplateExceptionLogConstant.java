@@ -39,4 +39,21 @@ public final class DocumentTemplateExceptionLogConstant {
      */
     public static final String ENTITY_TYPE_NOT_ATTACHABLE =
             "Document template copy refused, entity type not attachable: templateId={}, entityType={}";
+
+    /**
+     * Log message for an uploaded signature HTML that has no signature table or holds refused content.
+     */
+    public static final String SIGNATURE_HTML_REFUSED = "Signature HTML refused: reason={}";
+
+    /**
+     * Log message for a type change into or out of SIGNATURE of a template that already has files.
+     */
+    public static final String TEMPLATE_TYPE_LOCKED =
+            "Document template type change refused, files stored: id={}, type={}, requestedType={}";
+
+    /**
+     * Log message for a SIGNATURE template used as a document or an attachment.
+     */
+    public static final String SIGNATURE_NOT_ATTACHABLE =
+            "Document template refused, a signature is not a document: id={}";
 }
