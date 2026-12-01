@@ -102,6 +102,10 @@ async function refreshDirect(
     channelId
       ? queryClient.invalidateQueries({ queryKey: chatKeys.direct(orgId, channelId) })
       : undefined,
+    // The change wrote a system message the conversation shows.
+    channelId
+      ? queryClient.invalidateQueries({ queryKey: chatKeys.channel(orgId, channelId) })
+      : undefined,
     queryClient.invalidateQueries({ queryKey: chatKeys.unread(orgId) }),
   ]);
 }

@@ -90,6 +90,8 @@ async function refreshDirect(queryClient: QueryClient, orgId: string, channelId?
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.directList(orgId) }),
     channelId ? queryClient.invalidateQueries({ queryKey: CHAT_KEYS.direct(orgId, channelId) }) : undefined,
+    // The change wrote a system message the conversation shows.
+    channelId ? queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channel(orgId, channelId) }) : undefined,
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(orgId) }),
   ]);
 }

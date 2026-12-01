@@ -23,6 +23,7 @@ import {
 import {
   chatSignalSchema,
   chatUserSignalSchema,
+  type ChatChannelResponse,
   type ChatChannelSignal,
   type ChatMemberResponse,
   type ChatMessageResponse,
@@ -106,7 +107,12 @@ async function applyChannelListChanged(
   orgId: string,
   signal: ChatChannelSignal,
 ): Promise<void> {
+  // A channel the channel list does not hold is a direct conversation, whose every change
+  // (renamed, people added or removed, someone left) writes a system message into it.
+  const channels = queryClient.getQueryData<ChatChannelResponse[]>(CHAT_KEYS.channels(orgId));
+  const direct = !!channels && !channels.some((channel) => channel.id === signal.channelId);
   await Promise.all([
+    direct ? queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channel(orgId, signal.channelId) }) : undefined,
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channels(orgId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.channelMembers(orgId, signal.channelId) }),
     queryClient.invalidateQueries({ queryKey: CHAT_KEYS.unread(orgId) }),

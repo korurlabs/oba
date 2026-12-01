@@ -38,6 +38,7 @@ import {
   CHAT_TYPING_TIMEOUT_MS,
   chatSignalSchema,
   chatUserSignalSchema,
+  type ChatChannelResponse,
   type ChatConversationUnreadResponse,
   type ChatMemberResponse,
   type ChatMessageResponse,
@@ -140,8 +141,16 @@ export function useChatChannelListRealtime(): void {
     }
     const signal = parsed.data;
     if (signal.type === "CHANNEL_CHANGED") {
+      // A channel the channel list does not hold is a direct conversation, whose every change
+      // writes a system message into it.
+      const channels = queryClient.getQueryData<ChatChannelResponse[]>(chatKeys.channels(orgId));
+      const direct: boolean =
+        !!channels && !channels.some((channel) => channel.id === signal.channelId);
       runSignalTask(
         Promise.all([
+          direct
+            ? queryClient.invalidateQueries({ queryKey: chatKeys.channel(orgId, signal.channelId) })
+            : undefined,
           queryClient.invalidateQueries({ queryKey: chatKeys.channels(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.membersAll(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.unread(orgId) }),
