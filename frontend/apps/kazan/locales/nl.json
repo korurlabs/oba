@@ -2393,5 +2393,148 @@
     "save": "Standaard opslaan",
     "reset": "Herstellen naar ingebouwde indeling",
     "discard": "Wijzigingen negeren"
+  },
+  "agentWork": {
+    "title": "Agentwerk",
+    "loading": "Agentwerk laden...",
+    "loadFailed": "Het agentwerk kon niet worden geladen.",
+    "retryLoad": "Opnieuw proberen",
+    "actionFailed": "Dat is niet gelukt.",
+    "start": {
+      "button": "{name} starten",
+      "notTodo": "Niet gestart: het ticket staat niet op TODO.",
+      "capReached": "Niet gestart: een agent maakt hoogstens {cap} plannen voor een ticket in {hours} uur. Probeer het later opnieuw.",
+      "planApproved": "Het plan is goedgekeurd, dus er start geen nieuwe planrun. Gebruik Opnieuw als de build mislukte."
+    },
+    "runs": {
+      "title": "Runs",
+      "empty": "Nog geen agentruns.",
+      "kind": {
+        "PLAN": "Plan",
+        "BUILD": "Build",
+        "FIX": "Reviewfix",
+        "CI_FIX": "CI-fix"
+      },
+      "state": {
+        "QUEUED": "In de wachtrij",
+        "RUNNING": "Bezig",
+        "SUCCEEDED": "Geslaagd",
+        "FAILED": "Mislukt",
+        "TIMED_OUT": "Tijd verstreken",
+        "CANCELLED": "Geannuleerd"
+      },
+      "created": "Aangemaakt",
+      "started": "Gestart",
+      "finished": "Klaar",
+      "deadline": "Deadline",
+      "failureReason": "Reden",
+      "session": "Sessie openen",
+      "cancel": "Run annuleren",
+      "retry": "Opnieuw"
+    },
+    "plans": {
+      "title": "Plannen",
+      "version": "Plan v{version}",
+      "state": {
+        "PROPOSED": "Wacht op goedkeuring",
+        "APPROVED": "Goedgekeurd",
+        "REJECTED": "Afgewezen",
+        "SUPERSEDED": "Vervangen"
+      },
+      "repository": "Repository",
+      "fileScope": "Bestanden die het wijzigt",
+      "noFileScope": "Geen bestanden genoemd.",
+      "decided": "Besloten door {name} op {time}",
+      "decisionComment": "Opmerking",
+      "approve": "Goedkeuren",
+      "reject": "Afwijzen",
+      "ticketChanged": {
+        "title": "Het ticket is na dit plan gewijzigd",
+        "description": "De agent plande op basis van de titel en beschrijving hieronder. Controleer of het plan nog bij het ticket past voordat je besluit.",
+        "servedTitle": "Titel die het plan gebruikte",
+        "servedDescription": "Beschrijving die het plan gebruikte"
+      }
+    },
+    "decision": {
+      "approveTitle": "Plan v{version} goedkeuren",
+      "rejectTitle": "Plan v{version} afwijzen",
+      "approveDescription": "De agent begint dit plan te bouwen.",
+      "rejectDescription": "De agent schrijft een nieuwe versie die op je opmerking ingaat.",
+      "commentLabel": "Opmerking",
+      "commentOptionalLabel": "Opmerking (optioneel)",
+      "commentPlaceholder": "Wat moet de agent veranderen?",
+      "commentRequired": "Schrijf waarom je het plan afwijst.",
+      "commentTooLong": "Houd de opmerking op {max} tekens of minder.",
+      "cancel": "Annuleren",
+      "confirmApprove": "Goedkeuren",
+      "confirmReject": "Afwijzen",
+      "failed": "Het besluit is niet opgeslagen."
+    },
+    "pullRequest": {
+      "title": "Pull request",
+      "open": "Openen op GitHub",
+      "state": {
+        "OPEN": "Open",
+        "MERGED": "Gemerged",
+        "CLOSED": "Gesloten"
+      },
+      "ci": {
+        "PENDING": "CI loopt",
+        "GREEN": "CI geslaagd",
+        "RED": "CI mislukt",
+        "NONE": "Geen CI"
+      },
+      "rounds": "CI-fixrondes: {ci}. Reviewfixruns: {fix}.",
+      "fixPending": "Review verstuurd. De agent verwerkt hem als de huidige run klaar is.",
+      "approval": "Menselijke goedkeuring"
+    },
+    "held": {
+      "title": "Een {kind}-run wacht op een persoon",
+      "description": "Head {sha} wijzigt agentconfiguratie, dus de agent gaat niet zelf verder. Controleer deze paden en geef de run daarna vrij.",
+      "release": "Vrijgeven en opnieuw"
+    },
+    "review": {
+      "open": "Review naar agent sturen",
+      "title": "Review naar agent sturen",
+      "description": "De agent verwerkt de opmerkingen die geselecteerd blijven.",
+      "agentPossible": "Mogelijk geschreven door een agent",
+      "agentConfigTitle": "Deze pull request wijzigt agentconfiguratie",
+      "agentConfigUnknown": "De gewijzigde agentconfiguratie kon niet worden gelezen. Bekijk de diff op GitHub voordat je verstuurt.",
+      "empty": "Er tellen nog geen reviewopmerkingen mee voor een fix.",
+      "unavailable": "GitHub kon niet worden gelezen, dus er kunnen reviewopmerkingen ontbreken.",
+      "selected": "{count} van {total} geselecteerd",
+      "tooMany": "Selecteer hoogstens {max} opmerkingen.",
+      "none": "Selecteer minstens een opmerking.",
+      "send": "{count, plural, one {# opmerking} other {# opmerkingen}} versturen",
+      "cancel": "Annuleren",
+      "failed": "De review is niet verstuurd."
+    },
+    "messages": {
+      "approved": "Plan goedgekeurd",
+      "rejected": "Plan afgewezen",
+      "started": "Agentrun gestart",
+      "retried": "Agentrun opnieuw gestart",
+      "cancelled": "Agentrun geannuleerd",
+      "reviewSent": "Review naar de agent gestuurd"
+    },
+    "errors": {
+      "notApprover": "Alleen een beheerder of eigenaar van de organisatie mag een plan goedkeuren of afwijzen.",
+      "roleRefused": "Hiervoor heb je de rol Lid op dit board nodig.",
+      "planNotLatest": "Deze versie is niet meer het nieuwste plan dat op goedkeuring wacht. Het paneel toont nu de huidige stand.",
+      "commentRequired": "Schrijf waarom je het plan afwijst.",
+      "tooManyRequests": "Te veel agentruns op dit moment. Probeer het later opnieuw.",
+      "runOpen": "Dit ticket heeft al een agentrun in de wachtrij of in uitvoering. Wacht tot die klaar is of annuleer hem eerst.",
+      "runNotRunning": "Deze run is al klaar.",
+      "nothingToRetry": "Er is geen mislukte, verlopen of geannuleerde run om opnieuw te starten.",
+      "notHeld": "Er wordt geen run meer vastgehouden op de pull request. Iemand heeft hem misschien vrijgegeven.",
+      "notFireable": "De agent kan niet starten: hij heeft geen actieve eigenaar of geen routine. Herstel de agent en probeer het opnieuw.",
+      "heldAgain": "De pull request heeft een nieuwe head die agentconfiguratie wijzigt, dus de run blijft vastgehouden. Controleer de nieuwe paden.",
+      "agentNotStartable": "De agent is niet meer aan het ticket toegewezen of kan niet meer starten.",
+      "runNotFound": "Deze run bestaat niet meer.",
+      "startConflict": "De agent kan niet starten: het ticket staat niet op TODO, heeft een goedgekeurd plan of een open run.",
+      "noPullRequest": "Het ticket heeft geen open pull request.",
+      "fixCapReached": "De agent heeft al zijn reviewfixruns voor deze pull request gebruikt.",
+      "commentsNotCounting": "Sommige opmerkingen tellen niet meer mee voor een fix. Het paneel toont nu de huidige lijst."
+    }
   }
 }

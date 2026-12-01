@@ -134,6 +134,20 @@ export const API_ROUTES = {
   pullRequestApprovals: {
     list: "/kazan/pull-request-approvals",
   },
+  agentWork: {
+    detail: (boardId: string, ticketId: string) =>
+      `/kazan/boards/${boardId}/tickets/${ticketId}/agent-work`,
+    planDecision: (boardId: string, ticketId: string, planId: string) =>
+      `/kazan/boards/${boardId}/tickets/${ticketId}/agent-plans/${planId}/decision`,
+    startRun: (boardId: string, ticketId: string) =>
+      `/kazan/boards/${boardId}/tickets/${ticketId}/agent-runs/start`,
+    retryRun: (boardId: string, ticketId: string) =>
+      `/kazan/boards/${boardId}/tickets/${ticketId}/agent-runs/retry`,
+    cancelRun: (boardId: string, ticketId: string, runId: string) =>
+      `/kazan/boards/${boardId}/tickets/${ticketId}/agent-runs/${runId}/cancel`,
+    sendReview: (boardId: string, ticketId: string) =>
+      `/kazan/boards/${boardId}/tickets/${ticketId}/agent-runs/send-review`,
+  },
   chat: {
     channels: "/kazan/chat/channels",
     channel: (channelId: string) => `/kazan/chat/channels/${channelId}`,
