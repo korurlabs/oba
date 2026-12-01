@@ -3,6 +3,7 @@ import type {
   AgentPullRequestCiState,
   AgentPullRequestState,
   AgentRunKind,
+  AgentRunResponse,
   AgentRunState,
 } from "../schemas";
 
@@ -50,9 +51,13 @@ export const CI_BADGES: Readonly<
   NONE: { label: "No CI", variant: "muted" },
 };
 
-/** An agent's name as the server sent it for the ticket, else a short form of its user id. */
-export function agentName(agentUserId: string, names: ReadonlyMap<string, string>): string {
-  return names.get(agentUserId) ?? `Agent ${agentUserId.slice(0, 8)}`;
+/**
+ * The name of a run's agent as the server sent it with the run, so every
+ * reader sees it whatever agents they may start; a short form of the agent's
+ * user id when the agent is gone and the server has no name.
+ */
+export function runAgentName(run: Pick<AgentRunResponse, "agentUserId" | "agentName">): string {
+  return run.agentName ?? `Agent ${run.agentUserId.slice(0, 8)}`;
 }
 
 /** The AGENT plans in the plan list, for when the server names no plan of the ticket. */

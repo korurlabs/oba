@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@oba/ui/sky/alert";
@@ -275,15 +275,6 @@ function TicketRunsView({
   /** When the work was read; the plan run cap counts back from it. */
   readAt: number;
 }) {
-  // The run history names the agents the reader may start; any other agent
-  // shows by a short form of its id.
-  const names = useMemo(
-    () =>
-      new Map<string, string>(
-        work.startableAgents.map((agent: AgentRef) => [agent.id, agent.name])
-      ),
-    [work.startableAgents]
-  );
   const held = isHeld(work);
   const title = plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
 
@@ -313,7 +304,6 @@ function TicketRunsView({
         ticketId={ticketId}
         runs={work.runs}
         canRetry={canRetry(work) && !held}
-        agentNames={names}
       />
       <AgentPlanVersions plans={work.plans} />
       {work.pullRequest && (

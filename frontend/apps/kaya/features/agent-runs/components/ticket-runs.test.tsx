@@ -99,6 +99,7 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
     id: "run-1",
     ticketId: "ticket-1",
     agentUserId: "agent-1",
+    agentName: "Builder Bot",
     kind: "PLAN",
     state: "SUCCEEDED",
     planId: null,
@@ -300,17 +301,48 @@ describe("TicketRuns", () => {
         { id: "agent-2", name: "Alpha Bot" },
         { id: "agent-1", name: "Builder Bot" },
       ],
-      runs: [run({ agentUserId: runOnly })],
+      runs: [run({ agentUserId: runOnly, agentName: "Retired Bot" })],
     });
     expect(html).toContain("Start a plan run");
     expect(html).toContain('value="agent-2"');
     expect(html).toContain('value="agent-1"');
     expect(html.indexOf(">Alpha Bot<")).toBeLessThan(html.indexOf(">Builder Bot<"));
-    // An agent with only a run on the ticket is no option, and its run shows its short id.
+    // An agent with only a run on the ticket is no option.
     expect(html).not.toContain(`value="${runOnly}"`);
-    expect(html).toContain(">Agent 9f8e7d6c<");
+    expect(html).not.toContain(">Retired Bot</option>");
     expect(html).toContain(">Start<");
   });
+
+  test("names each run's agent by the name the server sent, also one the reader may not start", () => {
+    const html = render({
+      startableAgents: [],
+      runs: [
+        run({
+          id: "run-2",
+          agentUserId: "9f8e7d6c-0000-4000-8000-000000000003",
+          agentName: "Retired Bot",
+        }),
+        run({ id: "run-1" }),
+      ],
+    });
+    expect(html).toContain(">Retired Bot<");
+    expect(html).toContain(">Builder Bot<");
+    expect(html).not.toContain("Agent 9f8e7d6c");
+    expect(html).not.toContain("Agent agent-1");
+  });
+
+  test.each([
+    ["null", null],
+    ["missing", undefined],
+  ] as const)(
+    "shows a short form of the agent's id when the run's agent name is %s",
+    (_name, agentName) => {
+      const html = render({
+        runs: [run({ agentUserId: "9f8e7d6c-0000-4000-8000-000000000003", agentName })],
+      });
+      expect(html).toContain(">Agent 9f8e7d6c<");
+    }
+  );
 
   test("says no assigned agent is one the reader may start when the server offers none", () => {
     const html = render({ startableAgents: [] });

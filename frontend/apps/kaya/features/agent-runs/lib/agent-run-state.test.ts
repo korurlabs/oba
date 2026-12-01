@@ -34,6 +34,7 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
     id: "run-1",
     ticketId: "ticket-1",
     agentUserId: "agent-1",
+    agentName: null,
     kind: "PLAN",
     state: "SUCCEEDED",
     planId: null,

@@ -11,7 +11,7 @@ import { useCancelAgentRun, useRetryAgentRun } from "../hooks/use-agent-runs";
 import { isOpenRun, runSessionLink, runsNewestFirst } from "../lib/agent-run-state";
 import { AgentRunState, type AgentRunResponse } from "../schemas";
 import { AgentRunError } from "./agent-run-error";
-import { RUN_KIND_LABELS, RUN_STATE_BADGES, agentName } from "./agent-run-data";
+import { RUN_KIND_LABELS, RUN_STATE_BADGES, runAgentName } from "./agent-run-data";
 
 export type AgentRunHistoryProps = {
   boardId: string;
@@ -19,7 +19,6 @@ export type AgentRunHistoryProps = {
   runs: readonly AgentRunResponse[];
   /** Retry fits the newest run: no run is open, it ended without success and nothing is held. */
   canRetry: boolean;
-  agentNames: ReadonlyMap<string, string>;
 };
 
 /**
@@ -28,13 +27,7 @@ export type AgentRunHistoryProps = {
  * shows below the list. A failure reason is the agent's or the server's text
  * and renders as text.
  */
-export function AgentRunHistory({
-  boardId,
-  ticketId,
-  runs,
-  canRetry,
-  agentNames,
-}: AgentRunHistoryProps) {
+export function AgentRunHistory({ boardId, ticketId, runs, canRetry }: AgentRunHistoryProps) {
   const cancel = useCancelAgentRun(boardId, ticketId);
   const retry = useRetryAgentRun(boardId, ticketId);
   const ordered = runsNewestFirst(runs);
@@ -50,7 +43,7 @@ export function AgentRunHistory({
             <AgentRunRow
               key={run.id}
               run={run}
-              agent={agentName(run.agentUserId, agentNames)}
+              agent={runAgentName(run)}
               onCancel={isOpenRun(run) ? () => cancel.mutate(run.id) : undefined}
               isCancelling={cancel.isPending && cancel.variables === run.id}
               onRetry={canRetry && index === 0 ? () => retry.mutate() : undefined}

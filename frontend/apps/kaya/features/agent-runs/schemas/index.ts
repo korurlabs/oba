@@ -145,6 +145,8 @@ export const agentRunResponseSchema = z.object({
   id: z.string(),
   ticketId: z.string(),
   agentUserId: z.string(),
+  /** The agent's display name; null only when the agent is gone. */
+  agentName: z.string().nullish(),
   kind: AgentRunKindSchema,
   state: AgentRunStateSchema,
   /** The approved plan version a BUILD or fix run works from; null for a PLAN run. */
