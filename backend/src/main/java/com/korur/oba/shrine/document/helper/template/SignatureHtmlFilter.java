@@ -40,13 +40,14 @@ import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
  * kept, without its HTML comments. The page around it is dropped unchecked, because it is never
  * stored. Inside the table the upload is refused, instead of cleaned, when it holds:
  * - an element of {@link SignatureHtmlConstant#FORBIDDEN_ELEMENTS} (script, iframe, object,
- *   embed, form and the like);
+ *   embed, form, a style block and the like);
  * - an event handler attribute (any attribute whose name starts with "on");
  * - a srcset-like attribute ({@link SignatureHtmlConstant#FORBIDDEN_ATTRIBUTES});
- * - a URL attribute or a CSS url() whose scheme is not http, https, mailto or tel and that is
- *   not a base64 PNG, JPEG or GIF data URL, or such a data URL whose content does not decode;
- * - CSS, in a style block or a style attribute, with @import, a script scheme, an IE expression
- *   or binding, or a backslash escape ({@link SignatureHtmlConstant#FORBIDDEN_STYLE_TOKENS}).
+ * - a URL attribute or a CSS url() whose scheme is not http, https, mailto or tel, unless it is
+ *   the src of an img holding a base64 PNG, JPEG or GIF data URL that decodes;
+ * - a style attribute with @import, a script scheme, an IE expression or binding, a backslash
+ *   escape, image() or image-set() ({@link SignatureHtmlConstant#FORBIDDEN_STYLE_TOKENS}), or a
+ *   url() that does not read as one URL.
  * Refusing tells the author what to fix; silently dropping parts would store a signature that
  * looks different from the one uploaded.
  *
@@ -119,7 +120,7 @@ public class SignatureHtmlFilter {
     }
 
     /**
-     * Checks one element: its name, the text of a style block, and each attribute.
+     * Checks one element: its name and each attribute.
      *
      * @param element an element of the signature table
      * @throws ValidationException when the element or one of its attributes is refused
@@ -129,11 +130,8 @@ public class SignatureHtmlFilter {
         if (SignatureHtmlConstant.FORBIDDEN_ELEMENTS.contains(name)) {
             throw refuse(SignatureHtmlConstant.FORBIDDEN_ELEMENT_MESSAGE + name);
         }
-        if (SignatureHtmlConstant.STYLE_ELEMENT.equals(name)) {
-            checkStyle(element.data());
-        }
         for (Attribute attribute : element.attributes()) {
-            checkAttribute(attribute);
+            checkAttribute(name, attribute);
         }
     }
 
@@ -141,10 +139,11 @@ public class SignatureHtmlFilter {
      * Checks one attribute by its lower-case name: event handlers and srcset-like attributes are
      * refused, URL attributes must hold an allowed URL, and a style attribute must hold allowed CSS.
      *
-     * @param attribute an attribute of an element of the signature table
+     * @param elementName the normalized name of the element that carries the attribute
+     * @param attribute   an attribute of an element of the signature table
      * @throws ValidationException when the attribute is refused
      */
-    private void checkAttribute(Attribute attribute) {
+    private void checkAttribute(String elementName, Attribute attribute) {
         String name = attribute.getKey().toLowerCase(Locale.ROOT);
         if (name.startsWith(SignatureHtmlConstant.EVENT_ATTRIBUTE_PREFIX)) {
             throw refuse(SignatureHtmlConstant.EVENT_ATTRIBUTE_MESSAGE + name);
@@ -153,7 +152,11 @@ public class SignatureHtmlFilter {
             throw refuse(SignatureHtmlConstant.FORBIDDEN_ATTRIBUTE_MESSAGE + name);
         }
         if (SignatureHtmlConstant.URL_ATTRIBUTES.contains(name)) {
-            checkUrl(attribute.getValue());
+            // Only an img src becomes an inline attachment at send time, so only there may a data
+            // URL picture stand.
+            boolean dataImageAllowed = SignatureHtmlConstant.DATA_IMAGE_ELEMENT.equals(elementName)
+                    && SignatureHtmlConstant.DATA_IMAGE_ATTRIBUTE.equals(name);
+            checkUrl(attribute.getValue(), dataImageAllowed);
         }
         if (SignatureHtmlConstant.STYLE_ATTRIBUTE.equals(name)) {
             checkStyle(attribute.getValue());
@@ -161,8 +164,8 @@ public class SignatureHtmlFilter {
     }
 
     /**
-     * Checks CSS text, of a style block or a style attribute: no forbidden token, and every
-     * url() holds an allowed URL.
+     * Checks the CSS of a style attribute: no forbidden token, and every url() holds one allowed
+     * URL that is not a data URL.
      *
      * @param css the CSS text
      * @throws ValidationException when the CSS is refused
@@ -175,25 +178,40 @@ public class SignatureHtmlFilter {
                 throw refuse(SignatureHtmlConstant.STYLE_NOT_ALLOWED_MESSAGE + token);
             }
         }
-        Matcher urls = SignatureHtmlConstant.CSS_URL_PATTERN.matcher(css);
-        while (urls.find()) {
-            checkUrl(urls.group(SignatureHtmlConstant.CSS_URL_GROUP));
+        // Each url( is checked from its own position, not by scanning for matches: a scan skips an
+        // occurrence that does not match, and a match could reach over into a later declaration,
+        // so a real url() behind it would never be checked. One that does not read as one URL is
+        // refused.
+        Matcher url = SignatureHtmlConstant.CSS_URL_PATTERN.matcher(compact);
+        int start = compact.indexOf(SignatureHtmlConstant.CSS_URL_FUNCTION);
+        while (start >= 0) {
+            url.region(start, compact.length());
+            if (!url.lookingAt()) {
+                throw refuse(SignatureHtmlConstant.CSS_URL_UNREADABLE_MESSAGE + shorten(compact.substring(start)));
+            }
+            // A CSS picture is never turned into an inline attachment, so no data URL here.
+            checkUrl(url.group(SignatureHtmlConstant.CSS_URL_GROUP), false);
+            start = compact.indexOf(SignatureHtmlConstant.CSS_URL_FUNCTION, url.end());
         }
     }
 
     /**
      * Checks one URL. The characters a browser ignores are removed first, so the scheme read here
-     * is the scheme a client would follow. A base64 PNG, JPEG or GIF data URL passes; any other
-     * URL needs an allowed scheme, so relative URLs and javascript:, vbscript:, file: and other
-     * data: URLs are refused.
+     * is the scheme a client would follow. Where allowed, a base64 PNG, JPEG or GIF data URL
+     * passes; any other URL needs an allowed scheme, so relative URLs and javascript:, vbscript:,
+     * file: and other data: URLs are refused.
      *
-     * @param value the attribute value or url() content, entities already decoded by the parser
+     * @param value            the attribute value or url() content, entities already decoded by
+     *                         the parser
+     * @param dataImageAllowed whether a data URL picture may stand here, true only for an img src
      * @throws ValidationException when the URL is refused
      */
-    private void checkUrl(String value) {
+    private void checkUrl(String value, boolean dataImageAllowed) {
         String compact = SignatureHtmlConstant.URL_IGNORED_CHARACTERS.matcher(value).replaceAll("");
         String url = compact.toLowerCase(Locale.ROOT);
-        if (SignatureHtmlConstant.DATA_IMAGE_URL_PATTERN.matcher(url).matches()) {
+        // Where a data URL is not allowed it falls through to the scheme check, which refuses
+        // the data scheme.
+        if (dataImageAllowed && SignatureHtmlConstant.DATA_IMAGE_URL_PATTERN.matcher(url).matches()) {
             checkBase64(compact);
             return;
         }

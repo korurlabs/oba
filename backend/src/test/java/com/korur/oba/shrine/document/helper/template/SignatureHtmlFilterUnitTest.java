@@ -148,6 +148,63 @@ class SignatureHtmlFilterUnitTest {
         assertRefused(page(cell));
     }
 
+    /**
+     * Only an img src becomes an inline attachment at send time; a data URL picture anywhere else
+     * would go out as a data: URI and escape the attachment size cap.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<td background=\"" + PNG + "\">x</td>",
+            "<span style=\"background-image:url(" + PNG + ")\">x</span>",
+            "<span style=\"background-image:url('" + PNG + "')\">x</span>",
+            "<a href=\"" + PNG + "\">x</a>",
+            "<video poster=\"" + PNG + "\"></video>"
+    })
+    void filter_dataImageOutsideImgSrc_throwsRefused(String cell) {
+        assertRefused(page(cell));
+    }
+
+    /**
+     * CSS that would carry a picture past the url() scheme check: a url() whose quote spans into
+     * the next declaration and hides a second url() there, and the image functions that take a
+     * plain string instead of url().
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "<span style=\"background:url('http://a' x);"
+                    + "background-image:url(data:image/svg+xml;base64,PHN2Zz4=)/*')*/\">x</span>",
+            "<span style=\"background:url('http://a' x);background-image:url(file:///etc/x.png)\">x</span>",
+            "<span style=\"background-image:image-set('file:///etc/x.png' 1x)\">x</span>",
+            "<span style=\"background-image:-webkit-image-set('data:image/svg+xml;base64,PHN2Zz4=' 1x)\">x</span>",
+            "<span style=\"background-image:IMAGE( 'file:///etc/x.png' )\">x</span>",
+            "<span style=\"background:url(https://example.com/a.png),url(file:///etc/x.png)\">x</span>"
+    })
+    void filter_cssPictureBypass_throwsRefused(String cell) {
+        assertRefused(page(cell));
+    }
+
+    @Test
+    void filter_twoAllowedCssUrls_areKept() {
+        // Arrange
+        String cell = "<span style=\"background:url( 'https://example.com/a.png' ), url(https://example.com/b.png)\">x"
+                + "</span>";
+
+        // Act
+        String result = filter().filter(page(cell));
+
+        // Assert
+        assertThat(result).contains("https://example.com/a.png", "https://example.com/b.png");
+    }
+
+    /**
+     * A style block's rules reach the whole mail, so it could hide the body or the opt-out
+     * footer; inline style attributes stay allowed.
+     */
+    @Test
+    void filter_styleBlockInTheTable_throwsRefused() {
+        assertRefused(page("<style>p{display:none}</style>x"));
+    }
+
     @Test
     void filter_eventAttributeOnTheTableItself_throwsRefused() {
         assertRefused("<table id=\"signature\" onmouseover=\"alert(1)\"><tr><td>Jan</td></tr></table>");

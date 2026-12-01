@@ -40,16 +40,26 @@ public final class SignatureHtmlConstant {
 
     /**
      * Elements that run code, load another document or plugin, submit data or change how the
-     * mail's links resolve. Any of them inside the signature table refuses the upload.
+     * mail's links resolve or look. Any of them inside the signature table refuses the upload.
+     *
+     * A style block is among them although it runs nothing: its rules apply to the whole mail,
+     * not only to the signature, so a signature could restyle the body or hide the opt-out
+     * footer (p{display:none}). Inline style attributes stay allowed, because they reach only
+     * their own element.
      */
     public static final Set<String> FORBIDDEN_ELEMENTS = Set.of(
             "script", "noscript", "iframe", "frame", "frameset", "object", "embed", "applet", "form", "input",
-            "button", "textarea", "select", "base", "link", "meta", "svg", "math", "template");
+            "button", "textarea", "select", "base", "link", "meta", "svg", "math", "template", "style");
 
     /**
-     * Style blocks are allowed, but their text is checked like a style attribute.
+     * The element whose {@link #DATA_IMAGE_ATTRIBUTE} may hold a data URL picture.
      */
-    public static final String STYLE_ELEMENT = "style";
+    public static final String DATA_IMAGE_ELEMENT = "img";
+
+    /**
+     * The only attribute that may hold a data URL picture, and only on {@link #DATA_IMAGE_ELEMENT}.
+     */
+    public static final String DATA_IMAGE_ATTRIBUTE = "src";
 
     /**
      * Prefix of every event handler attribute (onclick, onload, onerror); compared lower-case.
@@ -83,8 +93,11 @@ public final class SignatureHtmlConstant {
     public static final Set<String> ALLOWED_URL_SCHEMES = Set.of("http", "https", "mailto", "tel");
 
     /**
-     * The only data URL allowed: a base64 PNG, JPEG or GIF picture, which the send turns into an
-     * inline attachment. Matched lower-case and with whitespace removed.
+     * The only data URL allowed: a base64 PNG, JPEG or GIF picture in the src attribute of an img
+     * element. The send turns exactly those into inline attachments counted in the size cap; a
+     * data URL anywhere else (a background attribute, a CSS url()) would go out as a data: URI,
+     * which the common mail clients block, and its bytes would escape the cap, so it is refused.
+     * Matched lower-case and with whitespace removed.
      */
     public static final Pattern DATA_IMAGE_URL_PATTERN =
             Pattern.compile("^data:image/(png|jpeg|gif);base64,[a-z0-9+/=]+$");
@@ -105,16 +118,26 @@ public final class SignatureHtmlConstant {
 
     /**
      * CSS that loads or runs something, compared lower-case with whitespace removed. A backslash
-     * is refused because CSS escapes could spell any of the others.
+     * is refused because CSS escapes could spell any of the others. image-set() (also as
+     * -webkit-image-set()) and image() take a picture as a plain string, without url(), so the
+     * url() check would never see it; they are refused rather than parsed.
      */
     public static final Set<String> FORBIDDEN_STYLE_TOKENS = Set.of(
-            "@import", "expression(", "javascript:", "vbscript:", "behavior:", "-moz-binding", "\\");
+            "@import", "expression(", "javascript:", "vbscript:", "behavior:", "-moz-binding", "\\",
+            "image-set(", "image(");
 
     /**
-     * A url() value of CSS; group 2 is the URL, checked like a URL attribute.
+     * The opening of a CSS url(), searched in the lower-case CSS without whitespace. Every
+     * occurrence must start a match of {@link #CSS_URL_PATTERN}.
      */
-    public static final Pattern CSS_URL_PATTERN =
-            Pattern.compile("url\\(\\s*(['\"]?)(.*?)\\1\\s*\\)", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    public static final String CSS_URL_FUNCTION = "url(";
+
+    /**
+     * One url() of CSS without whitespace; group 2 is the URL, checked like a URL attribute. The
+     * URL may not contain a quote or a parenthesis, so a match ends at its own closing parenthesis
+     * and can never run on into the next declaration and hide the url() there.
+     */
+    public static final Pattern CSS_URL_PATTERN = Pattern.compile("url\\((['\"]?)([^'\"()]*)\\1\\)");
 
     /**
      * Index of the URL group of {@link #CSS_URL_PATTERN}.
@@ -137,8 +160,10 @@ public final class SignatureHtmlConstant {
     public static final String FORBIDDEN_ELEMENT_MESSAGE = "The signature may not contain the element: ";
     public static final String EVENT_ATTRIBUTE_MESSAGE = "The signature may not contain the event attribute: ";
     public static final String FORBIDDEN_ATTRIBUTE_MESSAGE = "The signature may not contain the attribute: ";
-    public static final String URL_NOT_ALLOWED_MESSAGE =
-            "Links and pictures may only use http, https, mailto, tel or a base64 PNG, JPEG or GIF data URL; refused: ";
+    public static final String URL_NOT_ALLOWED_MESSAGE = "Links and pictures may only use http, https, mailto, tel, "
+            + "or a base64 PNG, JPEG or GIF data URL in the src of an img; refused: ";
+    public static final String CSS_URL_UNREADABLE_MESSAGE =
+            "A CSS url() must hold one URL without quotes or parentheses inside it; refused: ";
     public static final String INVALID_BASE64_MESSAGE = "A data URL picture is not valid base64: ";
     public static final String STYLE_NOT_ALLOWED_MESSAGE =
             "The signature's CSS may not import, run scripts or use escapes; refused: ";

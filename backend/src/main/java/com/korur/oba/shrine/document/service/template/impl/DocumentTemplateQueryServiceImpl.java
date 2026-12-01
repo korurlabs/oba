@@ -149,15 +149,6 @@ public class DocumentTemplateQueryServiceImpl implements DocumentTemplateQuerySe
     }
 
     /**
-     * Maps each legal entity id of the organization to its short name, for the rows of one
-     * page. The organization holds a handful of legal entities, so one unpaged read serves
-     * the whole page; it is skipped when no row names a legal entity.
-     *
-     * @param organizationId the organization the caller acts in
-     * @param templates      the page of templates about to be mapped
-     * @return the short name per legal entity id; empty when no row names a legal entity
-     */
-    /**
      * {@inheritDoc}
      *
      * The template is read through {@link DocumentTemplateValidator#ensureTemplateExists}, so
@@ -173,6 +164,15 @@ public class DocumentTemplateQueryServiceImpl implements DocumentTemplateQuerySe
         return documentFileStorage.readHtml(template.getHtmlBlobUrl());
     }
 
+    /**
+     * Maps each legal entity id of the organization to its short name, for the rows of one
+     * page. The organization holds a handful of legal entities, so one unpaged read serves
+     * the whole page; it is skipped when no row names a legal entity.
+     *
+     * @param organizationId the organization the caller acts in
+     * @param templates      the page of templates about to be mapped
+     * @return the short name per legal entity id; empty when no row names a legal entity
+     */
     private Map<UUID, String> legalEntityShortNames(UUID organizationId, Page<DocumentTemplate> templates) {
         boolean anyLegalEntity = templates.stream().anyMatch(template -> template.getLegalEntityId() != null);
         if (!anyLegalEntity) {
