@@ -123,6 +123,28 @@ public interface AgentPlanRepository extends JpaRepository<AgentPlan, UUID> {
     Optional<AgentPlan> findFirstByTicketIdOrderByVersionNumberDesc(UUID ticketId);
 
     /**
+     * Lists the approved versions whose BUILD run was never queued: each is the newest version of its
+     * ticket, has no BUILD run of its own, and its ticket has no open run, whose end would queue it.
+     *
+     * @param approved   {@link AgentPlanState#APPROVED}
+     * @param build      {@link AgentRunKind#BUILD}
+     * @param openStates QUEUED and RUNNING
+     * @return the versions, oldest decision first
+     */
+    @Query("""
+            SELECT p FROM AgentPlan p
+            WHERE p.state = :approved
+              AND p.versionNumber = (SELECT MAX(newer.versionNumber) FROM AgentPlan newer
+                                     WHERE newer.ticketId = p.ticketId)
+              AND NOT EXISTS (SELECT r.id FROM AgentRun r WHERE r.planId = p.id AND r.kind = :build)
+              AND NOT EXISTS (SELECT r.id FROM AgentRun r WHERE r.ticketId = p.ticketId AND r.state IN :openStates)
+            ORDER BY p.decidedAt ASC, p.id ASC
+            """)
+    List<AgentPlan> findApprovedWithoutBuild(@Param("approved") AgentPlanState approved,
+                                             @Param("build") AgentRunKind build,
+                                             @Param("openStates") Collection<AgentRunState> openStates);
+
+    /**
      * Lists the plans other tickets of the organization build in a repository now: the plan of an open
      * BUILD run, or of an open pull request, whose fix runs work on the same files.
      *

@@ -25,6 +25,8 @@ public final class AgentRunSweepServiceLogConstant {
             "Agent run sweep failed to fire the queued runs of an agent: organizationId={}, agentUserId={}";
     public static final String PULL_REQUEST_FAILED =
             "Agent run sweep failed for a pull request: pullRequestId={}";
+    public static final String APPROVED_BUILD_FAILED =
+            "Agent run sweep failed to queue the build of an approved plan: planId={}, ticketId={}";
 
     public static final String WAIT_RELEASED =
             "Agent run wait ended, the ticket it waited for builds no more: runId={}, waitingForTicketId={}";

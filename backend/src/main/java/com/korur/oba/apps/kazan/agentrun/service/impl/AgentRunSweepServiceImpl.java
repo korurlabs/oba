@@ -23,17 +23,22 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentPullRequest;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentPullRequestState;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kazan.agentrun.helper.FileScopeOverlap;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
+import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
 import com.korur.oba.apps.kazan.agentrun.service.AgentRunSweepService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
@@ -71,6 +76,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
     private final Clock clock;
     private final LoggingService loggingService;
     private final FileScopeOverlap fileScopeOverlap;
+    private final AgentPlanRepository agentPlanRepository;
+    private final AgentRunService agentRunService;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -129,6 +136,26 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
             }
         }
         return cancelled;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public int queueApprovedBuilds() {
+        int queued = 0;
+        for (AgentPlan plan : agentPlanRepository.findApprovedWithoutBuild(AgentPlanState.APPROVED, AgentRunKind.BUILD,
+                AgentRunConstant.OPEN_STATES)) {
+            try {
+                if (agentRunService.queueApprovedBuild(plan.getTicketId(), plan.getId())) {
+                    queued++;
+                }
+            } catch (RuntimeException e) {
+                // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the
+                // other plans must still be queued, and the next sweep tries this one again.
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, APPROVED_BUILD_FAILED, e, plan.getId(),
+                        plan.getTicketId());
+            }
+        }
+        return queued;
     }
 
     @Override

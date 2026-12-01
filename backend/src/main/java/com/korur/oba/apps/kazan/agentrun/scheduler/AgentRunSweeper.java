@@ -25,9 +25,9 @@ import static com.korur.oba.apps.kazan.agentrun.constant.scheduler.AgentRunSweep
 /**
  * Sweeps agent runs every 5 minutes, so nothing hangs silently: a fire that started no session is
  * repeated once and then fails as lost, a run past its deadline times out, a run whose ticket is
- * gone, DONE or unassigned is cancelled, a queued run held back by the busy cap or the fire budget
- * is fired once there is room, and every open pull request of an agent run is read on GitHub to
- * catch a lost delivery.
+ * gone, DONE or unassigned is cancelled, an approved plan whose BUILD run was never queued gets it,
+ * a queued run held back by the busy cap or the fire budget is fired once there is room, and every
+ * open pull request of an agent run is read on GitHub to catch a lost delivery.
  *
  * Every instance runs the sweep: each change is a conditional update that names the state it read,
  * so a second instance finds the run changed and does nothing. A step that fails is logged as an
@@ -67,9 +67,10 @@ public class AgentRunSweeper {
         int recovered = step(STEP_RECOVER_FIRES, agentRunSweepService::recoverFires);
         int timedOut = step(STEP_END_OVERDUE_RUNS, agentRunSweepService::endOverdueRuns);
         int cancelled = step(STEP_CANCEL_ORPHAN_RUNS, agentRunSweepService::cancelOrphanRuns);
+        int builds = step(STEP_QUEUE_APPROVED_BUILDS, agentRunSweepService::queueApprovedBuilds);
         int fired = step(STEP_FIRE_QUEUED_RUNS, agentRunSweepService::fireQueuedRuns);
         int pullRequests = step(STEP_RECONCILE_PULL_REQUESTS, agentRunSweepService::reconcilePullRequests);
-        loggingService.debug(LOG_PREFIX, LogLayer.SCHEDULER, SWEPT, recovered, timedOut, cancelled, fired,
+        loggingService.debug(LOG_PREFIX, LogLayer.SCHEDULER, SWEPT, recovered, timedOut, cancelled, builds, fired,
                 pullRequests);
     }
 

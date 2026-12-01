@@ -31,6 +31,15 @@ public interface AgentRunSweepService {
     int cancelOrphanRuns();
 
     /**
+     * Queues the BUILD run of each approved plan version that never got one, because the queue after its
+     * decision failed or found the agent unassigned or unable to start. Each version is tried again at every
+     * sweep until its run is queued, its ticket is DONE or gone, or its agent can be started again.
+     *
+     * @return the BUILD runs queued
+     */
+    int queueApprovedBuilds();
+
+    /**
      * Asks for the next fire of every agent with a queued run that waits for no fire, so a run
      * held back by the busy cap or the fire budget starts once there is room.
      *

@@ -26,26 +26,32 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.agentrun.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentPlan;
 import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentPlanState;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
 import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
 import com.korur.oba.apps.kazan.agentrun.event.AgentRunFireRequestedEvent;
 import com.korur.oba.apps.kazan.agentrun.helper.AgentRunTicketReporter;
 import com.korur.oba.apps.kazan.agentrun.helper.FileScopeOverlap;
 import com.korur.oba.apps.kazan.agentrun.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kazan.agentrun.repository.AgentPlanRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kazan.agentrun.repository.AgentRunRepository;
 import com.korur.oba.apps.kazan.agentrun.service.AgentPullRequestService;
+import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 import static com.korur.oba.apps.kazan.agentrun.mock_data.AgentPullRequestMocks.AT;
+import static com.korur.oba.apps.kazan.agentrun.constant.service.AgentRunSweepServiceLogConstant.APPROVED_BUILD_FAILED;
 import static com.korur.oba.apps.kazan.agentrun.mock_data.AgentPullRequestMocks.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -93,6 +99,10 @@ class AgentRunSweepServiceImplUnitTest {
     private LoggingService loggingService;
     @Mock
     private FileScopeOverlap fileScopeOverlap;
+    @Mock
+    private AgentPlanRepository agentPlanRepository;
+    @Mock
+    private AgentRunService agentRunService;
 
     private AgentPullRequestProperties properties;
     private AgentRunSweepServiceImpl service;
@@ -103,7 +113,8 @@ class AgentRunSweepServiceImplUnitTest {
         properties.setMaxFiresPerRun(MAX_FIRES_PER_RUN);
         service = new AgentRunSweepServiceImpl(agentRunRepository, agentPullRequestRepository, agentPullRequestService,
                 properties, agentRunTicketReporter, ticketQueryService, githubClient, applicationEventPublisher,
-                new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap);
+                new TransactionTemplate(transactionManager), Clock.fixed(AT, ZoneOffset.UTC), loggingService, fileScopeOverlap,
+                agentPlanRepository, agentRunService);
     }
 
     @Nested
@@ -303,6 +314,54 @@ class AgentRunSweepServiceImplUnitTest {
             ticket.getAssignees().add(TicketAssignee.builder().ticket(ticket)
                     .user(User.builder().id(assigneeUserId).build()).build());
             return ticket;
+        }
+    }
+
+    @Nested
+    class QueueApprovedBuilds {
+
+        @Test
+        void approvedPlansWithoutABuild_asksForEachBuildAndCountsTheQueuedOnes() {
+            AgentPlan queued = approvedPlan();
+            AgentPlan agentNotStartable = approvedPlan();
+            approvedWithoutBuild(queued, agentNotStartable);
+            when(agentRunService.queueApprovedBuild(TICKET_ID, queued.getId())).thenReturn(true);
+            when(agentRunService.queueApprovedBuild(TICKET_ID, agentNotStartable.getId())).thenReturn(false);
+
+            assertEquals(1, service.queueApprovedBuilds());
+
+            verify(agentRunService).queueApprovedBuild(TICKET_ID, queued.getId());
+            verify(agentRunService).queueApprovedBuild(TICKET_ID, agentNotStartable.getId());
+        }
+
+        @Test
+        void oneBuildCannotBeQueued_logsItAtErrorAndStillQueuesTheOthers() {
+            AgentPlan failing = approvedPlan();
+            AgentPlan queued = approvedPlan();
+            approvedWithoutBuild(failing, queued);
+            IllegalStateException failure = new IllegalStateException("database unavailable");
+            when(agentRunService.queueApprovedBuild(TICKET_ID, failing.getId())).thenThrow(failure);
+            when(agentRunService.queueApprovedBuild(TICKET_ID, queued.getId())).thenReturn(true);
+
+            assertEquals(1, service.queueApprovedBuilds());
+
+            verify(loggingService).error(any(), eq(LogLayer.SERVICE), eq(APPROVED_BUILD_FAILED), eq(failure),
+                    eq(failing.getId()), eq(TICKET_ID));
+        }
+
+        private AgentPlan approvedPlan() {
+            return AgentPlan.builder()
+                    .id(UUID.randomUUID())
+                    .organizationId(ORGANIZATION_ID)
+                    .ticketId(TICKET_ID)
+                    .agentUserId(AGENT_USER_ID)
+                    .state(AgentPlanState.APPROVED)
+                    .build();
+        }
+
+        private void approvedWithoutBuild(AgentPlan... plans) {
+            when(agentPlanRepository.findApprovedWithoutBuild(AgentPlanState.APPROVED, AgentRunKind.BUILD,
+                    AgentRunConstant.OPEN_STATES)).thenReturn(List.of(plans));
         }
     }
 

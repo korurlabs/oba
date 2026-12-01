@@ -331,7 +331,7 @@ public class AgentRunServiceImpl implements AgentRunService {
         // this end, so it is queued now, under the ticket row this finish holds.
         if (run.getKind() == AgentRunKind.PLAN && run.getTicketId() != null) {
             agentPlanRepository.findFirstByTicketIdOrderByVersionNumberDesc(run.getTicketId())
-                    .ifPresent(this::queueDecision);
+                    .ifPresent((AgentPlan plan) -> queueDecision(plan, false));
         }
         return responseOf(run);
     }
@@ -420,7 +420,23 @@ public class AgentRunServiceImpl implements AgentRunService {
         }
         agentPlanRepository.findById(planId)
                 .filter((AgentPlan plan) -> ticketId.equals(plan.getTicketId()))
-                .ifPresent(this::queueDecision);
+                .ifPresent((AgentPlan plan) -> queueDecision(plan, false));
+    }
+
+    @Override
+    @Transactional
+    public boolean queueApprovedBuild(UUID ticketId, UUID planId) {
+        // The ticket row is taken first, as the decision's own queue takes it, so the two never both queue.
+        if (!ticketQueryService.lockForUpdate(ticketId)) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_SKIPPED,
+                    planId, ticketId, AgentRunServiceLogConstant.SKIP_TICKET_DONE);
+            return false;
+        }
+        return agentPlanRepository.findById(planId)
+                .filter((AgentPlan plan) -> ticketId.equals(plan.getTicketId())
+                        && plan.getState() == AgentPlanState.APPROVED)
+                .map((AgentPlan plan) -> queueDecision(plan, true))
+                .orElse(false);
     }
 
     @Override
@@ -862,44 +878,50 @@ public class AgentRunServiceImpl implements AgentRunService {
      * Queues the run a decided version asks for, when it is still the ticket's newest version, the ticket
      * is open and has no open run, and the decision has not queued its run yet. The caller holds the ticket
      * row, so this check and the queue cannot cross a submit, a finish or another decision.
+     *
+     * @param bySweep whether the sweep asks, which repeats the call every few minutes
+     * @return true when a run was queued
      */
-    private void queueDecision(AgentPlan plan) {
+    private boolean queueDecision(AgentPlan plan, boolean bySweep) {
         UUID ticketId = plan.getTicketId();
         Optional<Ticket> ticket = ticketQueryService.findEntityById(ticketId)
                 .filter((Ticket found) -> found.getStatus() != TicketStatus.DONE);
         if (ticket.isEmpty()) {
-            skipDecision(plan, AgentRunServiceLogConstant.SKIP_TICKET_DONE);
-            return;
+            skipDecision(plan, AgentRunServiceLogConstant.SKIP_TICKET_DONE, bySweep);
+            return false;
         }
         if (plan.getVersionNumber().intValue() != agentPlanRepository.findMaxVersionNumber(ticketId)) {
-            skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_NOT_LATEST);
-            return;
+            skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_NOT_LATEST, bySweep);
+            return false;
         }
         if (agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES)) {
-            skipDecision(plan, AgentRunServiceLogConstant.SKIP_RUN_OPEN);
-            return;
+            skipDecision(plan, AgentRunServiceLogConstant.SKIP_RUN_OPEN, bySweep);
+            return false;
         }
         if (plan.getState() == AgentPlanState.APPROVED) {
-            queueBuild(plan, ticket.get());
-        } else if (plan.getState() == AgentPlanState.REJECTED) {
-            queueReplan(plan, ticket.get());
-        } else {
-            skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_NOT_DECIDED);
+            return queueBuild(plan, ticket.get(), bySweep);
         }
+        if (plan.getState() == AgentPlanState.REJECTED) {
+            return queueReplan(plan, ticket.get(), bySweep);
+        }
+        skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_NOT_DECIDED, bySweep);
+        return false;
     }
 
     /**
      * Queues the BUILD run of an approved version. When another ticket builds on a file the plan names, the
      * run waits for that ticket and the ticket says why; the wait ends when that build ends.
+     *
+     * @return true when the run was queued, waiting or not
      */
-    private void queueBuild(AgentPlan plan, Ticket ticket) {
+    private boolean queueBuild(AgentPlan plan, Ticket ticket, boolean bySweep) {
         if (agentRunRepository.existsByPlanIdAndKind(plan.getId(), AgentRunKind.BUILD)) {
-            skipDecision(plan, AgentRunServiceLogConstant.SKIP_ALREADY_QUEUED);
-            return;
+            skipDecision(plan, AgentRunServiceLogConstant.SKIP_ALREADY_QUEUED, bySweep);
+            return false;
         }
-        Optional<UUID> ownerUserId = fireableOwnerOf(plan, ticket);
+        Optional<UUID> ownerUserId = fireableOwnerOf(plan, ticket, bySweep);
         if (ownerUserId.isEmpty()) {
-            return;
+            return false;
         }
         Optional<FileScopeOverlap.Overlap> overlap = fileScopeOverlap.findOverlap(plan);
         AgentRun run = storeQueued(AgentRun.builder()
@@ -921,32 +943,35 @@ public class AgentRunServiceImpl implements AgentRunService {
                             String.join(AgentRunConstant.LIST_SEPARATOR, overlap.get().paths())));
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.BUILD_WAITS,
                     run.getId(), plan.getTicketId(), blockingTicketId, overlap.get().paths());
-            return;
+            return true;
         }
         applicationEventPublisher.publishEvent(
                 new AgentRunFireRequestedEvent(plan.getOrganizationId(), plan.getAgentUserId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_QUEUED,
                 plan.getId(), plan.getTicketId(), run.getId(), run.getKind());
+        return true;
     }
 
     /**
      * Queues a new PLAN run after a rejection, whose brief serves every earlier version with its decision
      * comment. A ticket with too many rejected versions, or without plan runs left today, goes back to TODO
      * with a comment instead, so a plan that keeps missing stops spending sessions.
+     *
+     * @return true when the run was queued
      */
-    private void queueReplan(AgentPlan plan, Ticket ticket) {
+    private boolean queueReplan(AgentPlan plan, Ticket ticket, boolean bySweep) {
         UUID ticketId = plan.getTicketId();
         if (plan.getDecidedAt() == null || agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticketId,
                 AgentRunKind.PLAN, plan.getDecidedAt())) {
-            skipDecision(plan, AgentRunServiceLogConstant.SKIP_ALREADY_QUEUED);
-            return;
+            skipDecision(plan, AgentRunServiceLogConstant.SKIP_ALREADY_QUEUED, bySweep);
+            return false;
         }
         long rejected = agentPlanRepository.countByTicketIdAndState(ticketId, AgentPlanState.REJECTED);
         if (rejected >= AgentRunConstant.MAX_REJECTED_PLAN_VERSIONS) {
             agentRunTicketReporter.reportEnd(plan.getOrganizationId(), plan.getAgentUserId(), ticketId,
                     String.format(AgentRunConstant.COMMENT_PLAN_REJECTED_TOO_OFTEN, plan.getVersionNumber(), rejected));
-            skipDecision(plan, AgentRunServiceLogConstant.SKIP_REJECTED_TOO_OFTEN);
-            return;
+            skipDecision(plan, AgentRunServiceLogConstant.SKIP_REJECTED_TOO_OFTEN, bySweep);
+            return false;
         }
         int maxPlanRuns = agentRunProperties.getMaxPlanRunsPerTicket();
         long planRuns = agentRunRepository.countByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
@@ -954,12 +979,12 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (planRuns >= maxPlanRuns) {
             agentRunTicketReporter.reportEnd(plan.getOrganizationId(), plan.getAgentUserId(), ticketId,
                     String.format(AgentRunConstant.COMMENT_PLAN_RUN_CAP_REACHED, plan.getVersionNumber(), maxPlanRuns));
-            skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_RUN_CAP_REACHED);
-            return;
+            skipDecision(plan, AgentRunServiceLogConstant.SKIP_PLAN_RUN_CAP_REACHED, bySweep);
+            return false;
         }
-        Optional<UUID> ownerUserId = fireableOwnerOf(plan, ticket);
+        Optional<UUID> ownerUserId = fireableOwnerOf(plan, ticket, bySweep);
         if (ownerUserId.isEmpty()) {
-            return;
+            return false;
         }
         AgentRun run = storeQueued(AgentRun.builder()
                 .organizationId(plan.getOrganizationId())
@@ -972,17 +997,21 @@ public class AgentRunServiceImpl implements AgentRunService {
                 new AgentRunFireRequestedEvent(plan.getOrganizationId(), plan.getAgentUserId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_QUEUED,
                 plan.getId(), ticketId, run.getId(), run.getKind());
+        return true;
     }
 
     /**
      * The owner whose session the agent of a decided plan runs in. An agent that was unassigned or can no
      * longer be started gets no run, and the ticket says so, so the decision is not lost without a trace.
+     * The sweep, which tries again every few minutes until the agent can be started, does not say it again.
      */
-    private Optional<UUID> fireableOwnerOf(AgentPlan plan, Ticket ticket) {
+    private Optional<UUID> fireableOwnerOf(AgentPlan plan, Ticket ticket, boolean bySweep) {
         Optional<UUID> ownerUserId = isAssignee(ticket, plan.getAgentUserId())
                 ? agentRoutineService.findFiringOwner(plan.getOrganizationId(), plan.getAgentUserId())
                 : Optional.empty();
-        if (ownerUserId.isEmpty()) {
+        if (ownerUserId.isEmpty() && bySweep) {
+            skipDecision(plan, AgentRunServiceLogConstant.SKIP_NOT_FIREABLE, true);
+        } else if (ownerUserId.isEmpty()) {
             agentRunTicketReporter.comment(plan.getOrganizationId(), plan.getAgentUserId(), plan.getTicketId(),
                     String.format(AgentRunConstant.COMMENT_DECISION_NOT_QUEUED, plan.getVersionNumber(),
                             plan.getState().name().toLowerCase(Locale.ROOT)));
@@ -992,9 +1021,18 @@ public class AgentRunServiceImpl implements AgentRunService {
         return ownerUserId;
     }
 
-    private void skipDecision(AgentPlan plan, String reason) {
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_SKIPPED,
-                plan.getId(), plan.getTicketId(), reason);
+    /**
+     * Logs why a decision queued no run. The sweep repeats its call every few minutes for as long as the
+     * reason holds, so its skips are logged at debug.
+     */
+    private void skipDecision(AgentPlan plan, String reason, boolean bySweep) {
+        if (bySweep) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_SKIPPED,
+                    plan.getId(), plan.getTicketId(), reason);
+        } else {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.DECISION_SKIPPED,
+                    plan.getId(), plan.getTicketId(), reason);
+        }
     }
 
     private record PullRequestOnGithub(String repository, PullRequestCoordinates coordinates,

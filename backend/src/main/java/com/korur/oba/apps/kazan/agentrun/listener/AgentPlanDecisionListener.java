@@ -26,8 +26,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * {@link AgentRunFireListener} sends after this transaction commits.
  *
  * It runs on the routine executor, so the person's request does not wait for it. A failure is logged at
- * error and not re-thrown: the decision has committed and stays, and the ticket shows it with no new run,
- * where a person presses Retry or Start.
+ * error and not re-thrown: the decision has committed and stays, and no caller waits for the result. The
+ * sweep queues the BUILD run of an approved version that never got one; after a rejection, a person moves
+ * the ticket back to TODO and presses Start.
  */
 @Component
 @RequiredArgsConstructor
@@ -49,6 +50,9 @@ public class AgentPlanDecisionListener {
         try {
             agentRunService.queueAfterDecision(event.ticketId(), event.planId());
         } catch (RuntimeException failure) {
+            // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the decision has
+            // committed and an async listener has no caller to rethrow to, and the sweep queues the build of
+            // an approved version whose run was never queued.
             loggingService.error(LOG_PREFIX, LogLayer.HANDLER, AgentRunListenerLogConstant.DECISION_FAILED,
                     failure, event.organizationId(), event.planId());
         }

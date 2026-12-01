@@ -250,6 +250,18 @@ public interface AgentRunService {
     void queueAfterDecision(UUID ticketId, UUID planId);
 
     /**
+     * Queues the BUILD run of an approved version that never got one, for the sweep: the queue after the
+     * decision failed, or found the agent unassigned or unable to start. The checks are those of
+     * {@link #queueAfterDecision}. The sweep repeats the call every few minutes, so a skip is logged at debug
+     * and an agent that still cannot be started is not commented on again; the decision's own queue did that.
+     *
+     * @param ticketId the ticket of the plan
+     * @param planId   the approved version
+     * @return true when a BUILD run was queued, waiting for another ticket or not
+     */
+    boolean queueApprovedBuild(UUID ticketId, UUID planId);
+
+    /**
      * Queues a PLAN run for a person who pressed Start in the agent panel.
      *
      * @param user           the person, never an agent

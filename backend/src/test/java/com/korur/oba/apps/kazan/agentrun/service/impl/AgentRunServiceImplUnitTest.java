@@ -54,6 +54,7 @@ import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
 import com.korur.oba.apps.kaya.identity.service.UserAuditRecorder;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
 import com.korur.oba.apps.kazan.agentrun.constant.AgentWorkflowConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kazan.agentrun.dto.AgentRunFireText;
 import com.korur.oba.apps.kazan.agentrun.dto.request.AgentRunFailRequest;
@@ -102,6 +103,7 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
@@ -1896,6 +1898,13 @@ class AgentRunServiceImplUnitTest {
         private final UUID otherTicketId = UUID.randomUUID();
 
         private AgentPlan decidedPlan(AgentPlanState state, int versionNumber, int latestVersionNumber) {
+            AgentPlan plan = planOnLockedTicket(state, versionNumber,
+                    ticket(TicketStatus.IN_PROGRESS, organizationId, agentId));
+            when(agentPlanRepository.findMaxVersionNumber(ticketId)).thenReturn(latestVersionNumber);
+            return plan;
+        }
+
+        private AgentPlan planOnLockedTicket(AgentPlanState state, int versionNumber, Ticket ticket) {
             AgentPlan plan = AgentPlan.builder()
                     .id(planId)
                     .organizationId(organizationId)
@@ -1909,10 +1918,13 @@ class AgentRunServiceImplUnitTest {
                     .build();
             when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(true);
             when(agentPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
-            when(ticketQueryService.findEntityById(ticketId))
-                    .thenReturn(Optional.of(ticket(TicketStatus.IN_PROGRESS, organizationId, agentId)));
-            when(agentPlanRepository.findMaxVersionNumber(ticketId)).thenReturn(latestVersionNumber);
+            when(ticketQueryService.findEntityById(ticketId)).thenReturn(Optional.of(ticket));
             return plan;
+        }
+
+        private void skipped(String reason) {
+            verify(loggingService).info(any(), eq(LogLayer.SERVICE), eq(AgentRunServiceLogConstant.DECISION_SKIPPED),
+                    eq(planId), eq(ticketId), eq(reason));
         }
 
         private void openRun(boolean open) {
@@ -2027,6 +2039,185 @@ class AgentRunServiceImplUnitTest {
 
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
             verifyNoInteractions(applicationEventPublisher, fileScopeOverlap);
+        }
+
+        // A decision event delivered twice, or the sweep after the listener, must not build the plan twice.
+        @Test
+        void queueAfterDecision_approvedVersionAlreadyHasABuildRun_queuesNothing() {
+            decidedPlan(AgentPlanState.APPROVED, 1, 1);
+            openRun(false);
+            when(agentRunRepository.existsByPlanIdAndKind(planId, AgentRunKind.BUILD)).thenReturn(true);
+
+            service.queueAfterDecision(ticketId, planId);
+
+            skipped(AgentRunServiceLogConstant.SKIP_ALREADY_QUEUED);
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verifyNoInteractions(agentRoutineService, fileScopeOverlap, agentRunTicketReporter,
+                    applicationEventPublisher);
+        }
+
+        @Test
+        void queueAfterDecision_rejectedVersionWhoseNewPlanRunIsQueued_queuesNothing() {
+            AgentPlan plan = decidedPlan(AgentPlanState.REJECTED, 1, 1);
+            openRun(false);
+            when(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticketId, AgentRunKind.PLAN,
+                    plan.getDecidedAt())).thenReturn(true);
+
+            service.queueAfterDecision(ticketId, planId);
+
+            skipped(AgentRunServiceLogConstant.SKIP_ALREADY_QUEUED);
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verify(agentPlanRepository, never()).countByTicketIdAndState(any(), any());
+            verifyNoInteractions(agentRoutineService, agentRunTicketReporter, applicationEventPublisher);
+        }
+
+        // A DONE ticket is a person's decision that the work is over, so an approval on it builds nothing.
+        @Test
+        void queueAfterDecision_ticketDone_queuesNothing() {
+            planOnLockedTicket(AgentPlanState.APPROVED, 1, ticket(TicketStatus.DONE, organizationId, agentId));
+
+            service.queueAfterDecision(ticketId, planId);
+
+            skipped(AgentRunServiceLogConstant.SKIP_TICKET_DONE);
+            verify(agentPlanRepository, never()).findMaxVersionNumber(any());
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verifyNoInteractions(agentRoutineService, fileScopeOverlap, agentRunTicketReporter,
+                    applicationEventPublisher);
+        }
+
+        @Test
+        void queueAfterDecision_ticketGone_queuesNothingAndReadsNoPlan() {
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(false);
+
+            service.queueAfterDecision(ticketId, planId);
+
+            skipped(AgentRunServiceLogConstant.SKIP_TICKET_DONE);
+            verifyNoInteractions(agentPlanRepository, agentRunRepository, applicationEventPublisher);
+        }
+
+        // The ticket says why an approval built nothing, so the decision is not lost without a trace.
+        @Test
+        void queueAfterDecision_agentCannotBeStarted_commentsOnTheTicketAndQueuesNothing() {
+            decidedPlan(AgentPlanState.APPROVED, 2, 2);
+            openRun(false);
+            when(agentRunRepository.existsByPlanIdAndKind(planId, AgentRunKind.BUILD)).thenReturn(false);
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.empty());
+
+            service.queueAfterDecision(ticketId, planId);
+
+            verify(agentRunTicketReporter).comment(organizationId, agentId, ticketId,
+                    String.format(AgentRunConstant.COMMENT_DECISION_NOT_QUEUED, 2, "approved"));
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verifyNoInteractions(applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    class QueueApprovedBuild {
+
+        private final UUID planId = UUID.randomUUID();
+
+        private AgentPlan planOnLockedTicket(AgentPlanState state, Ticket ticket) {
+            AgentPlan plan = AgentPlan.builder()
+                    .id(planId)
+                    .organizationId(organizationId)
+                    .ticketId(ticketId)
+                    .agentUserId(agentId)
+                    .versionNumber(1)
+                    .repositoryFullName("korurlabs/sandbox")
+                    .fileScope(new String[] {"backend/src/"})
+                    .state(state)
+                    .decidedAt(NOW.minus(Duration.ofHours(2)))
+                    .build();
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(true);
+            when(agentPlanRepository.findById(planId)).thenReturn(Optional.of(plan));
+            lenient().when(ticketQueryService.findEntityById(ticketId)).thenReturn(Optional.of(ticket));
+            return plan;
+        }
+
+        private void newestWithoutBuildOrOpenRun() {
+            when(agentPlanRepository.findMaxVersionNumber(ticketId)).thenReturn(1);
+            when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
+                    .thenReturn(false);
+            when(agentRunRepository.existsByPlanIdAndKind(planId, AgentRunKind.BUILD)).thenReturn(false);
+        }
+
+        @Test
+        void queueApprovedBuild_approvedVersionWithoutABuild_queuesTheBuildAndAsksForAFire() {
+            planOnLockedTicket(AgentPlanState.APPROVED, ticket(TicketStatus.IN_PROGRESS, organizationId, agentId));
+            newestWithoutBuildOrOpenRun();
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
+            when(fileScopeOverlap.findOverlap(any(AgentPlan.class))).thenReturn(Optional.empty());
+            when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
+                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+
+            boolean queued = service.queueApprovedBuild(ticketId, planId);
+
+            assertThat(queued).isTrue();
+            ArgumentCaptor<AgentRun> stored = ArgumentCaptor.forClass(AgentRun.class);
+            verify(agentRunRepository).saveAndFlush(stored.capture());
+            assertThat(stored.getValue().getKind()).isEqualTo(AgentRunKind.BUILD);
+            assertThat(stored.getValue().getPlanId()).isEqualTo(planId);
+            assertThat(stored.getValue().getAgentOwnerUserId()).isEqualTo(ownerId);
+            InOrder order = inOrder(ticketQueryService, agentPlanRepository, agentRunRepository);
+            order.verify(ticketQueryService).lockForUpdate(ticketId);
+            order.verify(agentPlanRepository).findById(planId);
+            order.verify(agentRunRepository).saveAndFlush(any(AgentRun.class));
+            verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
+        }
+
+        // The decision's own queue already said so on the ticket; the sweep asks every few minutes until the
+        // agent can be started, and must not say it again each time.
+        @Test
+        void queueApprovedBuild_agentStillCannotBeStarted_queuesNothingAndCommentsNothing() {
+            planOnLockedTicket(AgentPlanState.APPROVED, ticket(TicketStatus.IN_PROGRESS, organizationId, agentId));
+            newestWithoutBuildOrOpenRun();
+            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.empty());
+
+            boolean queued = service.queueApprovedBuild(ticketId, planId);
+
+            assertThat(queued).isFalse();
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verify(loggingService).debug(any(), eq(LogLayer.SERVICE), eq(AgentRunServiceLogConstant.DECISION_SKIPPED),
+                    eq(planId), eq(ticketId), eq(AgentRunServiceLogConstant.SKIP_NOT_FIREABLE));
+            verify(loggingService, never()).warn(any(), any(), anyString(), any(Object[].class));
+            verifyNoInteractions(agentRunTicketReporter, commentService, applicationEventPublisher);
+        }
+
+        @Test
+        void queueApprovedBuild_ticketDone_queuesNothingAndLogsTheSkipAtDebug() {
+            planOnLockedTicket(AgentPlanState.APPROVED, ticket(TicketStatus.DONE, organizationId, agentId));
+
+            boolean queued = service.queueApprovedBuild(ticketId, planId);
+
+            assertThat(queued).isFalse();
+            verify(loggingService).debug(any(), eq(LogLayer.SERVICE), eq(AgentRunServiceLogConstant.DECISION_SKIPPED),
+                    eq(planId), eq(ticketId), eq(AgentRunServiceLogConstant.SKIP_TICKET_DONE));
+            verify(loggingService, never()).info(any(), any(), anyString(), any(Object[].class));
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            verifyNoInteractions(agentRoutineService, agentRunTicketReporter, applicationEventPublisher);
+        }
+
+        // Only an approval is built by the sweep; a rejection's next plan run is a person's Start.
+        @Test
+        void queueApprovedBuild_rejectedVersion_queuesNothing() {
+            planOnLockedTicket(AgentPlanState.REJECTED, ticket(TicketStatus.IN_PROGRESS, organizationId, agentId));
+
+            boolean queued = service.queueApprovedBuild(ticketId, planId);
+
+            assertThat(queued).isFalse();
+            verifyNoInteractions(agentRunRepository, agentRoutineService, agentRunTicketReporter,
+                    applicationEventPublisher);
+        }
+
+        @Test
+        void queueApprovedBuild_ticketGone_queuesNothingAndReadsNoPlan() {
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(false);
+
+            boolean queued = service.queueApprovedBuild(ticketId, planId);
+
+            assertThat(queued).isFalse();
+            verifyNoInteractions(agentPlanRepository, agentRunRepository, applicationEventPublisher);
         }
     }
 
