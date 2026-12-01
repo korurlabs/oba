@@ -104,7 +104,7 @@ class AgentRunValidatorUnitTest {
 
         assertThatThrownBy(() -> validator.ensurePullRequestNotFromFork(run, "outsider/Sandbox", "korurlabs/Sandbox"))
                 .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
-                        assertThat(exception.getErrorCode()).isEqualTo("KAZ_SEC_014"));
+                        assertThat(exception.getErrorCode()).isEqualTo("KAZ_SEC_015"));
     }
 
     @Test

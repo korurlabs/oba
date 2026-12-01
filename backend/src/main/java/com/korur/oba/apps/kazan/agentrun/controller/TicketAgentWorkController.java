@@ -167,7 +167,7 @@ public class TicketAgentWorkController {
             @ApiResponse(responseCode = "409", description = "The ticket is not in TODO (KAZ_STA_040), has an "
                     + "approved plan (KAZ_STA_041) or has an open run (KAZ_STA_021)"),
             @ApiResponse(responseCode = "422", description = "A missing agentUserId (GEN_VAL_001), or the user is "
-                    + "not an assigned agent that can be started (KAZ_VAL_066)"),
+                    + "not an assigned agent that can be started (KAZ_VAL_085)"),
             @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day "
                     + "(GEN_API_004)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

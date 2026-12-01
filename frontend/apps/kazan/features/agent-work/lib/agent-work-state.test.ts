@@ -238,7 +238,7 @@ describe("agentWorkErrorMessage", () => {
     ["a start outside TODO", refusal(409, "KAZ_STA_040"), "start", { key: "errors.ticketNotTodo" }],
     ["a start after an approved plan", refusal(409, "KAZ_STA_041"), "start", { key: "errors.planApproved" }],
     ["an open run on start", refusal(409, "KAZ_STA_021"), "start", { key: "errors.runOpen" }],
-    ["an agent that cannot start", refusal(422, "KAZ_VAL_066"), "start", { key: "errors.agentNotStartable" }],
+    ["an agent that cannot start", refusal(422, "KAZ_VAL_085"), "start", { key: "errors.agentNotStartable" }],
     ["the plan run cap", refusal(429, "GEN_API_004"), "start", { key: "errors.tooManyRequests" }],
     ["a held run moved again", refusal(409, "KAZ_STA_037"), "retry", { key: "errors.heldAgain" }],
     ["a retry whose fix run was held while it waited", refusal(409, "KAZ_STA_047"), "retry", { key: "errors.heldDuringRetry" }],

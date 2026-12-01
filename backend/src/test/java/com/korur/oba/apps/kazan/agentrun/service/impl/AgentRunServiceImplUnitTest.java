@@ -1268,7 +1268,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_SEC_014"));
+                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_SEC_015"));
             assertNothingStoredAndRunNotEnded();
         }
 
@@ -1280,7 +1280,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL)))
                     .isInstanceOfSatisfying(ForbiddenException.class, (ForbiddenException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_SEC_014"));
+                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_SEC_015"));
             assertNothingStoredAndRunNotEnded();
         }
 
@@ -1837,7 +1837,7 @@ class AgentRunServiceImplUnitTest {
 
             assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoard().getId(), ticketId))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_VAL_066"));
+                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_VAL_085"));
             verifyNoInteractions(agentRoutineService);
             verify(agentRunRepository, never()).saveAndFlush(any());
         }
@@ -2430,7 +2430,7 @@ class AgentRunServiceImplUnitTest {
             assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.getBoard().getId(), ticketId,
                     agentId))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_VAL_066"));
+                            assertThat(exception.getErrorCode()).isEqualTo("KAZ_VAL_085"));
             verifyNoInteractions(agentRoutineService);
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }

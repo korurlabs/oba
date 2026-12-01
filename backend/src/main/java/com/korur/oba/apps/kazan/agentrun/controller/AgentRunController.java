@@ -152,7 +152,7 @@ public class AgentRunController {
                     + "run (KAZ_STA_027), or another version of the ticket was stored at the same time "
                     + "(KAZ_STA_029)"),
             @ApiResponse(responseCode = "422", description = "A field out of its limits (GEN_VAL_001), a "
-                    + "repository agent runs may not work in (KAZ_VAL_064), or a file scope entry that is not a "
+                    + "repository agent runs may not work in (KAZ_VAL_083), or a file scope entry that is not a "
                     + "repository path (KAZ_VAL_070)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -187,7 +187,7 @@ public class AgentRunController {
                     + "malformed body"),
             @ApiResponse(responseCode = "403", description = "The run belongs to another agent (KAZ_SEC_013), or "
                     + "the pull request comes from a fork or from a repository GitHub no longer has "
-                    + "(KAZ_SEC_014)"),
+                    + "(KAZ_SEC_015)"),
             @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
                     + "caller is not an agent (KAZ_NOT_022); the organization does not own the GitHub "
                     + "integration (KAZ_NOT_016); the GitHub installation does not list the repository "
@@ -197,7 +197,7 @@ public class AgentRunController {
                     + "submitted no plan (KAZ_STA_026), or the pull request or another open one of the ticket is "
                     + "linked already (KAZ_STA_030)"),
             @ApiResponse(responseCode = "422", description = "A pull request report that does not fit the kind "
-                    + "(KAZ_VAL_065), a URL that is not a GitHub pull request (KAZ_VAL_067), a pull request in "
+                    + "(KAZ_VAL_084), a URL that is not a GitHub pull request (KAZ_VAL_067), a pull request in "
                     + "another repository than the approved plan's (KAZ_VAL_068), or from another branch than the "
                     + "run's (KAZ_VAL_069)"),
             @ApiResponse(responseCode = "500", description = "Internal server error"),

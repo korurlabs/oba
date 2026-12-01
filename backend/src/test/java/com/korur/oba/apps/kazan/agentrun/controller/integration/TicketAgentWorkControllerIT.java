@@ -299,7 +299,7 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/start"), ownerJwt(tenant),
                         "{\"agentUserId\":\"" + personId() + "\"}"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_066"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_085"));
     }
 
     @Test

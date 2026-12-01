@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * that link is what keeps the agent's owner from approving the agent's own work: after the finish, the
  * owner's approval of the pull request is refused with 403 KAZ_SEC_012 and reason AGENT_OWNER, and no
  * approval is stored or posted. A pull request whose head branch lives in a fork is refused at the finish
- * with 403 KAZ_SEC_014, nothing is linked and the run stays RUNNING.
+ * with 403 KAZ_SEC_015, nothing is linked and the run stays RUNNING.
  *
  * GitHub is played by the GitHub client spies, as in the approval tests: the tenant's organization stands
  * for the one that owns the GitHub integration, and the repository, the pull request, its commits and its
@@ -145,7 +145,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
         mockMvc.perform(asAgent(token, post("/kazan/agent-runs/" + build.runId() + "/finish"),
                         "{\"pullRequestUrl\":\"" + url + "\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_014"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_015"));
 
         assertEquals(0L, linkedPullRequests());
         assertEquals("RUNNING", run(build.runId()).get("state"));

@@ -69,7 +69,7 @@ export const AGENT_WORK_ERROR_CODES = {
    */
   heldDuringRetry: "KAZ_STA_047",
   /** The run's agent is no longer assigned or can no longer start (422). */
-  agentNotStartable: "KAZ_VAL_066",
+  agentNotStartable: "KAZ_VAL_085",
   /** A rejection without a comment (422). */
   commentRequired: "KAZ_VAL_081",
   /** A selected comment no longer counts toward a fix (422). */

@@ -245,7 +245,7 @@ class AgentPlanServiceImplUnitTest {
 
         assertThatThrownBy(() -> service.submit(agent, run.getId(), request("someone/else", FILE_SCOPE)))
                 .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
-                        assertThat(exception.getErrorCode()).isEqualTo("KAZ_VAL_064"));
+                        assertThat(exception.getErrorCode()).isEqualTo("KAZ_VAL_083"));
         assertNothingStored();
     }
 

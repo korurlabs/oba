@@ -77,7 +77,7 @@ public class TicketAgentRunController {
                     + "hold stays (KAZ_STA_036), the pull request's new head holds the run again (KAZ_STA_037), or "
                     + "a run was held while the retry waited, so it stays held (KAZ_STA_047)"),
             @ApiResponse(responseCode = "422", description = "The agent is no longer assigned or cannot be "
-                    + "started (KAZ_VAL_066)"),
+                    + "started (KAZ_VAL_085)"),
             @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day "
                     + "(GEN_API_004)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
