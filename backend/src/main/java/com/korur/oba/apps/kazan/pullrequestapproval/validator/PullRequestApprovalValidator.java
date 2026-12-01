@@ -49,10 +49,10 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * and the four-eyes rule.
  *
  * A person approves only when they never opened the pull request, never
- * pushed to it, never authored a commit of it and do not own the agent whose
- * run opened it. The author and the pushers come from GitHub, which an agent
- * acting as its person cannot forge; commit authors and the run are facts an
- * agent controls, so they only add refusals. The approver is compared by the
+ * pushed to it, never authored a commit of it and neither own nor owned at
+ * the run the agent of a run on it. The author and the pushers come from
+ * GitHub, which an agent acting as its person cannot forge; commit authors
+ * and the runs are facts an agent controls, so they only add refusals. The approver is compared by the
  * login on their membership of the organization that owns the GitHub
  * integration, which only an administrator of that organization sets, never
  * by a login stated in another organization.
@@ -239,7 +239,7 @@ public class PullRequestApprovalValidator {
         if (containsIgnoringCase(review.commitAuthorLogins(), approverLogin)) {
             return Optional.of(PullRequestApprovalRefusal.COMMIT_AUTHOR);
         }
-        if (review.runLink() != null && approverUserId.equals(review.runLink().agentOwnerUserId())) {
+        if (review.runLink() != null && review.runLink().agentOwnerUserIds().contains(approverUserId)) {
             return Optional.of(PullRequestApprovalRefusal.AGENT_OWNER);
         }
         if (review.approval() != null && review.approval().getCheckRunId() != null) {
@@ -256,7 +256,8 @@ public class PullRequestApprovalValidator {
      * @param approverUserId the approver
      * @throws ValidationException VALIDATION naming the commit limit or the commit whose author has no GitHub login
      * @throws ForbiddenException  SEC_PULL_REQUEST_APPROVAL_REFUSED naming the reason when the approver has no
-     *                             login, opened, pushed to or wrote the pull request, or owns the agent that opened it
+     *                             login, opened, pushed to or wrote the pull request, or owns the agent of a run on
+     *                             it or owned it when that run was created
      * @throws ConflictException   DUPLICATE_ENTITY naming the head when the head is approved already and GitHub
      *                             holds its check
      */

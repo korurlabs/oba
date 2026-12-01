@@ -27,6 +27,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -372,37 +373,34 @@ class PullRequestApprovalValidatorUnitTest {
                     .contains(PullRequestApprovalRefusal.COMMIT_AUTHOR);
         }
 
+        private Optional<PullRequestApprovalRefusal> refusalForRunsOwnedBy(UUID... agentOwnerUserIds) {
+            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241",
+                    Set.of(agentOwnerUserIds));
+            return refusalFor(reviewOf(PullRequestApprovalMocks.AUTHOR_LOGIN,
+                    PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN), List.of(), runLink));
+        }
+
         @Test
-        void approverOwnsTheAgentOfTheLinkedRun_returnsAgentOwner() {
+        void approverIsTheOnlyOwnerOfTheRunsAgent_returnsAgentOwner() {
+            // Act and Assert
+            assertThat(refusalForRunsOwnedBy(approverId)).contains(PullRequestApprovalRefusal.AGENT_OWNER);
+        }
+
+        @Test
+        void approverOwnedTheAgentOfALaterFixRunOnly_returnsAgentOwner() {
             // Arrange
-            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241", approverId);
+            UUID openerOwnerAtTheRun = UUID.randomUUID();
+            UUID openerOwnerNow = UUID.randomUUID();
 
             // Act and Assert
-            assertThat(refusalFor(reviewOf(PullRequestApprovalMocks.AUTHOR_LOGIN,
-                    PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN), List.of(), runLink)))
+            assertThat(refusalForRunsOwnedBy(openerOwnerAtTheRun, openerOwnerNow, approverId))
                     .contains(PullRequestApprovalRefusal.AGENT_OWNER);
         }
 
         @Test
-        void anotherPersonOwnsTheAgentOfTheLinkedRun_returnsEmpty() {
-            // Arrange
-            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241", UUID.randomUUID());
-
+        void thirdPersonBesideEveryOwnerOfTheRuns_returnsEmpty() {
             // Act and Assert
-            assertThat(refusalFor(reviewOf(PullRequestApprovalMocks.AUTHOR_LOGIN,
-                    PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN), List.of(), runLink)))
-                    .isEmpty();
-        }
-
-        @Test
-        void linkedRunOfAnAgentWithoutOwner_returnsEmpty() {
-            // Arrange
-            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "ACME-241", null);
-
-            // Act and Assert
-            assertThat(refusalFor(reviewOf(PullRequestApprovalMocks.AUTHOR_LOGIN,
-                    PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN), List.of(), runLink)))
-                    .isEmpty();
+            assertThat(refusalForRunsOwnedBy(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID())).isEmpty();
         }
 
         @Test
@@ -515,7 +513,7 @@ class PullRequestApprovalValidatorUnitTest {
                     ? PullRequestApprovalMocks.commits(PullRequestApprovalMocks.APPROVER_LOGIN)
                     : PullRequestApprovalMocks.commits(PullRequestApprovalMocks.COMMIT_LOGIN);
             PullRequestRunLink runLink = reason == PullRequestApprovalRefusal.AGENT_OWNER
-                    ? new PullRequestRunLink(UUID.randomUUID(), "ACME-241", approverId) : null;
+                    ? new PullRequestRunLink(UUID.randomUUID(), "ACME-241", Set.of(approverId)) : null;
             PullRequestApprovalReview review = PullRequestApprovalMocks.review(
                     PullRequestApprovalMocks.pullRequest(author, PullRequestApprovalMocks.HEAD_SHA), commits, pushers,
                     runLink, null);

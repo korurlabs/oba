@@ -3,37 +3,35 @@ package com.korur.oba.apps.kazan.ticket.listener;
 // 1. Framework-level
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
-import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.lang.reflect.Method;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.ticket.constant.listener.TicketAgentRoutineListenerLogConstant;
+import com.korur.oba.apps.kazan.agentrun.constant.AgentRunConstant;
+import com.korur.oba.apps.kazan.agentrun.service.AgentRunService;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
-import com.korur.oba.connect.routine.core.constant.RoutineConstant;
-import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
-import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
-import com.korur.oba.dojo.logging.enums.LogLayer;
-import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
+import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.shrine.identity.enums.UserKind;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,84 +40,92 @@ class TicketAgentRoutineListenerUnitTest {
     private static final String TICKET_KEY = "KZN-311";
 
     @Mock
-    private AgentRoutineService agentRoutineService;
-    @Mock
-    private LoggingService loggingService;
+    private AgentRunService agentRunService;
 
     @InjectMocks
     private TicketAgentRoutineListener listener;
 
     private final UUID organizationId = UUID.randomUUID();
+    private final UUID ticketId = UUID.randomUUID();
 
     @Test
-    void onTicketAssigneesAdded_agentWithRoutine_firesWithTicketKey() {
+    void onTicketAssigneesAdded_everyAddedUser_isPassedToEnqueueWithTheActorKind() {
         UUID agentId = UUID.randomUUID();
-        when(agentRoutineService.fire(organizationId, agentId, TICKET_KEY))
-                .thenReturn(Optional.of(new RoutineFireResult(RoutineFireStatus.FIRED, 200, "https://claude.ai/code/s")));
-
-        listener.onTicketAssigneesAdded(event(List.of(agentId)));
-
-        verify(agentRoutineService).fire(organizationId, agentId, TICKET_KEY);
-        verify(loggingService).info(any(), eq(LogLayer.HANDLER), eq(TicketAgentRoutineListenerLogConstant.ROUTINE_FIRED),
-                eq(organizationId), eq(TICKET_KEY), eq(agentId), eq(RoutineFireStatus.FIRED));
-    }
-
-    @Test
-    void onTicketAssigneesAdded_personOrAgentWithoutRoutine_logsNoFire() {
         UUID personId = UUID.randomUUID();
-        when(agentRoutineService.fire(organizationId, personId, TICKET_KEY)).thenReturn(Optional.empty());
 
-        listener.onTicketAssigneesAdded(event(List.of(personId)));
+        listener.onTicketAssigneesAdded(added(List.of(agentId, personId), UserKind.HUMAN));
 
-        verify(agentRoutineService).fire(organizationId, personId, TICKET_KEY);
-        verify(loggingService, never()).info(any(), any(), eq(TicketAgentRoutineListenerLogConstant.ROUTINE_FIRED),
-                any(Object[].class));
+        InOrder order = inOrder(agentRunService);
+        order.verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN);
+        order.verify(agentRunService).enqueuePlan(organizationId, ticketId, personId, UserKind.HUMAN);
     }
 
     @Test
-    void onTicketAssigneesAdded_fireThrows_logsErrorAndFiresTheNextAssignee() {
-        UUID failingAgentId = UUID.randomUUID();
-        UUID nextAgentId = UUID.randomUUID();
-        IllegalStateException failure = new IllegalStateException("vendor unreachable");
-        when(agentRoutineService.fire(organizationId, failingAgentId, TICKET_KEY)).thenThrow(failure);
-        when(agentRoutineService.fire(organizationId, nextAgentId, TICKET_KEY))
-                .thenReturn(Optional.of(new RoutineFireResult(RoutineFireStatus.FAILED, 500, null)));
-
-        assertThatCode(() -> listener.onTicketAssigneesAdded(event(List.of(failingAgentId, nextAgentId))))
-                .doesNotThrowAnyException();
-
-        verify(loggingService).error(any(), eq(LogLayer.HANDLER),
-                eq(TicketAgentRoutineListenerLogConstant.ROUTINE_FIRE_FAILED), eq(failure),
-                eq(organizationId), eq(TICKET_KEY), eq(failingAgentId));
-        verify(agentRoutineService).fire(organizationId, nextAgentId, TICKET_KEY);
-    }
-
-    @Test
-    void onTicketAssigneesAdded_byAnAgent_firesNothing() {
+    void onTicketAssigneesAdded_assignmentByAnAgent_passesTheAgentKindSoNothingIsQueued() {
         UUID agentId = UUID.randomUUID();
-        UUID actorId = UUID.randomUUID();
 
-        listener.onTicketAssigneesAdded(new TicketAssigneesAddedEvent(organizationId, UUID.randomUUID(), TICKET_KEY,
-                List.of(agentId), actorId, UserKind.AGENT));
+        listener.onTicketAssigneesAdded(added(List.of(agentId), UserKind.AGENT));
 
-        verifyNoInteractions(agentRoutineService);
-        verify(loggingService).info(any(), eq(LogLayer.HANDLER),
-                eq(TicketAgentRoutineListenerLogConstant.ROUTINE_NOT_FIRED_FOR_NON_PERSON),
-                eq(organizationId), eq(TICKET_KEY), eq(actorId), eq(UserKind.AGENT));
+        verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.AGENT);
+    }
+
+    // A refused run must refuse the ticket change, so the refusal reaches the ticket service unchanged.
+    @Test
+    void onTicketAssigneesAdded_runRefused_throwsTheRefusal() {
+        UUID agentId = UUID.randomUUID();
+        ConflictException refusal = new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_OPEN,
+                Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
+        when(agentRunService.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN)).thenThrow(refusal);
+
+        assertThatThrownBy(() -> listener.onTicketAssigneesAdded(added(List.of(agentId), UserKind.HUMAN)))
+                .isSameAs(refusal);
     }
 
     @Test
-    void onTicketAssigneesAdded_runsAfterCommitOnTheRoutineExecutor() throws NoSuchMethodException {
-        Method handler = TicketAgentRoutineListener.class.getMethod("onTicketAssigneesAdded",
-                TicketAssigneesAddedEvent.class);
+    void onTicketAssigneesRemoved_cancelsTheRemovedUsersRunsAsUnassigned() {
+        List<UUID> removed = List.of(UUID.randomUUID(), UUID.randomUUID());
 
-        assertThat(handler.getAnnotation(Async.class).value()).isEqualTo(RoutineConstant.EXECUTOR_BEAN_NAME);
-        assertThat(handler.getAnnotation(TransactionalEventListener.class).phase())
-                .isEqualTo(TransactionPhase.AFTER_COMMIT);
+        listener.onTicketAssigneesRemoved(new TicketAssigneesRemovedEvent(organizationId, ticketId, removed,
+                UUID.randomUUID()));
+
+        verify(agentRunService).cancelOpenRunsOf(ticketId, removed, AgentRunConstant.REASON_AGENT_UNASSIGNED);
     }
 
-    private TicketAssigneesAddedEvent event(List<UUID> addedUserIds) {
-        return new TicketAssigneesAddedEvent(organizationId, UUID.randomUUID(), TICKET_KEY, addedUserIds,
-                UUID.randomUUID(), UserKind.HUMAN);
+    @Test
+    void onTicketMovedToDone_cancelsTheTicketsOpenRun() {
+        listener.onTicketMovedToDone(new TicketMovedToDoneEvent(organizationId, ticketId, UUID.randomUUID()));
+
+        verify(agentRunService).cancelOpenRuns(ticketId, AgentRunConstant.REASON_TICKET_DONE);
+    }
+
+    @Test
+    void onTicketsDeleted_cancelsTheOpenRunOfEveryDeletedTicket() {
+        UUID subTicketId = UUID.randomUUID();
+
+        listener.onTicketsDeleted(new TicketsDeletedEvent(organizationId, List.of(ticketId, subTicketId),
+                UUID.randomUUID()));
+
+        verify(agentRunService).cancelOpenRuns(ticketId, AgentRunConstant.REASON_TICKET_DELETED);
+        verify(agentRunService).cancelOpenRuns(subTicketId, AgentRunConstant.REASON_TICKET_DELETED);
+    }
+
+    // The run and the ticket change commit or roll back together, which only a listener that runs
+    // synchronously inside the change's transaction gives.
+    @Test
+    void handlers_runSynchronouslyInsideTheTicketTransaction() throws NoSuchMethodException {
+        for (Method method : List.of(
+                TicketAgentRoutineListener.class.getMethod("onTicketAssigneesAdded", TicketAssigneesAddedEvent.class),
+                TicketAgentRoutineListener.class.getMethod("onTicketAssigneesRemoved", TicketAssigneesRemovedEvent.class),
+                TicketAgentRoutineListener.class.getMethod("onTicketMovedToDone", TicketMovedToDoneEvent.class),
+                TicketAgentRoutineListener.class.getMethod("onTicketsDeleted", TicketsDeletedEvent.class))) {
+            assertThat(method.getAnnotation(EventListener.class)).as(method.getName()).isNotNull();
+            assertThat(method.getAnnotation(TransactionalEventListener.class)).as(method.getName()).isNull();
+            assertThat(method.getAnnotation(Async.class)).as(method.getName()).isNull();
+        }
+    }
+
+    private TicketAssigneesAddedEvent added(List<UUID> userIds, UserKind actorKind) {
+        return new TicketAssigneesAddedEvent(organizationId, ticketId, TICKET_KEY, userIds, UUID.randomUUID(),
+                actorKind);
     }
 }

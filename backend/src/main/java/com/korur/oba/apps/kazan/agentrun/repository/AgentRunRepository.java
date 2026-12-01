@@ -1,0 +1,255 @@
+package com.korur.oba.apps.kazan.agentrun.repository;
+
+// 1. Framework-level
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.agentrun.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kazan.agentrun.entity.AgentRun;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunKind;
+import com.korur.oba.apps.kazan.agentrun.enums.AgentRunState;
+import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
+
+/**
+ * Repository interface for AgentRun entity database operations.
+ *
+ * Every change of a run's state is a conditional update that names the states it leaves, so two
+ * transitions that race (a start and a cancel, two starts) cannot both apply and a stale entity
+ * never writes an old state back.
+ */
+@Repository
+public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
+
+    /**
+     * Finds every run of one pull request of the organization, with the pull request's ticket, the
+     * person who owned the run's agent when the run was created and the agent's current owner. A run
+     * of the pull request is the run the pull request row names, which opened it, and every other run
+     * of its ticket: a fix of review comments or of a failed check names no pull request, so the
+     * ticket is what ties it to the pull request it pushes to. Every owner is returned because an
+     * agent can change hands between the run that opened the pull request and a later run that
+     * pushed to it, and none of those owners may approve it alone. The ticket's plan runs and the
+     * runs of an earlier pull request of the ticket count as well: a run that never pushed to this
+     * pull request only refuses one more person, while a run that did and was left out would let
+     * the owner of its agent approve.
+     *
+     * The repository is compared ignoring case, as GitHub compares names: the approval list
+     * spells it as an administrator typed it, a run records it as GitHub wrote it, and a run
+     * missed over a difference in case would let the owner of its agent approve.
+     *
+     * Native, so a deleted ticket still gives its key and a deleted agent still gives its
+     * current owner: deleting either after the pull request was opened does not let that
+     * owner approve it.
+     *
+     * @param organizationId     ID of the organization that owns the GitHub integration
+     * @param repositoryFullName repository as "owner/name"
+     * @param number             pull request number
+     * @return one row per run with its ticket and both agent owners, oldest run first; empty when no
+     *         run of the organization opened the pull request
+     */
+    @Query(value = """
+            SELECT r.id AS runId,
+                   r.agent_user_id AS agentUserId,
+                   p.ticket_id AS ticketId,
+                   t.key AS ticketKey,
+                   r.agent_owner_user_id AS runAgentOwnerUserId,
+                   u.agent_owner_user_id AS currentAgentOwnerUserId
+            FROM kazan.ticket_agent_pull_requests p
+            JOIN kazan.tickets t ON t.id = p.ticket_id
+            JOIN kazan.ticket_agent_runs r ON r.id = p.agent_run_id OR r.ticket_id = p.ticket_id
+            JOIN shrine.users u ON u.id = r.agent_user_id
+            WHERE p.organization_id = :organizationId
+              AND lower(p.repository_full_name) = lower(:repositoryFullName)
+              AND p.number = :number
+            ORDER BY r.created_at, r.id
+            """, nativeQuery = true)
+    List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(@Param("organizationId") UUID organizationId,
+                                                                @Param("repositoryFullName") String repositoryFullName,
+                                                                @Param("number") int number);
+
+    /**
+     * @param organizationId the organization
+     * @param id             the run
+     * @return the run of the organization
+     */
+    Optional<AgentRun> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * @param ticketId the ticket
+     * @param states   the states that count, QUEUED and RUNNING for an open run
+     * @return whether a run of the ticket is in one of the states
+     */
+    boolean existsByTicketIdAndStateIn(UUID ticketId, Collection<AgentRunState> states);
+
+    /**
+     * @param ticketId the ticket
+     * @param states   the states that count, QUEUED and RUNNING for an open run
+     * @return the runs of the ticket in one of the states
+     */
+    List<AgentRun> findAllByTicketIdAndStateIn(UUID ticketId, Collection<AgentRunState> states);
+
+    /**
+     * Counts the runs of one kind a ticket created since a moment, in any state.
+     *
+     * @param ticketId the ticket
+     * @param kind     the run kind
+     * @param since    the start of the window
+     * @return the number of runs
+     */
+    long countByTicketIdAndKindAndCreatedAtAfter(UUID ticketId, AgentRunKind kind, Instant since);
+
+    /**
+     * @param ticketId the ticket
+     * @param kind     the run kind
+     * @param since    the start of the window
+     * @return the oldest run of the kind the ticket created since the moment, which leaves the
+     *         window first
+     */
+    Optional<AgentRun> findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(UUID ticketId,
+                                                                                       AgentRunKind kind,
+                                                                                       Instant since);
+
+    /**
+     * Serialises the fires of one agent until the caller's transaction ends, so two fires at once
+     * cannot both find a free slot and pass the agent's limit.
+     *
+     * @param lockKey the key of the lock, derived from the agent's id
+     * @return always 1
+     */
+    @Query(value = "SELECT count(*) FROM (SELECT pg_advisory_xact_lock(hashtextextended(:lockKey, 0))) AS fire_lock",
+            nativeQuery = true)
+    long lockFires(@Param("lockKey") String lockKey);
+
+    /**
+     * Counts the runs of an agent that hold a session or will soon: RUNNING runs, and QUEUED runs
+     * that were fired, or are being fired, and are waiting for their session to start them.
+     *
+     * @param agentUserId the agent
+     * @param running     {@link AgentRunState#RUNNING}
+     * @param queued      {@link AgentRunState#QUEUED}
+     * @param fired       {@link RoutineFireStatus#FIRED}
+     * @return the number of busy runs
+     */
+    @Query("""
+            SELECT count(r) FROM AgentRun r
+            WHERE r.agentUserId = :agentUserId
+              AND (r.state = :running
+                   OR (r.state = :queued AND r.firedAt IS NOT NULL
+                       AND (r.fireStatus IS NULL OR r.fireStatus = :fired)))
+            """)
+    long countBusy(@Param("agentUserId") UUID agentUserId, @Param("running") AgentRunState running,
+                   @Param("queued") AgentRunState queued, @Param("fired") RoutineFireStatus fired);
+
+    /**
+     * @param agentUserId the agent
+     * @param since       the start of the window
+     * @return the number of the agent's runs last fired since the moment
+     */
+    long countByAgentUserIdAndFiredAtAfter(UUID agentUserId, Instant since);
+
+    /**
+     * Finds the QUEUED runs of an agent that were never fired and wait for nothing, oldest first.
+     *
+     * @param organizationId the organization
+     * @param agentUserId    the agent
+     * @param queued         {@link AgentRunState#QUEUED}
+     * @return the runs
+     */
+    @Query("""
+            SELECT r FROM AgentRun r
+            WHERE r.organizationId = :organizationId AND r.agentUserId = :agentUserId AND r.state = :queued
+              AND r.firedAt IS NULL AND r.waitingForTicketId IS NULL
+            ORDER BY r.createdAt ASC, r.id ASC
+            """)
+    List<AgentRun> findUnfiredQueued(@Param("organizationId") UUID organizationId,
+                                     @Param("agentUserId") UUID agentUserId,
+                                     @Param("queued") AgentRunState queued);
+
+    /**
+     * Claims a QUEUED run that was never fired for its first fire.
+     *
+     * @param id     the run
+     * @param queued {@link AgentRunState#QUEUED}
+     * @param now    the moment of the fire
+     * @return 1 when the run was claimed, 0 when it left QUEUED or was fired in the meantime
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentRun r SET r.firedAt = :now, r.fireCount = r.fireCount + 1, r.fireStatus = NULL,
+                                  r.updatedAt = :now
+            WHERE r.id = :id AND r.state = :queued AND r.firedAt IS NULL
+            """)
+    int claimForFire(@Param("id") UUID id, @Param("queued") AgentRunState queued, @Param("now") Instant now);
+
+    /**
+     * Records the vendor's answer to a fire. A session URL the run already holds, from its start,
+     * is kept.
+     *
+     * @param id         the run
+     * @param status     the answer
+     * @param sessionUrl the session the vendor named, or null
+     * @param now        the moment of the record
+     * @return 1 when the run exists
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentRun r SET r.fireStatus = :status, r.sessionUrl = COALESCE(r.sessionUrl, :sessionUrl),
+                                  r.updatedAt = :now
+            WHERE r.id = :id
+            """)
+    int recordFire(@Param("id") UUID id, @Param("status") RoutineFireStatus status,
+                   @Param("sessionUrl") String sessionUrl, @Param("now") Instant now);
+
+    /**
+     * Moves a run from QUEUED to RUNNING with what its session reported and the ticket text its
+     * brief serves. Of two starts that race, only the first finds the run QUEUED. A session that
+     * reports no URL keeps the one its fire returned.
+     *
+     * @return 1 when the run started, 0 when it was no longer QUEUED
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE AgentRun r SET r.state = :running, r.startedAt = :now, r.deadlineAt = :deadline,
+                                  r.sessionId = :sessionId, r.sessionUrl = COALESCE(:sessionUrl, r.sessionUrl),
+                                  r.servedTitle = :servedTitle, r.servedDescription = :servedDescription,
+                                  r.servedSha256 = :servedSha256, r.updatedAt = :now
+            WHERE r.id = :id AND r.state = :queued
+            """)
+    int start(@Param("id") UUID id, @Param("queued") AgentRunState queued, @Param("running") AgentRunState running,
+              @Param("now") Instant now, @Param("deadline") Instant deadline, @Param("sessionId") String sessionId,
+              @Param("sessionUrl") String sessionUrl, @Param("servedTitle") String servedTitle,
+              @Param("servedDescription") String servedDescription, @Param("servedSha256") String servedSha256);
+
+    /**
+     * Ends an open run as CANCELLED, FAILED or TIMED_OUT with its reason.
+     *
+     * @param id         the run
+     * @param state      the end state
+     * @param reason     the reason code
+     * @param detail     the detail, or null
+     * @param openStates QUEUED and RUNNING
+     * @param now        the moment the run ends
+     * @return 1 when the run ended now, 0 when it had ended before
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentRun r SET r.state = :state, r.finishedAt = :now, r.failureReason = :reason,
+                                  r.failureDetail = :detail, r.updatedAt = :now
+            WHERE r.id = :id AND r.state IN :openStates
+            """)
+    int end(@Param("id") UUID id, @Param("state") AgentRunState state, @Param("reason") String reason,
+            @Param("detail") String detail, @Param("openStates") Collection<AgentRunState> openStates,
+            @Param("now") Instant now);
+}
