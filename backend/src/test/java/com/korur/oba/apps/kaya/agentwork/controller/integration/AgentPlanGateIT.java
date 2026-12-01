@@ -258,6 +258,9 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, get(PLANS).param("kind", "AGENT"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(in(tenant, get(PLANS + "/filters"), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.users[*].id").value(not(hasItem(agentId))));
         for (String path : new String[] {PLANS + "/" + planId, PLANS + "/" + planId + "/versions/1",
                 PLANS + "/" + planId + "/versions/1/diff"}) {
             mockMvc.perform(in(tenant, get(path), member, null))
@@ -281,6 +284,9 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, get(PLANS + "/" + planId + "/versions/1"), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content").value("# Plan\nChange the lookup."));
+        mockMvc.perform(in(tenant, get(PLANS + "/filters"), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.users[*].id").value(hasItem(agentId)));
     }
 
     @Test
@@ -296,6 +302,9 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         mockMvc.perform(in(tenant, get(PLANS + "/" + planId + "/versions/1/diff"), admin, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.number").value(1));
+        mockMvc.perform(in(tenant, get(PLANS + "/filters"), admin, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.users[*].id").value(hasItem(agentId)));
     }
 
     @Test

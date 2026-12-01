@@ -59,18 +59,6 @@ public interface PlanRepository extends JpaRepository<Plan, UUID>, JpaSpecificat
     @Query("SELECT DISTINCT v.agentUserId FROM AgentPlanVersion v WHERE v.planId = :planId")
     List<UUID> findAgentUserIdsOfPlan(@Param("planId") UUID planId);
 
-    /** The repositories that have plans, for the list's filter options. */
-    @Query("SELECT DISTINCT p.repositoryId FROM Plan p WHERE p.organizationId = :organizationId")
-    List<UUID> findDistinctRepositoryIds(@Param("organizationId") UUID organizationId);
-
-    /** The packs that have plans, for the list's filter options. */
-    @Query("SELECT DISTINCT p.packId FROM Plan p WHERE p.organizationId = :organizationId AND p.packId IS NOT NULL")
-    List<UUID> findDistinctPackIds(@Param("organizationId") UUID organizationId);
-
-    /** The users of latest versions, for the list's filter options. */
-    @Query("SELECT DISTINCT p.userId FROM Plan p WHERE p.organizationId = :organizationId")
-    List<UUID> findDistinctUserIds(@Param("organizationId") UUID organizationId);
-
     /**
      * The plans of a user whose latest version came from a session and that hold feedback no
      * session has received yet: the plans whose feedback the user's CLI may deliver. Plans of the

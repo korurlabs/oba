@@ -108,7 +108,9 @@ public class PlanController {
     @GetMapping("/filters")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Read the plan filter options",
-            description = "The repositories, packs and users the organization's plans name, each by name")
+            description = "The repositories, packs and users the organization's plans name, each by name, taken only "
+                    + "from the plans the list shows the caller: an AGENT plan adds its values only for an ADMIN or OWNER "
+                    + "or the owner of an agent that wrote a version of it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
@@ -117,9 +119,10 @@ public class PlanController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<PlanFiltersResponse>> getFilters(
+            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.FILTERS_REQUEST, organizationId);
-        PlanFiltersResponse response = planQueryService.getFilters(organizationId);
+        PlanFiltersResponse response = planQueryService.getFilters(user, organizationId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.FILTERS_COMPLETED, organizationId);
         return ResponseUtil.ok(PlanControllerResponseConstant.RESPONSE_FILTERS_RETRIEVED, response);
     }

@@ -19,6 +19,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -36,8 +37,10 @@ import com.korur.oba.apps.kaya.identity.service.KayaUserQueryService;
 import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.plan.dto.request.PlanQueryRequest;
+import com.korur.oba.apps.kaya.plan.dto.response.PlanFiltersResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionContentResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanVersionDiffResponse;
+import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
@@ -160,6 +163,58 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
 
             planQueryService.listPlans(reader, organization.getId(), new PlanQueryRequest());
 
+            verify(userAccessHelper, never()).findOwnedAgentIds(any(), any());
+        }
+    }
+
+    @Nested
+    class GetFilters {
+
+        private final UUID personId = UUID.randomUUID();
+        private final UUID repositoryId = UUID.randomUUID();
+
+        @SuppressWarnings("unchecked")
+        private void givenReadablePlans(Plan... plans) {
+            when(planRepository.findAll(any(Specification.class))).thenReturn(List.of(plans));
+            when(planMapper.toReferenceResponse(any(), any())).thenAnswer(invocation ->
+                    new PlanReferenceResponse(invocation.getArgument(0), invocation.getArgument(1)));
+            when(planMapper.toFiltersResponse(any(), any(), any())).thenAnswer(invocation ->
+                    new PlanFiltersResponse(invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2)));
+        }
+
+        private Plan sessionPlanOfAPerson() {
+            return Plan.builder().id(UUID.randomUUID()).organizationId(organization.getId()).repositoryId(repositoryId)
+                    .kind(PlanKind.SESSION).title("Rename the lookup").userId(personId).latestVersionNumber(1).build();
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void memberReader_offersOnlyTheValuesOfThePlansTheReaderMaySee() {
+            readerHasRole(OrganizationMemberRole.MEMBER);
+            when(userAccessHelper.findOwnedAgentIds(reader, organization.getId())).thenReturn(Set.of());
+            givenReadablePlans(sessionPlanOfAPerson());
+            when(kayaUserQueryService.getDisplayNames(organization.getId(), Set.of(personId)))
+                    .thenReturn(Map.of(personId, "Bo"));
+
+            PlanFiltersResponse result = planQueryService.getFilters(reader, organization.getId());
+
+            assertEquals(List.of(new PlanReferenceResponse(personId, "Bo")), result.users());
+            assertEquals(List.of(repositoryId), result.repositories().stream().map(PlanReferenceResponse::id).toList());
+            assertEquals(List.of(), result.packs());
+            verify(userAccessHelper).findOwnedAgentIds(reader, organization.getId());
+            // The options never come from a query that skips the reader's rule.
+            verify(planRepository).findAll(any(Specification.class));
+            verifyNoMoreInteractions(planRepository);
+        }
+
+        @Test
+        void adminReader_readsEveryPlanWithoutLookingUpOwnedAgents() {
+            readerHasRole(OrganizationMemberRole.ADMIN);
+            givenReadablePlans(sessionPlanOfAPerson());
+
+            PlanFiltersResponse result = planQueryService.getFilters(reader, organization.getId());
+
+            assertEquals(List.of(personId), result.users().stream().map(PlanReferenceResponse::id).toList());
             verify(userAccessHelper, never()).findOwnedAgentIds(any(), any());
         }
     }

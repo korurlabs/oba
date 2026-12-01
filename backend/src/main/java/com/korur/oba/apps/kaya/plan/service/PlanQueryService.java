@@ -49,13 +49,14 @@ public interface PlanQueryService {
     Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request);
 
     /**
-     * The options of the list's repository, pack and user filters: the values the
-     * organization's plans hold.
+     * The options of the list's repository, pack and user filters: the values the plans of the
+     * organization hold that the user may see, the plans {@link #listPlans} lists to the user.
      *
+     * @param user           the signed-in user
      * @param organizationId the organization of the request
      * @return the options, each list ordered by name
      */
-    PlanFiltersResponse getFilters(UUID organizationId);
+    PlanFiltersResponse getFilters(User user, UUID organizationId);
 
     /**
      * Reads one plan with its versions, its feedback, the handoffs of its feature and whether the

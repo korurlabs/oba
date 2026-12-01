@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -108,17 +109,14 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.LISTING_PLANS, organizationId, request);
         UUID sessionRowId = request.getSessionId() == null ? null
                 : sessionQueryService.getEntityBySessionId(organizationId, request.getSessionId()).getId();
-        // The AGENT plans a reader may not see are left out by the query itself, so the page size and
-        // the total count stay right.
-        boolean readsEveryAgentPlan = isAdmin(user, organizationId);
-        Set<UUID> ownedAgentIds = readsEveryAgentPlan ? Set.of() : userAccessHelper.findOwnedAgentIds(user, organizationId);
-
         // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
         // values from reaching the query.
         Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(),
                 Sort.by(Sort.Direction.DESC, PlanConstant.FIELD_LAST_CHANGED_AT).and(Sort.by(Sort.Direction.DESC, CommonConstant.ID)));
-        Page<Plan> plans = planRepository.findAll(PlanSpecification.filterBy(organizationId, sessionRowId,
-                readsEveryAgentPlan, ownedAgentIds, request), pageable);
+        // The AGENT plans a reader may not see are left out by the query itself, so the page size and
+        // the total count stay right.
+        Page<Plan> plans = planRepository.findAll(readablePlans(user, organizationId)
+                .and(PlanSpecification.filterBy(sessionRowId, request)), pageable);
 
         // The names of the whole page come in a few queries instead of a few per plan.
         List<Plan> content = plans.getContent();
@@ -135,12 +133,17 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     }
 
     @Override
-    public PlanFiltersResponse getFilters(UUID organizationId) {
+    public PlanFiltersResponse getFilters(User user, UUID organizationId) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.READING_FILTERS, organizationId);
-        List<UUID> packIds = planRepository.findDistinctPackIds(organizationId);
-        List<UUID> userIds = planRepository.findDistinctUserIds(organizationId);
+        // The options come from the plans the list shows this reader, so an AGENT plan the reader may not see
+        // offers neither its agent nor its repository or pack. A plan row holds no version content, so the
+        // organization's plans are read whole.
+        List<Plan> plans = planRepository.findAll(readablePlans(user, organizationId));
+        Set<UUID> repositoryIds = plans.stream().map(Plan::getRepositoryId).collect(Collectors.toSet());
+        Set<UUID> packIds = plans.stream().map(Plan::getPackId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<UUID> userIds = plans.stream().map(Plan::getUserId).collect(Collectors.toSet());
         return planMapper.toFiltersResponse(
-                references(planRepository.findDistinctRepositoryIds(organizationId), repositoryNames(organizationId)),
+                references(repositoryIds, repositoryNames(organizationId)),
                 references(packIds, packNames(organizationId, packIds)),
                 references(userIds, kayaUserQueryService.getDisplayNames(organizationId, userIds)));
     }
@@ -308,6 +311,16 @@ public class PlanQueryServiceImpl implements PlanQueryService {
                 })
                 .toList();
         return pendingOf(principal, matching, sessions);
+    }
+
+    /**
+     * The plans of the organization the user may see: an AGENT plan only for an ADMIN or OWNER or the owner
+     * of an agent that wrote one of its versions, the rule {@link #getReadableEntity} applies to one plan.
+     */
+    private Specification<Plan> readablePlans(User user, UUID organizationId) {
+        boolean readsEveryAgentPlan = isAdmin(user, organizationId);
+        Set<UUID> ownedAgentIds = readsEveryAgentPlan ? Set.of() : userAccessHelper.findOwnedAgentIds(user, organizationId);
+        return PlanSpecification.readableBy(organizationId, readsEveryAgentPlan, ownedAgentIds);
     }
 
     /**

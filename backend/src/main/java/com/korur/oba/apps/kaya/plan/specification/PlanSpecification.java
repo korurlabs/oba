@@ -136,20 +136,29 @@ public final class PlanSpecification {
     }
 
     /**
-     * The plans of the organization the reader may see that pass every filter of the request.
+     * The plans of the organization the reader may see: the base of the list and of its filter options, so
+     * an option never names something only a hidden plan holds.
      *
      * @param organizationId      the organization of the request
-     * @param sessionRowId        the row id of the session named by the request's sessionId, or null
      * @param readsEveryAgentPlan whether the reader is an ADMIN or OWNER of the organization
      * @param ownedAgentIds       the agents the reader owns now; empty when none
-     * @param request             the filters
      * @return the specification
      */
-    public static Specification<Plan> filterBy(UUID organizationId, UUID sessionRowId, boolean readsEveryAgentPlan,
-            Collection<UUID> ownedAgentIds, PlanQueryRequest request) {
-        return byOrganization(organizationId)
-                .and(byAgentPlanReader(readsEveryAgentPlan, ownedAgentIds))
-                .and(byRepository(request.getRepositoryId()))
+    public static Specification<Plan> readableBy(UUID organizationId, boolean readsEveryAgentPlan,
+            Collection<UUID> ownedAgentIds) {
+        return byOrganization(organizationId).and(byAgentPlanReader(readsEveryAgentPlan, ownedAgentIds));
+    }
+
+    /**
+     * The plans that pass every filter of the request. It narrows {@link #readableBy}, which limits the list to
+     * one organization and to the plans the reader may see.
+     *
+     * @param sessionRowId the row id of the session named by the request's sessionId, or null
+     * @param request      the filters
+     * @return the specification
+     */
+    public static Specification<Plan> filterBy(UUID sessionRowId, PlanQueryRequest request) {
+        return byRepository(request.getRepositoryId())
                 .and(byPack(request.getPackId()))
                 .and(byKind(request.getKind()))
                 .and(byReviewState(request.getReviewState()))
