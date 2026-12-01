@@ -162,19 +162,31 @@ public final class AgentPullRequestConstant {
 
     /**
      * A run held because the pull request changes agent configuration: the run kind, the pull
-     * request number and the paths.
+     * request number, the held commit ({@link #HELD_ON_COMMIT} or {@link #HELD_ON_UNREAD_HEAD}) and the
+     * paths.
      */
     public static final String COMMENT_HELD_AGENT_CONFIG =
-            "The %s run for PR #%d is held: the pull request changes agent configuration: %s. A member must read the"
-                    + " diff and retry the run to release it.";
+            "The %s run for PR #%d is held on %s: the pull request changes agent configuration: %s. A member must"
+                    + " read the diff and retry the run to release it.";
 
     /**
-     * A run held because the changed files could not be read in full: the run kind and the pull
-     * request number.
+     * A run held because the changed files could not be read in full: the run kind, the pull request
+     * number and the held commit ({@link #HELD_ON_COMMIT} or {@link #HELD_ON_UNREAD_HEAD}).
      */
     public static final String COMMENT_HELD_FILES_UNREADABLE =
-            "The %s run for PR #%d is held: the changed files of the pull request could not be read in full. A member"
-                    + " must read the diff and retry the run to release it.";
+            "The %s run for PR #%d is held on %s: the changed files of the pull request could not be read in full. A"
+                    + " member must read the diff and retry the run to release it.";
+
+    /**
+     * The held commit in a hold comment: its full SHA, so the member reads the diff of exactly the
+     * commit a release lets through.
+     */
+    public static final String HELD_ON_COMMIT = "commit %s";
+
+    /**
+     * The held commit in a hold comment when GitHub named no head.
+     */
+    public static final String HELD_ON_UNREAD_HEAD = "a head that could not be read";
 
     /**
      * The pull request was merged.

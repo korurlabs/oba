@@ -407,7 +407,8 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(AgentRunKind.CI_FIX, pullRequest.getHeldRunKind());
             assertEquals(0, pullRequest.getHeldPaths().length);
             verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
-                    String.format(AgentPullRequestConstant.COMMENT_HELD_FILES_UNREADABLE, AgentRunKind.CI_FIX, 7));
+                    String.format(AgentPullRequestConstant.COMMENT_HELD_FILES_UNREADABLE, AgentRunKind.CI_FIX, 7,
+                            String.format(AgentPullRequestConstant.HELD_ON_COMMIT, HEAD_SHA)));
         }
 
         /**
@@ -695,8 +696,10 @@ class AgentPullRequestServiceImplUnitTest {
             order.verify(ticketQueryService).lockForUpdate(TICKET_ID);
             order.verify(agentRunRepository).end(ciFix.getId(), AgentRunState.CANCELLED,
                     AgentPullRequestConstant.REASON_HELD_BEFORE_FIRE, null, AgentRunConstant.QUEUED_STATES, AT);
-            verify(agentRunTicketReporter).comment(eq(ORGANIZATION_ID), eq(AGENT_USER_ID), eq(TICKET_ID),
-                    contains(AGENT_CONFIG_PATH));
+            // The comment names the commit, so the member reads the diff of the head a release lets through.
+            verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID, String.format(
+                    AgentPullRequestConstant.COMMENT_HELD_AGENT_CONFIG, AgentRunKind.CI_FIX, 7,
+                    String.format(AgentPullRequestConstant.HELD_ON_COMMIT, OTHER_SHA), AGENT_CONFIG_PATH));
             verify(agentRunRepository, never()).recordClassifiedHead(any(), any(), any());
         }
 
@@ -831,6 +834,9 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(comments, pullRequest.getPendingReviewComments());
             assertEquals(OWNER_USER_ID, pullRequest.getPendingSentByUserId());
             verify(githubClient, never()).listPullRequestFiles(anyString(), anyInt());
+            verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID, String.format(
+                    AgentPullRequestConstant.COMMENT_HELD_FILES_UNREADABLE, AgentRunKind.FIX, 7,
+                    AgentPullRequestConstant.HELD_ON_UNREAD_HEAD));
         }
 
         /** A fix run queued on the pull request's recorded head, about to be claimed for a fire. */

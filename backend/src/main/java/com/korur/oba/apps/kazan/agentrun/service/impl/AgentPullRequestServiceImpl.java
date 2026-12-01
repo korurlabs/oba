@@ -537,8 +537,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     }
 
     /**
-     * Holds a FIX or CI_FIX run on the head whose changed files were read, and names the agent
-     * configuration paths, or the unreadable list, in a ticket comment.
+     * Holds a FIX or CI_FIX run on the head whose changed files were read, and names that head and the
+     * agent configuration paths, or the unreadable list, in a ticket comment.
      *
      * @param headSha the head whose changed files the hold read
      */
@@ -549,9 +549,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         pullRequest.setHeldHeadSha(headSha);
         loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_HELD, pullRequest.getId(), pullRequest.getNumber(),
                 kind, hold.unreadable(), hold.paths());
+        String heldOn = headSha == null ? AgentPullRequestConstant.HELD_ON_UNREAD_HEAD
+                : String.format(AgentPullRequestConstant.HELD_ON_COMMIT, headSha);
         String comment = hold.unreadable()
-                ? String.format(AgentPullRequestConstant.COMMENT_HELD_FILES_UNREADABLE, kind, pullRequest.getNumber())
-                : String.format(AgentPullRequestConstant.COMMENT_HELD_AGENT_CONFIG, kind, pullRequest.getNumber(),
+                ? String.format(AgentPullRequestConstant.COMMENT_HELD_FILES_UNREADABLE, kind, pullRequest.getNumber(),
+                        heldOn)
+                : String.format(AgentPullRequestConstant.COMMENT_HELD_AGENT_CONFIG, kind, pullRequest.getNumber(), heldOn,
                         String.join(AgentPullRequestConstant.PATH_LIST_SEPARATOR, hold.paths()));
         agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(), comment);
     }
