@@ -14,7 +14,6 @@ import (
 // so the CLI counts them the same way and refuses an oversize text before it is sent.
 const (
 	MaxPlanLength       = 200_000
-	MaxWorkflowLength   = 100_000
 	MaxScopeEntries     = 200
 	MaxScopeEntryLength = 500
 )

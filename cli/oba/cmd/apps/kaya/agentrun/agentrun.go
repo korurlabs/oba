@@ -1,6 +1,5 @@
-// Package agentrun builds the oba kazan agent-run commands, with which the session of a Kazan
-// agent takes, starts, plans, finishes and fails a run, and the oba kazan agent-workflow commands,
-// with which an admin publishes the workflow texts the runs are served.
+// Package agentrun builds the oba kaya agent-run commands, with which the session of an agent
+// takes, starts, plans, finishes and fails a run, as the agent's machine.
 package agentrun
 
 import (
@@ -11,33 +10,38 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/agentrun"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
-	"github.com/korurlabs/oba-cli/internal/apps/kazan/agentrun"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
-	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
-// exitRunStopped ends a run command that the API refused with a 409: the run is not in a state
-// that allows the call (no longer queued, its ticket closed, the agent busy, no workflow
-// published), so the session stops working on it instead of retrying.
+// exitRunStopped ends a run command that the API refused with a 409 and an agent work code: the
+// run is not in a state that allows the call (no longer queued, its ticket closed, the agent busy,
+// no workflow published), so the session stops working on it instead of retrying.
 const exitRunStopped = 4
 
 const (
+	tokenHelp = "The calls act as the agent's machine and send its machine token, as every Kaya session " +
+		"command does: " + machine.EnvToken + ", else the one in your Kagi personal environment. Neither " +
+		"'oba login' nor OBA_TOKEN signs them, and the token names the organization. A machine of a person " +
+		"finds no run."
 	cloudHelp = "In a cloud session the calls carry no credential of their own: the egress proxy of the " +
-		"cloud environment adds the agent's token, so OBA_TOKEN is ignored there."
-	exitHelp = "Exit codes: 0 done; 4 the API refused the call with 409 because the run cannot go on " +
-		"(stop working on it); 2 not found; 3 refused; 1 any other error."
+		"cloud environment adds the agent's machine token as the network secret for the Kaya host, the host " +
+		"of the cloud marker's kaya_host= line, else OBA_API_URL, else the production API."
+	exitHelp = "Exit codes: 0 done; 4 the API refused the call with a 409 and an agent work code " +
+		"(KAY_AGW_...) because the run cannot go on (stop working on it); 2 not found; 3 refused; " +
+		"1 any other error."
 )
 
-// NewCmd builds the oba kazan agent-run command with its subcommands.
+// NewCmd builds the oba kaya agent-run command with its subcommands.
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent-run",
-		Short: "Take, start, plan, finish and fail the runs of a Kazan agent",
-		Long: "The commands a Kazan agent's session works a run with: 'next' takes the next queued run, " +
+		Short: "Take, start, plan, finish and fail the runs of an agent",
+		Long: "The commands an agent's session works a run with: 'next' takes the next queued run, " +
 			"'start' starts it and prints its brief, 'plan' submits a plan, 'finish' and 'fail' end it.\n\n" +
 			"The brief carries the workflow text the run follows, as the API serves it for this run. No " +
-			"workflow file of the checkout is read.\n\n" + cloudHelp + "\n\n" + exitHelp,
+			"workflow file of the checkout is read.\n\n" + tokenHelp + "\n\n" + cloudHelp + "\n\n" + exitHelp,
 	}
 
 	nextCmd := &cobra.Command{
@@ -59,13 +63,13 @@ func NewCmd() *cobra.Command {
 			"its version and SHA-256, the ticket, the plans, and for a fix run the pull request, its review " +
 			"comments, its failed checks and the exact commit to check out.\n\n" +
 			"The session is --session-id, else " + machine.EnvRemoteSessionID + ".\n\n" +
-			"  oba kazan agent-run start --id <run>",
+			"  oba kaya agent-run start --id <run>",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runStart(cmd, startID, startSessionID, startSessionURL)
 		},
 	}
-	startCmd.Flags().StringVar(&startID, "id", "", "the run to start, from 'oba kazan agent-run next' (required)")
+	startCmd.Flags().StringVar(&startID, "id", "", "the run to start, from 'oba kaya agent-run next' (required)")
 	startCmd.Flags().StringVar(&startSessionID, "session-id", "", "the session that works the run (default "+machine.EnvRemoteSessionID+")")
 	startCmd.Flags().StringVar(&startSessionURL, "session-url", "", "the https link of the session, shown on the ticket")
 
@@ -78,7 +82,7 @@ func NewCmd() *cobra.Command {
 			"UTF-16 code units, or a scope of no path, over %d paths or with a path over %d UTF-16 code units, "+
 			"is refused before it is sent. A character above U+FFFF counts as two code units, any other as "+
 			"one, as the API counts them.\n\n"+
-			"  oba kazan agent-run plan --id <run> --file plan.md --repository org/repo --scope-file scope.txt",
+			"  oba kaya agent-run plan --id <run> --file plan.md --repository org/repo --scope-file scope.txt",
 			agentrun.MaxPlanLength, agentrun.MaxScopeEntries, agentrun.MaxScopeEntryLength),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -123,48 +127,8 @@ func NewCmd() *cobra.Command {
 	return cmd
 }
 
-// NewWorkflowCmd builds the oba kazan agent-workflow command with its subcommands.
-func NewWorkflowCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "agent-workflow",
-		Short: "Publish and list the workflows the agent runs are served",
-		Long: "Publishes and lists the workflow texts the agent runs of the current organization follow, one " +
-			"per kind of run: " + strings.Join(agentrun.WorkflowNames, ", ") + ". A run is served the " +
-			"version that is active when it starts. Publishing takes an admin signed in with 'oba login'; " +
-			"an agent is refused.",
-	}
-
-	var name, file, sourceCommit string
-	publishCmd := &cobra.Command{
-		Use:   "publish",
-		Short: "Publish a new version of a workflow",
-		Long: fmt.Sprintf("Publishes the text of --file, at most %d UTF-16 code units, as the new active version of "+
-			"workflow --name, pinned to the full commit SHA --source-commit it was reviewed in.\n\n"+
-			"  oba kazan agent-workflow publish --name agent-run-fix --file agent-run-fix.md --source-commit <sha>",
-			agentrun.MaxWorkflowLength),
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runPublish(cmd, name, file, sourceCommit)
-		},
-	}
-	publishCmd.Flags().StringVar(&name, "name", "", "the workflow: "+strings.Join(agentrun.WorkflowNames, ", ")+" (required)")
-	publishCmd.Flags().StringVar(&file, "file", "", "the file that holds the workflow text (required)")
-	publishCmd.Flags().StringVar(&sourceCommit, "source-commit", "", "the full commit SHA the text was reviewed in (required)")
-
-	listCmd := &cobra.Command{
-		Use:   "list",
-		Short: "List the active version of each workflow",
-		Long:  "Lists the active version of each published workflow: NAME, VERSION, SHA256, SOURCE COMMIT, PUBLISHED BY and PUBLISHED AT.",
-		Args:  cobra.NoArgs,
-		RunE:  runList,
-	}
-
-	cmd.AddCommand(publishCmd, listCmd)
-	return cmd
-}
-
 func runNext(cmd *cobra.Command) error {
-	c, err := agentrun.Connect(cmd.ErrOrStderr())
+	c, err := agentrun.Connect(cmd.Context())
 	if err != nil {
 		return err
 	}
@@ -188,7 +152,7 @@ func runStart(cmd *cobra.Command, runID, sessionID, sessionURL string) error {
 	if sessionID == "" {
 		return fmt.Errorf("--session-id is required when %s is not set", machine.EnvRemoteSessionID)
 	}
-	c, err := agentrun.Connect(cmd.ErrOrStderr())
+	c, err := agentrun.Connect(cmd.Context())
 	if err != nil {
 		return err
 	}
@@ -222,7 +186,7 @@ func runPlan(cmd *cobra.Command, runID, file, repository, scopeFile string) erro
 	if err != nil {
 		return err
 	}
-	c, err := agentrun.Connect(cmd.ErrOrStderr())
+	c, err := agentrun.Connect(cmd.Context())
 	if err != nil {
 		return err
 	}
@@ -239,7 +203,7 @@ func runFinish(cmd *cobra.Command, runID, prURL string) error {
 	if err != nil {
 		return err
 	}
-	c, err := agentrun.Connect(cmd.ErrOrStderr())
+	c, err := agentrun.Connect(cmd.Context())
 	if err != nil {
 		return err
 	}
@@ -260,7 +224,7 @@ func runFail(cmd *cobra.Command, runID, reason, detail string) error {
 	if err != nil {
 		return err
 	}
-	c, err := agentrun.Connect(cmd.ErrOrStderr())
+	c, err := agentrun.Connect(cmd.Context())
 	if err != nil {
 		return err
 	}
@@ -270,43 +234,6 @@ func runFail(cmd *cobra.Command, runID, reason, detail string) error {
 	}
 	agentrun.PrintRun(cmd.OutOrStdout(), run)
 	return nil
-}
-
-func runPublish(cmd *cobra.Command, name, file, sourceCommit string) error {
-	name = strings.TrimSpace(name)
-	sourceCommit = strings.TrimSpace(sourceCommit)
-	if _, err := required("--file", file); err != nil {
-		return err
-	}
-	if err := agentrun.CheckPublish(name, sourceCommit); err != nil {
-		return err
-	}
-	content, err := agentrun.ReadText("--file", file, agentrun.MaxWorkflowLength)
-	if err != nil {
-		return err
-	}
-	c, err := session.OrganizationClient()
-	if err != nil {
-		return err
-	}
-	version, err := agentrun.Publish(c, name, content, sourceCommit)
-	if err != nil {
-		return err
-	}
-	agentrun.PrintWorkflowVersion(cmd.OutOrStdout(), version)
-	return nil
-}
-
-func runList(cmd *cobra.Command, _ []string) error {
-	c, err := session.OrganizationClient()
-	if err != nil {
-		return err
-	}
-	versions, err := agentrun.ListWorkflows(c)
-	if err != nil {
-		return err
-	}
-	return agentrun.PrintWorkflows(cmd.OutOrStdout(), versions)
 }
 
 // required returns the trimmed value of flag, or an error when it is empty.

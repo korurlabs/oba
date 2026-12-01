@@ -22,7 +22,7 @@ func PrintNext(out io.Writer, run *Run) {
 	}
 	_, _ = fmt.Fprintf(out, "Run %s (%s) on ticket %s is %s.\n", guardrail.OneLine(run.ID), guardrail.OneLine(run.Kind),
 		guardrail.OneLine(run.TicketID), guardrail.OneLine(run.State))
-	_, _ = fmt.Fprintf(out, "Start it with: oba kazan agent-run start --id %s\n", guardrail.OneLine(run.ID))
+	_, _ = fmt.Fprintf(out, "Start it with: oba kaya agent-run start --id %s\n", guardrail.OneLine(run.ID))
 }
 
 // PrintRun prints the state a finish or fail left the run in.
@@ -117,40 +117,6 @@ func PrintBrief(out io.Writer, b Brief) error {
 		}
 	}
 	return nil
-}
-
-// PrintWorkflowVersion prints the version a publish stored.
-func PrintWorkflowVersion(out io.Writer, v WorkflowVersion) {
-	_, _ = fmt.Fprintf(out, "Published %s version %d, sha256 %s\n", guardrail.OneLine(v.Name), v.VersionNumber, guardrail.OneLine(v.SHA256))
-}
-
-// PrintWorkflows prints the active version of each workflow as a table.
-func PrintWorkflows(out io.Writer, versions []WorkflowVersion) error {
-	if len(versions) == 0 {
-		_, _ = fmt.Fprintln(out, "No workflow is published.")
-		return nil
-	}
-	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "NAME\tVERSION\tSHA256\tSOURCE COMMIT\tPUBLISHED BY\tPUBLISHED AT")
-	for _, v := range versions {
-		_, _ = fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\t%s\n", guardrail.OneLine(v.Name), v.VersionNumber, guardrail.OneLine(v.SHA256),
-			guardrail.OneLine(v.SourceCommit), publisher(v), guardrail.OneLine(v.PublishedAt))
-	}
-	return w.Flush()
-}
-
-func publisher(v WorkflowVersion) string {
-	first, last, id := "", "", "-"
-	if v.PublishedByFirstName != nil {
-		first = *v.PublishedByFirstName
-	}
-	if v.PublishedByLastName != nil {
-		last = *v.PublishedByLastName
-	}
-	if v.PublishedByID != nil {
-		id = *v.PublishedByID
-	}
-	return guardrail.OneLine(guardrail.PersonName(first, last, id))
 }
 
 func plan(out io.Writer, p PlanVersionRef) {

@@ -9,7 +9,8 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-const runsPath = "/kazan/agent-runs"
+// runsPath is where an agent's machine works its runs; the machine token alone opens it.
+const runsPath = "/kaya/delivery/agent-runs"
 
 // startRequest is the body of a start: the cloud session that works the run, and its link.
 type startRequest struct {

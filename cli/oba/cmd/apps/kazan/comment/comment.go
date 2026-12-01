@@ -13,7 +13,7 @@ import (
 
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/boardflag"
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
-	"github.com/korurlabs/oba-cli/internal/apps/kazan/agentrun"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/comment"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/ticket"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
@@ -96,10 +96,16 @@ func NewCmd() *cobra.Command {
 // warns about.
 type connectFunc func(warnings io.Writer) (*client.Client, error)
 
-// asAgentSession connects list and add, the calls a Kazan agent's session makes on its ticket, as
-// the run commands connect: on a laptop with the signed-in client, in a cloud run through the
-// session's own connection, which holds no credential (see agentrun.Connect).
-var asAgentSession connectFunc = agentrun.Connect
+// asAgentSession connects list and add, the calls a Kazan agent's session makes on its ticket: on
+// a laptop with the signed-in client, in a cloud run with a client that holds no credential,
+// since the egress proxy of the cloud environment adds the agent's token to every request to the
+// API host (see session.CloudOrganizationClient).
+func asAgentSession(warnings io.Writer) (*client.Client, error) {
+	if machine.Cloud() {
+		return session.CloudOrganizationClient(warnings)
+	}
+	return session.OrganizationClient()
+}
 
 // asSignedIn connects update and delete with the stored session or OBA_TOKEN only, so a cloud
 // session can do no more with a ticket's comments than read them and add its own.

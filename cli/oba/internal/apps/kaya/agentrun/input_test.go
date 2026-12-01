@@ -67,36 +67,3 @@ func TestReadScopeRefusesWhatTheAPIRefuses(t *testing.T) {
 		})
 	}
 }
-
-func TestCheckTransportAllowsOnlyHTTPSOrLoopback(t *testing.T) {
-	for url, ok := range map[string]bool{
-		"https://api.korur.com": true,
-		"http://127.0.0.1:8080": true,
-		"http://localhost:8080": true,
-		"http://[::1]:8080":     true,
-		"http://api.korur.com":  false,
-		"http://10.0.0.5:8080":  false,
-		"api.korur.com":         false,
-		"ftp://api.korur.com/x": false,
-	} {
-		if err := checkTransport(url); (err == nil) != ok {
-			t.Errorf("checkTransport(%q) = %v, want allowed %v", url, err, ok)
-		}
-	}
-}
-
-func TestCheckPublishRefusesUnknownNameAndShortCommit(t *testing.T) {
-	commit := strings.Repeat("a", 40)
-	if err := CheckPublish("agent-run-fix", commit); err != nil {
-		t.Fatalf("valid publish refused: %v", err)
-	}
-	if err := CheckPublish("agent-run-deploy", commit); err == nil {
-		t.Error("unknown workflow name accepted")
-	}
-	if err := CheckPublish("agent-run-fix", "abc123"); err == nil {
-		t.Error("short commit accepted")
-	}
-	if err := CheckPublish("agent-run-fix", strings.Repeat("A", 40)); err == nil {
-		t.Error("upper-case commit accepted")
-	}
-}

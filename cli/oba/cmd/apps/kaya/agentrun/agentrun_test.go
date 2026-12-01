@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/korurlabs/oba-cli/internal/apps/kazan/agentrun"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/agentrun"
 	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 )
 
@@ -112,10 +112,64 @@ func TestRunCommandsStopOnConflict(t *testing.T) {
 			if exitCode(err) != exitRunStopped {
 				t.Fatalf("exit %d (%v), want %d", exitCode(err), err, exitRunStopped)
 			}
-			if want := "Error: KAZ_STA_022: The run is not queued\n"; errOut != want {
+			if want := "Error: KAY_AGW_017: This agent run is not queued, so it cannot start.\n"; errOut != want {
 				t.Errorf("stderr = %q, want %q", errOut, want)
 			}
 		})
+	}
+}
+
+// A 409 without an agent work code, such as a concurrent update, says nothing about the run: the
+// session must not stop working on it, so the exit status is the plain failure.
+func TestRunCommandsDoNotStopOnAnotherConflict(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("POST "+startPath, http.StatusConflict,
+		`{"success":false,"error":{"code":"GEN_STA_001","message":"The operation conflicts with the current resource state."}}`)
+
+	_, _, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "s")
+	if code := exitCode(err); code != 1 {
+		t.Fatalf("exit %d (%v), want 1", code, err)
+	}
+}
+
+// The run commands act as the agent's machine: they send its machine token and no organization
+// header, since the token names the organization, and never the sign-in of 'oba login' or
+// OBA_TOKEN.
+func TestRunCommandsSendTheMachineTokenOnly(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+runsPath+"/next", http.StatusOK, runJSON)
+	api.Respond("POST "+startPath, http.StatusOK, servedBrief(t))
+
+	if _, _, err := run(t, "agent-run", "next"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "s"); err != nil {
+		t.Fatal(err)
+	}
+	reqs := api.Requests()
+	if len(reqs) != 2 {
+		t.Fatalf("requests = %+v, want next and start only", reqs)
+	}
+	for _, req := range reqs {
+		if req.Auth != "Bearer "+machineToken || req.Org != "" {
+			t.Errorf("%s %s sent Authorization %q and organization %q", req.Method, req.Path, req.Auth, req.Org)
+		}
+	}
+}
+
+// Kaya refuses a machine token that is unknown, revoked or expired; 'oba login' cannot fix that,
+// so the error names the machine token and where it is set.
+func TestMachineTokenRefusalNamesTheMachineToken(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+runsPath+"/next", http.StatusUnauthorized, refusedJSON)
+
+	_, _, err := run(t, "agent-run", "next")
+	if err == nil || !strings.HasPrefix(err.Error(), "KAY_SEC_003: Kaya refused the machine token") ||
+		!strings.Contains(err.Error(), "KAYA_RECORDER_TOKEN") {
+		t.Fatalf("got %v", err)
+	}
+	if exitCode(err) != 1 {
+		t.Errorf("exit %d", exitCode(err))
 	}
 }
 
@@ -180,7 +234,7 @@ func TestNextPrintsTheRunAndHowToStartIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "Start it with: oba kazan agent-run start --id "+idRun) {
+	if !strings.Contains(out, "Start it with: oba kaya agent-run start --id "+idRun) {
 		t.Errorf("output = %q", out)
 	}
 	var got map[string]any
@@ -230,36 +284,35 @@ func TestFailSendsTheReasonAndDetail(t *testing.T) {
 	}
 }
 
-// In a cloud run the VM holds no credential: the proxy adds the agent token, so neither the
-// stored session nor OBA_TOKEN may sign a call.
+// In a cloud run the VM holds no credential: the proxy adds the agent's machine token, so neither
+// KAYA_RECORDER_TOKEN, nor the stored session, nor OBA_TOKEN may sign a call.
 func TestCloudRunSendsNoAuthorizationHeader(t *testing.T) {
 	api := newCloudAPI(t)
 	api.Respond("GET "+runsPath+"/next", http.StatusNoContent, "")
-	t.Setenv("OBA_TOKEN", "oat_must_not_be_sent")
 
-	out, errOut, err := run(t, "agent-run", "next")
+	out, _, err := run(t, "agent-run", "next")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out != "No run is queued.\n" || !strings.Contains(errOut, "OBA_TOKEN is ignored in a cloud run") {
-		t.Errorf("stdout %q, stderr %q", out, errOut)
+	if out != "No run is queued.\n" {
+		t.Errorf("stdout %q", out)
 	}
-	for _, req := range api.Requests() {
-		if req.Auth != "" {
-			t.Errorf("%s %s carried Authorization %q", req.Method, req.Path, req.Auth)
-		}
+	reqs := api.Requests()
+	if len(reqs) != 1 {
+		t.Fatalf("requests = %+v, want next only", reqs)
 	}
-	if got := api.Request("GET " + runsPath + "/next").Org; got != clitest.OrgIDAcme {
-		t.Errorf("organization = %q, want the agent's default %q", got, clitest.OrgIDAcme)
+	if reqs[0].Auth != "" || reqs[0].Org != "" {
+		t.Errorf("%s %s carried Authorization %q and organization %q", reqs[0].Method, reqs[0].Path, reqs[0].Auth, reqs[0].Org)
 	}
 }
 
 func TestCloudRunNamesTheNetworkSecretWhenRefused(t *testing.T) {
 	api := newCloudAPI(t)
-	api.Respond("GET "+runsPath+"/next", http.StatusUnauthorized, `{"success":false,"error":{"code":"GEN_SEC_001","message":"Unauthorized"}}`)
+	api.Respond("GET "+runsPath+"/next", http.StatusUnauthorized, refusedJSON)
 
 	_, _, err := run(t, "agent-run", "next")
-	if err == nil || !strings.Contains(err.Error(), "refused the network secret of this cloud environment for 127.0.0.1") {
+	if err == nil || !strings.Contains(err.Error(), "refused the network secret of this cloud environment for 127.0.0.1") ||
+		!strings.Contains(err.Error(), "machine token of the agent's machine") {
 		t.Fatalf("got %v", err)
 	}
 	if exitCode(err) != 1 {
@@ -272,7 +325,7 @@ func TestCloudRunRefusesAnUnencryptedAPI(t *testing.T) {
 	t.Setenv("OBA_API_URL", "http://api.korur.com")
 
 	_, _, err := run(t, "agent-run", "next")
-	if err == nil || !strings.Contains(err.Error(), "over https only") {
+	if err == nil || !strings.Contains(err.Error(), "is not https") {
 		t.Fatalf("got %v", err)
 	}
 	if calls := api.Calls(); len(calls) != 0 {
@@ -311,65 +364,5 @@ func TestCloudRunFollowsNoRedirect(t *testing.T) {
 	}
 	if n := elsewhere.Load(); n != 0 {
 		t.Errorf("the redirect target received %d requests, want none", n)
-	}
-}
-
-func TestPublishChecksTheStoredHash(t *testing.T) {
-	text := "Step one.\n"
-	commit := strings.Repeat("c", 40)
-	version := func(sha string) string {
-		return `{"data":{"id":"w1","name":"agent-run-fix","versionNumber":4,"sha256":"` + sha + `","sourceCommit":"` + commit +
-			`","active":true,"publishedAt":"2026-12-01T09:00:00Z"}}`
-	}
-	file := writeFile(t, "agent-run-fix.md", text)
-
-	api := newAPI(t)
-	api.Respond("POST /kazan/agent-workflows", http.StatusCreated, version(agentrun.SHA256(text)))
-	out, _, err := run(t, "agent-workflow", "publish", "--name", "agent-run-fix", "--file", file, "--source-commit", commit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out != "Published agent-run-fix version 4, sha256 "+agentrun.SHA256(text)+"\n" {
-		t.Errorf("output = %q", out)
-	}
-	want := `{"name":"agent-run-fix","content":"Step one.\n","sourceCommit":"` + commit + `"}`
-	if body := api.Request("POST /kazan/agent-workflows").Body; body != want {
-		t.Errorf("body = %s", body)
-	}
-
-	api = newAPI(t)
-	api.Respond("POST /kazan/agent-workflows", http.StatusCreated, version(agentrun.SHA256("other")))
-	if _, _, err := run(t, "agent-workflow", "publish", "--name", "agent-run-fix", "--file", file, "--source-commit", commit); err == nil {
-		t.Error("a stored hash that differs from the file was accepted")
-	}
-}
-
-func TestPublishRefusesAnUnknownWorkflowBeforeSending(t *testing.T) {
-	api := newAPI(t)
-	file := writeFile(t, "deploy.md", "Step one.\n")
-
-	_, _, err := run(t, "agent-workflow", "publish", "--name", "agent-run-deploy", "--file", file, "--source-commit", strings.Repeat("c", 40))
-	if err == nil || !strings.Contains(err.Error(), "--name must be one of agent-run-plan, agent-run-build, agent-run-fix") {
-		t.Fatalf("got %v", err)
-	}
-	if calls := api.Calls(); len(calls) != 0 {
-		t.Errorf("calls = %v", calls)
-	}
-}
-
-func TestWorkflowListPrintsTheActiveVersions(t *testing.T) {
-	api := newAPI(t)
-	api.Respond("GET /kazan/agent-workflows", http.StatusOK, `{"data":[{"id":"w1","name":"agent-run-build","versionNumber":2,`+
-		`"sha256":"aa","sourceCommit":"bb","active":true,"publishedAt":"2026-12-01T09:00:00Z","publishedById":"u1",`+
-		`"publishedByFirstName":"Ada","publishedByLastName":"Lovelace"}]}`)
-
-	out, _, err := run(t, "agent-workflow", "list")
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 2 || strings.Fields(lines[0])[0] != "NAME" ||
-		strings.Join(strings.Fields(lines[1]), " ") != "agent-run-build 2 aa bb Ada Lovelace 2026-12-01T09:00:00Z" {
-		t.Errorf("output:\n%s", out)
 	}
 }

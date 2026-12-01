@@ -1,8 +1,8 @@
-// Package agentrun is the agent's side of a Kazan agent run, the session that plans, builds or
+// Package agentrun is the agent's side of a Kaya agent run, the session that plans, builds or
 // fixes one ticket: it takes the next queued run, starts it and reads its brief, submits a plan,
-// and finishes or fails the run. It also publishes the workflow texts a run is served. The brief
-// is the only source of the workflow a run follows; no workflow file of the checkout is read,
-// so a change to one in a branch cannot steer the run that works on that branch.
+// and finishes or fails the run, as the agent's machine. The brief is the only source of the
+// workflow a run follows; no workflow file of the checkout is read, so a change to one in a
+// branch cannot steer the run that works on that branch.
 package agentrun
 
 // Run is a run as the run endpoints answer it (AgentRunResponse).
@@ -103,18 +103,4 @@ type PlanVersion struct {
 	VersionNumber int    `json:"versionNumber"`
 	SHA256        string `json:"sha256"`
 	State         string `json:"state"`
-}
-
-// WorkflowVersion is a published workflow version without its text (AgentWorkflowVersionResponse).
-type WorkflowVersion struct {
-	ID                   string  `json:"id"`
-	Name                 string  `json:"name"`
-	VersionNumber        int     `json:"versionNumber"`
-	SHA256               string  `json:"sha256"`
-	SourceCommit         string  `json:"sourceCommit"`
-	Active               bool    `json:"active"`
-	PublishedAt          string  `json:"publishedAt"`
-	PublishedByID        *string `json:"publishedById"`
-	PublishedByFirstName *string `json:"publishedByFirstName"`
-	PublishedByLastName  *string `json:"publishedByLastName"`
 }

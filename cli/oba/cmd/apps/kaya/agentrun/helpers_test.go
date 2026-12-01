@@ -10,8 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/korurlabs/oba-cli/cmd/apps/kazan/boardflag"
-	"github.com/korurlabs/oba-cli/internal/apps/kazan/agentrun"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/agentrun"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
@@ -23,7 +22,7 @@ const (
 	idTicket = "0b000000-0000-4000-8000-000000000001"
 	headSHA  = "3f1c2b4a5d6e7f8091a2b3c4d5e6f708192a3b4c"
 
-	runsPath  = "/kazan/agent-runs"
+	runsPath  = "/kaya/delivery/agent-runs"
 	startPath = runsPath + "/" + idRun + "/start"
 	planPath  = runsPath + "/" + idRun + "/plan"
 
@@ -31,44 +30,52 @@ const (
 
 	runJSON = `{"data":{"id":"` + idRun + `","ticketId":"` + idTicket + `","agentUserId":"a1","kind":"FIX",` +
 		`"state":"QUEUED","createdAt":"2026-12-01T09:00:00Z"}}`
-	conflictJSON = `{"success":false,"error":{"code":"KAZ_STA_022","message":"The run is not queued"}}`
+	conflictJSON = `{"success":false,"error":{"code":"KAY_AGW_017","message":"This agent run is not queued, so it cannot start."}}`
+	refusedJSON  = `{"success":false,"error":{"code":"KAY_SEC_003","message":"The machine token is missing, unknown, revoked or expired, or its machine is retired."}}`
+
+	// machineToken is the token of the agent's machine on a laptop.
+	machineToken = "kyt_agent_machine"
 )
 
-// newRoot builds "oba kazan agent-run" and "oba kazan agent-workflow" with the persistent --board
-// of the kazan group.
+// newRoot builds "oba kaya agent-run".
 func newRoot() *cobra.Command {
-	group := &cobra.Command{Use: "kazan"}
-	boardflag.Add(group)
-	group.AddCommand(NewCmd(), NewWorkflowCmd())
+	group := &cobra.Command{Use: "kaya"}
+	group.AddCommand(NewCmd())
 	root := &cobra.Command{Use: "oba", SilenceUsage: true, SilenceErrors: true}
 	root.AddCommand(group)
 	return root
 }
 
-// newAPI starts a mock API signed in to clitest.OrgIDAcme, as a laptop.
+// newAPI starts a mock API on a laptop: OBA_API_URL points at the mock and KAYA_RECORDER_TOKEN
+// holds the agent's machine token. A stored sign-in to Acme and an OBA_TOKEN are there too, so
+// a test sees that the run commands send neither.
 func newAPI(t *testing.T) *clitest.MockAPI {
 	t.Helper()
 	clitest.SetupHome(t)
 	api := clitest.NewMockAPI(t)
 	clitest.LoginTo(t, api.URL(), clitest.OrgIDAcme)
+	t.Setenv("OBA_API_URL", api.URL())
+	t.Setenv("OBA_TOKEN", "oat_must_not_be_sent")
+	t.Setenv("KAYA_RECORDER_TOKEN", machineToken)
 	return api
 }
 
-// newCloudAPI starts a mock API for a cloud run: no stored session, OBA_API_URL pointing at the
-// mock, and /users/me answering for the agent in Acme.
+// newCloudAPI starts a mock API for a cloud run: no stored session and OBA_API_URL pointing at the
+// mock. OBA_TOKEN and KAYA_RECORDER_TOKEN are set, so a test sees that neither is sent.
 func newCloudAPI(t *testing.T) *clitest.MockAPI {
 	t.Helper()
 	clitest.SetupHome(t)
 	t.Setenv("CLAUDE_CODE_REMOTE", "true")
 	api := clitest.NewMockAPI(t)
-	api.Respond("GET /users/me", 200, clitest.UserMeJSON)
 	t.Setenv("OBA_API_URL", api.URL())
+	t.Setenv("OBA_TOKEN", "oat_must_not_be_sent")
+	t.Setenv("KAYA_RECORDER_TOKEN", "kyt_must_not_be_sent")
 	return api
 }
 
 func run(t *testing.T, args ...string) (string, string, error) {
 	t.Helper()
-	return clitest.RunCLI(t, newRoot(), "", append([]string{"kazan"}, args...)...)
+	return clitest.RunCLI(t, newRoot(), "", append([]string{"kaya"}, args...)...)
 }
 
 // briefJSON is the answer of a start of a fix run that serves workflow; nil serves none.
@@ -80,12 +87,12 @@ func briefJSON(t *testing.T, workflow map[string]any) string {
 		"workflow":       workflow,
 		"ticket":         map[string]any{"id": idTicket, "key": "OPS-12", "title": "Fix the export", "description": "The export drops rows.", "boardId": "b1"},
 		"repository":     "korurlabs/sandbox",
-		"branch":         "kazan/ops-12",
+		"branch":         "agent/ops-12",
 		"approvedPlan":   map[string]any{"versionNumber": 2, "repository": "korurlabs/sandbox", "content": "Change the exporter.", "sha256": "ab", "fileScope": []string{"export/export.go"}, "state": "APPROVED"},
 		"earlierPlans":   []any{},
 		"reviewComments": []any{map[string]any{"id": 7, "url": "https://github.com/korurlabs/sandbox/pull/5#c7", "authorLogin": "reviewer", "path": "export/export.go", "line": 12, "body": "Keep the header row."}},
 		"ciFailures":     []any{map[string]any{"workflowName": "ci", "url": "https://github.com/korurlabs/sandbox/actions/runs/9"}},
-		"pullRequest":    map[string]any{"repository": "korurlabs/sandbox", "number": 5, "url": "https://github.com/korurlabs/sandbox/pull/5", "headBranch": "kazan/ops-12", "headSha": headSHA},
+		"pullRequest":    map[string]any{"repository": "korurlabs/sandbox", "number": 5, "url": "https://github.com/korurlabs/sandbox/pull/5", "headBranch": "agent/ops-12", "headSha": headSHA},
 	}
 	encoded, err := json.Marshal(map[string]any{"data": brief})
 	if err != nil {

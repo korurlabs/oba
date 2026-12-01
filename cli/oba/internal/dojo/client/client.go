@@ -73,6 +73,14 @@ func NewUnsigned(baseURL, orgID string, httpClient *http.Client, refusal func(*A
 	}
 }
 
+// WithRefusal makes refusal turn each refused call of c into the error the call returns, as
+// NewUnsigned does for its client; the error keeps the status, so the exit code stays the same.
+// It returns c.
+func (c *Client) WithRefusal(refusal func(*APIError) error) *Client {
+	c.refusal = refusal
+	return c
+}
+
 // NewWithToken returns a client with a fixed token and no refresh, as login uses before the
 // session is stored.
 func NewWithToken(baseURL, orgID, token string) *Client {
