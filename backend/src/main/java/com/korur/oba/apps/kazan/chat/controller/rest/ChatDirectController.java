@@ -190,7 +190,7 @@ public class ChatDirectController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
-            @ApiResponse(responseCode = "403", description = "Not the group's owner (KAZ_SEC_013), GUEST role, "
+            @ApiResponse(responseCode = "403", description = "Not the group's owner (KAZ_SEC_014), GUEST role, "
                     + "membership or organization disabled"),
             @ApiResponse(responseCode = "404", description = "No direct conversation of the caller (KAZ_NOT_015)"),
             @ApiResponse(responseCode = "422", description = "A direct message, which has no name (KAZ_VAL_065)"),
@@ -222,7 +222,7 @@ public class ChatDirectController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
-            @ApiResponse(responseCode = "403", description = "Not the group's owner (KAZ_SEC_013), GUEST role, "
+            @ApiResponse(responseCode = "403", description = "Not the group's owner (KAZ_SEC_014), GUEST role, "
                     + "membership or organization disabled"),
             @ApiResponse(responseCode = "404", description = "No direct conversation of the caller (KAZ_NOT_015)"),
             @ApiResponse(responseCode = "422", description = "A direct message (KAZ_VAL_065), more than 32 people or "
@@ -257,7 +257,7 @@ public class ChatDirectController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not the group's owner (KAZ_SEC_013), GUEST role, "
+            @ApiResponse(responseCode = "403", description = "Not the group's owner (KAZ_SEC_014), GUEST role, "
                     + "membership or organization disabled"),
             @ApiResponse(responseCode = "404", description = "No direct conversation of the caller (KAZ_NOT_015)"),
             @ApiResponse(responseCode = "422", description = "A direct message (KAZ_VAL_065)"),
@@ -319,7 +319,7 @@ public class ChatDirectController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not the group's owner (KAZ_SEC_013), GUEST role, "
+            @ApiResponse(responseCode = "403", description = "Not the group's owner (KAZ_SEC_014), GUEST role, "
                     + "membership or organization disabled"),
             @ApiResponse(responseCode = "404", description = "No direct conversation of the caller (KAZ_NOT_015)"),
             @ApiResponse(responseCode = "422", description = "A direct message, which is not deleted (KAZ_VAL_065)"),

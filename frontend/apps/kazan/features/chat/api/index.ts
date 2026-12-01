@@ -283,7 +283,7 @@ export async function createChatGroup(data: ChatGroupCreateRequest) {
   return res.data;
 }
 
-/** Owner only (403 `KAZ_SEC_013`); a blank name removes it. */
+/** Owner only (403 `KAZ_SEC_014`); a blank name removes it. */
 export async function renameChatGroup(channelId: string, name: string) {
   const res = await api.put<ApiResponse<ChatDirectConversationResponse>>(API_ROUTES.chat.directConversation(channelId), {
     name,

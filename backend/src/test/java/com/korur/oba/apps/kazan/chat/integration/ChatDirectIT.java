@@ -235,7 +235,7 @@ class ChatDirectIT extends AbstractTenantIT {
         // Act and assert
         mockMvc.perform(in(tenant, put("/kazan/chat/direct/" + groupId), member, "{\"name\":\"Mine now\"}"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_013"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_014"));
         mockMvc.perform(in(tenant, delete("/kazan/chat/direct/" + groupId + "/members/" + adminId), member, null))
                 .andExpect(status().isForbidden());
         mockMvc.perform(in(tenant, delete("/kazan/chat/direct/" + groupId), member, null))
