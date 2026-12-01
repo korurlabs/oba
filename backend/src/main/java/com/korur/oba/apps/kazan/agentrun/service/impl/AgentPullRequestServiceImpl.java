@@ -18,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -286,12 +287,17 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             throw agentPullRequestValidator.githubNotConfigured(ticketId, organizationId);
         }
         ensureFixRunPossible(ticketId, ticket.getStatus(), snapshot.getFixRunsUsed());
+        // The newest FIX run that took comments bounds the list of comments still to send. It is read before
+        // the comments, so a FIX run another send queues while they are read shows as a moved boundary
+        // under the locks.
+        Instant servedBefore = latestServedFixAt(ticketId);
         // The comments are read on GitHub before any row is locked, and stored as read, so what the agent
         // is asked to fix is what the person saw, whatever is edited on GitHub afterwards.
         List<AgentReviewComment> sent = selectSent(ticketId, countingReviewComments.read(snapshot),
                 request.commentIds());
         AgentReviewSendResponse response = transactionTemplate.execute((TransactionStatus status) ->
-                sendLocked(caller, organizationId, ticketId, snapshot.getId(), sent, request.heldHeadSha()));
+                sendLocked(caller, organizationId, ticketId, snapshot.getId(), sent, servedBefore,
+                        request.heldHeadSha()));
         if (response == null) {
             throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
         }
@@ -303,10 +309,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * fire and a close keep. The ticket and the fix runs left are checked again, since a run may have
      * ended, been queued or pushed while GitHub was read.
      *
+     * @param servedBefore     when the newest FIX run that took comments was created as the comments were
+     *                         read, or null when there was none
      * @param namedHeldHeadSha the held head the send dialog showed, or null when it showed no hold
      */
     private AgentReviewSendResponse sendLocked(User caller, UUID organizationId, UUID ticketId, UUID pullRequestId,
-                                               List<AgentReviewComment> sent, String namedHeldHeadSha) {
+                                               List<AgentReviewComment> sent, Instant servedBefore,
+                                               String namedHeldHeadSha) {
         AgentPullRequest pullRequest = lockOpen(pullRequestId);
         if (pullRequest == null) {
             throw agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId);
@@ -315,6 +324,15 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         TicketStatus status = ticketQueryService.findEntityById(ticketId).map(Ticket::getStatus)
                 .orElse(TicketStatus.DONE);
         ensureFixRunPossible(ticketId, status, pullRequest.getFixRunsUsed());
+        // Sends and the pending fix queue FIX runs only under the pull request's row lock, which this send
+        // holds, so through them the boundary cannot move from here to the commit. A boundary that moved
+        // since the read means one of them queued a FIX run that may serve some of these comments. It is
+        // checked before a send waits on an open run too, which would otherwise queue the same comments a
+        // second time once that run ends.
+        Instant servedNow = latestServedFixAt(ticketId);
+        if (!Objects.equals(servedBefore, servedNow)) {
+            throw agentPullRequestValidator.reviewSentMeanwhile(ticketId, servedBefore, servedNow);
+        }
         UUID agentUserId = agentOf(pullRequest)
                 .orElseThrow(() -> agentPullRequestValidator.pullRequestNotFound(ticketId, organizationId));
         if (hasOpenRun(ticketId)) {
@@ -829,6 +847,15 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     pullRequest.getAgentRunId());
         }
         return agentUserId;
+    }
+
+    /**
+     * When the ticket's newest FIX run that took review comments was created, the boundary of the
+     * comments still to send; null when no FIX run took any.
+     */
+    private Instant latestServedFixAt(UUID ticketId) {
+        return agentRunRepository.findLatestServedCreatedAt(ticketId, AgentRunKind.FIX, AgentRunState.QUEUED)
+                .orElse(null);
     }
 
     private boolean hasOpenRun(UUID ticketId) {

@@ -152,7 +152,8 @@ public interface AgentPullRequestService {
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_TICKET_DONE when the
      *         ticket is done, STA_AGENT_PULL_REQUEST_FIX_RUNS_USED when no FIX run is left,
      *         STA_AGENT_RUN_NOT_FIREABLE when the agent cannot be fired, STA_AGENT_RUN_HELD_ON_OTHER_HEAD when
-     *         a run is held on another head than the request names
+     *         a run is held on another head than the request names, STA_AGENT_REVIEW_SENT_MEANWHILE when
+     *         another send or the pending fix queued a FIX run while the comments were read
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING for an ID that is not a counting comment still to send
      */

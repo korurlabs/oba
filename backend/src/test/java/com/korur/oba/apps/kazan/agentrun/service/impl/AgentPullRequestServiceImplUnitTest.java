@@ -1156,6 +1156,47 @@ class AgentPullRequestServiceImplUnitTest {
             assertNull(queued.getClassifiedHeadSha(), "the named head is not a head whose files were read");
         }
 
+        // Two people sent at once; the first send's FIX run already serves comments this send read.
+        @Test
+        void fixRunQueuedByAnotherSendWhileTheCommentsWereRead_isRefusedAndStoresNothing() {
+            stubReadable();
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            when(ticketQueryService.lockForUpdate(TICKET_ID)).thenReturn(true);
+            when(agentRunRepository.findLatestServedCreatedAt(TICKET_ID, AgentRunKind.FIX, AgentRunState.QUEUED))
+                    .thenReturn(Optional.empty(), Optional.of(AT));
+
+            ConflictException refused = assertThrows(ConflictException.class, () -> send(11L, 12L));
+
+            assertEquals("KAZ_STA_046", refused.getErrorCode());
+            assertEquals(TICKET_ID.toString(), refused.getErrorValues().get(AgentPullRequestConstant.FIELD_TICKET_ID));
+            verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
+            assertFalse(pullRequest.isFixPending(), "the comments do not wait for the other send's run either");
+            assertNull(pullRequest.getPendingReviewComments());
+            assertEquals(0, pullRequest.getFixRunsUsed());
+            InOrder reads = inOrder(agentRunRepository, countingReviewComments, agentPullRequestRepository);
+            reads.verify(agentRunRepository).findLatestServedCreatedAt(TICKET_ID, AgentRunKind.FIX,
+                    AgentRunState.QUEUED);
+            reads.verify(countingReviewComments).read(pullRequest);
+            reads.verify(agentPullRequestRepository).findByIdForUpdate(pullRequest.getId());
+            reads.verify(agentRunRepository).findLatestServedCreatedAt(TICKET_ID, AgentRunKind.FIX,
+                    AgentRunState.QUEUED);
+        }
+
+        // A FIX run served earlier comments before the panel loaded; the boundary is unchanged, so the send goes on.
+        @Test
+        void fixRunServedBeforeTheCommentsWereRead_queuesTheFixRun() {
+            stubReadable();
+            stubQueueable();
+            stubLocked(TicketStatus.IN_REVIEW);
+            when(agentRunRepository.findLatestServedCreatedAt(TICKET_ID, AgentRunKind.FIX, AgentRunState.QUEUED))
+                    .thenReturn(Optional.of(AT));
+
+            AgentReviewSendResponse response = send(11L);
+
+            assertFalse(response.fixPending());
+            assertEquals(List.of(first), savedRun().getReviewComments());
+        }
+
         @Test
         void ticketDoneWhileGithubWasRead_isRefusedUnderTheLock() {
             stubReadable();

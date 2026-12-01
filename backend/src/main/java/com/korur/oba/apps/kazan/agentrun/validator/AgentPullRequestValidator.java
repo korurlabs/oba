@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -125,6 +126,24 @@ public class AgentPullRequestValidator {
                 pullRequest.getId(), pullRequest.getTicketId(), pullRequest.getHeldHeadSha(), namedHeldHeadSha);
         return new ConflictException(ExceptionDomainKazanError.STA_AGENT_RUN_HELD_ON_OTHER_HEAD,
                 heldErrorValues(pullRequest));
+    }
+
+    /**
+     * Builds the refusal for a review send whose comments were read before another send, or the pending
+     * fix, queued a FIX run that took comments: that run may serve some of the same comments, and a
+     * second FIX run would ask the agent to fix them twice and spend a fix run on it.
+     *
+     * @param ticketId     the ticket
+     * @param servedBefore when the newest FIX run that took comments was created as the send read the
+     *                     comments, or null when there was none
+     * @param servedNow    the same under the send's locks
+     * @return STA_AGENT_REVIEW_SENT_MEANWHILE naming the ticket
+     */
+    public ConflictException reviewSentMeanwhile(UUID ticketId, Instant servedBefore, Instant servedNow) {
+        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentPullRequestExceptionLogConstant.REVIEW_SENT_MEANWHILE,
+                ticketId, servedBefore, servedNow);
+        return new ConflictException(ExceptionDomainKazanError.STA_AGENT_REVIEW_SENT_MEANWHILE,
+                Map.of(AgentPullRequestConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
 
     /**

@@ -205,8 +205,9 @@ public class TicketAgentWorkController {
             @ApiResponse(responseCode = "404", description = "Board or ticket not found (KAZ_NOT_004), no open "
                     + "pull request of an agent run (KAZ_NOT_030) or no GitHub connection (KAZ_NOT_016)"),
             @ApiResponse(responseCode = "409", description = "The ticket is done (KAZ_STA_044), the pull request "
-                    + "used its FIX runs (KAZ_STA_042), the agent cannot be fired (KAZ_STA_036) or the run is "
-                    + "held on another head than heldHeadSha names (KAZ_STA_045)"),
+                    + "used its FIX runs (KAZ_STA_042), the agent cannot be fired (KAZ_STA_036), the run is "
+                    + "held on another head than heldHeadSha names (KAZ_STA_045) or another send queued a FIX "
+                    + "run while the comments were read (KAZ_STA_046)"),
             @ApiResponse(responseCode = "422", description = "An ID is not a counting comment still to send "
                     + "(KAZ_VAL_082)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
