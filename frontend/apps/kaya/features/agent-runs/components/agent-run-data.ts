@@ -50,7 +50,7 @@ export const CI_BADGES: Readonly<
   NONE: { label: "No CI", variant: "muted" },
 };
 
-/** An agent's name as the organization lists it, else a short form of its user id. */
+/** An agent's name as the server sent it for the ticket, else a short form of its user id. */
 export function agentName(agentUserId: string, names: ReadonlyMap<string, string>): string {
   return names.get(agentUserId) ?? `Agent ${agentUserId.slice(0, 8)}`;
 }

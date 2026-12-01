@@ -9,8 +9,6 @@ import { Button } from "@oba/ui/sky/button";
 import { NativeSelect } from "@oba/ui/sky/field";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
-import { useAgents } from "@/features/machines/hooks/use-machines";
-import type { MachineAgent } from "@/features/machines/schemas";
 import { KayaApiError } from "@/lib/api/errors";
 
 import { useAgentWork, useRetryAgentRun, useStartAgentRun } from "../hooks/use-agent-runs";
@@ -29,13 +27,13 @@ import {
   PLAN_RUN_CAP_WINDOW_HOURS,
   SHORT_SHA_LENGTH,
   type AgentPullRequestResponse,
-  type AgentRunResponse,
+  type AgentRef,
   type AgentWorkResponse,
 } from "../schemas";
 import { AgentPlanVersions } from "./agent-plan-versions";
 import { AgentRunError } from "./agent-run-error";
 import { AgentRunHistory } from "./agent-run-history";
-import { CI_BADGES, PULL_REQUEST_STATE_LABELS, RUN_KIND_LABELS, agentName } from "./agent-run-data";
+import { CI_BADGES, PULL_REQUEST_STATE_LABELS, RUN_KIND_LABELS } from "./agent-run-data";
 import { SendReviewDialog } from "./send-review-dialog";
 
 /**
@@ -48,27 +46,10 @@ const CANNOT_SHOW_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The agents Start may offer: the organization's active agents, which Kaya
- * lists to an admin or owner only, and the agents of the ticket's runs.
+ * Start per agent, or why no plan run starts. The options are the ticket's
+ * assigned agents the server says the reader may start, so a person who owns
+ * an agent can start it without seeing the organization's other agents.
  */
-export function startableAgents(
-  agents: readonly MachineAgent[] | undefined,
-  runs: readonly AgentRunResponse[],
-  names: ReadonlyMap<string, string>
-): { id: string; name: string }[] {
-  const options = new Map<string, string>();
-  for (const agent of agents ?? []) {
-    if (agent.status === "ACTIVE") options.set(agent.id, agent.name);
-  }
-  for (const run of runs) {
-    if (!options.has(run.agentUserId)) {
-      options.set(run.agentUserId, agentName(run.agentUserId, names));
-    }
-  }
-  return [...options].map(([id, name]: [string, string]) => ({ id, name }));
-}
-
-/** Start per agent, or why no plan run starts. */
 function StartSection({
   boardId,
   ticketId,
@@ -78,7 +59,7 @@ function StartSection({
   boardId: string;
   ticketId: string;
   block: StartBlock | null;
-  options: { id: string; name: string }[];
+  options: readonly AgentRef[];
 }) {
   const start = useStartAgentRun(boardId, ticketId);
   const [chosen, setChosen] = useState<string>("");
@@ -106,8 +87,8 @@ function StartSection({
       <h2 id="agent-start-title">Start a plan run</h2>
       {options.length === 0 ? (
         <p className="text-muted-foreground text-sm">
-          No agent to offer: Kaya lists the organization&apos;s agents to an admin or owner only.
-          Start the agent from the ticket in Kazan instead.
+          No agent assigned to this ticket is one you may start. Only an admin or owner of the
+          organization, or the agent&apos;s owner, may start an agent.
         </p>
       ) : (
         <form
@@ -124,7 +105,7 @@ function StartSection({
               onChange={(event) => setChosen(event.target.value)}
               disabled={start.isPending}
             >
-              {options.map((option: { id: string; name: string }) => (
+              {options.map((option: AgentRef) => (
                 <option key={option.id} value={option.id}>
                   {option.name}
                 </option>
@@ -294,13 +275,14 @@ function TicketRunsView({
   /** When the work was read; the plan run cap counts back from it. */
   readAt: number;
 }) {
-  const agents = useAgents();
+  // The run history names the agents the reader may start; any other agent
+  // shows by a short form of its id.
   const names = useMemo(
     () =>
       new Map<string, string>(
-        (agents.data?.data ?? []).map((agent: MachineAgent) => [agent.id, agent.name])
+        work.startableAgents.map((agent: AgentRef) => [agent.id, agent.name])
       ),
-    [agents.data]
+    [work.startableAgents]
   );
   const held = isHeld(work);
   const title = plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
@@ -321,7 +303,7 @@ function TicketRunsView({
         boardId={boardId}
         ticketId={ticketId}
         block={startBlock(work, readAt)}
-        options={startableAgents(agents.data?.data ?? undefined, work.runs, names)}
+        options={work.startableAgents}
       />
       {work.pullRequest && held && (
         <HeldRunNotice boardId={boardId} ticketId={ticketId} pullRequest={work.pullRequest} />

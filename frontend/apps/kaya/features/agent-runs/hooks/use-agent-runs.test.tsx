@@ -217,6 +217,7 @@ describe("agentWorkRefetchInterval", () => {
       plans: [],
       reviewComments: [],
       reviewCommentsUnavailable: false,
+      startableAgents: [],
       ...overrides,
     };
   }

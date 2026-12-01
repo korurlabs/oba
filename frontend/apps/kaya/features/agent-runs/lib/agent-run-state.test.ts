@@ -81,6 +81,7 @@ function work(overrides: Partial<AgentWorkResponse> = {}): AgentWorkResponse {
     pullRequest: null,
     reviewComments: [],
     reviewCommentsUnavailable: false,
+    startableAgents: [],
     ...overrides,
   };
 }

@@ -246,6 +246,12 @@ export const agentReviewCommentResponseSchema = z.object({
   agentPossible: z.boolean(),
 });
 
+/** An agent by the id a start names and the name its runs show. */
+export const agentRefSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
 /** Everything the run page of one ticket shows. */
 export const agentWorkResponseSchema = z.object({
   /** Newest first. */
@@ -261,6 +267,13 @@ export const agentWorkResponseSchema = z.object({
    * read. The list is then empty, never partial.
    */
   reviewCommentsUnavailable: z.boolean(),
+  /**
+   * The agents assigned to the ticket that the reader may start, ordered by
+   * name: every one for an organization ADMIN or OWNER, else the ones the
+   * reader owns; empty for an agent caller. A start can still be refused for
+   * the ticket's state, an open run or an agent without a routine.
+   */
+  startableAgents: z.array(agentRefSchema),
 });
 
 /**
@@ -283,5 +296,6 @@ export type AgentRunResponse = z.infer<typeof agentRunResponseSchema>;
 export type AgentPlanResponse = z.infer<typeof agentPlanResponseSchema>;
 export type AgentPullRequestResponse = z.infer<typeof agentPullRequestResponseSchema>;
 export type AgentReviewCommentResponse = z.infer<typeof agentReviewCommentResponseSchema>;
+export type AgentRef = z.infer<typeof agentRefSchema>;
 export type AgentWorkResponse = z.infer<typeof agentWorkResponseSchema>;
 export type AgentReviewSendResponse = z.infer<typeof agentReviewSendResponseSchema>;

@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
-import type { MachineAgent } from "@/features/machines/schemas";
 import { KayaApiError } from "@/lib/api/errors";
 import type { ApiResponse } from "@/types/api";
 
@@ -17,8 +16,8 @@ import type {
 } from "../schemas";
 import type { SendReviewFormProps } from "./send-review-dialog";
 
-// The agent work, the organization's agents and the writes are stand-ins; the
-// page, its rules and the error words are real. The dialog is a Radix portal
+// The agent work and the writes are stand-ins; the page, its rules and the
+// error words are real. The dialog is a Radix portal
 // that needs a browser, so its parts render in place while it is open.
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -40,7 +39,6 @@ let workState: {
   dataUpdatedAt: number;
   refetch: () => Promise<unknown>;
 };
-let agents: MachineAgent[];
 let writes: Record<"start" | "retry" | "cancel" | "send", WriteState>;
 
 function idle(): WriteState {
@@ -57,7 +55,6 @@ function idle(): WriteState {
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
 // afterAll restore would otherwise put the mocks back for the files that run later.
 const actualHooks = { ...(await import("../hooks/use-agent-runs")) };
-const actualMachines = { ...(await import("@/features/machines/hooks/use-machines")) };
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 
 mock.module("../hooks/use-agent-runs", () => ({
@@ -67,10 +64,6 @@ mock.module("../hooks/use-agent-runs", () => ({
   useRetryAgentRun: () => writes.retry,
   useCancelAgentRun: () => writes.cancel,
   useSendAgentReview: () => writes.send,
-}));
-mock.module("@/features/machines/hooks/use-machines", () => ({
-  ...actualMachines,
-  useAgents: () => ({ data: { success: true, data: agents }, error: null }),
 }));
 mock.module("@oba/ui/sky/dialog", () => ({
   ...actualDialog,
@@ -85,7 +78,6 @@ mock.module("@oba/ui/sky/dialog", () => ({
 
 afterAll(() => {
   mock.module("../hooks/use-agent-runs", () => actualHooks);
-  mock.module("@/features/machines/hooks/use-machines", () => actualMachines);
   mock.module("@oba/ui/sky/dialog", () => actualDialog);
 });
 
@@ -176,6 +168,7 @@ function render(work: Partial<AgentWorkResponse>): string {
       pullRequest: null,
       reviewComments: [],
       reviewCommentsUnavailable: false,
+      startableAgents: [{ id: "agent-1", name: "Builder Bot" }],
       ...work,
     },
   };
@@ -189,7 +182,6 @@ beforeEach(() => {
     dataUpdatedAt: NOW,
     refetch: () => Promise.resolve(),
   };
-  agents = [{ id: "agent-1", name: "Builder Bot", status: "ACTIVE" }];
   writes = { start: idle(), retry: idle(), cancel: idle(), send: idle() };
 });
 
@@ -301,15 +293,37 @@ describe("TicketRuns", () => {
     expect(unnamed).not.toContain("Decided by");
   });
 
-  test("offers Start with the organization's active agents", () => {
-    agents = [
-      { id: "agent-1", name: "Builder Bot", status: "ACTIVE" },
-      { id: "agent-2", name: "Retired Bot", status: "DISABLED" },
-    ];
-    const html = render({});
+  test("offers Start with only the agents the server says the reader may start, in its order", () => {
+    const runOnly = "9f8e7d6c-0000-4000-8000-000000000003";
+    const html = render({
+      startableAgents: [
+        { id: "agent-2", name: "Alpha Bot" },
+        { id: "agent-1", name: "Builder Bot" },
+      ],
+      runs: [run({ agentUserId: runOnly })],
+    });
     expect(html).toContain("Start a plan run");
-    expect(html).toContain(">Builder Bot<");
-    expect(html).not.toContain("Retired Bot");
+    expect(html).toContain('value="agent-2"');
+    expect(html).toContain('value="agent-1"');
+    expect(html.indexOf(">Alpha Bot<")).toBeLessThan(html.indexOf(">Builder Bot<"));
+    // An agent with only a run on the ticket is no option, and its run shows its short id.
+    expect(html).not.toContain(`value="${runOnly}"`);
+    expect(html).toContain(">Agent 9f8e7d6c<");
+    expect(html).toContain(">Start<");
+  });
+
+  test("says no assigned agent is one the reader may start when the server offers none", () => {
+    const html = render({ startableAgents: [] });
+    expect(html).toContain("Start a plan run");
+    expect(html).toContain("No agent assigned to this ticket is one you may start.");
+    expect(html).toContain(
+      escaped(
+        "Only an admin or owner of the organization, or the agent's owner, may start an agent."
+      )
+    );
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain(">Start<");
+    expect(html).not.toContain("Kazan");
   });
 
   test("names the plan run cap when three plan runs started in 24 hours", () => {
