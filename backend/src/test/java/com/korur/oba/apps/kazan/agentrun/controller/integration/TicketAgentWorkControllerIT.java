@@ -276,6 +276,21 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         assertEquals(1L, runsOfKind(ticketId, "PLAN"));
     }
 
+    // A ticket in work is not planned over; a person sends it back to TODO first.
+    @Test
+    void startPlanRun_ticketNotInTodo_answers409AndQueuesNothing() throws Exception {
+        String ticketId = ticketWithEndedPlanRun();
+        assertEquals(200, updateTicket(ticketId, "{\"status\":\"IN_PROGRESS\"}").getResponse().getStatus());
+
+        mockMvc.perform(in(tenant, post(ticketPath(ticketId) + "/agent-runs/start"), ownerJwt(tenant),
+                        "{\"agentUserId\":\"" + agentId + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_040"));
+
+        assertEquals(1L, runsOfKind(ticketId, "PLAN"));
+        assertEquals("IN_PROGRESS", ticketStatus(ticketId));
+    }
+
     @Test
     void startPlanRun_userIsNotAnAssignedAgent_answers422() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
