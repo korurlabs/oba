@@ -43,9 +43,6 @@ class AgentRunQueryServiceImplUnitTest {
     private static final String DESCRIPTION = "Export the board as CSV.";
 
     @Mock
-    private AgentRunSessionLinker agentRunSessionLinker;
-
-    @Mock
     private AgentRunRepository agentRunRepository;
     @Mock
     private AgentPlanVersionRepository agentPlanVersionRepository;
@@ -63,6 +60,8 @@ class AgentRunQueryServiceImplUnitTest {
     private UserQueryService userQueryService;
     @Mock
     private LoggingService loggingService;
+    @Mock
+    private AgentRunSessionLinker agentRunSessionLinker;
 
     private AgentRunQueryServiceImpl service;
 

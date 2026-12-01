@@ -18,12 +18,16 @@ import org.hibernate.exception.ConstraintViolationException;
 // 3. Java SDK
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
+import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
+import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -142,5 +146,29 @@ class AgentRunValidatorUnitTest {
                 .containsEntry(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString())
                 .containsEntry(AgentRunConstant.FIELD_COMMENT_KIND, "ISSUE_COMMENT")
                 .containsEntry(AgentRunConstant.FIELD_COMMENT_ID, "11");
+    }
+
+    @Test
+    void ensureRepositoryAllowed_listedRepository_returnsIt() {
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
+        RepositoryResponse listed = new RepositoryResponse(UUID.randomUUID(), "sandbox",
+                "github.com/korurlabs/sandbox", null, RepositoryStatus.ACTIVE, Instant.EPOCH, Instant.EPOCH);
+
+        RepositoryResponse result = validator.ensureRepositoryAllowed(run, "korurlabs/Sandbox", Optional.of(listed));
+
+        assertThat(result).isSameAs(listed);
+    }
+
+    // The refusal names the repository as the plan spelled it, so the agent sees what it asked for.
+    @Test
+    void ensureRepositoryAllowed_notListed_throwsNamingTheRepository() {
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
+
+        assertThatThrownBy(() -> validator.ensureRepositoryAllowed(run, "korurlabs/Other", Optional.empty()))
+                .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_009");
+                    assertThat(exception.getErrorValues())
+                            .containsEntry(AgentRunConstant.FIELD_REPOSITORY, "korurlabs/Other");
+                });
     }
 }

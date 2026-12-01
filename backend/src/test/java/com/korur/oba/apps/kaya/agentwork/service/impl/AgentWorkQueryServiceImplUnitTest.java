@@ -83,9 +83,6 @@ class AgentWorkQueryServiceImplUnitTest {
     private static final String HELD_PATH = ".claude/settings.json";
 
     @Mock
-    private AgentRunSessionLinker agentRunSessionLinker;
-
-    @Mock
     private AgentRunRepository agentRunRepository;
     @Mock
     private AgentPlanReader agentPlanReader;
@@ -107,6 +104,8 @@ class AgentWorkQueryServiceImplUnitTest {
     private GithubClient githubClient;
     @Mock
     private LoggingService loggingService;
+    @Mock
+    private AgentRunSessionLinker agentRunSessionLinker;
 
     private AgentWorkQueryServiceImpl service;
 

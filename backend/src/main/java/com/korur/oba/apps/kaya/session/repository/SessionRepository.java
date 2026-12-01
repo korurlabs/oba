@@ -77,7 +77,7 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
      */
     @Query(value = """
             SELECT DISTINCT ON (c.user_id, e.remote_session_id)
-                   c.id AS id, c.user_id AS userId, e.remote_session_id AS remoteSessionId
+                   c.session_id AS sessionId, c.user_id AS userId, e.remote_session_id AS remoteSessionId
             FROM kaya.sessions c
             CROSS JOIN LATERAL (SELECT ev.payload ->> 'remote_session_id' AS remote_session_id
                                 FROM kaya.session_events ev

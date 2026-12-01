@@ -88,7 +88,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         boardAccessService.verifyTicketAccess(organizationId, boardId, ticketId, user.getId(),
                 BoardMemberRole.VIEWER);
         List<AgentRun> runs = agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId);
-        Map<UUID, UUID> kayaSessionIds = agentRunSessionLinker.kayaSessionIdsOf(organizationId, runs);
+        Map<UUID, String> kayaSessionIds = agentRunSessionLinker.kayaSessionIdsOf(organizationId, runs);
         List<AgentRunResponse> runResponses = runs.stream()
                 .map((AgentRun run) -> agentRunMapper.toResponse(run, kayaSessionIds.get(run.getId())))
                 .toList();

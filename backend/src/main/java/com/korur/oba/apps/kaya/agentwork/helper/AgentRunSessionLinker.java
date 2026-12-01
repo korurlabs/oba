@@ -39,9 +39,10 @@ public class AgentRunSessionLinker {
      * The Kaya session of one run.
      *
      * @param run the run
-     * @return the session row id, or null when the run has no session on the web or Kaya no recording of it
+     * @return the Kaya session's Claude Code session id, or null when the run has no session on the web or
+     *         Kaya no recording of it
      */
-    public UUID kayaSessionIdOf(AgentRun run) {
+    public String kayaSessionIdOf(AgentRun run) {
         return kayaSessionIdsOf(run.getOrganizationId(), List.of(run)).get(run.getId());
     }
 
@@ -50,9 +51,10 @@ public class AgentRunSessionLinker {
      *
      * @param organizationId the organization of the runs
      * @param runs           the runs
-     * @return the session row id per run id; a run without a linked session has no entry
+     * @return the Kaya session's Claude Code session id per run id; a run without a linked session has no
+     *         entry
      */
-    public Map<UUID, UUID> kayaSessionIdsOf(UUID organizationId, Collection<AgentRun> runs) {
+    public Map<UUID, String> kayaSessionIdsOf(UUID organizationId, Collection<AgentRun> runs) {
         Set<UUID> agentUserIds = new HashSet<>();
         Set<String> remoteSessionIds = new HashSet<>();
         for (AgentRun run : runs) {
@@ -64,18 +66,18 @@ public class AgentRunSessionLinker {
         if (remoteSessionIds.isEmpty()) {
             return Map.of();
         }
-        Map<UUID, Map<String, UUID>> sessionsByUser = new HashMap<>();
+        Map<UUID, Map<String, String>> sessionsByUser = new HashMap<>();
         for (SessionRemoteLinkProjection link
                 : sessionQueryService.findRemoteLinks(organizationId, agentUserIds, remoteSessionIds)) {
             sessionsByUser.computeIfAbsent(link.getUserId(), (UUID userId) -> new HashMap<>())
-                    .put(link.getRemoteSessionId(), link.getId());
+                    .put(link.getRemoteSessionId(), link.getSessionId());
         }
-        Map<UUID, UUID> linked = new HashMap<>();
+        Map<UUID, String> linked = new HashMap<>();
         for (AgentRun run : runs) {
-            UUID sessionRowId = run.getSessionId() == null ? null
+            String kayaSessionId = run.getSessionId() == null ? null
                     : sessionsByUser.getOrDefault(run.getAgentUserId(), Map.of()).get(run.getSessionId());
-            if (sessionRowId != null) {
-                linked.put(run.getId(), sessionRowId);
+            if (kayaSessionId != null) {
+                linked.put(run.getId(), kayaSessionId);
             }
         }
         return linked;

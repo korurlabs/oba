@@ -10,7 +10,6 @@ import org.mapstruct.Mapping;
 // 3. Java SDK
 import java.util.Arrays;
 import java.util.List;
-import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
@@ -46,7 +45,8 @@ public interface AgentRunMapper {
      * Maps a run without its served ticket text and fire bookkeeping.
      *
      * @param run           the run
-     * @param kayaSessionId the Kaya session that recorded the run's session on the web; null when none did
+     * @param kayaSessionId the Claude Code session id of the Kaya session that recorded the run's session on
+     *                      the web; null when none did
      */
     @Mapping(target = "id", source = "run.id")
     @Mapping(target = "ticketId", source = "run.ticketId")
@@ -61,7 +61,7 @@ public interface AgentRunMapper {
     @Mapping(target = "startedAt", source = "run.startedAt")
     @Mapping(target = "deadlineAt", source = "run.deadlineAt")
     @Mapping(target = "finishedAt", source = "run.finishedAt")
-    AgentRunResponse toResponse(AgentRun run, UUID kayaSessionId);
+    AgentRunResponse toResponse(AgentRun run, String kayaSessionId);
 
     /**
      * Maps a stored plan version to the answer of its submit.

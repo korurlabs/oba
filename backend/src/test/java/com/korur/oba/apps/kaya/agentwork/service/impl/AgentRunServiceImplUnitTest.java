@@ -59,6 +59,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
@@ -89,8 +90,11 @@ import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
 import com.korur.oba.apps.kaya.identity.service.UserAuditRecorder;
+import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
 import com.korur.oba.apps.kaya.plan.service.PlanService;
+import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
+import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
@@ -135,9 +139,6 @@ class AgentRunServiceImplUnitTest {
     private static final String DESCRIPTION = "Export the board as CSV.";
     private static final String SESSION_ID = "session_01AbC";
     private static final String SESSION_URL = "https://claude.ai/code/session_01AbC";
-
-    @Mock
-    private AgentRunSessionLinker agentRunSessionLinker;
 
     @Mock
     private AgentRunRepository agentRunRepository;
@@ -189,6 +190,8 @@ class AgentRunServiceImplUnitTest {
     private AgentRunTicketReporter agentRunTicketReporter;
     @Mock
     private EntityManager entityManager;
+    @Mock
+    private AgentRunSessionLinker agentRunSessionLinker;
 
     private AgentRunServiceImpl service;
 
@@ -2376,6 +2379,85 @@ class AgentRunServiceImplUnitTest {
 
             assertThat(queued).isFalse();
             verifyNoInteractions(agentPlanReader, agentRunRepository, applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    class SubmitPlan {
+
+        private static final String CONTENT = "1. Add the export.";
+        private static final List<String> FILE_SCOPE = List.of("backend/src/main/java/");
+
+        private final UUID repositoryId = UUID.randomUUID();
+
+        private AgentRun runningPlan() {
+            AgentRun run = run(AgentRunKind.PLAN, AgentRunState.RUNNING);
+            when(agentRunRepository.findByIdAndOrganizationId(run.getId(), organizationId))
+                    .thenReturn(Optional.of(run));
+            return run;
+        }
+
+        private void kayaLists(String remoteUrl, RepositoryStatus status) {
+            when(repositoryQueryService.getRepositories(organizationId)).thenReturn(List.of(
+                    new RepositoryResponse(UUID.randomUUID(), "other", "github.com/korurlabs/other", null,
+                            RepositoryStatus.ACTIVE, NOW, NOW),
+                    new RepositoryResponse(repositoryId, "sandbox", remoteUrl, null, status, NOW, NOW)));
+        }
+
+        // GitHub names are case-insensitive, so the plan's spelling finds the listed repository, and the
+        // plan is stored under that repository with the name as Kaya lists it.
+        @Test
+        void submitPlan_activeRepositoryOfTheKayaList_storesThePlanUnderIt() {
+            AgentRun run = runningPlan();
+            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+            Ticket ticket = ticket(TicketStatus.IN_PROGRESS, organizationId, agentId);
+            when(ticketQueryService.lockForUpdate(ticketId)).thenReturn(true);
+            when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
+            when(ticketQueryService.findEntityById(ticketId)).thenReturn(Optional.of(ticket));
+            when(agentPlanReader.findLatest(ticketId)).thenReturn(Optional.empty());
+            PlanVersion planVersion = PlanVersion.builder().id(UUID.randomUUID()).planId(UUID.randomUUID())
+                    .number(1).content(CONTENT).build();
+            when(planService.submitAgentVersion(organizationId, ticketId, agentId, repositoryId, TITLE, CONTENT))
+                    .thenReturn(planVersion);
+            when(agentPlanVersionRepository.saveAndFlush(any(AgentPlanVersion.class)))
+                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
+
+            service.submitPlan(agent(), run.getId(), new AgentPlanSubmitRequest("KorurLabs/Sandbox", CONTENT,
+                    FILE_SCOPE));
+
+            ArgumentCaptor<AgentPlanVersion> stored = ArgumentCaptor.forClass(AgentPlanVersion.class);
+            verify(agentPlanVersionRepository).saveAndFlush(stored.capture());
+            assertThat(stored.getValue().getRepositoryFullName()).isEqualTo("korurlabs/sandbox");
+            assertThat(stored.getValue().getPlanVersionId()).isEqualTo(planVersion.getId());
+        }
+
+        // An archived repository is closed to agents as it is to recording.
+        @Test
+        void submitPlan_archivedRepository_isRefusedAndStoresNoPlan() {
+            AgentRun run = runningPlan();
+            kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ARCHIVED);
+
+            assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
+                    new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_009"));
+            verifyNoInteractions(planService, agentPlanVersionRepository);
+        }
+
+        // A repository on another host with the same owner and name is not the GitHub repository the plan names.
+        @Test
+        void submitPlan_repositoryNotOnTheKayaListAsGithubRepository_isRefusedAndStoresNoPlan() {
+            AgentRun run = runningPlan();
+            kayaLists("gitlab.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
+
+            assertThatThrownBy(() -> service.submitPlan(agent(), run.getId(),
+                    new AgentPlanSubmitRequest("korurlabs/sandbox", CONTENT, FILE_SCOPE)))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) -> {
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_009");
+                        assertThat(exception.getErrorValues())
+                                .containsEntry(AgentRunConstant.FIELD_REPOSITORY, "korurlabs/sandbox");
+                    });
+            verifyNoInteractions(planService, agentPlanVersionRepository);
         }
     }
 

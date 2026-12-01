@@ -120,8 +120,8 @@ public interface SessionQueryService {
      * @param organizationId   the organization the sessions must belong to
      * @param userIds          the users that ran the sessions on the web; may be empty
      * @param remoteSessionIds the ids of the sessions on the web, none of them null; may be empty
-     * @return at most one session per user and id of a session on the web, the earliest started one; a
-     *         pair Kaya has no recording of has no row
+     * @return at most one session per user and id of a session on the web, the earliest started one, by its
+     *         Claude Code session id; a pair Kaya has no recording of has no row
      */
     List<SessionRemoteLinkProjection> findRemoteLinks(UUID organizationId, Collection<UUID> userIds,
             Collection<String> remoteSessionIds);

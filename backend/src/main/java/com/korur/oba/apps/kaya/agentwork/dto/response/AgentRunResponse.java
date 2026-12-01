@@ -35,10 +35,10 @@ public record AgentRunResponse(
         @Schema(description = "URL of the session that runs it; null before a fire or start stored one",
                 nullable = true, example = "https://claude.ai/code/session_01AbCdEfGhIjKlMnOpQrStUv")
         String sessionUrl,
-        @Schema(description = "ID of the Kaya session that recorded the run's session on the web; null before the "
-                + "start or while Kaya holds no recording of it", nullable = true,
-                example = "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a")
-        UUID kayaSessionId,
+        @Schema(description = "Claude Code session id of the Kaya session that recorded the run's session on the "
+                + "web, the key of its Kaya session page; null before the start or while Kaya holds no recording "
+                + "of it", nullable = true, example = "3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60")
+        String kayaSessionId,
         @Schema(description = "Why the run failed or was cancelled; null for an open or succeeded run",
                 nullable = true, example = "VERIFICATION_FAILED")
         String failureReason,

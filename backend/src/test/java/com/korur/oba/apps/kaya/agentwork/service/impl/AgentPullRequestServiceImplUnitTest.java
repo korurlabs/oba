@@ -136,9 +136,6 @@ class AgentPullRequestServiceImplUnitTest {
     private static final int MAX_CI_ROUNDS = 2;
 
     @Mock
-    private AgentRunSessionLinker agentRunSessionLinker;
-
-    @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
     private AgentPullRequestDeliveryRepository agentPullRequestDeliveryRepository;
@@ -178,6 +175,8 @@ class AgentPullRequestServiceImplUnitTest {
     private CountingReviewComments countingReviewComments;
     @Mock
     private AgentRunMapper agentRunMapper;
+    @Mock
+    private AgentRunSessionLinker agentRunSessionLinker;
 
     private AgentPullRequestServiceImpl service;
     private AgentRun openingRun;

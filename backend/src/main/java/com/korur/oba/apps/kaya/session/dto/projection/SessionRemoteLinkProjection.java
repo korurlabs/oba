@@ -10,12 +10,12 @@ import java.util.UUID;
 // 4. Internal
 
 /**
- * A session that a Claude Code session on the web recorded: the session row, its user and the id the
- * session on the web has, as its first SessionStart event reported it.
+ * A session that a Claude Code session on the web recorded: its Claude Code session id, the key of every
+ * session path, its user and the id the session on the web has, as its first SessionStart event reported it.
  */
 public interface SessionRemoteLinkProjection {
 
-    UUID getId();
+    String getSessionId();
 
     UUID getUserId();
 
