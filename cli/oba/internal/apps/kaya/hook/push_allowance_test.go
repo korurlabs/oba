@@ -1,7 +1,10 @@
 package hook
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,8 +17,10 @@ import (
 	"testing"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/kayatest"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
+	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
 )
 
 const (
@@ -634,4 +639,34 @@ func commitFile(t *testing.T, repo, path, content string) {
 	}
 	gitIn(t, repo, "add", "--", path)
 	gitIn(t, repo, "commit", "-q", "-m", "add "+path)
+}
+
+// failingWriter refuses every write, as a closed stdout does.
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("stdout is closed") }
+
+// TestPreToolUse_aRefusalThatCannotBeWrittenExitsWith2 checks that a refusal still blocks the call
+// when its JSON decision cannot be written: the hook names the reason and the write error on
+// stderr and returns exit status 2, which Claude Code reads as a refusal, instead of exiting 0 with
+// no decision, which would let the push run.
+func TestPreToolUse_aRefusalThatCannotBeWrittenExitsWith2(t *testing.T) {
+	repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+	t.Setenv(machine.EnvRemote, "true")
+	var stderr bytes.Buffer
+
+	err := Run(context.Background(), "pre-tool-use",
+		strings.NewReader(kayatest.HookEvent(t, bashCall(repo, "git push --all origin"))), failingWriter{}, &stderr)
+
+	var exit *exitcode.Error
+	if !errors.As(err, &exit) || exit.Code != 2 {
+		t.Fatalf("err = %v, want exit status 2", err)
+	}
+	want := "oba kaya hook: This push is refused before Kaya is asked: it sets the option --all of git push. "
+	if got := stderr.String(); !strings.HasPrefix(got, want) || !strings.HasSuffix(got, " (the refusal could not be written: stdout is closed)\n") {
+		t.Fatalf("stderr = %q, want the reason and the write error", got)
+	}
+	if asked := kaya.asked(); len(asked) != 0 {
+		t.Fatalf("Kaya was asked %v, want never", asked)
+	}
 }

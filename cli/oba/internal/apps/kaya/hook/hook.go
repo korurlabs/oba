@@ -778,7 +778,7 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 	if machine.Cloud() && in.ToolName == "Bash" {
 		if command, _ := in.ToolInput["command"].(string); isGitPush(command) {
 			if reason := pushRefusal(ctx, in.Cwd, command); reason != "" {
-				return hookFailed(stderr, deny(w, reason))
+				return refuse(w, stderr, reason)
 			}
 		}
 	}
@@ -800,7 +800,7 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 	}
 	if checkout.Kind == delivery.Delivered {
 		if reason := guardReason(ctx, checkout, in, stderr); reason != "" {
-			return hookFailed(stderr, deny(w, reason))
+			return refuse(w, stderr, reason)
 		}
 	}
 	return runDispatcher(checkout, in, raw, w, stderr)
@@ -1246,6 +1246,19 @@ func resolved(path string) string {
 
 func samePath(a, b string) bool {
 	return filepath.Clean(a) == filepath.Clean(b) || resolved(a) == resolved(b)
+}
+
+// refuse refuses the tool call for reason. The refusal is the JSON decision on w; when that write
+// fails, Claude Code would read no decision and run the call, so the hook then names the reason on
+// stderr and exits 2, which blocks the call as well.
+func refuse(w, stderr io.Writer, reason string) error {
+	if err := deny(w, reason); err != nil {
+		// Exit status 2 blocks the call whether or not stderr takes the line, so a failure to write
+		// it changes nothing.
+		_, _ = fmt.Fprintf(stderr, "oba kaya hook: %s (the refusal could not be written: %v)\n", reason, err)
+		return &exitcode.Error{Code: 2}
+	}
+	return nil
 }
 
 func deny(w io.Writer, reason string) error {
