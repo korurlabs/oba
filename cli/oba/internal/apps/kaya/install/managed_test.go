@@ -352,7 +352,8 @@ func TestRenderServerManaged_holdsMergeNoAttributionAndTheHooksOnly(t *testing.T
 
 // TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks checks the
 // keys of the cloud policy and their values: bypass mode disabled, every deny rule (the GitHub calls
-// an agent may not make, a forced push, every edit of agent configuration and every change of the
+// an agent may not make, REST writes of refs, tags, files, releases and merges, a forced push with
+// the flag before or after the refspec, every edit of agent configuration and every change of the
 // policy, the marker and the hooks' oba), managed permission rules and hooks only, and empty
 // attribution.
 func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks(t *testing.T) {
@@ -378,9 +379,14 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 		`"Bash(gh api *actions/runs/*cancel*)","Bash(gh api *actions/jobs/*/rerun*)","Bash(gh api */hooks*)",` +
 		`"Bash(gh api *orgs/*/repos*)","Bash(gh api *user/repos*)","Bash(gh api */generate*)",` +
 		`"Bash(gh api */forks*)","Bash(gh api *graphql*)",` +
+		// The REST writes of a ref, a tag, a release, a file and a merge.
+		`"Bash(gh api *git/refs*)","Bash(gh api *git/tags*)","Bash(gh api *releases*)","Bash(gh api *contents/*)",` +
+		`"Bash(gh api *merges*)","Bash(gh api *update-branch*)","Bash(gh release *)",` +
 		`"Bash(gh pr review*)","Bash(gh pr merge*)","Bash(gh workflow *)","Bash(gh run rerun*)",` +
 		`"Bash(gh run cancel*)","Bash(gh repo create*)",` +
 		`"Bash(git push --force*)","Bash(git push -f*)","Bash(git push * +*)",` +
+		// The force flags placed after the remote or the refspec.
+		`"Bash(git push * --force*)","Bash(git push * -f *)","Bash(git push * -f)",` +
 		// The paths AgentConfigPathMatcher of the API names as agent configuration, one rule each.
 		`"Edit(.github/**)","Edit(**/.agents/**)","Edit(**/.claude/**)","Edit(**/.kaya/**)",` +
 		`"Edit(**/AGENTS.md)","Edit(**/CLAUDE.md)","Edit(**/CLAUDE.local.md)","Edit(**/.mcp.json)",` +

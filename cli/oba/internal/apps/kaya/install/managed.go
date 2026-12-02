@@ -101,8 +101,10 @@ var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptS
 // cloudDenyRules refuse a cloud session the commands that review or merge a pull request, change
 // a ruleset or a branch protection, start, rerun, cancel, enable or disable a GitHub Actions
 // workflow, send a repository dispatch event, change a webhook, create a repository, call the
-// GraphQL API or force a push, and every edit of agent configuration. GitHub lets the session do
-// all of that as the routine's owner. One rule refuses both dispatch endpoints, of a workflow and
+// GraphQL API, write a ref, a tag, a file, a release or a merge through the REST API, or force a
+// push, and every edit of agent configuration. GitHub lets the session do all of that as the
+// routine's owner. The REST writes would move a branch or create a tag past the push check, which
+// sees only git push. One rule refuses both dispatch endpoints, of a workflow and
 // of the repository, because a repository dispatch event starts every workflow that listens for
 // it. The gh api rules on repository creation also refuse a fork and a copy of a template
 // repository. GraphQL is refused as a whole because one mutation reaches each of the refused REST
@@ -130,6 +132,16 @@ var cloudDenyRules = []string{
 	"Bash(gh api */generate*)",
 	"Bash(gh api */forks*)",
 	"Bash(gh api *graphql*)",
+	// A ref or tag write moves any branch, a forced one included, or creates a tag that starts a
+	// release workflow; a contents write commits a file; merges and update-branch merge one branch
+	// into another; a release publishes one.
+	"Bash(gh api *git/refs*)",
+	"Bash(gh api *git/tags*)",
+	"Bash(gh api *releases*)",
+	"Bash(gh api *contents/*)",
+	"Bash(gh api *merges*)",
+	"Bash(gh api *update-branch*)",
+	"Bash(gh release *)",
 	"Bash(gh pr review*)",
 	"Bash(gh pr merge*)",
 	"Bash(gh workflow *)",
@@ -139,6 +151,10 @@ var cloudDenyRules = []string{
 	"Bash(git push --force*)",
 	"Bash(git push -f*)",
 	"Bash(git push * +*)",
+	// The force flags also after the remote or the refspec; --force* covers --force-with-lease.
+	"Bash(git push * --force*)",
+	"Bash(git push * -f *)",
+	"Bash(git push * -f)",
 	// Agent configuration, the paths AgentConfigPathMatcher lists in the Kazan approval view: an agent
 	// never edits what steers the next agent, so these changes come from a person.
 	"Edit(.github/**)",
