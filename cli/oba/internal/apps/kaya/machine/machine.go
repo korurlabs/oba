@@ -201,12 +201,12 @@ func warnIgnoredToken() {
 }
 
 // NewClient returns a client of apiURL that sends token, or, for ProxyCredential, one that sends
-// no Authorization header.
-func NewClient(apiURL, token string) *client.Client {
+// no Authorization header and refuses an apiURL it would call in clear text.
+func NewClient(apiURL, token string) (*client.Client, error) {
 	if token == ProxyCredential {
 		return client.NewProxied(apiURL)
 	}
-	return client.New(apiURL, "", func(context.Context) (string, error) { return token, nil })
+	return client.New(apiURL, "", func(context.Context) (string, error) { return token, nil }), nil
 }
 
 // Client returns a client of the API that sends the machine token, read once within
@@ -223,7 +223,7 @@ func Client(ctx context.Context, tokenTimeout time.Duration) (*client.Client, er
 	if err != nil {
 		return nil, err
 	}
-	return NewClient(apiURL, token), nil
+	return NewClient(apiURL, token)
 }
 
 // IsLoopback reports whether the API URL names this machine.

@@ -164,24 +164,31 @@ func TestNextPrintsTheRunAndHowToStartIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, "Start it with: oba kaya agent-run start --id "+idRun) {
-		t.Errorf("output = %q", out)
+	want := "Run " + idRun + " (FIX) on ticket " + idTicket + " is QUEUED.\n" +
+		"Workflow: " + fixWorkflow + "\n" +
+		"Start it with: oba kaya agent-run start --id " + idRun + "\n"
+	if out != want {
+		t.Errorf("output = %q\nwant     %q", out, want)
 	}
 	var got map[string]any
-	if err := json.Unmarshal([]byte(flush()), &got); err != nil || got["id"] != idRun || got["kind"] != "FIX" {
+	if err := json.Unmarshal([]byte(flush()), &got); err != nil || got["id"] != idRun || got["kind"] != "FIX" ||
+		got["workflowPath"] != fixWorkflow {
 		t.Errorf("--json = %v (%v)", got, err)
+	}
+	if release, sent := got["releaseNumber"]; !sent || release != nil {
+		t.Errorf("--json releaseNumber = %v (present %v), want null as Kaya sent it", release, sent)
 	}
 }
 
 func TestFinishSendsTheBodyOnlyWithAPullRequest(t *testing.T) {
 	route := "POST " + runsPath + "/" + idRun + "/finish"
-	done := strings.Replace(runJSON, `"QUEUED"`, `"SUCCEEDED"`, 1)
+	done := strings.NewReplacer(`"QUEUED"`, `"SUCCEEDED"`, `"releaseNumber":null`, `"releaseNumber":3`).Replace(runJSON)
 
 	api := newAPI(t)
 	api.Respond(route, http.StatusOK, done)
 	out, _, err := run(t, "agent-run", "finish", "--id", idRun)
-	if err != nil || out != "Run "+idRun+" is SUCCEEDED.\n" {
-		t.Fatalf("output %q, err %v", out, err)
+	if want := "Run " + idRun + " is SUCCEEDED.\nWorkflow: " + fixWorkflow + "\nConfig release: 3\n"; err != nil || out != want {
+		t.Fatalf("output %q, err %v, want %q", out, err, want)
 	}
 	if body := api.Request(route).Body; body != "" {
 		t.Errorf("body without --pr-url = %q", body)
@@ -209,7 +216,7 @@ func TestFailSendsTheReasonAndDetail(t *testing.T) {
 	if body := api.Request(route).Body; body != `{"reason":"NEEDS_INPUT","detail":"Which export format?"}` {
 		t.Errorf("body = %s", body)
 	}
-	if out != "Run "+idRun+" is FAILED (NEEDS_INPUT).\n" {
+	if out != "Run "+idRun+" is FAILED (NEEDS_INPUT).\nWorkflow: "+fixWorkflow+"\n" {
 		t.Errorf("output = %q", out)
 	}
 }
@@ -263,12 +270,11 @@ func TestCloudRunRefusesAnUnencryptedAPI(t *testing.T) {
 	}
 }
 
-// A redirect would carry the body and the organization header of a run call to wherever it
-// points, plain http included, where the proxy would add the network secret to a request on the
-// wire. A cloud run follows none: the 3xx answer itself is the refusal.
+// The proxy adds the network secret by host, and a followed redirect would carry the body of a
+// run call to another place. A cloud run follows none: the 3xx answer itself is the refusal.
 func TestCloudRunFollowsNoRedirect(t *testing.T) {
 	var elsewhere atomic.Int32
-	brief := briefJSON(t, ".agents/workflows/agent-run-fix.md")
+	brief := briefJSON(t, fixWorkflow)
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		elsewhere.Add(1)
 		clitest.WriteJSON(w, brief)

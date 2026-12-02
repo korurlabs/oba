@@ -36,9 +36,11 @@ const (
 		"the run as failed; 2 not found; 3 refused; 1 any other error."
 	workflowHelp = "The brief names the path of the workflow the run follows. 'start' prints its text from the " +
 		"checkout's active Kaya release, as the signed manifest pins it, never the file of the work tree, " +
-		"which a branch can track and change. It refuses when no release is active, the release does not " +
-		"verify, the release delivers no such file, or the checkout does not match the release; the run " +
-		"has started then, so 'start' reports it as failed with the reason " + agentrun.ReasonWorkflowNotVerified + "."
+		"which a branch can track and change, and reports that release's number with the start, which Kaya " +
+		"records on the run. It refuses when no release is active, the release does not verify, the release " +
+		"delivers no such file, the checkout does not match the release, or another release became active " +
+		"while the run started; the run has started then, so 'start' reports it as failed with the reason " +
+		agentrun.ReasonWorkflowNotVerified + "."
 )
 
 // NewCmd builds the oba kaya agent-run command with its subcommands.
@@ -54,7 +56,7 @@ func NewCmd() *cobra.Command {
 	nextCmd := &cobra.Command{
 		Use:   "next",
 		Short: "Take the next run queued for this agent",
-		Long: "Takes the next run queued for this agent and prints its id and kind. When none is queued it " +
+		Long: "Takes the next run queued for this agent and prints its id, kind and workflow. When none is queued it " +
 			"prints 'No run is queued.' and exits 0; with --json it prints null.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -168,11 +170,12 @@ func runStart(cmd *cobra.Command, runID, sessionID, sessionURL string) error {
 	if err != nil {
 		return err
 	}
-	brief, data, err := agentrun.Start(cmd.Context(), api, runID, sessionID, strings.TrimSpace(sessionURL))
+	release := agentrun.ActiveReleaseNumber(cmd.Context())
+	brief, data, err := agentrun.Start(cmd.Context(), api, runID, sessionID, strings.TrimSpace(sessionURL), release)
 	if err != nil {
 		return stopOnConflict(cmd, err)
 	}
-	workflow, err := agentrun.ReleasedWorkflow(cmd.Context(), brief.WorkflowPath)
+	workflow, err := agentrun.ReleasedWorkflow(cmd.Context(), brief.WorkflowPath, release)
 	if err != nil {
 		return refuseWorkflow(cmd, api, runID, err)
 	}

@@ -63,8 +63,8 @@ func TestProxiedClientSendsNoCredentialAndNamesTheSecret(t *testing.T) {
 	}
 }
 
-// A redirect would carry the call to wherever it points, plain http included, where the proxy
-// would add the network secret on the wire; the 3xx answer itself is the refusal.
+// The proxy adds the network secret by host, and a followed redirect would carry the call to
+// another place; the 3xx answer itself is the refusal.
 func TestProxiedClientFollowsNoRedirect(t *testing.T) {
 	var elsewhere int
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

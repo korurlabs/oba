@@ -10,10 +10,13 @@ import (
 	kayaclient "github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 )
 
-// startRequest is the body of a start: the cloud session that works the run, and its link.
+// startRequest is the body of a start: the cloud session that works the run, its link, and the
+// number of the verified Kaya release the run's workflow is read from, which Kaya records on the
+// run.
 type startRequest struct {
-	SessionID  string  `json:"sessionId"`
-	SessionURL *string `json:"sessionUrl"`
+	SessionID     string  `json:"sessionId"`
+	SessionURL    *string `json:"sessionUrl"`
+	ReleaseNumber *int    `json:"releaseNumber"`
 }
 
 // planRequest is the body of a plan submit.
@@ -50,10 +53,11 @@ func Next(ctx context.Context, api *kayaclient.Client) (*Run, json.RawMessage, e
 	return &run, data, nil
 }
 
-// Start starts the run in the session sessionID and returns its brief. The brief names only the
-// path of the workflow the run follows; ReleasedWorkflow reads its text.
-func Start(ctx context.Context, api *kayaclient.Client, runID, sessionID, sessionURL string) (Brief, json.RawMessage, error) {
-	req := startRequest{SessionID: sessionID}
+// Start starts the run in the session sessionID and returns its brief. releaseNumber is the
+// checkout's verified Kaya release (see ActiveReleaseNumber), nil when there is none. The brief
+// names only the path of the workflow the run follows; ReleasedWorkflow reads its text.
+func Start(ctx context.Context, api *kayaclient.Client, runID, sessionID, sessionURL string, releaseNumber *int) (Brief, json.RawMessage, error) {
+	req := startRequest{SessionID: sessionID, ReleaseNumber: releaseNumber}
 	if sessionURL != "" {
 		req.SessionURL = &sessionURL
 	}

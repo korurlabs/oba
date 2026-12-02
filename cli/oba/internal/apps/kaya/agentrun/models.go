@@ -5,13 +5,17 @@
 // work tree, so a branch that changes or tracks its own copy cannot steer the run that works on it.
 package agentrun
 
-// Run is a run as the run endpoints answer it (AgentRunResponse).
+// Run is a run as the run endpoints answer it (AgentRunResponse). WorkflowPath is the workflow
+// its kind follows, nil when it has none; ReleaseNumber is the Kaya release its start reported,
+// nil until then.
 type Run struct {
 	ID            string  `json:"id"`
 	TicketID      string  `json:"ticketId"`
 	AgentUserID   string  `json:"agentUserId"`
 	Kind          string  `json:"kind"`
 	State         string  `json:"state"`
+	WorkflowPath  *string `json:"workflowPath"`
+	ReleaseNumber *int    `json:"releaseNumber"`
 	PlanID        *string `json:"planId"`
 	SessionURL    *string `json:"sessionUrl"`
 	FailureReason *string `json:"failureReason"`

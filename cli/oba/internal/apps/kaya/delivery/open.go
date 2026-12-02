@@ -51,7 +51,11 @@ func ConnectMachine(ctx context.Context) (Machine, error) {
 	if err != nil {
 		return Machine{Err: err}, nil
 	}
-	return Machine{API: machine.NewClient(apiURL, token)}, nil
+	api, err := machine.NewClient(apiURL, token)
+	if err != nil {
+		return Machine{}, err
+	}
+	return Machine{API: api}, nil
 }
 
 // RefreshRepositoryList refreshes the cached repository list with the machine token; without a

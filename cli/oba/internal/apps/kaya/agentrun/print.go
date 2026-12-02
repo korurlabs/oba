@@ -22,6 +22,7 @@ func PrintNext(out io.Writer, run *Run) {
 	}
 	_, _ = fmt.Fprintf(out, "Run %s (%s) on ticket %s is %s.\n", guardrail.OneLine(run.ID), guardrail.OneLine(run.Kind),
 		guardrail.OneLine(run.TicketID), guardrail.OneLine(run.State))
+	printWorkflow(out, *run)
 	_, _ = fmt.Fprintf(out, "Start it with: oba kaya agent-run start --id %s\n", guardrail.OneLine(run.ID))
 }
 
@@ -32,6 +33,18 @@ func PrintRun(out io.Writer, run Run) {
 		text += " (" + guardrail.OneLine(*run.FailureReason) + ")"
 	}
 	_, _ = fmt.Fprintln(out, text+".")
+	printWorkflow(out, run)
+}
+
+// printWorkflow prints the workflow a run follows and the Kaya release its start reported, each
+// only when Kaya has it: a run that has not started has no release yet.
+func printWorkflow(out io.Writer, run Run) {
+	if run.WorkflowPath != nil && *run.WorkflowPath != "" {
+		_, _ = fmt.Fprintf(out, "Workflow: %s\n", guardrail.OneLine(*run.WorkflowPath))
+	}
+	if run.ReleaseNumber != nil {
+		_, _ = fmt.Fprintf(out, "Config release: %d\n", *run.ReleaseNumber)
+	}
 }
 
 // PrintPlanVersion prints the plan version a submit stored, and the plan's review state.

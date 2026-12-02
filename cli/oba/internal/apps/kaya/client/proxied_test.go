@@ -35,6 +35,16 @@ func (a *authRecorder) seen() []string {
 	return append([]string(nil), a.headers...)
 }
 
+// proxied is NewProxied for a base URL the test knows it accepts.
+func proxied(t *testing.T, baseURL string) *Client {
+	t.Helper()
+	c, err := NewProxied(baseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
 // machineCalls makes one call through each way the client sends: the JSON envelope, a raw GET with
 // a header of its own, and the ingest.
 func machineCalls(t *testing.T, api, ingest *Client) []error {
@@ -47,11 +57,30 @@ func machineCalls(t *testing.T, api, ingest *Client) []error {
 	return []error{err1, err2, err3, err4}
 }
 
+// A call of a cloud run over plain http would cross the network in clear text; only one to a
+// loopback address never leaves the VM.
+func TestProxiedClient_callsOnlyHTTPSOrLoopback(t *testing.T) {
+	for baseURL, ok := range map[string]bool{
+		"https://kaya.example.com": true,
+		"http://127.0.0.1:8080":    true,
+		"http://localhost:8080":    true,
+		"http://[::1]:8080":        true,
+		"http://kaya.example.com":  false,
+		"http://10.0.0.5:8080":     false,
+		"kaya.example.com":         false,
+		"ftp://kaya.example.com/x": false,
+	} {
+		if _, err := NewProxied(baseURL); (err == nil) != ok {
+			t.Errorf("NewProxied(%q) = %v, want allowed %v", baseURL, err, ok)
+		}
+	}
+}
+
 func TestProxiedClient_sendsNoAuthorizationHeader(t *testing.T) {
 	kaya := &authRecorder{status: http.StatusOK, body: `{"success":true,"data":null}`}
 	server := httptest.NewServer(kaya)
 	defer server.Close()
-	for i, err := range machineCalls(t, NewProxied(server.URL), NewIngestProxied(server.URL)) {
+	for i, err := range machineCalls(t, proxied(t, server.URL), NewIngestProxied(server.URL)) {
 		if err != nil {
 			t.Fatalf("call %d: %v", i, err)
 		}
@@ -73,7 +102,7 @@ func TestProxiedClient_dropsAnAuthorizationHeaderACallerSet(t *testing.T) {
 	defer server.Close()
 	header := http.Header{}
 	header.Set("Authorization", "Bearer kyt_from_a_caller")
-	if _, _, err := NewProxied(server.URL).raw(context.Background(), "/kaya/delivery/repositories", header, maxResponseBytes); err != nil {
+	if _, _, err := proxied(t, server.URL).raw(context.Background(), "/kaya/delivery/repositories", header, maxResponseBytes); err != nil {
 		t.Fatal(err)
 	}
 	if got := kaya.seen(); len(got) != 1 || got[0] != "" {
@@ -97,8 +126,8 @@ func TestSignedClient_stillSendsTheMachineToken(t *testing.T) {
 	}
 }
 
-// A redirect would carry a cloud run's call, its body included, to wherever it points, where the
-// egress proxy would add the network secret; the 3xx answer itself must come back instead.
+// The proxy adds the network secret by host, and a followed redirect would carry a cloud run's
+// call, its body included, to another place; the 3xx answer itself must come back instead.
 func TestProxiedClient_followsNoRedirectAndSendsNothingElsewhere(t *testing.T) {
 	var targetHits atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -110,7 +139,7 @@ func TestProxiedClient_followsNoRedirectAndSendsNothingElsewhere(t *testing.T) {
 		redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, target.URL+r.URL.Path, status)
 		}))
-		api := NewProxied(redirecting.URL)
+		api := proxied(t, redirecting.URL)
 		_, postErr := api.AgentRunAction(context.Background(), "run-1", "start", map[string]string{"sessionId": "s"})
 		_, getErr := api.NextAgentRun(context.Background())
 		redirecting.Close()
@@ -135,7 +164,7 @@ func TestProxiedClient_aRefusalNamesTheNetworkSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i, err := range machineCalls(t, NewProxied(server.URL), NewIngestProxied(server.URL)) {
+	for i, err := range machineCalls(t, proxied(t, server.URL), NewIngestProxied(server.URL)) {
 		var apiErr *APIError
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusUnauthorized || apiErr.Code != "KAY_SEC_001" || apiErr.ProxyHost != parsed.Host {
 			t.Fatalf("call %d: err = %#v, want a 401 KAY_SEC_001 marked with the host %s", i, err, parsed.Host)
@@ -167,7 +196,7 @@ func TestProxiedClient_otherRefusalsKeepTheirText(t *testing.T) {
 		body: `{"success":false,"message":"refused","data":null,"error":{"code":"KAY_SEC_004","message":"No Kaya grant"}}`}
 	server := httptest.NewServer(kaya)
 	defer server.Close()
-	_, err := NewProxied(server.URL).DeliveryRepositories(context.Background())
+	_, err := proxied(t, server.URL).DeliveryRepositories(context.Background())
 	if err == nil || err.Error() != "Kaya API answered 403 KAY_SEC_004: No Kaya grant" {
 		t.Fatalf("err = %v", err)
 	}

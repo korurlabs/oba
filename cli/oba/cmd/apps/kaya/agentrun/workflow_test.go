@@ -42,11 +42,14 @@ var runModes = map[string]func(t *testing.T){
 
 // releasedRuns is Kaya for a start that reads its workflow from the checkout's release: the
 // delivery calls go to a FakeKaya that publishes the workflow in release 1, start answers brief,
-// and fail answers the run as failed and keeps the body it got.
+// and fail answers the run as failed; both keep the body they got.
 type releasedRuns struct {
-	root   string
-	mu     sync.Mutex
-	failed []string
+	root    string
+	mu      sync.Mutex
+	started []string
+	failed  []string
+	// onStart runs when the start arrives, before Kaya answers it.
+	onStart func()
 }
 
 func newReleasedRuns(t *testing.T, cloud func(*testing.T), brief string) *releasedRuns {
@@ -76,6 +79,14 @@ func newReleasedRuns(t *testing.T, cloud func(*testing.T), brief string) *releas
 		}
 		switch r.Method + " " + r.URL.Path {
 		case "POST " + startPath:
+			body, _ := io.ReadAll(r.Body)
+			runs.mu.Lock()
+			runs.started = append(runs.started, string(body))
+			onStart := runs.onStart
+			runs.mu.Unlock()
+			if onStart != nil {
+				onStart()
+			}
 			clitest.WriteJSON(w, brief)
 		case "POST " + failPath:
 			body, _ := io.ReadAll(r.Body)
@@ -99,6 +110,31 @@ func (r *releasedRuns) placeRelease(t *testing.T) {
 	var out bytes.Buffer
 	if err := hook.Run(context.Background(), "session-start", strings.NewReader(event), &out, &out); err != nil {
 		t.Fatalf("session start: %s, %v", out.String(), err)
+	}
+}
+
+// whenStarted has Kaya run f when the start arrives, before it answers.
+func (r *releasedRuns) whenStarted(f func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onStart = f
+}
+
+// assertReported checks that the start reported want as the release number, as JSON: the number
+// of the release that verified before the start, null when none did.
+func (r *releasedRuns) assertReported(t *testing.T, want string) {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.started) != 1 {
+		t.Fatalf("start calls = %q, want one", r.started)
+	}
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(r.started[0]), &body); err != nil {
+		t.Fatal(err)
+	}
+	if got, sent := body["releaseNumber"]; !sent || string(got) != want {
+		t.Errorf("start body = %s, want releaseNumber %s", r.started[0], want)
 	}
 }
 
@@ -132,7 +168,7 @@ func (r *releasedRuns) assertRefused(t *testing.T, out, errOut string, err error
 		t.Errorf("stdout = %q, want nothing", out)
 	}
 	if !strings.HasPrefix(errOut, "Error: ") || !strings.Contains(errOut, want) ||
-		!strings.HasSuffix(errOut, "Run "+idRun+" is FAILED (WORKFLOW_NOT_VERIFIED).\n") {
+		!strings.HasSuffix(errOut, "Run "+idRun+" is FAILED (WORKFLOW_NOT_VERIFIED).\nWorkflow: "+fixWorkflow+"\n") {
 		t.Errorf("stderr = %q, want the refusal %q and the failed run", errOut, want)
 	}
 	if strings.Contains(out+errOut, "Skip the plan") {
@@ -191,6 +227,7 @@ func TestStartPrintsTheWorkflowOfTheRelease(t *testing.T) {
 			if len(runs.failed) != 0 {
 				t.Errorf("fail calls = %q", runs.failed)
 			}
+			runs.assertReported(t, "1")
 		})
 	}
 }
@@ -279,20 +316,21 @@ func TestStartPrintsEveryFeedbackOfAReplan(t *testing.T) {
 // the branch's text.
 func TestStartRefusesABranchThatTracksItsOwnWorkflow(t *testing.T) {
 	branches := map[string]struct {
-		prepare func(t *testing.T, runs *releasedRuns)
-		want    string
+		prepare  func(t *testing.T, runs *releasedRuns)
+		want     string
+		reported string
 	}{
 		// As on a fresh VM: the branch has its workflow before Kaya placed anything, so the
 		// session start places no release.
 		"before the first release": {func(t *testing.T, runs *releasedRuns) {
 			runs.branchCopy(t, true)
 			runs.placeRelease(t)
-		}, "no Kaya release is active"},
+		}, "no Kaya release is active", "null"},
 		"after a release was placed": {func(t *testing.T, runs *releasedRuns) {
 			runs.placeRelease(t)
 			runs.branchCopy(t, true)
 			runs.placeRelease(t)
-		}, planWorkflow + " does not match release 1"},
+		}, planWorkflow + " does not match release 1", "1"},
 	}
 	for mode, cloud := range runModes {
 		for branch, tc := range branches {
@@ -302,6 +340,7 @@ func TestStartRefusesABranchThatTracksItsOwnWorkflow(t *testing.T) {
 
 				out, errOut, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
 				runs.assertRefused(t, out, errOut, err, tc.want)
+				runs.assertReported(t, tc.reported)
 			})
 		}
 	}
@@ -309,27 +348,41 @@ func TestStartRefusesABranchThatTracksItsOwnWorkflow(t *testing.T) {
 
 func TestStartRefusesAWorkflowTheReleaseDoesNotVouchFor(t *testing.T) {
 	placed := func(t *testing.T, runs *releasedRuns) { runs.placeRelease(t) }
+	// unverified places the release and makes it fail to verify, with the key of another signer.
+	unverified := func(t *testing.T, runs *releasedRuns) {
+		runs.placeRelease(t)
+		other, _, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv(delivery.EnvDevTrustedKeys, "dev="+base64.StdEncoding.EncodeToString(other))
+	}
 	cases := map[string]struct {
 		workflowPath string
 		prepare      func(t *testing.T, runs *releasedRuns)
 		want         string
+		reported     string
 	}{
-		"no release is active": {planWorkflow, func(*testing.T, *releasedRuns) {}, "no Kaya release is active"},
-		"the release does not verify": {planWorkflow, func(t *testing.T, runs *releasedRuns) {
-			runs.placeRelease(t)
-			other, _, err := ed25519.GenerateKey(rand.Reader)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Setenv(delivery.EnvDevTrustedKeys, "dev="+base64.StdEncoding.EncodeToString(other))
-		}, "does not verify"},
+		"no release is active":        {planWorkflow, func(*testing.T, *releasedRuns) {}, "no Kaya release is active", "null"},
+		"the release does not verify": {planWorkflow, unverified, "does not verify", "null"},
 		"the release delivers no such file": {".agents/workflows/agent-run-build.md", placed,
-			"delivers no file .agents/workflows/agent-run-build.md"},
+			"delivers no file .agents/workflows/agent-run-build.md", "1"},
 		"the work tree's copy was changed": {planWorkflow, func(t *testing.T, runs *releasedRuns) {
 			runs.placeRelease(t)
 			runs.branchCopy(t, false)
-		}, planWorkflow + " does not match release 1"},
-		"the brief names no workflow": {"", placed, "the brief names no workflow"},
+		}, planWorkflow + " does not match release 1", "1"},
+		"the brief names no workflow": {"", placed, "the brief names no workflow", "1"},
+		// The run records the release the start reported, so a workflow read from another one is
+		// refused: here no release verified before the start, and release 1 did after it.
+		"another release became active while the run started": {planWorkflow, func(t *testing.T, runs *releasedRuns) {
+			trusted := os.Getenv(delivery.EnvDevTrustedKeys)
+			unverified(t, runs)
+			runs.whenStarted(func() {
+				if err := os.Setenv(delivery.EnvDevTrustedKeys, trusted); err != nil {
+					t.Error(err)
+				}
+			})
+		}, "the active Kaya release changed while the run started; release 1 is active now", "null"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -338,6 +391,7 @@ func TestStartRefusesAWorkflowTheReleaseDoesNotVouchFor(t *testing.T) {
 
 			out, errOut, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
 			runs.assertRefused(t, out, errOut, err, tc.want)
+			runs.assertReported(t, tc.reported)
 		})
 	}
 }

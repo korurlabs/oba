@@ -143,9 +143,9 @@ func TestCloudCommentRefusalKeepsItsExitCode(t *testing.T) {
 	}
 }
 
-// A redirect would carry the comment and the organization header to wherever it points, plain
-// http included, where the proxy would add the network secret to a request on the wire. A cloud
-// run follows none: the 3xx answer itself is the refusal.
+// The proxy adds the network secret by host, and a followed redirect would carry the comment and
+// the organization header to another place. A cloud run follows none: the 3xx answer itself is
+// the refusal.
 func TestCloudCommentFollowsNoRedirect(t *testing.T) {
 	var elsewhere atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

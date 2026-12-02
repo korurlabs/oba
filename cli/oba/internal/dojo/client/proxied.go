@@ -18,24 +18,24 @@ import (
 // "agent token": a 401 says to set a valid one for the API host in the environment's settings.
 // orgID may be empty, as for NewUnsigned.
 func NewProxied(baseURL, orgID, secret string) (*Client, error) {
-	if err := checkProxiedTransport(baseURL); err != nil {
+	if err := CheckProxiedTransport(baseURL); err != nil {
 		return nil, err
 	}
 	httpClient := &http.Client{
 		Timeout:   requestTimeout,
 		Transport: httplog.Transport,
-		// A redirect would carry the body and the organization header of a call to wherever it
-		// points, plain http included, where the proxy would add the network secret to a request
-		// on the wire; the 3xx answer itself comes back as a refusal.
+		// The proxy adds the network secret by host, and a followed redirect would carry the body
+		// and the organization header of a call to another place, so the 3xx answer itself comes
+		// back as a refusal.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return NewUnsigned(baseURL, orgID, httpClient, proxiedRefusal(baseURL, secret)), nil
 }
 
-// checkProxiedTransport refuses a cloud call that would leave the VM unencrypted: the proxy can
-// only add the network secret to a request it can see, and only https keeps it off the wire. A
-// loopback address never leaves the VM.
-func checkProxiedTransport(baseURL string) error {
+// CheckProxiedTransport refuses an API address that a cloud run would call unencrypted: a call over
+// plain http crosses the network in clear text. It accepts https, and plain http to a loopback
+// address, which never leaves the VM.
+func CheckProxiedTransport(baseURL string) error {
 	parsed, err := url.Parse(baseURL)
 	if err != nil || parsed.Host == "" {
 		return fmt.Errorf("the API address %q is not a valid URL; check %s", baseURL, config.EnvAPIURL)

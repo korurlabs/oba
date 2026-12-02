@@ -27,8 +27,11 @@ const (
 	planPath  = runsPath + "/" + idRun + "/plan"
 	failPath  = runsPath + "/" + idRun + "/fail"
 
+	fixWorkflow = ".agents/workflows/agent-run-fix.md"
+
+	// runJSON is a queued fix run: it has a workflow, and no release until its start reports one.
 	runJSON = `{"data":{"id":"` + idRun + `","ticketId":"` + idTicket + `","agentUserId":"a1","kind":"FIX",` +
-		`"state":"QUEUED","createdAt":"2026-12-01T09:00:00Z"}}`
+		`"state":"QUEUED","workflowPath":"` + fixWorkflow + `","releaseNumber":null,"createdAt":"2026-12-01T09:00:00Z"}}`
 	conflictJSON = `{"success":false,"error":{"code":"KAY_AGW_017","message":"This agent run is not queued, so it cannot start."}}`
 	refusedJSON  = `{"success":false,"error":{"code":"KAY_SEC_003","message":"The machine token is missing, unknown, revoked or expired, or its machine is retired."}}`
 
