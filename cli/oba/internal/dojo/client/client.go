@@ -44,6 +44,7 @@ type Client struct {
 	httpClient *http.Client
 	tokenFunc  TokenFunc
 	refresh    RefreshFunc
+	refusal    func(*APIError) error
 	unrecorded bool
 }
 
@@ -57,6 +58,27 @@ func New(baseURL, orgID string, tokenFunc TokenFunc, refresh RefreshFunc) *Clien
 		tokenFunc:  tokenFunc,
 		refresh:    refresh,
 	}
+}
+
+// NewUnsigned returns a client that sends no Authorization header, for a network path that adds
+// the credential to each request itself, such as the egress proxy of a cloud run, so the machine
+// never holds it. httpClient sends the requests. refusal, when not nil, turns each refused call
+// into the error the call returns; it keeps the status, so the exit code stays the same.
+func NewUnsigned(baseURL, orgID string, httpClient *http.Client, refusal func(*APIError) error) *Client {
+	return &Client{
+		BaseURL:    strings.TrimRight(baseURL, "/"),
+		OrgID:      orgID,
+		httpClient: httpClient,
+		refusal:    refusal,
+	}
+}
+
+// WithRefusal makes refusal turn each refused call of c into the error the call returns, as
+// NewUnsigned does for its client; the error keeps the status, so the exit code stays the same.
+// It returns c.
+func (c *Client) WithRefusal(refusal func(*APIError) error) *Client {
+	c.refusal = refusal
+	return c
 }
 
 // NewWithToken returns a client with a fixed token and no refresh, as login uses before the
@@ -228,11 +250,13 @@ func (c *Client) exchange(method, path string, body []byte, contentType string, 
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	token, err := c.tokenFunc()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get auth token: %w", err)
+	if c.tokenFunc != nil {
+		token, err := c.tokenFunc()
+		if err != nil {
+			return nil, fmt.Errorf("failed to get auth token: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", contentType)
@@ -274,7 +298,11 @@ func (c *Client) exchange(method, path string, body []byte, contentType string, 
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, ParseError(resp.StatusCode, respBody)
+		apiErr := ParseError(resp.StatusCode, respBody)
+		if c.refusal != nil {
+			return nil, c.refusal(apiErr)
+		}
+		return nil, apiErr
 	}
 	return respBody, nil
 }

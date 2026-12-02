@@ -6,12 +6,14 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/korurlabs/oba-cli/cmd/apps/kazan/boardflag"
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/comment"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/ticket"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
@@ -90,9 +92,30 @@ func NewCmd() *cobra.Command {
 	return cmd
 }
 
-// signIn returns the organization client and the ticket ref names.
-func signIn(cmd *cobra.Command, ref string) (*client.Client, ticket.Target, error) {
-	c, err := session.OrganizationClient()
+// connectFunc returns the client a command calls the API with; warnings receives what connecting
+// warns about.
+type connectFunc func(warnings io.Writer) (*client.Client, error)
+
+// asAgentSession connects list and add, the calls a Kazan agent's session makes on its ticket: on
+// a laptop with the signed-in client, in a cloud run with a client that holds no credential,
+// since the egress proxy of the cloud environment adds the agent's token to every request to the
+// API host (see session.CloudOrganizationClient).
+func asAgentSession(warnings io.Writer) (*client.Client, error) {
+	if machine.Cloud() {
+		return session.CloudOrganizationClient(warnings)
+	}
+	return session.OrganizationClient()
+}
+
+// asSignedIn connects update and delete with the stored session or OBA_TOKEN only, so a cloud
+// session can do no more with a ticket's comments than read them and add its own.
+func asSignedIn(io.Writer) (*client.Client, error) {
+	return session.OrganizationClient()
+}
+
+// signIn returns the organization client connect gives and the ticket ref names.
+func signIn(cmd *cobra.Command, ref string, connect connectFunc) (*client.Client, ticket.Target, error) {
+	c, err := connect(cmd.ErrOrStderr())
 	if err != nil {
 		return nil, ticket.Target{}, err
 	}
@@ -104,7 +127,7 @@ func signIn(cmd *cobra.Command, ref string) (*client.Client, ticket.Target, erro
 }
 
 func runList(cmd *cobra.Command, args []string) error {
-	c, t, err := signIn(cmd, args[0])
+	c, t, err := signIn(cmd, args[0], asAgentSession)
 	if err != nil {
 		return err
 	}
@@ -116,7 +139,7 @@ func runList(cmd *cobra.Command, args []string) error {
 }
 
 func runAdd(cmd *cobra.Command, ref, content string) error {
-	c, t, err := signIn(cmd, ref)
+	c, t, err := signIn(cmd, ref, asAgentSession)
 	if err != nil {
 		return err
 	}
@@ -134,7 +157,7 @@ func runAdd(cmd *cobra.Command, ref, content string) error {
 }
 
 func runUpdate(cmd *cobra.Command, ref, commentID, content string) error {
-	c, t, err := signIn(cmd, ref)
+	c, t, err := signIn(cmd, ref, asSignedIn)
 	if err != nil {
 		return err
 	}
@@ -155,7 +178,7 @@ func runUpdate(cmd *cobra.Command, ref, commentID, content string) error {
 }
 
 func runDelete(cmd *cobra.Command, ref, commentID string, yes bool) error {
-	c, t, err := signIn(cmd, ref)
+	c, t, err := signIn(cmd, ref, asSignedIn)
 	if err != nil {
 		return err
 	}
