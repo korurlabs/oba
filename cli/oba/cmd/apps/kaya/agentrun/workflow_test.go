@@ -41,15 +41,15 @@ var runModes = map[string]func(t *testing.T){
 }
 
 // releasedRuns is Kaya for a start that reads its workflow from the checkout's release: the
-// delivery calls go to a FakeKaya that publishes the workflow in release 1, start answers a brief
-// naming workflowPath, and fail answers the run as failed and keeps the body it got.
+// delivery calls go to a FakeKaya that publishes the workflow in release 1, start answers brief,
+// and fail answers the run as failed and keeps the body it got.
 type releasedRuns struct {
 	root   string
 	mu     sync.Mutex
 	failed []string
 }
 
-func newReleasedRuns(t *testing.T, cloud func(*testing.T), workflowPath string) *releasedRuns {
+func newReleasedRuns(t *testing.T, cloud func(*testing.T), brief string) *releasedRuns {
 	t.Helper()
 	kaya, root := kayatest.SetupDelivery(t)
 	kaya.Publish(t, 1, map[string]string{"AGENTS.md": "rules v1\n", planWorkflow: signedWorkflow}, "AGENTS.md")
@@ -65,7 +65,6 @@ func newReleasedRuns(t *testing.T, cloud func(*testing.T), workflowPath string) 
 		}
 	}
 	runs := &releasedRuns{root: root}
-	brief := briefJSON(t, workflowPath)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if cloud != nil {
 			if r.Header.Get("Authorization") != "" {
@@ -156,7 +155,7 @@ func (r *releasedRuns) assertRefused(t *testing.T, out, errOut string, err error
 func TestStartPrintsTheWorkflowOfTheRelease(t *testing.T) {
 	for mode, cloud := range runModes {
 		t.Run(mode, func(t *testing.T) {
-			runs := newReleasedRuns(t, cloud, planWorkflow)
+			runs := newReleasedRuns(t, cloud, briefJSON(t, planWorkflow))
 			runs.placeRelease(t)
 			flush := captureJSON(t)
 
@@ -170,6 +169,9 @@ func TestStartPrintsTheWorkflowOfTheRelease(t *testing.T) {
 				"Workflow SHA-256:  " + sha + "\n",
 				"== Workflow " + planWorkflow + " of config release 1 ==\n  # Plan run\n  Write the plan and wait for its approval.\n",
 				"Check out exactly commit " + headSHA,
+				"== Approved plan version 2 ==\n",
+				"  Feedback, oldest first:\n  - APPROVE by Ada Lovelace\n",
+				"  - the pull request by reviewer (https://github.com/korurlabs/sandbox/pull/5#c8)\n",
 			} {
 				if !strings.Contains(out, want) {
 					t.Errorf("output lacks %q:\n%s", want, out)
@@ -190,6 +192,85 @@ func TestStartPrintsTheWorkflowOfTheRelease(t *testing.T) {
 				t.Errorf("fail calls = %q", runs.failed)
 			}
 		})
+	}
+}
+
+// A replanning session needs everything reviewers said on every earlier version: each feedback
+// with its decision, reviewer, line anchor, quote and words, and the plan's review state on its
+// newest version only. A plan run has no repository or branch yet, so neither is printed empty.
+func TestStartPrintsEveryFeedbackOfAReplan(t *testing.T) {
+	runs := newReleasedRuns(t, nil, planBriefJSON(t,
+		planRef(1, "1. Change the lookup.", nil,
+			feedback("f1", 1, "REQUEST_CHANGES", "Ada Lovelace", "Cover the API clients too.", nil, nil, nil)),
+		planRef(2, "1. Change the lookup.\n2. Keep the old lookup for the API clients.", "CHANGES_REQUESTED",
+			feedback("f2", 2, "COMMENT", "Grace Hopper", "Name the old lookup.", 2, 2, "Keep the old lookup for the API clients."),
+			feedback("f3", 2, "COMMENT", nil, "Why both?", 1, 2, nil),
+			feedback("f4", 2, "REQUEST_CHANGES", "Ada Lovelace", "Name the lookup.", nil, nil, nil)),
+	))
+	runs.placeRelease(t)
+	flush := captureJSON(t)
+
+	out, errOut, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
+	if err != nil {
+		t.Fatalf("%v: %s", err, errOut)
+	}
+	want := `
+== Earlier plan version 1 ==
+  Repository: korurlabs/sandbox, sha256 ` + agentrun.SHA256("1. Change the lookup.") + `
+  Files in scope:
+    export/export.go
+
+  1. Change the lookup.
+
+  Feedback, oldest first:
+  - REQUEST_CHANGES by Ada Lovelace
+    Cover the API clients too.
+
+== Earlier plan version 2 (review CHANGES_REQUESTED) ==
+  Repository: korurlabs/sandbox, sha256 ` + agentrun.SHA256("1. Change the lookup.\n2. Keep the old lookup for the API clients.") + `
+  Files in scope:
+    export/export.go
+
+  1. Change the lookup.
+  2. Keep the old lookup for the API clients.
+
+  Feedback, oldest first:
+  - COMMENT by Grace Hopper on line 2
+    > Keep the old lookup for the API clients.
+    Name the old lookup.
+  - COMMENT on lines 1-2
+    Why both?
+  - REQUEST_CHANGES by Ada Lovelace
+    Name the lookup.
+`
+	if !strings.HasSuffix(out, want) {
+		t.Errorf("output does not end with the earlier plans and all their feedback:\n%s", out)
+	}
+	for _, unwanted := range []string{"()", "Repository:  ", "Branch:"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("output contains %q:\n%s", unwanted, out)
+		}
+	}
+	var result struct {
+		Kind         string                       `json:"kind"`
+		EarlierPlans []map[string]json.RawMessage `json:"earlierPlans"`
+	}
+	if err := json.Unmarshal([]byte(flush()), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Kind != "PLAN" || len(result.EarlierPlans) != 2 {
+		t.Fatalf("--json = %+v, want the plan run with two earlier plans", result)
+	}
+	if got := string(result.EarlierPlans[1]["reviewState"]); got != `"CHANGES_REQUESTED"` {
+		t.Errorf("--json earlierPlans[1].reviewState = %s", got)
+	}
+	var newest []agentrun.PlanFeedback
+	if err := json.Unmarshal(result.EarlierPlans[1]["feedback"], &newest); err != nil {
+		t.Fatal(err)
+	}
+	if len(newest) != 3 || newest[0].Quote != "Keep the old lookup for the API clients." || *newest[0].LineStart != 2 ||
+		newest[2].Decision != "REQUEST_CHANGES" {
+		t.Errorf("--json earlierPlans[1].feedback = %+v, want all three as Kaya sent them", newest)
 	}
 }
 
@@ -216,7 +297,7 @@ func TestStartRefusesABranchThatTracksItsOwnWorkflow(t *testing.T) {
 	for mode, cloud := range runModes {
 		for branch, tc := range branches {
 			t.Run(mode+", "+branch, func(t *testing.T) {
-				runs := newReleasedRuns(t, cloud, planWorkflow)
+				runs := newReleasedRuns(t, cloud, briefJSON(t, planWorkflow))
 				tc.prepare(t, runs)
 
 				out, errOut, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
@@ -252,7 +333,7 @@ func TestStartRefusesAWorkflowTheReleaseDoesNotVouchFor(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			runs := newReleasedRuns(t, nil, tc.workflowPath)
+			runs := newReleasedRuns(t, nil, briefJSON(t, tc.workflowPath))
 			tc.prepare(t, runs)
 
 			out, errOut, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")

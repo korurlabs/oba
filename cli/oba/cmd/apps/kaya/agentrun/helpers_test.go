@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/agentrun"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
@@ -79,19 +80,64 @@ func run(t *testing.T, args ...string) (string, string, error) {
 // briefJSON is the answer of a start of a fix run that follows the workflow at workflowPath.
 func briefJSON(t *testing.T, workflowPath string) string {
 	t.Helper()
-	brief := map[string]any{
+	approved := planRef(2, "Change the exporter.", "APPROVED",
+		feedback("f1", 2, "APPROVE", "Ada Lovelace", nil, nil, nil, nil))
+	return encodeBrief(t, map[string]any{
 		"runId": idRun, "kind": "FIX", "deadlineAt": "2026-12-01T11:00:00Z", "agentUserId": "a1",
 		"agentName": "Builder", "ownerName": "Ada Lovelace",
-		"workflowPath":   workflowPath,
+		"workflowPath": workflowPath,
+		"ticket":       map[string]any{"id": idTicket, "key": "OPS-12", "title": "Fix the export", "description": "The export drops rows.", "boardId": "b1"},
+		"repository":   "korurlabs/sandbox",
+		"branch":       "agent/ops-12",
+		"approvedPlan": approved,
+		"earlierPlans": []any{},
+		"reviewComments": []any{
+			map[string]any{"kind": "REVIEW_COMMENT", "id": 7, "url": "https://github.com/korurlabs/sandbox/pull/5#c7", "authorLogin": "reviewer", "path": "export/export.go", "line": 12, "body": "Keep the header row."},
+			map[string]any{"kind": "ISSUE_COMMENT", "id": 8, "url": "https://github.com/korurlabs/sandbox/pull/5#c8", "authorLogin": "reviewer", "path": nil, "line": nil, "body": "Add a changelog line."},
+		},
+		"ciFailures":  []any{map[string]any{"workflowName": "ci", "jobName": nil, "url": "https://github.com/korurlabs/sandbox/actions/runs/9", "logTail": nil}},
+		"pullRequest": map[string]any{"repository": "korurlabs/sandbox", "number": 5, "url": "https://github.com/korurlabs/sandbox/pull/5", "headBranch": "agent/ops-12", "headSha": headSHA},
+	})
+}
+
+// planBriefJSON is the answer of a start of a plan run that follows the plan workflow; a replan
+// names the ticket's earlier plan versions, a first plan run none.
+func planBriefJSON(t *testing.T, earlierPlans ...any) string {
+	t.Helper()
+	return encodeBrief(t, map[string]any{
+		"runId": idRun, "kind": "PLAN", "deadlineAt": "2026-12-01T11:00:00Z", "agentUserId": "a1",
+		"agentName": "Builder", "ownerName": "Ada Lovelace",
+		"workflowPath":   ".agents/workflows/agent-run-plan.md",
 		"ticket":         map[string]any{"id": idTicket, "key": "OPS-12", "title": "Fix the export", "description": "The export drops rows.", "boardId": "b1"},
-		"repository":     "korurlabs/sandbox",
-		"branch":         "agent/ops-12",
-		"approvedPlan":   map[string]any{"versionNumber": 2, "repository": "korurlabs/sandbox", "content": "Change the exporter.", "sha256": "ab", "fileScope": []string{"export/export.go"}, "state": "APPROVED"},
-		"earlierPlans":   []any{},
-		"reviewComments": []any{map[string]any{"id": 7, "url": "https://github.com/korurlabs/sandbox/pull/5#c7", "authorLogin": "reviewer", "path": "export/export.go", "line": 12, "body": "Keep the header row."}},
-		"ciFailures":     []any{map[string]any{"workflowName": "ci", "url": "https://github.com/korurlabs/sandbox/actions/runs/9"}},
-		"pullRequest":    map[string]any{"repository": "korurlabs/sandbox", "number": 5, "url": "https://github.com/korurlabs/sandbox/pull/5", "headBranch": "agent/ops-12", "headSha": headSHA},
-	}
+		"repository":     nil,
+		"branch":         nil,
+		"approvedPlan":   nil,
+		"earlierPlans":   append([]any{}, earlierPlans...),
+		"reviewComments": []any{},
+		"ciFailures":     []any{},
+		"pullRequest":    nil,
+	})
+}
+
+// planRef is a plan version as a brief carries it; reviewState is nil for a version that is not
+// the plan's newest.
+func planRef(version int, content string, reviewState any, feedback ...any) map[string]any {
+	return map[string]any{"versionNumber": version, "repository": "korurlabs/sandbox", "content": content,
+		"sha256": agentrun.SHA256(content), "fileScope": []string{"export/export.go"},
+		"reviewState": reviewState, "feedback": append([]any{}, feedback...)}
+}
+
+// feedback is a reviewer's feedback on a plan version as a brief carries it; reviewer, comment,
+// the line anchors and quote may be nil.
+func feedback(id string, version int, decision string, reviewer, comment, lineStart, lineEnd, quote any) map[string]any {
+	return map[string]any{"id": id, "versionNumber": version,
+		"reviewer": map[string]any{"id": "u-" + id, "name": reviewer}, "decision": decision,
+		"comment": comment, "lineStart": lineStart, "lineEnd": lineEnd, "quote": quote,
+		"createdAt": "2026-12-01T09:30:00Z", "deliveredAt": nil, "deliveredSessionId": nil}
+}
+
+func encodeBrief(t *testing.T, brief map[string]any) string {
+	t.Helper()
 	encoded, err := json.Marshal(map[string]any{"data": brief})
 	if err != nil {
 		t.Fatal(err)

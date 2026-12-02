@@ -34,9 +34,13 @@ func PrintRun(out io.Writer, run Run) {
 	_, _ = fmt.Fprintln(out, text+".")
 }
 
-// PrintPlanVersion prints the plan version a submit stored.
+// PrintPlanVersion prints the plan version a submit stored, and the plan's review state.
 func PrintPlanVersion(out io.Writer, plan PlanVersion) {
-	_, _ = fmt.Fprintf(out, "Plan version %d stored (%s), sha256 %s\n", plan.VersionNumber, guardrail.OneLine(plan.State), guardrail.OneLine(plan.SHA256))
+	text := fmt.Sprintf("Plan version %d stored", plan.VersionNumber)
+	if plan.ReviewState != "" {
+		text += " (review " + guardrail.OneLine(plan.ReviewState) + ")"
+	}
+	_, _ = fmt.Fprintf(out, "%s, sha256 %s\n", text, guardrail.OneLine(plan.SHA256))
 }
 
 // PrintBrief prints the brief of a started run: the facts the session acts on first, then the
@@ -44,8 +48,11 @@ func PrintPlanVersion(out io.Writer, plan PlanVersion) {
 // checkout's verified release delivers (see ReleasedWorkflow), never the work tree's file.
 func PrintBrief(out io.Writer, b Brief, workflow Workflow) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	// A fact the brief leaves out, such as the repository and branch of a plan run, is not printed.
 	fact := func(label, value string) {
-		_, _ = fmt.Fprintf(w, "%s:\t%s\n", label, guardrail.OneLine(value))
+		if strings.TrimSpace(value) != "" {
+			_, _ = fmt.Fprintf(w, "%s:\t%s\n", label, guardrail.OneLine(value))
+		}
 	}
 	fact("Run", b.RunID)
 	fact("Kind", b.Kind)
@@ -85,13 +92,20 @@ func PrintBrief(out io.Writer, b Brief, workflow Workflow) error {
 		plan(out, *b.ApprovedPlan)
 	}
 	for _, p := range b.EarlierPlans {
-		heading(out, fmt.Sprintf("Earlier plan version %d (%s)", p.VersionNumber, p.State))
+		title := fmt.Sprintf("Earlier plan version %d", p.VersionNumber)
+		if p.ReviewState != "" {
+			title += " (review " + p.ReviewState + ")"
+		}
+		heading(out, title)
 		plan(out, p)
 	}
 	if len(b.ReviewComments) > 0 {
 		heading(out, "Review comments")
 		for _, c := range b.ReviewComments {
 			where := c.Path
+			if where == "" {
+				where = "the pull request"
+			}
 			if c.Line != nil {
 				where += ":" + strconv.Itoa(*c.Line)
 			}
@@ -125,9 +139,39 @@ func plan(out io.Writer, p PlanVersionRef) {
 	}
 	_, _ = fmt.Fprintln(out)
 	block(out, indent, p.Content)
-	if p.DecisionComment != nil && strings.TrimSpace(*p.DecisionComment) != "" {
-		_, _ = fmt.Fprintf(out, "\n%sDecision comment:\n", indent)
-		block(out, indent+indent, *p.DecisionComment)
+	if len(p.Feedback) == 0 {
+		return
+	}
+	_, _ = fmt.Fprintf(out, "\n%sFeedback, oldest first:\n", indent)
+	for _, f := range p.Feedback {
+		line := f.Decision
+		if f.Reviewer.Name != "" {
+			line += " by " + f.Reviewer.Name
+		}
+		if anchor := lines(f.LineStart, f.LineEnd); anchor != "" {
+			line += " on " + anchor
+		}
+		_, _ = fmt.Fprintf(out, "%s- %s\n", indent, guardrail.OneLine(line))
+		if strings.TrimSpace(f.Quote) != "" {
+			block(out, indent+indent+"> ", f.Quote)
+		}
+		if strings.TrimSpace(f.Comment) != "" {
+			block(out, indent+indent, f.Comment)
+		}
+	}
+}
+
+// lines names the plan lines a feedback is anchored to, empty when it is on the whole version.
+func lines(start, end *int) string {
+	switch {
+	case start == nil && end == nil:
+		return ""
+	case start == nil:
+		return "line " + strconv.Itoa(*end)
+	case end == nil || *end == *start:
+		return "line " + strconv.Itoa(*start)
+	default:
+		return fmt.Sprintf("lines %d-%d", *start, *end)
 	}
 }
 

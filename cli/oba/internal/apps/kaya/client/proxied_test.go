@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -93,6 +94,35 @@ func TestSignedClient_stillSendsTheMachineToken(t *testing.T) {
 		if header != "Bearer "+ingestToken {
 			t.Errorf("request %d carried Authorization %q, want the machine token", i, header)
 		}
+	}
+}
+
+// A redirect would carry a cloud run's call, its body included, to wherever it points, where the
+// egress proxy would add the network secret; the 3xx answer itself must come back instead.
+func TestProxiedClient_followsNoRedirectAndSendsNothingElsewhere(t *testing.T) {
+	var targetHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		targetHits.Add(1)
+		_, _ = w.Write([]byte(`{"success":true,"data":{}}`))
+	}))
+	defer target.Close()
+	for _, status := range []int{301, 302, 303, 307, 308} {
+		redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, target.URL+r.URL.Path, status)
+		}))
+		api := NewProxied(redirecting.URL)
+		_, postErr := api.AgentRunAction(context.Background(), "run-1", "start", map[string]string{"sessionId": "s"})
+		_, getErr := api.NextAgentRun(context.Background())
+		redirecting.Close()
+		for name, err := range map[string]error{"POST start": postErr, "GET next": getErr} {
+			var apiErr *APIError
+			if !errors.As(err, &apiErr) || apiErr.Status != status {
+				t.Errorf("status %d, %s: err = %#v, want the redirect itself as an APIError", status, name, err)
+			}
+		}
+	}
+	if n := targetHits.Load(); n != 0 {
+		t.Errorf("the redirect target received %d requests, want none", n)
 	}
 }
 

@@ -58,15 +58,34 @@ type Ticket struct {
 	BoardID     string `json:"boardId"`
 }
 
-// PlanVersionRef is a plan version as the brief carries it.
+// PlanVersionRef is a plan version as the brief carries it. ReviewState is the review state of
+// the ticket's plan (OPEN, APPROVED or CHANGES_REQUESTED) when this is its newest version, and
+// empty for an older one; Feedback is everything reviewers gave on this version, oldest first.
 type PlanVersionRef struct {
-	VersionNumber   int      `json:"versionNumber"`
-	Repository      string   `json:"repository"`
-	Content         string   `json:"content"`
-	SHA256          string   `json:"sha256"`
-	FileScope       []string `json:"fileScope"`
-	State           string   `json:"state"`
-	DecisionComment *string  `json:"decisionComment"`
+	VersionNumber int            `json:"versionNumber"`
+	Repository    string         `json:"repository"`
+	Content       string         `json:"content"`
+	SHA256        string         `json:"sha256"`
+	FileScope     []string       `json:"fileScope"`
+	ReviewState   string         `json:"reviewState"`
+	Feedback      []PlanFeedback `json:"feedback"`
+}
+
+// PlanFeedback is one APPROVE, REQUEST_CHANGES or COMMENT a reviewer gave on a plan version, with
+// the lines and the text it quotes when it is anchored. Comment is empty for an APPROVE without
+// words, and Reviewer.Name when the reviewer is no longer known.
+type PlanFeedback struct {
+	Decision  string   `json:"decision"`
+	Reviewer  Reviewer `json:"reviewer"`
+	Comment   string   `json:"comment"`
+	LineStart *int     `json:"lineStart"`
+	LineEnd   *int     `json:"lineEnd"`
+	Quote     string   `json:"quote"`
+}
+
+// Reviewer is the user who gave a feedback, by display name.
+type Reviewer struct {
+	Name string `json:"name"`
 }
 
 // ReviewComment is a review comment on the pull request that a fix run answers.
@@ -98,10 +117,11 @@ type PullRequest struct {
 	HeadSHA    *string `json:"headSha"`
 }
 
-// PlanVersion is a stored plan version (AgentPlanVersionResponse).
+// PlanVersion is a stored plan version (AgentPlanVersionResponse). ReviewState is the review
+// state of the ticket's plan, which a new version opens again.
 type PlanVersion struct {
 	ID            string `json:"id"`
 	VersionNumber int    `json:"versionNumber"`
 	SHA256        string `json:"sha256"`
-	State         string `json:"state"`
+	ReviewState   string `json:"reviewState"`
 }

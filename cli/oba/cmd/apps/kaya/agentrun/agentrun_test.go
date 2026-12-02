@@ -121,7 +121,7 @@ func TestPlanRefusesAnOversizePlanBeforeSending(t *testing.T) {
 func TestPlanSendsTheTextAndScope(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("POST "+planPath, http.StatusCreated,
-		`{"data":{"id":"p1","versionNumber":2,"sha256":"`+agentrun.SHA256("Change the exporter.\n")+`","state":"PROPOSED"}}`)
+		`{"data":{"id":"p1","planId":"pl1","versionNumber":2,"sha256":"`+agentrun.SHA256("Change the exporter.\n")+`","reviewState":"OPEN"}}`)
 	plan := writeFile(t, "plan.md", "Change the exporter.\n")
 	scope := writeFile(t, "scope.txt", "export/export.go\n\n  export/export_test.go  \n")
 
@@ -133,7 +133,7 @@ func TestPlanSendsTheTextAndScope(t *testing.T) {
 	if body := api.Request("POST " + planPath).Body; body != want {
 		t.Errorf("body = %s\nwant   %s", body, want)
 	}
-	if !strings.HasPrefix(out, "Plan version 2 stored (PROPOSED), sha256 ") {
+	if !strings.HasPrefix(out, "Plan version 2 stored (review OPEN), sha256 ") {
 		t.Errorf("output = %q", out)
 	}
 }
