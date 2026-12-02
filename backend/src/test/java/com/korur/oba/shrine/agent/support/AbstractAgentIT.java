@@ -4,7 +4,7 @@ package com.korur.oba.shrine.agent.support;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;

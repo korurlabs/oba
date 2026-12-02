@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.apps.otak.icp.entity.Icp;
 import com.korur.oba.apps.otak.icp.enums.Industry;
 import com.korur.oba.apps.otak.icp.repository.IcpRepository;
