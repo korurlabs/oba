@@ -1,6 +1,7 @@
 package com.korur.oba.support;
 
 // 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -74,7 +75,7 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  * first for an empty database. {@code mvn test} runs the unit tests only and needs neither.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"kaya.session.stream.heartbeat=PT1S"})
+        properties = {"kaya.session.stream.heartbeat=PT1S", "oba.kaya.agent-pull-requests.sweep-enabled=false"})
 @AutoConfigureMockMvc
 @Import(TestJwtDecoderConfiguration.class)
 @MockitoSpyBean(types = {SettingsService.class, GithubClient.class, GithubApprovalsClient.class})
@@ -87,7 +88,7 @@ public abstract class ObaIntegrationTest {
     protected static final KeyPair PREVIOUS_SIGNING_KEY = generateSigningKey();
     protected static final String GITHUB_WEBHOOK_SECRET = "webhook-" + UUID.randomUUID();
     protected static final UUID GITHUB_WEBHOOK_ORGANIZATION_ID = UUID.randomUUID();
-    protected static final String APPROVAL_REPOSITORY = "korurlabs/approval-it";
+    public static final String APPROVAL_REPOSITORY = "korurlabs/approval-it";
 
     private static KeyPair generateSigningKey() {
         try {
@@ -128,6 +129,16 @@ public abstract class ObaIntegrationTest {
     protected OrganizationRepository organizationRepository;
     @Autowired
     protected OrganizationMemberRepository organizationMemberRepository;
+
+    /**
+     * The organization the GitHub App is configured for exists, as it does in production, so what a
+     * webhook delivery writes for it, such as the pusher of a pull request, meets its foreign key.
+     */
+    @BeforeEach
+    void ensureGithubWebhookOrganization() {
+        jdbcTemplate.update("INSERT INTO shrine.organizations (id, name, status) VALUES (?, 'GitHub App organization', "
+                + "'ACTIVE'::shrine_organization_status_enum) ON CONFLICT (id) DO NOTHING", GITHUB_WEBHOOK_ORGANIZATION_ID);
+    }
 
     protected static String uniqueSuffix() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 12);

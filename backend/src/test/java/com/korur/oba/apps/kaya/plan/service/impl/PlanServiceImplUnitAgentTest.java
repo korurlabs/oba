@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.plan.service.impl;
 
 // 1. Framework-level
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,7 +57,7 @@ class PlanServiceImplUnitAgentTest {
         LoggingService loggingService = new LoggingService();
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 mock(UserAccessHelper.class), new AgentValidator(userQueryService, loggingService),
-                mock(PlanMapper.class), loggingService, Clock.systemUTC());
+                mock(PlanMapper.class), loggingService, mock(ApplicationEventPublisher.class), Clock.systemUTC());
     }
 
     @Test

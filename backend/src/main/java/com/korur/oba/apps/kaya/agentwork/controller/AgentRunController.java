@@ -1,0 +1,276 @@
+package com.korur.oba.apps.kaya.agentwork.controller;
+
+// 1. Framework-level
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.controller.AgentRunControllerLogConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.controller.AgentRunControllerResponseConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunStartRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.dojo.dto.CustomResponse;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.annotation.GetUser;
+import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
+import com.korur.oba.dojo.util.ResponseUtil;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+
+/**
+ * REST controller for an agent's hosted session working on its runs: the next run to start, the start
+ * that serves the brief, the plan of a PLAN run, and the finish or failure that ends a run.
+ *
+ * Every call carries the machine token an admin registered for the agent, on the machine token chain: the
+ * token names the organization and the machine's user, so the request carries no JWT and no
+ * X-Organization-ID, and the machine's user is the caller. A run is found only in the caller's own
+ * organization and only for the agent it belongs to: a person's machine finds no run, and another agent's
+ * machine is refused with 403, so a session steered by text it read cannot act on a run that is not its own.
+ */
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/kaya/delivery/agent-runs")
+@Tag(name = "Agent Runs", description = "An agent session's own runs, authenticated by the agent's machine token: "
+        + "next, start, plan, finish and fail")
+public class AgentRunController {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentRunController.class);
+
+    private final AgentRunService agentRunService;
+    private final AgentRunQueryService agentRunQueryService;
+    private final LoggingService loggingService;
+
+    /**
+     * Returns the caller's oldest run a session may start, for a session started without a run id.
+     */
+    @GetMapping("/next")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Get next agent run",
+            description = "Returns the caller's oldest QUEUED run that waits for no other ticket, or 204 when "
+                    + "none waits or the caller is not an agent")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "204", description = "No run waits"),
+            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+                    + "expired, or machine retired"),
+            @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
+                    + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
+                    + "Kaya access"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentRunResponse>> getNextRun(
+            @Parameter(hidden = true) @GetUser User user) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.NEXT_RUN_REQUEST);
+
+        Optional<AgentRunResponse> response = agentRunQueryService.findNext(user);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.NEXT_RUN_COMPLETED);
+
+        return response.isPresent()
+                ? ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_NEXT_RUN_RETRIEVED, response.get())
+                : ResponseUtil.noContent();
+    }
+
+    /**
+     * Starts a QUEUED run for the calling session and serves its brief.
+     */
+    @PostMapping("/{runId}/start")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Start agent run",
+            description = "Moves the caller's QUEUED run to RUNNING with the session's id and URL, moves the "
+                    + "ticket to IN_PROGRESS in the agent's name and returns the brief. Of two starts that race, "
+                    + "the second gets 409 and its session ends")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Malformed body"),
+            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+                    + "expired, or machine retired"),
+            @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
+                    + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
+                    + "Kaya access, or the run belongs to another "
+                    + "agent (KAY_AGW_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAY_AGW_012)"),
+            @ApiResponse(responseCode = "409", description = "The run is not QUEUED (KAY_AGW_017), its ticket is "
+                    + "closed and the run was cancelled (KAY_AGW_018), the agent runs as many runs as it may "
+                    + "(KAY_AGW_020), the current release of the run's repository does not deliver its workflow "
+                    + "and the run failed (KAY_AGW_026), or the run waits for the build of another ticket that "
+                    + "changes the same files (KAY_AGW_034)"),
+            @ApiResponse(responseCode = "422", description = "Missing session id, or a session URL that is not "
+                    + "an HTTPS URL, or a release number below 1 (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentRunBriefResponse>> startRun(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody @Valid AgentRunStartRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.START_RUN_REQUEST);
+
+        agentRunService.start(user, runId, request.sessionId(), request.sessionUrl(), request.releaseNumber());
+        AgentRunBriefResponse response = agentRunQueryService.getBrief(user, runId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.START_RUN_COMPLETED);
+
+        return ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_RUN_STARTED, response);
+    }
+
+    /**
+     * Stores the plan a RUNNING PLAN run proposes.
+     */
+    @PostMapping("/{runId}/plan")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Submit agent plan",
+            description = "Stores the plan as the next version of the ticket's AGENT plan in Kaya, creating that "
+                    + "plan with its first version, opens it for review again and comments in the agent's name that "
+                    + "it waits for approval. A human ADMIN or OWNER approves it or requests changes as plan "
+                    + "feedback; an earlier version that nobody decided on is superseded")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Malformed body"),
+            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+                    + "expired, or machine retired"),
+            @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
+                    + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
+                    + "Kaya access, or the run belongs to another "
+                    + "agent (KAY_AGW_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAY_AGW_012); the organization has no GitHub connection (KAY_AGW_040); "
+                    + "the organization's GitHub App installation does not list the repository (KAY_AGW_041)"),
+            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAY_AGW_019), is not a PLAN "
+                    + "run (KAY_AGW_022), or another version of the ticket was stored at the same time "
+                    + "(KAY_AGW_024)"),
+            @ApiResponse(responseCode = "422", description = "A field out of its limits (GEN_VAL_001), a "
+                    + "repository agent runs may not work in (KAY_AGW_009), a file scope entry that is not a "
+                    + "repository path (KAY_AGW_006), or a repository Kaya archived (KAY_VAL_002)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentPlanVersionResponse>> submitPlan(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody @Valid AgentPlanSubmitRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SUBMIT_PLAN_REQUEST);
+
+        AgentPlanVersionResponse response = agentRunService.submitPlan(user, runId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SUBMIT_PLAN_COMPLETED);
+
+        return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_PLAN_SUBMITTED, response);
+    }
+
+    /**
+     * Ends a RUNNING run as SUCCEEDED.
+     */
+    @PostMapping("/{runId}/finish")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Finish agent run",
+            description = "Ends the caller's RUNNING run as SUCCEEDED. A PLAN run must have submitted a plan; a "
+                    + "BUILD run reports the pull request it opened in the approved plan's repository, and no "
+                    + "other run reports one. That pull request is read from GitHub and linked to the ticket "
+                    + "when its repository is the GitHub organization's and its head branch is the run's, in that "
+                    + "repository and not in a fork. The body may be left out for a run that reports no pull "
+                    + "request")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Malformed body"),
+            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+                    + "expired, or machine retired"),
+            @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
+                    + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
+                    + "Kaya access, the run belongs to another "
+                    + "agent (KAY_AGW_001), or the pull request comes from a fork or from a repository GitHub no "
+                    + "longer has (KAY_AGW_002)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAY_AGW_012); the organization does not own the GitHub "
+                    + "integration (KAY_AGW_040); the GitHub installation does not list the repository "
+                    + "(KAY_AGW_041); GitHub has no such pull request (KAY_AGW_042); GitHub reports the pull "
+                    + "request closed or merged (KAY_AGW_013)"),
+            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAY_AGW_019), a PLAN run "
+                    + "submitted no plan (KAY_AGW_021), or the pull request or another open one of the ticket is "
+                    + "linked already (KAY_AGW_025)"),
+            @ApiResponse(responseCode = "422", description = "A pull request report that does not fit the kind "
+                    + "(KAY_AGW_010), a URL that is not a GitHub pull request (KAY_AGW_003), a pull request in "
+                    + "another repository than the approved plan's (KAY_AGW_004), or from another branch than the "
+                    + "run's (KAY_AGW_005)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error"),
+            @ApiResponse(responseCode = "502", description = "GitHub unreachable (GHB_UPS_001) or refused the App's "
+                    + "credentials (GHB_UPS_002); nothing is stored and the run stays RUNNING"),
+            @ApiResponse(responseCode = "503", description = "GitHub rate limit reached (GHB_UPS_003); nothing is "
+                    + "stored and the run stays RUNNING")
+    })
+    public ResponseEntity<CustomResponse<AgentRunResponse>> finishRun(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody(required = false) @Valid AgentRunFinishRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.FINISH_RUN_REQUEST);
+
+        AgentRunResponse response = agentRunService.finish(user, runId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.FINISH_RUN_COMPLETED);
+
+        return ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_RUN_FINISHED, response);
+    }
+
+    /**
+     * Ends a RUNNING run as FAILED with the session's reason.
+     */
+    @PostMapping("/{runId}/fail")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Fail agent run",
+            description = "Ends the caller's RUNNING run as FAILED, moves the ticket back to TODO and comments the "
+                    + "kind, the reason and the session URL in the agent's name")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Malformed body"),
+            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token missing, unknown, revoked or "
+                    + "expired, or machine retired"),
+            @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no longer "
+                    + "acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no "
+                    + "Kaya access, or the run belongs to another "
+                    + "agent (KAY_AGW_001)"),
+            @ApiResponse(responseCode = "404", description = "The caller's organization has no such run, or the "
+                    + "caller is not an agent (KAY_AGW_012)"),
+            @ApiResponse(responseCode = "409", description = "The run is not RUNNING (KAY_AGW_019)"),
+            @ApiResponse(responseCode = "422", description = "Missing reason, or a reason or detail out of its "
+                    + "limits (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<AgentRunResponse>> failRun(
+            @Parameter(hidden = true) @GetUser User user,
+            @PathVariable UUID runId,
+            @RequestBody @Valid AgentRunFailRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.FAIL_RUN_REQUEST);
+
+        AgentRunResponse response = agentRunService.fail(user, runId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.FAIL_RUN_COMPLETED);
+
+        return ResponseUtil.ok(AgentRunControllerResponseConstant.RESPONSE_RUN_FAILED, response);
+    }
+}

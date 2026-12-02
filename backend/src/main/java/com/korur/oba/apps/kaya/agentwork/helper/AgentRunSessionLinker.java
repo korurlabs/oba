@@ -1,0 +1,121 @@
+package com.korur.oba.apps.kaya.agentwork.helper;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
+import com.korur.oba.apps.kaya.session.service.SessionQueryService;
+
+/**
+ * Finds the Kaya session that recorded an agent run's session on the web.
+ *
+ * A run keeps the id its session on the web reported at the start; the recorder in that session reports
+ * the same id with the session's first event. The run's agent is the user of the machine that both started
+ * the run and recorded the session, so only a session of the run's own agent is taken: another user's
+ * session that names the same id is never linked to the run. A run that has not started, or whose session
+ * Kaya has not received yet, has no link.
+ *
+ * A linked run waits while it is RUNNING and its session waits for its user, by the rule of the waiting
+ * banner on the session page. Only a running run can wait: the session of a run that ended stays idle
+ * for good, and nobody is expected to answer it.
+ */
+@Component
+@RequiredArgsConstructor
+public class AgentRunSessionLinker {
+
+    private final SessionQueryService sessionQueryService;
+
+    /**
+     * The Kaya session of one run.
+     *
+     * @param run the run
+     * @return the Kaya session and whether the run waits there, or null when the run has no session on the
+     *         web or Kaya no recording of it
+     */
+    public AgentRunSession sessionOf(AgentRun run) {
+        return sessionsOf(run.getOrganizationId(), List.of(run)).get(run.getId());
+    }
+
+    /**
+     * The Kaya sessions of several runs of one organization, and which of the runs wait, read at once.
+     *
+     * @param organizationId the organization of the runs
+     * @param runs           the runs
+     * @return the Kaya session per run id; a run without a linked session has no entry
+     */
+    public Map<UUID, AgentRunSession> sessionsOf(UUID organizationId, Collection<AgentRun> runs) {
+        Map<UUID, String> kayaSessionIds = kayaSessionIdsOf(organizationId, runs);
+        if (kayaSessionIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> runningRunIds = new HashSet<>();
+        Set<String> runningSessionIds = new HashSet<>();
+        for (AgentRun run : runs) {
+            String kayaSessionId = kayaSessionIds.get(run.getId());
+            if (kayaSessionId != null && run.getState() == AgentRunState.RUNNING) {
+                runningRunIds.add(run.getId());
+                runningSessionIds.add(kayaSessionId);
+            }
+        }
+        Set<String> waitingSessionIds = sessionQueryService.findWaitingSessionIds(organizationId, runningSessionIds);
+        Map<UUID, AgentRunSession> sessions = new HashMap<>();
+        for (Map.Entry<UUID, String> linked : kayaSessionIds.entrySet()) {
+            boolean waiting = runningRunIds.contains(linked.getKey()) && waitingSessionIds.contains(linked.getValue());
+            sessions.put(linked.getKey(), new AgentRunSession(linked.getValue(), waiting));
+        }
+        return sessions;
+    }
+
+    /**
+     * The Kaya sessions of several runs of one organization, read at once.
+     *
+     * @param organizationId the organization of the runs
+     * @param runs           the runs
+     * @return the Kaya session's Claude Code session id per run id; a run without a linked session has no
+     *         entry
+     */
+    public Map<UUID, String> kayaSessionIdsOf(UUID organizationId, Collection<AgentRun> runs) {
+        Set<UUID> agentUserIds = new HashSet<>();
+        Set<String> remoteSessionIds = new HashSet<>();
+        for (AgentRun run : runs) {
+            if (run.getSessionId() != null) {
+                agentUserIds.add(run.getAgentUserId());
+                remoteSessionIds.add(run.getSessionId());
+            }
+        }
+        if (remoteSessionIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Map<String, String>> sessionsByUser = new HashMap<>();
+        for (SessionRemoteLinkProjection link
+                : sessionQueryService.findRemoteLinks(organizationId, agentUserIds, remoteSessionIds)) {
+            sessionsByUser.computeIfAbsent(link.getUserId(), (UUID userId) -> new HashMap<>())
+                    .put(link.getRemoteSessionId(), link.getSessionId());
+        }
+        Map<UUID, String> linked = new HashMap<>();
+        for (AgentRun run : runs) {
+            String kayaSessionId = run.getSessionId() == null ? null
+                    : sessionsByUser.getOrDefault(run.getAgentUserId(), Map.of()).get(run.getSessionId());
+            if (kayaSessionId != null) {
+                linked.put(run.getId(), kayaSessionId);
+            }
+        }
+        return linked;
+    }
+}

@@ -76,6 +76,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
                 .andExpect(status().isOk());
         doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_URL))
                 .when(anthropicRoutineClient).fire(eq(ROUTINE_ID), eq(SECRET), anyString());
+        publishAgentWorkflows(tenant);
     }
 
     private String ticketBody(String field, String userId, String status) {
@@ -115,12 +116,17 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
 
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
         verify(anthropicRoutineClient, timeout(10_000)).fire(eq(ROUTINE_ID), eq(SECRET), text.capture());
-        String runId = jdbcTemplate.queryForObject("SELECT r.id::text FROM kazan.ticket_agent_runs r "
+        String runId = jdbcTemplate.queryForObject("SELECT r.id::text FROM kaya.agent_runs r "
                 + "JOIN kazan.tickets t ON t.id = r.ticket_id WHERE t.key = ? AND r.agent_user_id = ?::uuid",
                 String.class, key, agentId);
         Map<String, Object> input = JsonPath.read(text.getValue(), "$");
         assertEquals(Map.of("v", 1, "runId", runId, "kind", "PLAN", "ticket", key), input,
                 "The routine input is JSON naming the run and the ticket: " + text.getValue());
+        assertEquals(1L, count("SELECT count(*) FROM kazan.agent_run_owners o JOIN kaya.agent_runs r "
+                        + "ON r.id = o.agent_run_id AND r.ticket_id = o.ticket_id AND r.agent_user_id = o.agent_user_id "
+                        + "AND r.agent_owner_user_id = o.agent_owner_user_id "
+                        + "WHERE r.id = ?::uuid AND o.repository_full_name IS NULL", runId),
+                "Pull request approval keeps its own copy of the run with its agent's owner at the run");
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals("FIRED", lastFireStatus()));
         assertEquals(SESSION_URL, jdbcTemplate.queryForObject(
                 "SELECT last_session_url FROM shrine.agent_routines WHERE user_id = ?::uuid", String.class, agentId));
@@ -173,7 +179,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         createTicketKey("assigneeIds", agentId);
 
         verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
-        assertEquals(0L, count("SELECT count(*) FROM kazan.ticket_agent_runs WHERE agent_user_id = ?::uuid", agentId));
+        assertEquals(0L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid", agentId));
     }
 
     @Test
