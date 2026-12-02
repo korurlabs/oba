@@ -27,16 +27,40 @@ func (c *Client) NextAgentRun(ctx context.Context) (json.RawMessage, error) {
 }
 
 // PushAllowance is Kaya's answer on whether an agent may push to a branch (AgentPushAllowanceResponse):
-// Allowed, and how many of its MaxPushes the open agent pull request on that branch has used.
+// Allowed, the Reason for it, one of the PushReason codes, and how many of its MaxPushes the open
+// agent pull request on that branch has used.
 type PushAllowance struct {
-	Allowed    bool `json:"allowed"`
-	PushesUsed int  `json:"pushesUsed"`
-	MaxPushes  int  `json:"maxPushes"`
+	Allowed    bool   `json:"allowed"`
+	Reason     string `json:"reason"`
+	PushesUsed int    `json:"pushesUsed"`
+	MaxPushes  int    `json:"maxPushes"`
 }
 
+// The reasons of a push allowance. Kaya allows a push for the first three and refuses it for the
+// others.
+const (
+	// PushReasonNotAnAgent: the caller is a person's machine, not an agent.
+	PushReasonNotAnAgent = "NOT_AN_AGENT"
+	// PushReasonOwnRun: the branch is the head branch of a running run of this agent that has no
+	// open pull request yet.
+	PushReasonOwnRun = "OWN_RUN"
+	// PushReasonOwnPullRequest: the branch is the head of an open pull request of this agent with
+	// pushes left.
+	PushReasonOwnPullRequest = "OWN_PULL_REQUEST"
+	// PushReasonPushesUsed: that pull request used all its pushes.
+	PushReasonPushesUsed = "PUSHES_USED"
+	// PushReasonAgentConfiguration: that pull request changes agent configuration.
+	PushReasonAgentConfiguration = "AGENT_CONFIGURATION"
+	// PushReasonOtherAgent: the branch is the head of another agent's open pull request, or of one
+	// whose run Kaya cannot find.
+	PushReasonOtherAgent = "OTHER_AGENT"
+	// PushReasonNotOwnBranch: any other branch.
+	PushReasonNotOwnBranch = "NOT_OWN_BRANCH"
+)
+
 // PushAllowance asks Kaya whether the machine token's agent may push to branch of repository
-// (owner/name). Kaya allows a push to a branch without an open agent pull request, refuses one to
-// another agent's, and otherwise allows it while the pull request has pushes left.
+// (owner/name). Kaya allows a push only to a branch of the agent's own running run or open pull
+// request with pushes left, and always for a person's machine; the answer's Reason says which.
 func (c *Client) PushAllowance(ctx context.Context, repository, branch string) (PushAllowance, error) {
 	query := url.Values{"repository": {repository}, "branch": {branch}}
 	var allowance PushAllowance
