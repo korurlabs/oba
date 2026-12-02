@@ -10,14 +10,17 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/korurlabs/oba-cli/cmd/jsonresult"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/agentrun"
+	kayaclient "github.com/korurlabs/oba-cli/internal/apps/kaya/client"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
 )
 
-// exitRunStopped ends a run command that the API refused with a 409 and an agent work code: the
-// run is not in a state that allows the call (no longer queued, its ticket closed, the agent busy,
-// no workflow published), so the session stops working on it instead of retrying.
+// exitRunStopped ends a run command whose run cannot go on, so the session stops working on it
+// instead of retrying: the API refused the call with a 409 and an agent work code (no longer
+// queued, its ticket closed, the agent busy), or a start refused the run's workflow and reported
+// the run as failed.
 const exitRunStopped = 4
 
 const (
@@ -28,9 +31,14 @@ const (
 	cloudHelp = "In a cloud session the calls carry no credential of their own: the egress proxy of the " +
 		"cloud environment adds the agent's machine token as the network secret for the Kaya host, the host " +
 		"of the cloud marker's kaya_host= line, else OBA_API_URL, else the production API."
-	exitHelp = "Exit codes: 0 done; 4 the API refused the call with a 409 and an agent work code " +
-		"(KAY_AGW_...) because the run cannot go on (stop working on it); 2 not found; 3 refused; " +
-		"1 any other error."
+	exitHelp = "Exit codes: 0 done; 4 the run cannot go on (stop working on it): the API refused the call " +
+		"with a 409 and an agent work code (KAY_AGW_...), or start refused the run's workflow and reported " +
+		"the run as failed; 2 not found; 3 refused; 1 any other error."
+	workflowHelp = "The brief names the path of the workflow the run follows. 'start' prints its text from the " +
+		"checkout's active Kaya release, as the signed manifest pins it, never the file of the work tree, " +
+		"which a branch can track and change. It refuses when no release is active, the release does not " +
+		"verify, the release delivers no such file, or the checkout does not match the release; the run " +
+		"has started then, so 'start' reports it as failed with the reason " + agentrun.ReasonWorkflowNotVerified + "."
 )
 
 // NewCmd builds the oba kaya agent-run command with its subcommands.
@@ -40,8 +48,7 @@ func NewCmd() *cobra.Command {
 		Short: "Take, start, plan, finish and fail the runs of an agent",
 		Long: "The commands an agent's session works a run with: 'next' takes the next queued run, " +
 			"'start' starts it and prints its brief, 'plan' submits a plan, 'finish' and 'fail' end it.\n\n" +
-			"The brief carries the workflow text the run follows, as the API serves it for this run. No " +
-			"workflow file of the checkout is read.\n\n" + tokenHelp + "\n\n" + cloudHelp + "\n\n" + exitHelp,
+			workflowHelp + "\n\n" + tokenHelp + "\n\n" + cloudHelp + "\n\n" + exitHelp,
 	}
 
 	nextCmd := &cobra.Command{
@@ -60,8 +67,10 @@ func NewCmd() *cobra.Command {
 		Use:   "start",
 		Short: "Start a run and print its brief",
 		Long: "Starts run --id in this session and prints its brief: the run's facts, the workflow text with " +
-			"its version and SHA-256, the ticket, the plans, and for a fix run the pull request, its review " +
-			"comments, its failed checks and the exact commit to check out.\n\n" +
+			"its config release and SHA-256, the ticket, the plans, and for a fix run the pull request, its " +
+			"review comments, its failed checks and the exact commit to check out. With --json it prints the " +
+			"brief as the API sent it, with the workflow added as \"workflow\": path, releaseNumber, sha256 " +
+			"and content.\n\n" + workflowHelp + "\n\n" +
 			"The session is --session-id, else " + machine.EnvRemoteSessionID + ".\n\n" +
 			"  oba kaya agent-run start --id <run>",
 		Args: cobra.NoArgs,
@@ -128,13 +137,16 @@ func NewCmd() *cobra.Command {
 }
 
 func runNext(cmd *cobra.Command) error {
-	c, err := agentrun.Connect(cmd.Context())
+	api, err := agentrun.Connect(cmd.Context())
 	if err != nil {
 		return err
 	}
-	run, err := agentrun.Next(c)
+	run, data, err := agentrun.Next(cmd.Context(), api)
 	if err != nil {
 		return stopOnConflict(cmd, err)
+	}
+	if err := jsonresult.Set(data); err != nil {
+		return err
 	}
 	agentrun.PrintNext(cmd.OutOrStdout(), run)
 	return nil
@@ -152,15 +164,41 @@ func runStart(cmd *cobra.Command, runID, sessionID, sessionURL string) error {
 	if sessionID == "" {
 		return fmt.Errorf("--session-id is required when %s is not set", machine.EnvRemoteSessionID)
 	}
-	c, err := agentrun.Connect(cmd.Context())
+	api, err := agentrun.Connect(cmd.Context())
 	if err != nil {
 		return err
 	}
-	brief, err := agentrun.Start(c, runID, sessionID, strings.TrimSpace(sessionURL))
+	brief, data, err := agentrun.Start(cmd.Context(), api, runID, sessionID, strings.TrimSpace(sessionURL))
 	if err != nil {
 		return stopOnConflict(cmd, err)
 	}
-	return agentrun.PrintBrief(cmd.OutOrStdout(), brief)
+	workflow, err := agentrun.ReleasedWorkflow(cmd.Context(), brief.WorkflowPath)
+	if err != nil {
+		return refuseWorkflow(cmd, api, runID, err)
+	}
+	data, err = agentrun.WithWorkflow(data, workflow)
+	if err != nil {
+		return err
+	}
+	if err := jsonresult.Set(data); err != nil {
+		return err
+	}
+	return agentrun.PrintBrief(cmd.OutOrStdout(), brief, workflow)
+}
+
+// refuseWorkflow prints why the started run's workflow was refused and reports the run as failed:
+// a fired run counts against its agent's busy runs, and only a running one can be failed, so
+// refusing before the start would hold the agent busy until the run's deadline. The command then
+// ends with exitRunStopped and prints no brief, so the session follows no other text. When the
+// failure cannot be reported, the error says so, and the session reports it itself.
+func refuseWorkflow(cmd *cobra.Command, api *kayaclient.Client, runID string, refused error) error {
+	_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Error:", refused)
+	run, err := agentrun.FailUnverified(cmd.Context(), api, runID, refused)
+	if err != nil {
+		return stopOnConflict(cmd, fmt.Errorf("run %s was not reported as failed: %w", runID, err))
+	}
+	agentrun.PrintRun(cmd.ErrOrStderr(), run)
+	return &exitcode.Error{Code: exitRunStopped}
 }
 
 func runPlan(cmd *cobra.Command, runID, file, repository, scopeFile string) error {
@@ -186,13 +224,16 @@ func runPlan(cmd *cobra.Command, runID, file, repository, scopeFile string) erro
 	if err != nil {
 		return err
 	}
-	c, err := agentrun.Connect(cmd.Context())
+	api, err := agentrun.Connect(cmd.Context())
 	if err != nil {
 		return err
 	}
-	plan, err := agentrun.SubmitPlan(c, runID, repository, content, scope)
+	plan, data, err := agentrun.SubmitPlan(cmd.Context(), api, runID, repository, content, scope)
 	if err != nil {
 		return stopOnConflict(cmd, err)
+	}
+	if err := jsonresult.Set(data); err != nil {
+		return err
 	}
 	agentrun.PrintPlanVersion(cmd.OutOrStdout(), plan)
 	return nil
@@ -203,13 +244,16 @@ func runFinish(cmd *cobra.Command, runID, prURL string) error {
 	if err != nil {
 		return err
 	}
-	c, err := agentrun.Connect(cmd.Context())
+	api, err := agentrun.Connect(cmd.Context())
 	if err != nil {
 		return err
 	}
-	run, err := agentrun.Finish(c, runID, strings.TrimSpace(prURL))
+	run, data, err := agentrun.Finish(cmd.Context(), api, runID, strings.TrimSpace(prURL))
 	if err != nil {
 		return stopOnConflict(cmd, err)
+	}
+	if err := jsonresult.Set(data); err != nil {
+		return err
 	}
 	agentrun.PrintRun(cmd.OutOrStdout(), run)
 	return nil
@@ -224,13 +268,16 @@ func runFail(cmd *cobra.Command, runID, reason, detail string) error {
 	if err != nil {
 		return err
 	}
-	c, err := agentrun.Connect(cmd.Context())
+	api, err := agentrun.Connect(cmd.Context())
 	if err != nil {
 		return err
 	}
-	run, err := agentrun.Fail(c, runID, reason, strings.TrimSpace(detail))
+	run, data, err := agentrun.Fail(cmd.Context(), api, runID, reason, strings.TrimSpace(detail))
 	if err != nil {
 		return stopOnConflict(cmd, err)
+	}
+	if err := jsonresult.Set(data); err != nil {
+		return err
 	}
 	agentrun.PrintRun(cmd.OutOrStdout(), run)
 	return nil

@@ -82,3 +82,18 @@ func length(s string) int {
 	}
 	return n
 }
+
+// cut shortens s to at most limit UTF-16 code units, the last of them an ellipsis.
+func cut(s string, limit int) string {
+	if length(s) <= limit {
+		return s
+	}
+	n := 0
+	for i, r := range s {
+		n += utf16.RuneLen(r)
+		if n >= limit {
+			return s[:i] + "…"
+		}
+	}
+	return s
+}

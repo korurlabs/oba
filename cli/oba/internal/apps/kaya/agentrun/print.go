@@ -40,9 +40,9 @@ func PrintPlanVersion(out io.Writer, plan PlanVersion) {
 }
 
 // PrintBrief prints the brief of a started run: the facts the session acts on first, then the
-// served workflow text and the material the run works from. The workflow printed is the one the
-// API served for this run, never a file of the checkout.
-func PrintBrief(out io.Writer, b Brief) error {
+// workflow text and the material the run works from. The workflow printed is the one the
+// checkout's verified release delivers (see ReleasedWorkflow), never the work tree's file.
+func PrintBrief(out io.Writer, b Brief, workflow Workflow) error {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fact := func(label, value string) {
 		_, _ = fmt.Fprintf(w, "%s:\t%s\n", label, guardrail.OneLine(value))
@@ -55,10 +55,8 @@ func PrintBrief(out io.Writer, b Brief) error {
 	fact("Ticket", b.Ticket.Key+" "+b.Ticket.Title)
 	fact("Repository", b.Repository)
 	fact("Branch", b.Branch)
-	if b.Workflow != nil {
-		fact("Workflow", b.Workflow.Name+" version "+strconv.Itoa(b.Workflow.VersionNumber))
-		fact("Workflow SHA-256", b.Workflow.SHA256)
-	}
+	fact("Workflow", workflow.Path+" of config release "+strconv.Itoa(workflow.ReleaseNumber))
+	fact("Workflow SHA-256", workflow.SHA256)
 	headSHA := ""
 	if pr := b.PullRequest; pr != nil {
 		fact("Pull request", fmt.Sprintf("%s #%d (%s, branch %s)", pr.Repository, pr.Number, pr.URL, pr.HeadBranch))
@@ -74,10 +72,8 @@ func PrintBrief(out io.Writer, b Brief) error {
 		_, _ = fmt.Fprintf(out, "Check out exactly commit %s before you change anything.\n", headSHA)
 	}
 
-	if b.Workflow != nil {
-		heading(out, fmt.Sprintf("Workflow %s version %d", b.Workflow.Name, b.Workflow.VersionNumber))
-		block(out, indent, b.Workflow.Content)
-	}
+	heading(out, fmt.Sprintf("Workflow %s of config release %d", workflow.Path, workflow.ReleaseNumber))
+	block(out, indent, workflow.Content)
 	heading(out, "Ticket "+b.Ticket.Key)
 	block(out, indent, b.Ticket.Title)
 	if strings.TrimSpace(b.Ticket.Description) != "" {

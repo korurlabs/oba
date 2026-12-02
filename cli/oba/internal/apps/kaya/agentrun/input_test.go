@@ -67,3 +67,13 @@ func TestReadScopeRefusesWhatTheAPIRefuses(t *testing.T) {
 		})
 	}
 }
+
+func TestCutKeepsTheAPILimit(t *testing.T) {
+	if got := cut("short", 10); got != "short" {
+		t.Errorf("cut a text within the limit: %q", got)
+	}
+	// Each emoji is two UTF-16 code units; the cut never splits one.
+	if got := cut(strings.Repeat("😀", 6), 10); got != strings.Repeat("😀", 4)+"…" || length(got) > 10 {
+		t.Errorf("got %q (%d units)", got, length(got))
+	}
+}

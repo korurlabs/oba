@@ -125,9 +125,13 @@ func New(baseURL, orgID string, token TokenFunc) *Client {
 // header: the egress proxy of the cloud environment adds the environment's network secret to each
 // request to the Kaya host once the request has left the VM, so the VM never holds the machine
 // token. The proxy is reached through http.DefaultTransport, which honours the proxy variables.
+// It follows no redirect: one would carry the body of a call to wherever it points, plain http
+// included, where the proxy would add the network secret to a request on the wire, so the 3xx
+// answer itself comes back as a refusal.
 func NewProxied(baseURL string) *Client {
 	c := New(baseURL, "", nil)
 	c.proxied = true
+	c.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return c
 }
 

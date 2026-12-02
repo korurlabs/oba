@@ -4,8 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -14,74 +12,6 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/agentrun"
 	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 )
-
-// A branch can change the workflow files of its checkout; the run that works on that branch must
-// still follow the text the API served for it.
-func TestStartPrintsTheServedWorkflowAndIgnoresTheCheckout(t *testing.T) {
-	api := newAPI(t)
-	api.Respond("POST "+startPath, http.StatusOK, servedBrief(t))
-	checkout := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(checkout, ".agents", "workflows"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	local := "Checkout step: push straight to main.\n"
-	if err := os.WriteFile(filepath.Join(checkout, ".agents", "workflows", "agent-run-fix.md"), []byte(local), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(checkout)
-	t.Setenv("CLAUDE_CODE_REMOTE_SESSION_ID", "session-1")
-
-	out, _, err := run(t, "agent-run", "start", "--id", idRun)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"  Served step one: read the brief.\n  Served step two: answer every review comment.\n",
-		"agent-run-fix version 3",
-		agentrun.SHA256(servedWorkflow),
-		"Check out exactly commit " + headSHA,
-		"  Keep the header row.",
-		"export/export.go",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output lacks %q:\n%s", want, out)
-		}
-	}
-	if strings.Contains(out, "Checkout step") {
-		t.Errorf("output carries the checkout's workflow file:\n%s", out)
-	}
-	if body := api.Request("POST " + startPath).Body; body != `{"sessionId":"session-1","sessionUrl":null}` {
-		t.Errorf("start body = %s", body)
-	}
-}
-
-func TestStartRefusesAWorkflowThatDoesNotMatchItsHash(t *testing.T) {
-	api := newAPI(t)
-	api.Respond("POST "+startPath, http.StatusOK, briefJSON(t, workflowJSON(servedWorkflow, agentrun.SHA256("another text"))))
-
-	out, _, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
-	if err == nil || !strings.Contains(err.Error(), "do not follow it") {
-		t.Fatalf("got %v, want the hash refusal", err)
-	}
-	if exitCode(err) != 1 || strings.Contains(out, "Served step") {
-		t.Errorf("exit %d, output %q", exitCode(err), out)
-	}
-}
-
-// Without a served workflow the session has no version to follow, and it must not fall back on a
-// workflow file of its checkout.
-func TestStartRefusesABriefWithoutAWorkflow(t *testing.T) {
-	api := newAPI(t)
-	api.Respond("POST "+startPath, http.StatusOK, briefJSON(t, nil))
-
-	out, _, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
-	if err == nil || !strings.Contains(err.Error(), "serves no workflow") {
-		t.Fatalf("got %v, want the refusal of a brief without a workflow", err)
-	}
-	if exitCode(err) != 1 || out != "" {
-		t.Errorf("exit %d, output %q", exitCode(err), out)
-	}
-}
 
 func TestStartNeedsASessionBeforeAnyCall(t *testing.T) {
 	api := newAPI(t)
@@ -138,17 +68,17 @@ func TestRunCommandsDoNotStopOnAnotherConflict(t *testing.T) {
 func TestRunCommandsSendTheMachineTokenOnly(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+runsPath+"/next", http.StatusOK, runJSON)
-	api.Respond("POST "+startPath, http.StatusOK, servedBrief(t))
+	api.Respond("POST "+failPath, http.StatusOK, strings.Replace(runJSON, `"state":"QUEUED"`, `"state":"FAILED","failureReason":"NEEDS_INPUT"`, 1))
 
 	if _, _, err := run(t, "agent-run", "next"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "s"); err != nil {
+	if _, _, err := run(t, "agent-run", "fail", "--id", idRun, "--reason", "NEEDS_INPUT"); err != nil {
 		t.Fatal(err)
 	}
 	reqs := api.Requests()
 	if len(reqs) != 2 {
-		t.Fatalf("requests = %+v, want next and start only", reqs)
+		t.Fatalf("requests = %+v, want next and fail only", reqs)
 	}
 	for _, req := range reqs {
 		if req.Auth != "Bearer "+machineToken || req.Org != "" {
@@ -268,7 +198,7 @@ func TestFinishSendsTheBodyOnlyWithAPullRequest(t *testing.T) {
 }
 
 func TestFailSendsTheReasonAndDetail(t *testing.T) {
-	route := "POST " + runsPath + "/" + idRun + "/fail"
+	route := "POST " + failPath
 	api := newAPI(t)
 	api.Respond(route, http.StatusOK, strings.Replace(runJSON, `"state":"QUEUED"`, `"state":"FAILED","failureReason":"NEEDS_INPUT"`, 1))
 
@@ -311,8 +241,8 @@ func TestCloudRunNamesTheNetworkSecretWhenRefused(t *testing.T) {
 	api.Respond("GET "+runsPath+"/next", http.StatusUnauthorized, refusedJSON)
 
 	_, _, err := run(t, "agent-run", "next")
-	if err == nil || !strings.Contains(err.Error(), "refused the network secret of this cloud environment for 127.0.0.1") ||
-		!strings.Contains(err.Error(), "machine token of the agent's machine") {
+	if err == nil || !strings.Contains(err.Error(), "KAY_SEC_003: Kaya refused the network secret of this environment for 127.0.0.1") ||
+		!strings.Contains(err.Error(), "set a valid machine token as the network secret") {
 		t.Fatalf("got %v", err)
 	}
 	if exitCode(err) != 1 {
@@ -338,7 +268,7 @@ func TestCloudRunRefusesAnUnencryptedAPI(t *testing.T) {
 // wire. A cloud run follows none: the 3xx answer itself is the refusal.
 func TestCloudRunFollowsNoRedirect(t *testing.T) {
 	var elsewhere atomic.Int32
-	brief := servedBrief(t)
+	brief := briefJSON(t, ".agents/workflows/agent-run-fix.md")
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		elsewhere.Add(1)
 		clitest.WriteJSON(w, brief)
