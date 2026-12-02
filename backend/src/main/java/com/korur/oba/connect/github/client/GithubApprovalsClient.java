@@ -40,9 +40,13 @@ import static com.korur.oba.connect.github.constant.client.GithubApprovalsClient
 /**
  * Posts and lists the "Kazan human approval" check runs as the approvals GitHub App, the only App a
  * ruleset accepts that check from. It is kept apart from {@link GithubClient}, which reads pull requests
- * as another App, so the key that satisfies the required check is used for nothing else and the
+ * as another App, so the key that satisfies the required check is used for check runs only and the
  * reading App's key cannot post it. Each token it asks for holds Checks write and Metadata read
  * only ({@link GithubTokenScope#CHECKS}).
+ *
+ * The one other check it posts is the failing "Kaya merge conflict" check on the head of an agent's
+ * pull request. Its name differs, and every lookup of an approval compares the name, so it can never
+ * pass for an approval.
  *
  * It decides no access: the caller has checked the person, the organization and the repository.
  * A 401 is answered by fetching a new installation token and retrying once; any other failure is
@@ -102,13 +106,41 @@ public class GithubApprovalsClient {
      *                                       with a server error or its answer held no check run ID
      */
     public long createApprovalCheckRun(String fullName, String headSha, String externalId) {
-        ensureConfigured(OPERATION_CREATE_APPROVAL_CHECK_RUN);
+        return createCheckRun(OPERATION_CREATE_APPROVAL_CHECK_RUN, fullName, new GithubApiCheckRunRequest(
+                GithubConstant.APPROVAL_CHECK_RUN_NAME, headSha, GithubConstant.CHECK_RUN_STATUS_COMPLETED,
+                GithubConstant.CHECK_RUN_CONCLUSION_SUCCESS, externalId, new GithubApiCheckRunRequest.Output(
+                        GithubConstant.APPROVAL_CHECK_RUN_TITLE, GithubConstant.APPROVAL_CHECK_RUN_SUMMARY)));
+    }
+
+    /**
+     * Posts the "Kaya merge conflict" check run with conclusion failure on one commit, the head on which
+     * GitHub reports that the pull request conflicts with its base branch. The check belongs to that
+     * commit only, so the push that resolves the conflicts leaves the new head without it.
+     *
+     * The failures are those of {@link #createApprovalCheckRun}: an answer in the 4xx range means no
+     * check was created, and any other failure throws {@link GithubOutcomeUnknownException}.
+     *
+     * @param fullName   the repository's "owner/name"
+     * @param headSha    the commit with the conflicts
+     * @param externalId the agent pull request's own ID, so the check can be matched to it
+     * @return GitHub's ID of the new check run
+     * @throws GithubOutcomeUnknownException when GitHub timed out, the connection broke, it answered
+     *                                       with a server error or its answer held no check run ID
+     */
+    public long createConflictCheckRun(String fullName, String headSha, String externalId) {
+        return createCheckRun(OPERATION_CREATE_CONFLICT_CHECK_RUN, fullName, new GithubApiCheckRunRequest(
+                GithubConstant.CONFLICT_CHECK_RUN_NAME, headSha, GithubConstant.CHECK_RUN_STATUS_COMPLETED,
+                GithubConstant.CHECK_RUN_CONCLUSION_FAILURE, externalId, new GithubApiCheckRunRequest.Output(
+                        GithubConstant.CONFLICT_CHECK_RUN_TITLE, GithubConstant.CONFLICT_CHECK_RUN_SUMMARY)));
+    }
+
+    /**
+     * Posts one finished check run and returns GitHub's ID of it.
+     */
+    private long createCheckRun(String operation, String fullName, GithubApiCheckRunRequest body) {
+        ensureConfigured(operation);
         String[] repositoryName = splitFullName(fullName);
-        GithubApiCheckRunRequest body = new GithubApiCheckRunRequest(GithubConstant.APPROVAL_CHECK_RUN_NAME, headSha,
-                GithubConstant.CHECK_RUN_STATUS_COMPLETED, GithubConstant.CHECK_RUN_CONCLUSION_SUCCESS, externalId,
-                new GithubApiCheckRunRequest.Output(GithubConstant.APPROVAL_CHECK_RUN_TITLE,
-                        GithubConstant.APPROVAL_CHECK_RUN_SUMMARY));
-        GithubApiCheckRun checkRun = execute(OPERATION_CREATE_APPROVAL_CHECK_RUN, true, (String token) ->
+        GithubApiCheckRun checkRun = execute(operation, true, (String token) ->
                 restClient.post()
                         .uri(GithubConstant.PATH_CHECK_RUNS, repositoryName[0], repositoryName[1])
                         .headers((HttpHeaders headers) -> headers.setBearerAuth(token))
@@ -117,10 +149,11 @@ public class GithubApprovalsClient {
                         .retrieve()
                         .body(GithubApiCheckRun.class));
         if (checkRun == null || checkRun.id() == null) {
-            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_RESPONSE_INCOMPLETE, fullName, headSha);
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_RESPONSE_INCOMPLETE, fullName, body.headSha());
             throw new GithubOutcomeUnknownException();
         }
-        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_CREATED, checkRun.id(), headSha, fullName);
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, CHECK_RUN_CREATED, checkRun.id(), body.name(),
+                body.headSha(), fullName);
         return checkRun.id();
     }
 

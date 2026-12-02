@@ -341,6 +341,58 @@ class GithubApprovalsClientUnitTest {
     }
 
     @Nested
+    class CreateConflictCheckRun {
+
+        /**
+         * The merge conflict check is posted finished with conclusion failure on the head, under its own
+         * name, title and summary and with the agent pull request's ID as external ID, through the same
+         * Checks token as the approval check; GitHub's ID of the new check run is returned.
+         */
+        @Test
+        void validInput_postsCompletedFailureCheckOnTheHeadWithAChecksTokenAndReturnsItsId() {
+            // Arrange
+            expectToken();
+            String expectedBody = "{\"name\":\"" + GithubConstant.CONFLICT_CHECK_RUN_NAME + "\","
+                    + "\"head_sha\":\"" + HEAD_SHA + "\","
+                    + "\"status\":\"completed\","
+                    + "\"conclusion\":\"failure\","
+                    + "\"external_id\":\"" + externalId + "\","
+                    + "\"output\":{\"title\":\"" + GithubConstant.CONFLICT_CHECK_RUN_TITLE + "\","
+                    + "\"summary\":\"" + GithubConstant.CONFLICT_CHECK_RUN_SUMMARY + "\"}}";
+            server.expect(requestTo(CHECK_RUNS_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"id\":4343,\"name\":\"Kaya merge conflict\",\"head_sha\":\"" + HEAD_SHA
+                                    + "\",\"status\":\"completed\",\"conclusion\":\"failure\"}"));
+
+            // Act
+            long checkRunId = client.createConflictCheckRun(FULL_NAME, HEAD_SHA, externalId);
+
+            // Assert
+            assertThat(checkRunId).isEqualTo(4343L);
+            server.verify();
+        }
+
+        /**
+         * A server error may come after GitHub created the check, so the merge conflict post throws the
+         * unknown outcome rather than an error that would prove no check was created.
+         */
+        @Test
+        void serverError_throwsOutcomeUnknown() {
+            // Arrange
+            expectToken();
+            server.expect(requestTo(CHECK_RUNS_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act and Assert
+            assertThrows(GithubOutcomeUnknownException.class,
+                    () -> client.createConflictCheckRun(FULL_NAME, HEAD_SHA, externalId));
+            server.verify();
+        }
+    }
+
+    @Nested
     class FindApprovalCheckRun {
 
         @Test

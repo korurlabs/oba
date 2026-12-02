@@ -147,7 +147,8 @@ public class AgentPullRequest extends BaseEntity {
     private int ciRoundsUsed = 0;
 
     /**
-     * Number of runs fired to fix review comments.
+     * Number of pushes GitHub reported on the pull request since it was
+     * linked, capped by the loop's maximum.
      */
     @Builder.Default
     @Column(name = "fix_runs_used", nullable = false)
@@ -205,4 +206,12 @@ public class AgentPullRequest extends BaseEntity {
      */
     @Column(name = "held_paths", columnDefinition = "TEXT[]", nullable = true)
     private String[] heldPaths;
+
+    /**
+     * Head commit SHA on which Kaya last reported merge conflicts; null before the first report. A head
+     * equal to it is not reported again, and a new head with conflicts is.
+     */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "conflict_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
+    private String conflictHeadSha;
 }

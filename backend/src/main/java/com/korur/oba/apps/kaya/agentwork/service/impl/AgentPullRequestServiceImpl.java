@@ -35,6 +35,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
@@ -80,6 +81,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final AgentPullRequestProperties agentPullRequestProperties;
     private final AgentRunTicketReporter agentRunTicketReporter;
     private final GithubClient githubClient;
+    private final GithubApprovalsClient githubApprovalsClient;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
@@ -140,6 +142,15 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             movedHead(pullRequestId, null, headSha);
         }
         judgeCi(pullRequestId, null);
+        // GitHub sends no event when a push to the base branch puts the pull request in conflict, so this
+        // read is where Kaya finds out. GitHub answers null while it still computes mergeable after a push;
+        // only a definite false counts, and a null is read again by the next sweep. A head reported before
+        // is skipped here, so the sweep does not report it on every pass. This runs last, so a check run
+        // post that fails and is thrown never keeps the new head or the CI verdict from being applied.
+        if (headSha != null && Boolean.FALSE.equals(onGithub.get().mergeable())
+                && !headSha.equalsIgnoreCase(snapshot.getConflictHeadSha())) {
+            reportConflict(snapshot, headSha);
+        }
     }
 
     // ── Changes, each in its own transaction ────────────────────────────────
@@ -155,6 +166,22 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             pullRequest.setHeadPushedAt(clock.instant());
             pullRequest.setCiState(AgentPullRequestCiState.PENDING);
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_MOVED, id, pullRequest.getNumber(), headSha);
+            // Every push GitHub reports after the pull request was linked counts once: the delivery check
+            // above drops a redelivery, and the count lives here, so a rebuilt cloud VM cannot reset it.
+            pullRequest.setFixRunsUsed(pullRequest.getFixRunsUsed() + 1);
+            // The ticket moves back to TODO only on the push that reaches the cap, so a push after it does
+            // not move the ticket or comment again; a ticket a person moved on meanwhile stays where it is.
+            if (pullRequest.getFixRunsUsed() == agentPullRequestProperties.getMaxFixRuns()) {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, FIX_CAP_REACHED, id, pullRequest.getNumber(),
+                        pullRequest.getFixRunsUsed());
+                agentOf(pullRequest).ifPresent((UUID agentUserId) -> {
+                    agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
+                            agentUserId, AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
+                    agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId,
+                            pullRequest.getTicketId(), String.format(AgentPullRequestConstant.COMMENT_FIX_RUNS_USED,
+                                    pullRequest.getNumber(), pullRequest.getFixRunsUsed()));
+                });
+            }
             return true;
         });
         return Boolean.TRUE.equals(moved);
@@ -189,6 +216,49 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             return true;
         });
         return Boolean.TRUE.equals(ended);
+    }
+
+    /**
+     * Reports merge conflicts on a head once: a failing check run on the head, which the agent's session
+     * watching the pull request sees, and a comment on the ticket in the agent's name, which a person
+     * reads also after the session has stopped watching.
+     *
+     * The head is recorded and the ticket commented in one transaction before the check run is posted,
+     * so the comment never waits for GitHub to accept a check. A post that fails is thrown to the sweep,
+     * which logs it as an error, and is not tried again for this head: the ticket comment already reports
+     * the conflict, and posting again on every pass would repeat the same failure every few minutes.
+     */
+    private void reportConflict(AgentPullRequest snapshot, String headSha) {
+        Boolean reported = transactionTemplate.execute((TransactionStatus status) -> {
+            // GitHub was read without a lock. A push that came in since moved the head, and the next sweep
+            // reads that head afresh; a sweep that ran in between may already have reported this head.
+            AgentPullRequest pullRequest = lockOpen(snapshot.getId());
+            if (pullRequest == null || !headSha.equalsIgnoreCase(pullRequest.getHeadSha())
+                    || headSha.equalsIgnoreCase(pullRequest.getConflictHeadSha())) {
+                return false;
+            }
+            // Recorded even when the agent is gone and no comment can be written, so the sweep does not
+            // report the same head again on every pass.
+            pullRequest.setConflictHeadSha(headSha);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MERGE_CONFLICT_REPORTED, pullRequest.getId(),
+                    pullRequest.getNumber(), headSha);
+            agentOf(pullRequest).ifPresent((UUID agentUserId) -> agentRunTicketReporter.comment(
+                    pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
+                    String.format(AgentPullRequestConstant.COMMENT_MERGE_CONFLICT, pullRequest.getNumber(), headSha)));
+            return true;
+        });
+        if (!Boolean.TRUE.equals(reported)) {
+            return;
+        }
+        // Without the approvals App, the only App oba posts check runs as, the ticket comment is the whole
+        // report.
+        if (!githubApprovalsClient.isConfigured()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONFLICT_CHECK_RUN_NOT_CONFIGURED, snapshot.getId(),
+                    headSha);
+            return;
+        }
+        githubApprovalsClient.createConflictCheckRun(snapshot.getRepositoryFullName(), headSha,
+                snapshot.getId().toString());
     }
 
     /**

@@ -115,6 +115,7 @@ public interface GithubPayloadMapper {
     @Mapping(target = "baseRef", source = "pullRequest.base.ref")
     @Mapping(target = "headSha", source = "pullRequest.head.sha")
     @Mapping(target = "headRepository", source = "pullRequest.head.repo.fullName")
+    @Mapping(target = "mergeable", source = "pullRequest.mergeable")
     GithubPullRequestPayload toPullRequestPayload(GithubApiPullRequest pullRequest, @Context String fullName);
 
     /**

@@ -112,10 +112,19 @@ public final class AgentPullRequestConstant {
             "PR #%d is ready for review; CI did not run: no workflow run started on the head within %d minutes.";
 
     /**
-     * The review fix runs are used up: the pull request number and the count.
+     * The pull request reached its push cap: the pull request number and the pushes counted.
      */
     public static final String COMMENT_FIX_RUNS_USED =
-            "PR #%d had %d fix runs; no further fix run starts. A person takes over the review.";
+            "PR #%d had %d pushes, the most an agent makes on one pull request; the ticket is back in TODO and a"
+                    + " person takes over.";
+
+    /**
+     * GitHub reports merge conflicts on the head: the pull request number and the head commit, shortened
+     * to seven characters.
+     */
+    public static final String COMMENT_MERGE_CONFLICT =
+            "PR #%d has merge conflicts with its base branch on head %.7s; the base branch must be merged in"
+                    + " before it can be merged.";
 
     /**
      * The pull request was merged.

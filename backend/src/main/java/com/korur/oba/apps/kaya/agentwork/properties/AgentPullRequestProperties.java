@@ -30,8 +30,9 @@ public class AgentPullRequestProperties {
     private boolean sweepEnabled = true;
 
     /**
-     * FIX runs one pull request may have. A run that omits the marker can answer its own comment,
-     * and the cap bounds such a loop.
+     * Pushes one agent pull request may get after it was linked. Kaya counts every push GitHub
+     * reports, and the push that reaches this count moves the ticket back to TODO, so an agent
+     * session that keeps pushing fixes on its own pull request is stopped and a person takes over.
      */
     private int maxFixRuns = 10;
 

@@ -223,6 +223,22 @@ public final class GithubConstant {
     public static final String APPROVAL_CHECK_RUN_SUMMARY = "A person who did not open, push to or author a "
             + "commit of this pull request approved this commit in Kazan. A new push needs a new approval.";
 
+    // ── Merge conflict check run ────────────────────────────────────────────
+
+    // GitHub sends no event when a push to the base branch puts a pull request in conflict, so Kaya posts
+    // this failing check on the head of an agent's pull request, where the agent's session watching the
+    // checks sees it. The name differs from the approval check's, so it is never taken for an approval.
+    public static final String CONFLICT_CHECK_RUN_NAME = "Kaya merge conflict";
+
+    public static final String CHECK_RUN_CONCLUSION_FAILURE = "failure";
+
+    public static final String CONFLICT_CHECK_RUN_TITLE = "Merge conflict with the base branch";
+
+    public static final String CONFLICT_CHECK_RUN_SUMMARY = "GitHub reports that this commit cannot be merged "
+            + "into the base branch without conflicts. Merge the base branch into this branch, resolve the conflicts "
+            + "and push the merge commit; do not rebase or force-push. A later push gets this check again only when "
+            + "it still conflicts.";
+
     // ── Webhook ─────────────────────────────────────────────────────────────
     // Delivery headers, as https://docs.github.com/en/webhooks/webhook-events-and-payloads names them.
     public static final String HEADER_EVENT = "X-GitHub-Event";

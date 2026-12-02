@@ -13,7 +13,7 @@ import java.time.Instant;
 
 /**
  * A pull request as GET /repos/{owner}/{repo}/pulls and GET /repos/{owner}/{repo}/pulls/{number}
- * return it. The list leaves out some detail fields, never the ones read here.
+ * return it. The list leaves out some detail fields; of the ones read here only mergeable.
  *
  * @param number    the pull request number within its repository
  * @param title     the title
@@ -25,6 +25,8 @@ import java.time.Instant;
  * @param user      the account that opened it
  * @param head      the branch with the changes
  * @param base      the branch it merges into
+ * @param mergeable whether GitHub can merge the head into the base without conflicts; null in a list,
+ *                  and null in the detail while GitHub still computes it after a push
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubApiPullRequest(
@@ -36,6 +38,7 @@ public record GithubApiPullRequest(
         @JsonProperty("updated_at") Instant updatedAt,
         @JsonProperty("user") GithubApiUser user,
         @JsonProperty("head") GithubApiBranchRef head,
-        @JsonProperty("base") GithubApiBranchRef base
+        @JsonProperty("base") GithubApiBranchRef base,
+        @JsonProperty("mergeable") Boolean mergeable
 ) {
 }

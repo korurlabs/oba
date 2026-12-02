@@ -22,7 +22,12 @@ public final class AgentPullRequestServiceLogConstant {
     public static final String CI_VERDICT =
             "Agent pull request CI verdict: pullRequestId={}, number={}, headSha={}, verdict={}";
     public static final String FIX_CAP_REACHED =
-            "Pending fix dropped, the pull request used its fix runs: pullRequestId={}, number={}, fixRunsUsed={}";
+            "Agent pull request reached its push cap, the ticket goes back to TODO: pullRequestId={}, number={}, "
+                    + "pushes={}";
+    public static final String MERGE_CONFLICT_REPORTED =
+            "Agent pull request has merge conflicts on its head, reported once: pullRequestId={}, number={}, headSha={}";
+    public static final String CONFLICT_CHECK_RUN_NOT_CONFIGURED =
+            "Merge conflict check run not posted, the approvals App is not configured: pullRequestId={}, headSha={}";
     public static final String WAIT_ENDED =
             "Build run no longer waits for the ticket of an ended pull request: runId={}, waitingForTicketId={}";
     public static final String RUN_OF_PULL_REQUEST_MISSING =

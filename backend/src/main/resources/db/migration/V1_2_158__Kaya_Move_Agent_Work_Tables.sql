@@ -92,6 +92,15 @@
 --       the files it may change and the SHA-256 of the ticket text the run
 --       read. A build run and the pull request it opens point at the row of
 --       the version they build (agent_runs.plan_id, agent_pull_requests.plan_id).
+--   kaya.agent_pull_requests.conflict_head_sha holds the head commit on which
+--       oba last reported merge conflicts of an agent run's pull request.
+--       GitHub sends no event when a push to the base branch puts a pull
+--       request in conflict, so the sweep that reads each open pull request
+--       every few minutes finds it, posts a failing check run on the head and
+--       comments on the ticket. The sweep reads the same conflict again on its
+--       next pass; this column makes it report each head once, and a new head
+--       that still conflicts is reported again. NULL on every existing row and
+--       until the first report.
 --   kaya.agent_pull_request_deliveries records each GitHub webhook delivery
 --       that changed a pull request an agent run opened: a push, a merge or
 --       close, or a finished workflow run.
@@ -233,6 +242,9 @@ ALTER TABLE kaya.agent_pull_requests
 ALTER TABLE kaya.agent_runs
     ADD COLUMN release_number INTEGER,
     ADD CONSTRAINT agent_runs_release_number_ck CHECK (release_number IS NULL OR release_number >= 1);
+
+ALTER TABLE kaya.agent_pull_requests
+    ADD COLUMN conflict_head_sha CHAR(40);
 
 -- =====================================================
 -- 9. Identify AGENT plans by their ticket

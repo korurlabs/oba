@@ -20,7 +20,8 @@ import java.util.UUID;
 public interface AgentPullRequestService {
 
     /**
-     * Applies a push to the head of a pull request: the new head is stored and CI is watched again.
+     * Applies a push to the head of a pull request: the new head is stored, CI is watched again and
+     * the push is counted; the push that reaches the cap moves the ticket back to TODO.
      *
      * @param organizationId     organization that owns the GitHub integration
      * @param deliveryId         GitHub's ID of the delivery
@@ -60,7 +61,9 @@ public interface AgentPullRequestService {
     /**
      * Reads an open pull request of an agent run on GitHub and applies what a lost delivery would
      * have changed: its end, its head and its CI verdict. It is also the only place that judges CI
-     * again after a verdict was deferred because a run of the ticket was still open.
+     * again after a verdict was deferred because a run of the ticket was still open, and the only
+     * place that finds merge conflicts, for which GitHub sends no event; each conflicting head is
+     * reported once.
      *
      * @param pullRequestId the pull request's row
      */
