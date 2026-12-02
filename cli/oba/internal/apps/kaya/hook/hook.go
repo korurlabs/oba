@@ -873,7 +873,9 @@ func pushRefusal(ctx context.Context, dir, command string) string {
 	// they leave the session.
 	paths, err := agentConfigChanges(ctx, dir)
 	if err != nil {
-		return "This push could not be checked with Kaya, so it is refused: " + err.Error()
+		// Kaya was not asked, so this must not read as Kaya being unreachable: a second try finds
+		// the same missing merge base.
+		return "This push is refused before Kaya is asked: the hook cannot tell what its commits change: " + err.Error()
 	}
 	if len(paths) > 0 {
 		return "This push is refused before Kaya is asked: its commits change agent configuration, which only a person may change: " +
@@ -892,7 +894,9 @@ func pushRefusal(ctx context.Context, dir, command string) string {
 // allowanceRefusal turns Kaya's answer into the hook's: "" when Kaya allows the push for a reason
 // this oba knows, else one sentence that names the cause.
 func allowanceRefusal(allowance client.PushAllowance, branch, repository string) string {
-	refused := fmt.Sprintf("Kaya refuses this push to %s of %s: ", branch, repository)
+	// The code goes into the sentence as Kaya sent it, so that a session that acts on refusals can
+	// tell them apart by the code rather than by the wording.
+	refused := fmt.Sprintf("Kaya refuses this push to %s of %s with the code %s: ", branch, repository, allowance.Reason)
 	switch {
 	case allowance.Allowed && (allowance.Reason == client.PushReasonNotAnAgent ||
 		allowance.Reason == client.PushReasonOwnRun || allowance.Reason == client.PushReasonOwnPullRequest):

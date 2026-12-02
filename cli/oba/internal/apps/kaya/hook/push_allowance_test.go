@@ -178,21 +178,21 @@ func TestPreToolUse_aCloudPushAsksKayaWithTheRepositoryAndBranchAndGoesOnWhenAll
 
 // TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt checks each reason Kaya refuses
 // a push with: the pull request on the branch used all its pushes, changes agent configuration, or
-// belongs to another agent, or the branch is not the agent's own. Each is refused with the sentence
-// that names its cause.
+// belongs to another agent, or the branch is not the agent's own. Each is refused with Kaya's code
+// and the sentence that names its cause.
 func TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		body string
 		want string
 	}{
 		"every push is used": {allowanceBody(false, client.PushReasonPushesUsed, 10, 10),
-			"the open agent pull request on this branch used 10 of its 10 pushes, so a person takes it over from here"},
+			"PUSHES_USED: the open agent pull request on this branch used 10 of its 10 pushes, so a person takes it over from here"},
 		"agent configuration": {allowanceBody(false, client.PushReasonAgentConfiguration, 2, 10),
-			"the open agent pull request on this branch changes agent configuration, which only a person may change"},
+			"AGENT_CONFIGURATION: the open agent pull request on this branch changes agent configuration, which only a person may change"},
 		"another agent's branch": {allowanceBody(false, client.PushReasonOtherAgent, 0, 0),
-			"the branch is the head of another agent's open pull request, or of one whose run Kaya cannot find"},
+			"OTHER_AGENT: the branch is the head of another agent's open pull request, or of one whose run Kaya cannot find"},
 		"not the agent's own branch": {allowanceBody(false, client.PushReasonNotOwnBranch, 0, 0),
-			"the branch is neither the branch of a running run of this agent nor the head of its open pull request"},
+			"NOT_OWN_BRANCH: the branch is neither the branch of a running run of this agent nor the head of its open pull request"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo, kaya := setupPush(t, http.StatusOK, tc.body)
@@ -201,7 +201,7 @@ func TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt(t *testing.
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push"))
 
 			reason := refusalOf(t, stdout)
-			if err != nil || stderr != "" || reason != "Kaya refuses this push to main of someone/private: "+tc.want {
+			if err != nil || stderr != "" || reason != "Kaya refuses this push to main of someone/private with the code "+tc.want {
 				t.Fatalf("err = %v, stderr = %q, reason = %q; want the refusal naming %q", err, stderr, reason, tc.want)
 			}
 			if n := len(kaya.asked()); n != 1 {
@@ -619,7 +619,7 @@ func TestPreToolUse_aCloudPushWithoutAMergeBaseIsRefused(t *testing.T) {
 
 			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
 
-			want := "This push could not be checked with Kaya, so it is refused: list the changes of this branch " +
+			want := "This push is refused before Kaya is asked: the hook cannot tell what its commits change: list the changes of this branch " +
 				"against the default branch of origin (refs/remotes/origin/HEAD) in "
 			if reason := refusalOf(t, stdout); err != nil || stderr != "" || !strings.HasPrefix(reason, want) {
 				t.Fatalf("err = %v, stderr = %q, reason = %q; want it to start with %q", err, stderr, reason, want)
