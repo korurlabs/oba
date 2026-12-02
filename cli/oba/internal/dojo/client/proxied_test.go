@@ -7,6 +7,9 @@ import (
 	"testing"
 )
 
+// TestProxiedClientCallsOnlyHTTPSOrLoopback checks that NewProxied takes an https URL or an http
+// loopback URL and refuses any other, so the proxy never adds the network secret to a request that
+// leaves the machine unencrypted.
 func TestProxiedClientCallsOnlyHTTPSOrLoopback(t *testing.T) {
 	for url, ok := range map[string]bool{
 		"https://api.korur.com": true,

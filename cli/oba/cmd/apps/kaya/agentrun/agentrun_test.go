@@ -13,6 +13,8 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 )
 
+// TestStartNeedsASessionBeforeAnyCall checks that start without --session-id fails on the flag
+// before it calls Kaya, so a run is never started without the session that works on it.
 func TestStartNeedsASessionBeforeAnyCall(t *testing.T) {
 	api := newAPI(t)
 	_, _, err := run(t, "agent-run", "start", "--id", idRun)
@@ -24,6 +26,9 @@ func TestStartNeedsASessionBeforeAnyCall(t *testing.T) {
 	}
 }
 
+// TestRunCommandsStopOnConflict checks that start, finish and fail answered with an agent work
+// conflict exit with the run-stopped status and print Kaya's code and message, so the session knows
+// to stop working on the run.
 func TestRunCommandsStopOnConflict(t *testing.T) {
 	cases := map[string]struct {
 		route string
@@ -103,6 +108,8 @@ func TestMachineTokenRefusalNamesTheMachineToken(t *testing.T) {
 	}
 }
 
+// TestPlanRefusesAnOversizePlanBeforeSending checks that plan refuses a plan one UTF-16 code unit
+// over the API's limit, counted as the API counts it, and calls Kaya not at all.
 func TestPlanRefusesAnOversizePlanBeforeSending(t *testing.T) {
 	api := newAPI(t)
 	// Each emoji is two UTF-16 code units, the unit the API's limit counts.
@@ -118,6 +125,9 @@ func TestPlanRefusesAnOversizePlanBeforeSending(t *testing.T) {
 	}
 }
 
+// TestPlanSendsTheTextAndScope checks that plan sends the repository, the plan text as written and
+// the scope file's paths trimmed and without blank lines, and prints the stored version and its
+// review state.
 func TestPlanSendsTheTextAndScope(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("POST "+planPath, http.StatusCreated,
@@ -138,6 +148,8 @@ func TestPlanSendsTheTextAndScope(t *testing.T) {
 	}
 }
 
+// TestNextWhenNoneIsQueued checks that next, when Kaya answers 204 because no run is queued, says
+// so and prints null with --json.
 func TestNextWhenNoneIsQueued(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+runsPath+"/next", http.StatusNoContent, "")
@@ -155,6 +167,9 @@ func TestNextWhenNoneIsQueued(t *testing.T) {
 	}
 }
 
+// TestNextPrintsTheRunAndHowToStartIt checks that next prints the queued run's id, kind, ticket,
+// state and workflow with the command that starts it, and that --json keeps the run as Kaya sent
+// it, a null releaseNumber included.
 func TestNextPrintsTheRunAndHowToStartIt(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+runsPath+"/next", http.StatusOK, runJSON)
@@ -180,6 +195,8 @@ func TestNextPrintsTheRunAndHowToStartIt(t *testing.T) {
 	}
 }
 
+// TestFinishSendsTheBodyOnlyWithAPullRequest checks that finish sends no body without --pr-url and
+// the pull request URL with it, and prints the finished run with its workflow and config release.
 func TestFinishSendsTheBodyOnlyWithAPullRequest(t *testing.T) {
 	route := "POST " + runsPath + "/" + idRun + "/finish"
 	done := strings.NewReplacer(`"QUEUED"`, `"SUCCEEDED"`, `"releaseNumber":null`, `"releaseNumber":3`).Replace(runJSON)
@@ -204,6 +221,8 @@ func TestFinishSendsTheBodyOnlyWithAPullRequest(t *testing.T) {
 	}
 }
 
+// TestFailSendsTheReasonAndDetail checks that fail sends --reason and --detail as the body and
+// prints the failed run with its reason and workflow.
 func TestFailSendsTheReasonAndDetail(t *testing.T) {
 	route := "POST " + failPath
 	api := newAPI(t)
@@ -243,6 +262,8 @@ func TestCloudRunSendsNoAuthorizationHeader(t *testing.T) {
 	}
 }
 
+// TestCloudRunNamesTheNetworkSecretWhenRefused checks that a 401 in a cloud run names the network
+// secret of the environment and how to fix it, since there the proxy adds the token, and exits 1.
 func TestCloudRunNamesTheNetworkSecretWhenRefused(t *testing.T) {
 	api := newCloudAPI(t)
 	api.Respond("GET "+runsPath+"/next", http.StatusUnauthorized, refusedJSON)
@@ -257,6 +278,8 @@ func TestCloudRunNamesTheNetworkSecretWhenRefused(t *testing.T) {
 	}
 }
 
+// TestCloudRunRefusesAnUnencryptedAPI checks that a cloud run refuses an http API URL that is not
+// loopback before any call, so the proxy never adds the network secret to an unencrypted request.
 func TestCloudRunRefusesAnUnencryptedAPI(t *testing.T) {
 	api := newCloudAPI(t)
 	t.Setenv("OBA_API_URL", "http://api.korur.com")

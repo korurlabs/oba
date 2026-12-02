@@ -70,6 +70,8 @@ func TestCloudCommentAddSendsNoCredential(t *testing.T) {
 	checkUnsigned(t, api)
 }
 
+// TestCloudCommentListJSONIsTheCommentsWithoutACredential checks that list --json in a cloud run
+// prints the comments only, not the ticket or the agent's user, and signs no call with a credential.
 func TestCloudCommentListJSONIsTheCommentsWithoutACredential(t *testing.T) {
 	api := newCloudAPI(t)
 	flush := captureJSON(t)

@@ -76,6 +76,9 @@ func TestProxiedClient_callsOnlyHTTPSOrLoopback(t *testing.T) {
 	}
 }
 
+// TestProxiedClient_sendsNoAuthorizationHeader checks that every machine call of a proxied client
+// and a proxied ingest client goes out without an Authorization header, since the proxy adds the
+// network secret.
 func TestProxiedClient_sendsNoAuthorizationHeader(t *testing.T) {
 	kaya := &authRecorder{status: http.StatusOK, body: `{"success":true,"data":null}`}
 	server := httptest.NewServer(kaya)
@@ -96,6 +99,8 @@ func TestProxiedClient_sendsNoAuthorizationHeader(t *testing.T) {
 	}
 }
 
+// TestProxiedClient_dropsAnAuthorizationHeaderACallerSet checks that a proxied client removes an
+// Authorization header its caller set, so no credential on the VM reaches Kaya.
 func TestProxiedClient_dropsAnAuthorizationHeaderACallerSet(t *testing.T) {
 	kaya := &authRecorder{status: http.StatusOK, body: `{"success":true,"data":null}`}
 	server := httptest.NewServer(kaya)
@@ -155,6 +160,8 @@ func TestProxiedClient_followsNoRedirectAndSendsNothingElsewhere(t *testing.T) {
 	}
 }
 
+// TestProxiedClient_aRefusalNamesTheNetworkSecret checks that a 401 to a proxied call keeps its
+// status and code, is marked with the proxied host, and names the network secret for that host.
 func TestProxiedClient_aRefusalNamesTheNetworkSecret(t *testing.T) {
 	kaya := &authRecorder{status: http.StatusUnauthorized,
 		body: `{"success":false,"message":"refused","data":null,"error":{"code":"KAY_SEC_001","message":"Invalid token"}}`}
@@ -191,6 +198,8 @@ func TestSignedClient_aRefusalDoesNotMentionANetworkSecret(t *testing.T) {
 	}
 }
 
+// TestProxiedClient_otherRefusalsKeepTheirText checks that a refusal other than a 401, here a 403,
+// keeps Kaya's text and does not mention the network secret.
 func TestProxiedClient_otherRefusalsKeepTheirText(t *testing.T) {
 	kaya := &authRecorder{status: http.StatusForbidden,
 		body: `{"success":false,"message":"refused","data":null,"error":{"code":"KAY_SEC_004","message":"No Kaya grant"}}`}

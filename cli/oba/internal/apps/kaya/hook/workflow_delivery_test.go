@@ -78,6 +78,9 @@ func writeFile(t *testing.T, path, content string) {
 	}
 }
 
+// TestSessionStart_restoresADeliveredWorkflowTheWorkTreeChanged checks, in each run mode, that the
+// next session start puts the signed workflow back when the work tree replaced it with a file or
+// wrote through its link, and says that it restored it.
 func TestSessionStart_restoresADeliveredWorkflowTheWorkTreeChanged(t *testing.T) {
 	changes := map[string]func(t *testing.T, path string){
 		"replaced by a file": func(t *testing.T, path string) {

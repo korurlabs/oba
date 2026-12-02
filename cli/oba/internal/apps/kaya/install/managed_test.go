@@ -350,6 +350,10 @@ func TestRenderServerManaged_holdsMergeNoAttributionAndTheHooksOnly(t *testing.T
 	}
 }
 
+// TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks checks the
+// keys of the cloud policy and their values: bypass mode disabled, every deny rule (the GitHub calls
+// an agent may not make, a forced push and every edit of agent configuration), managed permission
+// rules and hooks only, and empty attribution.
 func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks(t *testing.T) {
 	content := render(t, RenderCloudPolicy)
 

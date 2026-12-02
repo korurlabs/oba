@@ -17,6 +17,8 @@ func writeFile(t *testing.T, content string) string {
 	return path
 }
 
+// TestReadTextCountsUTF16Units checks that ReadText takes a text at the limit and refuses one a unit
+// over it, counting UTF-16 code units as the API does, so an emoji counts twice.
 func TestReadTextCountsUTF16Units(t *testing.T) {
 	// An emoji is one rune but two UTF-16 code units, as the API counts it.
 	atLimit := strings.Repeat("😀", 5)
@@ -29,6 +31,8 @@ func TestReadTextCountsUTF16Units(t *testing.T) {
 	}
 }
 
+// TestReadTextRefusesBlankAndBinary checks that ReadText refuses a file of only white space and a
+// file that is not valid UTF-8.
 func TestReadTextRefusesBlankAndBinary(t *testing.T) {
 	for name, content := range map[string]string{"blank": " \n\t\n", "binary": "plan\xff\xfe"} {
 		t.Run(name, func(t *testing.T) {
@@ -39,6 +43,8 @@ func TestReadTextRefusesBlankAndBinary(t *testing.T) {
 	}
 }
 
+// TestReadScopeTrimsAndSkipsBlankLines checks that ReadScope trims each path, CRLF endings
+// included, and skips blank lines.
 func TestReadScopeTrimsAndSkipsBlankLines(t *testing.T) {
 	got, err := ReadScope(writeFile(t, "  cli/oba/main.go \r\n\n\tbackend/pom.xml\n\n"))
 	if err != nil {
@@ -49,6 +55,8 @@ func TestReadScopeTrimsAndSkipsBlankLines(t *testing.T) {
 	}
 }
 
+// TestReadScopeRefusesWhatTheAPIRefuses checks that ReadScope refuses a scope without a path, with
+// more paths than the API takes, or with a path longer than the API takes, before anything is sent.
 func TestReadScopeRefusesWhatTheAPIRefuses(t *testing.T) {
 	cases := map[string]struct {
 		content string
@@ -68,6 +76,8 @@ func TestReadScopeRefusesWhatTheAPIRefuses(t *testing.T) {
 	}
 }
 
+// TestCutKeepsTheAPILimit checks that cut leaves a text within the limit as it is and shortens a
+// longer one to the limit with an ellipsis, without splitting an emoji's two UTF-16 code units.
 func TestCutKeepsTheAPILimit(t *testing.T) {
 	if got := cut("short", 10); got != "short" {
 		t.Errorf("cut a text within the limit: %q", got)

@@ -188,6 +188,10 @@ func (r *releasedRuns) assertRefused(t *testing.T, out, errOut string, err error
 	}
 }
 
+// TestStartPrintsTheWorkflowOfTheRelease checks, on a laptop and in a cloud run, that start with a
+// verified release prints the run's workflow with its config release, SHA-256 and signed text and
+// the approved plan with its feedback, adds the workflow to --json, reports release 1 to Kaya and
+// fails the run not at all.
 func TestStartPrintsTheWorkflowOfTheRelease(t *testing.T) {
 	for mode, cloud := range runModes {
 		t.Run(mode, func(t *testing.T) {
@@ -344,6 +348,10 @@ func TestStartRefusesABranchThatTracksItsOwnWorkflow(t *testing.T) {
 	}
 }
 
+// TestStartRefusesAWorkflowTheReleaseDoesNotVouchFor checks that start prints no workflow when no
+// release is active, the release does not verify or delivers no such file, the work tree changed
+// its copy, the brief names no workflow, or another release became active during the start, and
+// that it fails the run with the reason and reports the release it saw.
 func TestStartRefusesAWorkflowTheReleaseDoesNotVouchFor(t *testing.T) {
 	placed := func(t *testing.T, runs *releasedRuns) { runs.placeRelease(t) }
 	// unverified places the release and makes it fail to verify, with the key of another signer.
