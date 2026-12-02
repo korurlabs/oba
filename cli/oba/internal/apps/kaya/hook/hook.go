@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/install"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/seed"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
 )
 
@@ -762,12 +764,24 @@ func sessionEnd(ctx context.Context, in hookInput) error {
 	return errors.Join(problems...)
 }
 
-// preToolUse is the guard: in a delivered checkout it refuses guarded tools without a verified
-// release and edits of delivered paths. It then runs the checkout's dispatcher where neither the
-// project settings nor the user-level launcher do, except in a cloud run in a checkout Kaya did
-// not deliver. Kaya itself refuses nothing in a checkout that is not cut over; on a laptop the
-// checkout's own guards still can.
+// preToolUse is the guard: in a cloud run it first asks Kaya before every git push (see
+// pushRefusal), in any checkout. In a delivered checkout it then refuses guarded tools without a
+// verified release and edits of delivered paths. It then runs the checkout's dispatcher where
+// neither the project settings nor the user-level launcher do, except in a cloud run in a checkout
+// Kaya did not deliver. Kaya itself refuses nothing else in a checkout that is not cut over; on a
+// laptop the checkout's own guards still can.
 func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writer) error {
+	// An agent's cloud session keeps pushing fixes to its pull request after the run finished, and
+	// only Kaya knows how many pushes that pull request has used, so the push waits for Kaya's
+	// answer. This comes before the checkout is recognised: an agent pushes to repositories that
+	// are not on the organization's list too. A laptop is not checked: a person pushes there.
+	if machine.Cloud() && in.ToolName == "Bash" {
+		if command, _ := in.ToolInput["command"].(string); isGitPush(command) {
+			if reason := pushRefusal(ctx, in.Cwd); reason != "" {
+				return hookFailed(stderr, deny(w, reason))
+			}
+		}
+	}
 	checkout, err := hookCheckout(ctx, in)
 	if err != nil {
 		// On a laptop the checkout's own hooks still run when only its recognition failed.
@@ -790,6 +804,94 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 		}
 	}
 	return runDispatcher(checkout, in, raw, w, stderr)
+}
+
+// gitPushCommand finds git push in a Bash command: git at the start, after a shell separator, a
+// space, a quote or the slash of a path such as /usr/bin/git, then any options of git itself
+// (-C <dir> and -c <name=value> take a value), then push as a word of its own, ended by a space, a
+// separator, a quote or the end. It matches command text only, so a push from a script that Bash
+// starts is not seen; Kaya still counts that push when GitHub reports it.
+var gitPushCommand = regexp.MustCompile("(^|[;&|(`\\s\"'/])git(\\s+-[cC]\\s+\\S+|\\s+-\\S+)*\\s+push([;&|)`\\s\"']|$)")
+
+// isGitPush reports whether the Bash command runs git push.
+func isGitPush(command string) bool {
+	return gitPushCommand.MatchString(command)
+}
+
+// pushCheckTimeout bounds the push check, the git reads and Kaya's answer together, well within
+// the 60 seconds Claude Code gives the hook. A check that runs out refuses the push.
+const pushCheckTimeout = 15 * time.Second
+
+// pushAllowance asks Kaya whether the agent of this cloud run may push to branch of repository. It
+// is a variable so that a test can point it elsewhere; the hook tests answer through a fake Kaya.
+var pushAllowance = func(ctx context.Context, repository, branch string) (client.PushAllowance, error) {
+	kaya, err := machine.Client(ctx, pushCheckTimeout)
+	if err != nil {
+		return client.PushAllowance{}, err
+	}
+	return kaya.PushAllowance(ctx, repository, branch)
+}
+
+// pushRefusal asks Kaya whether the agent may push the branch checked out in dir to the repository
+// of its origin remote, and answers why not, or "" when Kaya allows it. Every failure refuses the
+// push: a push the hook could not check may be one past the pull request's limit.
+func pushRefusal(ctx context.Context, dir string) string {
+	ctx, cancel := context.WithTimeout(ctx, pushCheckTimeout)
+	defer cancel()
+	// Kaya knows an agent's pull request by its repository and head branch, so the hook reads both
+	// from git before it asks. Without either it cannot ask, and the push is refused.
+	repository, err := originRepository(ctx, dir)
+	if err != nil {
+		return "This push could not be checked with Kaya, so it is refused: " + err.Error()
+	}
+	branch, err := currentBranch(ctx, dir)
+	if err != nil {
+		return "This push could not be checked with Kaya, so it is refused: " + err.Error()
+	}
+	if branch == "" {
+		// A detached HEAD names no branch, so no pull request can be looked up for it.
+		return "This push could not be checked with Kaya, so it is refused: no branch is checked out in " + dir
+	}
+	allowance, err := pushAllowance(ctx, repository, branch)
+	if err != nil {
+		// Kaya could not be reached or refused the question itself. Letting the push through would
+		// let an agent push without limit whenever Kaya is down, so the hook fails closed.
+		return fmt.Sprintf("Kaya could not be asked whether this push to %s of %s is allowed, so it is refused: %v",
+			branch, repository, err)
+	}
+	switch {
+	case allowance.Allowed:
+		return ""
+	case allowance.PushesUsed >= allowance.MaxPushes:
+		// The open agent pull request on this branch has used every push Kaya allows it, so a person
+		// takes the pull request over from here.
+		return fmt.Sprintf("Kaya refuses this push to %s of %s: the open agent pull request on this branch used %d of its %d pushes",
+			branch, repository, allowance.PushesUsed, allowance.MaxPushes)
+	default:
+		// Pushes are left, so Kaya refused for the only other reason it has: the open pull request
+		// on this branch belongs to another agent, whose work this push would change.
+		return fmt.Sprintf("Kaya refuses this push to %s of %s: the open pull request on this branch belongs to another agent",
+			branch, repository)
+	}
+}
+
+// originRepository is the GitHub repository, owner/name in lower case, that a push from dir goes
+// to: the push URL of its origin remote. The URL itself never leaves this function, because it may
+// carry a token as its user or password.
+func originRepository(ctx context.Context, dir string) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "--push", "origin").Output() // #nosec G204 -- fixed git subcommand on the session's directory
+	if err != nil {
+		return "", fmt.Errorf("read the origin remote of %s: %w", dir, err)
+	}
+	// NormalizeRemote drops the user, the password, the port and ".git", and answers host/path,
+	// or "" for a remote Kaya would not accept.
+	segments := strings.Split(seed.NormalizeRemote(string(out)), "/")
+	if len(segments) < 3 {
+		return "", fmt.Errorf("the origin remote of %s names no repository", dir)
+	}
+	// GitHub names a repository by its last two path segments, owner and name. A clone through a
+	// local git proxy may put a prefix of its own before them, which this leaves out.
+	return strings.Join(segments[len(segments)-2:], "/"), nil
 }
 
 func guardReason(ctx context.Context, checkout *delivery.Checkout, in hookInput, stderr io.Writer) string {
