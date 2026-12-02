@@ -374,8 +374,9 @@ func TestOriginRepository_isTheLastTwoSegmentsOfThePushURL(t *testing.T) {
 
 // TestPushFormRefusal_allowsOnlyAPushOfTheBranchCheckedOutToOrigin checks every push form against
 // the branch main: the plain forms that can only send main to origin pass, with -u, a quoted plain
-// argument, a git binary's folder, a subshell and output redirections; every form that could send
-// something else, or whose arguments only the shell knows, is refused with its cause.
+// argument, a git binary's folder, a subshell, output redirections and a command before them; every
+// form that could send something else, from another folder, or whose arguments only the shell
+// knows, is refused with its cause.
 func TestPushFormRefusal_allowsOnlyAPushOfTheBranchCheckedOutToOrigin(t *testing.T) {
 	for command, want := range map[string]string{
 		"git push":                                       "",
@@ -390,7 +391,7 @@ func TestPushFormRefusal_allowsOnlyAPushOfTheBranchCheckedOutToOrigin(t *testing
 		"git push origin 'HEAD:main'":                    "",
 		"/usr/bin/git push origin HEAD":                  "",
 		"(git push)":                                     "",
-		"cd /work/repo && git push origin HEAD 2>&1":     "",
+		"git push origin HEAD 2>&1":                      "",
 		"git push origin HEAD > /tmp/push.log 2>&1":      "",
 		"git push origin HEAD 2>&1 | tail -5":            "",
 		"git commit -q -m x && git push -u origin main":  "",
@@ -419,6 +420,10 @@ func TestPushFormRefusal_allowsOnlyAPushOfTheBranchCheckedOutToOrigin(t *testing
 		"env GIT_CONFIG_COUNT=1 git push":                "git push is not a command of its own there, so the hook cannot tell what it sends",
 		"git push origin HEAD; git push origin HEAD:x":   "its refspec sends the commits to a branch other than main",
 		"git push;git push upstream":                     "it pushes to a remote other than origin, or to a URL",
+		"cd /work/other && git push origin HEAD": "the command changes its folder before the push, so the hook would check " +
+			"another checkout than the one pushed; run the cd alone in a call of its own first",
+		"pushd ../other; git push": "the command changes its folder before the push, so the hook would check " +
+			"another checkout than the one pushed; run the cd alone in a call of its own first",
 	} {
 		if got := pushFormRefusal(command, "main"); got != want {
 			t.Errorf("pushFormRefusal(%q) = %q, want %q", command, got, want)

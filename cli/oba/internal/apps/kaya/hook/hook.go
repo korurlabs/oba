@@ -942,6 +942,9 @@ var pushRedirection = regexp.MustCompile("(^|\\s)(\\d*|&)>>?(&\\d+|\\s*[^\\s;&|(
 // subshell or of a command substitution.
 var pushEnd = regexp.MustCompile("[;&|)\\n`]")
 
+// changesDirectory finds a cd or pushd, which moves the commands after it into another folder.
+var changesDirectory = regexp.MustCompile("(^|[;&|(`\\s])(cd|pushd)([;&|)`\\s]|$)")
+
 // pushArgument is an argument the form check can read as written: no quotes left, no variable, no
 // command substitution, no glob and no escape, so the shell passes it to git unchanged.
 var pushArgument = regexp.MustCompile(`^[A-Za-z0-9._/@:+=-]+$`)
@@ -971,6 +974,12 @@ func pushFormRefusal(command, branch string) string {
 // onePushRefusal checks the git push of command whose git starts at gitStart and whose push word
 // ends at pushEnds: why it could send something other than branch to origin, or "".
 func onePushRefusal(command string, gitStart, pushEnds int, gitOptions bool, branch string) string {
+	// The hook reads the repository and the branch in the folder the call starts in. A cd or pushd
+	// earlier in the same call moves the push to a checkout the hook did not read.
+	if changesDirectory.MatchString(command[:gitStart]) {
+		return "the command changes its folder before the push, so the hook would check another checkout than the one pushed; " +
+			"run the cd alone in a call of its own first"
+	}
 	// Only git at the start of a command, behind nothing but a folder, is a push the hook can read.
 	// Anything else in front, such as bash -c ", env GIT_CONFIG_COUNT=1 or a quote, may change what
 	// the push sends, and the hook cannot tell.
