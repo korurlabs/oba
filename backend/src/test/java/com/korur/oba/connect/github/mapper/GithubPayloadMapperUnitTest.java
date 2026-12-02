@@ -14,6 +14,7 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.connect.github.dto.GithubContributorPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPagePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestSummaryPayload;
@@ -22,6 +23,7 @@ import com.korur.oba.connect.github.dto.api.GithubApiBranchRef;
 import com.korur.oba.connect.github.dto.api.GithubApiIssue;
 import com.korur.oba.connect.github.dto.api.GithubApiIssuePullRequest;
 import com.korur.oba.connect.github.dto.api.GithubApiPullRequest;
+import com.korur.oba.connect.github.dto.api.GithubApiPullRequestFile;
 import com.korur.oba.connect.github.dto.api.GithubApiRepository;
 import com.korur.oba.connect.github.dto.api.GithubApiUser;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -35,9 +37,11 @@ class GithubPayloadMapperUnitTest {
     private final GithubPayloadMapper mapper = new GithubPayloadMapperImpl();
 
     private GithubApiPullRequest apiPullRequest(String state, Boolean draft, Instant mergedAt) {
+        GithubApiRepository repository = new GithubApiRepository(1L, FULL_NAME, false);
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
-                new GithubApiUser("ada-dev", "User"), new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha"),
-                new GithubApiBranchRef("main", "base-sha"));
+                new GithubApiUser("ada-dev", "User"),
+                new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha", repository),
+                new GithubApiBranchRef("main", "base-sha", repository), 4);
     }
 
     private GithubApiIssue apiIssue(String state, Boolean draft, GithubApiIssuePullRequest pullRequest) {
@@ -114,7 +118,7 @@ class GithubPayloadMapperUnitTest {
             GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(379, "Mobile menu",
                     GithubPullRequestState.CLOSED, "ada-dev", UPDATED_AT,
                     "https://github.com/senseylabs/fabrikam/pull/379", "feature/x", "main",
-                    "0123456789abcdef0123456789abcdef01234567");
+                    "0123456789abcdef0123456789abcdef01234567", FULL_NAME, 3);
 
             // Act
             GithubPullRequestSummaryPayload result = mapper.toSummaryPayload(pullRequest);
@@ -142,6 +146,8 @@ class GithubPayloadMapperUnitTest {
             assertThat(result.headRef()).isEqualTo("feature/ACME-241-mobile-menu");
             assertThat(result.baseRef()).isEqualTo("main");
             assertThat(result.headSha()).isEqualTo("head-sha");
+            assertThat(result.headRepository()).isEqualTo(FULL_NAME);
+            assertThat(result.changedFiles()).isEqualTo(4);
             assertThat(result.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
         }
     }
@@ -276,6 +282,59 @@ class GithubPayloadMapperUnitTest {
 
             // Assert
             assertThat(result).isEqualTo("https://github.com/senseylabs/village/pull/12");
+        }
+    }
+
+    @Nested
+    class ToFilePayload {
+
+        private static final String COMMIT_SHA = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+        private static final String CONTENTS = "https://api.github.com/repos/" + FULL_NAME + "/contents/";
+
+        @Test
+        void contentsLinkEndingWithACommit_namesThatCommit() {
+            // Arrange
+            GithubApiPullRequestFile file = new GithubApiPullRequestFile("src/App.java", null, "modified",
+                    CONTENTS + "src%2FApp.java?ref=" + COMMIT_SHA);
+
+            // Act
+            GithubPullRequestFilePayload result = mapper.toFilePayload(file);
+
+            // Assert
+            assertThat(result).isEqualTo(new GithubPullRequestFilePayload("src/App.java", null, "modified",
+                    COMMIT_SHA));
+        }
+
+        @Test
+        void noContentsLink_namesNoCommit() {
+            // Arrange
+            GithubApiPullRequestFile file = new GithubApiPullRequestFile("src/App.java", null, "modified", null);
+
+            // Act
+            GithubPullRequestFilePayload result = mapper.toFilePayload(file);
+
+            // Assert
+            assertThat(result.commitSha()).isNull();
+        }
+
+        // Only a full SHA at the very end counts, so a ref a file path carries in front of it is never read.
+        @ParameterizedTest
+        @CsvSource({
+                "src%2FApp.java?ref=main",
+                "src%2FApp.java?ref=6dcb09b",
+                "src%2FApp.java?ref=6dcb09b5b57875f334f61aebed695e2e4193db5e&page=2",
+                "x?ref=6dcb09b5b57875f334f61aebed695e2e4193db5e/y?ref=main"
+        })
+        void contentsLinkNotEndingWithAFullCommit_namesNoCommit(String pathAndQuery) {
+            // Arrange
+            GithubApiPullRequestFile file = new GithubApiPullRequestFile("src/App.java", null, "modified",
+                    CONTENTS + pathAndQuery);
+
+            // Act
+            GithubPullRequestFilePayload result = mapper.toFilePayload(file);
+
+            // Assert
+            assertThat(result.commitSha()).isNull();
         }
     }
 }

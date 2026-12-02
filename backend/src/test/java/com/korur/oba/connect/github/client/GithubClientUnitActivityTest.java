@@ -231,6 +231,8 @@ class GithubClientUnitActivityTest {
     @Nested
     class CommitsAndFiles {
 
+        private static final String FILE_HEAD_SHA = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
+
         private static String commit(int index) {
             return "{\"sha\":\"sha-" + index + "\",\"commit\":{\"message\":\"step " + index
                     + "\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"}},\"author\":"
@@ -238,7 +240,9 @@ class GithubClientUnitActivityTest {
         }
 
         private static String file(int index) {
-            return "{\"filename\":\"src/file-" + index + ".ts\",\"status\":\"modified\",\"additions\":1}";
+            return "{\"filename\":\"src/file-" + index + ".ts\",\"status\":\"modified\",\"additions\":1,"
+                    + "\"contents_url\":\"" + REPO + "/contents/src%2Ffile-" + index + ".ts?ref=" + FILE_HEAD_SHA
+                    + "\"}";
         }
 
         @Test
@@ -276,7 +280,7 @@ class GithubClientUnitActivityTest {
         }
 
         @Test
-        void listPullRequestFiles_shortList_mapsRenamesAndIsComplete() {
+        void listPullRequestFiles_shortList_mapsRenamesAndCommitsAndIsComplete() {
             // Arrange
             expectToken(PULL_REQUESTS_PERMISSIONS);
             expectGet(REPO + "/pulls/17/files?per_page=100&page=1", "[" + file(1)
@@ -288,8 +292,8 @@ class GithubClientUnitActivityTest {
 
             // Assert
             assertThat(result.files()).containsExactly(
-                    new GithubPullRequestFilePayload("src/file-1.ts", null, "modified"),
-                    new GithubPullRequestFilePayload(".claude/settings.json", "settings.json", "renamed"));
+                    new GithubPullRequestFilePayload("src/file-1.ts", null, "modified", FILE_HEAD_SHA),
+                    new GithubPullRequestFilePayload(".claude/settings.json", "settings.json", "renamed", null));
             assertThat(result.complete()).isTrue();
             server.verify();
         }
@@ -306,6 +310,7 @@ class GithubClientUnitActivityTest {
                     + "\"workflow_runs\":[{\"id\":30433642,\"name\":\"CI\",\"path\":\".github/workflows/ci.yml\","
                     + "\"event\":\"pull_request\",\"status\":\"completed\",\"conclusion\":\"failure\","
                     + "\"head_sha\":\"head-sha-1\",\"head_branch\":\"fix/ACME-17-menu\",\"run_attempt\":1,"
+                    + "\"head_repository\":{\"id\":1296269,\"full_name\":\"acme/shop\",\"private\":true},"
                     + "\"pull_requests\":[{\"number\":17,\"url\":\"x\"}],"
                     + "\"html_url\":\"https://github.com/acme/shop/actions/runs/30433642\","
                     + "\"created_at\":\"2026-11-29T09:00:00Z\",\"updated_at\":\"2026-11-29T09:20:00Z\"}]}");
@@ -316,7 +321,8 @@ class GithubClientUnitActivityTest {
             // Assert
             assertThat(result).containsExactly(new GithubWorkflowRunPayload(30433642L, "CI",
                     ".github/workflows/ci.yml", "pull_request", "completed", "failure", "head-sha-1",
-                    "fix/ACME-17-menu", 1, List.of(17), "https://github.com/acme/shop/actions/runs/30433642",
+                    "fix/ACME-17-menu", "acme/shop", 1, List.of(17),
+                    "https://github.com/acme/shop/actions/runs/30433642",
                     Instant.parse("2026-11-29T09:00:00Z"), Instant.parse("2026-11-29T09:20:00Z")));
             server.verify();
         }

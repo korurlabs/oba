@@ -152,7 +152,7 @@ class PullRequestApprovalIT extends AbstractAgentIT {
         GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(number, "Sidebar refactor",
                 GithubPullRequestState.OPEN, pullRequestAuthorLogin, Instant.parse("2026-11-30T08:00:00Z"),
                 "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number, "feature/sidebar", "main",
-                pullRequestHeadSha);
+                pullRequestHeadSha, APPROVAL_REPOSITORY, null);
         doReturn(Optional.of(pullRequest)).when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
     }
 
@@ -168,7 +168,7 @@ class PullRequestApprovalIT extends AbstractAgentIT {
     private static GithubPullRequestFileListPayload files(String... filenames) {
         List<GithubPullRequestFilePayload> files = new ArrayList<>();
         for (String filename : filenames) {
-            files.add(new GithubPullRequestFilePayload(filename, null, "modified"));
+            files.add(new GithubPullRequestFilePayload(filename, null, "modified", null));
         }
         return new GithubPullRequestFileListPayload(files, true);
     }

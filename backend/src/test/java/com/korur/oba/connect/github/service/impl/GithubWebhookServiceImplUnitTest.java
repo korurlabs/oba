@@ -162,7 +162,7 @@ class GithubWebhookServiceImplUnitTest {
             assertThat(response.published()).isTrue();
             assertThat(publishedEvent()).isEqualTo(new GithubWorkflowRunEvent(context("completed"),
                     new GithubWorkflowRunPayload(30433642L, "CI", ".github/workflows/ci.yml", "pull_request",
-                            "completed", "failure", "head-sha-1", "fix/ACME-17-menu", 2, List.of(17),
+                            "completed", "failure", "head-sha-1", "fix/ACME-17-menu", "acme/shop", 2, List.of(17),
                             "https://github.com/acme/shop/actions/runs/30433642",
                             Instant.parse("2026-11-29T09:00:00Z"), Instant.parse("2026-11-29T09:20:00Z"))));
         }

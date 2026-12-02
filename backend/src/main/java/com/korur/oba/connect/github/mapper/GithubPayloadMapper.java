@@ -11,6 +11,7 @@ import org.mapstruct.Named;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.regex.Matcher;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
@@ -114,6 +115,8 @@ public interface GithubPayloadMapper {
     @Mapping(target = "headRef", source = "pullRequest.head.ref")
     @Mapping(target = "baseRef", source = "pullRequest.base.ref")
     @Mapping(target = "headSha", source = "pullRequest.head.sha")
+    @Mapping(target = "headRepository", source = "pullRequest.head.repo.fullName")
+    @Mapping(target = "changedFiles", source = "pullRequest.changedFiles")
     GithubPullRequestPayload toPullRequestPayload(GithubApiPullRequest pullRequest, @Context String fullName);
 
     /**
@@ -207,6 +210,7 @@ public interface GithubPayloadMapper {
     @Mapping(target = "conclusion", source = "conclusion")
     @Mapping(target = "headSha", source = "headSha")
     @Mapping(target = "headBranch", source = "headBranch")
+    @Mapping(target = "headRepositoryFullName", source = "headRepository.fullName")
     @Mapping(target = "runAttempt", source = "runAttempt")
     @Mapping(target = "pullRequestNumbers", source = "pullRequests", qualifiedByName = "pullRequestNumbers")
     @Mapping(target = "htmlUrl", source = "htmlUrl")
@@ -256,12 +260,30 @@ public interface GithubPayloadMapper {
     @Mapping(target = "filename", source = "filename")
     @Mapping(target = "previousFilename", source = "previousFilename")
     @Mapping(target = "status", source = "status")
+    @Mapping(target = "commitSha", source = "contentsUrl", qualifiedByName = "contentsCommit")
     GithubPullRequestFilePayload toFilePayload(GithubApiPullRequestFile file);
 
     /**
      * Maps the changed files of one list page.
      */
     List<GithubPullRequestFilePayload> toFilePayloads(List<GithubApiPullRequestFile> files);
+
+    /**
+     * Reads the commit a changed file's entry was read from out of its contents link, for example
+     * 6dcb09b5b57875f334f61aebed695e2e4193db5e in
+     * https://api.github.com/repos/octocat/Hello-World/contents/file1.txt?ref=6dcb09b5b57875f334f61aebed695e2e4193db5e.
+     *
+     * @param contentsUrl the entry's contents link, null when GitHub left it out
+     * @return the commit SHA, or null when the link does not end with a full commit SHA as its ref
+     */
+    @Named("contentsCommit")
+    default String toContentsCommit(String contentsUrl) {
+        if (contentsUrl == null) {
+            return null;
+        }
+        Matcher matcher = GithubConstant.CONTENTS_URL_COMMIT_PATTERN.matcher(contentsUrl);
+        return matcher.find() ? matcher.group(1) : null;
+    }
 
     /**
      * Keeps the numbers of a workflow run's pull requests.
