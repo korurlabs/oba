@@ -58,6 +58,23 @@ public interface SessionLinkRepository extends JpaRepository<SessionLink, UUID>,
     int insertManualLinkIfAbsent(@Param("sessionRowId") UUID sessionRowId, @Param("kind") String kind,
             @Param("reference") String reference, @Param("url") String url, @Param("createdBy") UUID createdBy);
 
+    /**
+     * Adds the ticket link of an agent run, unless the session already has it (from the recorder, by
+     * hand or from an earlier batch of the run's session).
+     *
+     * @param kind the SessionLinkKind name
+     * @return 1 when the link was added, 0 when the session had it
+     */
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            INSERT INTO kaya.session_links (session_id, kind, reference, url, source)
+            VALUES (:sessionRowId, CAST(:kind AS session_session_link_kind_enum), :reference, :url,
+                    CAST('AGENT_RUN' AS session_session_link_source_enum))
+            ON CONFLICT (session_id, kind, reference) DO NOTHING
+            """, nativeQuery = true)
+    int insertAgentRunLinkIfAbsent(@Param("sessionRowId") UUID sessionRowId, @Param("kind") String kind,
+            @Param("reference") String reference, @Param("url") String url);
+
     List<SessionLink> findBySession_IdOrderByKindAscReferenceAsc(UUID sessionRowId);
 
     List<SessionLink> findBySession_IdInOrderByKindAscReferenceAsc(Collection<UUID> sessionRowIds);

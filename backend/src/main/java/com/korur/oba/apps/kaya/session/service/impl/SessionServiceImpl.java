@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -98,6 +99,33 @@ public class SessionServiceImpl implements SessionService {
 
     @Override
     @Transactional
+    public void linkAgentRunTicket(UUID organizationId, String sessionId, String ticketKey) {
+        Optional<Session> found = sessionQueryService.findEntityBySessionId(organizationId, sessionId);
+        if (found.isEmpty()) {
+            // Deleted since the update that triggered the link; a deleted session has no links to keep.
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.AGENT_RUN_LINK_SESSION_GONE,
+                    sessionId, organizationId);
+            return;
+        }
+        Session session = found.get();
+        if (!KAZAN_TICKET.matcher(ticketKey).matches()) {
+            // The recorder skips a ticket of another shape too; the link would point nowhere.
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.AGENT_RUN_LINK_KEY_INVALID,
+                    ticketKey, session.getId());
+            return;
+        }
+        int added = sessionLinkRepository.insertAgentRunLinkIfAbsent(session.getId(), SessionLinkKind.KAZAN_TICKET.name(),
+                ticketKey, ticketUrlOf(session, ticketKey));
+        if (added == 0) {
+            return;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.AGENT_RUN_LINK_ADDED,
+                ticketKey, session.getId());
+        publishUpdated(session);
+    }
+
+    @Override
+    @Transactional
     public void deleteSession(User user, UUID organizationId, String sessionId) {
         // The transcript is the record of what a run did, so an agent never erases one, not even its own.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_SESSION_DELETE);
@@ -128,15 +156,23 @@ public class SessionServiceImpl implements SessionService {
             if (!KAZAN_TICKET.matcher(reference).matches()) {
                 throw invalidReference(session, kind, reference, SessionConstant.LINK_RULE_KAZAN_TICKET);
             }
-            String template = repositoryQueryService.getEntityById(session.getOrganizationId(), session.getRepositoryId())
-                    .getTicketUrlTemplate();
-            String url = template == null ? null : template.replace(SessionConstant.TICKET_URL_KEY_PLACEHOLDER, reference);
-            return url != null && url.length() > SessionConstant.LINK_URL_MAX_LENGTH ? null : url;
+            return ticketUrlOf(session, reference);
         }
         if (!PULL_REQUEST_URL.matcher(reference).matches()) {
             throw invalidReference(session, kind, reference, SessionConstant.LINK_RULE_PULL_REQUEST);
         }
         return reference;
+    }
+
+    /**
+     * The URL of a ticket link: the repository's template with the key filled in, as the recorder's links
+     * have, left out when the repository has no template or the URL would not fit the column.
+     */
+    private String ticketUrlOf(Session session, String ticketKey) {
+        String template = repositoryQueryService.getEntityById(session.getOrganizationId(), session.getRepositoryId())
+                .getTicketUrlTemplate();
+        String url = template == null ? null : template.replace(SessionConstant.TICKET_URL_KEY_PLACEHOLDER, ticketKey);
+        return url != null && url.length() > SessionConstant.LINK_URL_MAX_LENGTH ? null : url;
     }
 
     private ValidationException invalidReference(Session session, SessionLinkKind kind, String reference, String rule) {
