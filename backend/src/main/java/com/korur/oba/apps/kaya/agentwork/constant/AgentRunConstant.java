@@ -203,15 +203,9 @@ public final class AgentRunConstant {
             List.of(AgentRunKind.CI_FIX, AgentRunKind.FIX, AgentRunKind.BUILD, AgentRunKind.PLAN);
 
     /**
-     * The statuses a plan or build run moves its ticket out of, to IN_PROGRESS, when it starts.
+     * The statuses a run moves its ticket out of, to IN_PROGRESS, when it starts.
      */
     public static final Set<AgentTicketStage> STATUSES_LEFT_ON_START = Set.of(AgentTicketStage.TODO);
-
-    /**
-     * The statuses a fix run moves its ticket out of, to IN_PROGRESS, when it starts: a fix works on a
-     * pull request that is usually in review.
-     */
-    public static final Set<AgentTicketStage> STATUSES_LEFT_ON_FIX_START = Set.of(AgentTicketStage.TODO, AgentTicketStage.IN_REVIEW);
 
     /**
      * The statuses a failed run moves its ticket out of, back to TODO. A ticket a person moved elsewhere,
@@ -350,10 +344,7 @@ public final class AgentRunConstant {
     public static final String FIELD_PLAN_ID = "planId";
     public static final String FIELD_VERSION_NUMBER = "versionNumber";
     public static final String FIELD_LATEST_VERSION_NUMBER = "latestVersionNumber";
-    public static final String FIELD_COMMENT_KIND = "commentKind";
-    public static final String FIELD_COMMENT_ID = "commentId";
     public static final String FIELD_WAITING_FOR_TICKET_ID = "waitingForTicketId";
-    public static final String FIELD_FIX_RUNS = "fixRuns";
     public static final String COMMENT_BUILD_WAITS = "Build waits for %s: shared files %s";
     public static final String COMMENT_PLAN_REJECTED_TOO_OFTEN = "Plan v%d was rejected. The ticket has %d rejected "
             + "plan versions, so no new plan run is queued. Clarify the ticket, then press Start on "

@@ -273,8 +273,13 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         assertThat(agentRunRepository.findAllByWaitingForTicketIdAndState(blocking, AgentRunState.QUEUED)).isEmpty();
     }
 
+    /**
+     * A PLAN run created after a moment is found for its ticket and kind, in any state: a run of another kind
+     * is not, and neither is the run when the moment lies after its creation. This is the check that keeps a
+     * plan decision from queuing a second replan.
+     */
     @Test
-    void existsByTicketIdAndKindAndCreatedAtAfter_ciFixRunSinceThePush_isFoundOnlyAfterIt() {
+    void existsByTicketIdAndKindAndCreatedAtAfter_planRunSinceTheDecision_isFoundOnlyAfterIt() {
         // Arrange
         UUID organization = organization();
         UUID owner = human();
@@ -285,16 +290,16 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
                 .ticketId(ticket)
                 .agentUserId(agent(organization, owner))
                 .agentOwnerUserId(owner)
-                .kind(AgentRunKind.CI_FIX)
+                .kind(AgentRunKind.PLAN)
                 .state(AgentRunState.FAILED)
                 .build());
 
         // Act and Assert
-        assertThat(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticket, AgentRunKind.CI_FIX, before))
+        assertThat(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticket, AgentRunKind.PLAN, before))
                 .isTrue();
-        assertThat(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticket, AgentRunKind.FIX, before))
+        assertThat(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticket, AgentRunKind.BUILD, before))
                 .isFalse();
-        assertThat(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticket, AgentRunKind.CI_FIX,
+        assertThat(agentRunRepository.existsByTicketIdAndKindAndCreatedAtAfter(ticket, AgentRunKind.PLAN,
                 now().plusSeconds(60))).isFalse();
     }
 

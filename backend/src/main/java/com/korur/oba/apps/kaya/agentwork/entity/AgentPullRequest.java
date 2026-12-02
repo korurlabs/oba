@@ -26,7 +26,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
-import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
@@ -148,15 +147,6 @@ public class AgentPullRequest extends BaseEntity {
     private int ciRoundsUsed = 0;
 
     /**
-     * Workflow runs that failed on the head when its verdict turned RED,
-     * which the brief of a CI fix run serves; null on any other verdict and
-     * after the head moves.
-     */
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "ci_failures", columnDefinition = "jsonb", nullable = true)
-    private List<AgentCiFailure> ciFailures;
-
-    /**
      * Number of runs fired to fix review comments.
      */
     @Builder.Default
@@ -215,12 +205,4 @@ public class AgentPullRequest extends BaseEntity {
      */
     @Column(name = "held_paths", columnDefinition = "TEXT[]", nullable = true)
     private String[] heldPaths;
-
-    /**
-     * Head commit SHA the run was held on, whose changed files {@link #heldPaths} names; null when no
-     * run is held. A release on another head reads the files of that head again.
-     */
-    @JdbcTypeCode(SqlTypes.CHAR)
-    @Column(name = "held_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
-    private String heldHeadSha;
 }

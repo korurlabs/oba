@@ -23,12 +23,8 @@ import com.korur.oba.shrine.agent.constant.AgentConstant;
  * and a file named AGENTS.md, CLAUDE.md, CLAUDE.local.md or .mcp.json in any
  * directory.
  *
- * One list serves both places that guard against a branch steering its own
- * next run: the pull request approval view lists the matching paths, so the
- * approver sees that the pull request changes what the next agent reads, and
- * a fix run that oba would fire by itself on such a pull request waits for a
- * person instead. Two lists could drift apart, and a path missing from the
- * hold would let a run follow the changed text before anyone looked.
+ * The pull request approval view lists the matching paths, so the approver
+ * sees that the pull request changes what the next agent reads.
  *
  * The directory itself counts, not only the files below it, because GitHub
  * lists a symbolic link or a submodule as one changed path: a link named

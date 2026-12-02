@@ -10,40 +10,23 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
-import java.time.Clock;
-import java.time.ZoneOffset;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
-import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
-import com.korur.oba.connect.github.constant.GithubConstant;
-import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
-import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
-import com.korur.oba.connect.github.dto.event.GithubIssueCommentEvent;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
-import com.korur.oba.connect.github.dto.event.GithubPullRequestReviewEvent;
 import com.korur.oba.connect.github.dto.event.GithubWorkflowRunEvent;
-import com.korur.oba.dojo.logging.service.LoggingService;
 
-import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.AT;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.HEAD_SHA;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.REPOSITORY;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.context;
-import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.issueComment;
-import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.review;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.workflowRun;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AgentRunGithubListenerUnitTest {
@@ -53,18 +36,11 @@ class AgentRunGithubListenerUnitTest {
     @Mock
     private AgentPullRequestService agentPullRequestService;
 
-    @Mock
-    private ReviewEventFilter reviewEventFilter;
-
-    @Mock
-    private LoggingService loggingService;
-
     private AgentRunGithubListener listener;
 
     @BeforeEach
     void setUp() {
-        listener = new AgentRunGithubListener(agentPullRequestService, reviewEventFilter,
-                Clock.fixed(AT, ZoneOffset.UTC), loggingService);
+        listener = new AgentRunGithubListener(agentPullRequestService);
     }
 
     @Test
@@ -103,37 +79,6 @@ class AgentRunGithubListenerUnitTest {
     }
 
     @Test
-    void onReview_countingReview_recordsTheMomentItWasWritten() {
-        GithubDeliveryContext context = context(ORGANIZATION_ID, "submitted");
-        GithubReviewPayload review = review("changes_requested", "Rename it", "User");
-        when(reviewEventFilter.countsReview(review)).thenReturn(true);
-
-        listener.onReview(new GithubPullRequestReviewEvent(context, 7, HEAD_SHA, review));
-
-        verify(agentPullRequestService).applyCountingEvent(ORGANIZATION_ID, context.deliveryId(),
-                GithubConstant.EVENT_PULL_REQUEST_REVIEW, REPOSITORY, 7, AT);
-    }
-
-    @Test
-    void onReview_reviewThatDoesNotCount_changesNothing() {
-        GithubReviewPayload review = review("approved", null, "User");
-        when(reviewEventFilter.countsReview(review)).thenReturn(false);
-
-        listener.onReview(new GithubPullRequestReviewEvent(context(ORGANIZATION_ID, "submitted"), 7, HEAD_SHA, review));
-
-        verifyNoInteractions(agentPullRequestService);
-    }
-
-    @Test
-    void onIssueComment_editedComment_changesNothing() {
-        GithubIssueCommentPayload comment = issueComment("ada-dev", "Typo", "User");
-
-        listener.onIssueComment(new GithubIssueCommentEvent(context(ORGANIZATION_ID, "edited"), 7, comment));
-
-        verifyNoInteractions(agentPullRequestService, reviewEventFilter);
-    }
-
-    @Test
     void onWorkflowRun_completed_readsTheVerdictOfItsHead() {
         GithubDeliveryContext context = context(ORGANIZATION_ID, "completed");
 
@@ -148,17 +93,6 @@ class AgentRunGithubListenerUnitTest {
                 workflowRun(HEAD_SHA, "queued", null)));
 
         verify(agentPullRequestService, never()).applyWorkflowRun(any(), anyString(), anyString(), anyString());
-    }
-
-    @Test
-    void onFireRequested_queueFails_logsTheErrorWithoutThrowing() {
-        RuntimeException failure = new IllegalStateException("database down");
-        doThrow(failure).when(agentPullRequestService).queuePendingFixes(ORGANIZATION_ID);
-        UUID agentUserId = UUID.randomUUID();
-
-        assertDoesNotThrow(() -> listener.onFireRequested(new AgentRunFireRequestedEvent(ORGANIZATION_ID, agentUserId)));
-
-        verify(loggingService).error(any(), any(), anyString(), eq(failure), eq(ORGANIZATION_ID), eq(agentUserId));
     }
 
     @Test

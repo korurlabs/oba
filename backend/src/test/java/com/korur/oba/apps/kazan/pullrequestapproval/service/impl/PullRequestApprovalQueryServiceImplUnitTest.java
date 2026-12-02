@@ -92,7 +92,7 @@ class PullRequestApprovalQueryServiceImplUnitTest {
     private static GithubPullRequestFileListPayload files(boolean complete, String... paths) {
         List<GithubPullRequestFilePayload> files = new ArrayList<>();
         for (String path : paths) {
-            files.add(new GithubPullRequestFilePayload(path, null, "modified", null));
+            files.add(new GithubPullRequestFilePayload(path, null, "modified"));
         }
         return new GithubPullRequestFileListPayload(files, complete);
     }

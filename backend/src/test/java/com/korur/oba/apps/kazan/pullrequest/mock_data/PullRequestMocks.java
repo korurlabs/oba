@@ -46,8 +46,7 @@ public final class PullRequestMocks {
     public static GithubPullRequestPayload pullRequest(int number, String title, String headRef) {
         return new GithubPullRequestPayload(number, title, GithubPullRequestState.OPEN, "ada-dev",
                 Instant.parse("2026-10-27T08:00:00Z"), "https://github.com/" + REPOSITORY_FULL_NAME + "/pull/" + number,
-                headRef, "main", "0123456789abcdef0123456789abcdef01234567", REPOSITORY_FULL_NAME,
-                null);
+                headRef, "main", "0123456789abcdef0123456789abcdef01234567", REPOSITORY_FULL_NAME);
     }
 
     public static PullRequestShareCreateRequest createRequest(PullRequestShareStatus status, String note,

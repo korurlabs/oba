@@ -14,9 +14,6 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
-import com.korur.oba.connect.github.dto.GithubIssueCommentPayload;
-import com.korur.oba.connect.github.dto.GithubReviewCommentPayload;
-import com.korur.oba.connect.github.dto.GithubReviewPayload;
 import com.korur.oba.connect.github.dto.GithubWorkflowRunPayload;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
 
@@ -29,7 +26,6 @@ public final class AgentPullRequestMocks {
     public static final String HEAD_BRANCH = "feat/loop";
     public static final String HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
     public static final String OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98";
-    public static final String MARKER = "<!-- kaya-agent:4f1c2c1e-0000-4000-8000-000000000001 -->";
     public static final Instant AT = Instant.parse("2026-11-30T10:00:00Z");
 
     private AgentPullRequestMocks() {
@@ -50,21 +46,6 @@ public final class AgentPullRequestMocks {
         return new GithubWorkflowRunPayload(1L, "CI", ".github/workflows/ci.yml", "pull_request", status, conclusion,
                 headSha, headBranch, headRepositoryFullName, 1, List.of(7),
                 "https://github.com/" + REPOSITORY + "/actions/runs/1", AT, AT);
-    }
-
-    public static GithubReviewPayload review(String state, String body, String authorType) {
-        return new GithubReviewPayload(11L, "reviewer-one", authorType, state, body, HEAD_SHA,
-                "https://github.com/" + REPOSITORY + "/pull/7#review-11", AT);
-    }
-
-    public static GithubReviewCommentPayload reviewComment(String body, String authorType) {
-        return new GithubReviewCommentPayload(12L, 11L, null, "reviewer-one", authorType, body, "src/menu.ts", HEAD_SHA,
-                "https://github.com/" + REPOSITORY + "/pull/7#discussion_r12", AT);
-    }
-
-    public static GithubIssueCommentPayload issueComment(String login, String body, String authorType) {
-        return new GithubIssueCommentPayload(13L, login, authorType, body,
-                "https://github.com/" + REPOSITORY + "/pull/7#issuecomment-13", AT);
     }
 
     /**

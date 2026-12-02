@@ -111,12 +111,6 @@ class GithubClientUnitTest {
                 + "\"head\":{\"ref\":\"feat/KAI-12-thing\"},\"base\":{\"ref\":\"main\"}}";
     }
 
-    /** A pull request as its detail endpoint answers it, which also counts the files it changes. */
-    private static String detailPull(int number, int changedFiles) {
-        String pull = pull(number, "feat: x", "open", false, null);
-        return pull.substring(0, pull.length() - 1) + ",\"changed_files\":" + changedFiles + "}";
-    }
-
     private static String repositories(int total, String... repos) {
         return "{\"total_count\":" + total + ",\"repositories\":[" + String.join(",", repos) + "]}";
     }
@@ -477,14 +471,13 @@ class GithubClientUnitTest {
         void getPullRequest_exists_returnsBranchesAndBuiltUrl() {
             // Arrange
             expectToken();
-            expectGet(API + "/repos/senseylabs/village/pulls/688", detailPull(688, 3));
+            expectGet(API + "/repos/senseylabs/village/pulls/688", pull(688, "feat: x", "open", false, null));
 
             // Act
             Optional<GithubPullRequestPayload> result = client.getPullRequest(FULL_NAME, 688);
 
             // Assert
             assertThat(result).isPresent();
-            assertThat(result.get().changedFiles()).isEqualTo(3);
             assertThat(result.get().headRef()).isEqualTo("feat/KAI-12-thing");
             assertThat(result.get().baseRef()).isEqualTo("main");
             assertThat(result.get().url()).isEqualTo("https://github.com/senseylabs/village/pull/688");

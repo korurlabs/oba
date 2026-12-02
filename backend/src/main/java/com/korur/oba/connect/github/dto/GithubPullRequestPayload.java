@@ -26,8 +26,6 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
  * @param headRepository the "owner/name" of the repository the head branch is in, which differs from the
  *                       pull request's own repository for a pull request from a fork; null when GitHub no
  *                       longer has that repository, as for a deleted fork
- * @param changedFiles   how many files it changes, as GitHub counts them on headSha; null when GitHub leaves
- *                       it out, as its list of pull requests does
  */
 public record GithubPullRequestPayload(
         int number,
@@ -39,7 +37,6 @@ public record GithubPullRequestPayload(
         String headRef,
         String baseRef,
         String headSha,
-        String headRepository,
-        Integer changedFiles
+        String headRepository
 ) {
 }

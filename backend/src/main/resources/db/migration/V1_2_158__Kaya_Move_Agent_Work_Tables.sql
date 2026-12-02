@@ -92,48 +92,16 @@
 --       the files it may change and the SHA-256 of the ticket text the run
 --       read. A build run and the pull request it opens point at the row of
 --       the version they build (agent_runs.plan_id, agent_pull_requests.plan_id).
---   kaya.agent_runs.classified_head_sha holds, for a FIX or CI_FIX run, the
---       head commit of its pull request whose changed files oba read for agent
---       configuration: the head oba had recorded when it queued or released
---       the run. Right before the fire oba reads the pull request's head on
---       GitHub; when it differs, oba reads the changed files again and either
---       records the new head here or, when they change agent configuration or
---       cannot be read, holds the run instead of firing it. The run's brief
---       serves this head, so the session checks out that commit and not a
---       later push to the branch. NULL on every existing row, on PLAN and
---       BUILD runs, and on a fix run queued before its pull request reported a
---       head; the check before the fire then reads the files of the head
---       GitHub names.
---   kaya.agent_pull_requests.ci_failures holds the GitHub Actions workflow
---       runs that failed on the head of an agent run's pull request when its
---       CI verdict turned RED: per run the workflow name and the link to the
---       run on github.com, as a JSON array. The brief of a CI_FIX run serves
---       them, so the session starts from the checks that failed instead of
---       guessing. The list is stored on the pull request, not on the CI_FIX
---       run, because the verdict is read once per head while a CI_FIX run is
---       also queued later, when a run on the ticket ends, a person releases a
---       held run or retries a failed one; each of those reads the same list. A
---       push of a new head clears the column with the verdict, so a brief
---       never names failures of an older head. NULL on any head whose verdict
---       is not RED; a CI_FIX brief then serves an empty list.
---   kaya.agent_pull_requests.held_head_sha holds the head commit a FIX or
---       CI_FIX run was held on: the head whose changed files held_paths names.
---       A person's release compares it with the head oba has recorded since.
---       When they differ, the release reads the pull request's changed files
---       on GitHub again and holds the run again, on the newer head, when they
---       change agent configuration or cannot be read in full; when the head
---       moves again during that read, the hold stays. NULL whenever no run is
---       held.
 --   kaya.agent_pull_request_deliveries records each GitHub webhook delivery
 --       that changed a pull request an agent run opened: a push, a merge or
---       close, a review comment that counts, or a finished workflow run.
+--       close, or a finished workflow run.
 --       GitHub sends a delivery again with the same delivery ID when it is
 --       redelivered by hand or by a retry. The row is written in the
 --       transaction that applies the delivery, and github_delivery_id is
 --       unique, so a redelivery finds its row and changes nothing twice: an
---       old push never moves the head back and a failed workflow run never
---       queues a second fix. A delivery whose change fails rolls its row back
---       with it, so a redelivery applies it then.
+--       old push never moves the head back and a finished workflow run never
+--       posts its CI verdict twice. A delivery whose change fails rolls its
+--       row back with it, so a redelivery applies it then.
 --
 -- Every reference to a ticket goes through kaya.agent_tickets, Kaya's own
 -- copy, instead of kazan.tickets; the previous migration copied every ticket
@@ -263,13 +231,8 @@ ALTER TABLE kaya.agent_pull_requests
 -- =====================================================
 
 ALTER TABLE kaya.agent_runs
-    ADD COLUMN classified_head_sha CHAR(40),
     ADD COLUMN release_number INTEGER,
     ADD CONSTRAINT agent_runs_release_number_ck CHECK (release_number IS NULL OR release_number >= 1);
-
-ALTER TABLE kaya.agent_pull_requests
-    ADD COLUMN ci_failures JSONB,
-    ADD COLUMN held_head_sha CHAR(40);
 
 -- =====================================================
 -- 9. Identify AGENT plans by their ticket

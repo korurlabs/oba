@@ -236,20 +236,6 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
               @Param("releaseNumber") Integer releaseNumber);
 
     /**
-     * Records the head whose changed files were read again right before a fix run's fire, while the
-     * run is still QUEUED.
-     *
-     * @param id      the run
-     * @param headSha the head the files were read on
-     * @param queued  the state the run must still be in
-     * @return 1 when the run was still QUEUED
-     */
-    @Modifying
-    @Query("UPDATE AgentRun r SET r.classifiedHeadSha = :headSha WHERE r.id = :id AND r.state = :queued")
-    int recordClassifiedHead(@Param("id") UUID id, @Param("headSha") String headSha,
-                             @Param("queued") AgentRunState queued);
-
-    /**
      * Ends an open run as CANCELLED, FAILED or TIMED_OUT with its reason.
      *
      * @param id         the run
@@ -335,21 +321,6 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
      * @return every run of the ticket, newest first
      */
     List<AgentRun> findAllByTicketIdOrderByCreatedAtDesc(UUID ticketId);
-
-    /**
-     * Finds when the ticket's newest run of one kind that took its review comments was created: a run
-     * still QUEUED or one that started. A run cancelled before it started never served its comments,
-     * so it is left out and they count again.
-     *
-     * @param ticketId the ticket
-     * @param kind     the run kind, FIX for the runs that serve review comments
-     * @param queued   the QUEUED state
-     * @return the creation time, or empty when no such run exists
-     */
-    @Query("SELECT MAX(r.createdAt) FROM AgentRun r WHERE r.ticketId = :ticketId AND r.kind = :kind "
-            + "AND (r.startedAt IS NOT NULL OR r.state = :queued)")
-    Optional<Instant> findLatestServedCreatedAt(@Param("ticketId") UUID ticketId, @Param("kind") AgentRunKind kind,
-                                                @Param("queued") AgentRunState queued);
 
     /**
      * Reads a run's state from the database, never from the persistence context, so a caller that loaded

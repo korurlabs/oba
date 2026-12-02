@@ -13,7 +13,6 @@ import java.util.Locale;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
-import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.connect.github.dto.GithubWorkflowRunPayload;
@@ -21,8 +20,7 @@ import com.korur.oba.connect.github.dto.GithubWorkflowRunPayload;
 /**
  * The CI verdict on the head of a pull request an agent run opened, read from the GitHub Actions
  * workflow runs of that pull request's own branch on that commit:
- * - RED as soon as one run finished with a conclusion that does not pass, whatever the others do,
- *   so a fix can start without waiting for slow workflows;
+ * - RED as soon as one run finished with a conclusion that does not pass, whatever the others do;
  * - GREEN when there is at least one run and every run finished with success, skipped or neutral;
  * - NONE when no run exists on the head once the wait after the push is over, so a repository
  *   without CI does not keep a ticket from review;
@@ -34,9 +32,6 @@ import com.korur.oba.connect.github.dto.GithubWorkflowRunPayload;
  * repository on the same commit. Such a run, which a maintainer may never approve, must not turn
  * the verdict red or keep it pending. A run whose head repository GitHub leaves out is not counted
  * either, since nothing shows it is the pull request's own.
- *
- * Kaya, not the agent's session, counts the CI_FIX rounds, and {@link #hasFixRoundLeft} is the
- * cap: a failing fix stops after the configured rounds and a person takes over.
  *
  * @param state      the verdict
  * @param failedRuns the finished runs that did not pass, empty unless the verdict is RED
@@ -79,28 +74,6 @@ public record CiVerdict(AgentPullRequestCiState state, List<GithubWorkflowRunPay
             return new CiVerdict(waitOver ? AgentPullRequestCiState.NONE : AgentPullRequestCiState.PENDING, List.of());
         }
         return new CiVerdict(allPassed ? AgentPullRequestCiState.GREEN : AgentPullRequestCiState.PENDING, List.of());
-    }
-
-    /**
-     * The failed runs as a CI fix run's brief names them: the workflow and its run on GitHub.
-     *
-     * @return one entry per failed run, empty unless the verdict is RED
-     */
-    public List<AgentCiFailure> failures() {
-        return failedRuns.stream()
-                .map((GithubWorkflowRunPayload run) -> new AgentCiFailure(run.name(), run.htmlUrl()))
-                .toList();
-    }
-
-    /**
-     * Tells whether Kaya may queue another CI_FIX run for the pull request.
-     *
-     * @param roundsUsed the CI_FIX runs queued for the pull request since the count was last reset
-     * @param maxRounds  the cap
-     * @return true while rounds are left
-     */
-    public static boolean hasFixRoundLeft(int roundsUsed, int maxRounds) {
-        return roundsUsed < maxRounds;
     }
 
     private static boolean isOwnRunOnHead(GithubWorkflowRunPayload run, AgentPullRequest pullRequest) {

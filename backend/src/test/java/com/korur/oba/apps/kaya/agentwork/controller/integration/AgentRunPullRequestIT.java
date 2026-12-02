@@ -79,7 +79,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
         doReturn(new GithubCommitListPayload(List.of(new GithubCommitPayload(headSha, "agent-bot", "Build")), true))
                 .when(githubClient).listPullRequestCommits(APPROVAL_REPOSITORY, number);
         doReturn(new GithubPullRequestFileListPayload(
-                List.of(new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified", headSha)), true))
+                List.of(new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified")), true))
                 .when(githubClient).listPullRequestFiles(APPROVAL_REPOSITORY, number);
         doReturn(true).when(githubApprovalsClient).isConfigured();
 
@@ -99,7 +99,7 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
         String branch = "claude/" + jdbcTemplate.queryForObject("SELECT lower(key) FROM kazan.tickets WHERE id = ?::uuid",
                 String.class, build.ticketId());
         doReturn(Optional.of(new GithubPullRequestPayload(number, "Build", GithubPullRequestState.OPEN, "agent-bot",
-                Instant.parse("2026-11-30T08:00:00Z"), url, branch, "main", headSha, headRepository, 1)))
+                Instant.parse("2026-11-30T08:00:00Z"), url, branch, "main", headSha, headRepository)))
                 .when(githubClient).getPullRequest(APPROVAL_REPOSITORY, number);
     }
 

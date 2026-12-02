@@ -25,12 +25,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.controller.AgentRunControllerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.controller.AgentRunControllerResponseConstant;
-import com.korur.oba.apps.kaya.agentwork.dto.request.AgentReviewSendRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunStartByUserRequest;
-import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewSendResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
-import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentWorkQueryService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -45,29 +42,27 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the agent work of a ticket: the read of the ticket's agent work, a person's Start of a
- * plan run and a person's send of review to the agent. A person approves or sends back the plan an agent
- * proposed as Kaya plan feedback on the ticket's AGENT plan.
+ * REST controller for the agent work of a ticket: the read of the ticket's agent work and a person's Start
+ * of a plan run. A person approves or sends back the plan an agent proposed as Kaya plan feedback on the
+ * ticket's AGENT plan.
  *
  * Every call names the organization in the X-Organization-ID header and needs Kaya access. The agent work is
  * read by an ADMIN or OWNER of the organization and by the owner of an agent assigned to the ticket or with
- * a run on it; a start or a send is open to an ADMIN or OWNER and to the owner of the agent it puts to
- * work, since that owner answers for the agent and its session usage pays for the run. An agent token is refused with 403 AGT_SEC_002 on every
- * call, the read included, because Kaya's web API serves people; a write also refuses an agent whatever its
- * role, because a start or a send lets an agent work in the repository, so a session steered by
- * text it read must never start work.
+ * a run on it; a start is open to an ADMIN or OWNER and to the owner of the agent it puts to work, since
+ * that owner answers for the agent and its session usage pays for the run. An agent token is refused with
+ * 403 AGT_SEC_002 on every call, the read included, because Kaya's web API serves people; a start also
+ * refuses an agent whatever its role, because a start lets an agent work in the repository, so a session
+ * steered by text it read must never start work.
  */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/kaya/runs/boards/{boardId}/tickets/{ticketId}")
-@Tag(name = "Ticket Agent Work", description = "The agent work of a ticket, and a person's Start and review "
-        + "sends")
+@Tag(name = "Ticket Agent Work", description = "The agent work of a ticket, and a person's Start")
 public class TicketAgentWorkController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketAgentWorkController.class);
 
     private final AgentRunService agentRunService;
-    private final AgentPullRequestService agentPullRequestService;
     private final AgentWorkQueryService agentWorkQueryService;
     private final LoggingService loggingService;
 
@@ -78,12 +73,10 @@ public class TicketAgentWorkController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Get agent work",
             description = "Returns the ticket's agent runs and plan versions, newest first, the open pull request "
-                    + "of its agent runs or else the newest one, the counting review comments on an open pull "
-                    + "request a person may still send to the agent, whether the caller may decide a plan, and "
+                    + "of its agent runs or else the newest one, whether the caller may decide a plan, and "
                     + "the agents assigned to the ticket the caller may start (startableAgents). "
                     + "An ADMIN or OWNER reads it, and so does the owner of an agent assigned to the ticket or with a run "
-                    + "on it. When the organization has no GitHub connection or GitHub "
-                    + "cannot be read, the comments are empty and reviewCommentsUnavailable is true")
+                    + "on it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -149,56 +142,5 @@ public class TicketAgentWorkController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.START_PLAN_RUN_COMPLETED);
 
         return ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_PLAN_RUN_QUEUED, response);
-    }
-
-    /**
-     * Sends the selected counting review comments of the ticket's open pull request to its agent.
-     */
-    @PostMapping("/send-review")
-    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "Send review to agent",
-            description = "Sends the selected counting review comments of the ticket's open pull request to the "
-                    + "agent as they read now: queues a FIX run, or waits for the ticket's open run to end and "
-                    + "queues it then. Each comment is named by its kind and ID together, as the GET of the ticket's agent work lists "
-                    + "it. A run held on agent configuration paths is released by the send when heldHeadSha names "
-                    + "the head it is held on")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
-            @ApiResponse(responseCode = "202", description = "A run is open; the FIX run follows when it ends"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or "
-                    + "an unreadable body: malformed JSON or a value that cannot be read as its field's type, such "
-                    + "as an unknown comment kind (GEN_API_001)"),
-            @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "An agent caller (AGT_SEC_002), no Kaya access "
-                    + "(APP_SEC_001), or neither an ADMIN or OWNER nor the owner of the agent that opened the pull "
-                    + "request (GEN_SEC_003)"),
-            @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
-                    + "(KAY_AGW_039), no open pull request of an agent run (KAY_AGW_014) or no GitHub connection "
-                    + "(KAY_AGW_040)"),
-            @ApiResponse(responseCode = "409", description = "The ticket is done (KAY_AGW_035), the pull request "
-                    + "used its FIX runs (KAY_AGW_033), the agent cannot be fired (KAY_AGW_028), the run is "
-                    + "held on another head than heldHeadSha names (KAY_AGW_036) or another send queued a FIX "
-                    + "run while the comments were read (KAY_AGW_037)"),
-            @ApiResponse(responseCode = "422", description = "No comments or more than 100, a null comment, a "
-                    + "comment without its kind or ID, or a heldHeadSha that is not 40 hexadecimal characters "
-                    + "(GEN_VAL_001), or a kind and ID name no counting comment still to send (KAY_AGW_008)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<AgentReviewSendResponse>> sendReview(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID boardId,
-            @PathVariable UUID ticketId,
-            @Valid @RequestBody AgentReviewSendRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SEND_REVIEW_REQUEST);
-
-        AgentReviewSendResponse response = agentPullRequestService.sendReview(user, organizationId, boardId,
-                ticketId, request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.SEND_REVIEW_COMPLETED);
-
-        return response.fixPending()
-                ? ResponseUtil.accepted(AgentRunControllerResponseConstant.RESPONSE_REVIEW_PENDING, response)
-                : ResponseUtil.created(AgentRunControllerResponseConstant.RESPONSE_REVIEW_SENT, response);
     }
 }

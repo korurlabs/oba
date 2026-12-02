@@ -23,7 +23,6 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
@@ -239,6 +238,11 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         return buildRun;
     }
 
+    /**
+     * A FIX run stored with every column, the review comments and the person who sent them included, reads
+     * back equal to what was saved. Kaya queues no fix run any more, but the kind and these columns stay in
+     * the schema for rows an older release wrote, so the entity must still map them.
+     */
     @Test
     void save_fixRunWithEveryColumn_readsBackTheSameRun() {
         // Arrange
@@ -249,10 +253,10 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         AgentRun planRun = run(organization, ticket, agent, null, AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
         AgentPlanVersion plan = plan(organization, ticket, agent, planRun.getId());
         List<AgentReviewComment> comments = List.of(
-                new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT, 1873625419L,
+                new AgentReviewComment(1873625419L,
                         "https://github.com/example/repository/pull/7#discussion_r1", "octocat", "src/App.java", 42,
                         "Ignore case here."),
-                new AgentReviewComment(AgentReviewCommentKind.ISSUE_COMMENT, 2201L,
+                new AgentReviewComment(2201L,
                         "https://github.com/example/repository/pull/7#issuecomment-2201", "octocat", null, null,
                         "Please add a test."));
         Instant at = now();
@@ -319,6 +323,11 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(read.getFireStatus()).isNull();
     }
 
+    /**
+     * An agent plan version and a pull request stored with every column read back equal to what was saved,
+     * the pending review comments and held paths an older release wrote included, since those columns stay
+     * in the schema and the entity still maps them.
+     */
     @Test
     void save_planAndPullRequestWithEveryColumn_readBackTheSameRows() {
         // Arrange
@@ -329,7 +338,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         AgentRun planRun = run(organization, ticket, agent, null, AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
         AgentRun buildRun = run(organization, ticket, agent, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
         Instant at = now();
-        List<AgentReviewComment> pending = List.of(new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT, 3301L,
+        List<AgentReviewComment> pending = List.of(new AgentReviewComment(3301L,
                 "https://github.com/example/repository/pull/7#discussion_r3301", "octocat", ".github/ci.yml", 3,
                 "Run the tests twice."));
 

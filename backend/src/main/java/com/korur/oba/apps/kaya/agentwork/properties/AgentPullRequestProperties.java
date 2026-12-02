@@ -24,12 +24,6 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 public class AgentPullRequestProperties {
 
     /**
-     * CI_FIX runs Kaya queues by itself for one pull request. Kaya, not the session, counts them,
-     * so a fix that keeps failing stops and a person takes over.
-     */
-    private int maxCiRounds = 2;
-
-    /**
      * Whether the scheduled sweep runs. Tests that drive the sweep step by step turn it off, so a
      * scheduled sweep never changes their runs between two steps.
      */

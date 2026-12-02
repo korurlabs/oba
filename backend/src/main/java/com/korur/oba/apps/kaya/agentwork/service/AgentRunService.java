@@ -62,8 +62,6 @@ public interface AgentRunService {
      * run is the QUEUED run that was never fired and waits for nothing, ordered CI_FIX, FIX, BUILD, PLAN,
      * then oldest first. Nothing is claimed while the agent has as many busy runs as it may, or its
      * routine used its fires of the hour. A run whose ticket was deleted meanwhile is cancelled instead.
-     * A FIX or CI_FIX run whose pull request's head moved since it was queued is checked again first,
-     * and held instead of fired when the new head changes agent configuration.
      *
      * @param organizationId the organization of the agent
      * @param agentUserId    the agent
@@ -199,16 +197,8 @@ public interface AgentRunService {
 
     /**
      * Queues the ticket's newest run again for a person, when it FAILED, TIMED_OUT or was CANCELLED: the
-     * same kind for the same agent, a BUILD, FIX or CI_FIX run on the same APPROVED plan and a FIX run
-     * with the same review comments. A CI_FIX retry gives the open pull request its CI rounds back, and a
-     * PLAN retry counts against the ticket's PLAN runs of the day. The run is fired after the commit.
-     *
-     * When the open pull request of a ticket that is not DONE holds a FIX or CI_FIX run because it changes
-     * agent configuration, the retry releases that run instead, through
-     * {@link AgentPullRequestService#releaseHeldRun}, and queues the held kind.
-     * A run held after the retry read the ticket, while a FIX retry waited for the pull request and ticket
-     * locks, is not released: the person has not seen its paths, and a held FIX run's review comments
-     * already wait as the pull request's pending fix.
+     * same kind for the same agent, and a run after the plan on the same APPROVED plan. A PLAN retry counts
+     * against the ticket's PLAN runs of the day. The run is fired after the commit.
      *
      * @param user           the person; an agent is refused
      * @param organizationId the organization of the board
@@ -227,10 +217,6 @@ public interface AgentRunService {
      *         VAL_AGENT_RUN_AGENT_NOT_STARTABLE when the agent is no longer assigned or cannot be fired
      * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException GEN_API_004 when a
      *         PLAN retry finds the ticket's PLAN runs of the day used
-     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AGENT_RUN_NOT_HELD when
-     *         a concurrent release took the held run first; STA_AGENT_RUN_NOT_FIREABLE when the held run's
-     *         agent cannot be fired, which keeps the hold; STA_AGENT_RUN_HELD_DURING_RETRY when a FIX retry
-     *         finds under its locks a run held after it read the ticket
      */
     AgentRunResponse retry(User user, UUID organizationId, UUID boardId, UUID ticketId);
 

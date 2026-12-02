@@ -224,13 +224,4 @@ public class AgentRun extends BaseEntity {
      */
     @Column(name = "release_number", nullable = true)
     private Integer releaseNumber;
-
-    /**
-     * Head commit of a fix run's pull request whose changed files were read for agent configuration,
-     * when the run was queued or, when the head had moved, right before its fire; the brief serves it,
-     * so the session checks out exactly this commit. Null on PLAN and BUILD runs.
-     */
-    @JdbcTypeCode(SqlTypes.CHAR)
-    @Column(name = "classified_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
-    private String classifiedHeadSha;
 }

@@ -13,7 +13,6 @@ import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentCiFailure;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 
@@ -24,7 +23,6 @@ import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.openPullRequest;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.workflowRun;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CiVerdictUnitTest {
@@ -136,28 +134,5 @@ class CiVerdictUnitTest {
 
         assertEquals(AgentPullRequestCiState.RED, verdict.state());
         assertEquals(1, verdict.failedRuns().size());
-    }
-
-    @Test
-    void failures_redVerdict_namesEachFailedWorkflowAndLinksItsRun() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "success"),
-                workflowRun(HEAD_SHA, "completed", "failure")), pullRequest, PUSHED_AT, SOON, WAIT);
-
-        assertEquals(List.of(new AgentCiFailure("CI", "https://github.com/" + REPOSITORY + "/actions/runs/1")),
-                verdict.failures());
-    }
-
-    @Test
-    void failures_greenVerdict_isEmpty() {
-        CiVerdict verdict = CiVerdict.of(List.of(workflowRun(HEAD_SHA, "completed", "success")), pullRequest,
-                PUSHED_AT, SOON, WAIT);
-
-        assertTrue(verdict.failures().isEmpty());
-    }
-
-    @Test
-    void hasFixRoundLeft_belowAndAtTheCap_answersByCount() {
-        assertTrue(CiVerdict.hasFixRoundLeft(1, 2));
-        assertFalse(CiVerdict.hasFixRoundLeft(2, 2));
     }
 }

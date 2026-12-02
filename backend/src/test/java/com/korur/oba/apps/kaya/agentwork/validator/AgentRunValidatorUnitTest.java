@@ -25,7 +25,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -133,19 +132,6 @@ class AgentRunValidatorUnitTest {
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_013"));
         }
-    }
-
-    // The refusal names the comment as a send names it, since one ID may name a comment of each kind.
-    @Test
-    void commentNotCounting_namesTheCommentByItsKindAndId() {
-        ValidationException refused = validator.commentNotCounting(ticketId, AgentReviewCommentKind.ISSUE_COMMENT,
-                11L);
-
-        assertThat(refused.getErrorCode()).isEqualTo("KAY_AGW_008");
-        assertThat(refused.getErrorValues())
-                .containsEntry(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString())
-                .containsEntry(AgentRunConstant.FIELD_COMMENT_KIND, "ISSUE_COMMENT")
-                .containsEntry(AgentRunConstant.FIELD_COMMENT_ID, "11");
     }
 
     @Test

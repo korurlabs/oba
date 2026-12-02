@@ -3,7 +3,6 @@ package com.korur.oba.apps.kaya.agentwork.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -12,7 +11,6 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -48,25 +46,8 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
     Optional<AgentPullRequest> findFirstByTicketIdOrderByCreatedAtDesc(UUID ticketId);
 
     /**
-     * Gives the ticket's open pull request its CI fix rounds back, so a person's retry of a CI fix run
-     * is not refused by the rounds the failed runs used.
-     *
-     * @param ticketId the ticket
-     * @param open     {@link AgentPullRequestState#OPEN}
-     * @param now      the moment of the change
-     * @return the number of pull requests changed, 0 or 1
-     */
-    @Modifying(flushAutomatically = true)
-    @Query("""
-            UPDATE AgentPullRequest p SET p.ciRoundsUsed = 0, p.updatedAt = :now
-            WHERE p.ticketId = :ticketId AND p.state = :open
-            """)
-    int resetCiRounds(@Param("ticketId") UUID ticketId, @Param("open") AgentPullRequestState open,
-                      @Param("now") Instant now);
-
-    /**
-     * Reads a pull request row and locks it until the transaction ends, so two deliveries, a
-     * delivery and the sweeper, or a release never apply their changes to the row at once.
+     * Reads a pull request row and locks it until the transaction ends, so two deliveries, or a
+     * delivery and the sweeper, never apply their changes to the row at once.
      *
      * @param id the row
      * @return the locked row, or empty when it does not exist

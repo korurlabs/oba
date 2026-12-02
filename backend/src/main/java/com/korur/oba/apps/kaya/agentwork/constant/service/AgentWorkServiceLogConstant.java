@@ -11,12 +11,5 @@ public final class AgentWorkServiceLogConstant {
         // Private constructor to prevent instantiation
     }
 
-    public static final String REVIEW_COMMENTS_UNREADABLE =
-            "Review of an agent pull request could not be read on GitHub, shown as unavailable: pullRequestId={}, "
-                    + "repository={}, number={}";
-    public static final String REVIEW_COMMENTS_GITHUB_NOT_CONFIGURED =
-            "Review of an agent pull request not read, the organization has no GitHub connection: pullRequestId={}, "
-                    + "organizationId={}";
-
     public static final String LISTING_RUNS = "Listing the agent runs of organization {}: {}";
 }

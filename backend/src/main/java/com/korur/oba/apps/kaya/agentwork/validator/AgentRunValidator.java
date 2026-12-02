@@ -22,7 +22,6 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowExceptionLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
@@ -666,44 +665,5 @@ public class AgentRunValidator {
         throw new ConflictException(ExceptionDomainKayaError.AGW_RUN_WAITING,
                 Map.of(AgentRunConstant.FIELD_RUN_ID, run.getId().toString(),
                         AgentRunConstant.FIELD_WAITING_FOR_TICKET_ID, run.getWaitingForTicketId().toString()));
-    }
-
-    /**
-     * @param ticketId    the ticket whose review a person sent
-     * @param commentKind the kind of the named comment
-     * @param commentId   the ID of the named comment; with the kind it names no counting comment
-     * @return a ValidationException with VAL_AGENT_REVIEW_COMMENT_NOT_COUNTING
-     */
-    public ValidationException commentNotCounting(UUID ticketId, AgentReviewCommentKind commentKind,
-                                                  Long commentId) {
-        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.REVIEW_COMMENT_NOT_COUNTING,
-                ticketId, commentKind, commentId);
-        return new ValidationException(ExceptionDomainKayaError.AGW_REVIEW_COMMENT_NOT_COUNTING,
-                Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString(),
-                        AgentRunConstant.FIELD_COMMENT_KIND, commentKind.name(),
-                        AgentRunConstant.FIELD_COMMENT_ID, String.valueOf(commentId)));
-    }
-
-    /**
-     * @param ticketId the ticket whose review a person sent
-     * @param fixRuns  the fix runs the pull request may have
-     * @return a ConflictException with STA_AGENT_PULL_REQUEST_FIX_RUNS_USED
-     */
-    public ConflictException fixRunsUsed(UUID ticketId, int fixRuns) {
-        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.FIX_RUNS_USED,
-                ticketId, fixRuns);
-        return new ConflictException(ExceptionDomainKayaError.AGW_PULL_REQUEST_FIX_RUNS_USED,
-                Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString(),
-                        AgentRunConstant.FIELD_FIX_RUNS, String.valueOf(fixRuns)));
-    }
-
-    /**
-     * @param ticketId the done ticket
-     * @return a ConflictException with STA_AGENT_TICKET_DONE
-     */
-    public ConflictException ticketDone(UUID ticketId) {
-        loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.TICKET_DONE, ticketId);
-        return new ConflictException(ExceptionDomainKayaError.AGW_TICKET_DONE,
-                Map.of(AgentRunConstant.FIELD_TICKET_ID, ticketId.toString()));
     }
 }

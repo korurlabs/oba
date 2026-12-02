@@ -6,7 +6,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
@@ -30,11 +29,9 @@ import java.util.stream.Collectors;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
-import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
-import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewCommentResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
@@ -42,11 +39,8 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
-import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
-import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
 import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
@@ -58,7 +52,6 @@ import com.korur.oba.apps.kaya.agentwork.specification.AgentRunSpecification;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
-import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -74,11 +67,6 @@ import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServic
 
 /**
  * Implementation of the read behind the ticket's runs in Kaya.
- *
- * The review is read on GitHub under no transaction, so no database connection waits on it; each lookup
- * in Kaya's own records runs in a transaction of its own. A GitHub failure empties only the review and
- * marks it unavailable: the runs, plans and pull request are Kaya's own records and stay readable, and
- * the review is never shown in part.
  */
 @Service
 @RequiredArgsConstructor
@@ -92,20 +80,16 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentRunQueryService agentRunQueryService;
     private final AgentRunMapper agentRunMapper;
-    private final CountingReviewComments countingReviewComments;
-    private final ReviewEventFilter reviewEventFilter;
     private final AgentTicketQueryService agentTicketQueryService;
     private final AgentRunValidator agentRunValidator;
     private final UserAccessHelper userAccessHelper;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final UserQueryService userQueryService;
-    private final GithubClient githubClient;
     private final LoggingService loggingService;
     private final AgentRunSessionLinker agentRunSessionLinker;
     private final RunAgentReader runAgentReader;
 
     @Override
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public AgentWorkResponse getAgentWork(User user, UUID organizationId, UUID boardId, UUID ticketId) {
         agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId)
                 .orElseThrow(() -> agentRunValidator.ticketNotInBoard(boardId, ticketId));
@@ -120,11 +104,9 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
                 .toList();
         List<AgentPlanResponse> plans = mapPlans(organizationId, ticketId, runs);
         AgentPullRequest pullRequest = findPullRequest(organizationId, ticketId).orElse(null);
-        ReviewRead review = readReview(organizationId, pullRequest);
         boolean callerCanDecide = canDecide(user, organizationId);
         return new AgentWorkResponse(runResponses, plans,
-                pullRequest == null ? null : agentRunMapper.toPullRequestResponse(pullRequest), review.comments(),
-                callerCanDecide, review.unavailable(),
+                pullRequest == null ? null : agentRunMapper.toPullRequestResponse(pullRequest), callerCanDecide,
                 startableAgents(user, organizationId, assignedAgentIds, callerCanDecide));
     }
 
@@ -170,9 +152,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     }
 
     /**
-     * The pull request a run opened, or for a fix run the ticket's pull request it fixes: the newest one
-     * opened before the run was queued, since a fix run is queued only for a pull request the ticket has. A
-     * plan run opens none, and a build run that opened none has none.
+     * The pull request a run opened. A plan run opens none, and a build run that opened none has none.
      */
     private static String pullRequestUrlOf(AgentRun run, List<AgentPullRequest> ticketPullRequests) {
         for (AgentPullRequest pullRequest : ticketPullRequests) {
@@ -180,14 +160,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
                 return pullRequest.getUrl();
             }
         }
-        if (run.getKind() != AgentRunKind.FIX && run.getKind() != AgentRunKind.CI_FIX) {
-            return null;
-        }
-        return ticketPullRequests.stream()
-                .filter((AgentPullRequest pullRequest) -> !pullRequest.getCreatedAt().isAfter(run.getCreatedAt()))
-                .max(Comparator.comparing(AgentPullRequest::getCreatedAt))
-                .map(AgentPullRequest::getUrl)
-                .orElse(null);
+        return null;
     }
 
     /**
@@ -281,55 +254,6 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     }
 
     /**
-     * Reads the review a person may still send, only while the pull request is open: a send needs an open
-     * pull request, so a closed one has nothing to list.
-     */
-    private ReviewRead readReview(UUID organizationId, AgentPullRequest pullRequest) {
-        if (pullRequest == null || pullRequest.getState() != AgentPullRequestState.OPEN) {
-            return new ReviewRead(List.of(), false);
-        }
-        if (!githubClient.isEnabledFor(organizationId)) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, REVIEW_COMMENTS_GITHUB_NOT_CONFIGURED,
-                    pullRequest.getId(), organizationId);
-            return new ReviewRead(List.of(), true);
-        }
-        List<AgentReviewComment> comments;
-        try {
-            comments = countingReviewComments.read(pullRequest);
-        } catch (RuntimeException e) {
-            // rule-10-no-op -- reason: logged as an error with the failure attached and surfaced to the
-            // reader as an unavailable review, so the empty list is never taken for a pull request without
-            // review, while Kaya's own runs, plans and pull request stay readable.
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, REVIEW_COMMENTS_UNREADABLE, e, pullRequest.getId(),
-                    pullRequest.getRepositoryFullName(), pullRequest.getNumber());
-            return new ReviewRead(List.of(), true);
-        }
-        return new ReviewRead(markAgentPossible(organizationId, pullRequest, comments), false);
-    }
-
-    /**
-     * Marks each comment whose author owns an agent with a run on the pull request. Each author is looked
-     * up once, however many comments they wrote.
-     */
-    private List<AgentReviewCommentResponse> markAgentPossible(UUID organizationId, AgentPullRequest pullRequest,
-                                                               List<AgentReviewComment> comments) {
-        if (comments.isEmpty()) {
-            return List.of();
-        }
-        Set<UUID> owners = reviewEventFilter.agentOwnersOf(organizationId, pullRequest.getRepositoryFullName(),
-                pullRequest.getNumber());
-        Map<String, Boolean> agentPossibleByLogin = new HashMap<>();
-        List<AgentReviewCommentResponse> responses = new ArrayList<>(comments.size());
-        for (AgentReviewComment comment : comments) {
-            boolean agentPossible = comment.authorLogin() != null && agentPossibleByLogin.computeIfAbsent(
-                    comment.authorLogin(),
-                    (String login) -> reviewEventFilter.isAgentPossible(organizationId, login, owners));
-            responses.add(agentRunMapper.toReviewCommentResponse(comment, agentPossible));
-        }
-        return responses;
-    }
-
-    /**
      * Tells whether the caller may approve a plan or request changes, by the checks the Kaya plan feedback
      * makes on an AGENT plan: a person, not an agent, who is an ADMIN or OWNER of the organization.
      */
@@ -341,15 +265,5 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
                 .map(OrganizationMember::getRole)
                 .filter((OrganizationMemberRole role) -> role.isAtLeast(OrganizationMemberRole.ADMIN))
                 .isPresent();
-    }
-
-    /**
-     * The review as read for the runs page.
-     *
-     * @param comments    the counting comments, oldest first; empty when unavailable
-     * @param unavailable true when the pull request is open but the organization has no GitHub connection or
-     *                    GitHub could not be read
-     */
-    private record ReviewRead(List<AgentReviewCommentResponse> comments, boolean unavailable) {
     }
 }

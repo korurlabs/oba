@@ -25,8 +25,8 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
  * Finds another ticket whose build works on the files an approved plan names, so two builds never
  * change the same files at once and leave a person to resolve the conflict at review.
  *
- * A ticket builds while it has a QUEUED or RUNNING BUILD run or an open pull request, whose fix runs
- * change the same files. Two file scope entries overlap when they are equal or one is a directory
+ * A ticket builds while it has a QUEUED or RUNNING BUILD run or an open pull request, whose later
+ * pushes change the same files. Two file scope entries overlap when they are equal or one is a directory
  * prefix of the other, compared by whole path segments, so "src/app" covers "src/app/Main.java" and
  * not "src/application.yml".
  */

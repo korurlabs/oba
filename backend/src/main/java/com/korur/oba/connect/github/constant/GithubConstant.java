@@ -99,13 +99,6 @@ public final class GithubConstant {
     // GitHub's own value of a closed pull request; merged ones are closed too.
     public static final String STATE_CLOSED = "closed";
 
-    // GitHub's status of a file a pull request removes. Its entry names the base commit, not the head.
-    public static final String FILE_STATUS_REMOVED = "removed";
-    // The commit a changed file's entry was read from: the ref GitHub ends the entry's contents_url with
-    // (https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files). Anchored at the end, so the
-    // file path in front of it, which whoever pushed chose, cannot supply it.
-    public static final Pattern CONTENTS_URL_COMMIT_PATTERN = Pattern.compile("[?&]ref=([0-9a-fA-F]{40})$");
-
     // ── Paging ──────────────────────────────────────────────────────────────
     public static final int PULL_REQUESTS_PER_PAGE = 30;
     public static final int REPOSITORIES_PER_PAGE = 100;

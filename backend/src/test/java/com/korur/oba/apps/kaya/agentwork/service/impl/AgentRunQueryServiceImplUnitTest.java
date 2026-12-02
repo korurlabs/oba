@@ -30,7 +30,6 @@ import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
-import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
@@ -55,8 +54,6 @@ class AgentRunQueryServiceImplUnitTest {
     @Mock
     private AgentPlanReader agentPlanReader;
     @Mock
-    private AgentPullRequestRepository agentPullRequestRepository;
-    @Mock
     private AgentRunMapper agentRunMapper;
     @Mock
     private AgentTicketQueryService agentTicketQueryService;
@@ -76,8 +73,8 @@ class AgentRunQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentRunQueryServiceImpl(agentRunRepository, agentTicketQueryService,
-                agentPlanVersionRepository, agentPlanReader, agentPullRequestRepository,
-                agentRunMapper, userQueryService, new AgentRunValidator(loggingService), agentRunSessionLinker);
+                agentPlanVersionRepository, agentPlanReader, agentRunMapper,
+                userQueryService, new AgentRunValidator(loggingService), agentRunSessionLinker);
     }
 
     private void planMadeFrom(String title, String description) {

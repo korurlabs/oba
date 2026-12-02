@@ -231,8 +231,6 @@ class GithubClientUnitActivityTest {
     @Nested
     class CommitsAndFiles {
 
-        private static final String FILE_HEAD_SHA = "6dcb09b5b57875f334f61aebed695e2e4193db5e";
-
         private static String commit(int index) {
             return "{\"sha\":\"sha-" + index + "\",\"commit\":{\"message\":\"step " + index
                     + "\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"}},\"author\":"
@@ -240,9 +238,7 @@ class GithubClientUnitActivityTest {
         }
 
         private static String file(int index) {
-            return "{\"filename\":\"src/file-" + index + ".ts\",\"status\":\"modified\",\"additions\":1,"
-                    + "\"contents_url\":\"" + REPO + "/contents/src%2Ffile-" + index + ".ts?ref=" + FILE_HEAD_SHA
-                    + "\"}";
+            return "{\"filename\":\"src/file-" + index + ".ts\",\"status\":\"modified\",\"additions\":1}";
         }
 
         @Test
@@ -280,7 +276,7 @@ class GithubClientUnitActivityTest {
         }
 
         @Test
-        void listPullRequestFiles_shortList_mapsRenamesAndCommitsAndIsComplete() {
+        void listPullRequestFiles_shortList_mapsRenamesAndIsComplete() {
             // Arrange
             expectToken(PULL_REQUESTS_PERMISSIONS);
             expectGet(REPO + "/pulls/17/files?per_page=100&page=1", "[" + file(1)
@@ -292,8 +288,8 @@ class GithubClientUnitActivityTest {
 
             // Assert
             assertThat(result.files()).containsExactly(
-                    new GithubPullRequestFilePayload("src/file-1.ts", null, "modified", FILE_HEAD_SHA),
-                    new GithubPullRequestFilePayload(".claude/settings.json", "settings.json", "renamed", null));
+                    new GithubPullRequestFilePayload("src/file-1.ts", null, "modified"),
+                    new GithubPullRequestFilePayload(".claude/settings.json", "settings.json", "renamed"));
             assertThat(result.complete()).isTrue();
             server.verify();
         }

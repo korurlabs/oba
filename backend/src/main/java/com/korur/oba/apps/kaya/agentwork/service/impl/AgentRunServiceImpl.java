@@ -1,14 +1,12 @@
 package com.korur.oba.apps.kaya.agentwork.service.impl;
 
 // 1. Framework-level
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
-import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
@@ -22,7 +20,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
 
@@ -60,10 +57,8 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
-import com.korur.oba.apps.kaya.agentwork.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
@@ -139,16 +134,8 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final AgentValidator agentValidator;
     private final UserAuditRecorder userAuditRecorder;
     private final GithubClient githubClient;
-
-    /**
-     * Resolved when a retry releases a held run: the pull request service cancels a ticket's runs through
-     * this service, so a constructor reference to it would be a cycle.
-     */
-    private final ObjectProvider<AgentPullRequestService> agentPullRequestServiceProvider;
     private final FileScopeOverlap fileScopeOverlap;
     private final AgentRunTicketReporter agentRunTicketReporter;
-    private final AgentPullRequestValidator agentPullRequestValidator;
-    private final EntityManager entityManager;
     private final AgentRunSessionLinker agentRunSessionLinker;
     private final RunAgentReader runAgentReader;
 
@@ -222,11 +209,6 @@ public class AgentRunServiceImpl implements AgentRunService {
                 continue;
             }
             if (!workflowReleasedOrFail(run)) {
-                continue;
-            }
-            // A fix run builds on its pull request's head, which may have moved since the run was queued.
-            boolean fixRun = run.getKind() == AgentRunKind.FIX || run.getKind() == AgentRunKind.CI_FIX;
-            if (fixRun && agentPullRequestServiceProvider.getObject().holdBeforeFire(run)) {
                 continue;
             }
             if (agentRunRepository.claimForFire(run.getId(), AgentRunState.QUEUED, now) == 0) {
@@ -312,11 +294,8 @@ public class AgentRunServiceImpl implements AgentRunService {
             throw agentRunValidator.notQueued(agentRunRepository.findById(runId).orElse(run));
         }
 
-        Set<AgentTicketStage> leftStatuses = run.getKind() == AgentRunKind.FIX || run.getKind() == AgentRunKind.CI_FIX
-                ? AgentRunConstant.STATUSES_LEFT_ON_FIX_START
-                : AgentRunConstant.STATUSES_LEFT_ON_START;
-        agentRunTicketReporter.move(organizationId, run.getTicketId(), agent.getId(), leftStatuses,
-                AgentTicketStage.IN_PROGRESS);
+        agentRunTicketReporter.move(organizationId, run.getTicketId(), agent.getId(),
+                AgentRunConstant.STATUSES_LEFT_ON_START, AgentTicketStage.IN_PROGRESS);
         AgentRun startedRun = agentRunRepository.findById(runId)
                 .orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
         recordStart(agent, startedRun);
@@ -436,31 +415,9 @@ public class AgentRunServiceImpl implements AgentRunService {
         // A run spends its owner's session usage and acts on the repository, so only a person starts one.
         agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_AGENT_RUN_CONTROL);
         AgentTicket ticket = ticketOfBoard(organizationId, boardId, ticketId);
-        // A FIX or CI_FIX run Kaya held because the pull request changes agent configuration waits for a
-        // person who read the diff; their retry releases it through the hold's own release.
-        if (ticket.getStage() != AgentTicketStage.DONE && hasHeldRun(ticketId)) {
-            AgentRun released = agentPullRequestServiceProvider.getObject()
-                    .releaseHeldRun(user, organizationId, ticketId);
-            return agentRunMapper.toResponse(released, runAgentReader.agentNameOf(released),
-                    agentRunSessionLinker.sessionOf(released));
-        }
-
         AgentRun last = newestRunToRetry(ticketId);
-        // A retry queues the same agent again, on its owner's session usage. A run a send queues meanwhile
-        // is open, so the read again below refuses rather than queues for another agent.
+        // A retry queues the same agent again, on its owner's session usage.
         userAccessHelper.requireAdminOrAgentOwner(user, organizationId, List.of(last.getAgentUserId()));
-        if (last.getKind() == AgentRunKind.FIX) {
-            // A review send may have queued a run between the read and the locks, so it is read again. The
-            // fire of a queued FIX run may have held that run after the check above, which takes no lock; its
-            // comments are then the pending fix again and the person has not seen the held paths, so a hold
-            // found under the locks refuses the retry instead of queuing the same comments a second time.
-            Optional<AgentPullRequest> held = lockAsAReviewSend(organizationId, boardId, ticketId)
-                    .filter((AgentPullRequest pullRequest) -> pullRequest.getHeldRunKind() != null);
-            if (ticket.getStage() != AgentTicketStage.DONE && held.isPresent()) {
-                throw agentPullRequestValidator.heldDuringRetry(held.get());
-            }
-            last = newestRunToRetry(ticketId);
-        }
         agentRunValidator.ensureNoOpenRun(
                 agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES),
                 ticketId, last.getAgentUserId());
@@ -481,9 +438,6 @@ public class AgentRunServiceImpl implements AgentRunService {
         if (last.getKind() == AgentRunKind.PLAN) {
             ensurePlanRunCapNotReached(ticketId, last.getAgentUserId());
         }
-        if (last.getKind() == AgentRunKind.CI_FIX) {
-            agentPullRequestRepository.resetCiRounds(ticketId, AgentPullRequestState.OPEN, Instant.now(clock));
-        }
 
         AgentRun run = storeQueued(AgentRun.builder()
                 .organizationId(organizationId)
@@ -492,8 +446,6 @@ public class AgentRunServiceImpl implements AgentRunService {
                 .agentOwnerUserId(ownerUserId.get())
                 .kind(last.getKind())
                 .planId(last.getPlanId())
-                .reviewComments(last.getReviewComments() == null ? null : new ArrayList<>(last.getReviewComments()))
-                .sentByUserId(last.getSentByUserId())
                 .build());
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(organizationId, last.getAgentUserId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.RUN_RETRIED,
@@ -622,32 +574,6 @@ public class AgentRunServiceImpl implements AgentRunService {
      */
     private void lockTicketBeforeItsRuns(UUID organizationId, UUID ticketId) {
         agentTicketLock.lock(organizationId, ticketId);
-    }
-
-    /**
-     * Takes the open pull request's row, then the ticket's, the order a review send takes them in. A FIX
-     * retry queues review comments again, which a send may be queueing at the same moment. Under the same
-     * locks, whichever comes second sees the other's run: the send finds that the newest run serving
-     * comments has changed and refuses, or the retry finds a run open and refuses.
-     *
-     * The row may already sit in the persistence context as the check for a held run read it before the
-     * lock, and the locking query does not overwrite it, so it is read again under the lock: a hold that a
-     * fire stored while the retry waited is then seen.
-     *
-     * @return the open pull request as its row lock found it, or empty when the ticket has none
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException AGW_TICKET_NOT_FOUND when the
-     *         ticket was deleted meanwhile
-     */
-    private Optional<AgentPullRequest> lockAsAReviewSend(UUID organizationId, UUID boardId, UUID ticketId) {
-        Optional<AgentPullRequest> locked = agentPullRequestRepository
-                .findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
-                .flatMap((AgentPullRequest pullRequest) ->
-                        agentPullRequestRepository.findByIdForUpdate(pullRequest.getId()));
-        locked.ifPresent(entityManager::refresh);
-        if (!agentTicketLock.lock(organizationId, ticketId)) {
-            throw agentRunValidator.ticketNotInBoard(boardId, ticketId);
-        }
-        return locked.filter((AgentPullRequest pullRequest) -> pullRequest.getState() == AgentPullRequestState.OPEN);
     }
 
     /**
@@ -1042,12 +968,6 @@ public class AgentRunServiceImpl implements AgentRunService {
                 .filter((AgentRun candidate) -> candidate.getServedSha256() != null)
                 .orElseThrow(() -> agentRunValidator.planTextMissing(run));
         return new ServedText(planRun.getServedTitle(), planRun.getServedDescription(), planRun.getServedSha256());
-    }
-
-    private boolean hasHeldRun(UUID ticketId) {
-        return agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)
-                .map(AgentPullRequest::getHeldRunKind)
-                .isPresent();
     }
 
     private Optional<AgentTicket> findTicket(AgentRun run) {

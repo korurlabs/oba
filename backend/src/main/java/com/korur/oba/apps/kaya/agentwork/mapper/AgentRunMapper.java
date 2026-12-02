@@ -16,17 +16,12 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
-import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentCiFailure;
-import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
-import com.korur.oba.apps.kaya.agentwork.dto.response.AgentCiFailureRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
-import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
-import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewCommentResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentTicketRef;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
@@ -154,29 +149,7 @@ public interface AgentRunMapper {
     @Mapping(target = "authorLogin", source = "authorLogin")
     @Mapping(target = "state", source = "state")
     @Mapping(target = "ciState", source = "ciState")
-    @Mapping(target = "ciRoundsUsed", source = "ciRoundsUsed")
-    @Mapping(target = "fixRunsUsed", source = "fixRunsUsed")
-    @Mapping(target = "fixPending", source = "fixPending")
-    @Mapping(target = "heldRunKind", source = "heldRunKind")
-    @Mapping(target = "heldPaths", source = "heldPaths")
-    @Mapping(target = "heldHeadSha", source = "heldHeadSha")
     AgentPullRequestResponse toPullRequestResponse(AgentPullRequest pullRequest);
-
-    /**
-     * Maps a counting review comment as the ticket's runs in Kaya list it.
-     *
-     * @param comment       the comment as GitHub shows it now
-     * @param agentPossible whether its author owns an agent with a run on the pull request
-     */
-    @Mapping(target = "kind", source = "comment.kind")
-    @Mapping(target = "id", source = "comment.id")
-    @Mapping(target = "url", source = "comment.url")
-    @Mapping(target = "authorLogin", source = "comment.authorLogin")
-    @Mapping(target = "path", source = "comment.path")
-    @Mapping(target = "line", source = "comment.line")
-    @Mapping(target = "body", source = "comment.body")
-    @Mapping(target = "agentPossible", source = "agentPossible")
-    AgentReviewCommentResponse toReviewCommentResponse(AgentReviewComment comment, boolean agentPossible);
 
     // -------------Brief parts-----------//
 
@@ -200,39 +173,6 @@ public interface AgentRunMapper {
      * @param plans the plan versions
      */
     List<AgentPlanVersionRef> toPlanVersionRefs(List<AgentPlanVersionView> plans);
-
-    /**
-     * Maps a linked pull request as a fix run's brief serves it, with the head the run builds on.
-     *
-     * @param pullRequest the linked pull request
-     * @param headSha     the head whose changed files were read for the run, not the head recorded last
-     */
-    @Mapping(target = "repository", source = "pullRequest.repositoryFullName")
-    @Mapping(target = "number", source = "pullRequest.number")
-    @Mapping(target = "url", source = "pullRequest.url")
-    @Mapping(target = "headBranch", source = "pullRequest.headBranch")
-    @Mapping(target = "headSha", source = "headSha")
-    AgentPullRequestRef toPullRequestRef(AgentPullRequest pullRequest, String headSha);
-
-    /**
-     * Maps a failed workflow run of the pull request's head as a CI fix run's brief serves it. Kaya stores
-     * the workflow and its run, not its jobs or their logs, so the job and the log tail stay empty.
-     *
-     * @param failure the stored failed run
-     */
-    @Mapping(target = "workflowName", source = "workflowName")
-    @Mapping(target = "jobName", ignore = true)
-    @Mapping(target = "url", source = "url")
-    @Mapping(target = "logTail", ignore = true)
-    AgentCiFailureRef toCiFailureRef(AgentCiFailure failure);
-
-    /**
-     * Maps the failed workflow runs of the pull request's head as a CI fix run's brief serves them, in the
-     * stored order.
-     *
-     * @param failures the stored failed runs
-     */
-    List<AgentCiFailureRef> toCiFailureRefs(List<AgentCiFailure> failures);
 
     /**
      * Maps the ticket with the title and description the run serves, never the ticket's current text.

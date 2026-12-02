@@ -13,7 +13,6 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -26,7 +25,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -36,7 +34,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
-import jakarta.persistence.EntityManager;
 import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
@@ -55,14 +52,12 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireClaim;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText;
-import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
@@ -72,7 +67,6 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
@@ -88,9 +82,7 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
-import com.korur.oba.apps.kaya.agentwork.validator.AgentPullRequestValidator;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
@@ -187,15 +179,9 @@ class AgentRunServiceImplUnitTest {
     @Mock
     private GithubClient githubClient;
     @Mock
-    private ObjectProvider<AgentPullRequestService> agentPullRequestServiceProvider;
-    @Mock
-    private AgentPullRequestService agentPullRequestService;
-    @Mock
     private FileScopeOverlap fileScopeOverlap;
     @Mock
     private AgentRunTicketReporter agentRunTicketReporter;
-    @Mock
-    private EntityManager entityManager;
     @Mock
     private AgentRunSessionLinker agentRunSessionLinker;
     @Mock
@@ -224,8 +210,7 @@ class AgentRunServiceImplUnitTest {
                 repositoryQueryService, new AgentRunProperties(), agentRoutineService, agentTicketLock,
                 userQueryService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
-                githubClient, agentPullRequestServiceProvider, fileScopeOverlap, agentRunTicketReporter,
-                new AgentPullRequestValidator(loggingService), entityManager, agentRunSessionLinker, runAgentReader);
+                githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunSessionLinker, runAgentReader);
     }
 
     // ---------- fixtures ----------
@@ -569,6 +554,10 @@ class AgentRunServiceImplUnitTest {
             assertThat(service.claimNextFire(organizationId, agentId)).isEmpty();
         }
 
+        /**
+         * Of the queued runs of every kind, a run that fixes a pull request is claimed first, CI_FIX before
+         * FIX, then BUILD before PLAN, so the work closest to review moves first.
+         */
         @Test
         void queuedRunsOfEveryKind_claimsCiFixBeforeFixBeforeBuildBeforePlan() {
             slotsAndBudgetFree();
@@ -581,48 +570,10 @@ class AgentRunServiceImplUnitTest {
             when(agentTicketQueryService.findLive(ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_REVIEW, organizationId)));
             when(agentRunRepository.claimForFire(ciFix.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
-            when(agentPullRequestServiceProvider.getObject()).thenReturn(agentPullRequestService);
 
             Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
 
             assertThat(claim).map(AgentRunFireClaim::runId).contains(ciFix.getId());
-            verify(agentPullRequestService).holdBeforeFire(ciFix);
-        }
-
-        // The head of the fix run's pull request moved and the new head holds the run, so the next run fires.
-        @Test
-        void fixRunHeldBeforeItsFire_isNotClaimedAndTheNextRunIsClaimed() {
-            slotsAndBudgetFree();
-            AgentRun ciFix = run(AgentRunKind.CI_FIX, AgentRunState.QUEUED);
-            AgentRun build = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
-            queued(build, ciFix);
-            workflowsPublished();
-            when(agentTicketQueryService.findLive(ticketId))
-                    .thenReturn(Optional.of(ticket(AgentTicketStage.IN_REVIEW, organizationId)));
-            when(agentPullRequestServiceProvider.getObject()).thenReturn(agentPullRequestService);
-            when(agentPullRequestService.holdBeforeFire(ciFix)).thenReturn(true);
-            when(agentRunRepository.claimForFire(build.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
-
-            Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
-
-            assertThat(claim).map(AgentRunFireClaim::runId).contains(build.getId());
-            verify(agentRunRepository, never()).claimForFire(ciFix.getId(), AgentRunState.QUEUED, NOW);
-        }
-
-        // Only a fix run builds on a pull request's head, so a plan or build run is fired without a GitHub read.
-        @Test
-        void buildRun_isClaimedWithoutAHeadCheck() {
-            slotsAndBudgetFree();
-            AgentRun build = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
-            queued(build);
-            workflowsPublished();
-            when(agentTicketQueryService.findLive(ticketId))
-                    .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId)));
-            when(agentRunRepository.claimForFire(build.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
-
-            assertThat(service.claimNextFire(organizationId, agentId)).map(AgentRunFireClaim::runId)
-                    .contains(build.getId());
-            verifyNoInteractions(agentPullRequestServiceProvider);
         }
 
         @Test
@@ -1028,29 +979,6 @@ class AgentRunServiceImplUnitTest {
         }
 
         @Test
-        void queuedFixRun_movesTheTicketOutOfReviewToo() {
-            AgentRun run = queuedRun(AgentRunKind.FIX);
-            workflowsPublished();
-            UUID planId = UUID.randomUUID();
-            run.setPlanId(planId);
-            AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED);
-            planRun.setServedTitle(TITLE);
-            planRun.setServedSha256(AgentRunTicketText.sha256(TITLE, null));
-            when(agentPlanVersionRepository.findById(planId))
-                    .thenReturn(Optional.of(AgentPlanVersion.builder().id(planId).runId(planRun.getId())
-                            .repositoryFullName(RELEASED_REPOSITORY).build()));
-            when(agentRunRepository.findById(planRun.getId())).thenReturn(Optional.of(planRun));
-            when(agentTicketQueryService.findLive(ticketId))
-                    .thenReturn(Optional.of(ticket(AgentTicketStage.IN_REVIEW, organizationId, agentId)));
-            startsAndReloads(run, Duration.ofHours(3), TITLE, null, planRun.getServedSha256());
-
-            service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null);
-
-            verify(agentRunTicketReporter).move(organizationId, ticketId, agentId, AgentRunConstant.STATUSES_LEFT_ON_FIX_START,
-                    AgentTicketStage.IN_PROGRESS);
-        }
-
-        @Test
         void buildRunWhosePlanTextIsMissing_throwsAndStartsNothing() {
             AgentRun run = queuedRun(AgentRunKind.BUILD);
             workflowsPublished();
@@ -1230,7 +1158,7 @@ class AgentRunServiceImplUnitTest {
             githubListsTheRepository();
             when(githubClient.getPullRequest(GITHUB_REPOSITORY, NUMBER)).thenReturn(Optional.of(
                     new GithubPullRequestPayload(NUMBER, TITLE, GithubPullRequestState.OPEN, AUTHOR_LOGIN, NOW,
-                            GITHUB_URL, headBranch, "main", HEAD_SHA, headRepository, null)));
+                            GITHUB_URL, headBranch, "main", HEAD_SHA, headRepository)));
         }
 
         private void assertNothingStoredAndRunNotEnded() {
@@ -1372,7 +1300,7 @@ class AgentRunServiceImplUnitTest {
             githubListsTheRepository();
             when(githubClient.getPullRequest(GITHUB_REPOSITORY, NUMBER)).thenReturn(Optional.of(
                     new GithubPullRequestPayload(NUMBER, TITLE, state, AUTHOR_LOGIN, NOW, GITHUB_URL, BRANCH, "main",
-                            HEAD_SHA, GITHUB_REPOSITORY, null)));
+                            HEAD_SHA, GITHUB_REPOSITORY)));
         }
 
         // A merged pull request leaves the ticket IN_PROGRESS with nothing to review or watch.
@@ -1566,9 +1494,6 @@ class AgentRunServiceImplUnitTest {
     @Nested
     class Retry {
 
-        private static final String HELD_HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
-        private static final String HELD_PATH = ".claude/settings.json";
-
         private final UUID planId = UUID.randomUUID();
 
         private AgentTicket ticketWith(AgentTicketStage status, UUID... assigneeIds) {
@@ -1608,7 +1533,10 @@ class AgentRunServiceImplUnitTest {
             return stored.getValue();
         }
 
-        // A build after a failure works on the plan a person approved, never without one.
+        /**
+         * A retry of a failed build queues a new BUILD run for the same agent on the plan a person approved,
+         * never without one, and asks for a fire.
+         */
         @Test
         void retry_failedBuildRun_queuesABuildOnTheSameApprovedPlanAndAsksForAFire() {
             User person = person();
@@ -1632,58 +1560,7 @@ class AgentRunServiceImplUnitTest {
             verify(agentValidator).ensureCallerIsNotAgent(person, AgentConstant.ACTION_AGENT_RUN_CONTROL);
             verify(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
-            verify(agentPullRequestRepository, never()).resetCiRounds(any(), any(), any());
             verify(agentRunRepository, never()).countByTicketIdAndKindAndCreatedAtAfter(any(), any(), any());
-        }
-
-        private void openPullRequestHolds(AgentRunKind kind) {
-            when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
-                    .thenReturn(Optional.of(AgentPullRequest.builder().ticketId(ticketId).heldRunKind(kind).build()));
-        }
-
-        // A person who read the diff releases the held run with Retry; the hold's release queues it, so the
-        // retry stores nothing itself and gives no CI rounds back.
-        @Test
-        void retry_openPullRequestHoldsARun_releasesItThroughTheHoldAndQueuesNothingElse() {
-            User person = person();
-            AgentTicket ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
-            openPullRequestHolds(AgentRunKind.CI_FIX);
-            AgentRun released = run(AgentRunKind.CI_FIX, AgentRunState.QUEUED);
-            when(agentPullRequestServiceProvider.getObject()).thenReturn(agentPullRequestService);
-            when(agentPullRequestService.releaseHeldRun(person, organizationId, ticketId)).thenReturn(released);
-            AgentRunResponse response = new AgentRunResponse(released.getId(), ticketId, agentId, null, AgentRunKind.CI_FIX,
-                    AgentRunState.QUEUED, null, null, null, false, null, released.getCreatedAt(), null, null, null, null, null);
-            when(agentRunMapper.toResponse(released, null, null)).thenReturn(response);
-
-            AgentRunResponse result = service.retry(person, organizationId, ticket.getBoardId(), ticketId);
-
-            assertThat(result).isSameAs(response);
-            verifyNoInteractions(userAccessHelper);
-            verify(agentRunRepository, never()).findFirstByTicketIdOrderByCreatedAtDesc(any());
-            verify(agentRunRepository, never()).saveAndFlush(any());
-            verify(agentPullRequestRepository, never()).resetCiRounds(any(), any(), any());
-            verifyNoInteractions(applicationEventPublisher);
-        }
-
-        // A DONE ticket is a person's decision that the work is over, so a hold left on it is not released,
-        // neither before the locks nor under them.
-        @Test
-        void retry_doneTicketWhosePullRequestHoldsARun_throwsConflictAndReleasesNothing() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.DONE, agentId);
-            AgentPullRequest held = AgentPullRequest.builder().id(UUID.randomUUID()).ticketId(ticketId)
-                    .state(AgentPullRequestState.OPEN).heldRunKind(AgentRunKind.FIX).build();
-            when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
-                    .thenReturn(Optional.of(held));
-            when(agentPullRequestRepository.findByIdForUpdate(held.getId())).thenReturn(Optional.of(held));
-            lastRun(AgentRunKind.FIX, AgentRunState.SUCCEEDED);
-            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
-            noOpenRun();
-
-            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoardId(), ticketId))
-                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_023"));
-            verifyNoInteractions(agentPullRequestServiceProvider);
-            verify(agentRunRepository, never()).saveAndFlush(any());
         }
 
         @Test
@@ -1722,143 +1599,6 @@ class AgentRunServiceImplUnitTest {
                     .isSameAs(refused);
             verifyNoInteractions(userAccessHelper, agentTicketLock, agentRunRepository,
                     applicationEventPublisher);
-        }
-
-        @Test
-        void retry_ciFixRun_resetsTheCiRoundsOfTheOpenPullRequest() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
-            lastRun(AgentRunKind.CI_FIX, AgentRunState.TIMED_OUT);
-            noOpenRun();
-            planApproved();
-            ownerFires();
-            storesTheRun();
-
-            service.retry(person(), organizationId, ticket.getBoardId(), ticketId);
-
-            verify(agentPullRequestRepository).resetCiRounds(ticketId, AgentPullRequestState.OPEN, NOW);
-            assertThat(queuedRun().getKind()).isEqualTo(AgentRunKind.CI_FIX);
-        }
-
-        private AgentRun failedFixRun(long commentId) {
-            AgentRun fixRun = run(AgentRunKind.FIX, AgentRunState.FAILED);
-            fixRun.setPlanId(planId);
-            fixRun.setReviewComments(List.of(new AgentReviewComment(AgentReviewCommentKind.REVIEW_COMMENT, commentId,
-                    "https://github.com/example/repository/pull/7#discussion_r" + commentId, "octocat", null, null,
-                    "This lookup should ignore case.")));
-            return fixRun;
-        }
-
-        // A FIX retry queues review comments again, which a send may be queueing at the same moment, so it
-        // takes the rows a send takes, in the send's order, before it looks for an open run.
-        @Test
-        void retry_failedFixRun_locksThePullRequestThenTheTicketAndQueuesItsComments() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
-            AgentPullRequest pullRequest = AgentPullRequest.builder().id(UUID.randomUUID()).ticketId(ticketId)
-                    .state(AgentPullRequestState.OPEN).build();
-            when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
-                    .thenReturn(Optional.of(pullRequest));
-            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
-            AgentRun last = failedFixRun(1L);
-            when(agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(Optional.of(last));
-            noOpenRun();
-            planApproved();
-            ownerFires();
-            storesTheRun();
-
-            service.retry(person(), organizationId, ticket.getBoardId(), ticketId);
-
-            InOrder order = inOrder(agentPullRequestRepository, agentTicketLock, agentRunRepository);
-            order.verify(agentPullRequestRepository).findByIdForUpdate(pullRequest.getId());
-            order.verify(agentTicketLock).lock(any(), eq(ticketId));
-            order.verify(agentRunRepository).existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES);
-            order.verify(agentRunRepository).saveAndFlush(any(AgentRun.class));
-            AgentRun queued = queuedRun();
-            assertThat(queued.getKind()).isEqualTo(AgentRunKind.FIX);
-            assertThat(queued.getReviewComments()).isEqualTo(last.getReviewComments());
-        }
-
-        // A send's FIX run that ended before the retry took the locks is the one the person sees last, so
-        // the retry starts that run with its comments, not the older run it read first.
-        @Test
-        void retry_sendQueuedAFixRunThatEndedBeforeTheLocks_retriesThatRun() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
-            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
-            AgentRun older = failedFixRun(1L);
-            AgentRun sent = failedFixRun(2L);
-            when(agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId))
-                    .thenReturn(Optional.of(older), Optional.of(sent));
-            noOpenRun();
-            planApproved();
-            ownerFires();
-            storesTheRun();
-
-            service.retry(person(), organizationId, ticket.getBoardId(), ticketId);
-
-            assertThat(queuedRun().getReviewComments()).isEqualTo(sent.getReviewComments());
-        }
-
-        @Test
-        void retry_fixRunWhoseTicketWasDeletedBeforeTheLock_throwsNotFoundAndQueuesNothing() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
-            when(agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId))
-                    .thenReturn(Optional.of(failedFixRun(1L)));
-            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(false);
-
-            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoardId(), ticketId))
-                    .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                            assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_039"));
-            verify(agentRunRepository, never()).existsByTicketIdAndStateIn(any(), any());
-            verify(agentRunRepository, never()).saveAndFlush(any());
-            verifyNoInteractions(applicationEventPublisher);
-        }
-
-        // The fire of the FIX run a send queued held it while the retry waited for the locks: its comments
-        // are the pending fix again, and the person pressed Retry without seeing the held paths. A retry
-        // that missed the hold would queue the same comments a second time, so the hold is read under the
-        // locks and refuses the retry.
-        @Test
-        void retry_fixRunHeldByItsFireWhileTheRetryWaitedForTheLocks_throwsConflictAndQueuesNothing() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
-            AgentPullRequest pullRequest = AgentPullRequest.builder().id(UUID.randomUUID()).ticketId(ticketId)
-                    .state(AgentPullRequestState.OPEN).build();
-            when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
-                    .thenReturn(Optional.of(pullRequest));
-            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
-            // The locking query keeps the row as the check before the locks read it; only reading it again
-            // under the lock shows the hold the fire stored meanwhile.
-            doAnswer((InvocationOnMock invocation) -> {
-                pullRequest.setHeldRunKind(AgentRunKind.FIX);
-                pullRequest.setHeldHeadSha(HELD_HEAD_SHA);
-                pullRequest.setHeldPaths(new String[] {HELD_PATH});
-                pullRequest.setFixPending(true);
-                return null;
-            }).when(entityManager).refresh(pullRequest);
-            when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
-            AgentRun queuedBySend = failedFixRun(1L);
-            queuedBySend.setState(AgentRunState.QUEUED);
-            AgentRun heldAtFire = failedFixRun(1L);
-            heldAtFire.setState(AgentRunState.CANCELLED);
-            when(agentRunRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId))
-                    .thenReturn(Optional.of(queuedBySend), Optional.of(heldAtFire));
-            // What a retry that missed the hold would go on to find, so it would queue the comments again.
-            lenient().when(agentPlanReader.findApproved(planId)).thenReturn(Optional.of(approvedView(planId)));
-            lenient().when(agentRoutineService.findFiringOwner(organizationId, agentId))
-                    .thenReturn(Optional.of(ownerId));
-            lenient().when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
-                    .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
-
-            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoardId(), ticketId))
-                    .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_038");
-                        assertThat(exception.getErrorValues())
-                                .containsEntry(AgentPullRequestConstant.FIELD_TICKET_ID, ticketId.toString())
-                                .containsEntry(AgentPullRequestConstant.FIELD_HELD_HEAD_SHA, HELD_HEAD_SHA)
-                                .containsEntry(AgentPullRequestConstant.FIELD_HELD_PATHS, List.of(HELD_PATH));
-                    });
-            verify(agentRunRepository, never()).saveAndFlush(any());
-            verifyNoInteractions(agentPullRequestServiceProvider, applicationEventPublisher);
-            assertThat(pullRequest.getHeldRunKind()).isEqualTo(AgentRunKind.FIX);
-            assertThat(pullRequest.isFixPending()).isTrue();
         }
 
         @Test

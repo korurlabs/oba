@@ -10,7 +10,6 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
@@ -42,9 +41,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * A start records the organization's active version of the run's workflow and the brief serves that
  * version's text, so the session follows the workflow the server holds and never one from its checkout.
  * With no published version the run fails and the start answers 409.
- *
- * A CI fix run's brief serves the workflow runs that failed when the head of its open pull request turned
- * RED, so the session starts from the checks that failed.
  */
 class AgentRunControllerIT extends AbstractAgentRunIT {
 
@@ -255,42 +251,6 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
         assertEquals("FAILED", run(buildRunId).get("state"));
         assertEquals(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, run(buildRunId).get("failure_reason"));
-    }
-
-    @Test
-    void startRun_ciFixRunOnARedPullRequest_servesTheFailedWorkflowRunsInTheBrief() throws Exception {
-        BuildRun build = queuedBuildRun(agentId);
-        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
-                + "finished_at = now() WHERE id = ?::uuid", build.runId());
-        // A fire round still running would check the CI_FIX run's head on GitHub, which this test does not stub.
-        awaitFireRoundsDone();
-        String runUrl = "https://github.com/" + APPROVAL_REPOSITORY + "/actions/runs/11";
-        // A pull request number is unique per repository across every test class, so each test draws its own.
-        int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
-        jdbcTemplate.update("""
-                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
-                                                              repository_full_name, number, url, head_branch,
-                                                              ci_state, ci_failures)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, 'claude/red',
-                        'RED'::kaya_agent_pull_request_ci_state_enum, ?::jsonb)
-                """, tenant.id(), build.ticketId(), build.planId(), build.runId(), APPROVAL_REPOSITORY, number,
-                "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
-                "[{\"workflowName\":\"backend-ci\",\"url\":\"" + runUrl + "\"}]");
-        String ciFixRunId = jdbcTemplate.queryForObject("""
-                INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
-                                                     plan_id, kind)
-                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?::uuid, 'CI_FIX'::kaya_agent_run_kind_enum)
-                RETURNING id::text
-                """, String.class, tenant.id(), build.ticketId(), agentId, ownerUserId(tenant), build.planId());
-
-        mockMvc.perform(asAgent(machineToken, post(AGENT_RUNS + ciFixRunId + "/start"),
-                        startBody("session-ci-fix")))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.kind").value("CI_FIX"))
-                .andExpect(jsonPath("$.data.pullRequest.number").value(number))
-                .andExpect(jsonPath("$.data.ciFailures.length()").value(1))
-                .andExpect(jsonPath("$.data.ciFailures[0].workflowName").value("backend-ci"))
-                .andExpect(jsonPath("$.data.ciFailures[0].url").value(runUrl));
     }
 
     /** The start, plan, finish and fail of the run, each called with the given bearer token. */

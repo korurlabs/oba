@@ -15,7 +15,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -36,15 +35,12 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
-import com.korur.oba.apps.kaya.agentwork.dto.embedded.AgentReviewComment;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunQueryRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
-import com.korur.oba.apps.kaya.agentwork.dto.response.AgentReviewCommentResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
@@ -54,13 +50,10 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentReviewCommentKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
-import com.korur.oba.apps.kaya.agentwork.helper.CountingReviewComments;
-import com.korur.oba.apps.kaya.agentwork.helper.ReviewEventFilter;
 import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
 import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
@@ -75,13 +68,9 @@ import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
-import com.korur.oba.connect.github.client.GithubClient;
-import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
-import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
@@ -98,9 +87,6 @@ class AgentWorkQueryServiceImplUnitTest {
     private static final Instant AT = AgentPullRequestMocks.AT;
     private static final String TITLE = "Add export";
     private static final String DESCRIPTION = "Export the board as CSV.";
-    private static final String OWNER_LOGIN = "agent-owner";
-    private static final String REVIEWER_LOGIN = "reviewer-one";
-    private static final String HELD_PATH = ".claude/settings.json";
 
     @Mock
     private AgentRunRepository agentRunRepository;
@@ -111,10 +97,6 @@ class AgentWorkQueryServiceImplUnitTest {
     @Mock
     private AgentRunQueryService agentRunQueryService;
     @Mock
-    private CountingReviewComments countingReviewComments;
-    @Mock
-    private ReviewEventFilter reviewEventFilter;
-    @Mock
     private AgentTicketQueryService agentTicketQueryService;
     @Mock
     private AgentRunValidator agentRunValidator;
@@ -124,8 +106,6 @@ class AgentWorkQueryServiceImplUnitTest {
     private OrganizationMemberQueryService organizationMemberQueryService;
     @Mock
     private UserQueryService userQueryService;
-    @Mock
-    private GithubClient githubClient;
     @Mock
     private LoggingService loggingService;
     @Mock
@@ -145,9 +125,9 @@ class AgentWorkQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
-                agentRunQueryService, new AgentRunMapperImpl(), countingReviewComments, reviewEventFilter,
-                agentTicketQueryService, agentRunValidator, userAccessHelper, organizationMemberQueryService,
-                userQueryService, githubClient, loggingService, agentRunSessionLinker, runAgentReader);
+                agentRunQueryService, new AgentRunMapperImpl(), agentTicketQueryService, agentRunValidator,
+                userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
+                agentRunSessionLinker, runAgentReader);
         lenient().when(agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId))
                 .thenReturn(Optional.of(AgentTicket.builder().id(ticketId).organizationId(organizationId)
                         .boardId(boardId).build()));
@@ -197,15 +177,7 @@ class AgentWorkQueryServiceImplUnitTest {
                 UUID.randomUUID());
         when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
                 .thenReturn(Optional.of(pullRequest));
-        when(githubClient.isEnabledFor(organizationId)).thenReturn(true);
         return pullRequest;
-    }
-
-    private static AgentReviewComment comment(AgentReviewCommentKind kind, long id, String authorLogin, String path,
-                                              String body) {
-        return new AgentReviewComment(kind, id,
-                "https://github.com/" + AgentPullRequestMocks.REPOSITORY + "/pull/7#" + id, authorLogin, path, null,
-                body);
     }
 
     private void callerHasRole(OrganizationMemberRole role) {
@@ -214,6 +186,10 @@ class AgentWorkQueryServiceImplUnitTest {
         when(organizationMemberQueryService.findMember(organizationId, callerId)).thenReturn(Optional.of(member));
     }
 
+    /**
+     * The ticket's runs and plan versions come newest first; each plan shows who decided it and the ticket
+     * text its plan run served, and a ticket without a pull request shows none.
+     */
     @Test
     void getAgentWork_runsAndPlans_mappedNewestFirstWithDeciderAndServedText() {
         AgentRun firstPlanRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(7200));
@@ -256,8 +232,6 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThat(oldest.decisionComment()).isEqualTo("Keep the old lookup.");
         assertThat(oldest.sha256()).isEqualTo("a".repeat(64));
         assertThat(response.pullRequest()).isNull();
-        assertThat(response.reviewComments()).isEmpty();
-        assertThat(response.reviewCommentsUnavailable()).isFalse();
     }
 
     @Test
@@ -276,8 +250,12 @@ class AgentWorkQueryServiceImplUnitTest {
         verifyNoInteractions(userQueryService);
     }
 
+    /**
+     * Without an open pull request the newest one is shown, so a merged pull request stays visible after
+     * the work ended.
+     */
     @Test
-    void getAgentWork_noOpenPullRequest_showsTheNewestWithoutReadingGithub() {
+    void getAgentWork_noOpenPullRequest_showsTheNewest() {
         AgentPullRequest merged = AgentPullRequestMocks.openPullRequest(organizationId, ticketId, UUID.randomUUID());
         merged.setState(AgentPullRequestState.MERGED);
         when(agentPullRequestRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId))
@@ -287,12 +265,12 @@ class AgentWorkQueryServiceImplUnitTest {
 
         assertThat(response.pullRequest().state()).isEqualTo(AgentPullRequestState.MERGED);
         assertThat(response.pullRequest().number()).isEqualTo(7);
-        assertThat(response.pullRequest().heldPaths()).isEmpty();
-        assertThat(response.reviewComments()).isEmpty();
-        assertThat(response.reviewCommentsUnavailable()).isFalse();
-        verifyNoInteractions(githubClient, countingReviewComments, reviewEventFilter);
     }
 
+    /**
+     * A pull request row of another organization on the same ticket id is never shown, so one
+     * organization's work does not leak into another's.
+     */
     @Test
     void getAgentWork_pullRequestOfAnotherOrganization_isNotShown() {
         AgentPullRequest foreign = AgentPullRequestMocks.openPullRequest(UUID.randomUUID(), ticketId,
@@ -303,88 +281,16 @@ class AgentWorkQueryServiceImplUnitTest {
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
         assertThat(response.pullRequest()).isNull();
-        verifyNoInteractions(githubClient, countingReviewComments);
     }
 
+    /**
+     * An open pull request is shown with its repository, number, link, head and the CI verdict of that
+     * head, which tells the reader whether the agent's checks pass.
+     */
     @Test
-    void getAgentWork_openPullRequest_listsCommentsAndMarksAgentOwnersOncePerAuthor() {
+    void getAgentWork_openPullRequest_showsItsHeadAndCiVerdict() {
         AgentPullRequest pullRequest = openPullRequest();
-        Set<UUID> owners = Set.of(UUID.randomUUID());
-        when(countingReviewComments.read(pullRequest)).thenReturn(List.of(
-                comment(AgentReviewCommentKind.REVIEW_COMMENT, 1L, REVIEWER_LOGIN, "src/menu.ts", "Rename this."),
-                comment(AgentReviewCommentKind.ISSUE_COMMENT, 2L, OWNER_LOGIN, null, "Looks done."),
-                comment(AgentReviewCommentKind.REVIEW, 3L, REVIEWER_LOGIN, null, null),
-                comment(AgentReviewCommentKind.ISSUE_COMMENT, 4L, null, null, "From a deleted account.")));
-        when(reviewEventFilter.agentOwnersOf(organizationId, AgentPullRequestMocks.REPOSITORY, 7)).thenReturn(owners);
-        when(reviewEventFilter.isAgentPossible(organizationId, REVIEWER_LOGIN, owners)).thenReturn(false);
-        when(reviewEventFilter.isAgentPossible(organizationId, OWNER_LOGIN, owners)).thenReturn(true);
-
-        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
-
-        assertThat(response.reviewCommentsUnavailable()).isFalse();
-        assertThat(response.reviewComments()).extracting(AgentReviewCommentResponse::id)
-                .containsExactly(1L, 2L, 3L, 4L);
-        assertThat(response.reviewComments()).extracting(AgentReviewCommentResponse::kind)
-                .containsExactly(AgentReviewCommentKind.REVIEW_COMMENT, AgentReviewCommentKind.ISSUE_COMMENT,
-                        AgentReviewCommentKind.REVIEW, AgentReviewCommentKind.ISSUE_COMMENT);
-        assertThat(response.reviewComments()).extracting(AgentReviewCommentResponse::agentPossible)
-                .containsExactly(false, true, false, false);
-        AgentReviewCommentResponse first = response.reviewComments().get(0);
-        assertThat(first.authorLogin()).isEqualTo(REVIEWER_LOGIN);
-        assertThat(first.path()).isEqualTo("src/menu.ts");
-        assertThat(first.line()).isNull();
-        assertThat(first.body()).isEqualTo("Rename this.");
-        assertThat(response.reviewComments().get(2).body()).isNull();
-        verify(reviewEventFilter, times(1)).isAgentPossible(organizationId, REVIEWER_LOGIN, owners);
-        verify(reviewEventFilter, never()).isAgentPossible(eq(organizationId), eq(null), any());
-    }
-
-    @Test
-    void getAgentWork_githubCannotBeRead_flagsTheReviewUnavailableAndLogsAnError() {
-        AgentPullRequest pullRequest = openPullRequest();
-        BadGatewayException failure = new BadGatewayException(ExceptionDomainGithubError.UPS_GITHUB_UNREACHABLE);
-        when(countingReviewComments.read(pullRequest)).thenThrow(failure);
-
-        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
-
-        assertThat(response.reviewComments()).isEmpty();
-        assertThat(response.reviewCommentsUnavailable()).isTrue();
-        assertThat(response.pullRequest().state()).isEqualTo(AgentPullRequestState.OPEN);
-        verify(loggingService).error(any(), eq(LogLayer.SERVICE),
-                eq(AgentWorkServiceLogConstant.REVIEW_COMMENTS_UNREADABLE), eq(failure), eq(pullRequest.getId()),
-                eq(AgentPullRequestMocks.REPOSITORY), eq(7));
-        verifyNoInteractions(reviewEventFilter);
-    }
-
-    @Test
-    void getAgentWork_githubNotConnected_flagsTheReviewUnavailableWithoutReading() {
-        AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId,
-                UUID.randomUUID());
-        when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
-                .thenReturn(Optional.of(pullRequest));
-        when(githubClient.isEnabledFor(organizationId)).thenReturn(false);
-
-        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
-
-        assertThat(response.reviewComments()).isEmpty();
-        assertThat(response.reviewCommentsUnavailable()).isTrue();
-        verify(loggingService).warn(any(), eq(LogLayer.SERVICE),
-                eq(AgentWorkServiceLogConstant.REVIEW_COMMENTS_GITHUB_NOT_CONFIGURED), eq(pullRequest.getId()),
-                eq(organizationId));
-        verifyNoInteractions(countingReviewComments);
-    }
-
-    @Test
-    void getAgentWork_heldPullRequest_showsTheHoldRoundsAndWaitingReview() {
-        AgentPullRequest pullRequest = openPullRequest();
-        pullRequest.setHeldRunKind(AgentRunKind.FIX);
-        pullRequest.setHeldPaths(new String[] {HELD_PATH});
-        pullRequest.setHeldHeadSha(AgentPullRequestMocks.HEAD_SHA);
         pullRequest.setCiState(AgentPullRequestCiState.RED);
-        pullRequest.setCiRoundsUsed(2);
-        pullRequest.setFixRunsUsed(1);
-        pullRequest.setFixPending(true);
-        when(countingReviewComments.read(pullRequest)).thenReturn(List.of());
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
 
@@ -396,15 +302,6 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThat(shown.headSha()).isEqualTo(AgentPullRequestMocks.HEAD_SHA);
         assertThat(shown.state()).isEqualTo(AgentPullRequestState.OPEN);
         assertThat(shown.ciState()).isEqualTo(AgentPullRequestCiState.RED);
-        assertThat(shown.ciRoundsUsed()).isEqualTo(2);
-        assertThat(shown.fixRunsUsed()).isEqualTo(1);
-        assertThat(shown.fixPending()).isTrue();
-        assertThat(shown.heldRunKind()).isEqualTo(AgentRunKind.FIX);
-        assertThat(shown.heldPaths()).containsExactly(HELD_PATH);
-        assertThat(shown.heldHeadSha()).isEqualTo(AgentPullRequestMocks.HEAD_SHA);
-        assertThat(response.reviewComments()).isEmpty();
-        assertThat(response.reviewCommentsUnavailable()).isFalse();
-        verifyNoInteractions(reviewEventFilter);
     }
 
     @Test
@@ -538,6 +435,10 @@ class AgentWorkQueryServiceImplUnitTest {
         verify(userQueryService, never()).findAgent(any(), any());
     }
 
+    /**
+     * A ticket that is not on the named board of the organization is refused with the validator's not found
+     * error before any run, plan, pull request or access check is read.
+     */
     @Test
     void getAgentWork_ticketNotOnTheBoard_throwsBeforeReadingAnything() {
         UUID otherBoardId = UUID.randomUUID();
@@ -549,10 +450,14 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThatThrownBy(() -> service.getAgentWork(caller, organizationId, otherBoardId, ticketId))
                 .isSameAs(missing);
 
-        verifyNoInteractions(agentRunRepository, agentPlanReader, agentPullRequestRepository, githubClient,
-                countingReviewComments, userAccessHelper);
+        verifyNoInteractions(agentRunRepository, agentPlanReader, agentPullRequestRepository, userAccessHelper);
     }
 
+    /**
+     * A caller who is neither an ADMIN or OWNER nor the owner of an agent assigned to the ticket or with a run
+     * on it is refused by the access check, which names both kinds of agent, before any plan or pull request
+     * is read.
+     */
     @Test
     void getAgentWork_callerNeitherAdminNorOwnerOfTheTicketsAgents_throwsBeforeReadingThePlans() {
         UUID assignedAgentId = UUID.randomUUID();
@@ -565,7 +470,7 @@ class AgentWorkQueryServiceImplUnitTest {
 
         assertThatThrownBy(() -> service.getAgentWork(caller, organizationId, boardId, ticketId)).isSameAs(refused);
 
-        verifyNoInteractions(agentPlanReader, agentPullRequestRepository, githubClient, countingReviewComments);
+        verifyNoInteractions(agentPlanReader, agentPullRequestRepository);
     }
 
     // --- The runs list ---
@@ -625,30 +530,5 @@ class AgentWorkQueryServiceImplUnitTest {
                 .isInstanceOf(ForbiddenException.class);
 
         verifyNoInteractions(agentRunRepository);
-    }
-
-    @Test
-    void listRuns_fixRun_namesTheNewestPullRequestOpenedBeforeItWasQueued() {
-        callerHasRole(OrganizationMemberRole.OWNER);
-        AgentRun fix = run(AgentRunKind.FIX, AgentRunState.QUEUED, AT);
-        AgentRun build = run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT.minusSeconds(7200));
-        givenRunsPage(List.of(fix, build));
-        AgentPullRequest older = AgentPullRequest.builder().id(UUID.randomUUID()).ticketId(ticketId)
-                .agentRunId(UUID.randomUUID()).url("https://github.com/korurlabs/loop-it/pull/5")
-                .createdAt(AT.minusSeconds(5400)).build();
-        AgentPullRequest newer = AgentPullRequest.builder().id(UUID.randomUUID()).ticketId(ticketId)
-                .agentRunId(UUID.randomUUID()).url("https://github.com/korurlabs/loop-it/pull/7")
-                .createdAt(AT.minusSeconds(60)).build();
-        AgentPullRequest later = AgentPullRequest.builder().id(UUID.randomUUID()).ticketId(ticketId)
-                .agentRunId(UUID.randomUUID()).url("https://github.com/korurlabs/loop-it/pull/9")
-                .createdAt(AT.plusSeconds(60)).build();
-        when(agentPullRequestRepository.findAllByTicketIdIn(Set.of(ticketId)))
-                .thenReturn(List.of(older, later, newer));
-
-        Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
-
-        assertThat(page.getContent()).extracting(AgentRunListResponse::pullRequestUrl)
-                .containsExactly("https://github.com/korurlabs/loop-it/pull/7", null);
-        assertThat(page.getContent()).extracting(AgentRunListResponse::waiting).containsExactly(false, false);
     }
 }
