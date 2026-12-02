@@ -53,6 +53,10 @@ class AgentTicketListenerUnitTest {
     private final UUID boardId = UUID.randomUUID();
     private final UUID ticketId = UUID.randomUUID();
 
+    /**
+     * A ticket change passes the ticket's organization, board, key, title, description and stage to the ticket service,
+     * which records them in Kaya's copy.
+     */
     @Test
     void onAgentTicketChanged_recordsTheTicketInItsCopy() {
         listener.onAgentTicketChanged(new AgentTicketChangedEvent(organizationId, boardId, ticketId, "KZN-311",
@@ -63,6 +67,10 @@ class AgentTicketListenerUnitTest {
     }
 
     // The PLAN run reads the ticket from the copy, so the copy has to hold the ticket before the run is queued.
+    /**
+     * An assignment records the ticket and its new agent in the copy first and only then asks the run service to queue
+     * a PLAN run.
+     */
     @Test
     void onAgentTicketAssigned_recordsTheTicketAndTheAgentBeforeQueueing() {
         UUID agentId = UUID.randomUUID();
@@ -75,6 +83,9 @@ class AgentTicketListenerUnitTest {
         order.verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN);
     }
 
+    /**
+     * An assignment made by a person passes the assigned user and the HUMAN actor kind to the enqueue of the PLAN run.
+     */
     @Test
     void onAgentTicketAssigned_passesTheAssigneeAndTheActorKindToEnqueue() {
         UUID agentId = UUID.randomUUID();
@@ -84,6 +95,10 @@ class AgentTicketListenerUnitTest {
         verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN);
     }
 
+    /**
+     * An assignment made by an agent passes the AGENT actor kind to the enqueue of the PLAN run, which queues nothing
+     * for a change an agent made.
+     */
     @Test
     void onAgentTicketAssigned_assignmentByAnAgent_passesTheAgentKindSoNothingIsQueued() {
         UUID agentId = UUID.randomUUID();
@@ -94,6 +109,10 @@ class AgentTicketListenerUnitTest {
     }
 
     // A refused run must refuse the ticket change, so the refusal reaches the ticket service unchanged.
+    /**
+     * When the run service refuses the PLAN run because the ticket already has an open run, the listener throws that
+     * same refusal, so the ticket change that assigned the agent is refused too.
+     */
     @Test
     void onAgentTicketAssigned_runRefused_throwsTheRefusal() {
         UUID agentId = UUID.randomUUID();
@@ -105,6 +124,10 @@ class AgentTicketListenerUnitTest {
                 .isSameAs(refusal);
     }
 
+    /**
+     * Removing assignees first deletes their assignee rows from the copy and then cancels the open runs of exactly
+     * those users on the ticket with the reason AGENT_UNASSIGNED.
+     */
     @Test
     void onAgentTicketUnassigned_cancelsTheRemovedUsersRunsAsUnassigned() {
         List<UUID> removed = List.of(UUID.randomUUID(), UUID.randomUUID());
@@ -116,6 +139,10 @@ class AgentTicketListenerUnitTest {
         order.verify(agentRunService).cancelOpenRunsOf(organizationId, ticketId, removed, AgentRunConstant.REASON_AGENT_UNASSIGNED);
     }
 
+    /**
+     * Moving a ticket to DONE first records the closure in the copy and then cancels the ticket's open run with the
+     * reason TICKET_DONE.
+     */
     @Test
     void onAgentTicketClosed_done_cancelsTheTicketsOpenRun() {
         listener.onAgentTicketClosed(new AgentTicketClosedEvent(organizationId, List.of(ticketId),
@@ -126,6 +153,10 @@ class AgentTicketListenerUnitTest {
         order.verify(agentRunService).cancelOpenRuns(organizationId, ticketId, AgentRunConstant.REASON_TICKET_DONE);
     }
 
+    /**
+     * Deleting a ticket together with its sub-ticket records both as deleted in their copies and cancels the open run
+     * of each of them with the reason TICKET_DELETED.
+     */
     @Test
     void onAgentTicketClosed_deleted_cancelsTheOpenRunOfEveryDeletedTicket() {
         UUID subTicketId = UUID.randomUUID();
@@ -140,6 +171,10 @@ class AgentTicketListenerUnitTest {
 
     // The run and the ticket change commit or roll back together, which only a listener that runs
     // synchronously inside the change's transaction gives.
+    /**
+     * Every handler of the listener is a plain event listener, neither a transactional event listener nor asynchronous,
+     * so it runs synchronously inside the transaction of the ticket change.
+     */
     @Test
     void handlers_runSynchronouslyInsideTheTicketTransaction() throws NoSuchMethodException {
         for (Method method : List.of(

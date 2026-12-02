@@ -106,6 +106,9 @@ class UserAccessHelperUnitTest {
         return agentId;
     }
 
+    /**
+     * An actor who owns one of two agents passes without the actor's role being looked up.
+     */
     @Test
     void requireAdminOrAgentOwner_actorOwnsOneOfTheAgents_passesWithoutLookingUpTheRole() {
         UUID othersAgent = agentOwnedBy(otherUserId);
@@ -117,6 +120,9 @@ class UserAccessHelperUnitTest {
         verifyNoInteractions(organizationAccessQueryService);
     }
 
+    /**
+     * An ADMIN who owns none of the agents passes on the role.
+     */
     @Test
     void requireAdminOrAgentOwner_adminOwningNoAgent_passes() {
         UUID othersAgent = agentOwnedBy(otherUserId);
@@ -125,6 +131,9 @@ class UserAccessHelperUnitTest {
         assertDoesNotThrow(() -> helper.requireAdminOrAgentOwner(actor, organization.getId(), List.of(othersAgent)));
     }
 
+    /**
+     * An organization OWNER passes when no agents are given, which leaves only the role check.
+     */
     @Test
     void requireAdminOrAgentOwner_ownerWithNoAgents_passes() {
         actorHasRole(OrganizationMemberRole.OWNER);
@@ -132,6 +141,10 @@ class UserAccessHelperUnitTest {
         assertDoesNotThrow(() -> helper.requireAdminOrAgentOwner(actor, organization.getId(), List.of()));
     }
 
+    /**
+     * A MEMBER who owns none of the agents is refused with GEN_SEC_003, naming ADMIN as the required role and MEMBER as
+     * the actual one.
+     */
     @Test
     void requireAdminOrAgentOwner_memberOwningNoAgent_throwsForbiddenWithRoles() {
         UUID othersAgent = agentOwnedBy(otherUserId);
@@ -145,6 +158,10 @@ class UserAccessHelperUnitTest {
         assertEquals("MEMBER", exception.getErrorValues().get("actualRole"));
     }
 
+    /**
+     * An agent that is not found in the organization, because it belongs to another organization or is gone, has no
+     * owner here, so a MEMBER acting on it is refused.
+     */
     @Test
     void requireAdminOrAgentOwner_agentOfAnotherOrganizationOrGone_ownsNothingHere() {
         UUID unknownAgent = UUID.randomUUID();
@@ -162,6 +179,10 @@ class UserAccessHelperUnitTest {
                 .build();
     }
 
+    /**
+     * Of the users the organization's agent lookup returns (the actor's agent, another person's agent, an agent without
+     * an owner and a person), only the actor's agent is returned, without looking up the actor's role.
+     */
     @Test
     void findOwnedAgentIds_agentsOfSeveralOwners_returnsOnlyTheActorsAgents() {
         User actorsAgent = agentOf(actor.getId());
@@ -177,6 +198,9 @@ class UserAccessHelperUnitTest {
         verifyNoInteractions(organizationAccessQueryService);
     }
 
+    /**
+     * An actor who owns none of the organization's agents gets an empty set.
+     */
     @Test
     void findOwnedAgentIds_actorOwnsNoAgent_returnsEmpty() {
         when(userQueryService.getAgentsOfOrganization(organization.getId())).thenReturn(List.of(agentOf(otherUserId)));

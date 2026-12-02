@@ -66,6 +66,10 @@ class AgentTicketUpdateListenerUnitTest {
     private final UUID ticketId = UUID.randomUUID();
     private final UUID agentUserId = UUID.randomUUID();
 
+    /**
+     * An update with a target stage and a comment first moves the ticket from IN_PROGRESS or IN_REVIEW to TODO for the
+     * agent's run, then writes the comment with the agent as its author.
+     */
     @Test
     void onAgentTicketUpdateRequested_moveAndComment_movesTheTicketThenCommentsInTheAgentsName() {
         Ticket ticket = liveTicket();
@@ -79,6 +83,9 @@ class AgentTicketUpdateListenerUnitTest {
         order.verify(commentService).createAgentComment(agent, ticket, COMMENT);
     }
 
+    /**
+     * An update without a target stage writes the agent's comment on the ticket and moves nothing.
+     */
     @Test
     void onAgentTicketUpdateRequested_commentAlone_writesOnlyTheComment() {
         Ticket ticket = liveTicket();
@@ -91,6 +98,10 @@ class AgentTicketUpdateListenerUnitTest {
         verifyNoInteractions(ticketService);
     }
 
+    /**
+     * An update without a comment moves the ticket to IN_PROGRESS and reads neither the ticket nor the agent, since
+     * nothing is written in the agent's name.
+     */
     @Test
     void onAgentTicketUpdateRequested_moveAlone_movesWithoutReadingTheTicketOrTheAgent() {
         listener.onAgentTicketUpdateRequested(new AgentTicketUpdateRequestedEvent(organizationId, ticketId,
@@ -100,6 +111,9 @@ class AgentTicketUpdateListenerUnitTest {
         verifyNoInteractions(ticketQueryService, userQueryService, commentService);
     }
 
+    /**
+     * When the ticket is no longer found, a comment update writes no comment and does not look up the agent.
+     */
     @Test
     void onAgentTicketUpdateRequested_ticketDeletedMeanwhile_writesNoComment() {
         when(ticketQueryService.findEntityById(ticketId)).thenReturn(Optional.empty());
@@ -113,6 +127,10 @@ class AgentTicketUpdateListenerUnitTest {
 
     // A comment needs an author, so an agent that left the organization still has its ticket moved back but
     // writes nothing on it.
+    /**
+     * When the agent is no longer found in the organization, the ticket is still moved back to TODO and no comment is
+     * written.
+     */
     @Test
     void onAgentTicketUpdateRequested_agentLeftTheOrganization_movesButWritesNoComment() {
         liveTicket();
@@ -127,6 +145,10 @@ class AgentTicketUpdateListenerUnitTest {
 
     // The report and the run change commit or roll back together, which only a listener that runs
     // synchronously inside the run change's transaction gives.
+    /**
+     * The listener method carries a plain event listener annotation and neither a transactional event listener
+     * annotation nor an async one.
+     */
     @Test
     void onAgentTicketUpdateRequested_runsSynchronouslyInsideTheRunChangeTransaction() throws NoSuchMethodException {
         Method method = AgentTicketUpdateListener.class.getMethod("onAgentTicketUpdateRequested",

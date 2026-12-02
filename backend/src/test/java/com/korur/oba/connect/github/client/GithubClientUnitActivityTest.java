@@ -298,6 +298,11 @@ class GithubClientUnitActivityTest {
     @Nested
     class WorkflowRuns {
 
+        /**
+         * Listing the workflow runs of one commit asks for a token with Actions read, filters the runs endpoint by the
+         * head SHA, and maps a run with all of its fields, the full name of its head repository and the numbers of its
+         * pull requests.
+         */
         @Test
         void listWorkflowRuns_ofOneCommit_filtersByHeadShaAndMapsPullRequestNumbers() {
             // Arrange

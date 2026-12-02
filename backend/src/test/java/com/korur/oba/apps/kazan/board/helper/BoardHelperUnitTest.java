@@ -134,6 +134,10 @@ class BoardHelperUnitTest {
             verify(ticketRepository).restoreAllByBoardId(boardId);
         }
 
+        /**
+         * Restoring a board with a deleted ticket restores the ticket's children through the ticket helper and only
+         * then publishes the ticket as restored, so agent work hears of it with its assignees back.
+         */
         @Test
         void withDeletedTickets_delegatesRestoreTicketChildrenToTicketHelper() {
             // Arrange

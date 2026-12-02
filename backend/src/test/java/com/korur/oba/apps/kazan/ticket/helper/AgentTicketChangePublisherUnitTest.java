@@ -64,6 +64,10 @@ class AgentTicketChangePublisherUnitTest {
 
     // The ticket's change holds its row before the copy is written, the order every agent work path takes,
     // so two writers never wait on each other's rows.
+    /**
+     * A ticket assigned to a person and an agent is flushed to its row first and then published as it is now: its
+     * organization, board, key, title, description and IN_REVIEW stage.
+     */
     @Test
     void publishIfAgentAssigned_agentAmongAssignees_writesTheTicketThenPublishesItAsItIsNow() {
         assign(UserKind.HUMAN);
@@ -77,6 +81,9 @@ class AgentTicketChangePublisherUnitTest {
                 ticketId, "KZN-311", "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW));
     }
 
+    /**
+     * A ticket assigned only to a person writes and publishes nothing, because agent work keeps no copy of it.
+     */
     @Test
     void publishIfAgentAssigned_onlyPeopleAssigned_publishesNothing() {
         assign(UserKind.HUMAN);
@@ -86,6 +93,10 @@ class AgentTicketChangePublisherUnitTest {
         verifyNoInteractions(ticketRepository, applicationEventPublisher);
     }
 
+    /**
+     * An agent's ticket that is not stored yet (it has no id) writes and publishes nothing, because its assignment
+     * event carries it.
+     */
     @Test
     void publishIfAgentAssigned_ticketNotStoredYet_publishesNothing() {
         assign(UserKind.AGENT);
@@ -98,6 +109,10 @@ class AgentTicketChangePublisherUnitTest {
     }
 
     // A restored ticket is read again after the restore, so the event carries the assignees that came back.
+    /**
+     * Of two restored tickets, only the one assigned to an agent is published; the one assigned only to a person is
+     * not.
+     */
     @Test
     void publishRestored_agentsTicketAmongRestored_publishesOnlyIt() {
         assign(UserKind.AGENT);
@@ -113,6 +128,9 @@ class AgentTicketChangePublisherUnitTest {
         verifyNoMoreInteractions(applicationEventPublisher);
     }
 
+    /**
+     * An empty list of restored tickets reads no ticket and publishes nothing.
+     */
     @Test
     void publishRestored_nothingRestored_readsAndPublishesNothing() {
         publisher.publishRestored(List.of());
@@ -122,6 +140,10 @@ class AgentTicketChangePublisherUnitTest {
 
     // Agent work cancels the closed tickets' runs, which locks each ticket row first. The close is written
     // before, so it holds the ticket rows ahead of the run rows, the order of a run call on the same ticket.
+    /**
+     * Closing two tickets as DELETED flushes the change to their rows first and then publishes one closed event with
+     * both tickets.
+     */
     @Test
     void publishClosed_closedTickets_writesTheCloseThenPublishesIt() {
         List<UUID> ticketIds = List.of(ticketId, UUID.randomUUID());
@@ -134,6 +156,9 @@ class AgentTicketChangePublisherUnitTest {
                 AgentTicketClosure.DELETED));
     }
 
+    /**
+     * Closing an empty list of tickets flushes nothing and publishes nothing.
+     */
     @Test
     void publishClosed_noTickets_writesAndPublishesNothing() {
         publisher.publishClosed(organizationId, List.of(), AgentTicketClosure.DONE);
@@ -142,6 +167,11 @@ class AgentTicketChangePublisherUnitTest {
     }
 
     // A bulk delete takes the sub-tickets with it, so they are collected from the tree before the delete.
+    /**
+     * An agent's ticket, its sub-ticket assigned to a person and that sub-ticket's own sub-ticket assigned to an agent
+     * yield the two agents' tickets under their organization. The deepest ticket, passed again on its own, is listed
+     * once, and nothing is read from the repository or published.
+     */
     @Test
     void agentTicketIdsByOrganization_subTicketsAtEveryDepth_listsEachAgentsTicketOnce() {
         Ticket child = ticketOn(ticket.getBoard());
@@ -158,6 +188,10 @@ class AgentTicketChangePublisherUnitTest {
         verifyNoInteractions(ticketRepository, applicationEventPublisher);
     }
 
+    /**
+     * Deleted tickets of two organizations are published as one DELETED closed event per organization, each with that
+     * organization's tickets.
+     */
     @Test
     void publishDeleted_ticketsOfTwoOrganizations_publishesOneClosedEventEach() {
         UUID otherOrganizationId = UUID.randomUUID();

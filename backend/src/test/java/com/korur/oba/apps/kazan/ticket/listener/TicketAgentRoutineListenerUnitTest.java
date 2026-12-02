@@ -77,6 +77,11 @@ class TicketAgentRoutineListenerUnitTest {
         lenient().when(ticketQueryService.getEntityById(ticketId)).thenReturn(ticket);
     }
 
+    /**
+     * Every agent among the added assignees is published, in the order added, as one agent ticket assigned event with
+     * the ticket's board, key, title and description, the TODO stage and the HUMAN actor kind, and the person among
+     * them gets no event.
+     */
     @Test
     void onTicketAssigneesAdded_everyAddedAgent_isPublishedInOrderWithTheTicketAndTheActorKind() {
         UUID agentId = UUID.randomUUID();
@@ -94,6 +99,9 @@ class TicketAgentRoutineListenerUnitTest {
     }
 
     // People are the usual assignees, so assigning only people must cost the ticket change nothing.
+    /**
+     * When only people are added, the listener neither reads the ticket nor publishes an event.
+     */
     @Test
     void onTicketAssigneesAdded_onlyPeopleAdded_readsAndPublishesNothing() {
         listener.onTicketAssigneesAdded(added(List.of(UUID.randomUUID(), UUID.randomUUID()), List.of(),
@@ -102,6 +110,9 @@ class TicketAgentRoutineListenerUnitTest {
         verifyNoInteractions(ticketQueryService, applicationEventPublisher);
     }
 
+    /**
+     * An agent assigned by an agent is published with the AGENT actor kind.
+     */
     @Test
     void onTicketAssigneesAdded_assignmentByAnAgent_publishesTheAgentKind() {
         UUID agentId = UUID.randomUUID();
@@ -111,6 +122,10 @@ class TicketAgentRoutineListenerUnitTest {
         verify(applicationEventPublisher).publishEvent(assigned(agentId, AgentTicketStage.TODO, UserKind.AGENT));
     }
 
+    /**
+     * An agent added to a ticket in IN_PROGRESS is published with the IN_PROGRESS stage, not TODO, so agent work sees
+     * that the ticket is no longer in TODO.
+     */
     @Test
     void onTicketAssigneesAdded_ticketOutOfTodo_publishesItAsNotInTodo() {
         UUID agentId = UUID.randomUUID();
@@ -122,6 +137,10 @@ class TicketAgentRoutineListenerUnitTest {
     }
 
     // Refused agent work must refuse the ticket change, so the refusal reaches the ticket service unchanged.
+    /**
+     * When publishing the agent ticket assigned event throws, the listener throws that same exception instead of
+     * catching it.
+     */
     @Test
     void onTicketAssigneesAdded_workRefused_throwsTheRefusal() {
         UUID agentId = UUID.randomUUID();
@@ -132,6 +151,10 @@ class TicketAgentRoutineListenerUnitTest {
                 UserKind.HUMAN))).isSameAs(refusal);
     }
 
+    /**
+     * Removed assignees are published as one agent ticket unassigned event that lists every removed user, without
+     * reading the ticket.
+     */
     @Test
     void onTicketAssigneesRemoved_publishesEveryRemovedUser() {
         List<UUID> removed = List.of(UUID.randomUUID(), UUID.randomUUID());
@@ -144,6 +167,10 @@ class TicketAgentRoutineListenerUnitTest {
         verifyNoInteractions(ticketQueryService);
     }
 
+    /**
+     * A ticket moved to DONE is handed to the agent ticket change publisher as closed with DONE, and the listener
+     * publishes no event of its own.
+     */
     @Test
     void onTicketMovedToDone_publishesTheTicketAsClosedDone() {
         listener.onTicketMovedToDone(new TicketMovedToDoneEvent(organizationId, ticketId, UUID.randomUUID()));
@@ -153,6 +180,10 @@ class TicketAgentRoutineListenerUnitTest {
         verifyNoInteractions(applicationEventPublisher);
     }
 
+    /**
+     * Deleted tickets, a ticket and its sub-ticket, are handed to the agent ticket change publisher together as closed
+     * with DELETED, and the listener publishes no event of its own.
+     */
     @Test
     void onTicketsDeleted_publishesEveryDeletedTicketAsClosedDeleted() {
         UUID subTicketId = UUID.randomUUID();

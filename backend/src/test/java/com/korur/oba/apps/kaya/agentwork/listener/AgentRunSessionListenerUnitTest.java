@@ -80,6 +80,10 @@ class AgentRunSessionListenerUnitTest {
                 .ticketId(ticketId).state(AgentRunState.RUNNING).sessionId(REMOTE_SESSION_ID).build();
     }
 
+    /**
+     * An update of a session on the web that records a RUNNING run of its agent links that run's ticket key to the
+     * session, because the run's session on the web reports no ticket.
+     */
     @Test
     void onSessionUpdated_runningRunOfTheSession_linksItsTicket() {
         givenSessionOnTheWeb();
@@ -94,6 +98,10 @@ class AgentRunSessionListenerUnitTest {
         verify(sessionService).linkAgentRunTicket(organizationId, SESSION_ID, "KZN-311");
     }
 
+    /**
+     * Running runs whose ticket is deleted, or whose ticket row was removed (no ticket id), link nothing to the
+     * session.
+     */
     @Test
     void onSessionUpdated_ticketDeletedOrRowRemoved_linksNothing() {
         givenSessionOnTheWeb();
@@ -108,6 +116,9 @@ class AgentRunSessionListenerUnitTest {
         verifyNoInteractions(sessionService);
     }
 
+    /**
+     * An update of a session that has no remote link on the web reads no runs and links nothing.
+     */
     @Test
     void onSessionUpdated_sessionNotOnTheWeb_linksNothing() {
         when(sessionQueryService.findRemoteLink(organizationId, SESSION_ID)).thenReturn(Optional.empty());
@@ -117,6 +128,9 @@ class AgentRunSessionListenerUnitTest {
         verifyNoInteractions(agentRunRepository, sessionService);
     }
 
+    /**
+     * An update without a last event time, as a deleted session sends, reads no session and no runs and links nothing.
+     */
     @Test
     void onSessionUpdated_sessionDeleted_readsNothing() {
         listener.onSessionUpdated(new SessionUpdatedEvent(organizationId, SESSION_ID, null));
@@ -124,6 +138,10 @@ class AgentRunSessionListenerUnitTest {
         verifyNoInteractions(sessionQueryService, agentRunRepository, sessionService);
     }
 
+    /**
+     * A failure while reading the run's ticket is logged at error with the organization and session and is not
+     * re-thrown, because the batch has committed and the next batch of the session asks for the link again.
+     */
     @Test
     void onSessionUpdated_linkFails_logsTheFailureAtErrorWithoutRethrowing() {
         givenSessionOnTheWeb();

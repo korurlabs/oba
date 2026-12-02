@@ -155,6 +155,11 @@ class GithubWebhookServiceImplUnitTest {
                             Instant.parse("2026-11-29T09:12:00Z"))));
         }
 
+        /**
+         * A completed workflow_run delivery is published as a workflow run event with the run as GitHub sent it: its
+         * id, name, file, trigger, status, conclusion, head commit, branch and repository, attempt, the numbers of its
+         * pull requests, its page and its creation and update times.
+         */
         @Test
         void workflowRunCompleted_publishesWorkflowRunEventWithItsPullRequests() {
             GithubWebhookResponse response = receive("workflow_run", GithubWebhookMocks.workflowRun());

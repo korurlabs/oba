@@ -42,6 +42,10 @@ class AgentTicketLockUnitTest {
         agentTicketLock = new AgentTicketLock(applicationEventPublisher, agentTicketQueryService);
     }
 
+    /**
+     * For a live ticket the lock first publishes the request for the ticket's row lock and only then reads whether
+     * Kaya's copy is live, and answers true, so the answer holds under the lock.
+     */
     @Test
     void lock_liveTicket_asksForTheRowLockBeforeItReadsTheCopy() {
         when(agentTicketQueryService.isLive(organizationId, ticketId)).thenReturn(true);
@@ -54,6 +58,9 @@ class AgentTicketLockUnitTest {
         order.verify(agentTicketQueryService).isLive(organizationId, ticketId);
     }
 
+    /**
+     * A ticket that is gone from Kaya's copy is still locked first and then read, and the lock answers false.
+     */
     @Test
     void lock_ticketGoneFromTheCopy_locksAndAnswersFalse() {
         when(agentTicketQueryService.isLive(organizationId, ticketId)).thenReturn(false);
@@ -66,6 +73,10 @@ class AgentTicketLockUnitTest {
         order.verify(agentTicketQueryService).isLive(organizationId, ticketId);
     }
 
+    /**
+     * A missing ticket id, as after the ticket was deleted, publishes no lock request, reads nothing and answers
+     * false, since there is no row to lock.
+     */
     @Test
     void lock_noTicket_asksForNothingAndAnswersFalse() {
         assertThat(agentTicketLock.lock(organizationId, null)).isFalse();

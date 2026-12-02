@@ -41,6 +41,10 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
         agentId = fireableAgent();
     }
 
+    /**
+     * Replacing the assignees of a ticket so that only the person remains removes the agent, and the agent's fired run
+     * ends CANCELLED with the reason AGENT_UNASSIGNED and a finish time.
+     */
     @Test
     void assign_agentRemovedFromItsTicket_cancelsTheFiredRunAsAgentUnassigned() throws Exception {
         String ticketId = createTicket(personId(), agentId);
@@ -52,6 +56,10 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
         assertCancelled(runId, "AGENT_UNASSIGNED");
     }
 
+    /**
+     * Moving a ticket with a fired run to DONE succeeds, the ticket reads DONE, and the run ends CANCELLED with the
+     * reason TICKET_DONE and a finish time.
+     */
     @Test
     void updateTicket_movedToDone_cancelsTheFiredRunAsTicketDone() throws Exception {
         String ticketId = createTicket(agentId);
@@ -64,6 +72,10 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
         assertEquals("DONE", ticketStatus(ticketId));
     }
 
+    /**
+     * Deleting a parent ticket whose sub-ticket is assigned to another agent cancels the fired runs of both tickets
+     * with the reason TICKET_DELETED, because the delete takes the sub-ticket with it.
+     */
     @Test
     void deleteTicket_parentAndSubTicketWithOpenRuns_cancelsBothRunsAsTicketDeleted() throws Exception {
         String subTicketAgentId = fireableAgent();
@@ -82,6 +94,10 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
     }
 
     // Deleting a sprint with its tickets ends the agents' work on them as a single ticket delete does.
+    /**
+     * Deleting a sprint together with its tickets cancels the fired run of its ticket with the reason TICKET_DELETED
+     * and marks Kaya's copy of the ticket deleted.
+     */
     @Test
     void deleteSprint_withItsTickets_cancelsTheRunAsTicketDeletedAndDeletesKayasCopy() throws Exception {
         String ticketId = createTicket(agentId);
@@ -96,6 +112,10 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
         assertTrue(agentTicketDeleted(ticketId));
     }
 
+    /**
+     * Deleting a board together with its tickets cancels the fired runs of a parent ticket and of its sub-ticket, each
+     * assigned to its own agent, with the reason TICKET_DELETED, and marks Kaya's copies of both tickets deleted.
+     */
     @Test
     void deleteBoard_withItsTicketsAndSubTickets_cancelsEveryRunAsTicketDeleted() throws Exception {
         String subTicketAgentId = fireableAgent();

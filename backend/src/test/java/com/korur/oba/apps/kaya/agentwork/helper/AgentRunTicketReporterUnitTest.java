@@ -51,6 +51,10 @@ class AgentRunTicketReporterUnitTest {
         reporter = reporterFor(WEB_URL);
     }
 
+    /**
+     * For an agent still in the organization, a comment asks the ticket app for the comment alone, with no target stage
+     * and no stages to move from.
+     */
     @Test
     void comment_liveAgent_asksTheTicketAppForTheCommentAlone() {
         agentIsLive();
@@ -62,6 +66,9 @@ class AgentRunTicketReporterUnitTest {
     }
 
     // A comment needs an author: an agent that left the organization has none to write it.
+    /**
+     * When the organization's agent lookup no longer finds the agent, a comment asks the ticket app for nothing.
+     */
     @Test
     void comment_agentLeftTheOrganization_asksForNothing() {
         when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.empty());
@@ -71,6 +78,9 @@ class AgentRunTicketReporterUnitTest {
         verifyNoInteractions(applicationEventPublisher);
     }
 
+    /**
+     * For a run whose ticket was deleted, a comment asks the ticket app for nothing and does not look up the agent.
+     */
     @Test
     void comment_runWhoseTicketWasDeleted_asksForNothingAndReadsNoAgent() {
         reporter.comment(organizationId, agentUserId, null, COMMENT);
@@ -78,6 +88,10 @@ class AgentRunTicketReporterUnitTest {
         verifyNoInteractions(userQueryService, applicationEventPublisher);
     }
 
+    /**
+     * A move asks the ticket app for the move alone, to IN_PROGRESS and only from the given TODO stage, with no comment
+     * and without looking up the agent, so a person's later move is never undone.
+     */
     @Test
     void move_ticket_asksForTheMoveFromTheGivenStagesAlone() {
         Set<AgentTicketStage> fromStages = Set.of(AgentTicketStage.TODO);
@@ -89,6 +103,9 @@ class AgentRunTicketReporterUnitTest {
         verifyNoInteractions(userQueryService);
     }
 
+    /**
+     * For a run whose ticket was deleted, a move asks the ticket app for nothing.
+     */
     @Test
     void move_runWhoseTicketWasDeleted_asksForNothing() {
         reporter.move(organizationId, null, agentUserId, Set.of(AgentTicketStage.TODO), AgentTicketStage.IN_PROGRESS);
@@ -96,6 +113,10 @@ class AgentRunTicketReporterUnitTest {
         verifyNoInteractions(applicationEventPublisher);
     }
 
+    /**
+     * For an agent still in the organization, the end of a run asks in one request for the move back to TODO from the
+     * stages a failed run resets, and for the comment.
+     */
     @Test
     void reportEnd_liveAgent_asksForTheMoveBackToTodoAndTheCommentInOneRequest() {
         agentIsLive();
@@ -107,6 +128,10 @@ class AgentRunTicketReporterUnitTest {
     }
 
     // The ticket must not stay in progress after its run ended, even when nobody can sign the comment.
+    /**
+     * When the agent left the organization, the end of a run still asks for the move back to TODO from the stages a
+     * failed run resets, without a comment.
+     */
     @Test
     void reportEnd_agentLeftTheOrganization_asksForTheMoveBackAlone() {
         when(userQueryService.findAgent(organizationId, agentUserId)).thenReturn(Optional.empty());
@@ -117,6 +142,10 @@ class AgentRunTicketReporterUnitTest {
                 agentUserId, null, AgentTicketStage.TODO, AgentRunConstant.STATUSES_RESET_ON_FAILURE));
     }
 
+    /**
+     * Whether the web app's origin ends with a slash or not, the link is the origin followed once by the path of the
+     * ticket's runs page on its board, with no double slash.
+     */
     @Test
     void ticketRunsUrl_originWithOrWithoutTrailingSlash_linksTheTicketsRunsPageOnce() {
         UUID boardId = UUID.randomUUID();

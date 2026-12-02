@@ -142,6 +142,12 @@ class AgentWorkflowPublishIT extends AbstractAgentRunIT {
                 """, String.class, tenant.id(), "github.com/" + APPROVAL_REPOSITORY);
     }
 
+    /**
+     * Workflows submitted into the required pack are not released while their version is in review, so the start of a
+     * run fails with 409 KAY_AGW_026 and the run is FAILED. Once an ADMIN approves the version, the newest release
+     * delivers the three workflow files, and the start of the next run succeeds with the plan workflow's path and
+     * without its text, which leaves that run RUNNING.
+     */
     @Test
     void start_workflowsApprovedInTheRequiredPackThroughTheEndpoints_areReleasedAndTheRunStarts() throws Exception {
         String packId = createPack("team-agents", null);
@@ -167,6 +173,12 @@ class AgentWorkflowPublishIT extends AbstractAgentRunIT {
         assertEquals("RUNNING", run(secondRunId).get("state"));
     }
 
+    /**
+     * Workflows drafted into a child pack that a repository mounts in a folder are refused at submit with
+     * MOUNT_PATH_OUTSIDE_NAMESPACE, because the workflow folder is outside that pack's namespace. The start of a run
+     * then fails with 409 KAY_AGW_026 naming the plan workflow, the run is FAILED, and the newest release of the plan
+     * repository delivers no workflow file.
+     */
     @Test
     void start_workflowsInAChildPackMountedInAFolder_areRefusedAtSubmitAndNotServed() throws Exception {
         String requiredPackId = createPack("team-agents", null);

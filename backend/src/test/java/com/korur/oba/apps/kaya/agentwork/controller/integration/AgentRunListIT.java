@@ -60,6 +60,10 @@ class AgentRunListIT extends AbstractAgentRunIT {
         return jwtOf(tenant.member().getUser());
     }
 
+    /**
+     * The ADMIN and the OWNER each read both runs of the organization, the newer run of the OWNER's agent first, with a
+     * total of 2.
+     */
     @Test
     void getRuns_adminAndOwner_readEveryRunNewestFirst() throws Exception {
         for (RequestPostProcessor reader : new RequestPostProcessor[] {jwtOf(tenant.admin().getUser()),
@@ -73,6 +77,10 @@ class AgentRunListIT extends AbstractAgentRunIT {
         }
     }
 
+    /**
+     * Filtered on the MEMBER's agent, the row is the queued PLAN run with its agent's id and name, its ticket's id and
+     * key, the board and a creation time, and it has no start, finish, Kaya session or pull request and does not wait.
+     */
     @Test
     void getRuns_row_namesTheAgentTicketAndBoard() throws Exception {
         String agentName = jdbcTemplate.queryForObject("SELECT first_name FROM shrine.users WHERE id = ?::uuid",
@@ -97,6 +105,10 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data[0].pullRequestUrl").doesNotExist());
     }
 
+    /**
+     * The MEMBER who owns one agent reads only that agent's run, with a total of 1, and not the run of the OWNER's
+     * agent.
+     */
     @Test
     void getRuns_memberWhoOwnsAnAgent_readsOnlyThatAgentsRuns() throws Exception {
         mockMvc.perform(in(tenant, get(RUNS), agentOwnerJwt(), null))
@@ -106,6 +118,9 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.pagination.totalElements").value(1));
     }
 
+    /**
+     * The MEMBER filtering on the OWNER's agent gets an empty page with a total of 0.
+     */
     @Test
     void getRuns_memberFilteringOnAnAgentTheyDoNotOwn_getsAnEmptyPage() throws Exception {
         mockMvc.perform(in(tenant, get(RUNS).param("agentUserId", ownerAgentId), agentOwnerJwt(), null))
@@ -114,6 +129,9 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.pagination.totalElements").value(0));
     }
 
+    /**
+     * A MEMBER who owns no agent is refused with 403 GEN_SEC_003.
+     */
     @Test
     void getRuns_memberWhoOwnsNoAgent_isRefused() throws Exception {
         OrganizationMember member = createActiveMember(tenant.organization(), tenant.domain(),
@@ -124,12 +142,20 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.code").value(INCORRECT_ROLE));
     }
 
+    /**
+     * The agent's token is refused with 403 and its machine token with 401, so an agent never reads the organization's
+     * runs.
+     */
     @Test
     void getRuns_agentsOwnCredentials_areRefused() throws Exception {
         assertRefusedToAgentCredentials(issueToken(tenant, ownerAgentId), issueMachineToken(ownerAgentId),
                 () -> get(RUNS), null);
     }
 
+    /**
+     * The OWNER of another organization gets an empty list in their own organization and is refused with 403 in the
+     * tenant's organization.
+     */
     @Test
     void getRuns_ownerOfAnotherOrganization_neverSeesTheRuns() throws Exception {
         Tenant other = newTenant();
@@ -141,6 +167,10 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(status().isForbidden());
     }
 
+    /**
+     * After the OWNER's run is cancelled, the QUEUED filter returns only the MEMBER's run, the CANCELLED filter only
+     * the OWNER's run with its finish time, the PLAN filter both runs and the BUILD filter none.
+     */
     @Test
     void getRuns_stateAndKindFilters_narrowTheList() throws Exception {
         mockMvc.perform(in(tenant, post(ticketRunsPath(ownerTicketId) + "/" + ownerRunId + "/cancel"),
@@ -164,6 +194,9 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.length()").value(0));
     }
 
+    /**
+     * An unknown state and an amount of 51 are each rejected with 422 GEN_VAL_001.
+     */
     @Test
     void getRuns_unknownStateOrAmountOutOfRange_isRejected() throws Exception {
         mockMvc.perform(in(tenant, get(RUNS).param("state", "SLEEPING"), ownerJwt(tenant), null))
@@ -174,6 +207,10 @@ class AgentRunListIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
     }
 
+    /**
+     * With an amount of 1, the first page serves the newer run of the OWNER's agent and reports 2 runs on 2 pages, and
+     * the second page serves the MEMBER's run and is the last.
+     */
     @Test
     void getRuns_paged_servesOneRunPerPageNewestFirst() throws Exception {
         mockMvc.perform(in(tenant, get(RUNS).param("amount", "1"), ownerJwt(tenant), null))

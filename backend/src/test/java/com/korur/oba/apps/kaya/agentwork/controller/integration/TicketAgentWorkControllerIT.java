@@ -125,6 +125,11 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
     // ---------- decision ----------
 
+    /**
+     * The organization's owner approves version 1, the newest version of the ticket's agent plan: the answer is 201
+     * with the decision and the version, the plan reads APPROVED with the owner as its decider, and one BUILD run is
+     * queued on that plan version without waiting for another ticket.
+     */
     @Test
     void decidePlan_ownerApprovesNewestVersion_storesTheDecisionAndQueuesABuildOnThePlan() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -144,6 +149,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 stored.agentPlanVersionId().toString()));
     }
 
+    /**
+     * The owner sends version 1 back with a comment: the answer is 201 with REQUEST_CHANGES, the plan reads
+     * CHANGES_REQUESTED and keeps the comment, and a second PLAN run is queued so the agent plans again.
+     */
     @Test
     void decidePlan_requestChangesWithComment_queuesANewPlanRunAndKeepsTheComment() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -159,6 +168,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         awaitRunsOfKind(ticketId, "PLAN", 2L);
     }
 
+    /**
+     * Sending the plan back without a comment answers 422 KAY_PLN_002, since only an approval may come without one, and
+     * the plan stays open and undecided.
+     */
     @Test
     void decidePlan_requestChangesWithoutComment_answers422AndLeavesThePlanUnchanged() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -172,6 +185,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         assertStillProposed(planId);
     }
 
+    /**
+     * Approving version 1 after version 2 was proposed answers 409 KAY_PLN_001, since only the newest version of a plan
+     * is decided, and the plan stays open and undecided.
+     */
     @Test
     void decidePlan_olderVersion_answers409AndLeavesThePlanUnchanged() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -185,6 +202,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         assertStillProposed(planId);
     }
 
+    /**
+     * Sending back a plan the owner already approved answers 409 KAY_PLN_005: the plan stays APPROVED and the ticket
+     * keeps its single BUILD run.
+     */
     @Test
     void decidePlan_planAlreadyDecided_answers409AndQueuesNoSecondBuild() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -202,6 +223,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         assertEquals(1L, runsOfKind(ticketId, "BUILD"));
     }
 
+    /**
+     * The agent's own agent token and machine token are both refused on the plan decision route, so an agent never
+     * approves its own plan: the plan stays open and undecided and no BUILD run is queued.
+     */
     @Test
     void decidePlan_agentsOwnCredentials_areRefusedAndLeaveThePlanUnchanged() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -214,6 +239,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         assertEquals(0L, runsOfKind(ticketId, "BUILD"));
     }
 
+    /**
+     * A member of the organization who is no admin is refused an approval with 403 GEN_SEC_003, and the plan stays open
+     * and undecided.
+     */
     @Test
     void decidePlan_memberWhoIsNoAdmin_answers403IncorrectRoleAndLeavesThePlanUnchanged() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -228,6 +257,12 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     }
 
     // Two builds on the same files would leave the conflict to a person at review.
+    /**
+     * Another ticket of the agent has a queued build on a plan that covers backend/src/, and the owner approves a plan
+     * that changes a file in that directory: the new BUILD run waits for the other ticket, the agent names the shared
+     * file in a comment on the ticket, and a fire round leaves the run waiting. Once the other build is cancelled
+     * without a pull request, the next fire round ends the wait.
+     */
     @Test
     void decidePlan_anotherTicketBuildsOnTheSameFiles_buildWaitsUntilThatBuildEndsWithoutAPullRequest()
             throws Exception {
@@ -264,6 +299,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
 
     // ---------- start ----------
 
+    /**
+     * The owner starts a plan run for the assigned agent on a TODO ticket whose earlier plan run was cancelled: the
+     * answer is 201 with a QUEUED PLAN run of that agent, and the ticket now has two PLAN runs.
+     */
     @Test
     void startPlanRun_assignedAgentOnTodoTicketWithoutOpenRun_answers201AndQueuesAPlanRun() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -278,6 +317,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         assertEquals(2L, runsOfKind(ticketId, "PLAN"));
     }
 
+    /**
+     * Starting a plan run on a ticket whose first plan run is still open answers 409 KAY_AGW_016, and the ticket keeps
+     * its one PLAN run.
+     */
     @Test
     void startPlanRun_ticketHasAnOpenRun_answers409() throws Exception {
         String ticketId = createTicket(agentId);
@@ -291,6 +334,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     }
 
     // A ticket in work is not planned over; a person sends it back to TODO first.
+    /**
+     * Starting a plan run on a ticket moved to IN_PROGRESS answers 409 KAY_AGW_031: no PLAN run is added and the ticket
+     * stays IN_PROGRESS.
+     */
     @Test
     void startPlanRun_ticketNotInTodo_answers409AndQueuesNothing() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -305,6 +352,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
         assertEquals("IN_PROGRESS", ticketStatus(ticketId));
     }
 
+    /**
+     * Starting a plan run for the tenant's member, a person and no agent assigned to the ticket, answers 422
+     * KAY_AGW_011.
+     */
     @Test
     void startPlanRun_userIsNotAnAssignedAgent_answers422() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -315,6 +366,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.code").value("KAY_AGW_011"));
     }
 
+    /**
+     * A ticket with three PLAN runs created in the last day, its cancelled first one and two more, is refused a fourth
+     * with 429 GEN_API_004, so a ticket that keeps being planned stops spending sessions.
+     */
     @Test
     void startPlanRun_ticketUsedItsPlanRunsOfTheDay_answers429() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -333,6 +388,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.code").value("GEN_API_004"));
     }
 
+    /**
+     * The agent's own agent token and machine token are both refused on the start route, and no PLAN run is added to
+     * the ticket.
+     */
     @Test
     void startPlanRun_agentsOwnCredentials_areRefusedAndQueueNothing() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -415,6 +474,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     }
 
     // A member who neither runs the organization nor owns one of the ticket's agents learns nothing about its work.
+    /**
+     * A member who is neither an organization admin nor the owner of the ticket's agent is refused the agent work with
+     * 403 GEN_SEC_003.
+     */
     @Test
     void getAgentWork_memberWhoIsNeitherAdminNorAgentOwner_isRefused() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -425,6 +488,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     }
 
     // Deciding a plan is an organization right in Kaya, so owning the agent lets a member read but not decide.
+    /**
+     * Once the agent is given to the tenant's member as its owner, that member reads the ticket's agent work with its
+     * one plan, and the answer says the member may not decide the plan.
+     */
     @Test
     void getAgentWork_memberWhoOwnsTheAgent_readsTheWorkButMayNotDecide() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -438,6 +505,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.callerCanDecide").value(false));
     }
 
+    /**
+     * The organization's admin, added to the board only as a VIEWER, reads the ticket's agent work and may decide its
+     * plan, because deciding a plan is an organization right and not a board right.
+     */
     @Test
     void getAgentWork_boardViewerWhoIsAnOrganizationAdmin_mayDecide() throws Exception {
         String ticketId = ticketWithEndedPlanRun();
@@ -466,6 +537,10 @@ class TicketAgentWorkControllerIT extends AbstractAgentRunIT {
     }
 
     // Kaya's web API serves people, so the agent's session does not read the panel, not even on the board.
+    /**
+     * The agent, added to the board as a MEMBER, is refused the agent work with both its agent token and its machine
+     * token.
+     */
     @Test
     void getAgentWork_agentsOwnCredentialsOnTheBoard_areRefused() throws Exception {
         String ticketId = ticketWithEndedPlanRun();

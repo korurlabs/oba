@@ -28,6 +28,10 @@ class AgentTicketLockListenerUnitTest {
     @InjectMocks
     private AgentTicketLockListener listener;
 
+    /**
+     * A lock request locks the requested ticket's row and makes no other call, so agent work takes the ticket's row
+     * lock first, in the same order a ticket change does.
+     */
     @Test
     void onAgentTicketLockRequested_locksTheTicketRow() {
         UUID ticketId = UUID.randomUUID();

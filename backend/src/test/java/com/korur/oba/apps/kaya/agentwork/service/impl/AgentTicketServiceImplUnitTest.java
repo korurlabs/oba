@@ -63,6 +63,10 @@ class AgentTicketServiceImplUnitTest {
                 new LoggingService(), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
+    /**
+     * A ticket without a copy is inserted with its board, key, title, description and stage, and the row read back
+     * after the insert holds those values and no delete time.
+     */
     @Test
     void recordTicket_noCopyYet_insertsTheCopyAndFillsIt() {
         AgentTicket inserted = AgentTicket.builder().id(ticketId).organizationId(organizationId).build();
@@ -80,6 +84,10 @@ class AgentTicketServiceImplUnitTest {
 
     // Two agents assigned at once both find no copy; the second keeps the row the first stored and writes
     // the ticket as it knows it, instead of failing on the primary key.
+    /**
+     * When the insert finds a copy that another transaction stored after the first read, the service reads that copy
+     * back and writes the ticket's values into it, without saving a second entity.
+     */
     @Test
     void recordTicket_copyStoredMeanwhile_updatesThatCopy() {
         AgentTicket storedByOther = AgentTicket.builder().id(ticketId).organizationId(organizationId)
@@ -96,6 +104,10 @@ class AgentTicketServiceImplUnitTest {
     }
 
     // A restored ticket's next change finds its old copy, which then counts as live again.
+    /**
+     * An existing copy, here one marked deleted on another board, is updated in place with the new board, key, title,
+     * description and stage, its delete time is cleared, and no insert is tried.
+     */
     @Test
     void recordTicket_existingCopy_updatesItInPlaceAndClearsTheDelete() {
         UUID oldBoardId = UUID.randomUUID();
@@ -111,6 +123,10 @@ class AgentTicketServiceImplUnitTest {
         assertCopy(copy, boardId, "KZN-311", "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW);
     }
 
+    /**
+     * Assigning an agent of the organization records the ticket in a new copy and saves an assignee row for that agent,
+     * and the call reports the assignment as recorded.
+     */
     @Test
     void recordAssigned_agent_recordsTheTicketAndTheAssignee() {
         when(userQueryService.findAgent(organizationId, agentId)).thenReturn(Optional.of(agent()));
@@ -131,6 +147,10 @@ class AgentTicketServiceImplUnitTest {
         assertThat(saved.getValue().getAgentUserId()).isEqualTo(agentId);
     }
 
+    /**
+     * Assigning an agent that the copy already lists as an assignee reports the assignment as recorded but saves no
+     * second assignee row.
+     */
     @Test
     void recordAssigned_agentAlreadyRecorded_addsNoSecondAssigneeRow() {
         when(userQueryService.findAgent(organizationId, agentId)).thenReturn(Optional.of(agent()));
@@ -144,6 +164,10 @@ class AgentTicketServiceImplUnitTest {
         verify(agentTicketAssigneeRepository, never()).save(any(AgentTicketAssignee.class));
     }
 
+    /**
+     * Assigning a person, whom the user lookup does not find as an agent, returns false and touches neither the copy
+     * nor the assignee rows, because agent work keeps no copy of people's tickets.
+     */
     @Test
     void recordAssigned_person_recordsNothing() {
         UUID personId = UUID.randomUUID();
@@ -156,6 +180,9 @@ class AgentTicketServiceImplUnitTest {
         verifyNoInteractions(agentTicketRepository, agentTicketAssigneeRepository);
     }
 
+    /**
+     * Removing users from a ticket deletes the assignee rows of exactly those users on that ticket.
+     */
     @Test
     void recordUnassigned_deletesTheRemovedUsersAssigneeRows() {
         List<UUID> removed = List.of(agentId, UUID.randomUUID());
@@ -166,6 +193,10 @@ class AgentTicketServiceImplUnitTest {
         verify(agentTicketAssigneeRepository).deleteByTicketIdAndAgentUserIdIn(ticketId, removed);
     }
 
+    /**
+     * Closing a ticket as DONE sets its copy's stage to DONE and leaves the copy without a delete time, so the copy
+     * stays live.
+     */
     @Test
     void recordClosed_done_setsTheDoneStageAndKeepsTheCopyLive() {
         AgentTicket copy = copy(AgentTicketStage.IN_REVIEW, null);
@@ -177,6 +208,10 @@ class AgentTicketServiceImplUnitTest {
         assertThat(copy.getDeletedAt()).isNull();
     }
 
+    /**
+     * Deleting a parent ticket and its sub-ticket marks both copies deleted at the clock's current time and keeps the
+     * parent's stage as it was.
+     */
     @Test
     void recordClosed_deleted_marksEveryCopyDeletedNow() {
         UUID subTicketId = UUID.randomUUID();
@@ -193,6 +228,9 @@ class AgentTicketServiceImplUnitTest {
     }
 
     // A second delete of a ticket deleted before keeps the first delete's time.
+    /**
+     * A copy that is already marked deleted keeps its earlier delete time when its ticket is deleted again.
+     */
     @Test
     void recordClosed_deletedAgain_keepsTheFirstDeleteTime() {
         AgentTicket copy = copy(AgentTicketStage.TODO, EARLIER);
@@ -203,6 +241,9 @@ class AgentTicketServiceImplUnitTest {
         assertThat(copy.getDeletedAt()).isEqualTo(EARLIER);
     }
 
+    /**
+     * Closing a ticket that has no copy in Kaya saves nothing.
+     */
     @Test
     void recordClosed_ticketWithoutCopy_changesNothing() {
         when(agentTicketRepository.findAllById(List.of(ticketId))).thenReturn(List.of());

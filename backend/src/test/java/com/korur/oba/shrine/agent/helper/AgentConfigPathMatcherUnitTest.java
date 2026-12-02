@@ -17,6 +17,11 @@ class AgentConfigPathMatcherUnitTest {
 
     private final AgentConfigPathMatcher matcher = new AgentConfigPathMatcher();
 
+    /**
+     * Paths that steer an agent count as agent configuration: the top-level .github directory and anything under it, a
+     * .agents, .claude or .kaya directory at any depth and any file inside it, and AGENTS.md, CLAUDE.md,
+     * CLAUDE.local.md or .mcp.json in any directory, with names compared ignoring case.
+     */
     @ParameterizedTest
     @ValueSource(strings = {
             ".github/workflows/ci.yml",
@@ -47,6 +52,11 @@ class AgentConfigPathMatcherUnitTest {
         assertThat(matcher.isAgentConfigPath(path)).isTrue();
     }
 
+    /**
+     * Paths that only resemble agent configuration do not count: a .github directory below the root, a name that merely
+     * contains github or claude, a configuration file name with an extra suffix, a configuration directory name with an
+     * extra prefix or suffix, and mcp.json without its leading dot.
+     */
     @ParameterizedTest
     @ValueSource(strings = {
             "README.md",
@@ -65,6 +75,9 @@ class AgentConfigPathMatcherUnitTest {
         assertThat(matcher.isAgentConfigPath(path)).isFalse();
     }
 
+    /**
+     * A null or empty path is not agent configuration.
+     */
     @Test
     void isAgentConfigPath_nullOrEmpty_returnsFalse() {
         // Act and Assert
@@ -72,6 +85,10 @@ class AgentConfigPathMatcherUnitTest {
         assertThat(matcher.isAgentConfigPath("")).isFalse();
     }
 
+    /**
+     * Of changed files that mix code and agent configuration, with one configuration file listed twice, only the
+     * configuration paths are listed, each once and in the order GitHub listed them.
+     */
     @Test
     void findAgentConfigPaths_mixedFiles_listsTheMatchesOnceInGithubOrder() {
         // Arrange
@@ -88,6 +105,10 @@ class AgentConfigPathMatcherUnitTest {
         assertThat(result).containsExactly(".claude/settings.json", "AGENTS.md");
     }
 
+    /**
+     * A rename of CLAUDE.md to an ordinary file lists the previous path, because moving the file away also changes what
+     * an agent reads.
+     */
     @Test
     void findAgentConfigPaths_renameAwayFromConfig_listsThePreviousPath() {
         // Arrange
@@ -101,6 +122,11 @@ class AgentConfigPathMatcherUnitTest {
         assertThat(result).containsExactly("CLAUDE.md");
     }
 
+    /**
+     * A rename that moves a path named .claude away and one that moves a path to tools/.kaya each list their
+     * configuration path. GitHub lists a symbolic link or a submodule as one path, and a link named like a
+     * configuration directory makes the files it points at agent configuration.
+     */
     @Test
     void findAgentConfigPaths_renameToOrFromAConfigDirectoryEntry_listsThatPath() {
         // Arrange: a link named .claude renamed away, and another link renamed to tools/.kaya
@@ -115,6 +141,9 @@ class AgentConfigPathMatcherUnitTest {
         assertThat(result).containsExactly(".claude", "tools/.kaya");
     }
 
+    /**
+     * Changed files without agent configuration give an empty list.
+     */
     @Test
     void findAgentConfigPaths_noConfigChanged_returnsEmpty() {
         // Arrange

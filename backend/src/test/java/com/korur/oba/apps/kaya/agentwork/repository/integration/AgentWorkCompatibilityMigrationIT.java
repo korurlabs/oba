@@ -176,6 +176,13 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
         return jdbc.queryForObject(sql, Long.class, args);
     }
 
+    /**
+     * After the migration of the seeded production rows, the runs, the pull request, the plans and the workflow text
+     * are reachable through the new tables and the old names. Ticket A's two plan versions become one approved plan
+     * with both versions under their old ids and the approval as feedback, with the build run and the pull request on
+     * the approved version; ticket B's proposed plan becomes an open plan without feedback. The plans' repository is
+     * listed in Kaya, and every run has its four-eyes owner row, the build run with its pull request.
+     */
     @Test
     void migrate_productionRows_stayReachableThroughTheNewTablesAndTheOldNames() {
         assertEquals(3L, rowCount("SELECT count(*) FROM kaya.agent_runs"));
@@ -228,6 +235,11 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
                 buildRun, owner, REPOSITORY));
     }
 
+    /**
+     * After the migration, the old name of the runs has exactly the previous release's columns in their order, and the
+     * old name of the pull requests has 24 columns, so the previous release still finds every column it reads and
+     * writes.
+     */
     @Test
     void oldNames_haveTheColumnsOfThePreviousRelease() {
         List<String> runColumns = jdbc.queryForList("""
@@ -245,6 +257,13 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
                 """, String.class).size());
     }
 
+    /**
+     * The previous release's statements through the old names reach the new tables: a run it inserts is a new run with
+     * its ticket copy, agent assignee and owner row and no release number; a second open run of the ticket is refused
+     * by the index it matches by name; its locking read, conditional cancel and state read work; its proposed and then
+     * rejected plan becomes an open and then changes-requested plan with feedback; its linked pull request reaches the
+     * new pull requests with its owner row; and its ticket change reaches the ticket copy.
+     */
     @Test
     void previousRelease_writingThroughTheOldNames_reachesTheNewCode() {
         UUID ticketC = ticket("ticket c");
@@ -329,6 +348,10 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
                 "SELECT stage::text FROM kaya.agent_tickets WHERE ticket_id = ?", String.class, ticketC));
     }
 
+    /**
+     * A build run the new code inserts into the new table without a state reads as QUEUED through the old name of the
+     * runs and gets its four-eyes owner row, so the previous release sees the new code's runs.
+     */
     @Test
     void newCode_writingTheNewTables_isVisibleThroughTheOldNames() {
         UUID ticketC = ticket("ticket c");

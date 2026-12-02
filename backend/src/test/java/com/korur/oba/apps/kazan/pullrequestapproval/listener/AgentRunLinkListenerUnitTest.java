@@ -44,6 +44,10 @@ class AgentRunLinkListenerUnitTest {
     private final UUID agentId = UUID.randomUUID();
     private final UUID ownerId = UUID.randomUUID();
 
+    /**
+     * A created agent run is recorded in Kazan's copy with its organization, ticket, agent and the agent's owner at the
+     * time of the run, so the four-eyes check of pull request approval knows that owner without reading agent work.
+     */
     @Test
     void onAgentRunCreated_recordsTheRunWithItsOwnerAtTheRun() {
         listener.onAgentRunCreated(new AgentRunCreatedEvent(organizationId, ticketId, runId, agentId, ownerId));
@@ -51,6 +55,10 @@ class AgentRunLinkListenerUnitTest {
         verify(pullRequestRunLinkService).recordRun(organizationId, ticketId, runId, agentId, ownerId);
     }
 
+    /**
+     * A pull request linked to an agent run is recorded in Kazan's copy with its repository, number, ticket, run, agent
+     * and the agent's owner.
+     */
     @Test
     void onAgentPullRequestLinked_recordsThePullRequestOnTheRun() {
         listener.onAgentPullRequestLinked(new AgentPullRequestLinkedEvent(organizationId, REPOSITORY, NUMBER,
@@ -61,6 +69,10 @@ class AgentRunLinkListenerUnitTest {
     }
 
     // A copy that failed must roll the run back, so the failure reaches the publisher unchanged.
+    /**
+     * When recording the run in Kazan's copy fails, the listener throws that same failure, so the run is rolled back
+     * rather than leaving a pull request whose agent's owner the approval check does not know.
+     */
     @Test
     void onAgentRunCreated_recordFailed_throwsTheFailure() {
         IllegalStateException failure = new IllegalStateException("failed");
@@ -72,6 +84,10 @@ class AgentRunLinkListenerUnitTest {
 
     // The copy and the run commit or roll back together, which only a listener that runs synchronously
     // inside the run's transaction gives.
+    /**
+     * Both handlers are plain event listeners, neither transactional event listeners nor asynchronous, so they run
+     * synchronously inside the transaction that stores the run or links the pull request.
+     */
     @Test
     void handlers_runSynchronouslyInsideTheRunTransaction() throws NoSuchMethodException {
         for (Method method : List.of(

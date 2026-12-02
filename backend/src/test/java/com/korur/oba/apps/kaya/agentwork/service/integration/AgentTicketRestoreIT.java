@@ -28,6 +28,10 @@ class AgentTicketRestoreIT extends AbstractAgentRunIT {
         agentId = fireableAgent();
     }
 
+    /**
+     * Restoring a deleted ticket of an agent, whose sub-ticket has another agent, makes Kaya's copies of both the
+     * ticket and its sub-ticket live again after the delete had marked both deleted.
+     */
     @Test
     void restoreTicket_agentsDeletedTicketWithSubTicket_makesBothCopiesLiveAgain() throws Exception {
         String subTicketAgentId = fireableAgent();
@@ -48,6 +52,9 @@ class AgentTicketRestoreIT extends AbstractAgentRunIT {
         assertFalse(agentTicketDeleted(subTicketId));
     }
 
+    /**
+     * Restoring a board deleted together with its tickets makes Kaya's copy of the agent's ticket live again.
+     */
     @Test
     void restoreBoard_agentsTicketDeletedWithTheBoard_makesTheCopyLiveAgain() throws Exception {
         String ticketId = createTicket(agentId);
@@ -63,6 +70,10 @@ class AgentTicketRestoreIT extends AbstractAgentRunIT {
         assertFalse(agentTicketDeleted(ticketId));
     }
 
+    /**
+     * Restoring a deleted ticket assigned only to a person leaves Kaya without a copy of it, since only a ticket with
+     * an agent among its assignees gets one.
+     */
     @Test
     void restoreTicket_ticketOfPeopleOnly_leavesKayaWithoutACopy() throws Exception {
         String ticketId = createTicket(personId());

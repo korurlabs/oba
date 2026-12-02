@@ -80,6 +80,10 @@ class SessionServiceImplUnitTest {
                 .thenReturn(Repository.builder().ticketUrlTemplate(template).build());
     }
 
+    /**
+     * A new ticket link is added as a Kazan ticket link whose URL is the repository's template with the key filled in,
+     * and the session's update is announced with its last event time.
+     */
     @Test
     void linkAgentRunTicket_newLink_addsItWithTheRepositoryUrlAndAnnouncesTheSession() {
         givenTicketUrlTemplate("https://kazan.example.com/tickets/{key}");
@@ -91,6 +95,9 @@ class SessionServiceImplUnitTest {
         verify(eventPublisher).publishEvent(new SessionUpdatedEvent(organizationId, SESSION_ID, lastEventAt));
     }
 
+    /**
+     * When the link is already present and the insert adds no row, no session update is announced.
+     */
     @Test
     void linkAgentRunTicket_linkAlreadyPresent_announcesNothing() {
         givenTicketUrlTemplate("https://kazan.example.com/tickets/{key}");
@@ -102,6 +109,9 @@ class SessionServiceImplUnitTest {
         verify(eventPublisher, never()).publishEvent(any());
     }
 
+    /**
+     * A repository without a ticket URL template still gets the ticket link, added without a URL.
+     */
     @Test
     void linkAgentRunTicket_repositoryWithoutTemplate_addsTheLinkWithoutUrl() {
         givenTicketUrlTemplate(null);
@@ -113,6 +123,9 @@ class SessionServiceImplUnitTest {
         verify(sessionLinkRepository).insertAgentRunLinkIfAbsent(session.getId(), "KAZAN_TICKET", TICKET_KEY, null);
     }
 
+    /**
+     * A filled-in URL longer than the column holds is left out, and the ticket link is added without a URL.
+     */
     @Test
     void linkAgentRunTicket_urlLongerThanTheColumn_addsTheLinkWithoutUrl() {
         givenTicketUrlTemplate("https://kazan.example.com/" + "a".repeat(500) + "/{key}");
@@ -122,6 +135,10 @@ class SessionServiceImplUnitTest {
         verify(sessionLinkRepository).insertAgentRunLinkIfAbsent(any(), anyString(), anyString(), isNull());
     }
 
+    /**
+     * A key that does not have the shape of a ticket key adds no link, reads no repository and announces nothing, since
+     * the link would point nowhere.
+     */
     @Test
     void linkAgentRunTicket_keyThatIsNoTicketKey_addsNothing() {
         when(sessionQueryService.findEntityBySessionId(organizationId, SESSION_ID)).thenReturn(Optional.of(session));
@@ -131,6 +148,9 @@ class SessionServiceImplUnitTest {
         verifyNoInteractions(sessionLinkRepository, repositoryQueryService, eventPublisher);
     }
 
+    /**
+     * When the session no longer exists, no link is added, no repository is read and nothing is announced.
+     */
     @Test
     void linkAgentRunTicket_sessionGone_addsNothing() {
         when(sessionQueryService.findEntityBySessionId(organizationId, SESSION_ID)).thenReturn(Optional.empty());

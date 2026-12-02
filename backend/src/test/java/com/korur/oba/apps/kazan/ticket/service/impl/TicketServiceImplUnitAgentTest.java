@@ -204,6 +204,11 @@ class TicketServiceImplUnitAgentTest {
         verify(ticketRepository, never()).save(any(Ticket.class));
     }
 
+    /**
+     * A person who creates a ticket with an agent listed twice and a person as assignees publishes one assignees added
+     * event for key B-0: each assignee appears once in the order given, the agent is also named among the added agents,
+     * and the person is the actor of kind HUMAN.
+     */
     @Test
     void createTicket_withAssignees_publishesEachAddedAssigneeOnceAndTellsTheAgents() {
         UUID personId = person.getId();
@@ -239,6 +244,10 @@ class TicketServiceImplUnitAgentTest {
         verifyNoInteractions(applicationEventPublisher);
     }
 
+    /**
+     * An agent may create a ticket assigned to a person: the ticket is saved and the assignees added event names the
+     * person, no added agent and an actor of kind AGENT.
+     */
     @Test
     void createTicket_agentAssignsAPerson_savesAndPublishesWithTheAgentAsActor() {
         TicketCreateRequest request = createRequest(TicketStatus.TODO, List.of(person.getId()), null);
@@ -380,6 +389,10 @@ class TicketServiceImplUnitAgentTest {
         verify(ticketRepository, never()).save(any(Ticket.class));
     }
 
+    /**
+     * An update that keeps an assigned person and adds an agent publishes an assignees added event for ticket B-7 that
+     * names only the agent, as added user and added agent, with the updating person as a HUMAN actor.
+     */
     @Test
     void updateTicket_assignees_publishesOnlyTheAddedOnes() {
         Ticket ticket = storedTicket(TicketStatus.TODO);
@@ -430,6 +443,10 @@ class TicketServiceImplUnitAgentTest {
 
     // Agent work keeps a copy of the ticket's title, description and status, so a change to any of them
     // has to reach it.
+    /**
+     * A person's update that changes the ticket's title hands the ticket to the agent ticket change publisher, so the
+     * copy kept by agent work gets the new title.
+     */
     @Test
     void updateTicket_personChangesTheTitle_publishesTheAgentTicketChange() {
         Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
@@ -444,6 +461,10 @@ class TicketServiceImplUnitAgentTest {
         verify(agentTicketChangePublisher).publishIfAgentAssigned(ticket);
     }
 
+    /**
+     * A person's update that moves the ticket from IN_PROGRESS to IN_REVIEW hands the ticket to the agent ticket change
+     * publisher, so the copy kept by agent work gets the new status.
+     */
     @Test
     void updateTicket_personChangesTheStatus_publishesTheAgentTicketChange() {
         Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
@@ -458,6 +479,10 @@ class TicketServiceImplUnitAgentTest {
         verify(agentTicketChangePublisher).publishIfAgentAssigned(ticket);
     }
 
+    /**
+     * An update that only resends the existing assignee, with the title, description and status unchanged, never calls
+     * the agent ticket change publisher.
+     */
     @Test
     void updateTicket_titleDescriptionAndStatusUnchanged_publishesNoAgentTicketChange() {
         Ticket ticket = storedTicket(TicketStatus.TODO);
@@ -565,6 +590,10 @@ class TicketServiceImplUnitAgentTest {
 
     // ---------- move for an agent run ----------
 
+    /**
+     * A sprint ticket in TODO, a status the run may move it from, moves to IN_PROGRESS: the call returns true, and the
+     * ticket is saved before the agent ticket change is published.
+     */
     @Test
     void moveForAgentRun_sprintTicketInALeftStatus_movesAndSaves() {
         Ticket ticket = sprintTicket(TicketStatus.TODO);
@@ -580,6 +609,10 @@ class TicketServiceImplUnitAgentTest {
     }
 
     // A person moved the ticket meanwhile; the run does not undo that.
+    /**
+     * A sprint ticket in WAITING_FOR_THIRD_PARTY, which is not among the statuses the run may move it from, keeps its
+     * status: the call returns false, nothing is saved and no agent ticket change is published.
+     */
     @Test
     void moveForAgentRun_statusNotAmongTheLeftOnes_keepsItAndSavesNothing() {
         Ticket ticket = sprintTicket(TicketStatus.WAITING_FOR_THIRD_PARTY);
@@ -593,6 +626,10 @@ class TicketServiceImplUnitAgentTest {
         verifyNoInteractions(agentTicketChangePublisher);
     }
 
+    /**
+     * A top-level backlog ticket in TODO stays TODO when a run would move it to IN_PROGRESS, since a backlog ticket
+     * keeps TODO whatever the run does: the call returns false and nothing is saved.
+     */
     @Test
     void moveForAgentRun_topLevelBacklogTicket_staysTodoAndSavesNothing() {
         Ticket ticket = storedTicket(TicketStatus.TODO);
@@ -606,6 +643,9 @@ class TicketServiceImplUnitAgentTest {
         verify(ticketRepository, never()).save(any(Ticket.class));
     }
 
+    /**
+     * A run whose ticket no longer exists moves nothing: the call returns false and nothing is saved.
+     */
     @Test
     void moveForAgentRun_ticketGone_returnsFalse() {
         UUID ticketId = UUID.randomUUID();

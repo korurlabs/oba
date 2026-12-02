@@ -20,6 +20,9 @@ class AgentTicketStageMapperUnitTest {
 
     // The mapping goes by name, so a status added to one enum and not the other must fail here
     // instead of failing a ticket change at run time.
+    /**
+     * {@link TicketStatus} and {@link AgentTicketStage} declare the same constant names in the same order.
+     */
     @Test
     void enums_haveTheSameNamesInTheSameOrder() {
         List<String> statuses = Arrays.stream(TicketStatus.values()).map(Enum::name).toList();
@@ -28,6 +31,9 @@ class AgentTicketStageMapperUnitTest {
         assertThat(stages).isEqualTo(statuses);
     }
 
+    /**
+     * Every ticket status maps to the agent ticket stage of the same name, and that stage maps back to the same status.
+     */
     @ParameterizedTest
     @EnumSource(TicketStatus.class)
     void toStage_everyStatus_mapsToTheStageOfTheSameName(TicketStatus status) {
@@ -37,6 +43,9 @@ class AgentTicketStageMapperUnitTest {
         assertThat(AgentTicketStageMapper.toStatus(stage)).isEqualTo(status);
     }
 
+    /**
+     * A set of the TODO and IN_REVIEW stages maps to the TODO and IN_REVIEW statuses.
+     */
     @Test
     void toStatuses_mapsEveryStage() {
         Set<TicketStatus> statuses = AgentTicketStageMapper.toStatuses(
@@ -45,6 +54,9 @@ class AgentTicketStageMapperUnitTest {
         assertThat(statuses).containsExactlyInAnyOrder(TicketStatus.TODO, TicketStatus.IN_REVIEW);
     }
 
+    /**
+     * An empty set of stages maps to an empty set of statuses.
+     */
     @Test
     void toStatuses_noStages_returnsAnEmptySet() {
         assertThat(AgentTicketStageMapper.toStatuses(Set.of())).isEmpty();

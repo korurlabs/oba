@@ -59,6 +59,10 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         }
     }
 
+    /**
+     * A signed opened delivery for a pull request that an agent build run opened records the delivery's head commit on
+     * the pull request and stores one delivery for it.
+     */
     @Test
     void openedDelivery_linkedPullRequest_recordsTheHead() throws Exception {
         // Arrange
@@ -74,6 +78,10 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         assertThat(deliveriesOf(pullRequestId)).isEqualTo(1);
     }
 
+    /**
+     * A signed opened delivery for a pull request no agent run opened is accepted, and no agent pull request is stored
+     * for its repository.
+     */
     @Test
     void openedDelivery_unlinkedPullRequest_recordsNoAgentPullRequest() throws Exception {
         // Arrange
@@ -88,6 +96,11 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
                 repository)).isZero();
     }
 
+    /**
+     * After an opened delivery and a newer synchronize delivery, a redelivery of the opened delivery with the same
+     * delivery id leaves the head on the newer commit and the stored deliveries at two, so a late redelivery never
+     * moves the head back.
+     */
     @Test
     void redelivery_ofAnOlderPush_recordsNothingTwiceAndKeepsTheNewerHead() throws Exception {
         // Arrange

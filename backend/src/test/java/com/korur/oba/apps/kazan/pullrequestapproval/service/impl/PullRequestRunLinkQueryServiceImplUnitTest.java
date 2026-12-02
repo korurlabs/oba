@@ -67,6 +67,10 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
     @Nested
     class FindRunLink {
 
+        /**
+         * A pull request one agent run opened links the run's ticket, the person who owned the agent at the run and its
+         * current owner, so neither of them may approve it.
+         */
         @Test
         void pullRequestOpenedByAgentRun_linksTheTicketTheOwnerAtTheRunAndTheCurrentOwner() {
             // Arrange
@@ -85,6 +89,11 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
                     Set.of(ownerAtRunId, currentOwnerId)));
         }
 
+        /**
+         * A pull request with a build run and a later fix run, made under different owners of the agent, links the
+         * ticket of the first run, the owner of each run at the run and the current owner, so handing the agent over
+         * lets none of them approve.
+         */
         @Test
         void fixRunAfterTheAgentChangedHands_linksTheOwnersOfEveryRunAtTheRunAndNow() {
             // Arrange
@@ -108,6 +117,10 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
                     .containsExactlyInAnyOrder(openerOwnerAtRunId, fixOwnerAtRunId, currentOwnerId);
         }
 
+        /**
+         * When the agent has no current owner, the link holds only the owners recorded at the build run and the fix
+         * run.
+         */
         @Test
         void agentWithoutCurrentOwner_linksOnlyTheOwnersAtTheRuns() {
             // Arrange
@@ -127,6 +140,9 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
                     Set.of(openerOwnerAtRunId, fixOwnerAtRunId)));
         }
 
+        /**
+         * A pull request no agent run opened has no link, so the owner check has nothing to compare.
+         */
         @Test
         void pullRequestNoAgentRunOpened_returnsEmpty() {
             // Arrange

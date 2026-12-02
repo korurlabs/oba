@@ -43,6 +43,10 @@ class AgentRunGithubListenerUnitTest {
         listener = new AgentRunGithubListener(agentPullRequestService);
     }
 
+    /**
+     * An opened pull request delivery applies the push of its head commit to the agent pull request of its
+     * organization, repository and number.
+     */
     @Test
     void onPullRequest_opened_appliesThePush() {
         GithubDeliveryContext context = context(ORGANIZATION_ID, "opened");
@@ -52,6 +56,10 @@ class AgentRunGithubListenerUnitTest {
         verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, HEAD_SHA);
     }
 
+    /**
+     * A synchronize delivery applies the push under the organization the delivery belongs to, whichever organization
+     * that is.
+     */
     @Test
     void onPullRequest_synchronizeOfAnyOrganization_appliesThePush() {
         GithubDeliveryContext context = context(UUID.randomUUID(), "synchronize");
@@ -62,6 +70,9 @@ class AgentRunGithubListenerUnitTest {
                 HEAD_SHA);
     }
 
+    /**
+     * A closed delivery of a merged pull request applies the end of the pull request with the merge flag set.
+     */
     @Test
     void onPullRequest_closed_appliesTheEndWithTheMergeFlag() {
         GithubDeliveryContext context = context(ORGANIZATION_ID, "closed");
@@ -71,6 +82,9 @@ class AgentRunGithubListenerUnitTest {
         verify(agentPullRequestService).applyClose(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true);
     }
 
+    /**
+     * A reopened delivery calls nothing on the pull request service.
+     */
     @Test
     void onPullRequest_reopened_changesNothing() {
         listener.onPullRequest(pullRequest(context(ORGANIZATION_ID, "reopened"), false));
@@ -78,6 +92,10 @@ class AgentRunGithubListenerUnitTest {
         verifyNoInteractions(agentPullRequestService);
     }
 
+    /**
+     * A completed workflow run, here one that failed, hands its repository and head commit to the pull request service,
+     * which reads the CI verdict of that head; the run's own conclusion is not passed on.
+     */
     @Test
     void onWorkflowRun_completed_readsTheVerdictOfItsHead() {
         GithubDeliveryContext context = context(ORGANIZATION_ID, "completed");
@@ -87,6 +105,9 @@ class AgentRunGithubListenerUnitTest {
         verify(agentPullRequestService).applyWorkflowRun(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, HEAD_SHA);
     }
 
+    /**
+     * A requested workflow run that is still queued applies no workflow run to any pull request.
+     */
     @Test
     void onWorkflowRun_requested_changesNothing() {
         listener.onWorkflowRun(new GithubWorkflowRunEvent(context(ORGANIZATION_ID, "requested"),
@@ -95,6 +116,9 @@ class AgentRunGithubListenerUnitTest {
         verify(agentPullRequestService, never()).applyWorkflowRun(any(), anyString(), anyString(), anyString());
     }
 
+    /**
+     * A synchronize delivery that names no sender still applies the push.
+     */
     @Test
     void onPullRequest_pushWithoutSender_appliesThePush() {
         GithubDeliveryContext context = new GithubDeliveryContext(ORGANIZATION_ID, UUID.randomUUID().toString(),

@@ -54,16 +54,27 @@ class AgentRunMapperUnitTest {
         return User.builder().id(UUID.randomUUID()).email(EMAIL).profile(profile).build();
     }
 
+    /**
+     * A user with a first and a last name shows both, joined by a space, with the spaces around each name trimmed.
+     */
     @Test
     void toDisplayName_firstAndLastName_joinsThem() {
         assertThat(agentRunMapper.toDisplayName(userNamed(" Ada ", "Lovelace"))).isEqualTo("Ada Lovelace");
     }
 
+    /**
+     * A user whose first name is blank shows only the last name.
+     */
     @Test
     void toDisplayName_onlyLastName_returnsTheLastName() {
         assertThat(agentRunMapper.toDisplayName(userNamed(" ", "Lovelace"))).isEqualTo("Lovelace");
     }
 
+    /**
+     * A user whose profile has no first name and a blank last name shows the generic label
+     * {@link AgentRunConstant#UNNAMED_USER_DISPLAY_NAME}, with no email address and no at sign in it, because the name
+     * reaches comments on public GitHub repositories.
+     */
     @Test
     void toDisplayName_profileWithoutName_returnsTheGenericLabelAndNoEmail() {
         String displayName = agentRunMapper.toDisplayName(userNamed(null, "  "));
@@ -72,6 +83,10 @@ class AgentRunMapperUnitTest {
         assertThat(displayName).doesNotContain(EMAIL).doesNotContain("@");
     }
 
+    /**
+     * A user without a profile shows the generic label {@link AgentRunConstant#UNNAMED_USER_DISPLAY_NAME} instead of
+     * the email address.
+     */
     @Test
     void toDisplayName_noProfile_returnsTheGenericLabelAndNoEmail() {
         User user = User.builder().id(UUID.randomUUID()).email(EMAIL).profile(null).build();
@@ -80,6 +95,10 @@ class AgentRunMapperUnitTest {
     }
 
     // An identity provider can copy the email address into the name when the account has no name.
+    /**
+     * A first name that is the email address is skipped: alone it shows the generic label, and with a last name only
+     * the last name shows.
+     */
     @Test
     void toDisplayName_emailAsFirstName_skipsItAndNeverShowsTheEmail() {
         assertThat(agentRunMapper.toDisplayName(userNamed(EMAIL, null)))
@@ -98,6 +117,10 @@ class AgentRunMapperUnitTest {
                 .build();
     }
 
+    /**
+     * A run response carries the agent name its caller passed, the run's agent id, id and kind, and the Kaya session id
+     * with the session's waiting flag.
+     */
     @Test
     void toResponse_runWithItsAgentsName_carriesTheNameAndTheRun() {
         UUID agentId = UUID.randomUUID();
@@ -113,6 +136,9 @@ class AgentRunMapperUnitTest {
         assertThat(response.waiting()).isTrue();
     }
 
+    /**
+     * A run that no Kaya session recorded has no Kaya session id and is not waiting.
+     */
     @Test
     void toResponse_noKayaSession_isNotWaiting() {
         AgentRunResponse response = agentRunMapper.toResponse(run(UUID.randomUUID()), null, null);
@@ -121,6 +147,10 @@ class AgentRunMapperUnitTest {
         assertThat(response.waiting()).isFalse();
     }
 
+    /**
+     * A row of the runs list carries the run's id and creation time, the agent name, the ticket's id, key and board,
+     * the Kaya session with its waiting flag, and the pull request URL.
+     */
     @Test
     void toListResponse_runWithTicketSessionAndPullRequest_carriesThemAll() {
         User agent = userNamed("Builder", null);
@@ -142,6 +172,10 @@ class AgentRunMapperUnitTest {
         assertThat(response.createdAt()).isEqualTo(run.getCreatedAt());
     }
 
+    /**
+     * A row whose ticket row was removed, with no Kaya session and no agent name, leaves the ticket key, board, session
+     * id and agent name null and is not waiting.
+     */
     @Test
     void toListResponse_removedTicketAndNoSession_leavesThemNull() {
         AgentRun run = run(UUID.randomUUID());
@@ -155,6 +189,9 @@ class AgentRunMapperUnitTest {
         assertThat(response.agentName()).isNull();
     }
 
+    /**
+     * A run of a deleted agent carries no agent name but still carries the agent's id.
+     */
     @Test
     void toResponse_deletedAgent_carriesNoNameButKeepsTheAgentId() {
         UUID deletedAgentId = UUID.randomUUID();
@@ -171,6 +208,10 @@ class AgentRunMapperUnitTest {
                 decision, comment, lineStart, lineEnd, quote, Instant.parse("2026-12-01T10:00:00Z"), null, null);
     }
 
+    /**
+     * A plan version a brief serves carries its CHANGES_REQUESTED review state and every feedback item in order, the
+     * line comment with its line range and quote included, so a plan run that plans again can answer all of it.
+     */
     @Test
     void toPlanVersionRef_versionWithCommentsAndADecision_carriesItsReviewStateAndAllFeedback() {
         PlanFeedbackResponse lineComment = feedback(PlanFeedbackDecision.COMMENT, "Name the lookup.", 2, 3,
@@ -190,6 +231,10 @@ class AgentRunMapperUnitTest {
         assertThat(ref.feedback().get(0).quote()).isEqualTo("Change the lookup.");
     }
 
+    /**
+     * An older version, which has no review state of its own, carries no review state in a brief but still carries the
+     * approval it got as its feedback.
+     */
     @Test
     void toPlanVersionRef_olderVersionApproved_carriesNoReviewStateButItsApproval() {
         PlanFeedbackResponse approval = feedback(PlanFeedbackDecision.APPROVE, null, null, null, null);

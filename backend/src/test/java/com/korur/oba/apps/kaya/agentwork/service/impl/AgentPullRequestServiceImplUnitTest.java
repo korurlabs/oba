@@ -138,6 +138,10 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(AgentPullRequestCiState.PENDING, pullRequest.getCiState());
         }
 
+        /**
+         * A push delivery that GitHub sends again finds its delivery row, so the push reports no move and the
+         * pull request keeps its old head and its RED verdict.
+         */
         @Test
         void redelivery_changesNothing() {
             pullRequest.setCiState(AgentPullRequestCiState.RED);
@@ -150,6 +154,10 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(AgentPullRequestCiState.RED, pullRequest.getCiState());
         }
 
+        /**
+         * A push to a pull request no agent run opened reports no move and records no delivery, since the loop
+         * only follows the agents' pull requests.
+         */
         @Test
         void unlinkedPullRequest_changesNothing() {
             when(agentPullRequestRepository.findIdOf(ORGANIZATION_ID, REPOSITORY, 9)).thenReturn(Optional.empty());
@@ -296,6 +304,11 @@ class AgentPullRequestServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter);
         }
 
+        /**
+         * While a run is open on the ticket, a finished workflow run leaves the head PENDING without reading the
+         * workflow runs or queuing a run, because the run's agent may still push to the branch; the sweeper
+         * judges the head once the run has ended.
+         */
         @Test
         void runOpenOnTheTicket_defersTheVerdict() {
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);

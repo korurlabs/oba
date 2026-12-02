@@ -115,6 +115,10 @@ class AgentRunStartIT extends AbstractAgentRunIT {
         assertEquals("IN_PROGRESS", ticketStatus(ticketId), "the started run moves its sprint ticket");
     }
 
+    /**
+     * A session that sends its own URL when it starts the fired run moves the run to RUNNING and stores that URL in
+     * place of the one the fire stored.
+     */
     @Test
     void start_sessionSendsItsOwnUrl_storesThatUrl() {
         String sessionUrl = "https://claude.ai/code/session_started";
@@ -126,6 +130,12 @@ class AgentRunStartIT extends AbstractAgentRunIT {
         assertEquals(sessionUrl, stored.get("session_url"));
     }
 
+    /**
+     * A start of a plan run whose workflow has no published version is refused with 409 (error code KAY_AGW_026) naming
+     * the run and the plan workflow. The refusal does not roll back the failure: the run is stored as FAILED with the
+     * workflow-not-published reason and no start time, the ticket stays TODO, and the agent comments once that the
+     * repository's current release does not deliver the plan workflow.
+     */
     @Test
     void start_workflowNotPublished_failsTheRunKeepsTheFailureAndAnswers409() {
         unpublishAgentWorkflows();

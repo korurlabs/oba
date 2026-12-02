@@ -84,6 +84,10 @@ class AgentRunSessionLinkerUnitTest {
         };
     }
 
+    /**
+     * A SUCCEEDED run whose agent recorded a session under the run's session id on the web gets that Kaya session's
+     * Claude Code session id, not waiting.
+     */
     @Test
     void sessionOf_sessionOfTheRunsAgent_returnsItsClaudeCodeSessionId() {
         AgentRun run = run(agentId, REMOTE_SESSION_ID, AgentRunState.SUCCEEDED);
@@ -95,6 +99,9 @@ class AgentRunSessionLinkerUnitTest {
         assertThat(result).isEqualTo(new AgentRunSession(KAYA_SESSION_ID, false));
     }
 
+    /**
+     * A running run whose session Kaya has not recorded yet has no session, and Kaya is not asked which sessions wait.
+     */
     @Test
     void sessionOf_noRecordingYet_returnsNull() {
         AgentRun run = run(agentId, REMOTE_SESSION_ID, AgentRunState.RUNNING);
@@ -108,6 +115,9 @@ class AgentRunSessionLinkerUnitTest {
     }
 
     // A run that has not started has no session on the web, so Kaya is not asked.
+    /**
+     * A queued run without a session id has no session, and no recorded session is read.
+     */
     @Test
     void sessionOf_runWithoutSession_returnsNullWithoutAQuery() {
         AgentRun run = run(agentId, null, AgentRunState.QUEUED);
@@ -118,6 +128,9 @@ class AgentRunSessionLinkerUnitTest {
         verify(sessionQueryService, never()).findRemoteLinks(any(), any(), any());
     }
 
+    /**
+     * A RUNNING run whose linked Kaya session waits is returned with that session and marked waiting.
+     */
     @Test
     void sessionsOf_runningRunWhoseSessionWaits_isWaiting() {
         AgentRun run = run(agentId, REMOTE_SESSION_ID, AgentRunState.RUNNING);
@@ -132,6 +145,10 @@ class AgentRunSessionLinkerUnitTest {
     }
 
     // The session of a run that ended stays idle for good; nobody is expected to answer it, so it never waits.
+    /**
+     * A FAILED run keeps its linked session but is not waiting, and its session is left out of the question which
+     * sessions wait.
+     */
     @Test
     void sessionsOf_endedRunsSession_isNotWaitingAndItsSessionIsNotAsked() {
         AgentRun ended = run(agentId, REMOTE_SESSION_ID, AgentRunState.FAILED);
@@ -146,6 +163,10 @@ class AgentRunSessionLinkerUnitTest {
 
     // Two agents of one organization may both have recorded a session that names the same id; each run
     // gets the session of its own agent, so one agent's run never opens another's session.
+    /**
+     * Two runs of two agents with the same session id on the web each link to their own agent's Kaya session, and a run
+     * without a session id gets no entry.
+     */
     @Test
     void kayaSessionIdsOf_sameRemoteIdForTwoAgents_linksEachRunToItsOwnAgentsSession() {
         UUID otherAgentId = UUID.randomUUID();
@@ -167,6 +188,10 @@ class AgentRunSessionLinkerUnitTest {
 
     // Only the agent's sessions are read, so another user's session naming the run's id is never offered;
     // a row of another user is ignored all the same.
+    /**
+     * A recorded session under the run's session id that belongs to another user is not linked, so the run gets no
+     * entry.
+     */
     @Test
     void kayaSessionIdsOf_sessionOfAnotherUser_isNotLinked() {
         AgentRun run = run(agentId, REMOTE_SESSION_ID);

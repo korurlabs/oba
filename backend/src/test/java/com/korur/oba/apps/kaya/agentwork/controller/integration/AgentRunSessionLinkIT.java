@@ -117,6 +117,11 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data[0].waiting").value(waiting));
     }
 
+    /**
+     * A run started with a remote session id, whose session the agent's machine then records in Kaya with that id on
+     * its SessionStart event, names Kaya's session id in the ticket's run list and in the organization's run list, so a
+     * person opens the transcript from the run.
+     */
     @Test
     void getAgentWork_sessionRecordedInKaya_runNamesKayasSession() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();
@@ -133,6 +138,10 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data[0].kayaSessionId").value(kayaSessionId));
     }
 
+    /**
+     * A run whose remote session Kaya has not recorded names no Kaya session in the ticket's run list, even when Kaya
+     * recorded another session with another remote id.
+     */
     @Test
     void getAgentWork_sessionNotRecorded_runNamesNoKayaSession() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();
@@ -145,6 +154,10 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.runs[0].kayaSessionId").doesNotExist());
     }
 
+    /**
+     * The first batch of the session a running run started links the session to the run's ticket, as a KAZAN_TICKET
+     * link with the ticket's key and the source AGENT_RUN, and a later batch of the same session adds no second link.
+     */
     @Test
     void ingest_sessionOfARunningRun_linksTheRunsTicketOnce() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();
@@ -166,6 +179,10 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.links[0].source").value("AGENT_RUN"));
     }
 
+    /**
+     * A batch recorded before the run started with its session links nothing, also once the run has started, and the
+     * link to the run's ticket appears with the session's next batch.
+     */
     @Test
     void ingest_batchBeforeTheStart_linksNothingUntilTheNextBatch() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();
@@ -181,6 +198,10 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
         awaitAgentRunLink(kayaSessionId);
     }
 
+    /**
+     * A run whose main session stopped after a prompt and did not end reads as waiting in both run lists, also when a
+     * subagent used a tool after the stop, and no longer reads as waiting once the owner cancels the run.
+     */
     @Test
     void waiting_mainSessionStoppedAndNotEnded_runWaitsUntilItIsCancelled() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();
@@ -197,6 +218,10 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
         assertWaiting(ticketId, false);
     }
 
+    /**
+     * A run whose main session used a tool again after its stop does not read as waiting, because the session went on
+     * working.
+     */
     @Test
     void waiting_mainSessionBusyAgainAfterItsStop_runDoesNotWait() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();
@@ -208,6 +233,10 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
         assertWaiting(ticketId, false);
     }
 
+    /**
+     * A run whose session ended after its stop does not read as waiting: only a session that stopped and did not end
+     * waits for its user.
+     */
     @Test
     void waiting_sessionEndedAfterItsStop_runDoesNotWait() throws Exception {
         String remoteSessionId = "session_" + uniqueSuffix();

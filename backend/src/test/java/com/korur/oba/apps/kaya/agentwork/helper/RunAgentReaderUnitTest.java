@@ -51,6 +51,9 @@ class RunAgentReaderUnitTest {
                 .build();
     }
 
+    /**
+     * Three runs of two agents get both agents' names from one display name lookup that names each agent once.
+     */
     @Test
     void agentNamesOf_runsOfTwoAgents_readsEachAgentOnceInOneLookup() {
         when(kayaUserQueryService.getDisplayNames(organizationId, List.of(agentId, otherAgentId)))
@@ -63,6 +66,9 @@ class RunAgentReaderUnitTest {
         verify(kayaUserQueryService, times(1)).getDisplayNames(any(), anyCollection());
     }
 
+    /**
+     * An agent the display name lookup does not return, as for a deleted agent, has no entry.
+     */
     @Test
     void agentNamesOf_deletedAgent_hasNoEntry() {
         when(kayaUserQueryService.getDisplayNames(organizationId, List.of(agentId, otherAgentId)))
@@ -73,6 +79,9 @@ class RunAgentReaderUnitTest {
         assertThat(names).containsOnlyKeys(agentId);
     }
 
+    /**
+     * The name of one run's agent is read in the run's organization.
+     */
     @Test
     void agentNameOf_run_returnsItsAgentsNameReadInTheRunsOrganization() {
         when(kayaUserQueryService.getDisplayNames(organizationId, List.of(agentId)))
@@ -81,6 +90,9 @@ class RunAgentReaderUnitTest {
         assertThat(reader.agentNameOf(run(agentId))).isEqualTo("Builder");
     }
 
+    /**
+     * A run whose agent the display name lookup does not return, as for a deleted agent, gets a null name.
+     */
     @Test
     void agentNameOf_deletedAgent_returnsNull() {
         when(kayaUserQueryService.getDisplayNames(organizationId, List.of(agentId))).thenReturn(Map.of());

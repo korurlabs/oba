@@ -55,6 +55,10 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
         agentUserId = UUID.fromString(agentId);
     }
 
+    /**
+     * With one run of the agent running and two queued, so one of its two busy slots is left, two claims at once claim
+     * one run, and the agent ends with exactly two busy runs.
+     */
     @Test
     void claimNextFire_twoClaimsAtOnceWithOneSessionSlotLeft_claimsOneRun() throws Exception {
         insertRun(createTicket(personId()), "RUNNING");
@@ -69,6 +73,10 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
                 "the agent holds two busy runs, its limit");
     }
 
+    /**
+     * With 19 fires of the agent in the last hour, one under its budget of 20, and two runs queued, two claims at once
+     * claim one run, and the agent ends with 20 fires in the hour.
+     */
     @Test
     void claimNextFire_twoClaimsAtOnceWithOneFireLeftInTheHour_claimsOneRun() throws Exception {
         for (int fire = 0; fire < 19; fire++) {
@@ -114,6 +122,11 @@ class AgentRunFireClaimIT extends AbstractAgentRunIT {
     }
 
     // A fire would start a session with no workflow to follow, so the run fails before it is fired.
+    /**
+     * With the organization's repositories left without a release, the claim of a queued PLAN run fires nothing: the
+     * run is stored FAILED with reason WORKFLOW_NOT_PUBLISHED and no fire time, and the agent comments on the ticket
+     * that the release does not deliver the plan workflow.
+     */
     @Test
     void claimNextFire_workflowNotPublished_failsTheRunUnfiredAndCommentsOnItsTicket() throws Exception {
         String ticketId = createTicket(personId());

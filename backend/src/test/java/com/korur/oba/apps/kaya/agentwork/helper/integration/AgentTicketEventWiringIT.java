@@ -58,6 +58,11 @@ class AgentTicketEventWiringIT extends AbstractAgentRunIT {
         ticketId = createTicket(personId());
     }
 
+    /**
+     * A lock request published inside a transaction that stays open locks the ticket row: another session's NOWAIT lock
+     * fails with 55P03 while that transaction is open and succeeds once it has ended, so a person's change of the
+     * ticket and the run change never lock in opposite orders.
+     */
     @Test
     void lockRequested_insideTheCallersTransaction_holdsTheTicketRowUntilThatTransactionEnds() throws Exception {
         ExecutorService executor = pool(0);
@@ -79,6 +84,11 @@ class AgentTicketEventWiringIT extends AbstractAgentRunIT {
         assertEquals(ticketId, lockTicketRowNowait(), "the lock ends with the caller's transaction");
     }
 
+    /**
+     * A report published inside a transaction that then fails has its comment and its move to IN_PROGRESS written in
+     * that transaction before the publish returns, and the rollback removes both, so a refused run change leaves no
+     * comment on the ticket.
+     */
     @Test
     void updateRequested_insideATransactionThatFails_writesInThatTransactionAndLeavesNothingAfterItsRollback() {
         IllegalStateException runChangeFailure = new IllegalStateException("the run change is refused");
@@ -100,6 +110,10 @@ class AgentTicketEventWiringIT extends AbstractAgentRunIT {
         assertEquals("TODO", ticketStatus(ticketId), "the rollback takes the move");
     }
 
+    /**
+     * A report published outside any transaction has moved the ticket to IN_PROGRESS and written the agent's comment by
+     * the time the publish returns.
+     */
     @Test
     void updateRequested_publishedWithoutATransaction_hasMovedAndCommentedWhenThePublishReturns() {
         applicationEventPublisher.publishEvent(report());

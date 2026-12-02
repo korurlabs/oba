@@ -51,6 +51,11 @@ class AgentRunValidatorUnitTest {
         validator = new AgentRunValidator(loggingService);
     }
 
+    /**
+     * A store that failed on the one-open-run-per-ticket index, with the constraint violation two causes deep and its
+     * name in upper case, becomes the same conflict (error code KAY_AGW_016) as the check before the store, because
+     * another run was queued between that check and the store.
+     */
     @Test
     void ensureNoParallelRun_openRunIndexDeepInTheCauses_throws409() {
         DataIntegrityViolationException violation = new DataIntegrityViolationException("outer",
@@ -62,6 +67,10 @@ class AgentRunValidatorUnitTest {
                         assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016"));
     }
 
+    /**
+     * A store that failed on another constraint, here a foreign key, is not turned into the open-run conflict: the
+     * validator returns without throwing, so the caller re-throws the original failure.
+     */
     @Test
     void ensureNoParallelRun_otherConstraint_returnsSoTheCallerRethrows() {
         DataIntegrityViolationException violation = new DataIntegrityViolationException("outer",
@@ -70,6 +79,10 @@ class AgentRunValidatorUnitTest {
         assertThatCode(() -> validator.ensureNoParallelRun(violation, ticketId, agentId)).doesNotThrowAnyException();
     }
 
+    /**
+     * A store failure with no constraint violation among its causes, such as a null value, is not turned into the
+     * open-run conflict: the validator returns without throwing, so the caller re-throws the original failure.
+     */
     @Test
     void ensureNoParallelRun_noConstraintInTheCauses_returnsSoTheCallerRethrows() {
         DataIntegrityViolationException violation = new DataIntegrityViolationException("not null",
@@ -78,12 +91,20 @@ class AgentRunValidatorUnitTest {
         assertThatCode(() -> validator.ensureNoParallelRun(violation, ticketId, agentId)).doesNotThrowAnyException();
     }
 
+    /**
+     * A ticket that created two plan runs in the window, below its cap of three, may create another, so the check
+     * passes.
+     */
     @Test
     void ensurePlanRunCapNotReached_belowTheCap_passes() {
         assertThatCode(() -> validator.ensurePlanRunCapNotReached(2, 3, Duration.ofHours(1), ticketId, agentId))
                 .doesNotThrowAnyException();
     }
 
+    /**
+     * A ticket that created three plan runs in the window, its cap, is refused with a too-many-requests error whose
+     * retry-after is the given 90-minute wait until the oldest run leaves the window.
+     */
     @Test
     void ensurePlanRunCapNotReached_atTheCap_throws429WithTheWait() {
         assertThatThrownBy(() -> validator.ensurePlanRunCapNotReached(3, 3, Duration.ofMinutes(90), ticketId,
@@ -93,6 +114,10 @@ class AgentRunValidatorUnitTest {
                                 .isEqualTo(Duration.ofMinutes(90)));
     }
 
+    /**
+     * A pull request whose head repository is the pull request's own repository spelled in another case passes, because
+     * the repository names are compared without case.
+     */
     @Test
     void ensurePullRequestNotFromFork_headRepositorySpelledInAnotherCase_passes() {
         AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
@@ -101,6 +126,10 @@ class AgentRunValidatorUnitTest {
                 .doesNotThrowAnyException();
     }
 
+    /**
+     * A pull request whose head branch is in a fork of another owner is refused as forbidden (error code KAY_AGW_002),
+     * so a copy of the run's branch in someone's fork cannot be linked to the run.
+     */
     @Test
     void ensurePullRequestNotFromFork_forkOfTheRepository_throws403() {
         AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
@@ -110,6 +139,9 @@ class AgentRunValidatorUnitTest {
                         assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_002"));
     }
 
+    /**
+     * An open pull request and a draft pull request both pass the check, since a draft is still open for review.
+     */
     @Test
     void ensurePullRequestOpen_openOrDraft_passes() {
         AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
@@ -121,6 +153,10 @@ class AgentRunValidatorUnitTest {
     }
 
     // A state GitHub did not report is refused like a closed one: the link needs an open pull request.
+    /**
+     * A closed, a merged and an unreported pull request state are each refused as not found (error code KAY_AGW_013),
+     * because a build that ended with no open pull request would leave its ticket with nothing to review or watch.
+     */
     @Test
     void ensurePullRequestOpen_closedMergedOrUnknown_throwsNotFound() {
         AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
@@ -134,6 +170,10 @@ class AgentRunValidatorUnitTest {
         }
     }
 
+    /**
+     * A plan whose repository the caller found among the organization's active listed repositories passes, and the
+     * check returns that same listed repository.
+     */
     @Test
     void ensureRepositoryAllowed_listedRepository_returnsIt() {
         AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();
@@ -146,6 +186,10 @@ class AgentRunValidatorUnitTest {
     }
 
     // The refusal names the repository as the plan spelled it, so the agent sees what it asked for.
+    /**
+     * A plan whose repository is not among the organization's listed repositories is refused with a validation error
+     * (error code KAY_AGW_009) that names the repository as the plan spelled it.
+     */
     @Test
     void ensureRepositoryAllowed_notListed_throwsNamingTheRepository() {
         AgentRun run = AgentRun.builder().id(UUID.randomUUID()).build();

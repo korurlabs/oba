@@ -49,6 +49,11 @@ class PullRequestPusherListenerUnitTest {
                 GithubWebhookMocks.webhookProperties("secret", ORGANIZATION_ID), loggingService);
     }
 
+    /**
+     * An opened delivery of the configured organization records its sender as the OPENED pusher of the pull request's
+     * head commit, with the delivery id, repository and number, so the approval check can refuse that account's
+     * approval of the head it put there.
+     */
     @Test
     void onPullRequest_opened_recordsTheSenderAsOpenedPusher() {
         GithubDeliveryContext context = context(ORGANIZATION_ID, "opened", SENDER);
@@ -59,6 +64,10 @@ class PullRequestPusherListenerUnitTest {
                 PullRequestPusherAction.OPENED, SENDER, HEAD_SHA);
     }
 
+    /**
+     * A synchronize delivery of the configured organization records its sender as the SYNCHRONIZE pusher of the new
+     * head commit, with the delivery id, repository and number.
+     */
     @Test
     void onPullRequest_synchronize_recordsTheSenderAsSynchronizePusher() {
         GithubDeliveryContext context = context(ORGANIZATION_ID, "synchronize", SENDER);
@@ -69,6 +78,9 @@ class PullRequestPusherListenerUnitTest {
                 PullRequestPusherAction.SYNCHRONIZE, SENDER, HEAD_SHA);
     }
 
+    /**
+     * A synchronize delivery of an organization other than the one the GitHub App is configured for records no pusher.
+     */
     @Test
     void onPullRequest_otherOrganization_recordsNoPusher() {
         listener.onPullRequest(pullRequest(context(UUID.randomUUID(), "synchronize", SENDER)));
@@ -76,6 +88,9 @@ class PullRequestPusherListenerUnitTest {
         verifyNoInteractions(pullRequestPusherService);
     }
 
+    /**
+     * A closed delivery records no pusher, since only opened and synchronize deliveries record one.
+     */
     @Test
     void onPullRequest_closed_recordsNoPusher() {
         listener.onPullRequest(pullRequest(context(ORGANIZATION_ID, "closed", SENDER)));
@@ -83,6 +98,9 @@ class PullRequestPusherListenerUnitTest {
         verifyNoInteractions(pullRequestPusherService);
     }
 
+    /**
+     * A reopened delivery records no pusher either, since only opened and synchronize deliveries record one.
+     */
     @Test
     void onPullRequest_reopened_recordsNoPusher() {
         listener.onPullRequest(pullRequest(context(ORGANIZATION_ID, "reopened", SENDER)));
@@ -90,6 +108,9 @@ class PullRequestPusherListenerUnitTest {
         verifyNoInteractions(pullRequestPusherService);
     }
 
+    /**
+     * A synchronize delivery that names no sender records no pusher, since there is no account to refuse approval to.
+     */
     @Test
     void onPullRequest_pushWithoutSender_recordsNoPusher() {
         listener.onPullRequest(pullRequest(context(ORGANIZATION_ID, "synchronize", null)));

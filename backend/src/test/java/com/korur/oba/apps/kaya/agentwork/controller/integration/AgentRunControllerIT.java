@@ -41,9 +41,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Each accepted start writes one AGENT_RUN_STARTED entry on the agent's user audit trail, naming the run
  * and the session, so a start made with a leaked token can be traced; a refused start writes none.
  *
- * A start records the organization's active version of the run's workflow and the brief serves that
- * version's text, so the session follows the workflow the server holds and never one from its checkout.
- * With no published version the run fails and the start answers 409.
+ * A start records the organization's active version of the run's workflow, and the brief names the
+ * workflow's path without its text: the signed release of the repository delivers the file and restores it
+ * when a branch changed it, so the session follows the released workflow. With no published version the
+ * run fails and the start answers 409.
  *
  * Before each push the session asks whether it may push to its branch: the agent's own open pull request
  * allows it while pushes are left, another agent's refuses it, and a branch without one allows it.
@@ -105,6 +106,10 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertNull(stored.get("started_at"));
     }
 
+    /**
+     * The agent's own machine starts its fired PLAN run: the brief answers with the run, its kind, its agent and its
+     * ticket, and the run is stored RUNNING with the session id the start named.
+     */
     @Test
     void startRun_agentsOwnMachine_startsTheRunAndServesItsBrief() throws Exception {
         startAsAgent("session-own")
@@ -119,6 +124,9 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals("session-own", stored.get("session_id"));
     }
 
+    /**
+     * The agent's own machine asks for its next run and is answered the fired run of its ticket, still QUEUED.
+     */
     @Test
     void getNextRun_agentsOwnMachine_answersItsQueuedRun() throws Exception {
         mockMvc.perform(asAgent(machineToken, get(AGENT_RUNS + "next"), null))
@@ -127,6 +135,10 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.state").value("QUEUED"));
     }
 
+    /**
+     * The machine of another agent of the same organization is refused the run's start, plan, finish and fail with 403
+     * KAY_AGW_001 and finds no next run (204), and the run stays QUEUED without a session.
+     */
     @Test
     void agentEndpoints_anotherAgentsMachine_answer403RunOfAnotherAgentAndLeaveTheRunQueued() throws Exception {
         String otherAgentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
@@ -144,6 +156,10 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertStillQueued();
     }
 
+    /**
+     * A machine registered for the tenant's owner, a person, finds the run under none of its start, plan, finish and
+     * fail routes (404 KAY_AGW_012) and finds no next run (204), and the run stays QUEUED without a session.
+     */
     @Test
     void agentEndpoints_personsMachine_answer404RunNotFoundAndLeaveTheRunQueued() throws Exception {
         String personToken = issueMachineToken(ownerUserId(tenant));
@@ -159,6 +175,10 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertStillQueued();
     }
 
+    /**
+     * The owner's JWT is refused on the run's start, plan, finish and fail and on the next run route with 401
+     * KAY_SEC_003, since these routes take only a machine token, and the run stays QUEUED.
+     */
     @Test
     void agentEndpoints_personsJwt_answer401MachineTokenRefusedAndLeaveTheRunQueued() throws Exception {
         for (MockHttpServletRequestBuilder call : personCalls()) {
@@ -174,6 +194,10 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     // The agent token opens Kazan for the session's ticket work; only the machine token acts on a run.
+    /**
+     * The agent's own agent token is refused on the run's start, plan, finish and fail and on the next run route with
+     * 401 KAY_SEC_003, and the run stays QUEUED.
+     */
     @Test
     void agentEndpoints_agentsOwnAgentToken_answer401MachineTokenRefusedAndLeaveTheRunQueued() throws Exception {
         String agentToken = issueToken(tenant, agentId);
@@ -190,6 +214,10 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertStillQueued();
     }
 
+    /**
+     * A second start of a run that already started answers 409 KAY_AGW_017, and the agent's audit trail holds one
+     * AGENT_RUN_STARTED entry, naming the run, the first start's session and the PLAN kind.
+     */
     @Test
     void startRun_acceptedThenRepeated_writesOneAgentRunStartedEntryForTheAcceptedStart() throws Exception {
         startAsAgent("session-audited").andExpect(status().isOk());
@@ -204,6 +232,10 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals(List.of("PLAN"), startEntryDetails(AgentRunConstant.FIELD_KIND));
     }
 
+    /**
+     * With two runs of the agent running, the start of a third is refused as busy with 409 KAY_AGW_020: the audit trail
+     * holds the AGENT_RUN_STARTED entries of the two accepted starts only, and the third run stays QUEUED.
+     */
     @Test
     void startRun_refusedAsBusy_writesNoAgentRunStartedEntryForIt() throws Exception {
         startAsAgent("session-first").andExpect(status().isOk());
@@ -224,6 +256,11 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals("QUEUED", run(busyRunId).get("state"));
     }
 
+    /**
+     * With the organization's repositories left without a release, the start answers 409 KAY_AGW_026 naming the run and
+     * the plan workflow: the run is stored FAILED for the unpublished workflow, without a session or a start time, and
+     * no AGENT_RUN_STARTED entry is written.
+     */
     @Test
     void startRun_workflowNotPublished_answers409AndKeepsTheRunFailed() throws Exception {
         unpublishAgentWorkflows();
@@ -242,6 +279,10 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals(0L, auditCount(agentId, "AGENT_RUN_STARTED"));
     }
 
+    /**
+     * The start of a plan run under a released workflow names the path .agents/workflows/agent-run-plan.md in the brief
+     * and serves no workflow text.
+     */
     @Test
     void startRun_releasedWorkflow_namesItsPathInTheBriefAndServesNoText() throws Exception {
         startAsAgent("session-workflow")
@@ -251,6 +292,10 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     // A build works in the repository its plan names, so the newest release of that repository decides.
+    /**
+     * After a newer release of the repository delivers only the plan and fix workflows, the start of a queued BUILD run
+     * answers 409 KAY_AGW_026 naming the build workflow, and the run is stored FAILED for the unpublished workflow.
+     */
     @Test
     void startRun_buildRunWhosePlanRepositoryReleaseLacksTheBuildWorkflow_answers409AndFailsTheRun()
             throws Exception {

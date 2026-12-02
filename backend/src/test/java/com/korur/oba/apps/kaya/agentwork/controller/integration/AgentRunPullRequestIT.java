@@ -109,6 +109,12 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
                 build.runId());
     }
 
+    /**
+     * A BUILD run that finishes with its pull request's URL succeeds and links the OPEN pull request to its ticket, its
+     * plan, the repository, the number and the head commit. The agent owner's approval of that pull request is then
+     * refused with 403 KAZ_SEC_012 and reason AGENT_OWNER, and no approval is stored or posted to GitHub, so an owner
+     * never approves their own agent's work.
+     */
     @Test
     void finishRun_buildRunReportsItsPullRequest_linksItAndTheOwnersApprovalIsRefusedAsAgentOwner() throws Exception {
         stubPullRequest(APPROVAL_REPOSITORY);
@@ -139,6 +145,11 @@ class AgentRunPullRequestIT extends AbstractAgentRunIT {
         verify(githubApprovalsClient, never()).createApprovalCheckRun(anyString(), anyString(), anyString());
     }
 
+    /**
+     * A finish that reports a pull request whose head branch is in a fork is refused with 403 KAY_AGW_002, links
+     * nothing and leaves the run RUNNING, since anyone who can read the repository can open a pull request from a
+     * fork's branch with the run's name.
+     */
     @Test
     void finishRun_pullRequestFromAFork_answers403AndLinksNothingAndKeepsTheRunRunning() throws Exception {
         stubPullRequest("someone-else/" + APPROVAL_REPOSITORY.substring(APPROVAL_REPOSITORY.indexOf('/') + 1));

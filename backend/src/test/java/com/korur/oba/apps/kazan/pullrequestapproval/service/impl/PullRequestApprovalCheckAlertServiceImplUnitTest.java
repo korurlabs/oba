@@ -413,6 +413,10 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
             verifyNoInteractions(pullRequestApprovalCheckAlertRepository, obaIncidentReporter);
         }
 
+        /**
+         * Two open pull requests with the same head commit lead to one read of that commit's approval check runs,
+         * because check runs belong to a commit, not to a pull request.
+         */
         @Test
         void headSharedByTwoPullRequests_isReadOnce() {
             // Arrange

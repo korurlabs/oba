@@ -109,6 +109,12 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
                 "SELECT last_fire_status::text FROM shrine.agent_routines WHERE user_id = ?::uuid", String.class, agentId);
     }
 
+    /**
+     * A ticket created with an agent as assignee fires the agent's routine with JSON input that names only the input
+     * version, the run, the PLAN kind and the ticket key, so the ticket's text cannot steer it. Pull request approval
+     * keeps its own copy of the run with the agent's owner, and the routine records the FIRED status, the session URL
+     * and HTTP status 200.
+     */
     @Test
     void createTicket_agentAssignee_firesTheRoutineAfterCommitWithTheRunAndTicketKeyAndRecordsTheResult()
             throws Exception {
@@ -172,6 +178,10 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
     }
 
+    /**
+     * A ticket assigned to an agent without an owner is still created, but no run is queued for the agent and its
+     * routine never fires.
+     */
     @Test
     void createTicket_agentWithoutAnOwner_isCreatedAndQueuesAndFiresNothing() throws Exception {
         jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = NULL WHERE id = ?::uuid", agentId);

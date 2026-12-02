@@ -174,6 +174,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 """, Integer.class, organization, organization, organization, organization);
     }
 
+    /**
+     * A QUEUED PLAN run inserted without a fire count is stored with a fire count of 0, so the migrated tables accept
+     * rows and fill in their defaults.
+     */
     @Test
     void migration_applied_tablesAcceptRowsWithDefaults() {
         UUID organization = organization();
@@ -185,6 +189,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT fire_count FROM kaya.agent_runs WHERE id = ?", Integer.class, run));
     }
 
+    /**
+     * A second QUEUED run on a ticket that already has a QUEUED run is refused by the database, because at most one run
+     * of a ticket is QUEUED or RUNNING, so a ticket never has two writers.
+     */
     @Test
     void insertRun_secondQueuedRunOfTicket_isRefused() {
         UUID organization = organization();
@@ -195,6 +203,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertThrows(DataIntegrityViolationException.class, () -> run(organization, ticket, agent, "BUILD", "QUEUED"));
     }
 
+    /**
+     * A QUEUED run on a ticket whose earlier run is still RUNNING is refused by the database: a RUNNING run counts as
+     * the ticket's one active run just like a QUEUED one.
+     */
     @Test
     void insertRun_runningRunBesideQueuedRun_isRefused() {
         UUID organization = organization();
@@ -205,6 +217,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertThrows(DataIntegrityViolationException.class, () -> run(organization, ticket, agent, "BUILD", "QUEUED"));
     }
 
+    /**
+     * A ticket whose earlier runs ended as SUCCEEDED, FAILED and CANCELLED accepts a new QUEUED run, because only
+     * QUEUED and RUNNING runs count as the ticket's active run.
+     */
     @Test
     void insertRun_queuedRunAfterFinishedRun_isAllowed() {
         UUID organization = organization();
@@ -217,6 +233,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertDoesNotThrow(() -> run(organization, ticket, agent, "BUILD", "QUEUED"));
     }
 
+    /**
+     * A QUEUED run on one ticket does not stop the same agent from getting a QUEUED run on another ticket: the one
+     * active run holds per ticket, not per agent.
+     */
     @Test
     void insertRun_queuedRunOnAnotherTicket_isAllowed() {
         UUID organization = organization();
@@ -226,6 +246,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertDoesNotThrow(() -> run(organization, ticket(organization, agent), agent, "PLAN", "QUEUED"));
     }
 
+    /**
+     * Deleting Kaya's copy of a ticket keeps the ticket's CANCELLED run and clears the run's ticket id, so the run
+     * outlives its deleted ticket as a record of what the agent did.
+     */
     @Test
     void deleteTicket_runOfTicket_survivesWithoutTicket() {
         UUID organization = organization();
@@ -238,6 +262,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertNull(jdbc.queryForObject("SELECT ticket_id FROM kaya.agent_runs WHERE id = ?", UUID.class, run));
     }
 
+    /**
+     * Storing a second AGENT plan for a ticket that already has one is refused by the unique index plans_ticket_id_uk,
+     * because a ticket has one AGENT plan and every later proposal is a new version of it.
+     */
     @Test
     void insertPlan_secondPlanOfTicket_isRefused() {
         UUID organization = organization();
@@ -252,6 +280,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertTrue(thrown.getMostSpecificCause().getMessage().contains("plans_ticket_id_uk"));
     }
 
+    /**
+     * Version 2 of a ticket's AGENT plan, with its agent data row, is stored beside version 1, so a later plan run adds
+     * a version to the ticket's one plan.
+     */
     @Test
     void insertPlanVersion_laterVersionOfTheTicketsPlan_isAllowed() {
         UUID organization = organization();
@@ -264,6 +296,11 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 "example/repository", "d".repeat(64), null));
     }
 
+    /**
+     * A second agent data row that gives the ticket version number 1 again, here pointing at another Kaya plan version,
+     * is refused by the unique index agent_plan_versions_ticket_id_version_number_uk, so a version number names one
+     * plan version of the ticket.
+     */
     @Test
     void insertPlanVersion_sameVersionNumberOfTheTicketTwice_isRefused() {
         UUID organization = organization();
@@ -290,6 +327,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 .contains("agent_plan_versions_ticket_id_version_number_uk"));
     }
 
+    /**
+     * A plan version stored without a ticket SHA-256 is refused by the database, so every plan version keeps the hash
+     * of the ticket text that tells whether the ticket changed after the plan.
+     */
     @Test
     void insertPlanVersion_withoutTicketSha256_isRefused() {
         UUID organization = organization();
@@ -302,6 +343,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                         AgentPlanFixture.Decision.NONE, null, null));
     }
 
+    /**
+     * A second OPEN pull request link on a ticket that already has an OPEN one is refused, even for another repository,
+     * because a ticket has at most one OPEN pull request.
+     */
     @Test
     void insertPullRequest_secondOpenPullRequestOfTicket_isRefused() {
         UUID organization = organization();
@@ -316,6 +361,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 () -> pullRequest(organization, ticket, plan, buildRun, repository(), 2, "OPEN"));
     }
 
+    /**
+     * A ticket whose earlier pull request is CLOSED accepts a new OPEN pull request, because only OPEN pull requests
+     * count against the one per ticket.
+     */
     @Test
     void insertPullRequest_openPullRequestAfterClosedOne_isAllowed() {
         UUID organization = organization();
@@ -329,6 +378,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertDoesNotThrow(() -> pullRequest(organization, ticket, plan, buildRun, repository(), 2, "OPEN"));
     }
 
+    /**
+     * Linking the same pull request, by repository and number, to a second ticket is refused, so each pull request has
+     * one row and the lookup of the run that opened it finds one run.
+     */
     @Test
     void insertPullRequest_sameRepositoryAndNumberOnAnotherTicket_isRefused() {
         UUID organization = organization();
@@ -348,6 +401,12 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 () -> pullRequest(organization, secondTicket, secondPlan, secondBuildRun, repository, 7, "OPEN"));
     }
 
+    /**
+     * Linking a pull request whose repository name differs only in case from an existing link with the same number is
+     * refused by agent_pull_requests_repository_full_name_number_uk, and one row remains. GitHub compares repository
+     * names ignoring case, so both spellings name the same pull request, and a second row would make the lookup of its
+     * run find two.
+     */
     @Test
     void insertPullRequest_sameNumberOfTheRepositorySpelledInAnotherCase_isRefusedByTheUniqueIndex() {
         UUID organization = organization();
@@ -373,6 +432,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 + "WHERE lower(repository_full_name) = lower(?) AND number = 7", Integer.class, repository));
     }
 
+    /**
+     * A run inserted without the owner of its agent is refused, because the approval check refuses the person who owned
+     * the agent when the run was created and needs that owner on every run.
+     */
     @Test
     void insertRun_withoutAgentOwner_isRefused() {
         UUID organization = organization();
@@ -385,6 +448,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 """, organization, ticket, agent));
     }
 
+    /**
+     * A pull request link without the run that opened it is refused, because the approval check refuses the owner of
+     * exactly that run's agent.
+     */
     @Test
     void insertPullRequest_withoutAgentRun_isRefused() {
         UUID organization = organization();
@@ -397,6 +464,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 () -> pullRequest(organization, ticket, plan, null, repository(), 1, "OPEN"));
     }
 
+    /**
+     * Deleting Kaya's copy of a ticket that has an AGENT plan is refused and the plan stays, because a plan with its
+     * decision is the audit trail of what an agent was allowed to build.
+     */
     @Test
     void deleteTicket_ticketWithPlan_isRefusedAndKeepsPlan() {
         UUID organization = organization();
@@ -410,6 +481,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertEquals(1, rowsWithId("plans", kayaPlan));
     }
 
+    /**
+     * Deleting Kaya's copy of a ticket that a pull request link names is refused and the link stays, also when the plan
+     * belongs to another ticket, because the link is the audit trail of what an agent opened.
+     */
     @Test
     void deleteTicket_ticketWithPullRequestLink_isRefusedAndKeepsLink() {
         UUID organization = organization();
@@ -427,6 +502,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertEquals(1, rowsWithId("agent_pull_requests", pullRequest));
     }
 
+    /**
+     * Deleting the agent data row of the plan version that a pull request was built from is refused, so the pull
+     * request link keeps the plan it was built from.
+     */
     @Test
     void deletePlan_planWithPullRequestLink_isRefused() {
         UUID organization = organization();
@@ -441,6 +520,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 () -> jdbc.update("DELETE FROM kaya.agent_plan_versions WHERE id = ?", plan));
     }
 
+    /**
+     * Deleting the build run that opened a pull request is refused, so the link keeps the run that opened it and the
+     * approval check can still find that run's agent owner.
+     */
     @Test
     void deleteRun_runThatOpenedPullRequest_isRefused() {
         UUID organization = organization();
@@ -455,6 +538,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 () -> jdbc.update("DELETE FROM kaya.agent_runs WHERE id = ?", buildRun));
     }
 
+    /**
+     * Deleting an organization deletes all of its agent work: its pull request links, agent plan versions, plans and
+     * runs.
+     */
     @Test
     void deleteOrganization_organizationWithAgentWork_deletesAllAgentWork() {
         UUID organization = organization();
@@ -470,6 +557,12 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
         assertEquals(0, agentWorkOf(organization));
     }
 
+    /**
+     * When one agent planned and another agent built and opened the pull request, and the planner has a later FIX run
+     * on the same plan, the lookup of the run of the pull request returns only the build run, whose agent is the
+     * builder. The approval check therefore refuses the owner of the agent that opened the pull request, not one
+     * inferred from the plan.
+     */
     @Test
     void findRunOfPullRequest_buildRunOfAnotherAgentThanPlan_returnsBuildRun() {
         UUID organization = organization();
@@ -490,6 +583,10 @@ class TicketAgentRunTablesIT extends ObaIntegrationTest {
                 "SELECT agent_user_id FROM kaya.agent_runs WHERE id = ?", UUID.class, runs.get(0)));
     }
 
+    /**
+     * The lookup of the run of a pull request, read in another organization than the one that stored the link, returns
+     * nothing, so an organization never finds another organization's agent run.
+     */
     @Test
     void findRunOfPullRequest_otherOrganization_returnsNothing() {
         UUID organization = organization();

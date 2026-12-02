@@ -50,12 +50,19 @@ class FileScopeOverlapUnitTest {
                 .repositoryFullName(REPOSITORY).fileScope(fileScope).build();
     }
 
+    /**
+     * Two scopes that name the same file share that file.
+     */
     @Test
     void sharedPaths_equalPaths_overlap() {
         assertThat(FileScopeOverlap.sharedPaths(new String[] {"README.md"}, new String[] {"README.md"}))
                 .containsExactly("README.md");
     }
 
+    /**
+     * A directory and a file inside it overlap in either order, also when the other scope names the directory without
+     * its trailing slash, and the shared entry listed is the one of the first scope.
+     */
     @Test
     void sharedPaths_directoryAndAFileInIt_overlapInBothDirections() {
         assertThat(FileScopeOverlap.sharedPaths(new String[] {"backend/src/"},
@@ -65,18 +72,30 @@ class FileScopeOverlapUnitTest {
     }
 
     // A shared start of a name is not a shared directory.
+    /**
+     * The entry src/app shares nothing with src/application.yml, although one name starts with the other.
+     */
     @Test
     void sharedPaths_siblingWithTheSameStart_doesNotOverlap() {
         assertThat(FileScopeOverlap.sharedPaths(new String[] {"src/app"}, new String[] {"src/application.yml"}))
                 .isEmpty();
     }
 
+    /**
+     * Of several entries, only those the other scope covers are listed, in the first scope's order and each once,
+     * although src/a.java matches both the other scope's directory and its own entry.
+     */
     @Test
     void sharedPaths_severalEntries_listsEachSharedEntryOnceInScopeOrder() {
         assertThat(FileScopeOverlap.sharedPaths(new String[] {"docs/", "src/a.java", "src/b.java"},
                 new String[] {"src/", "src/a.java"})).containsExactly("src/a.java", "src/b.java");
     }
 
+    /**
+     * Among the plans in build in the same repository, the one of another ticket whose scope lies under the approved
+     * plan's backend/src/ is found: the overlap names that ticket and the approved plan's shared entry, and the plan on
+     * frontend/ is passed over.
+     */
     @Test
     void findOverlap_otherTicketBuildsOnASharedFile_namesThatTicketAndThePaths() {
         UUID otherTicketId = UUID.randomUUID();
@@ -90,6 +109,9 @@ class FileScopeOverlapUnitTest {
         assertThat(found).contains(new FileScopeOverlap.Overlap(otherTicketId, List.of("backend/src/")));
     }
 
+    /**
+     * When the only plan in build covers other files than the approved plan, no overlap is found.
+     */
     @Test
     void findOverlap_noSharedFile_findsNothing() {
         AgentPlanVersion approved = plan(ticketId, "backend/src/");
@@ -100,6 +122,10 @@ class FileScopeOverlapUnitTest {
         assertThat(overlap().findOverlap(approved)).isEmpty();
     }
 
+    /**
+     * A ticket without an open BUILD run but with an open pull request still counts as building, so a run that waits
+     * for it keeps waiting.
+     */
     @Test
     void isBuilding_openPullRequestWithoutAnOpenBuild_stillBuilds() {
         when(agentRunRepository.existsByTicketIdAndKindAndStateIn(ticketId, AgentRunKind.BUILD,
@@ -110,6 +136,10 @@ class FileScopeOverlapUnitTest {
         assertThat(overlap().isBuilding(ticketId)).isTrue();
     }
 
+    /**
+     * A ticket with neither an open BUILD run nor an open pull request no longer counts as building, so a run that
+     * waits for it stops waiting.
+     */
     @Test
     void isBuilding_buildEndedWithoutAPullRequest_buildsNoMore() {
         when(agentRunRepository.existsByTicketIdAndKindAndStateIn(ticketId, AgentRunKind.BUILD,

@@ -251,6 +251,10 @@ class TicketHelperUnitTest {
 
         // The delete takes the sub-tickets and the assignees with it, so the agents' tickets among them are read
         // first, and agent work hears of them once the delete is written, as it does for a single delete.
+        /**
+         * Deleting tickets reads the agents' tickets among them before the delete and publishes them as deleted after
+         * it.
+         */
         @Test
         void DELETE_agentsTicketsAmongThem_readsThemBeforeTheDeleteAndPublishesThemAfter() {
             // Arrange

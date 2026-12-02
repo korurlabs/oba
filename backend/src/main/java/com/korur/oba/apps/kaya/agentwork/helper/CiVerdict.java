@@ -52,27 +52,39 @@ public record CiVerdict(AgentPullRequestCiState state, List<GithubWorkflowRunPay
     public static CiVerdict of(List<GithubWorkflowRunPayload> runs, AgentPullRequest pullRequest, Instant pushedAt,
                                Instant now, Duration ciWait) {
         List<GithubWorkflowRunPayload> failed = new ArrayList<>();
+        // The number of runs that are the pull request's own runs on its head commit.
         int onHead = 0;
+        // Stays true only while every counted run has finished with a passing conclusion.
         boolean allPassed = true;
         for (GithubWorkflowRunPayload run : runs) {
+            // A run on another commit, on another branch or from a fork says nothing about this head, and a
+            // fork's run that nobody approves would otherwise keep the verdict pending for good.
             if (!isOwnRunOnHead(run, pullRequest)) {
                 continue;
             }
             onHead++;
             if (!isCompleted(run)) {
+                // Still queued or running: no outcome yet, so the head cannot be green on this read.
                 allPassed = false;
             } else if (!isPassing(run)) {
+                // Finished without passing: kept, so the verdict can name the runs that failed.
                 allPassed = false;
                 failed.add(run);
             }
         }
+        // One failed run decides the verdict even while other runs still go: nothing they do can make this
+        // head pass, so waiting for them would only delay the verdict.
         if (!failed.isEmpty()) {
             return new CiVerdict(AgentPullRequestCiState.RED, List.copyOf(failed));
         }
+        // No run of its own on the head yet. Shortly after the push, CI may simply not have started, so the
+        // head waits; once the wait is over, the repository is taken to run no CI on it, and NONE lets the
+        // ticket go to review instead of waiting forever.
         if (onHead == 0) {
             boolean waitOver = !now.isBefore(pushedAt.plus(ciWait));
             return new CiVerdict(waitOver ? AgentPullRequestCiState.NONE : AgentPullRequestCiState.PENDING, List.of());
         }
+        // Runs exist and none failed: green once every one has finished, pending while one still goes.
         return new CiVerdict(allPassed ? AgentPullRequestCiState.GREEN : AgentPullRequestCiState.PENDING, List.of());
     }
 

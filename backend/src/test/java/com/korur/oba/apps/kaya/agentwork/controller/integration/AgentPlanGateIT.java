@@ -134,6 +134,10 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         assertEquals(0L, runsOfKind("BUILD"));
     }
 
+    /**
+     * The plan the run's agent submitted on its machine token is stored as an OPEN plan of kind AGENT on the ticket, in
+     * the agent's name, at version 1, with one agent plan version that names the plan run and the repository.
+     */
     @Test
     void submitPlan_runsAgentOnItsMachineToken_storesAnOpenAgentPlanOfTheTicket() {
         Map<String, Object> plan = jdbcTemplate.queryForMap("SELECT kind::text AS kind, ticket_id::text AS ticket_id, "
@@ -148,6 +152,10 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                 + "AND run_id = ?::uuid AND repository_full_name = ?", planId, planRunId, APPROVAL_REPOSITORY));
     }
 
+    /**
+     * Once the plan run finished, an ADMIN's approval sets the plan to APPROVED and queues one BUILD run of the agent
+     * that builds the approved plan version.
+     */
     @Test
     void approve_adminOfTheOrganization_queuesTheBuildRunOfTheApprovedVersion() throws Exception {
         finishPlanRun();
@@ -161,6 +169,10 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                 + "AND v.plan_id = ?::uuid AND r.agent_user_id = ?::uuid", ticketId, planId, agentId));
     }
 
+    /**
+     * A second approval of a plan that is already approved is refused with 409 KAY_PLN_005, and the ticket keeps its
+     * one BUILD run, so a repeated decision never builds twice.
+     */
     @Test
     void approve_decisionGivenTwice_isRefusedAndQueuesOneBuildRun() throws Exception {
         finishPlanRun();
@@ -174,6 +186,12 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         assertEquals(1L, runsOfKind("BUILD"));
     }
 
+    /**
+     * An ADMIN's line comment followed by a change request sets the plan to CHANGES_REQUESTED and queues a second PLAN
+     * run and no BUILD run. When that run starts, its brief lists the earlier version 1 with its review state and both
+     * pieces of feedback in order: the comment with its lines, quote and reviewer, then the change request with its
+     * comment. That earlier plan carries no state or decision comment field.
+     */
     @Test
     void requestChanges_adminOfTheOrganization_queuesAPlanRunWhoseBriefCarriesAllFeedback() throws Exception {
         finishPlanRun();
@@ -214,6 +232,11 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.earlierPlans[0].decisionComment").doesNotExist());
     }
 
+    /**
+     * An approval and a change request sent with the agent's token are refused with 403, and sent with its machine
+     * token with 401. The plan stays OPEN with no decision and no BUILD run, since an approval lets an agent change a
+     * repository and only a person gives it.
+     */
     @Test
     void giveFeedback_agentTokenAndMachineToken_areRefusedAndDecideNothing() throws Exception {
         finishPlanRun();
@@ -226,6 +249,10 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         assertNoDecisionStored();
     }
 
+    /**
+     * A MEMBER's approval and change request are both refused with 403, and the plan stays OPEN with no decision and no
+     * BUILD run, since only an ADMIN or OWNER decides a plan.
+     */
     @Test
     void giveFeedback_memberOfTheOrganization_isRefusedAndDecidesNothing() throws Exception {
         finishPlanRun();
@@ -240,6 +267,10 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         assertNoDecisionStored();
     }
 
+    /**
+     * A MEMBER who owns no agent of the plan cannot even comment on it: the comment is refused with 403 GEN_SEC_003 and
+     * nothing is stored. Once the member owns the plan's agent, the same comment is stored and the plan stays OPEN.
+     */
     @Test
     void giveFeedback_commentOfAMemberWhoOwnsNoAgentOfThePlan_isRefusedUntilTheMemberOwnsTheAgent() throws Exception {
         RequestPostProcessor member = jwtOf(tenant.member().getUser());
@@ -258,6 +289,11 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         assertEquals("OPEN", reviewState());
     }
 
+    /**
+     * A second agent's plan for a repository that is ACTIVE in Kaya but not listed by the organization's GitHub App
+     * installation is refused with 404 KAY_AGW_041. No plan version is stored for the ticket and the run stays RUNNING,
+     * because being on the Kaya list alone does not make a repository one the agent may change.
+     */
     @Test
     void submitPlan_activeKayaRepositoryOutsideTheGithubInstallation_isRefusedAndStoresNoPlan() throws Exception {
         // Recording a session adds a repository to the Kaya list, the agent's own machine included.
@@ -280,6 +316,11 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         assertEquals("RUNNING", run(secondRunId).get("state"));
     }
 
+    /**
+     * For a MEMBER who owns no agent of the plan, the plan list leaves the plan out, the AGENT plan list is empty and
+     * the filters do not offer the agent. Reading the plan, its version 1 or that version's diff is refused with 403
+     * GEN_SEC_003.
+     */
     @Test
     void readPlans_memberWhoOwnsNoAgentOfThePlan_listOmitsItAndEveryReadIsRefused() throws Exception {
         RequestPostProcessor member = jwtOf(tenant.member().getUser());
@@ -301,6 +342,10 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
         }
     }
 
+    /**
+     * A MEMBER who owns the plan's agent finds the plan in the AGENT plan list, reads the plan and the content of its
+     * version 1, and finds the agent in the filters.
+     */
     @Test
     void readPlans_memberWhoOwnsThePlansAgent_listsAndReadsIt() throws Exception {
         jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
@@ -321,6 +366,10 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.users[*].id").value(hasItem(agentId)));
     }
 
+    /**
+     * An ADMIN, who does not own the agent, finds the plan in the AGENT plan list, reads the plan and the diff of its
+     * version 1, and finds the agent in the filters.
+     */
     @Test
     void readPlans_adminOfTheOrganization_listsAndReadsIt() throws Exception {
         RequestPostProcessor admin = jwtOf(tenant.admin().getUser());
@@ -339,6 +388,11 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.users[*].id").value(hasItem(agentId)));
     }
 
+    /**
+     * A change request on an agent plan is not returned by the pending plan feedback of a session of the agent's
+     * machine, even when that session is the plan's latest, and it stays undelivered. The feedback on an agent's plan
+     * reaches the agent only through the brief of its next run.
+     */
     @Test
     void getPendingPlanFeedback_agentPlanOfAnAgentSession_doesNotReturnTheAgentPlanFeedback() throws Exception {
         finishPlanRun();
@@ -369,6 +423,10 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
 
     // A plan run picks its repository only when it submits the plan, so one active repository whose release
     // delivers the plan workflow lets it start, even while another has no release yet.
+    /**
+     * A plan run starts while another ACTIVE repository of the organization has no release, and the start names the
+     * plan workflow path .agents/workflows/agent-run-plan.md.
+     */
     @Test
     void startRun_planRunWhileAnotherRepositoryHasNoRelease_startsAndNamesTheWorkflowPath() throws Exception {
         listActiveRepository("korurlabs/unreleased-" + uniqueSuffix());
@@ -384,6 +442,11 @@ class AgentPlanGateIT extends AbstractAgentRunIT {
 
     // The session receives the newest release of its repository, so an older release that delivered the
     // workflow does not count.
+    /**
+     * When the newest release of the organization's repository delivers only the build and fix workflows, starting a
+     * plan run is refused with 409 KAY_AGW_026 naming the plan workflow, and the run is stored FAILED with the reason
+     * that the workflow is not published.
+     */
     @Test
     void startRun_newestReleaseWithoutThePlanWorkflow_failsTheRunWithWorkflowNotPublished() throws Exception {
         String secondTicketId = createTicket(createSecondAgent());

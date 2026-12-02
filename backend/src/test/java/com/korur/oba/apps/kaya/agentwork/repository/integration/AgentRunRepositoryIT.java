@@ -298,6 +298,9 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(read.getCreatedAt()).isNotNull();
     }
 
+    /**
+     * A PLAN run saved without a state reads back QUEUED with a fire count of 0, no fire status and no review comments.
+     */
     @Test
     void save_runWithoutState_storesQueuedAndNoFire() {
         // Arrange
@@ -394,6 +397,10 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(readPullRequest.getHeldPaths()).containsExactly(".github/ci.yml");
     }
 
+    /**
+     * A pull request saved with only its identifying columns reads back OPEN with CI PENDING, no CI rounds or fix runs
+     * used, no fix pending and no held run kind or paths.
+     */
     @Test
     void save_pullRequestWithDefaults_storesOpenPendingAndNoHold() {
         // Arrange
@@ -442,6 +449,12 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         jdbc.update("UPDATE shrine.users SET agent_owner_user_id = ? WHERE id = ?", ownerUserId, agent);
     }
 
+    /**
+     * When one agent planned the ticket and another agent's build run opened the pull request, the lookup returns the
+     * plan run and the build run, each with its own agent, the ticket and the owner its agent had at the run, and the
+     * build run also with the ticket key and its agent's current owner, so the approval check can refuse the owners of
+     * both agents.
+     */
     @Test
     void findRunsOfPullRequest_buildRunOfAnotherAgentThanPlan_returnsThePlanAndBuildRunsWithTheirTicketAndOwners() {
         // Arrange
@@ -474,6 +487,11 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(plan.getRunAgentOwnerUserId()).isEqualTo(plannerOwner);
     }
 
+    /**
+     * The agent changes owner before its FIX run, again before its CI_FIX run and once more after: the lookup returns
+     * the plan, build, fix and CI fix runs of the ticket, each with the owner the agent had at that run and all with
+     * the current owner, and leaves out the agent's run on another ticket.
+     */
     @Test
     void findRunsOfPullRequest_fixAndCiFixRunsAfterTheAgentChangedHands_returnsEveryRunWithItsOwnerAtTheRun() {
         // Arrange
@@ -514,6 +532,10 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         });
     }
 
+    /**
+     * After the agent was given to another owner, the build run's row names both the owner at the run and the current
+     * owner, so the approval check can refuse both.
+     */
     @Test
     void findRunsOfPullRequest_agentGivenToAnotherOwnerSince_returnsTheOwnerAtTheRunAndTheCurrentOwner() {
         // Arrange
@@ -536,6 +558,10 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(build.getCurrentAgentOwnerUserId()).isEqualTo(ownerNow);
     }
 
+    /**
+     * A pull request stored with capitals in its repository name is found when the repository is asked for in lower
+     * case, with its plan and build runs and the agent's current owner.
+     */
     @Test
     void findRunsOfPullRequest_repositorySpelledInAnotherCase_returnsTheRuns() {
         // Arrange
@@ -555,6 +581,10 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(rowOf(rows, buildRun).getCurrentAgentOwnerUserId()).isEqualTo(owner);
     }
 
+    /**
+     * Asking for another pull request number in the repository, or for the same number in another repository, returns
+     * no rows.
+     */
     @Test
     void findRunsOfPullRequest_noRunOpenedThePullRequest_returnsEmpty() {
         // Arrange
@@ -576,6 +606,11 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(otherRepository).isEmpty();
     }
 
+    /**
+     * Two organizations each have a pull request with the same number: each organization's lookup returns only its own
+     * plan and build runs with its own agent's owner, and neither organization finds the runs of the other's
+     * repository.
+     */
     @Test
     void findRunsOfPullRequest_pullRequestWithTheSameNumberInAnotherOrganization_returnsOnlyTheOwnRuns() {
         // Arrange
@@ -613,6 +648,10 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(otherAskedByOwn).isEmpty();
     }
 
+    /**
+     * After the ticket and the agent were marked deleted, the build run's row still carries the ticket key, the owner
+     * at the run and the current owner, so a deletion never hides an owner from the approval check.
+     */
     @Test
     void findRunsOfPullRequest_ticketAndAgentDeletedSince_stillReturnsTheKeyAndTheOwner() {
         // Arrange
@@ -637,6 +676,9 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         assertThat(build.getCurrentAgentOwnerUserId()).isEqualTo(owner);
     }
 
+    /**
+     * After the agent lost its owner, the build run's row still names the owner at the run and has no current owner.
+     */
     @Test
     void findRunsOfPullRequest_agentOwnerRemovedSince_returnsTheOwnerAtTheRunAndNoCurrentOwner() {
         // Arrange

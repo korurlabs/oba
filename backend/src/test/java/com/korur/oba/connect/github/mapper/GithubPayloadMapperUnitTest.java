@@ -110,6 +110,10 @@ class GithubPayloadMapperUnitTest {
             assertThat(result.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
         }
 
+        /**
+         * A full pull request, as a search by number finds it, becomes a picker row with the same number, title, state,
+         * author, update time and link, and nothing of its branches, head commit or head repository.
+         */
         @Test
         void fullPullRequest_becomesAPickerRowWithTheSameFacts() {
             // Arrange

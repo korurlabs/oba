@@ -65,6 +65,9 @@ public class FileScopeOverlap {
      * @return true while it has an open BUILD run or an open pull request
      */
     public boolean isBuilding(UUID ticketId) {
+        // A queued or running BUILD run is about to change the files, and an open pull request still changes
+        // them with every push until it is merged or closed; either one keeps the waiting run waiting. A PLAN
+        // run, which only writes a plan, does not count.
         return agentRunRepository.existsByTicketIdAndKindAndStateIn(ticketId, AgentRunKind.BUILD,
                 AgentRunConstant.OPEN_STATES)
                 || agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN)

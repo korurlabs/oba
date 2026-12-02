@@ -115,6 +115,12 @@ class AgentTicketForeignKeyMigrationIT extends ObaIntegrationTest {
         return jdbc.queryForObject("SELECT count(*) FROM kaya.agent_tickets WHERE ticket_id = ?", Long.class, ticketId);
     }
 
+    /**
+     * After the migrations, the live and the deleted ticket that the two runs are on each have one copy in Kaya: the
+     * live ticket's copy carries its organization and board and no deletion time, and the deleted ticket's copy has
+     * one. The waited-for ticket and an unrelated ticket get no copy, and no assignee is copied. Both runs move to
+     * schema kaya with their ticket and waited-for ticket, and of the old agent tables only the plans stay in Kazan.
+     */
     @Test
     void migrate_runsOnTicketsWithoutAgent_movesTheRowsAndCopiesTheirTicketsWithoutAssignees() {
         UUID runTicket = ticket(false);
@@ -152,6 +158,10 @@ class AgentTicketForeignKeyMigrationIT extends ObaIntegrationTest {
                 String.class));
     }
 
+    /**
+     * After the migrations, no foreign key of schema kaya refers to a Kazan table, a run on a ticket without a copy is
+     * refused by the database, and a run on a copied ticket is stored even when its waited-for ticket is unknown.
+     */
     @Test
     void migrate_afterwards_noKayaTableRefersToKazanAndRunsRefuseUnknownTickets() {
         databases.migrate(scratchName, AFTER);

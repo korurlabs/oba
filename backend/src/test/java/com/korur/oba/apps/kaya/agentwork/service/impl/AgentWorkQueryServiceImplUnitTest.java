@@ -234,6 +234,10 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThat(response.pullRequest()).isNull();
     }
 
+    /**
+     * A plan version whose plan run is not among the ticket's runs is still shown, without a served title or
+     * description, and no user is read.
+     */
     @Test
     void getAgentWork_planRunGone_servedTextIsNull() {
         AgentRun goneRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT);
@@ -304,6 +308,10 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThat(shown.ciState()).isEqualTo(AgentPullRequestCiState.RED);
     }
 
+    /**
+     * An agent caller may not decide, and its membership is never read, since only a person approves a plan or requests
+     * changes.
+     */
     @Test
     void getAgentWork_agentCaller_cannotDecide() {
         User agent = User.builder().id(callerId).kind(UserKind.AGENT).build();
@@ -314,6 +322,9 @@ class AgentWorkQueryServiceImplUnitTest {
         verifyNoInteractions(organizationMemberQueryService);
     }
 
+    /**
+     * A MEMBER of the organization may not decide, since deciding an agent's plan takes an ADMIN or OWNER.
+     */
     @Test
     void getAgentWork_organizationMember_cannotDecide() {
         callerHasRole(OrganizationMemberRole.MEMBER);
@@ -323,6 +334,9 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThat(response.callerCanDecide()).isFalse();
     }
 
+    /**
+     * An ADMIN of the organization may decide.
+     */
     @Test
     void getAgentWork_organizationAdmin_canDecide() {
         callerHasRole(OrganizationMemberRole.ADMIN);
@@ -332,6 +346,9 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThat(response.callerCanDecide()).isTrue();
     }
 
+    /**
+     * An OWNER of the organization may decide.
+     */
     @Test
     void getAgentWork_organizationOwner_canDecide() {
         callerHasRole(OrganizationMemberRole.OWNER);
@@ -353,6 +370,10 @@ class AgentWorkQueryServiceImplUnitTest {
         return id;
     }
 
+    /**
+     * An ADMIN may start every agent assigned to the ticket, the one they own and the one another person owns, ordered
+     * by name ignoring case.
+     */
     @Test
     void getAgentWork_organizationAdmin_mayStartEveryAssignedAgentOrderedByName() {
         UUID ownAgentId = agentOwnedBy("reviewer", callerId);
@@ -366,6 +387,9 @@ class AgentWorkQueryServiceImplUnitTest {
                 new AgentRef(ownAgentId, "reviewer"));
     }
 
+    /**
+     * A MEMBER may start only the assigned agent they own; the assigned agent of another owner is left out.
+     */
     @Test
     void getAgentWork_organizationMember_mayStartOnlyTheAssignedAgentsTheyOwn() {
         UUID ownAgentId = agentOwnedBy("Builder", callerId);
@@ -379,6 +403,10 @@ class AgentWorkQueryServiceImplUnitTest {
     }
 
     // Kaya shows the organization's agent list to an ADMIN or OWNER only, so each run names its own agent.
+    /**
+     * Each run carries its agent's name from one lookup for all the ticket's runs, a run whose agent the lookup does
+     * not find carries none, and no name is read per run.
+     */
     @Test
     void getAgentWork_runsOfSeveralAgents_carryEachAgentsNameReadInOneLookup() {
         AgentRun buildRun = run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT);
@@ -396,6 +424,10 @@ class AgentWorkQueryServiceImplUnitTest {
         verify(runAgentReader, never()).agentNameOf(any());
     }
 
+    /**
+     * An agent that has a run on the ticket but is not assigned to it is named in the access check and its run is
+     * listed, yet it is not startable even for an OWNER, since a start needs an assigned agent.
+     */
     @Test
     void getAgentWork_agentWithOnlyARunOnTheTicket_isNeverStartable() {
         UUID unassignedAgentId = agentOwnedBy("Builder", callerId);
@@ -411,6 +443,9 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThat(response.startableAgents()).isEmpty();
     }
 
+    /**
+     * An assigned id that the organization's agent lookup does not find is not startable, even for an ADMIN.
+     */
     @Test
     void getAgentWork_assignedIdThatIsNoAgentOfTheOrganization_isNotStartable() {
         UUID unknownId = UUID.randomUUID();
@@ -423,6 +458,10 @@ class AgentWorkQueryServiceImplUnitTest {
         assertThat(response.startableAgents()).isEmpty();
     }
 
+    /**
+     * An agent caller may start no agent, not even an assigned agent it owns, and no agent is looked up, since only a
+     * person starts a run.
+     */
     @Test
     void getAgentWork_agentCaller_mayStartNoAgentEvenItsOwn() {
         User agentCaller = User.builder().id(callerId).kind(UserKind.AGENT).build();
@@ -480,6 +519,10 @@ class AgentWorkQueryServiceImplUnitTest {
                 .thenReturn(new PageImpl<>(runs));
     }
 
+    /**
+     * An ADMIN lists the runs without a read of owned agents or an ADMIN check, and the row carries the ticket key and
+     * board, the linked Kaya session and whether it waits, and the URL of the pull request the run opened.
+     */
     @Test
     void listRuns_adminOrOwner_listsEveryRunWithoutReadingOwnedAgents() {
         callerHasRole(OrganizationMemberRole.ADMIN);
@@ -506,6 +549,9 @@ class AgentWorkQueryServiceImplUnitTest {
         verify(userAccessHelper, never()).requireAdmin(any(), any());
     }
 
+    /**
+     * A MEMBER who owns an agent gets the list without the ADMIN check, and an empty page reads no pull requests.
+     */
     @Test
     void listRuns_memberWhoOwnsAnAgent_listsWithoutTheAdminCheck() {
         callerHasRole(OrganizationMemberRole.MEMBER);
@@ -519,6 +565,9 @@ class AgentWorkQueryServiceImplUnitTest {
         verifyNoInteractions(agentPullRequestRepository);
     }
 
+    /**
+     * A MEMBER who owns no agent is refused with the 403 of the ADMIN check before any run is read.
+     */
     @Test
     void listRuns_memberWhoOwnsNoAgent_isRefusedBeforeTheList() {
         callerHasRole(OrganizationMemberRole.MEMBER);

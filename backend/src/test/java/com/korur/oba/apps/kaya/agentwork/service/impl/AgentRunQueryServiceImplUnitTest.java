@@ -110,6 +110,10 @@ class AgentRunQueryServiceImplUnitTest {
                 .thenReturn(Optional.of(AgentTicket.builder().id(ticketId).title(title).description(description).build()));
     }
 
+    /**
+     * A ticket whose title and description still match the digest the plan was made from counts as unchanged since the
+     * plan.
+     */
     @Test
     void isTicketChangedSincePlan_ticketUnchanged_returnsFalse() {
         planMadeFrom(TITLE, DESCRIPTION);
@@ -118,6 +122,10 @@ class AgentRunQueryServiceImplUnitTest {
         assertThat(service.isTicketChangedSincePlan(organizationId, planId)).isFalse();
     }
 
+    /**
+     * A ticket whose description was extended after the plan no longer matches the plan's digest and counts as changed,
+     * so the approver sees that the plan was made from older text.
+     */
     @Test
     void isTicketChangedSincePlan_descriptionEditedAfterThePlan_returnsTrue() {
         planMadeFrom(TITLE, DESCRIPTION);
@@ -126,6 +134,9 @@ class AgentRunQueryServiceImplUnitTest {
         assertThat(service.isTicketChangedSincePlan(organizationId, planId)).isTrue();
     }
 
+    /**
+     * A ticket that is no longer live counts as changed since the plan.
+     */
     @Test
     void isTicketChangedSincePlan_ticketDeleted_returnsTrue() {
         planMadeFrom(TITLE, DESCRIPTION);
@@ -134,6 +145,10 @@ class AgentRunQueryServiceImplUnitTest {
         assertThat(service.isTicketChangedSincePlan(organizationId, planId)).isTrue();
     }
 
+    /**
+     * A plan version stored for another organization is unknown to the caller's organization: the check throws a not
+     * found exception.
+     */
     @Test
     void isTicketChangedSincePlan_planOfAnotherOrganization_throws404() {
         when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(AgentPlanVersion.builder()
@@ -144,6 +159,10 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     // A caller that loaded the run earlier in its transaction must see an end committed since.
+    /**
+     * A run loaded as RUNNING whose stored state is now CANCELLED reports CANCELLED, the stored state rather than the
+     * loaded one.
+     */
     @Test
     void getStoredState_runEndedSinceItWasLoaded_returnsTheStoredState() {
         AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
@@ -153,6 +172,9 @@ class AgentRunQueryServiceImplUnitTest {
         assertThat(service.getStoredState(run)).isEqualTo(AgentRunState.CANCELLED);
     }
 
+    /**
+     * A run whose stored row is gone throws a not found exception with code KAY_AGW_012.
+     */
     @Test
     void getStoredState_runGone_throwsNotFound() {
         AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
@@ -165,6 +187,10 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     // The next run is read among the caller's own runs, so the caller is the run's agent and is not looked up.
+    /**
+     * The oldest queued run of the calling agent that waits for no other ticket is mapped with the caller's first name
+     * as the agent name, and no user is looked up.
+     */
     @Test
     void findNext_queuedRun_mapsItWithTheCallersName() {
         UUID agentId = UUID.randomUUID();

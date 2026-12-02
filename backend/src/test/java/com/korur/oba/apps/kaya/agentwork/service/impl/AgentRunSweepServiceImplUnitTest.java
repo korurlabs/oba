@@ -122,6 +122,11 @@ class AgentRunSweepServiceImplUnitTest {
     @Nested
     class RecoverFires {
 
+        /**
+         * A queued run claimed for a fire 16 minutes ago that never got an answer from the vendor is unfired with that
+         * fire still counted, so the next fire claims it, and a fire is requested for its agent. The run is not ended,
+         * because it has used only one of its two fires.
+         */
         @Test
         void claimedFireNeverAnswered_isFiredAgain() {
             AgentRun run = firedRun(null, 1, minutesAgo(16));
@@ -134,6 +139,11 @@ class AgentRunSweepServiceImplUnitTest {
             verify(agentRunRepository, never()).end(any(), any(), anyString(), any(), any(), any());
         }
 
+        /**
+         * A run whose FIRED answer is 16 minutes old without a start and whose fires are used up fails as lost instead
+         * of being fired again. The ticket row is locked before the run ends, and the ticket then gets the fire-lost
+         * comment with the fire count and no session link.
+         */
         @Test
         void firedWithoutAStartAndFiresUsedUp_failsAsLostAndReportsIt() {
             AgentRun run = firedRun(RoutineFireStatus.FIRED, MAX_FIRES_PER_RUN, minutesAgo(16));
@@ -153,6 +163,10 @@ class AgentRunSweepServiceImplUnitTest {
                             AgentRunConstant.NO_SESSION_URL));
         }
 
+        /**
+         * A fire the vendor refused for its rate limit six minutes ago is fired again after the shorter refire wait,
+         * with the refused fire taken off the count, so it is not ended even though its fires are used up.
+         */
         @Test
         void refusedForTheVendorLimit_isFiredAgainWithoutCounting() {
             AgentRun run = firedRun(RoutineFireStatus.RATE_LIMITED, MAX_FIRES_PER_RUN, minutesAgo(6));
@@ -163,6 +177,10 @@ class AgentRunSweepServiceImplUnitTest {
             verify(agentRunRepository, never()).end(any(), any(), anyString(), any(), any(), any());
         }
 
+        /**
+         * A run fired 14 minutes ago is still within the session's start wait, so the sweep recovers nothing: it
+         * neither unfires nor ends the run, reports nothing on the ticket and requests no fire.
+         */
         @Test
         void firedWithinTheStartWait_isLeftAlone() {
             firedRun(RoutineFireStatus.FIRED, MAX_FIRES_PER_RUN, minutesAgo(14));
@@ -174,6 +192,10 @@ class AgentRunSweepServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 
+        /**
+         * When the conditional end of a lost fire changes no row because another instance changed the run first, the
+         * sweep counts nothing, reports nothing on the ticket and requests no fire, so the run is not reported twice.
+         */
         @Test
         void changedByAnotherInstanceFirst_isNotFiredOrReportedAgain() {
             AgentRun run = firedRun(RoutineFireStatus.FIRED, MAX_FIRES_PER_RUN, minutesAgo(16));
@@ -185,6 +207,10 @@ class AgentRunSweepServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 
+        /**
+         * A run whose session started between the sweep's read and its end is not ended: the end names only the queued
+         * states, never the open ones, so the started run keeps going, and nothing is reported or fired.
+         */
         @Test
         void startedAfterTheSweepReadIt_isNotEnded() {
             // The session starts the run between the sweep's read and its end, so no QUEUED row is left.
@@ -214,6 +240,10 @@ class AgentRunSweepServiceImplUnitTest {
     @Nested
     class EndOverdueRuns {
 
+        /**
+         * A running run past its deadline times out: the ticket row is locked before the run ends, the ticket gets the
+         * timed-out comment with the session link, and a fire is requested for the agent's freed slot.
+         */
         @Test
         void runPastItsDeadline_timesOutAndReportsIt() {
             AgentRun run = overdueRun();
@@ -235,6 +265,10 @@ class AgentRunSweepServiceImplUnitTest {
                     AGENT_USER_ID));
         }
 
+        /**
+         * An overdue run whose conditional time-out changes no row, because it finished meanwhile, counts nothing,
+         * reports nothing on the ticket and requests no fire.
+         */
         @Test
         void finishedMeanwhile_isNotReported() {
             AgentRun run = overdueRun();
@@ -260,6 +294,9 @@ class AgentRunSweepServiceImplUnitTest {
     @Nested
     class CancelOrphanRuns {
 
+        /**
+         * An open run whose ticket no longer exists is cancelled with the ticket-deleted reason.
+         */
         @Test
         void ticketGone_cancelsTheRun() {
             AgentRun run = openRun();
@@ -269,6 +306,9 @@ class AgentRunSweepServiceImplUnitTest {
             assertEquals(1, service.cancelOrphanRuns());
         }
 
+        /**
+         * An open run whose ticket is DONE is cancelled with the ticket-done reason.
+         */
         @Test
         void ticketDone_cancelsTheRun() {
             AgentRun run = openRun();
@@ -278,6 +318,10 @@ class AgentRunSweepServiceImplUnitTest {
             assertEquals(1, service.cancelOrphanRuns());
         }
 
+        /**
+         * An open run whose ticket is still in progress but no longer assigned to the run's agent is cancelled with the
+         * agent-unassigned reason.
+         */
         @Test
         void agentNoLongerAssigned_cancelsTheRun() {
             AgentRun run = openRun();
@@ -288,6 +332,10 @@ class AgentRunSweepServiceImplUnitTest {
             assertEquals(1, service.cancelOrphanRuns());
         }
 
+        /**
+         * An open run whose ticket is in progress and still assigned to the run's agent is not ended, and nothing is
+         * counted as cancelled.
+         */
         @Test
         void ticketStillAssignedToTheAgent_leavesTheRunAlone() {
             openRun();
@@ -318,6 +366,10 @@ class AgentRunSweepServiceImplUnitTest {
     @Nested
     class QueueApprovedBuilds {
 
+        /**
+         * For every approved plan without a build, the sweep asks the run service to queue the build and counts only
+         * the builds it queued, so a plan whose agent cannot start yet is asked for but not counted.
+         */
         @Test
         void approvedPlansWithoutABuild_asksForEachBuildAndCountsTheQueuedOnes() {
             AgentPlanVersion queued = approvedPlan();
@@ -332,6 +384,10 @@ class AgentRunSweepServiceImplUnitTest {
             verify(agentRunService).queueApprovedBuild(ORGANIZATION_ID, TICKET_ID, agentNotStartable.getId());
         }
 
+        /**
+         * A plan whose build throws while it is queued is logged at error with its plan and ticket ids, and the next
+         * plan's build is still queued and counted, so one failure does not block the other approved plans.
+         */
         @Test
         void oneBuildCannotBeQueued_logsItAtErrorAndStillQueuesTheOthers() {
             AgentPlanVersion failing = approvedPlan();

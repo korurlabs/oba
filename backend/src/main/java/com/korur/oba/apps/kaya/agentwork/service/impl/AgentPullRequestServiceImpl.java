@@ -120,6 +120,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void reconcile(UUID pullRequestId) {
         Optional<AgentPullRequest> found = agentPullRequestRepository.findById(pullRequestId);
+        // A merged or closed pull request was settled already, and GitHub may be read only for the
+        // organization the integration is set up for.
         if (found.isEmpty() || found.get().getState() != AgentPullRequestState.OPEN
                 || !githubClient.isEnabledFor(found.get().getOrganizationId())) {
             return;
@@ -127,20 +129,29 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         AgentPullRequest snapshot = found.get();
         Optional<GithubPullRequestPayload> onGithub =
                 githubClient.getPullRequest(snapshot.getRepositoryFullName(), snapshot.getNumber());
+        // GitHub has no pull request with this number in the repository any more. The row is left open and
+        // the warning tells a person to look; the next sweep reads it again.
         if (onGithub.isEmpty()) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PULL_REQUEST_GONE_ON_GITHUB, pullRequestId,
                     snapshot.getRepositoryFullName(), snapshot.getNumber());
             return;
         }
+        // The pull request ended on GitHub but its webhook never reached Kaya: it ends here the same way the
+        // delivery would have ended it, and an ended pull request has no head or CI left to follow.
         GithubPullRequestState state = onGithub.get().state();
         if (state == GithubPullRequestState.MERGED || state == GithubPullRequestState.CLOSED) {
             ended(pullRequestId, null, state == GithubPullRequestState.MERGED);
             return;
         }
+        // A push whose webhook never reached Kaya: GitHub shows another head than the one recorded. A sweep
+        // has no delivery ID; the push is still counted once, because a webhook that arrives later finds the
+        // same head already recorded and is dropped.
         String headSha = onGithub.get().headSha();
         if (headSha != null && !headSha.equalsIgnoreCase(snapshot.getHeadSha())) {
             movedHead(pullRequestId, null, headSha);
         }
+        // A finished workflow run's webhook can be missed as well, so each sweep also judges the head; this
+        // reads GitHub only while the head still waits for its verdict.
         judgeCi(pullRequestId, null);
         // GitHub sends no event when a push to the base branch puts the pull request in conflict, so this
         // read is where Kaya finds out. GitHub answers null while it still computes mergeable after a push;
@@ -158,10 +169,15 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private boolean movedHead(UUID id, String deliveryId, String headSha) {
         Boolean moved = transactionTemplate.execute((TransactionStatus status) -> {
             AgentPullRequest pullRequest = lockOpen(id);
+            // Nothing moved when the pull request is no longer open, this delivery was applied before, GitHub
+            // named no head, or the head is the one already recorded (the webhook and a sweep can both report
+            // the same push, and it counts once).
             if (pullRequest == null || !isFirstDelivery(pullRequest, deliveryId, GithubConstant.EVENT_PULL_REQUEST)
                     || headSha == null || headSha.equalsIgnoreCase(pullRequest.getHeadSha())) {
                 return false;
             }
+            // A new head starts CI over: the verdict on the old commit no longer holds, and the wait for a
+            // first workflow run on the new one counts from now.
             pullRequest.setHeadSha(headSha);
             pullRequest.setHeadPushedAt(clock.instant());
             pullRequest.setCiState(AgentPullRequestCiState.PENDING);
@@ -174,6 +190,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             if (pullRequest.getFixRunsUsed() == agentPullRequestProperties.getMaxFixRuns()) {
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, FIX_CAP_REACHED, id, pullRequest.getNumber(),
                         pullRequest.getFixRunsUsed());
+                // The ticket is moved and commented in the agent's name; when the run that opened the pull
+                // request is gone, there is no name to write in and only the log above records the cap.
                 agentOf(pullRequest).ifPresent((UUID agentUserId) -> {
                     agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
                             agentUserId, AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
@@ -190,6 +208,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private boolean ended(UUID id, String deliveryId, boolean merged) {
         Boolean ended = transactionTemplate.execute((TransactionStatus status) -> {
             AgentPullRequest pullRequest = lockOpen(id);
+            // Nothing to end when the pull request was ended already, by the webhook or an earlier sweep, or
+            // when this delivery was applied before.
             if (pullRequest == null
                     || !isFirstDelivery(pullRequest, deliveryId, GithubConstant.EVENT_PULL_REQUEST)) {
                 return false;
@@ -199,11 +219,16 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     pullRequest.getState(), pullRequest.getTicketId());
 
             Optional<UUID> agentUserId = agentOf(pullRequest);
+            // Closed without a merge: a run still queued or running on the ticket is cancelled, also when the
+            // agent is gone, since the pull request it would work on is closed.
             if (!merged) {
                 agentRunService.cancelOpenRuns(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
                         AgentPullRequestConstant.REASON_PULL_REQUEST_CLOSED);
             }
+            // The ticket is moved and commented in the agent's name, so without the run's agent neither happens.
             if (agentUserId.isPresent()) {
+                // Closed: the ticket goes back from IN_PROGRESS or IN_REVIEW to TODO, so a person picks it up
+                // again. Merged: the status is left as it is, and only the comment reports the merge.
                 if (!merged) {
                     agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(),
                             agentUserId.get(), AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
@@ -212,6 +237,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                         pullRequest.getTicketId(), String.format(merged ? AgentPullRequestConstant.COMMENT_MERGED
                                 : AgentPullRequestConstant.COMMENT_CLOSED, pullRequest.getNumber()));
             }
+            // Merged or closed, the pull request no longer changes its files, so build runs that waited on
+            // those files may start now.
             endWaitsFor(pullRequest.getTicketId());
             return true;
         });
@@ -267,11 +294,14 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      */
     private void judgeCi(UUID id, String deliveryId) {
         Optional<AgentPullRequest> found = agentPullRequestRepository.findById(id);
+        // Only an open pull request with a known head commit has CI to judge.
         if (found.isEmpty() || found.get().getState() != AgentPullRequestState.OPEN
                 || found.get().getHeadSha() == null) {
             return;
         }
         AgentPullRequest snapshot = found.get();
+        // While a run is open on the ticket, its agent may still push to this branch, and a verdict now could
+        // move the ticket to review in the middle of the run. The sweeper judges the head once the run ended.
         if (hasOpenRun(snapshot.getTicketId())) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CI_DEFERRED_RUN_OPEN, id, snapshot.getTicketId());
             return;
@@ -298,6 +328,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                     || !isFirstDelivery(pullRequest, deliveryId, GithubConstant.EVENT_WORKFLOW_RUN)) {
                 return;
             }
+            // The verdict moves and comments the ticket in the agent's name. Without the run's agent it is not
+            // stored, so the head stays PENDING; agentOf has logged the missing run.
             Optional<UUID> agentUserId = agentOf(pullRequest);
             if (agentUserId.isEmpty()) {
                 return;
@@ -309,13 +341,18 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     // ── Steps inside a transaction ──────────────────────────────────────────
 
     private void applyVerdict(AgentPullRequest pullRequest, AgentPullRequestCiState verdict, UUID agentUserId) {
+        // Every verdict is stored, RED included, so this head is not judged again until a push moves it back
+        // to PENDING.
         pullRequest.setCiState(verdict);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CI_VERDICT, pullRequest.getId(), pullRequest.getNumber(),
                 pullRequest.getHeadSha(), verdict);
         String comment;
         if (verdict == AgentPullRequestCiState.GREEN) {
+            // CI passed on the head: the pull request is ready for a person's review.
             comment = String.format(AgentPullRequestConstant.COMMENT_CI_GREEN, pullRequest.getNumber());
         } else if (verdict == AgentPullRequestCiState.NONE) {
+            // No workflow ran on the head within the wait: the pull request goes to review all the same, and the
+            // comment tells the reviewer that CI checked nothing.
             comment = String.format(AgentPullRequestConstant.COMMENT_CI_NOT_RUN, pullRequest.getNumber(),
                     agentPullRequestProperties.getCiMissingAfter().toMinutes());
         } else {
@@ -323,6 +360,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             // checks itself, so the ticket keeps its status and nobody is asked to review a red head.
             return;
         }
+        // Only a ticket still in TODO or IN_PROGRESS moves to IN_REVIEW; one a person already moved on, to DONE
+        // for example, stays where it is.
         agentRunTicketReporter.move(pullRequest.getOrganizationId(), pullRequest.getTicketId(), agentUserId,
                 AgentPullRequestConstant.STATUSES_LEFT_FOR_REVIEW, AgentTicketStage.IN_REVIEW);
         agentRunTicketReporter.comment(pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),

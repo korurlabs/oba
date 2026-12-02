@@ -94,6 +94,11 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
 
     // ── Deliveries ─────────────────────────────────────────────────────────
 
+    /**
+     * Recording the same GitHub delivery id twice, the second time under another event name, records it the first time
+     * only: the first insert reports one row, the second reports none, and the table holds one row for that id, so a
+     * redelivery is applied once.
+     */
     @Test
     void insertDelivery_sameDeliveryIdTwice_storesOneRow() {
         // Arrange
@@ -115,6 +120,10 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
 
     // ── Lookups of a pull request ──────────────────────────────────────────
 
+    /**
+     * A pull request is found by its repository spelled in upper case and its number within its own organization.
+     * Another organization with the same repository and number finds nothing, and neither does another number.
+     */
     @Test
     void findIdOf_repositoryInAnyCase_findsThePullRequestOfTheOrganizationOnly() {
         // Arrange
@@ -128,6 +137,10 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         assertThat(agentPullRequestRepository.findIdOf(fixture.organization(), repository, NUMBER + 1)).isEmpty();
     }
 
+    /**
+     * Looking up open pull requests by a head commit spelled in upper case finds only the open one on that commit and
+     * skips a merged one on the same commit, and a commit no pull request is on finds nothing.
+     */
     @Test
     void findIdsByHead_openPullRequestOnTheHead_findsItAndSkipsAnEndedOne() {
         // Arrange
@@ -147,6 +160,10 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
                 "f".repeat(40), AgentPullRequestState.OPEN)).isEmpty();
     }
 
+    /**
+     * A ticket's open pull request is found by the ticket and the OPEN state until the pull request is closed, after
+     * which the lookup finds nothing.
+     */
     @Test
     void findFirstByTicketIdAndState_openPullRequest_isFoundUntilItEnds() {
         // Arrange
@@ -162,6 +179,10 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
 
     // ── Sweep reads and conditional updates ────────────────────────────────
 
+    /**
+     * Of three queued runs fired 30, 20 and 1 minute ago, the read with a 5-minute cutoff returns the two older ones,
+     * oldest first, and leaves out the one fired a minute ago.
+     */
     @Test
     void findStaleFires_queuedRunsFiredBeforeTheCutoff_oldestFirstAndNoFreshOne() {
         // Arrange
@@ -181,6 +202,10 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         assertThat(stale).containsExactly(older.getId(), newer.getId());
     }
 
+    /**
+     * The read of running runs with a deadline before now returns the run whose deadline passed a minute ago and skips
+     * the one whose deadline is an hour away.
+     */
     @Test
     void findOverdueRuns_runningRunsPastTheirDeadline_skipsOneStillInTime() {
         // Arrange
@@ -199,6 +224,10 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
         assertThat(found).containsExactly(overdue.getId());
     }
 
+    /**
+     * Unfiring a fired run with the fire moment a sweep read changes it once: the first update clears the fire moment
+     * and answer and takes the uncounted fire off the count, and a second sweep with the same read changes no row.
+     */
     @Test
     void unfire_secondSweepWithTheSameRead_changesNothing() {
         // Arrange
@@ -221,6 +250,10 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
                 .containsEntry("fire_count", 0);
     }
 
+    /**
+     * A running run that one sweep timed out is not changed by a second sweep that tries to cancel it: the first end
+     * changes one row, the second none, and the run stays TIMED_OUT.
+     */
     @Test
     void end_secondSweepOnAnEndedRun_changesNothing() {
         // Arrange
@@ -242,6 +275,10 @@ class AgentPullRequestLoopRepositoryIT extends ObaIntegrationTest {
                 run.getId())).isEqualTo("TIMED_OUT");
     }
 
+    /**
+     * A queued build waiting for another ticket is found by that ticket, its wait ends on the first update only, the
+     * second update changes no row, and afterwards no queued run waits for that ticket.
+     */
     @Test
     void endWait_runWaitingForTheTicket_endsItsWaitOnce() {
         // Arrange

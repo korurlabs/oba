@@ -125,6 +125,11 @@ class PlanServiceImplUnitAgentPlanTest {
     @Nested
     class GiveFeedbackOnAgentPlan {
 
+        /**
+         * An ADMIN's approval of the latest version of an open AGENT plan sets the plan to APPROVED with one open
+         * feedback, checks the admin role rather than the admin-or-self rule of a session plan, and publishes the
+         * reviewed event that queues the plan's run after commit.
+         */
         @Test
         void approve_adminOnOpenPlan_approvesAndPublishesTheReviewedEvent() {
             Plan plan = agentPlan(PlanReviewState.OPEN, 2);
@@ -142,6 +147,10 @@ class PlanServiceImplUnitAgentPlanTest {
                     new AgentPlanReviewedEvent(organizationId, ticketId, plan.getId(), version.getId()));
         }
 
+        /**
+         * An ADMIN's request for changes on an open AGENT plan sets the plan to CHANGES_REQUESTED and publishes the
+         * reviewed event for that version, so the run the decision asks for is queued.
+         */
         @Test
         void requestChanges_adminOnOpenPlan_marksChangesRequestedAndPublishesTheEvent() {
             Plan plan = agentPlan(PlanReviewState.OPEN, 1);
@@ -157,6 +166,10 @@ class PlanServiceImplUnitAgentPlanTest {
                     new AgentPlanReviewedEvent(organizationId, ticketId, plan.getId(), version.getId()));
         }
 
+        /**
+         * The agent that wrote an AGENT plan may not approve it: the approval is refused with INCORRECT_ROLE, no
+         * feedback is saved and no event is published, since an approval lets an agent change a repository.
+         */
         @Test
         void approve_theAgentOfThePlan_throwsForbiddenAndRecordsNothing() {
             Plan plan = agentPlan(PlanReviewState.OPEN, 1);
@@ -172,6 +185,10 @@ class PlanServiceImplUnitAgentPlanTest {
             verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
         }
 
+        /**
+         * A caller whom the admin role check refuses cannot approve an AGENT plan: the refusal reaches the caller, no
+         * feedback is saved and no event is published.
+         */
         @Test
         void approve_memberWithoutAdminRole_isRefusedAndRecordsNothing() {
             Plan plan = agentPlan(PlanReviewState.OPEN, 1);
@@ -186,6 +203,10 @@ class PlanServiceImplUnitAgentPlanTest {
             verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
         }
 
+        /**
+         * An approval of an AGENT plan that is already APPROVED is refused with conflict KAY_PLN_005, and no feedback
+         * is saved and no event is published, because the first decision has already queued its run.
+         */
         @Test
         void approve_planAlreadyDecided_throwsConflictAndRecordsNothing() {
             Plan plan = agentPlan(PlanReviewState.APPROVED, 1);
@@ -200,6 +221,10 @@ class PlanServiceImplUnitAgentPlanTest {
             verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
         }
 
+        /**
+         * A second request for changes on an AGENT plan already in CHANGES_REQUESTED is refused with a conflict and
+         * saves no feedback, so a version is decided only once.
+         */
         @Test
         void requestChanges_planAlreadySentBack_throwsConflict() {
             Plan plan = agentPlan(PlanReviewState.CHANGES_REQUESTED, 1);
@@ -212,6 +237,10 @@ class PlanServiceImplUnitAgentPlanTest {
             verify(planFeedbackRepository, never()).save(any());
         }
 
+        /**
+         * A comment on an open AGENT plan is review input, not a decision: the plan stays OPEN, no admin role is
+         * checked and no reviewed event is published, so no run is queued.
+         */
         @Test
         void comment_onAgentPlan_isNotADecisionAndQueuesNothing() {
             Plan plan = agentPlan(PlanReviewState.OPEN, 1);
@@ -226,6 +255,11 @@ class PlanServiceImplUnitAgentPlanTest {
             verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
         }
 
+        /**
+         * A member who is neither an ADMIN nor the owner of one of the plan's agents is refused a comment with
+         * INCORRECT_ROLE before any version or feedback is read, so the refused member learns nothing of the plan's
+         * versions, and the plan is not saved.
+         */
         @Test
         void comment_memberWhoMayNotReadThePlan_isRefusedBeforeAnyVersionIsReadAndRecordsNothing() {
             Plan plan = agentPlan(PlanReviewState.OPEN, 1);
@@ -246,6 +280,10 @@ class PlanServiceImplUnitAgentPlanTest {
             verify(planRepository, never()).save(any());
         }
 
+        /**
+         * The owner of an agent that wrote the plan passes the reader check (an ADMIN or the owner of one of the plan's
+         * agents), and the comment is saved and counted as one open feedback.
+         */
         @Test
         void comment_ownerOfThePlansAgent_isRecordedAfterTheReaderCheck() {
             Plan plan = agentPlan(PlanReviewState.OPEN, 1);
@@ -262,6 +300,11 @@ class PlanServiceImplUnitAgentPlanTest {
             assertEquals(1, plan.getOpenFeedbackCount());
         }
 
+        /**
+         * The owner of the plan's agent who is below ADMIN passes the reader check but is refused an approval by the
+         * admin role check, so no feedback is saved and no event is published: only an ADMIN or OWNER decides an AGENT
+         * plan.
+         */
         @Test
         void approve_ownerOfThePlansAgentBelowAdmin_passesTheReaderCheckButIsRefusedTheDecision() {
             Plan plan = agentPlan(PlanReviewState.OPEN, 1);
@@ -279,6 +322,10 @@ class PlanServiceImplUnitAgentPlanTest {
             verify(applicationEventPublisher, never()).publishEvent(any(Object.class));
         }
 
+        /**
+         * An approval of a SESSION plan keeps the session rule: it checks admin-or-self against the plan's user, skips
+         * the agent owner reader check and publishes no reviewed event, since no agent run waits on it.
+         */
         @Test
         void approve_planOfASession_checksAdminOrSelfAndPublishesNoAgentEvent() {
             Plan plan = Plan.builder().id(UUID.randomUUID()).organizationId(organizationId)
@@ -299,6 +346,11 @@ class PlanServiceImplUnitAgentPlanTest {
     @Nested
     class WithdrawFeedbackOnAgentPlan {
 
+        /**
+         * The reviewer's approval of an AGENT plan cannot be withdrawn: the withdrawal is refused with conflict
+         * KAY_PLN_006, the feedback is not deleted and the plan stays APPROVED, because the decision has already queued
+         * a run.
+         */
         @Test
         void decision_onAgentPlan_throwsConflictBecauseItQueuedARun() {
             Plan plan = agentPlan(PlanReviewState.APPROVED, 1);
@@ -318,6 +370,10 @@ class PlanServiceImplUnitAgentPlanTest {
             assertEquals(PlanReviewState.APPROVED, plan.getReviewState());
         }
 
+        /**
+         * A comment on an AGENT plan can still be withdrawn by its reviewer: the feedback is deleted and the open
+         * feedback count drops from 1 to 0.
+         */
         @Test
         void comment_onAgentPlan_isWithdrawn() {
             Plan plan = agentPlan(PlanReviewState.OPEN, 1);
@@ -340,6 +396,10 @@ class PlanServiceImplUnitAgentPlanTest {
     @Nested
     class Acknowledge {
 
+        /**
+         * A session acknowledgement by the plan's agent user marks no feedback of an AGENT plan delivered and returns
+         * 0, because that feedback reaches the agent only through the brief of the run it queues.
+         */
         @Test
         void agentPlanFeedback_isNeverMarkedDelivered() {
             Plan plan = agentPlan(PlanReviewState.APPROVED, 1);
@@ -361,6 +421,11 @@ class PlanServiceImplUnitAgentPlanTest {
     @Nested
     class SubmitAgentVersion {
 
+        /**
+         * A ticket without an AGENT plan gets one for its organization and agent user, and the submitted content is
+         * stored as version 1 from an agent run, with 3 lines, the SHA-256 of the content and the capture time. The
+         * plan then has latest version 1, an OPEN review state and the given title.
+         */
         @Test
         void noPlanYet_createsAnAgentPlanAndStoresVersionOne() {
             when(planRepository.findByOrganizationIdAndTicketIdAndKind(organizationId, ticketId, PlanKind.AGENT))
@@ -395,6 +460,11 @@ class PlanServiceImplUnitAgentPlanTest {
             assertEquals("Plan title", created.getTitle());
         }
 
+        /**
+         * A new version for a ticket whose AGENT plan was sent back at version 2 is stored as version 3 and reopens the
+         * review, and the plan takes the new agent, repository, title and change time, since a decision applies only to
+         * the version it was given on.
+         */
         @Test
         void existingDecidedPlan_addsNextVersionAndReopensReview() {
             Plan existing = agentPlan(PlanReviewState.CHANGES_REQUESTED, 2);
@@ -420,6 +490,9 @@ class PlanServiceImplUnitAgentPlanTest {
             verify(planRepository).save(existing);
         }
 
+        /**
+         * A plan title of 450 characters is cut to the 300 characters a plan title may hold.
+         */
         @Test
         void titleLongerThanTheLimit_isTruncated() {
             Plan existing = agentPlan(PlanReviewState.OPEN, 0);
@@ -435,6 +508,10 @@ class PlanServiceImplUnitAgentPlanTest {
             assertEquals(300, existing.getTitle().length());
         }
 
+        /**
+         * Content of a single line without a line break counts as one line, and the version is stored on the existing
+         * plan.
+         */
         @Test
         void singleLineContent_countsOneLine() {
             Plan existing = agentPlan(PlanReviewState.OPEN, 0);

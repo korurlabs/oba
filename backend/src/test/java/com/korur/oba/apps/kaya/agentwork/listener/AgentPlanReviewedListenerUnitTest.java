@@ -44,6 +44,10 @@ class AgentPlanReviewedListenerUnitTest {
         listener = new AgentPlanReviewedListener(agentPlanVersionRepository, agentRunService, new LoggingService());
     }
 
+    /**
+     * A reviewed plan version that agent work has a row for queues the run of that row's ticket, with the row's
+     * organization, ticket and id.
+     */
     @Test
     void onAgentPlanReviewed_versionOfTheRunTable_queuesTheRunOfItsTicket() {
         UUID rowId = UUID.randomUUID();
@@ -56,6 +60,9 @@ class AgentPlanReviewedListenerUnitTest {
         verify(agentRunService).queueAfterDecision(organizationId, ticketId, rowId);
     }
 
+    /**
+     * A reviewed plan version that agent work has no row for queues no run.
+     */
     @Test
     void onAgentPlanReviewed_noRowForTheVersion_queuesNothing() {
         when(agentPlanVersionRepository.findByPlanVersionId(planVersionId)).thenReturn(Optional.empty());
@@ -65,6 +72,10 @@ class AgentPlanReviewedListenerUnitTest {
         verifyNoInteractions(agentRunService);
     }
 
+    /**
+     * A failure to queue the run is not re-thrown once the queue was tried, because the decision has committed and
+     * stays, and no caller waits for this listener.
+     */
     @Test
     void onAgentPlanReviewed_queueingFails_doesNotRethrow() {
         UUID rowId = UUID.randomUUID();

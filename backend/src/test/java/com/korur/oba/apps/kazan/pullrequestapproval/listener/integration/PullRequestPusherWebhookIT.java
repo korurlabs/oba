@@ -58,6 +58,10 @@ class PullRequestPusherWebhookIT extends ObaIntegrationTest {
         }
     }
 
+    /**
+     * A signed opened delivery records its sender as an OPENED pusher of the pull request, with the head commit and the
+     * delivery id, so the approval check can refuse that account's approval.
+     */
     @Test
     void openedDelivery_recordsTheSenderAsOpenedPusher() throws Exception {
         // Arrange
@@ -72,6 +76,10 @@ class PullRequestPusherWebhookIT extends ObaIntegrationTest {
                 "head_sha", FIRST_SHA, "github_delivery_id", deliveryId));
     }
 
+    /**
+     * A signed synchronize delivery, a push to the pull request, records its sender as a SYNCHRONIZE pusher with the
+     * new head commit and the delivery id.
+     */
     @Test
     void synchronizeDelivery_recordsTheSenderAsSynchronizePusher() throws Exception {
         // Arrange
@@ -86,6 +94,10 @@ class PullRequestPusherWebhookIT extends ObaIntegrationTest {
                 "head_sha", SECOND_SHA, "github_delivery_id", deliveryId));
     }
 
+    /**
+     * A closed delivery is accepted but records no pusher, since only an opened or pushed pull request records its
+     * sender.
+     */
     @Test
     void closedDelivery_recordsNoPusher() throws Exception {
         // Arrange
@@ -98,6 +110,10 @@ class PullRequestPusherWebhookIT extends ObaIntegrationTest {
         assertThat(pushers(repository)).isEmpty();
     }
 
+    /**
+     * A redelivery of the opened delivery after a push adds no row: the pull request keeps exactly one row for the
+     * opened delivery and one for the push.
+     */
     @Test
     void redelivery_recordsThePusherOnce() throws Exception {
         // Arrange
@@ -115,6 +131,10 @@ class PullRequestPusherWebhookIT extends ObaIntegrationTest {
                 .containsExactlyInAnyOrder(opened, pushed);
     }
 
+    /**
+     * A second insert with a delivery id already stored inserts nothing and returns 0, even with another action and
+     * sender, so the first sender of that delivery stays the only row.
+     */
     @Test
     void insertIfAbsent_sameDeliveryIdTwice_storesOneRow() {
         // Arrange

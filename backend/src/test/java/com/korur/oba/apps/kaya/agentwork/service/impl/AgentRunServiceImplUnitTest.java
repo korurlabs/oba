@@ -333,6 +333,11 @@ class AgentRunServiceImplUnitTest {
                     NOW.minus(Duration.ofHours(24)))).thenReturn(count);
         }
 
+        /**
+         * A person who assigns an agent with a firing owner to a TODO ticket with two plan runs in the last 24 hours
+         * stores a QUEUED, unfired PLAN run for the organization, the ticket, the agent and that owner, gets that run
+         * back and publishes a fire request for the agent.
+         */
         @Test
         void personAssignsFireableAgentToTodoTicket_queuesPlanRunWithTheOwnerAndAsksForItsFire() {
             fireableAgentOnTodoTicket();
@@ -356,6 +361,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // Only a person starts an agent; an agent's change is skipped before anything is read.
+        /**
+         * An assignment made by an agent returns no run and touches neither the routine service, the ticket lock, the
+         * runs nor the event publisher.
+         */
         @Test
         void assignmentByAnAgent_queuesNothingAndReadsNothing() {
             Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.AGENT);
@@ -365,6 +374,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A person assignee, or an agent without routine or ACTIVE human owner, never meets the 409 or 429.
+        /**
+         * An assignee for whom the routine service finds no firing owner returns no run and touches neither the ticket
+         * lock, the runs nor the event publisher, so neither the open-run check nor the daily cap is reached.
+         */
         @Test
         void userThatCannotBeFired_queuesNothingAndChecksNoLimit() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.empty());
@@ -375,6 +388,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentTicketLock, agentRunRepository, applicationEventPublisher);
         }
 
+        /**
+         * A ticket in any stage other than TODO gets no plan run: nothing is returned, no run is read or stored and no
+         * fire is requested.
+         */
         @ParameterizedTest
         @EnumSource(value = AgentTicketStage.class, names = "TODO", mode = EnumSource.Mode.EXCLUDE)
         void ticketNotInTodo_queuesNothing(AgentTicketStage status) {
@@ -387,6 +404,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunRepository, applicationEventPublisher);
         }
 
+        /**
+         * A ticket of another organization than the assignment's gets no plan run: nothing is returned, no run is read
+         * or stored and no fire is requested.
+         */
         @Test
         void ticketOfAnotherOrganization_queuesNothing() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
@@ -397,6 +418,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunRepository, applicationEventPublisher);
         }
 
+        /**
+         * A ticket that is no longer live gets no plan run: nothing is returned, no run is read or stored and no fire
+         * is requested.
+         */
         @Test
         void ticketGone_queuesNothing() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
@@ -406,6 +431,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunRepository, applicationEventPublisher);
         }
 
+        /**
+         * A TODO ticket that already has an approved plan gets no new plan run, because an approved plan is built, not
+         * planned again: nothing is returned, no run is read or stored and no fire is requested.
+         */
         @Test
         void ticketWithApprovedPlan_queuesNoNewPlanRun() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
@@ -417,6 +446,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunRepository, applicationEventPublisher);
         }
 
+        /**
+         * A TODO ticket that still has a QUEUED or RUNNING run refuses the assignment with a ConflictException of code
+         * KAY_AGW_016 and status 409, stores no run and requests no fire, so a ticket never has two open runs.
+         */
         @Test
         void ticketWithOpenRun_throws409AndQueuesNothing() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
@@ -434,6 +467,9 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * With two plan runs of the ticket in the last 24 hours, a third plan run is still queued.
+         */
         @Test
         void thirdPlanRunOfTheDay_isStillQueued() {
             fireableAgentOnTodoTicket();
@@ -443,6 +479,11 @@ class AgentRunServiceImplUnitTest {
             assertThat(service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN)).isPresent();
         }
 
+        /**
+         * With three plan runs of the ticket in the last 24 hours, a fourth is refused with a TooManyRequestsException
+         * of code GEN_API_004 that names the cap of 3 and a wait of 4 hours, the time until the oldest run, created 20
+         * hours ago, leaves the 24-hour window. No run is stored and no fire is requested.
+         */
         @Test
         void fourthPlanRunOfTheDay_throws429WithTheWaitUntilTheOldestLeavesTheWindow() {
             fireableAgentOnTodoTicket();
@@ -468,6 +509,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * When the cap of three plan runs is reached but no oldest plan run is found in the window any more, as when it
+         * leaves the window at that moment, the refusal names the shortest wait, AgentRunConstant.MIN_RETRY_AFTER.
+         */
         @Test
         void capReachedAndOldestAboutToLeave_namesTheShortestWait() {
             fireableAgentOnTodoTicket();
@@ -481,6 +526,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // Two assignments that pass the check at once: the partial unique index refuses the second as the same 409.
+        /**
+         * When storing the new run hits the one-open-run unique constraint, the enqueue throws the same
+         * ConflictException of code KAY_AGW_016 as the check before it and requests no fire.
+         */
         @Test
         void runQueuedInParallel_indexRefusal_throws409() {
             fireableAgentOnTodoTicket();
@@ -494,6 +543,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * An integrity violation of another constraint than the one-open-run index, here the owner's foreign key, is
+         * rethrown as the same exception and no fire is requested, so only a parallel run becomes a 409.
+         */
         @Test
         void otherIntegrityViolation_isRethrownUnchanged() {
             fireableAgentOnTodoTicket();
@@ -522,6 +575,10 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(List.of(runs));
         }
 
+        /**
+         * An agent with two busy runs, as many as it may have, gets no claim: the agent's fire lock is taken, but no
+         * queued run is read and none is claimed.
+         */
         @Test
         void agentHasNoFreeSlot_claimsNothing() {
             when(agentRunRepository.countBusy(agentId, AgentRunState.RUNNING, AgentRunState.QUEUED,
@@ -535,6 +592,10 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).claimForFire(any(), any(), any());
         }
 
+        /**
+         * An agent with a free slot whose routine was fired 20 times in the last hour, its whole fire budget, gets no
+         * claim and no run is claimed for a fire.
+         */
         @Test
         void routineUsedItsFiresOfTheHour_claimsNothing() {
             when(agentRunRepository.countBusy(agentId, AgentRunState.RUNNING, AgentRunState.QUEUED,
@@ -546,6 +607,9 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).claimForFire(any(), any(), any());
         }
 
+        /**
+         * An agent with a free slot and fire budget left but no unfired QUEUED run gets no claim.
+         */
         @Test
         void nothingQueued_claimsNothing() {
             slotsAndBudgetFree();
@@ -576,6 +640,10 @@ class AgentRunServiceImplUnitTest {
             assertThat(claim).map(AgentRunFireClaim::runId).contains(ciFix.getId());
         }
 
+        /**
+         * Of two queued PLAN runs, read oldest first, the older one is claimed, so runs of one kind fire in the order
+         * they were queued.
+         */
         @Test
         void twoQueuedRunsOfOneKind_claimsTheOlder() {
             slotsAndBudgetFree();
@@ -591,6 +659,10 @@ class AgentRunServiceImplUnitTest {
                     .contains(older.getId());
         }
 
+        /**
+         * The fire text of a claimed PLAN run is the JSON of format version 1, the run id, the kind PLAN and the ticket
+         * key, and it holds neither the ticket's title nor its description.
+         */
         @Test
         void claimedRun_fireTextNamesTheFormatTheRunItsKindAndTheTicketKey() {
             slotsAndBudgetFree();
@@ -608,6 +680,10 @@ class AgentRunServiceImplUnitTest {
             assertThat(claim.fireText()).doesNotContain(TITLE).doesNotContain(DESCRIPTION);
         }
 
+        /**
+         * A queued FIX run whose ticket was deleted, so its ticket id is null, is cancelled with the ticket-deleted
+         * reason and never claimed, the queued PLAN run after it is claimed instead, and no fire is requested.
+         */
         @Test
         void runWhoseTicketWasDeleted_isCancelledAndTheNextRunIsClaimed() {
             slotsAndBudgetFree();
@@ -628,6 +704,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * When the conditional claim of the first queued run updates no row, because another fire claimed it meanwhile,
+         * the next queued run is claimed.
+         */
         @Test
         void runClaimedByAnotherFireMeanwhile_claimsTheNext() {
             slotsAndBudgetFree();
@@ -645,6 +725,12 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A fire would start a session that has no workflow to follow, so the run fails before it.
+        /**
+         * When the active repository's release delivers only the PLAN workflow, a queued BUILD run is not claimed: its
+         * ticket row is locked before the run ends FAILED with the workflow-not-published reason, the ticket gets the
+         * comment that names the BUILD kind and .agents/workflows/agent-run-build.md, and the queued PLAN run is
+         * claimed.
+         */
         @Test
         void runWhoseWorkflowIsNotPublished_failsUnfiredReportsItAndTheNextRunIsClaimed() {
             slotsAndBudgetFree();
@@ -675,6 +761,10 @@ class AgentRunServiceImplUnitTest {
     @Nested
     class RecordFire {
 
+        /**
+         * A FIRED answer records the status, the session URL and the time on the run and ends nothing, so the run stays
+         * QUEUED until its session starts it. The ticket is not reported on and no fire is requested.
+         */
         @Test
         void fired_recordsTheAnswerAndKeepsTheRunQueued() {
             UUID runId = UUID.randomUUID();
@@ -687,6 +777,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A rate limit or a vendor failure keeps the run QUEUED for the sweeper's refire.
+        /**
+         * A RATE_LIMITED or FAILED answer records the status without a session URL and ends nothing, so the run stays
+         * QUEUED, and the ticket is not reported on.
+         */
         @ParameterizedTest
         @EnumSource(value = RoutineFireStatus.class, names = {"RATE_LIMITED", "FAILED"})
         void refusedForNow_recordsTheAnswerAndKeepsTheRunQueued(RoutineFireStatus status) {
@@ -699,6 +793,11 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter);
         }
 
+        /**
+         * An UNAUTHORIZED answer for a queued PLAN run takes the ticket row before it records the answer on the run,
+         * ends the run FAILED with the fire-unauthorized reason and reports the end on the ticket in the agent's name,
+         * with the comment that names the PLAN kind. No fire is requested.
+         */
         @Test
         void unauthorized_failsTheRunMovesTheTicketToTodoAndCommentsInTheAgentsName() {
             AgentRun run = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
@@ -719,6 +818,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * An UNAUTHORIZED answer for a run that ended meanwhile, so its FAILED end updates no row, keeps that earlier
+         * end: the ticket is neither read nor reported on.
+         */
         @Test
         void unauthorizedForRunCancelledMeanwhile_keepsTheCancelAndReportsNothing() {
             AgentRun run = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
@@ -732,6 +835,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter);
         }
 
+        /**
+         * An UNAUTHORIZED answer for a run whose ticket is no longer live ends the run FAILED but reports nothing,
+         * because a deleted ticket can be neither moved nor commented on.
+         */
         @Test
         void unauthorizedOnDeletedTicket_failsTheRunWithoutMoveOrComment() {
             AgentRun run = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
@@ -744,6 +851,11 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter);
         }
 
+        /**
+         * An UNAUTHORIZED answer for a run on a ticket that no longer lists its agent still asks the ticket reporter to
+         * report the end, with the run's agent id and the fire-unauthorized comment for the PLAN kind. The service does
+         * not check the agent itself and leaves a missing agent to the reporter.
+         */
         @Test
         void unauthorizedForDeletedAgent_movesTheTicketAndLeavesTheMissingAgentToTheReporter() {
             AgentRun run = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
@@ -762,6 +874,11 @@ class AgentRunServiceImplUnitTest {
     @Nested
     class FailUnfireable {
 
+        /**
+         * A claimed BUILD run that can no longer be fired has its ticket row locked before it ends FAILED with the
+         * fire-skipped reason, and the end is reported on the ticket with the comment that names the BUILD kind. No
+         * fire is requested.
+         */
         @Test
         void agentOrOwnerNoLongerQualifies_failsTheRunMovesTheTicketAndComments() {
             AgentRun run = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
@@ -781,6 +898,9 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * Failing an unfireable run that does not exist throws a NotFoundException of code KAY_AGW_012.
+         */
         @Test
         void runMissing_throws404() {
             UUID runId = UUID.randomUUID();
@@ -813,6 +933,11 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A build works in the repository its plan names, so another repository's release does not count.
+        /**
+         * A queued BUILD run whose plan names a repository that is not on the organization's Kaya repository list ends
+         * FAILED with the workflow-not-published reason, and the start is refused with a ConflictException of code
+         * KAY_AGW_026 without reading any release, although another repository releases every workflow.
+         */
         @Test
         void buildRunWhosePlanRepositoryHasNoReleasedWorkflow_failsAndThrows409() {
             AgentRun run = queuedRun(AgentRunKind.BUILD);
@@ -832,6 +957,12 @@ class AgentRunServiceImplUnitTest {
         }
 
         // The fired run held a slot of its agent; its failure lets the agent's next queued run be fired.
+        /**
+         * A fired FIX run whose plan's repository releases only the PLAN and BUILD workflows refuses the start with a
+         * ConflictException of code KAY_AGW_026 that names the agent-run-fix workflow. The run is not started, it ends
+         * FAILED, the ticket gets the comment that names the FIX kind and .agents/workflows/agent-run-fix.md, and a
+         * fire is requested for the agent.
+         */
         @Test
         void workflowNotPublished_failsTheRunReportsItAndThrows409() {
             AgentRun run = queuedRun(AgentRunKind.FIX);
@@ -861,6 +992,10 @@ class AgentRunServiceImplUnitTest {
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
         }
 
+        /**
+         * A queued PLAN run on a TODO ticket starts as RUNNING with a two-hour deadline, the session id and URL and the
+         * ticket's current title, description and their SHA-256, and the ticket moves from TODO to IN_PROGRESS.
+         */
         @Test
         void queuedPlanRun_startsWithTheCurrentTicketTextAndMovesTheTicketToInProgress() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
@@ -877,6 +1012,11 @@ class AgentRunServiceImplUnitTest {
         }
 
         // The fire lock, then the ticket row, then the run row: the order a fire claim and a ticket update keep.
+        /**
+         * A start takes the agent's fire lock, then the ticket row, then counts the agent's RUNNING runs and reads the
+         * release, and only then starts the run, in that order, so a start never deadlocks with a fire claim or a
+         * ticket update.
+         */
         @Test
         void queuedRun_locksTheAgentThenTheTicketThenStartsTheRun() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
@@ -897,6 +1037,11 @@ class AgentRunServiceImplUnitTest {
                     eq(DESCRIPTION), anyString(), any());
         }
 
+        /**
+         * An accepted start writes an AGENT_RUN_STARTED entry on the agent's audit trail, with the agent as user and
+         * actor, the run's organization and the run id, session id and session URL as details, so a start made with a
+         * leaked machine token can be traced to its session.
+         */
         @Test
         void acceptedStart_writesTheStartOnTheAgentsAuditTrail() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
@@ -923,6 +1068,11 @@ class AgentRunServiceImplUnitTest {
         }
 
         // Only RUNNING runs count, so the fired run being started never counts against itself.
+        /**
+         * An agent that already has as many RUNNING runs as it may have is refused with a ConflictException of code
+         * KAY_AGW_020. The run is neither started nor ended, so it stays QUEUED, and no ticket report, audit entry or
+         * release read happens.
+         */
         @Test
         void agentRunningAsManyRunsAsItMay_throws409AndLeavesTheRunQueued() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
@@ -940,6 +1090,11 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter, userAuditRecorder, releaseQueryService);
         }
 
+        /**
+         * When the ticket row is gone by the time the start locks it, the run is cancelled with the ticket-closed
+         * reason and the start is refused with a ConflictException of code KAY_AGW_018, without reading the ticket,
+         * reporting on it or writing an audit entry.
+         */
         @Test
         void ticketRowGoneWhenLocked_cancelsTheRunAndThrows409() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
@@ -954,6 +1109,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A build serves the text the approver read the plan against, never a later edit of the ticket.
+        /**
+         * A queued BUILD run starts with an eight-hour deadline and the title, description and SHA-256 that the
+         * approved plan's own run served, not the ticket's current text, and the ticket moves to IN_PROGRESS.
+         */
         @Test
         void queuedBuildRun_servesTheTextOfTheApprovedPlansRun() {
             AgentRun run = queuedRun(AgentRunKind.BUILD);
@@ -978,6 +1137,10 @@ class AgentRunServiceImplUnitTest {
                     AgentTicketStage.IN_PROGRESS);
         }
 
+        /**
+         * A queued BUILD run whose plan's run no longer exists, so the text the plan was approved against cannot be
+         * served, throws an IllegalStateException and neither starts the run nor reports on the ticket.
+         */
         @Test
         void buildRunWhosePlanTextIsMissing_throwsAndStartsNothing() {
             AgentRun run = queuedRun(AgentRunKind.BUILD);
@@ -998,6 +1161,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter);
         }
 
+        /**
+         * A start by an agent for a queued run of another agent is refused with a ForbiddenException of code
+         * KAY_AGW_001. No run is ended and nothing is reported on the ticket.
+         */
         @Test
         void runOfAnotherAgent_throws403AndChangesNothing() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
@@ -1010,6 +1177,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter);
         }
 
+        /**
+         * A start for a run that the calling agent's organization does not hold is refused with a NotFoundException of
+         * code KAY_AGW_012, so an agent never reaches another organization's run.
+         */
         @Test
         void runOfAnotherOrganization_throws404() {
             UUID runId = UUID.randomUUID();
@@ -1020,6 +1191,10 @@ class AgentRunServiceImplUnitTest {
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
         }
 
+        /**
+         * A caller without agent details, such as a person, is refused with a NotFoundException and no run is looked
+         * up, because such a caller has no agent organization to find a run in.
+         */
         @Test
         void callerWithoutAgentDetail_throws404WithoutLookup() {
             User person = User.builder().id(agentId).kind(UserKind.HUMAN).build();
@@ -1029,6 +1204,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunRepository);
         }
 
+        /**
+         * A run in any state other than QUEUED refuses the start with a ConflictException of code KAY_AGW_017. No run
+         * is ended and nothing is reported on the ticket.
+         */
         @ParameterizedTest
         @EnumSource(value = AgentRunState.class, names = "QUEUED", mode = EnumSource.Mode.EXCLUDE)
         void runNotQueued_throws409AndChangesNothing(AgentRunState state) {
@@ -1043,6 +1222,11 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A scheduled pickup and a refire start the same run: the conditional update lets one through.
+        /**
+         * When the conditional start updates no row, because another start of the same run came first, the start is
+         * refused with a ConflictException of code KAY_AGW_017 that names the state read again, RUNNING, and the ticket
+         * is not moved.
+         */
         @Test
         void secondStartLosesTheRace_throws409AndMovesNoTicket() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
@@ -1064,6 +1248,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter);
         }
 
+        /**
+         * A start for a run whose ticket is DONE cancels the run with the ticket-closed reason and is refused with a
+         * ConflictException of code KAY_AGW_018. The run is not started and nothing is reported on the ticket.
+         */
         @Test
         void ticketMovedToDone_cancelsTheRunAndThrows409() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
@@ -1079,6 +1267,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter);
         }
 
+        /**
+         * A start for a run whose agent is no longer assigned to the ticket cancels the run with the ticket-closed
+         * reason and is refused with a ConflictException of code KAY_AGW_018.
+         */
         @Test
         void agentNoLongerAssigned_cancelsTheRunAndThrows409() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
@@ -1092,6 +1284,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // The fired run held a slot of its agent; its cancel lets the agent's next queued run be fired.
+        /**
+         * A start for a fired run whose ticket is no longer live cancels the run with the ticket-closed reason, throws
+         * a ConflictException and publishes a fire request for the agent.
+         */
         @Test
         void ticketDeletedAfterTheFire_cancelsTheRunAndAsksForTheAgentsNextFire() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
@@ -1105,6 +1301,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // The refusal of a run whose ticket closed must not roll its cancel back.
+        /**
+         * The Transactional annotation of the start method names exactly ConflictException under noRollbackFor, so a
+         * refusal commits the cancel of a run whose ticket closed.
+         */
         @Test
         void start_keepsItsWritesWhenItRefusesWithAConflict() throws NoSuchMethodException {
             Method start = AgentRunServiceImpl.class.getMethod("start", User.class, UUID.class, String.class,
@@ -1167,6 +1367,13 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * A RUNNING BUILD run that reports an open pull request of its own branch reads it from GitHub before it locks
+         * the ticket row, then stores the link and ends the run SUCCEEDED. The link holds the organization, the ticket,
+         * the plan, the run, the repository as the GitHub installation spells it (korurlabs/Sandbox, not the URL's
+         * korurlabs/sandbox), the number, GitHub's URL, the head branch and commit, the author and the state OPEN. The
+         * finish answers with the stored run and requests a fire for the agent.
+         */
         @Test
         void finish_buildRunWithPullRequestOfItsBranch_linksThePullRequestAsGithubSpellsTheRepository() {
             AgentRun run = runningBuild();
@@ -1206,6 +1413,10 @@ class AgentRunServiceImplUnitTest {
 
         // A number of ten digits or more would overflow the int it is parsed into, so the URL pattern refuses it
         // as a malformed URL before the parse, and GitHub is never asked.
+        /**
+         * A pull request URL whose number has ten or more digits is refused with a ValidationException of code
+         * KAY_AGW_003. GitHub is never called, no link is stored, the run is not ended and no event is published.
+         */
         @ParameterizedTest
         @ValueSource(strings = {"https://github.com/korurlabs/sandbox/pull/1000000000",
                 "https://github.com/korurlabs/sandbox/pull/2147483648",
@@ -1223,6 +1434,11 @@ class AgentRunServiceImplUnitTest {
             assertNothingStoredAndRunNotEnded();
         }
 
+        /**
+         * When the GitHub integration is not enabled for the run's organization, the finish is refused with a
+         * NotFoundException of code KAY_AGW_040 before the pull request is read. No link is stored and the run is not
+         * ended.
+         */
         @Test
         void finish_organizationDoesNotOwnTheGithubIntegration_throwsNotFoundAndStoresNothing() {
             AgentRun run = runningBuild();
@@ -1235,6 +1451,11 @@ class AgentRunServiceImplUnitTest {
             assertNothingStoredAndRunNotEnded();
         }
 
+        /**
+         * When the GitHub installation does not list the plan's repository, the finish is refused with a
+         * NotFoundException of code KAY_AGW_041 before the pull request is read. No link is stored and the run is not
+         * ended, so a build never links work outside the GitHub organization.
+         */
         @Test
         void finish_repositoryOutsideTheGithubOrganization_throwsNotFoundAndStoresNothing() {
             AgentRun run = runningBuild();
@@ -1249,6 +1470,10 @@ class AgentRunServiceImplUnitTest {
             assertNothingStoredAndRunNotEnded();
         }
 
+        /**
+         * An open pull request whose head branch is not the run's branch refuses the finish with a ValidationException
+         * of code KAY_AGW_005. No link is stored and the run is not ended.
+         */
         @Test
         void finish_pullRequestFromAnotherBranch_throwsValidationAndStoresNothing() {
             AgentRun run = runningBuild();
@@ -1261,6 +1486,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // Anyone who can read the repository can fork it and push a branch with the run's name.
+        /**
+         * A pull request from a fork whose branch has the run's branch name refuses the finish with a
+         * ForbiddenException of code KAY_AGW_002. No link is stored and the run is not ended.
+         */
         @Test
         void finish_pullRequestFromAForkWithTheRunsBranchName_throwsForbiddenAndStoresNothing() {
             AgentRun run = runningBuild();
@@ -1273,6 +1502,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // GitHub answers a null head repository once the fork the pull request came from is deleted.
+        /**
+         * A pull request for which GitHub answers no head repository refuses the finish with a ForbiddenException of
+         * code KAY_AGW_002, as a fork does. No link is stored and the run is not ended.
+         */
         @Test
         void finish_pullRequestWithoutHeadRepository_throwsForbiddenAndStoresNothing() {
             AgentRun run = runningBuild();
@@ -1284,6 +1517,10 @@ class AgentRunServiceImplUnitTest {
             assertNothingStoredAndRunNotEnded();
         }
 
+        /**
+         * When the GitHub call for the pull request fails with a BadGatewayException, the finish rethrows that same
+         * exception. No link is stored and the run is not ended, so it stays RUNNING for the session to finish again.
+         */
         @Test
         void finish_githubUnreachable_rethrowsTheGithubErrorAndStoresNothing() {
             AgentRun run = runningBuild();
@@ -1304,6 +1541,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A merged pull request leaves the ticket IN_PROGRESS with nothing to review or watch.
+        /**
+         * A merged pull request refuses the finish with a NotFoundException of code KAY_AGW_013 that names the state
+         * MERGED. No link is stored, the run is not ended and the ticket row is never locked.
+         */
         @Test
         void finish_pullRequestMerged_throwsNotFoundAndStoresNothing() {
             AgentRun run = runningBuild();
@@ -1318,6 +1559,10 @@ class AgentRunServiceImplUnitTest {
             verify(agentTicketLock, never()).lock(any(), any());
         }
 
+        /**
+         * A closed pull request refuses the finish with a NotFoundException of code KAY_AGW_013 that names the state
+         * CLOSED. No link is stored and the run is not ended, because only an open pull request is linked.
+         */
         @Test
         void finish_pullRequestClosed_throwsNotFoundAndStoresNothing() {
             AgentRun run = runningBuild();
@@ -1332,6 +1577,9 @@ class AgentRunServiceImplUnitTest {
         }
 
         // GitHub counts a draft as open; the session may open its pull request as a draft.
+        /**
+         * A draft pull request of the run's branch is linked with the state OPEN.
+         */
         @Test
         void finish_draftPullRequest_linksItAsOpen() {
             AgentRun run = runningBuild();
@@ -1352,6 +1600,10 @@ class AgentRunServiceImplUnitTest {
             assertThat(stored.getValue().getState()).isEqualTo(AgentPullRequestState.OPEN);
         }
 
+        /**
+         * A pull request that GitHub does not find refuses the finish with a NotFoundException of code KAY_AGW_042. No
+         * link is stored and the run is not ended, so a link is never stored from the URL alone.
+         */
         @Test
         void finish_pullRequestGithubDoesNotKnow_throwsNotFoundAndStoresNothing() {
             AgentRun run = runningBuild();
@@ -1364,6 +1616,10 @@ class AgentRunServiceImplUnitTest {
             assertNothingStoredAndRunNotEnded();
         }
 
+        /**
+         * When storing the link hits the unique constraint on repository and number, because the pull request is linked
+         * already, the finish is refused with a ConflictException of code KAY_AGW_025 and the run is not ended.
+         */
         @Test
         void finish_pullRequestLinkedAlready_throwsConflictAndDoesNotEndTheRun() {
             AgentRun run = runningBuild();
@@ -1398,6 +1654,11 @@ class AgentRunServiceImplUnitTest {
                     AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(rows);
         }
 
+        /**
+         * A session's fail of its own RUNNING BUILD run ends the run FAILED with the reason and detail and reports the
+         * end on the ticket in the agent's name, with the comment that names the kind, the reason and the session URL.
+         * It answers with the stored run and requests a fire for the agent, whose slot the run freed.
+         */
         @Test
         void fail_runningRun_endsItFailedMovesTheTicketBackAndCommentsInTheAgentsName() {
             User agent = agent();
@@ -1419,6 +1680,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // One agent's session must never end another agent's run.
+        /**
+         * A fail by an agent for a RUNNING run of another agent is refused with a ForbiddenException of code
+         * KAY_AGW_001. The run is not ended, nothing is reported on the ticket and no fire is requested.
+         */
         @Test
         void fail_runOfAnotherAgent_throwsForbiddenAndEndsNothing() {
             AgentRun run = runningRunOf(UUID.randomUUID());
@@ -1430,6 +1695,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 
+        /**
+         * A fail called by a person, who has no agent organization, is refused with a NotFoundException of code
+         * KAY_AGW_012 without reading any run or reporting on a ticket.
+         */
         @Test
         void fail_callerIsAPerson_throwsNotFoundAndReadsNoRun() {
             assertThatThrownBy(() -> service.fail(person(), UUID.randomUUID(),
@@ -1439,6 +1708,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunRepository, agentRunTicketReporter);
         }
 
+        /**
+         * A fail for a run that is still QUEUED is refused with a ConflictException of code KAY_AGW_019. The run is not
+         * ended and nothing is reported on the ticket, because only a RUNNING run can be failed by its session.
+         */
         @Test
         void fail_queuedRun_throwsConflictAndEndsNothing() {
             AgentRun run = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
@@ -1453,6 +1726,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A person's cancel can end the run between the read and the end; that end stands.
+        /**
+         * When the FAILED end updates no row because the run was cancelled meanwhile, the fail is refused with a
+         * ConflictException of code KAY_AGW_019. Nothing is reported on the ticket and no fire is requested.
+         */
         @Test
         void fail_runEndedMeanwhile_throwsConflictAndReportsNothing() {
             AgentRun run = runningRunOf(agentId);
@@ -1469,6 +1746,10 @@ class AgentRunServiceImplUnitTest {
 
         // A fail writes the ticket after the run; a ticket change that cancels runs takes the ticket row
         // first, so a fail that ended the run before taking that row would deadlock with it.
+        /**
+         * A fail of a RUNNING run locks the ticket row first, then ends the run FAILED, then reports the end on the
+         * ticket, in that order.
+         */
         @Test
         void fail_runningRun_locksTheTicketRowBeforeEndingTheRunAndMovingTheTicket() {
             User agent = agent();
@@ -1563,6 +1844,11 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).countByTicketIdAndKindAndCreatedAtAfter(any(), any(), any());
         }
 
+        /**
+         * A retry by a person who is neither an ADMIN nor the owner of the last run's agent rethrows the access check's
+         * ForbiddenException, because a retry spends that owner's session usage. No run is stored, no ticket row is
+         * locked and no fire is requested.
+         */
         @Test
         void retry_neitherAdminNorOwnerOfTheRunsAgent_throwsForbiddenAndQueuesNothing() {
             User person = person();
@@ -1577,6 +1863,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentTicketLock, applicationEventPublisher);
         }
 
+        /**
+         * A retry for a ticket of another organization is refused with a NotFoundException of code KAY_AGW_039 before
+         * the access check runs. No ticket row is locked and no fire is requested.
+         */
         @Test
         void retry_ticketOfAnotherOrganization_throwsNotFoundBeforeTheAccessCheck() {
             User person = person();
@@ -1590,6 +1880,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A run spends its owner's session usage, so only a person starts one again.
+        /**
+         * A retry called by an agent rethrows the agent guard's ForbiddenException. No access check, ticket lock, run
+         * read or fire request happens.
+         */
         @Test
         void retry_byAnAgent_throwsForbiddenAndQueuesNothing() {
             User agent = agent();
@@ -1601,6 +1895,10 @@ class AgentRunServiceImplUnitTest {
                     applicationEventPublisher);
         }
 
+        /**
+         * A retry of a failed PLAN run on a ticket that had three plan runs in the last 24 hours is refused with a
+         * TooManyRequestsException. No run is stored and no fire is requested.
+         */
         @Test
         void retry_planRunOverTheDailyCap_throwsTooManyRequestsAndQueuesNothing() {
             AgentTicket ticket = ticketWith(AgentTicketStage.TODO, agentId);
@@ -1619,6 +1917,11 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * A retry of a failed BUILD run whose plan is no longer approved is refused with a ConflictException of code
+         * KAY_AGW_023, because work after a plan is built only on a plan a person approved. No run is stored and no
+         * fire is requested.
+         */
         @Test
         void retry_buildRunWhosePlanLostItsApproval_throwsConflictAndQueuesNothing() {
             AgentTicket ticket = ticketWith(AgentTicketStage.TODO, agentId);
@@ -1633,6 +1936,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * A retry on a ticket that still has a QUEUED or RUNNING run is refused with a ConflictException of code
+         * KAY_AGW_016 and no run is stored, so a ticket never has two open runs.
+         */
         @Test
         void retry_openRunOnTheTicket_throwsConflictAndQueuesNothing() {
             AgentTicket ticket = ticketWith(AgentTicketStage.TODO, agentId);
@@ -1646,6 +1953,10 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).saveAndFlush(any());
         }
 
+        /**
+         * A retry when the ticket's newest run SUCCEEDED is refused with a ConflictException of code KAY_AGW_023 and no
+         * run is stored.
+         */
         @Test
         void retry_lastRunSucceeded_throwsConflictAndQueuesNothing() {
             AgentTicket ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
@@ -1658,6 +1969,11 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).saveAndFlush(any());
         }
 
+        /**
+         * A retry of a failed BUILD run whose agent is no longer assigned to the ticket is refused with a
+         * ValidationException of code KAY_AGW_011. The routine service is not asked for a firing owner and no run is
+         * stored.
+         */
         @Test
         void retry_agentNoLongerAssigned_throwsValidationAndQueuesNothing() {
             AgentTicket ticket = ticketWith(AgentTicketStage.TODO);
@@ -1672,6 +1988,10 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).saveAndFlush(any());
         }
 
+        /**
+         * A retry that names a board the ticket is not on is refused with a NotFoundException of code KAY_AGW_039
+         * without reading any run, so a request never reaches a ticket through another board.
+         */
         @Test
         void retry_ticketOfAnotherBoard_throwsNotFoundAndReadsNoRun() {
             ticketWith(AgentTicketStage.TODO, agentId);
@@ -1705,6 +2025,12 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(rows);
         }
 
+        /**
+         * A person's cancel of a RUNNING run passes the agent guard and the ADMIN or agent owner check, locks the
+         * ticket row before it ends the run CANCELLED with the cancelled-by-user reason and answers with the stored
+         * run. The ticket is neither moved nor commented on, and a fire is requested for the agent, whose slot the run
+         * freed.
+         */
         @Test
         void cancelByUser_runningRun_cancelsItKeepsTheTicketAndAsksForTheAgentsNextFire() {
             User person = person();
@@ -1729,6 +2055,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter);
         }
 
+        /**
+         * A person's cancel of a QUEUED run that was never fired answers with the cancelled run and requests no fire,
+         * because the run held none of the agent's slots.
+         */
         @Test
         void cancelByUser_queuedRunNotFired_cancelsItAndAsksForNoFire() {
             UUID boardId = boardOfTheTicket();
@@ -1745,6 +2075,9 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * A person's cancel answers with the stored run mapped with its agent's name, as the run agent reader gives it.
+         */
         @Test
         void cancelByUser_mapsTheRunWithItsAgent() {
             UUID boardId = boardOfTheTicket();
@@ -1763,6 +2096,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // The end applies only to a QUEUED or RUNNING run, so a run that already ended keeps its end.
+        /**
+         * A person's cancel of a run that already SUCCEEDED, so the conditional end updates no row, is refused with a
+         * ConflictException of code KAY_AGW_019. No other end is written and no fire is requested.
+         */
         @Test
         void cancelByUser_runEndedAlready_throwsConflictAndKeepsItsEnd() {
             UUID boardId = boardOfTheTicket();
@@ -1779,6 +2116,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * A cancel by a person who is neither an ADMIN nor the owner of the run's agent rethrows the access check's
+         * ForbiddenException. The run is not ended, no ticket row is locked and no fire is requested.
+         */
         @Test
         void cancelByUser_neitherAdminNorOwnerOfTheRunsAgent_throwsForbiddenAndCancelsNothing() {
             User person = person();
@@ -1793,6 +2134,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentTicketLock, applicationEventPublisher);
         }
 
+        /**
+         * A cancel called by an agent rethrows the agent guard's ForbiddenException. No access check, run read or fire
+         * request happens.
+         */
         @Test
         void cancelByUser_byAnAgent_throwsForbiddenAndCancelsNothing() {
             User agent = agent();
@@ -1803,6 +2148,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(userAccessHelper, agentRunRepository, applicationEventPublisher);
         }
 
+        /**
+         * A cancel that names a run of another ticket than the request's is refused with a NotFoundException of code
+         * KAY_AGW_012. The run is not ended and no fire is requested.
+         */
         @Test
         void cancelByUser_runOfAnotherTicket_throwsNotFoundAndCancelsNothing() {
             UUID boardId = boardOfTheTicket();
@@ -1820,6 +2169,10 @@ class AgentRunServiceImplUnitTest {
     @Nested
     class Cancel {
 
+        /**
+         * Cancelling the open runs of removed agents cancels the QUEUED run of the removed agent with the given reason
+         * and leaves the open run of another agent alone. No fire is requested, because neither run was fired.
+         */
         @Test
         void cancelOpenRunsOf_cancelsOnlyTheRunsOfTheRemovedAgents() {
             AgentRun removedAgentsRun = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
@@ -1836,6 +2189,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * Cancelling a ticket's open runs ends its RUNNING run CANCELLED with the given reason and requests a fire for
+         * the agent, whose slot the run freed.
+         */
         @Test
         void cancelOpenRuns_runningRun_cancelsItAndAsksForTheAgentsNextFire() {
             AgentRun running = run(AgentRunKind.BUILD, AgentRunState.RUNNING);
@@ -1848,6 +2205,10 @@ class AgentRunServiceImplUnitTest {
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
         }
 
+        /**
+         * Both cancelOpenRuns and cancelOpenRunsOf lock the ticket row before they read the ticket's open runs, the
+         * order a start keeps, so a ticket change and a start never deadlock.
+         */
         @Test
         void cancelOpenRunsAndCancelOpenRunsOf_lockTheTicketRowBeforeReadingItsRuns() {
             when(agentRunRepository.findAllByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
@@ -1863,6 +2224,10 @@ class AgentRunServiceImplUnitTest {
             order.verify(agentRunRepository).findAllByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES);
         }
 
+        /**
+         * When the cancel of a RUNNING run updates no row because the run ended meanwhile, that earlier end stands and
+         * no fire is requested.
+         */
         @Test
         void cancelOpenRuns_runEndedMeanwhile_keepsThatEndAndAsksForNothing() {
             AgentRun running = run(AgentRunKind.BUILD, AgentRunState.RUNNING);
@@ -1875,6 +2240,9 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /**
+         * A ticket without open runs ends no run, claims no run and requests no fire.
+         */
         @Test
         void cancelOpenRuns_noOpenRun_changesNothing() {
             when(agentRunRepository.findAllByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
@@ -1956,6 +2324,11 @@ class AgentRunServiceImplUnitTest {
             return stored.getValue();
         }
 
+        /**
+         * An approval of the ticket's newest plan version, with no open run, no BUILD run on the plan yet and no other
+         * ticket building on its files, queues a BUILD run on that plan with the agent's firing owner and no ticket to
+         * wait for, and requests a fire for the agent.
+         */
         @Test
         void queueAfterDecision_approvedNewestVersion_queuesABuildOnThePlanAndAsksForAFire() {
             decidedPlan(PlanReviewState.APPROVED, 2, 2);
@@ -1975,6 +2348,11 @@ class AgentRunServiceImplUnitTest {
         }
 
         // Two builds on the same files would leave the conflict to a person at review.
+        /**
+         * An approval whose plan names a file that another ticket, KZN-3, builds on queues a BUILD run that waits for
+         * that ticket and comments on the ticket that the build waits for KZN-3 because of the shared files. No fire is
+         * requested.
+         */
         @Test
         void queueAfterDecision_anotherTicketBuildsOnTheSameFiles_queuesAWaitingBuildAndSaysWhy() {
             decidedPlan(PlanReviewState.APPROVED, 1, 1);
@@ -1994,6 +2372,10 @@ class AgentRunServiceImplUnitTest {
             verify(applicationEventPublisher, never()).publishEvent(any());
         }
 
+        /**
+         * A request for changes on the newest version, with one rejected version and one plan run in the window, queues
+         * a new PLAN run without a plan and requests a fire for the agent.
+         */
         @Test
         void queueAfterDecision_rejectedVersion_queuesANewPlanRunAndAsksForAFire() {
             decidedPlan(PlanReviewState.CHANGES_REQUESTED, 1, 1);
@@ -2011,6 +2393,11 @@ class AgentRunServiceImplUnitTest {
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
         }
 
+        /**
+         * A request for changes on version 3, the third rejected version, queues no run and reports the end on the
+         * ticket with the rejected-too-often comment that names the version, the 3 rejections and the ticket's runs
+         * URL, so a plan that keeps missing stops spending sessions. No fire is requested.
+         */
         @Test
         void queueAfterDecision_thirdRejectedVersion_queuesNothingAndSendsTheTicketBackToTodoWithAComment() {
             decidedPlan(PlanReviewState.CHANGES_REQUESTED, 3, 3);
@@ -2028,6 +2415,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // The plan run that proposed the version may still run; its finish queues the decision.
+        /**
+         * A decision on a ticket that still has a QUEUED or RUNNING run queues nothing, checks no file overlap and
+         * requests no fire.
+         */
         @Test
         void queueAfterDecision_ticketHasAnOpenRun_queuesNothing() {
             decidedPlan(PlanReviewState.APPROVED, 1, 1);
@@ -2039,6 +2430,10 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(applicationEventPublisher, fileScopeOverlap);
         }
 
+        /**
+         * An approval of version 1 when version 2 is the ticket's newest queues nothing, checks no file overlap and
+         * requests no fire, because only the decision on the newest version queues a run.
+         */
         @Test
         void queueAfterDecision_newerVersionExists_queuesNothing() {
             decidedPlan(PlanReviewState.APPROVED, 1, 2);
@@ -2050,6 +2445,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A decision event delivered twice, or the sweep after the listener, must not build the plan twice.
+        /**
+         * An approval whose plan already has a BUILD run logs the already-queued skip and queues nothing: no firing
+         * owner is looked up, no file overlap is checked, nothing is commented and no fire is requested.
+         */
         @Test
         void queueAfterDecision_approvedVersionAlreadyHasABuildRun_queuesNothing() {
             decidedPlan(PlanReviewState.APPROVED, 1, 1);
@@ -2064,6 +2463,11 @@ class AgentRunServiceImplUnitTest {
                     applicationEventPublisher);
         }
 
+        /**
+         * A request for changes after which a PLAN run was created already logs the already-queued skip and queues
+         * nothing. The rejected versions are not counted, no firing owner is looked up, nothing is reported on the
+         * ticket and no fire is requested.
+         */
         @Test
         void queueAfterDecision_rejectedVersionWhoseNewPlanRunIsQueued_queuesNothing() {
             AgentPlanVersionView plan = decidedPlan(PlanReviewState.CHANGES_REQUESTED, 1, 1);
@@ -2080,6 +2484,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A DONE ticket is a person's decision that the work is over, so an approval on it builds nothing.
+        /**
+         * An approval on a DONE ticket logs the ticket-done skip and queues nothing, without reading the newest
+         * version, looking up a firing owner, checking file overlap, commenting or requesting a fire.
+         */
         @Test
         void queueAfterDecision_ticketDone_queuesNothing() {
             planOnLockedTicket(PlanReviewState.APPROVED, 1, ticket(AgentTicketStage.DONE, organizationId, agentId));
@@ -2093,6 +2501,10 @@ class AgentRunServiceImplUnitTest {
                     applicationEventPublisher);
         }
 
+        /**
+         * When the ticket row cannot be locked because the ticket is gone, the decision logs the ticket-done skip and
+         * neither reads a plan, touches the runs nor requests a fire.
+         */
         @Test
         void queueAfterDecision_ticketGone_queuesNothingAndReadsNoPlan() {
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(false);
@@ -2104,6 +2516,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // The ticket says why an approval built nothing, so the decision is not lost without a trace.
+        /**
+         * An approval of version 2 for an agent without a firing owner comments on the ticket that the approved version
+         * 2 queued no run, stores no run and requests no fire.
+         */
         @Test
         void queueAfterDecision_agentCannotBeStarted_commentsOnTheTicketAndQueuesNothing() {
             decidedPlan(PlanReviewState.APPROVED, 2, 2);
@@ -2151,6 +2567,11 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.existsByPlanIdAndKind(planId, AgentRunKind.BUILD)).thenReturn(false);
         }
 
+        /**
+         * The sweep's call for an approved newest version without a BUILD run or an open run returns true: it locks the
+         * ticket row, then reads the plan, then stores a BUILD run on that plan with the agent's firing owner, and
+         * requests a fire for the agent.
+         */
         @Test
         void queueApprovedBuild_approvedVersionWithoutABuild_queuesTheBuildAndAsksForAFire() {
             planOnLockedTicket(PlanReviewState.APPROVED, ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId));
@@ -2177,6 +2598,10 @@ class AgentRunServiceImplUnitTest {
 
         // The decision's own queue already said so on the ticket; the sweep asks every few minutes until the
         // agent can be started, and must not say it again each time.
+        /**
+         * When the agent still has no firing owner, the sweep's call returns false, stores no run, logs the
+         * not-fireable skip at debug and logs no warning, and neither comments on the ticket nor requests a fire.
+         */
         @Test
         void queueApprovedBuild_agentStillCannotBeStarted_queuesNothingAndCommentsNothing() {
             planOnLockedTicket(PlanReviewState.APPROVED, ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId));
@@ -2193,6 +2618,11 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRunTicketReporter, applicationEventPublisher);
         }
 
+        /**
+         * The sweep's call for an approved version on a DONE ticket returns false and logs the ticket-done skip at
+         * debug, never at info, because the sweep repeats the call every few minutes. No run is stored, no firing owner
+         * is looked up, nothing is reported and no fire is requested.
+         */
         @Test
         void queueApprovedBuild_ticketDone_queuesNothingAndLogsTheSkipAtDebug() {
             planOnLockedTicket(PlanReviewState.APPROVED, ticket(AgentTicketStage.DONE, organizationId, agentId));
@@ -2208,6 +2638,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // Only an approval is built by the sweep; a rejection's next plan run is a person's Start.
+        /**
+         * The sweep's call for a version with changes requested returns false without touching the runs, the routine
+         * service, the ticket reporter or the fire requests.
+         */
         @Test
         void queueApprovedBuild_rejectedVersion_queuesNothing() {
             planOnLockedTicket(PlanReviewState.CHANGES_REQUESTED, ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId));
@@ -2219,6 +2653,10 @@ class AgentRunServiceImplUnitTest {
                     applicationEventPublisher);
         }
 
+        /**
+         * When the ticket row cannot be locked because the ticket is gone, the sweep's call returns false without
+         * reading a plan, touching the runs or requesting a fire.
+         */
         @Test
         void queueApprovedBuild_ticketGone_queuesNothingAndReadsNoPlan() {
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(false);
@@ -2264,6 +2702,11 @@ class AgentRunServiceImplUnitTest {
         // GitHub names are case-insensitive, so the plan's spelling finds the listed repository and the
         // installation's repository, and the plan is stored under the Kaya repository with the name as the
         // installation spells it, the name its pull requests carry.
+        /**
+         * A RUNNING plan run that submits a plan for KorurLabs/Sandbox, an ACTIVE repository of the Kaya list that the
+         * GitHub installation lists too, creates the plan version under that Kaya repository and stores the agent plan
+         * version with the repository name KorurLabs/Sandbox and the id of the created plan version.
+         */
         @Test
         void submitPlan_activeKayaRepositoryInTheGithubInstallation_storesThePlanUnderTheInstallationName() {
             AgentRun run = runningPlan();
@@ -2292,6 +2735,11 @@ class AgentRunServiceImplUnitTest {
 
         // An agent's own machine token can add a repository to the Kaya list, so the list alone is not enough:
         // only an organization Owner chooses the installation's repositories.
+        /**
+         * A plan for a repository that is ACTIVE on the Kaya list but not listed by the GitHub installation is refused
+         * with a NotFoundException of code KAY_AGW_041 that names the repository. No plan version is created or stored
+         * and no ticket row is locked.
+         */
         @Test
         void submitPlan_activeKayaRepositoryNotInTheGithubInstallation_throwsNotFoundAndStoresNoPlan() {
             AgentRun run = runningPlan();
@@ -2308,6 +2756,11 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(planService, agentPlanVersionRepository, agentTicketLock);
         }
 
+        /**
+         * When GitHub is not connected for the run's organization, a plan for a listed repository is refused with a
+         * NotFoundException of code KAY_AGW_040 without asking GitHub for its repositories. No plan version is created
+         * or stored and no ticket row is locked.
+         */
         @Test
         void submitPlan_githubNotConnectedForTheOrganization_throwsNotFoundAndStoresNoPlan() {
             AgentRun run = runningPlan();
@@ -2323,6 +2776,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // An archived repository is closed to agents as it is to recording.
+        /**
+         * A plan for a repository that is ARCHIVED on the Kaya list is refused with a ValidationException of code
+         * KAY_AGW_009 before GitHub is asked. No plan version is created or stored.
+         */
         @Test
         void submitPlan_archivedRepository_isRefusedAndStoresNoPlan() {
             AgentRun run = runningPlan();
@@ -2336,6 +2793,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         // A repository on another host with the same owner and name is not the GitHub repository the plan names.
+        /**
+         * A plan for korurlabs/sandbox when the Kaya list holds that owner and name only on gitlab.com is refused with
+         * a ValidationException of code KAY_AGW_009 that names the repository. No plan version is created or stored.
+         */
         @Test
         void submitPlan_repositoryNotOnTheKayaListAsGithubRepository_isRefusedAndStoresNoPlan() {
             AgentRun run = runningPlan();
@@ -2366,6 +2827,10 @@ class AgentRunServiceImplUnitTest {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
         }
 
+        /**
+         * A person who is neither an ADMIN nor the owner of the agent gets the access check's ForbiddenException when
+         * starting a plan run. No firing owner is looked up, no run is stored and no fire is requested.
+         */
         @Test
         void startPlan_neitherAdminNorOwnerOfTheAgent_throwsForbiddenAndQueuesNothing() {
             User person = person();
@@ -2379,6 +2844,11 @@ class AgentRunServiceImplUnitTest {
             verifyNoInteractions(agentRoutineService, applicationEventPublisher);
         }
 
+        /**
+         * A person's start for an agent assigned to a TODO ticket without an approved plan, an open run or plan runs in
+         * the window passes the agent guard and the ADMIN or agent owner check, stores a PLAN run with the agent's
+         * firing owner and requests a fire for the agent.
+         */
         @Test
         void startPlan_assignedAgentOnTodoTicket_queuesAPlanRunAndAsksForAFire() {
             User person = person();
@@ -2402,6 +2872,10 @@ class AgentRunServiceImplUnitTest {
             verify(applicationEventPublisher).publishEvent(new AgentRunFireRequestedEvent(organizationId, agentId));
         }
 
+        /**
+         * A start of a plan run on a ticket IN_REVIEW is refused with a ConflictException of code KAY_AGW_031 and no
+         * run is stored.
+         */
         @Test
         void startPlan_ticketNotInTodo_answersConflictAndQueuesNothing() {
             AgentTicket ticket = lockedTicket(AgentTicketStage.IN_REVIEW, agentId);
@@ -2414,6 +2888,10 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
 
+        /**
+         * A start of a plan run on a TODO ticket that already has an approved plan is refused with a ConflictException
+         * of code KAY_AGW_032 and no run is stored, because an approved plan is built, not planned again.
+         */
         @Test
         void startPlan_ticketHasAnApprovedPlan_answersConflictAndQueuesNothing() {
             AgentTicket ticket = lockedTicket(AgentTicketStage.TODO, agentId);
@@ -2427,6 +2905,10 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
 
+        /**
+         * A start of a plan run for a user who is not an assigned agent of the ticket is refused with a
+         * ValidationException of code KAY_AGW_011. No firing owner is looked up and no run is stored.
+         */
         @Test
         void startPlan_userIsNotAnAssignedAgent_answersUnprocessableAndQueuesNothing() {
             AgentTicket ticket = lockedTicket(AgentTicketStage.TODO);
@@ -2439,6 +2921,10 @@ class AgentRunServiceImplUnitTest {
             verify(agentRunRepository, never()).saveAndFlush(any(AgentRun.class));
         }
 
+        /**
+         * A start of a plan run called by an agent rethrows the agent guard's ForbiddenException before any ticket
+         * lock, run read or fire request.
+         */
         @Test
         void startPlan_agentCaller_isRefusedBeforeAnyRead() {
             User caller = agent();
@@ -2451,6 +2937,10 @@ class AgentRunServiceImplUnitTest {
     }
 
     // Kazan never fires a waiting run, so only a session that read its id elsewhere can ask to start it.
+    /**
+     * A start of a QUEUED BUILD run that waits for another ticket is refused with a ConflictException of code
+     * KAY_AGW_034 before the agent's fire lock or the ticket row is taken.
+     */
     @Test
     void start_runWaitsForAnotherTicket_answersConflictAndTakesNoLock() {
         AgentRun waiting = run(AgentRunKind.BUILD, AgentRunState.QUEUED);

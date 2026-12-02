@@ -92,6 +92,10 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.error.code").value(INCORRECT_ROLE));
     }
 
+    /**
+     * An ADMIN, the OWNER and the member who owns the ticket's agent each read the ticket's agent work, with the run,
+     * its agent's id and the agent's name.
+     */
     @Test
     void getAgentWork_adminOwnerAndAgentOwner_readTheRuns() throws Exception {
         String agentName = agentName();
@@ -104,6 +108,10 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         }
     }
 
+    /**
+     * The member who owns the ticket's agent reads that the caller may not decide a plan, and gets the assigned agent,
+     * by id and name, as the only agent the caller may start.
+     */
     @Test
     void getAgentWork_agentOwnerWhoIsAMember_getsTheAssignedAgentAsStartable() throws Exception {
         String agentName = agentName();
@@ -116,11 +124,19 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.startableAgents[0].name").value(agentName));
     }
 
+    /**
+     * A member of the ticket's board who is neither an ADMIN or OWNER nor the agent's owner is refused the agent work
+     * with 403 GEN_SEC_003, since being on the board grants nothing here.
+     */
     @Test
     void getAgentWork_boardMemberWhoIsNeitherAdminNorAgentOwner_isRefused() throws Exception {
         assertRefusedWithIncorrectRole(() -> get(ticketRunsPath(ticketId)), null);
     }
 
+    /**
+     * The OWNER of another organization never reads the ticket's agent work: under that organization's header the
+     * ticket is unknown (404 KAY_AGW_039), and under the ticket's organization header the caller is refused (403).
+     */
     @Test
     void getAgentWork_ownerOfAnotherOrganization_neverReachesTheTicket() throws Exception {
         Tenant other = newTenant();
@@ -132,6 +148,10 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
                 .andExpect(status().isForbidden());
     }
 
+    /**
+     * A board member who is neither an ADMIN or OWNER nor the agent's owner is refused a cancel of the run with 403
+     * GEN_SEC_003, and the run stays QUEUED.
+     */
     @Test
     void cancelRun_boardMemberWhoIsNeitherAdminNorAgentOwner_isRefusedAndTheRunStaysOpen() throws Exception {
         assertRefusedWithIncorrectRole(() -> post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), null);
@@ -139,6 +159,10 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         assertEquals("QUEUED", runState());
     }
 
+    /**
+     * The OWNER of another organization who cancels the run under that organization's header gets 404 KAY_AGW_039, and
+     * the run stays QUEUED.
+     */
     @Test
     void cancelRun_ownerOfAnotherOrganization_isNotFoundAndTheRunStaysOpen() throws Exception {
         Tenant other = newTenant();
@@ -150,6 +174,10 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         assertEquals("QUEUED", runState());
     }
 
+    /**
+     * The member who owns the ticket's agent cancels its run, since that owner answers for the agent's work: the answer
+     * and the stored run are both CANCELLED.
+     */
     @Test
     void cancelRun_agentOwnerWhoIsAMember_cancelsTheRun() throws Exception {
         mockMvc.perform(in(tenant, post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), agentOwnerJwt(), null))
@@ -159,6 +187,9 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         assertEquals("CANCELLED", runState());
     }
 
+    /**
+     * An ADMIN who owns no agent cancels the run by role alone: the answer and the stored run are both CANCELLED.
+     */
     @Test
     void cancelRun_adminWhoOwnsNoAgent_cancelsTheRun() throws Exception {
         mockMvc.perform(in(tenant, post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), adminJwt(), null))
@@ -168,6 +199,10 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         assertEquals("CANCELLED", runState());
     }
 
+    /**
+     * After the OWNER cancels the run, a board member who is neither an ADMIN or OWNER nor the agent's owner is refused
+     * a retry with 403 GEN_SEC_003, and the ticket keeps its single run.
+     */
     @Test
     void retryRun_boardMemberWhoIsNeitherAdminNorAgentOwner_isRefusedAndQueuesNothing() throws Exception {
         mockMvc.perform(in(tenant, post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), ownerJwt(tenant), null))
@@ -178,6 +213,10 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         assertEquals(1L, runCount());
     }
 
+    /**
+     * After the OWNER cancels the run, the member who owns the ticket's agent retries it: a new PLAN run of the same
+     * agent is created (201) with the agent's name, and the ticket has two runs.
+     */
     @Test
     void retryRun_agentOwnerWhoIsAMember_queuesTheRunAgain() throws Exception {
         mockMvc.perform(in(tenant, post(ticketRunsPath(ticketId) + "/" + runId + "/cancel"), ownerJwt(tenant), null))
@@ -192,6 +231,11 @@ class TicketAgentWorkAccessIT extends AbstractAgentRunIT {
         assertEquals(2L, runCount());
     }
 
+    /**
+     * A board member who is neither an ADMIN or OWNER nor the agent's owner is refused a plan run start with 403
+     * GEN_SEC_003 rather than the conflict of the ticket's open run, so the role check comes before the ticket's state,
+     * and no run is added.
+     */
     @Test
     void startPlanRun_boardMemberWhoIsNeitherAdminNorAgentOwner_isRefusedBeforeTheTicketsStateIsChecked()
             throws Exception {

@@ -145,6 +145,10 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             when(planRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
         }
 
+        /**
+         * Listing plans as a MEMBER looks up the agents the reader owns, so the list shows only the AGENT plans of
+         * those agents.
+         */
         @Test
         void memberReader_asksForTheAgentsTheReaderOwns() {
             readerHasRole(OrganizationMemberRole.MEMBER);
@@ -156,6 +160,9 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             verify(userAccessHelper).findOwnedAgentIds(reader, organization.getId());
         }
 
+        /**
+         * Listing plans as an ADMIN never looks up owned agents, because an ADMIN reads every AGENT plan.
+         */
         @Test
         void adminReader_readsEveryAgentPlanWithoutLookingUpOwnedAgents() {
             readerHasRole(OrganizationMemberRole.ADMIN);
@@ -187,6 +194,11 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
                     .kind(PlanKind.SESSION).title("Rename the lookup").userId(personId).latestVersionNumber(1).build();
         }
 
+        /**
+         * The filter options for a MEMBER who owns no agent come only from the plans the reader may see: the person and
+         * repository of a SESSION plan, and no packs. The plans are read only through the one query that applies the
+         * reader's rule, so no option comes from an AGENT plan the reader may not see.
+         */
         @Test
         @SuppressWarnings("unchecked")
         void memberReader_offersOnlyTheValuesOfThePlansTheReaderMaySee() {
@@ -207,6 +219,10 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             verifyNoMoreInteractions(planRepository);
         }
 
+        /**
+         * The filter options for an ADMIN come from every plan, here the person of a SESSION plan, without looking up
+         * owned agents.
+         */
         @Test
         void adminReader_readsEveryPlanWithoutLookingUpOwnedAgents() {
             readerHasRole(OrganizationMemberRole.ADMIN);
@@ -222,6 +238,10 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     @Nested
     class GetVersion {
 
+        /**
+         * When the agent plan check refuses the reader, reading a version of an AGENT plan throws forbidden with
+         * GEN_SEC_003 before any version is read, so a refused reader learns nothing of the plan's content.
+         */
         @Test
         void agentPlanReaderRefused_throwsForbiddenBeforeAnyVersionIsRead() {
             Plan plan = givenPlan(PlanKind.AGENT);
@@ -235,6 +255,10 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             verifyNoInteractions(planVersionRepository);
         }
 
+        /**
+         * When the agent plan check lets the reader through, reading a version of an AGENT plan checks the reader
+         * against the plan's agents and returns the version's content.
+         */
         @Test
         void agentPlanReaderAllowed_returnsTheVersionContent() {
             Plan plan = givenPlan(PlanKind.AGENT);
@@ -249,6 +273,10 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             verify(userAccessHelper).requireAdminOrAgentOwner(reader, organization.getId(), List.of(agentUserId));
         }
 
+        /**
+         * A version of a SESSION plan is read without the agent plan check and without looking up the plan's agents,
+         * because every member reads plans of the other kinds.
+         */
         @Test
         void sessionPlan_isReadWithoutTheAgentPlanCheck() {
             Plan plan = givenPlan(PlanKind.SESSION);
@@ -261,6 +289,10 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             verify(planRepository, never()).findAgentUserIdsOfPlan(any());
         }
 
+        /**
+         * A plan that is not found in the reader's organization throws not found and never reaches the agent plan
+         * check, so a plan of another organization answers the same as an unknown id.
+         */
         @Test
         void planOfAnotherOrganization_throwsNotFoundBeforeTheAgentPlanCheck() {
             UUID planId = UUID.randomUUID();
@@ -276,6 +308,10 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     @Nested
     class GetDiff {
 
+        /**
+         * When the agent plan check refuses the reader, the diff of a version of an AGENT plan throws forbidden before
+         * any version is read.
+         */
         @Test
         void agentPlanReaderRefused_throwsForbiddenBeforeAnyVersionIsRead() {
             Plan plan = givenPlan(PlanKind.AGENT);
@@ -288,6 +324,10 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
             verifyNoInteractions(planVersionRepository);
         }
 
+        /**
+         * When the agent plan check lets the reader through, the diff of version 1 of an AGENT plan is returned, empty
+         * because the first version has no earlier one to compare with.
+         */
         @Test
         void agentPlanReaderAllowed_returnsTheDiff() {
             Plan plan = givenPlan(PlanKind.AGENT);
@@ -305,6 +345,10 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
     @Nested
     class GetPlan {
 
+        /**
+         * When the agent plan check refuses the reader, reading an AGENT plan throws forbidden before its versions or
+         * its feedback are read.
+         */
         @Test
         void agentPlanReaderRefused_throwsForbiddenBeforeVersionsOrFeedbackAreRead() {
             Plan plan = givenPlan(PlanKind.AGENT);

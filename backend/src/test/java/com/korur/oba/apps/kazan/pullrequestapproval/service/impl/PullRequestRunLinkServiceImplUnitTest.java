@@ -40,6 +40,9 @@ class PullRequestRunLinkServiceImplUnitTest {
     private final UUID agentId = UUID.randomUUID();
     private final UUID ownerId = UUID.randomUUID();
 
+    /**
+     * A run that is not stored yet is inserted, and recording it returns true.
+     */
     @Test
     void recordRun_newRun_isRecorded() {
         when(agentRunOwnerRepository.insertIfAbsent(runId, organizationId, ticketId, agentId, ownerId)).thenReturn(1);
@@ -50,6 +53,9 @@ class PullRequestRunLinkServiceImplUnitTest {
     }
 
     // A repeated event must not store the run twice nor fail the transaction that stored it.
+    /**
+     * A run stored before inserts no row, and recording it returns false.
+     */
     @Test
     void recordRun_runRecordedBefore_recordsNothing() {
         when(agentRunOwnerRepository.insertIfAbsent(runId, organizationId, ticketId, agentId, ownerId)).thenReturn(0);
@@ -59,6 +65,10 @@ class PullRequestRunLinkServiceImplUnitTest {
         assertThat(recorded).isFalse();
     }
 
+    /**
+     * Recording a pull request upserts it on the run's copy, with the repository, number, organization, ticket, agent
+     * and owner of the run.
+     */
     @Test
     void recordPullRequest_writesThePullRequestOnTheRunsCopy() {
         service.recordPullRequest(organizationId, REPOSITORY, NUMBER, ticketId, runId, agentId, ownerId);

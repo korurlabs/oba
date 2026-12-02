@@ -59,6 +59,10 @@ class AgentRunFireListenerUnitTest {
         return new AgentRunFireClaim(UUID.randomUUID(), fireText);
     }
 
+    /**
+     * While the vendor starts a session for each fire, the round fires both claimed runs with their own fire text,
+     * records each answer, and claims a third time, stopping when the claim finds no run left to fire.
+     */
     @Test
     void onFireRequested_sessionsStart_firesUntilTheClaimStops() {
         AgentRunFireClaim first = claim("{\"runId\":1}");
@@ -77,6 +81,9 @@ class AgentRunFireListenerUnitTest {
         verify(agentRunService, times(3)).claimNextFire(organizationId, agentId);
     }
 
+    /**
+     * When the claim finds no run of the agent to fire, the round ends without calling the agent's routine.
+     */
     @Test
     void onFireRequested_nothingToClaim_callsNoRoutine() {
         when(agentRunService.claimNextFire(organizationId, agentId)).thenReturn(Optional.empty());
@@ -87,6 +94,9 @@ class AgentRunFireListenerUnitTest {
     }
 
     // A rate limit would meet the next run too, so the round stops after recording it.
+    /**
+     * A fire the vendor refuses for its rate limit is recorded on the claimed run, and the round claims no further run.
+     */
     @Test
     void onFireRequested_rateLimited_recordsItAndStopsTheRound() {
         AgentRunFireClaim first = claim("{}");
@@ -100,6 +110,10 @@ class AgentRunFireListenerUnitTest {
         verify(agentRunService, times(1)).claimNextFire(organizationId, agentId);
     }
 
+    /**
+     * When the routine service gives no answer because the agent can no longer be fired, the claimed run fails as
+     * unfireable, no fire is recorded, and the round claims no further run.
+     */
     @Test
     void onFireRequested_agentNoLongerFireable_failsTheRunAndStopsTheRound() {
         AgentRunFireClaim first = claim("{}");
@@ -114,6 +128,10 @@ class AgentRunFireListenerUnitTest {
     }
 
     // The ticket change that asked for the fire has committed; a failure is logged with the run, not thrown.
+    /**
+     * A fire that throws is not re-thrown: it is logged at error with the organization, the agent and the claimed run,
+     * no fire is recorded, and the round stops.
+     */
     @Test
     void onFireRequested_fireThrows_logsTheRunAtErrorAndStops() {
         AgentRunFireClaim first = claim("{}");
@@ -128,6 +146,10 @@ class AgentRunFireListenerUnitTest {
         verify(agentRunService, never()).recordFire(any(), any());
     }
 
+    /**
+     * A claim that throws is not re-thrown from the listener: the failed round is logged at error with the organization
+     * and the agent.
+     */
     @Test
     void onFireRequested_claimThrows_logsTheRoundAtError() {
         IllegalStateException failure = new IllegalStateException("database down");
@@ -140,6 +162,10 @@ class AgentRunFireListenerUnitTest {
     }
 
     // A session must never look for a run that is not stored, and no request waits for the vendor.
+    /**
+     * The listener method is annotated to run only after the transaction that asked for the fire commits, and
+     * asynchronously on the routine executor.
+     */
     @Test
     void onFireRequested_runsAfterTheCommitOnTheRoutineExecutor() throws NoSuchMethodException {
         Method method = AgentRunFireListener.class.getMethod("onFireRequested", AgentRunFireRequestedEvent.class);

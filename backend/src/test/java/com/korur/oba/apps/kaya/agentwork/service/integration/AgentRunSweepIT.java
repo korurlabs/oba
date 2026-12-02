@@ -43,6 +43,10 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
     @Autowired
     private AgentRunSweepService agentRunSweepService;
 
+    /**
+     * Two sweeps that both read a run past its deadline as RUNNING end it once: the run is TIMED_OUT for
+     * DEADLINE_PASSED and the ticket gets one comment, although sweeps run on every instance.
+     */
     @Test
     void endOverdueRuns_twoSweepsOnOneOverdueRunAtOnce_endItAndReportItOnce() throws Exception {
         // Arrange
@@ -152,6 +156,10 @@ class AgentRunSweepIT extends AbstractAgentRunIT {
         assertEquals(0, comments(ticketId) - commentsBefore, "a run that started is not reported as lost");
     }
 
+    /**
+     * A run fired a moment ago and a run running within its deadline are left exactly as stored by the fire recovery,
+     * the overdue sweep and the orphan sweep, and the running run has no finish time.
+     */
     @Test
     void sweep_runFiredJustNowAndRunWithinItsDeadline_leavesBothAsTheyAre() throws Exception {
         // Arrange

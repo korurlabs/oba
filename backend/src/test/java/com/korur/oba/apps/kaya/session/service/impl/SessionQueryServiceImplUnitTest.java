@@ -40,6 +40,10 @@ class SessionQueryServiceImplUnitTest {
     private final UUID userId = UUID.randomUUID();
 
     // An empty IN list is not valid SQL, so an empty side answers without a query.
+    /**
+     * An empty user list, an empty remote session id list, or both lists null, return no links and never query the
+     * repository.
+     */
     @Test
     void findRemoteLinks_noUsersOrNoIds_returnsEmptyWithoutAQuery() {
         assertThat(sessionQueryService.findRemoteLinks(organizationId, List.of(), List.of(REMOTE_SESSION_ID)))
@@ -49,6 +53,10 @@ class SessionQueryServiceImplUnitTest {
         verify(sessionRepository, never()).findRemoteLinks(any(), any(), any());
     }
 
+    /**
+     * Repeated user ids and remote session ids are queried once each, as sets, and the repository's rows are returned
+     * as they are.
+     */
     @Test
     void findRemoteLinks_usersAndIds_returnsTheRepositoryRowsForDistinctValues() {
         SessionRemoteLinkProjection row = mock(SessionRemoteLinkProjection.class);
@@ -62,6 +70,9 @@ class SessionQueryServiceImplUnitTest {
     }
 
     // An empty IN list is not valid SQL, so no session ids answer without a query.
+    /**
+     * An empty or null list of session ids returns no ids and never queries the repository.
+     */
     @Test
     void findWaitingSessionIds_noIds_returnsEmptyWithoutAQuery() {
         assertThat(sessionQueryService.findWaitingSessionIds(organizationId, List.of())).isEmpty();
@@ -69,6 +80,10 @@ class SessionQueryServiceImplUnitTest {
         verify(sessionRepository, never()).findWaitingSessionIds(any(), any());
     }
 
+    /**
+     * Repeated session ids are queried once each, as a set, and only the ids the repository reports as waiting are
+     * returned.
+     */
     @Test
     void findWaitingSessionIds_ids_returnsTheWaitingOnesForDistinctValues() {
         when(sessionRepository.findWaitingSessionIds(organizationId, Set.of("sess-1", "sess-2")))

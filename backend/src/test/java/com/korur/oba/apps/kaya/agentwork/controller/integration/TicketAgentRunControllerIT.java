@@ -65,6 +65,10 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         return count("SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ?::uuid", ticketId);
     }
 
+    /**
+     * The agent's own credentials are refused a retry on its ticket, the agent token with 403 AGT_SEC_002 and the
+     * machine token with 401 KAY_SEC_003, and the ticket keeps its single run, since only a person controls a run.
+     */
     @Test
     void retryRun_agentsOwnCredentials_areRefusedAndQueueNothing() throws Exception {
         String ticketId = createTicket(agentId);
@@ -76,6 +80,10 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals(1L, runCount(ticketId));
     }
 
+    /**
+     * The agent's own credentials are refused a cancel of its own fired run, the agent token with 403 AGT_SEC_002 and
+     * the machine token with 401 KAY_SEC_003, and the run stays QUEUED.
+     */
     @Test
     void cancelRun_agentsOwnCredentials_areRefusedAndKeepTheRunOpen() throws Exception {
         String ticketId = createTicket(agentId);
@@ -88,6 +96,11 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals("QUEUED", run(runId).get("state"));
     }
 
+    /**
+     * After a BUILD run on an approved plan fails and moves its ticket back to TODO, the OWNER's retry creates a new
+     * QUEUED BUILD run (201) of the same agent on the same plan, stored with the agent's owner. The failed run keeps
+     * its FAILED end, and the new run is fired.
+     */
     @Test
     void retryRun_failedBuild_queuesABuildOnTheApprovedPlanAndFiresIt() throws Exception {
         BuildRun build = queuedBuildRun(agentId);
@@ -114,6 +127,10 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         awaitFired(retriedRunId);
     }
 
+    /**
+     * The OWNER's cancel of a run a session has started ends it as CANCELLED with the reason CANCELLED_BY_USER, in the
+     * answer and in the stored row with a finish time, and the ticket stays IN_PROGRESS.
+     */
     @Test
     void cancelRun_runningRun_endsItCancelledByUserAndKeepsTheTicketStatus() throws Exception {
         String ticketId = createTicket(agentId);
@@ -134,6 +151,9 @@ class TicketAgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals("IN_PROGRESS", ticketStatus(ticketId));
     }
 
+    /**
+     * A cancel of a run that has already FAILED answers 409 KAY_AGW_019 and leaves the stored run exactly as it ended.
+     */
     @Test
     void cancelRun_runEndedAlready_answers409NotRunningAndChangesNothing() throws Exception {
         String ticketId = createTicket(agentId);

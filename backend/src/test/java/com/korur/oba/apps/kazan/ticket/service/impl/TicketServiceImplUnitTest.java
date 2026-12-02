@@ -301,6 +301,11 @@ class TicketServiceImplUnitTest {
         }
 
         // Agent work serves a restored agent's ticket again, sub-tickets included, once its assignees are back.
+        /**
+         * Restoring a deleted ticket with a deleted sub-ticket restores the sub-ticket's assignees first and then
+         * publishes both tickets as restored in one call, parent first, so the agent work reads each restored ticket
+         * with its assignees back.
+         */
         @Test
         void ticketWithDeletedSubTicket_publishesEveryRestoredTicketAfterTheirAssigneesCameBack() {
             // Arrange
