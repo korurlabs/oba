@@ -110,9 +110,10 @@ public class AgentRunController {
     @GetMapping("/push-allowance")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Get push allowance",
-            description = "Tells the calling agent whether it may push to a branch: refused once the agent's open "
-                    + "pull request on that branch used its pushes, or when another agent's pull request uses it. "
-                    + "A branch without an open agent pull request, and a caller that is not an agent, are allowed")
+            description = "Tells the calling agent whether it may push to a branch, and why: allowed on the head of "
+                    + "the agent's own open pull request while it has pushes left, and on the branch of a running run "
+                    + "of the agent before its pull request is open; refused on another agent's pull request and on "
+                    + "any other branch. A caller that is not an agent is allowed")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Repository or branch missing"),

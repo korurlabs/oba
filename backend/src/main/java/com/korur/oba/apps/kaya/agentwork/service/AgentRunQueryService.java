@@ -99,16 +99,17 @@ public interface AgentRunQueryService {
     AgentRunBriefResponse getBrief(User agent, UUID runId);
 
     /**
-     * Whether the calling agent may push to a branch, asked by its session before every push. A branch
-     * without an open agent pull request takes the push; an open pull request whose run belongs to another
-     * agent refuses it; the agent's own allows it while it used fewer pushes than an agent pull request may
-     * get. Pull requests are read in the agent's own organization only, and a caller that is not an agent
-     * is never refused.
+     * Whether the calling agent may push to a branch, asked by its session before every push. An agent
+     * pushes only to its own branches: the head of its own open pull request while that has pushes left, and
+     * before a pull request is open the branch a running run of it was served. Another agent's open pull
+     * request and every other branch refuse the push. Pull requests and runs are read in the agent's own
+     * organization only, and a caller that is not an agent is never refused. Each refusal is logged.
      *
      * @param agent      the calling agent
      * @param repository repository as "owner/name", in any case
      * @param branch     the branch the session pushes
-     * @return whether the push is allowed, the pushes the caller's pull request used and the most it may get
+     * @return whether the push is allowed and why, the pushes the caller's pull request used and the most it
+     *         may get
      */
     AgentPushAllowanceResponse findPushAllowance(User agent, String repository, String branch);
 }

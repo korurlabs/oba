@@ -9,6 +9,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -22,6 +25,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
@@ -29,6 +33,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
@@ -43,6 +48,8 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
@@ -91,7 +98,7 @@ class AgentRunQueryServiceImplUnitTest {
         service = new AgentRunQueryServiceImpl(agentRunRepository, agentTicketQueryService,
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
                 userQueryService, new AgentRunValidator(loggingService), agentRunSessionLinker,
-                agentPullRequestRepository, agentPullRequestProperties);
+                agentPullRequestRepository, agentPullRequestProperties, loggingService);
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
     }
 
@@ -239,21 +246,112 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     /**
-     * A branch without an open agent pull request, as a build run's branch is until its finish links the
-     * pull request, is allowed with no pushes used, and no run is looked up.
+     * The agent's only running run, of the given kind, on the test ticket and building the test plan.
      */
-    @Test
-    void findPushAllowance_noOpenPullRequestOnTheBranch_allowsThePush() {
-        branchHas();
+    private AgentRun runningRunOf(User agent, AgentRunKind kind) {
+        AgentRun run = AgentPullRequestMocks.run(organizationId, ticketId, agent.getId(), kind, AgentRunState.RUNNING);
+        run.setPlanId(planId);
+        when(agentRunRepository.findAllByOrganizationIdAndAgentUserIdAndState(organizationId, agent.getId(),
+                AgentRunState.RUNNING)).thenReturn(List.of(run));
+        return run;
+    }
 
-        assertThat(service.findPushAllowance(agentIn(organizationId), REPOSITORY, BRANCH))
-                .isEqualTo(new AgentPushAllowanceResponse(true, 0, MAX_PUSHES));
-        verifyNoInteractions(agentRunRepository);
+    /** The approved plan the running run builds, for the given repository. */
+    private void planIsFor(String planRepository) {
+        when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(AgentPlanVersion.builder()
+                .id(planId).organizationId(organizationId).ticketId(ticketId).repositoryFullName(planRepository)
+                .build()));
+    }
+
+    /** The running run's ticket, still live, with the key its branch is made from. */
+    private void ticketHasKey(String key) {
+        when(agentTicketQueryService.findLive(ticketId))
+                .thenReturn(Optional.of(AgentTicket.builder().id(ticketId).key(key).title(TITLE).build()));
     }
 
     /**
-     * The caller's own open pull request with pushes left allows the push and reports how many it used and
-     * the most it may get.
+     * A branch without an open agent pull request that no running run of the agent was served, as the
+     * default branch or a colleague's branch is, refuses the push as NOT_OWN_BRANCH with no pushes used.
+     */
+    @Test
+    void findPushAllowance_branchOfNoRunAndNoPullRequest_refusesItAsNotOwnBranch() {
+        branchHas();
+
+        assertThat(service.findPushAllowance(agentIn(organizationId), REPOSITORY, BRANCH))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
+                        AgentPushAllowanceReason.NOT_OWN_BRANCH));
+    }
+
+    /**
+     * The branch a running build run of the agent was served, in the repository of the plan it builds, is
+     * allowed as OWN_RUN before the run's finish links its pull request; the repository may differ in case.
+     */
+    @Test
+    void findPushAllowance_branchOfARunningBuildRun_allowsItAsOwnRun() {
+        User agent = agentIn(organizationId);
+        branchHas();
+        runningRunOf(agent, AgentRunKind.BUILD);
+        planIsFor("KorurLabs/Sandbox");
+        ticketHasKey("OPS-12");
+
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+                .isEqualTo(new AgentPushAllowanceResponse(true, 0, MAX_PUSHES, AgentPushAllowanceReason.OWN_RUN));
+    }
+
+    /**
+     * The branch name of a running build run, asked for another repository than the one its plan builds, is
+     * not the run's branch and refuses the push as NOT_OWN_BRANCH without reading the ticket.
+     */
+    @Test
+    void findPushAllowance_runBranchInAnotherRepository_refusesItAsNotOwnBranch() {
+        User agent = agentIn(organizationId);
+        branchHas();
+        runningRunOf(agent, AgentRunKind.BUILD);
+        planIsFor("korurlabs/other");
+
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
+                        AgentPushAllowanceReason.NOT_OWN_BRANCH));
+        verifyNoInteractions(agentTicketQueryService);
+    }
+
+    /**
+     * A branch that differs from the running run's ticket branch, here only in case, is another git ref and
+     * refuses the push as NOT_OWN_BRANCH.
+     */
+    @Test
+    void findPushAllowance_branchOtherThanTheRunsTicketBranch_refusesItAsNotOwnBranch() {
+        User agent = agentIn(organizationId);
+        when(agentPullRequestRepository.findAllOpenByHead(organizationId, REPOSITORY, "claude/OPS-12",
+                AgentPullRequestState.OPEN)).thenReturn(List.of());
+        runningRunOf(agent, AgentRunKind.BUILD);
+        planIsFor(REPOSITORY);
+        ticketHasKey("OPS-12");
+
+        assertThat(service.findPushAllowance(agent, REPOSITORY, "claude/OPS-12"))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
+                        AgentPushAllowanceReason.NOT_OWN_BRANCH));
+    }
+
+    /**
+     * A running plan run is served no branch, since it proposes a plan and pushes nothing, so its ticket's
+     * branch refuses the push as NOT_OWN_BRANCH without reading the plan or the ticket.
+     */
+    @Test
+    void findPushAllowance_onlyARunningPlanRun_refusesItAsNotOwnBranch() {
+        User agent = agentIn(organizationId);
+        branchHas();
+        runningRunOf(agent, AgentRunKind.PLAN);
+
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
+                        AgentPushAllowanceReason.NOT_OWN_BRANCH));
+        verifyNoInteractions(agentPlanVersionRepository, agentTicketQueryService);
+    }
+
+    /**
+     * The caller's own open pull request with pushes left allows the push as OWN_PULL_REQUEST and reports
+     * how many it used and the most it may get.
      */
     @Test
     void findPushAllowance_ownPullRequestWithPushesLeft_allowsItAndReportsThePushesUsed() {
@@ -261,75 +359,117 @@ class AgentRunQueryServiceImplUnitTest {
         branchHas(openPullRequestOf(agent.getId(), MAX_PUSHES - 1));
 
         assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
-                .isEqualTo(new AgentPushAllowanceResponse(true, MAX_PUSHES - 1, MAX_PUSHES));
+                .isEqualTo(new AgentPushAllowanceResponse(true, MAX_PUSHES - 1, MAX_PUSHES,
+                        AgentPushAllowanceReason.OWN_PULL_REQUEST));
     }
 
     /**
-     * The caller's own open pull request that used every push refuses the push with the count at the
-     * maximum, which the session's hook reports as no pushes left.
+     * The caller's own open pull request that used every push refuses the push as PUSHES_USED, with the
+     * count at the maximum for the hook's message.
      */
     @Test
-    void findPushAllowance_ownPullRequestThatUsedEveryPush_refusesItWithTheCountAtTheMaximum() {
+    void findPushAllowance_ownPullRequestThatUsedEveryPush_refusesItAsPushesUsed() {
         User agent = agentIn(organizationId);
         branchHas(openPullRequestOf(agent.getId(), MAX_PUSHES));
 
         assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
-                .isEqualTo(new AgentPushAllowanceResponse(false, MAX_PUSHES, MAX_PUSHES));
+                .isEqualTo(new AgentPushAllowanceResponse(false, MAX_PUSHES, MAX_PUSHES,
+                        AgentPushAllowanceReason.PUSHES_USED));
     }
 
     /**
-     * An open pull request whose run belongs to another agent of the organization refuses the push with a
-     * count of 0, even when that agent used every push, so the hook reports another agent's pull request
-     * and the caller does not learn the other agent's count.
+     * An open pull request whose run belongs to another agent of the organization refuses the push as
+     * OTHER_AGENT with a count of 0, even when that agent used every push, so the caller does not learn the
+     * other agent's count.
      */
     @Test
-    void findPushAllowance_anotherAgentsPullRequest_refusesItWithoutTheOtherAgentsCount() {
+    void findPushAllowance_anotherAgentsPullRequest_refusesItAsOtherAgentWithoutItsCount() {
         branchHas(openPullRequestOf(UUID.randomUUID(), MAX_PUSHES));
 
         assertThat(service.findPushAllowance(agentIn(organizationId), REPOSITORY, BRANCH))
-                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES));
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES, AgentPushAllowanceReason.OTHER_AGENT));
     }
 
     /**
      * An open pull request whose run Kaya can no longer find names no agent, so it counts as another
-     * agent's and the push is refused.
+     * agent's and the push is refused as OTHER_AGENT.
      */
     @Test
-    void findPushAllowance_runOfThePullRequestGone_refusesItAsAnotherAgents() {
+    void findPushAllowance_runOfThePullRequestGone_refusesItAsOtherAgent() {
         UUID goneRunId = UUID.randomUUID();
         when(agentRunRepository.findById(goneRunId)).thenReturn(Optional.empty());
         branchHas(AgentPullRequestMocks.openPullRequest(organizationId, ticketId, goneRunId));
 
         assertThat(service.findPushAllowance(agentIn(organizationId), REPOSITORY, BRANCH))
-                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES));
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES, AgentPushAllowanceReason.OTHER_AGENT));
     }
 
     /**
-     * An agent of another organization reads open pull requests in its own organization only, so a pull
-     * request of this organization on the same repository and branch neither refuses its push nor shows.
+     * An agent of another organization reads open pull requests and running runs in its own organization
+     * only, so a pull request of this organization on the same repository and branch neither shows nor
+     * makes the branch its own: the push is refused as NOT_OWN_BRANCH.
      */
     @Test
     void findPushAllowance_agentOfAnotherOrganization_readsOnlyItsOwnOrganization() {
         UUID otherOrganizationId = UUID.randomUUID();
+        User agent = agentIn(otherOrganizationId);
 
-        assertThat(service.findPushAllowance(agentIn(otherOrganizationId), REPOSITORY, BRANCH))
-                .isEqualTo(new AgentPushAllowanceResponse(true, 0, MAX_PUSHES));
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
+                        AgentPushAllowanceReason.NOT_OWN_BRANCH));
         verify(agentPullRequestRepository).findAllOpenByHead(otherOrganizationId, REPOSITORY, BRANCH,
                 AgentPullRequestState.OPEN);
+        verify(agentRunRepository).findAllByOrganizationIdAndAgentUserIdAndState(otherOrganizationId, agent.getId(),
+                AgentRunState.RUNNING);
         verify(agentPullRequestRepository, never()).findAllOpenByHead(organizationId, REPOSITORY, BRANCH,
                 AgentPullRequestState.OPEN);
     }
 
     /**
-     * A caller that is not an agent has no agent organization; only agents are capped and a person takes a
-     * pull request over after its agent, so the push is allowed without reading any pull request.
+     * A caller that is not an agent has no agent organization; only agents are held to their own branches
+     * and a person takes a pull request over after its agent, so the push is allowed as NOT_AN_AGENT without
+     * reading any pull request or run.
      */
     @Test
-    void findPushAllowance_personsMachine_isAllowedWithoutReadingPullRequests() {
+    void findPushAllowance_personsMachine_isAllowedAsNotAnAgentWithoutReadingPullRequests() {
         User person = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
 
         assertThat(service.findPushAllowance(person, REPOSITORY, BRANCH))
-                .isEqualTo(new AgentPushAllowanceResponse(true, 0, MAX_PUSHES));
+                .isEqualTo(new AgentPushAllowanceResponse(true, 0, MAX_PUSHES, AgentPushAllowanceReason.NOT_AN_AGENT));
         verifyNoInteractions(agentPullRequestRepository, agentRunRepository);
+    }
+
+    /**
+     * A refusal is logged at info level with the organization, the agent, the repository, the branch and the
+     * reason, and nothing is logged at debug level for it.
+     */
+    @Test
+    void findPushAllowance_refusal_isLoggedAtInfoWithWhoWhereAndWhy() {
+        User agent = agentIn(organizationId);
+        branchHas();
+
+        service.findPushAllowance(agent, REPOSITORY, BRANCH);
+
+        verify(loggingService).info(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                eq(AgentRunQueryServiceLogConstant.PUSH_REFUSED), eq(organizationId), eq(agent.getId()),
+                eq(REPOSITORY), eq(BRANCH), eq(AgentPushAllowanceReason.NOT_OWN_BRANCH));
+        verify(loggingService, never()).debug(any(LogPrefix.class), any(LogLayer.class), anyString(), any(Object[].class));
+    }
+
+    /**
+     * An allowance is logged at debug level only, with the organization, the agent, the repository, the
+     * branch and the reason.
+     */
+    @Test
+    void findPushAllowance_allowance_isLoggedAtDebugOnly() {
+        User agent = agentIn(organizationId);
+        branchHas(openPullRequestOf(agent.getId(), 0));
+
+        service.findPushAllowance(agent, REPOSITORY, BRANCH);
+
+        verify(loggingService).debug(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                eq(AgentRunQueryServiceLogConstant.PUSH_ALLOWED), eq(organizationId), eq(agent.getId()),
+                eq(REPOSITORY), eq(BRANCH), eq(AgentPushAllowanceReason.OWN_PULL_REQUEST));
+        verify(loggingService, never()).info(any(LogPrefix.class), any(LogLayer.class), anyString(), any(Object[].class));
     }
 }

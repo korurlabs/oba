@@ -1,0 +1,27 @@
+package com.korur.oba.apps.kaya.agentwork.enums;
+
+/**
+ * Why Kaya allows or refuses an agent session's push to a branch. The session's hook shows a sentence per
+ * reason and refuses a push on any reason it does not know, so a value added here is refused by older hooks
+ * until they learn it.
+ */
+public enum AgentPushAllowanceReason {
+
+    // The caller is not an agent but a person's machine, and only agents are held to their own branches.
+    NOT_AN_AGENT,
+
+    // The branch is the one a running run of this agent was served, and no pull request is open on it yet.
+    OWN_RUN,
+
+    // The branch is the head of this agent's open pull request, which has pushes left.
+    OWN_PULL_REQUEST,
+
+    // This agent's open pull request on the branch used every push it may get.
+    PUSHES_USED,
+
+    // The branch is the head of another agent's open pull request, or of one whose run is gone.
+    OTHER_AGENT,
+
+    // Any other branch: not this agent's to push to.
+    NOT_OWN_BRANCH
+}

@@ -311,6 +311,18 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID>, JpaSp
             String sessionId, AgentRunState state);
 
     /**
+     * Finds the agent's runs in one state; while the state is RUNNING, at most as many as the agent may run
+     * at once.
+     *
+     * @param organizationId the organization of the runs
+     * @param agentUserId    the agent of the runs
+     * @param state          the state of the runs
+     * @return the runs, in no set order
+     */
+    List<AgentRun> findAllByOrganizationIdAndAgentUserIdAndState(UUID organizationId, UUID agentUserId,
+            AgentRunState state);
+
+    /**
      * @param ticketId the ticket
      * @return the ticket's newest run, or empty when it never had one
      */
