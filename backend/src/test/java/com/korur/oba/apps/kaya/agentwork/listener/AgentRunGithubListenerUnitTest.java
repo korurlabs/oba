@@ -19,6 +19,7 @@ import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
 import com.korur.oba.connect.github.dto.event.GithubWorkflowRunEvent;
 
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.HEAD_SHA;
+import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.OTHER_SHA;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.REPOSITORY;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.context;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.workflowRun;
@@ -45,29 +46,30 @@ class AgentRunGithubListenerUnitTest {
 
     /**
      * An opened pull request delivery applies the push of its head commit to the agent pull request of its
-     * organization, repository and number.
+     * organization, repository and number, with no head before it, since GitHub names none on this action.
      */
     @Test
     void onPullRequest_opened_appliesThePush() {
         GithubDeliveryContext context = context(ORGANIZATION_ID, "opened");
 
-        listener.onPullRequest(pullRequest(context, false));
+        listener.onPullRequest(pullRequest(context, null, false));
 
-        verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, HEAD_SHA);
+        verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, null,
+                HEAD_SHA);
     }
 
     /**
      * A synchronize delivery applies the push under the organization the delivery belongs to, whichever organization
-     * that is.
+     * that is, and passes on the head the push was made on top of.
      */
     @Test
     void onPullRequest_synchronizeOfAnyOrganization_appliesThePush() {
         GithubDeliveryContext context = context(UUID.randomUUID(), "synchronize");
 
-        listener.onPullRequest(pullRequest(context, false));
+        listener.onPullRequest(pullRequest(context, OTHER_SHA, false));
 
         verify(agentPullRequestService).applyPush(context.organizationId(), context.deliveryId(), REPOSITORY, 7,
-                HEAD_SHA);
+                OTHER_SHA, HEAD_SHA);
     }
 
     /**
@@ -77,7 +79,7 @@ class AgentRunGithubListenerUnitTest {
     void onPullRequest_closed_appliesTheEndWithTheMergeFlag() {
         GithubDeliveryContext context = context(ORGANIZATION_ID, "closed");
 
-        listener.onPullRequest(pullRequest(context, true));
+        listener.onPullRequest(pullRequest(context, null, true));
 
         verify(agentPullRequestService).applyClose(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, true);
     }
@@ -87,7 +89,7 @@ class AgentRunGithubListenerUnitTest {
      */
     @Test
     void onPullRequest_reopened_changesNothing() {
-        listener.onPullRequest(pullRequest(context(ORGANIZATION_ID, "reopened"), false));
+        listener.onPullRequest(pullRequest(context(ORGANIZATION_ID, "reopened"), null, false));
 
         verifyNoInteractions(agentPullRequestService);
     }
@@ -124,12 +126,13 @@ class AgentRunGithubListenerUnitTest {
         GithubDeliveryContext context = new GithubDeliveryContext(ORGANIZATION_ID, UUID.randomUUID().toString(),
                 "synchronize", REPOSITORY, null, null);
 
-        listener.onPullRequest(pullRequest(context, false));
+        listener.onPullRequest(pullRequest(context, OTHER_SHA, false));
 
-        verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, HEAD_SHA);
+        verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, OTHER_SHA,
+                HEAD_SHA);
     }
 
-    private static GithubPullRequestEvent pullRequest(GithubDeliveryContext context, boolean merged) {
-        return new GithubPullRequestEvent(context, 7, HEAD_SHA, "feat/loop", "main", "kazan-agent", merged);
+    private static GithubPullRequestEvent pullRequest(GithubDeliveryContext context, String before, boolean merged) {
+        return new GithubPullRequestEvent(context, 7, HEAD_SHA, "feat/loop", "main", "kazan-agent", merged, before);
     }
 }

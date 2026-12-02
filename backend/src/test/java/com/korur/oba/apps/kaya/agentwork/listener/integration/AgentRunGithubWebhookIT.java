@@ -25,9 +25,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * GitHub deliveries of pull request pushes end to end, signed as GitHub signs them, through the
- * webhook controller and the listener of agent runs to the database: a pull request an agent run
- * opened gets its head, and a pull request no run opened gets nothing. A redelivery of the same
- * delivery id records nothing twice and never moves the head back to the commit it named.
+ * webhook controller and the listener of agent runs to the database: a push on top of the recorded
+ * head of a pull request an agent run opened moves the head and counts, and a pull request no run
+ * opened gets nothing. A delivery that does not start from the recorded head, as an opened delivery,
+ * a late one or one sent again, records nothing and never moves the head back.
  */
 class AgentRunGithubWebhookIT extends ObaIntegrationTest {
 
@@ -35,6 +36,7 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     private static final int NUMBER = 17;
     private static final String FIRST_SHA = "1111111111111111111111111111111111111111";
     private static final String SECOND_SHA = "2222222222222222222222222222222222222222";
+    private static final String THIRD_SHA = "3333333333333333333333333333333333333333";
 
     private final List<String> repositories = new ArrayList<>();
     private final List<UUID> boardIds = new ArrayList<>();
@@ -60,22 +62,44 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     }
 
     /**
-     * A signed opened delivery for a pull request that an agent build run opened records the delivery's head commit on
-     * the pull request and stores one delivery for it.
+     * A signed opened delivery for a pull request that an agent build run opened names no head before it, so it
+     * leaves the head linked when the run finished, counts no push and stores no delivery; the sweep reads the head
+     * from GitHub.
      */
     @Test
-    void openedDelivery_linkedPullRequest_recordsTheHead() throws Exception {
+    void openedDelivery_linkedPullRequest_leavesTheHeadToTheSweep() throws Exception {
         // Arrange
         String repository = repository();
         UUID pullRequestId = openedByAgentRun(repository);
         String deliveryId = UUID.randomUUID().toString();
 
         // Act
-        deliver(deliveryId, pullRequest("opened", repository, FIRST_SHA));
+        deliver(deliveryId, pullRequest("opened", repository, null, SECOND_SHA));
 
         // Assert
         assertThat(headOf(pullRequestId)).isEqualTo(FIRST_SHA);
-        assertThat(deliveriesOf(pullRequestId)).isEqualTo(1);
+        assertThat(pushesOf(pullRequestId)).isZero();
+        assertThat(deliveriesOf(pullRequestId)).isZero();
+    }
+
+    /**
+     * Two signed synchronize deliveries in the order of their pushes, each on top of the head before it, move the head
+     * to the second push, count two pushes and store two deliveries.
+     */
+    @Test
+    void synchronizeDeliveries_inOrder_moveTheHeadAndCountEachPush() throws Exception {
+        // Arrange
+        String repository = repository();
+        UUID pullRequestId = openedByAgentRun(repository);
+
+        // Act
+        deliver(UUID.randomUUID().toString(), pullRequest("synchronize", repository, FIRST_SHA, SECOND_SHA));
+        deliver(UUID.randomUUID().toString(), pullRequest("synchronize", repository, SECOND_SHA, THIRD_SHA));
+
+        // Assert
+        assertThat(headOf(pullRequestId)).isEqualTo(THIRD_SHA);
+        assertThat(pushesOf(pullRequestId)).isEqualTo(2);
+        assertThat(deliveriesOf(pullRequestId)).isEqualTo(2);
     }
 
     /**
@@ -89,7 +113,7 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         String deliveryId = UUID.randomUUID().toString();
 
         // Act
-        deliver(deliveryId, pullRequest("opened", repository, FIRST_SHA));
+        deliver(deliveryId, pullRequest("opened", repository, null, FIRST_SHA));
 
         // Assert
         assertThat(count("SELECT count(*) FROM kaya.agent_pull_requests WHERE repository_full_name = ?",
@@ -97,25 +121,26 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     }
 
     /**
-     * After an opened delivery and a newer synchronize delivery, a redelivery of the opened delivery with the same
-     * delivery id leaves the head on the newer commit and the stored deliveries at two, so a late redelivery never
-     * moves the head back.
+     * After two pushes were applied in order, the first push arrives again: once as a redelivery with its own delivery
+     * id and once replayed under a fresh one. Both name a head before the push that is no longer the recorded one, so
+     * the head stays on the second push, the count at two and the stored deliveries at two.
      */
     @Test
-    void redelivery_ofAnOlderPush_recordsNothingTwiceAndKeepsTheNewerHead() throws Exception {
+    void lateAndReplayedDeliveries_ofAnOlderPush_keepTheNewerHeadAndTheCount() throws Exception {
         // Arrange
         String repository = repository();
         UUID pullRequestId = openedByAgentRun(repository);
-        String opened = UUID.randomUUID().toString();
-        String pushed = UUID.randomUUID().toString();
-        deliver(opened, pullRequest("opened", repository, FIRST_SHA));
-        deliver(pushed, pullRequest("synchronize", repository, SECOND_SHA));
+        String firstPush = UUID.randomUUID().toString();
+        deliver(firstPush, pullRequest("synchronize", repository, FIRST_SHA, SECOND_SHA));
+        deliver(UUID.randomUUID().toString(), pullRequest("synchronize", repository, SECOND_SHA, THIRD_SHA));
 
         // Act
-        deliver(opened, pullRequest("opened", repository, FIRST_SHA));
+        deliver(firstPush, pullRequest("synchronize", repository, FIRST_SHA, SECOND_SHA));
+        deliver(UUID.randomUUID().toString(), pullRequest("synchronize", repository, FIRST_SHA, SECOND_SHA));
 
         // Assert
-        assertThat(headOf(pullRequestId)).isEqualTo(SECOND_SHA);
+        assertThat(headOf(pullRequestId)).isEqualTo(THIRD_SHA);
+        assertThat(pushesOf(pullRequestId)).isEqualTo(2);
         assertThat(deliveriesOf(pullRequestId)).isEqualTo(2);
     }
 
@@ -134,18 +159,22 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         mockMvc.perform(request).andExpect(status().isOk());
     }
 
-    /** A pull_request delivery of the App's installation, sent by ada-dev, for pull request NUMBER. */
-    private static String pullRequest(String action, String repository, String headSha) {
+    /**
+     * A pull_request delivery of the App's installation, sent by ada-dev, for pull request NUMBER. GitHub names the
+     * head before the push in "before" on synchronize only, so a null before leaves the field out.
+     */
+    private static String pullRequest(String action, String repository, String before, String headSha) {
+        String beforeField = before == null ? "" : "\"before\":\"" + before + "\",\"after\":\"" + headSha + "\",";
         return """
-                {"action":"%s","number":%d,"installation":{"id":%s,"node_id":"MDIz"},
+                {"action":"%s","number":%d,%s"installation":{"id":%s,"node_id":"MDIz"},
                  "repository":{"id":42,"full_name":"%s","private":true,"default_branch":"main"},
                  "sender":{"login":"ada-dev","type":"User","id":7},
                  "pull_request":{"number":%d,"title":"Fix the menu","state":"open","draft":false,
                   "merged_at":null,"updated_at":"2026-11-29T09:00:00Z","user":{"login":"kazan-agent","type":"User"},
                   "head":{"ref":"claude/menu","sha":"%s","label":"acme:claude/menu"},
                   "base":{"ref":"main","sha":"%s"},"html_url":"https://github.com/%s/pull/%d"}}
-                """.formatted(action, NUMBER, GithubWebhookMocks.INSTALLATION_ID, repository, NUMBER, headSha,
-                "b".repeat(40), repository, NUMBER);
+                """.formatted(action, NUMBER, beforeField, GithubWebhookMocks.INSTALLATION_ID, repository, NUMBER,
+                headSha, "b".repeat(40), repository, NUMBER);
     }
 
     // ── Reads ───────────────────────────────────────────────────────────────
@@ -153,6 +182,11 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     private String headOf(UUID pullRequestId) {
         return jdbcTemplate.queryForObject("SELECT head_sha FROM kaya.agent_pull_requests WHERE id = ?",
                 String.class, pullRequestId);
+    }
+
+    private Integer pushesOf(UUID pullRequestId) {
+        return jdbcTemplate.queryForObject("SELECT fix_runs_used FROM kaya.agent_pull_requests WHERE id = ?",
+                Integer.class, pullRequestId);
     }
 
     private long deliveriesOf(UUID pullRequestId) {
@@ -170,7 +204,8 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
 
     /**
      * Records that a build run of an agent of the GitHub App's organization opened pull request
-     * NUMBER of the repository for a ticket, after an approved plan; returns the pull request.
+     * NUMBER of the repository for a ticket, after an approved plan, linked on head FIRST_SHA; returns
+     * the pull request.
      */
     private UUID openedByAgentRun(String repository) {
         UUID organization = GITHUB_WEBHOOK_ORGANIZATION_ID;
@@ -204,11 +239,12 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         UUID buildRun = insertRun(organization, ticket, agent, owner, "BUILD", plan);
         return jdbcTemplate.queryForObject("""
                 INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
-                                                              repository_full_name, number, url, head_branch)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'claude/menu')
+                                                              repository_full_name, number, url, head_branch,
+                                                              head_sha)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'claude/menu', ?)
                 RETURNING id
                 """, UUID.class, organization, ticket, plan, buildRun, repository, NUMBER,
-                "https://github.com/" + repository + "/pull/" + NUMBER);
+                "https://github.com/" + repository + "/pull/" + NUMBER, FIRST_SHA);
     }
 
     private UUID insertRun(UUID organization, UUID ticket, UUID agent, UUID owner, String kind, UUID plan) {

@@ -21,16 +21,20 @@ public interface AgentPullRequestService {
 
     /**
      * Applies a push to the head of a pull request: the new head is stored, CI is watched again and
-     * the push is counted; the push that reaches the cap moves the ticket back to TODO.
+     * the push is counted; the push that reaches the cap moves the ticket back to TODO. Only a push on
+     * top of the recorded head applies, so deliveries that arrive late, out of order or replayed leave
+     * the pull request alone; the sweep reads the head from GitHub instead.
      *
      * @param organizationId     organization that owns the GitHub integration
      * @param deliveryId         GitHub's ID of the delivery
      * @param repositoryFullName repository as "owner/name"
      * @param number             pull request number
+     * @param before             the head commit before the push, as the delivery names it; null when it names none
      * @param headSha            the new head commit
      * @return true when the pull request is an agent run's and the head changed now
      */
-    boolean applyPush(UUID organizationId, String deliveryId, String repositoryFullName, int number, String headSha);
+    boolean applyPush(UUID organizationId, String deliveryId, String repositoryFullName, int number, String before,
+                      String headSha);
 
     /**
      * Applies the end of a pull request. A merge comments and ends the wait of builds on the same

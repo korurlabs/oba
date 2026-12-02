@@ -98,9 +98,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public boolean applyPush(UUID organizationId, String deliveryId, String repositoryFullName, int number,
-                             String headSha) {
+                             String before, String headSha) {
         Optional<UUID> id = agentPullRequestRepository.findIdOf(organizationId, repositoryFullName, number);
-        return id.isPresent() && movedHead(id.get(), deliveryId, headSha);
+        return id.isPresent() && movedHead(id.get(), deliveryId, before, headSha);
     }
 
     @Override
@@ -150,12 +150,13 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             ended(pullRequestId, null, state == GithubPullRequestState.MERGED);
             return;
         }
-        // A push whose webhook never reached Kaya: GitHub shows another head than the one recorded. A sweep
-        // has no delivery ID; the push is still counted once, because a webhook that arrives later finds the
-        // same head already recorded and is dropped.
+        // A push whose webhook never reached Kaya or was dropped as out of order: GitHub shows another head
+        // than the one recorded. A sweep has no delivery ID and settles the head GitHub shows, counted as one
+        // push however many pushes it took; a webhook that arrives later no longer starts from the recorded
+        // head and is dropped.
         String headSha = onGithub.get().headSha();
         if (headSha != null && !headSha.equalsIgnoreCase(snapshot.getHeadSha())) {
-            movedHead(pullRequestId, null, headSha);
+            movedHead(pullRequestId, null, null, headSha);
         }
         // A finished workflow run's webhook can be missed as well, so each sweep also judges the head; this
         // reads GitHub only while the head still waits for its verdict.
@@ -180,14 +181,26 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
 
     // ── Changes, each in its own transaction ────────────────────────────────
 
-    private boolean movedHead(UUID id, String deliveryId, String headSha) {
+    private boolean movedHead(UUID id, String deliveryId, String before, String headSha) {
         Boolean moved = transactionTemplate.execute((TransactionStatus status) -> {
             AgentPullRequest pullRequest = lockOpen(id);
-            // Nothing moved when the pull request is no longer open, this delivery was applied before, GitHub
-            // named no head, or the head is the one already recorded (the webhook and a sweep can both report
-            // the same push, and it counts once).
-            if (pullRequest == null || !isFirstDelivery(pullRequest, deliveryId, GithubConstant.EVENT_PULL_REQUEST)
-                    || headSha == null || headSha.equalsIgnoreCase(pullRequest.getHeadSha())) {
+            // Nothing moved when the pull request is no longer open, GitHub named no head, or the head is the
+            // one already recorded (the webhook and a sweep can both report the same push, and it counts once).
+            if (pullRequest == null || headSha == null || headSha.equalsIgnoreCase(pullRequest.getHeadSha())) {
+                return false;
+            }
+            // A webhook push applies only on top of the head Kaya recorded. A delivery that arrives after a
+            // later push, one sent again after the head moved on, and an "opened" delivery, which names no
+            // earlier head, would otherwise move the head to a commit that is no longer the tip or count a push
+            // twice. It is left to the sweep, which reads the head from GitHub.
+            if (deliveryId != null && (before == null || !before.equalsIgnoreCase(pullRequest.getHeadSha()))) {
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PUSH_OUT_OF_ORDER, id, deliveryId, before, headSha,
+                        pullRequest.getHeadSha());
+                return false;
+            }
+            // A delivery applied before is dropped even when it fits the recorded head again, as after a
+            // force-push back to an earlier commit.
+            if (!isFirstDelivery(pullRequest, deliveryId, GithubConstant.EVENT_PULL_REQUEST)) {
                 return false;
             }
             // A new head starts CI over: the verdict on the old commit no longer holds, and the wait for a

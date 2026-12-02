@@ -24,7 +24,8 @@ import com.korur.oba.connect.github.dto.event.GithubWorkflowRunEvent;
  * again by a redelivery or by the sweeper, which reads the pull request on GitHub. A delivery
  * applied before changes nothing, because its ID is recorded with the change it made.
  *
- * - pull_request opened and synchronize: a push moves the head of an agent's pull request;
+ * - pull_request opened and synchronize: a push on top of the recorded head moves the head of an agent's
+ *   pull request; an opened delivery names no earlier head, so the sweep settles the head instead;
  * - pull_request closed: the agent's pull request ends, merged or not;
  * - workflow_run completed: the CI verdict of the head is read.
  */
@@ -46,7 +47,7 @@ public class AgentRunGithubListener {
         if (AgentPullRequestConstant.ACTION_OPENED.equals(action)
                 || AgentPullRequestConstant.ACTION_SYNCHRONIZE.equals(action)) {
             agentPullRequestService.applyPush(context.organizationId(), context.deliveryId(),
-                    context.repositoryFullName(), event.number(), event.headSha());
+                    context.repositoryFullName(), event.number(), event.before(), event.headSha());
         } else if (AgentPullRequestConstant.ACTION_CLOSED.equals(action)) {
             agentPullRequestService.applyClose(context.organizationId(), context.deliveryId(),
                     context.repositoryFullName(), event.number(), event.merged());

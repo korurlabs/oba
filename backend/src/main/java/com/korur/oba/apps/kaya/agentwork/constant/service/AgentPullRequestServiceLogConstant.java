@@ -13,6 +13,9 @@ public final class AgentPullRequestServiceLogConstant {
 
     public static final String DELIVERY_ALREADY_APPLIED =
             "Pull request delivery applied before, nothing changes: pullRequestId={}, delivery={}, event={}";
+    public static final String PUSH_OUT_OF_ORDER =
+            "Push delivery not on the recorded head, left to the sweep: pullRequestId={}, delivery={}, before={}, "
+                    + "headSha={}, recordedHeadSha={}";
     public static final String HEAD_MOVED =
             "Agent pull request head moved, CI is watched again: pullRequestId={}, number={}, headSha={}";
     public static final String PULL_REQUEST_ENDED =

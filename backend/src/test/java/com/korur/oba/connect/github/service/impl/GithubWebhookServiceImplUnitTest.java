@@ -99,7 +99,23 @@ class GithubWebhookServiceImplUnitTest {
             // Assert
             assertThat(response).isEqualTo(new GithubWebhookResponse("pull_request", true));
             assertThat(publishedEvent()).isEqualTo(new GithubPullRequestEvent(context("opened"), 17, "head-sha-1",
-                    "fix/ACME-17-menu", "main", "kazan-agent", false));
+                    "fix/ACME-17-menu", "main", "kazan-agent", false, null));
+        }
+
+        /**
+         * A synchronize delivery carries the head the push was made on top of in its top-level "before"
+         * field, and the published event passes it on next to the new head.
+         */
+        @Test
+        void pullRequestSynchronize_publishesTheHeadBeforeThePush() {
+            String body = GithubWebhookMocks.pullRequest("synchronize", null)
+                    .replace("\"number\":17,", "\"number\":17,\"before\":\"head-sha-0\",\"after\":\"head-sha-1\",");
+
+            receive("pull_request", body);
+
+            GithubPullRequestEvent event = (GithubPullRequestEvent) publishedEvent();
+            assertThat(event.before()).isEqualTo("head-sha-0");
+            assertThat(event.headSha()).isEqualTo("head-sha-1");
         }
 
         @Test

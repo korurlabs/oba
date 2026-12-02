@@ -89,6 +89,8 @@ class AgentPullRequestServiceImplUnitTest {
     private static final UUID TICKET_ID = UUID.randomUUID();
     private static final UUID AGENT_USER_ID = UUID.randomUUID();
     private static final String DELIVERY_ID = UUID.randomUUID().toString();
+    private static final String SECOND_DELIVERY_ID = UUID.randomUUID().toString();
+    private static final String THIRD_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 
     @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
@@ -140,7 +142,7 @@ class AgentPullRequestServiceImplUnitTest {
             pullRequest.setCiState(AgentPullRequestCiState.RED);
             stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
 
-            boolean moved = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, OTHER_SHA);
+            boolean moved = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, HEAD_SHA, OTHER_SHA);
 
             assertTrue(moved);
             assertEquals(OTHER_SHA, pullRequest.getHeadSha());
@@ -157,7 +159,7 @@ class AgentPullRequestServiceImplUnitTest {
             pullRequest.setCiState(AgentPullRequestCiState.RED);
             stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 0);
 
-            boolean moved = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, OTHER_SHA);
+            boolean moved = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, HEAD_SHA, OTHER_SHA);
 
             assertFalse(moved);
             assertEquals(HEAD_SHA, pullRequest.getHeadSha());
@@ -172,27 +174,108 @@ class AgentPullRequestServiceImplUnitTest {
         void unlinkedPullRequest_changesNothing() {
             when(agentPullRequestRepository.findIdOf(ORGANIZATION_ID, REPOSITORY, 9)).thenReturn(Optional.empty());
 
-            assertFalse(service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 9, OTHER_SHA));
+            assertFalse(service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 9, HEAD_SHA, OTHER_SHA));
             verify(agentPullRequestDeliveryRepository, never())
                     .insertIfAbsent(anyString(), anyString(), any(), any(), any());
         }
 
         /**
-         * GitHub sends the same push delivery twice: the first counts one push, and the redelivery finds
-         * its delivery row and leaves the count at one.
+         * GitHub sends the same push delivery twice: the first counts one push and records its head, and
+         * the redelivery names the head already recorded, so it records no second delivery and the count
+         * stays at one.
          */
         @Test
         void sameDeliveryTwice_countsThePushOnce() {
-            when(agentPullRequestRepository.findIdOf(ORGANIZATION_ID, REPOSITORY, 7))
-                    .thenReturn(Optional.of(pullRequest.getId()));
-            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
-            when(agentPullRequestDeliveryRepository.insertIfAbsent(DELIVERY_ID, GithubConstant.EVENT_PULL_REQUEST, AT,
-                    ORGANIZATION_ID, pullRequest.getId())).thenReturn(1, 0);
+            stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
 
-            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, OTHER_SHA);
-            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, OTHER_SHA);
+            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, HEAD_SHA, OTHER_SHA);
+            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, HEAD_SHA, OTHER_SHA);
 
             assertEquals(1, pullRequest.getFixRunsUsed());
+            verify(agentPullRequestDeliveryRepository, times(1)).insertIfAbsent(DELIVERY_ID,
+                    GithubConstant.EVENT_PULL_REQUEST, AT, ORGANIZATION_ID, pullRequest.getId());
+        }
+
+        /**
+         * Two pushes delivered in the order they were made, each on top of the head before it: both move
+         * the head and both count, so the pull request ends on the second push with two pushes used.
+         */
+        @Test
+        void pushesInOrder_eachMoveTheHeadAndCount() {
+            stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
+            stubSecondDelivery();
+
+            boolean first = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, HEAD_SHA, OTHER_SHA);
+            boolean second = service.applyPush(ORGANIZATION_ID, SECOND_DELIVERY_ID, REPOSITORY, 7, OTHER_SHA,
+                    THIRD_SHA);
+
+            assertTrue(first);
+            assertTrue(second);
+            assertEquals(THIRD_SHA, pullRequest.getHeadSha());
+            assertEquals(2, pullRequest.getFixRunsUsed());
+        }
+
+        /**
+         * A push delivery that arrives after a later push was recorded names a head before it that is no
+         * longer the recorded one: the head, its CI verdict and the count stay as they are, no delivery is
+         * recorded, and the drop is logged, so the sweep settles the head from GitHub.
+         */
+        @Test
+        void latePush_afterALaterPushWasRecorded_leavesThePullRequestAlone() {
+            pullRequest.setHeadSha(THIRD_SHA);
+            pullRequest.setFixRunsUsed(2);
+            pullRequest.setCiState(AgentPullRequestCiState.GREEN);
+            stubLock();
+
+            boolean moved = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, HEAD_SHA, OTHER_SHA);
+
+            assertFalse(moved);
+            assertEquals(THIRD_SHA, pullRequest.getHeadSha());
+            assertEquals(2, pullRequest.getFixRunsUsed());
+            assertEquals(AgentPullRequestCiState.GREEN, pullRequest.getCiState());
+            verifyNoInteractions(agentPullRequestDeliveryRepository);
+            verify(loggingService).info(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AgentPullRequestServiceLogConstant.PUSH_OUT_OF_ORDER), eq(pullRequest.getId()), eq(DELIVERY_ID),
+                    eq(HEAD_SHA), eq(OTHER_SHA), eq(THIRD_SHA));
+        }
+
+        /**
+         * Two pushes are applied in order, then the first push is sent again under a fresh delivery ID, so
+         * the delivery check cannot know it: it names the head before the first push, which is no longer the
+         * recorded one, so it is dropped, the head stays on the second push and each push counted once.
+         */
+        @Test
+        void replayedPushUnderAFreshDeliveryId_afterALaterPush_countsNothingMore() {
+            String replayDeliveryId = UUID.randomUUID().toString();
+            stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
+            stubSecondDelivery();
+            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, HEAD_SHA, OTHER_SHA);
+            service.applyPush(ORGANIZATION_ID, SECOND_DELIVERY_ID, REPOSITORY, 7, OTHER_SHA, THIRD_SHA);
+
+            boolean replayed = service.applyPush(ORGANIZATION_ID, replayDeliveryId, REPOSITORY, 7, HEAD_SHA,
+                    OTHER_SHA);
+
+            assertFalse(replayed);
+            assertEquals(THIRD_SHA, pullRequest.getHeadSha());
+            assertEquals(2, pullRequest.getFixRunsUsed());
+            verify(agentPullRequestDeliveryRepository, never()).insertIfAbsent(eq(replayDeliveryId), anyString(),
+                    any(), any(), any());
+        }
+
+        /**
+         * An opened delivery names no head before the push, so it cannot show that its head follows the
+         * recorded one: it moves nothing and counts nothing, and the sweep reads the head from GitHub.
+         */
+        @Test
+        void openedDeliveryWithoutAnEarlierHead_leavesTheHeadToTheSweep() {
+            stubLock();
+
+            boolean moved = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, null, OTHER_SHA);
+
+            assertFalse(moved);
+            assertEquals(HEAD_SHA, pullRequest.getHeadSha());
+            assertEquals(0, pullRequest.getFixRunsUsed());
+            verifyNoInteractions(agentPullRequestDeliveryRepository);
         }
 
         /**
@@ -206,7 +289,7 @@ class AgentPullRequestServiceImplUnitTest {
             stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
             when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
 
-            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, OTHER_SHA);
+            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, HEAD_SHA, OTHER_SHA);
 
             assertEquals(maxPushes, pullRequest.getFixRunsUsed());
             verify(agentRunTicketReporter).move(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID,
@@ -225,18 +308,33 @@ class AgentPullRequestServiceImplUnitTest {
             pullRequest.setFixRunsUsed(maxPushes);
             stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
 
-            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, OTHER_SHA);
+            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, HEAD_SHA, OTHER_SHA);
 
             assertEquals(maxPushes + 1, pullRequest.getFixRunsUsed());
             verifyNoInteractions(agentRunTicketReporter);
         }
 
         private void stubDelivery(String event, int inserted) {
+            stubLock();
+            when(agentPullRequestDeliveryRepository.insertIfAbsent(DELIVERY_ID, event, AT, ORGANIZATION_ID,
+                    pullRequest.getId())).thenReturn(inserted);
+        }
+
+        /**
+         * The second push delivery, under its own delivery ID, is new to Kaya.
+         */
+        private void stubSecondDelivery() {
+            when(agentPullRequestDeliveryRepository.insertIfAbsent(SECOND_DELIVERY_ID,
+                    GithubConstant.EVENT_PULL_REQUEST, AT, ORGANIZATION_ID, pullRequest.getId())).thenReturn(1);
+        }
+
+        /**
+         * The pull request number resolves to the agent pull request, and its row is locked open.
+         */
+        private void stubLock() {
             when(agentPullRequestRepository.findIdOf(ORGANIZATION_ID, REPOSITORY, 7))
                     .thenReturn(Optional.of(pullRequest.getId()));
             when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
-            when(agentPullRequestDeliveryRepository.insertIfAbsent(DELIVERY_ID, event, AT, ORGANIZATION_ID,
-                    pullRequest.getId())).thenReturn(inserted);
         }
     }
 
@@ -618,6 +716,25 @@ class AgentPullRequestServiceImplUnitTest {
                     pullRequest.getId().toString());
             verify(agentRunTicketReporter, times(1)).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_AGENT_CONFIGURATION, 7, HEAD_SHA));
+        }
+
+        /**
+         * GitHub shows another head than the recorded one, because its push delivery never came or was
+         * dropped as out of order: the sweep settles that head without a delivery ID, so it records no
+         * delivery, and counts it as one push; a second sweep reads the same head and counts nothing more.
+         */
+        @Test
+        void headMovedOnGithub_isSettledWithoutADeliveryAndCountedOnce() {
+            stubOnGithub(OTHER_SHA, true);
+            filesOnGithub(true, "src/App.java");
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+
+            service.reconcile(pullRequest.getId());
+            service.reconcile(pullRequest.getId());
+
+            assertEquals(OTHER_SHA, pullRequest.getHeadSha());
+            assertEquals(1, pullRequest.getFixRunsUsed());
+            verifyNoInteractions(agentPullRequestDeliveryRepository);
         }
 
         /**
