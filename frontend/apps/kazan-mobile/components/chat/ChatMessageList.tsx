@@ -124,6 +124,11 @@ export type ChatMessageListProps = Pick<
    * own doing and the screen is about to close, so it shows nothing.
    */
   goneExpected?: boolean;
+  /**
+   * The texts of a direct message or group chat, in place of a channel's:
+   * the empty state and the title when it is gone. Undefined in a channel.
+   */
+  directTexts?: { emptyTitle: string; emptyBody: string; gone: string };
 };
 
 const keyExtractor = (item: ChatListItem): string => `${item.kind}:${item.key}`;
@@ -171,6 +176,7 @@ export function ChatMessageList({
   jumpTo = null,
   onJumpHandled,
   goneExpected = false,
+  directTexts,
 }: ChatMessageListProps) {
   const { t } = useTranslation();
   const colors = useThemeColors();
@@ -505,7 +511,9 @@ export function ChatMessageList({
     const gone: boolean = threadId
       ? isApiError(query.error, CHAT_ERROR_CODES.threadNotFound)
       : isApiError(query.error, CHAT_ERROR_CODES.channelNotFound);
-    const goneTitle: string = threadId ? t("chatThreadNotFound") : t("chatChannelNotFound");
+    const goneTitle: string = threadId
+      ? t("chatThreadNotFound")
+      : (directTexts?.gone ?? t("chatChannelNotFound"));
     if (gone && goneExpected) return <View className="flex-1" />;
     return (
       <View className="flex-1 justify-center">
@@ -529,8 +537,8 @@ export function ChatMessageList({
     ) : (
       <EmptyState
         icon={MessageSquare}
-        title={t("chatNoMessagesTitle")}
-        message={t("chatNoMessagesBody")}
+        title={directTexts?.emptyTitle ?? t("chatNoMessagesTitle")}
+        message={directTexts?.emptyBody ?? t("chatNoMessagesBody")}
       />
     );
     return (

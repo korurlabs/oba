@@ -330,13 +330,14 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         ChatTokens tokens = chatTokenParser.parse(content);
         Map<UUID, Ticket> ticketsById = resolveTickets(user, organizationId, tokens);
         // The source was read under the caller's channel access, so its files are theirs to copy.
+        // Every copy counts as a send; all of them are taken at once, before anything is read or written.
+        chatSendRateLimiter.acquire(user.getId(), targets.size());
         List<AttachmentContent> files = attachmentQueryService.getEntityAttachmentContents(organizationId,
                 StorageEntityType.CHAT_MESSAGE, source.getId());
         chatValidator.ensureWithinLimits(user.getId(), content, files.size(), tokens, null, null);
 
         List<ChatMessageResponse> forwarded = new ArrayList<>();
         for (ChatChannel target : targets) {
-            chatSendRateLimiter.acquire(user.getId());
             ChatMessage message = chatMessageMapper.toEntity(new ChatMessageCreateRequest(content, target.getId(),
                     null, null, null, null, UUID.randomUUID().toString()));
             message.setForwarded(true);
@@ -435,11 +436,12 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Transactional
     public void deleteMessage(User user, UUID organizationId, UUID messageId) {
         ChatMessage message = chatValidator.ensureMessageExists(organizationId, messageId);
-        chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), message.getChannelId());
+        ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(),
+                message.getChannelId());
         chatValidator.ensureNotSystemMessage(message);
         chatValidator.ensureNotDailyUpdate(message);
         chatValidator.ensureNotPullRequestShare(message);
-        chatValidator.ensureCanDelete(message, user, findRole(organizationId, user));
+        chatValidator.ensureCanDelete(message, user, moderatorRole(organizationId, user, channel));
 
         softDelete(message);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_MESSAGE_DELETED, messageId);
@@ -449,9 +451,10 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Transactional
     public ChatMessageResponse setPinned(User user, UUID organizationId, UUID messageId, boolean pinned) {
         ChatMessage message = chatValidator.ensureMessageExists(organizationId, messageId);
-        chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), message.getChannelId());
+        ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(),
+                message.getChannelId());
         chatValidator.ensureNotSystemMessage(message);
-        chatValidator.ensureCanPin(message, user, findRole(organizationId, user));
+        chatValidator.ensureCanPin(message, user, moderatorRole(organizationId, user, channel));
 
         if (pinned == (message.getPinnedAt() != null)) {
             return chatMessageMapperHelper.toResponse(message, user, organizationId, null);
@@ -582,6 +585,16 @@ public class ChatMessageServiceImpl implements ChatMessageService {
      * The user's role in the organization, for the rules that let owners and
      * admins act on other members' messages; null when the user is no member.
      */
+    /**
+     * The role that lets a user delete or pin other people's messages in a
+     * channel: the organization role in a channel, none in a direct message
+     * or group chat, where owners and admins have no say over the members'
+     * messages and only the author acts on a message.
+     */
+    private OrganizationMemberRole moderatorRole(UUID organizationId, User user, ChatChannel channel) {
+        return channel.getVisibility() == ChatChannelVisibility.DIRECT ? null : findRole(organizationId, user);
+    }
+
     private OrganizationMemberRole findRole(UUID organizationId, User user) {
         return organizationMemberQueryService.findMember(organizationId, user.getId())
                 .map(OrganizationMember::getRole)

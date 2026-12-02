@@ -24,7 +24,9 @@ import {
 } from "@/hooks/queries/chatDirect";
 import { useOnlineWriteGuard } from "@/hooks/useOnlineWriteGuard";
 import { useTranslation } from "@/i18n";
+import { isApiError } from "@/lib/api";
 import {
+  CHAT_ERROR_CODES,
   CHAT_GROUP_MAX_MEMBERS,
   CHAT_GROUP_NAME_MAX,
   type ChatDirectConversation,
@@ -120,7 +122,13 @@ export default function GroupInfoSheet() {
     ]);
   };
 
+  // Deleted, left or removed: React Query keeps the last data, so this is checked before it.
+  const gone: boolean = query.isError && isApiError(query.error, CHAT_ERROR_CODES.channelNotFound);
+
   const body = (() => {
+    if (gone) {
+      return <EmptyState title={t("chatDirectGone")} className="mt-8" />;
+    }
     if (!group) {
       if (query.isError) {
         return (

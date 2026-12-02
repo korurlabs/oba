@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan Add Direct Messages
--- V1_2_154__Kazan_Add_Direct_Messages.sql
+-- V1_2_155__Kazan_Add_Direct_Messages.sql
 --
 -- Direct messages and group chats are chat channels with the DIRECT
 -- visibility, so messages, files, reactions, pins, read positions, unread
@@ -54,7 +54,8 @@ ALTER TABLE kazan.chat_channels
     ADD COLUMN direct_kind kazan_chat_direct_kind_enum NULL,
     ADD COLUMN direct_key VARCHAR(80) NULL,
     ADD CONSTRAINT chat_channels_direct_kind_ck CHECK ((visibility = 'DIRECT') = (direct_kind IS NOT NULL)),
-    ADD CONSTRAINT chat_channels_direct_key_ck CHECK ((direct_kind = 'ONE_TO_ONE') = (direct_key IS NOT NULL));
+    ADD CONSTRAINT chat_channels_direct_key_ck
+        CHECK ((direct_kind IS NOT DISTINCT FROM 'ONE_TO_ONE') = (direct_key IS NOT NULL));
 
 ALTER TABLE kazan.chat_messages
     ADD COLUMN system_event kazan_chat_system_event_enum NULL,

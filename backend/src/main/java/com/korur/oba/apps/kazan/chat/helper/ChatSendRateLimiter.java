@@ -71,6 +71,20 @@ public class ChatSendRateLimiter {
      * @throws TooManyRequestsException GEN_API_004 when the user sends too fast
      */
     public void acquire(UUID userId) {
+        acquire(userId, 1);
+    }
+
+    /**
+     * Counts count sends of the user at once, or refuses all of them when
+     * fewer than count slots are left in the window. A forward to several
+     * conversations takes its slots this way before it writes anything, so it
+     * is never refused halfway.
+     *
+     * @param userId the sender
+     * @param count  how many sends to count, at least 1
+     * @throws TooManyRequestsException GEN_API_004 when the user sends too fast
+     */
+    public void acquire(UUID userId, int count) {
         Instant now = clock.instant();
         Instant windowStart = now.minusMillis(properties.getWindowMs());
         AtomicBoolean allowed = new AtomicBoolean(false);
@@ -81,8 +95,10 @@ public class ChatSendRateLimiter {
             while (!times.isEmpty() && !times.peekFirst().isAfter(windowStart)) {
                 times.pollFirst();
             }
-            if (times.size() < properties.getMax()) {
-                times.addLast(now);
+            if (times.size() + count <= properties.getMax()) {
+                for (int i = 0; i < count; i++) {
+                    times.addLast(now);
+                }
                 allowed.set(true);
             }
             return times.isEmpty() ? null : times;

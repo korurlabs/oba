@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.chat.repository;
 
 // 1. Framework-level
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -41,6 +43,22 @@ public interface ChatChannelRepository extends SoftDeleteRepository<ChatChannel,
      * @return the channel, empty when it is absent, deleted or of another organization
      */
     Optional<ChatChannel> findByIdAndOrganizationId(UUID id, UUID organizationId);
+
+    /**
+     * Reads a channel of an organization with a row lock held until the
+     * transaction ends (PESSIMISTIC_WRITE, a SELECT ... FOR UPDATE in
+     * PostgreSQL). Every change of a group chat takes it first, so changes of
+     * one group run one after the other and each sees the members the one
+     * before left.
+     *
+     * @param id             the channel identifier
+     * @param organizationId the organization that owns the channel
+     * @return the locked channel, or empty when the organization has none with the id
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM ChatChannel c WHERE c.id = :id AND c.organizationId = :organizationId")
+    Optional<ChatChannel> findByIdAndOrganizationIdForUpdate(@Param("id") UUID id,
+                                                            @Param("organizationId") UUID organizationId);
 
     /**
      * Finds the live channels of an organization in creation order, the order

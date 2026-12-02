@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan Add Direct Chat Visibility
--- V1_2_153__Kazan_Add_Direct_Chat_Visibility.sql
+-- V1_2_154__Kazan_Add_Direct_Chat_Visibility.sql
 --
 -- A DIRECT channel is a direct message between two people or a group chat:
 -- only the users on its member list read it, as for a PRIVATE channel, but it

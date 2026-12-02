@@ -400,13 +400,6 @@ function MessageBubble({
 }
 
 /**
- * One message of a channel. Others' messages sit on the left with the
- * author's avatar, the reader's own on the right without one, each in its
- * bubble; then the quoted reply, a daily update or pull request card,
- * files, reactions and the thread summary on the same side. A message that
- * mentions or answers the reader is highlighted.
- */
-/**
  * A group's record of a change (created, people added or removed, renamed,
  * a new owner): one centred line between the messages, which nobody answers.
  */
@@ -432,6 +425,13 @@ function ChatSystemRow({
   );
 }
 
+/**
+ * One message of a channel. Others' messages sit on the left with the
+ * author's avatar, the reader's own on the right without one, each in its
+ * bubble; then the quoted reply, a daily update or pull request card,
+ * files, reactions and the thread summary on the same side. A message that
+ * mentions or answers the reader is highlighted.
+ */
 function ChatMessageRowImpl({
   message,
   grouped,

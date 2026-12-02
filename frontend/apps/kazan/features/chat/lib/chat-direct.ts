@@ -312,8 +312,7 @@ export function parseChatBubbleAnchor(raw: string | null): ChatBubbleAnchor | nu
       return null;
     }
     return { h, dx: Math.max(0, dx), v, dy: Math.max(0, dy) };
-  } catch {
-    // An anchor that is no JSON is no anchor; the bubble starts in its corner.
-  }
+    // eslint-disable-next-line no-empty -- reason: a stored anchor that is not JSON is no anchor, so the bubble starts in its corner
+  } catch {}
   return null;
 }

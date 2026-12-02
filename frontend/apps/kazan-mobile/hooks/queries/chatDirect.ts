@@ -33,8 +33,12 @@ function requireOrgId(orgId: string | null): string {
   return orgId;
 }
 
-/** A refused write is toasted with the server's message, in the reader's language. */
+/**
+ * A refused write is toasted with the server's message, in the reader's
+ * language. The requests are silent, so this is the only toast.
+ */
 function toastError(error: Error): void {
+  console.warn("[chat-direct] write failed", error.message);
   toast.error(error.message.trim() !== "" ? error.message : translate("apiErrorGeneric"));
 }
 
@@ -173,6 +177,9 @@ function useEndChatGroup(end: (channelId: string) => Promise<void>) {
       const organizationId: string = requireOrgId(orgId);
       queryClient.removeQueries({ queryKey: chatKeys.channel(organizationId, channelId) });
       queryClient.removeQueries({ queryKey: chatKeys.direct(organizationId, channelId) });
+      queryClient.removeQueries({
+        queryKey: chatKeys.channelReadReceipts(organizationId, channelId),
+      });
       await refreshDirect(queryClient, organizationId);
     },
     onError: toastError,
@@ -212,9 +219,12 @@ export function useChatDirectSearch(q: string) {
   return useQuery<ChatMessageResponse[]>({
     queryKey: [...chatKeys.directAll(orgId ?? ""), "search", text],
     queryFn: async () =>
-      (await searchChatMessages({ q: text, channelId: null, authorId: null, direct: true }, undefined))
-        .items,
+      (
+        await searchChatMessages(
+          { q: text, channelId: null, authorId: null, direct: true },
+          undefined
+        )
+      ).items,
     enabled: !!orgId && text.length >= CHAT_SEARCH_MIN,
   });
 }
-

@@ -4,19 +4,18 @@ import { useCallback, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { AlertCircle, Info, Loader2, MessageCircle } from "lucide-react";
-import { isApiError } from "@oba/shared/api/axios";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { UserAvatar, UserAvatarStack } from "@/components/ui/user-avatar";
 import { ChatReadableChannelProvider } from "../../hooks/use-chat-channels";
-import { useChatDirectConversation } from "../../hooks/use-chat-direct";
+import { useChatDirectConversation, useChatDirectGone } from "../../hooks/use-chat-direct";
 import { CHAT_KEYS } from "../../hooks/query-keys";
 import { useChatMeId, useChatOrganizationId } from "../../hooks/use-chat-messages";
 import { useChatRealtime } from "../../hooks/use-chat-realtime";
 import { useChatUnreadMarker } from "../../hooks/use-mark-read";
 import { useTypingUsers } from "../../hooks/use-typing-users";
 import { chatDirectPanel } from "../../lib/chat-direct-panel";
-import { CHAT_ERROR_CODES, ChatDirectKind, type ChatMessageResponse, type ChatSignal } from "../../schemas";
+import { ChatDirectKind, type ChatMessageResponse, type ChatSignal } from "../../schemas";
 import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "../chat-composer";
 import { ChatConnectionBanner } from "../chat-connection-banner";
 import { ChatMessageActionsProvider } from "../chat-message-actions";
@@ -47,6 +46,8 @@ export function ChatDirectConversation({
   const t = useTranslations("chat.direct");
   const meId = useChatMeId();
   const { data: conversation, isPending, isError, error } = useChatDirectConversation(channelId);
+  // Deleted, left or removed: React Query keeps the last data, so this is checked before it.
+  const gone = useChatDirectGone(channelId, isError, error);
   const display = useChatDirectDisplay(meId);
   const canWrite = useChatCanWrite();
 
@@ -90,12 +91,11 @@ export function ChatDirectConversation({
 
   const back = () => chatDirectPanel.inbox();
 
-  if (!conversation) {
-    const gone = isError && isApiError(error, CHAT_ERROR_CODES.channelNotFound);
+  if (gone || !conversation) {
     return (
       <>
         <ChatDirectHeader title={t("title")} onBack={back} onClose={onClose} />
-        {isPending ? (
+        {isPending && !gone ? (
           <div className="text-muted-foreground flex flex-1 items-center justify-center gap-2 text-xs">
             <Loader2 className="h-4 w-4 animate-spin" />
             {t("loading")}

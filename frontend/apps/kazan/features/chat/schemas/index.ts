@@ -119,7 +119,9 @@ const CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST = [
 
 export type ChatChannelDialogErrorCode = (typeof CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST)[number];
 
-export const CHAT_CHANNEL_DIALOG_ERROR_CODES: ReadonlySet<string> = new Set<string>(CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST);
+export const CHAT_CHANNEL_DIALOG_ERROR_CODES: ReadonlySet<string> = new Set<string>(
+  CHAT_CHANNEL_DIALOG_ERROR_CODE_LIST,
+);
 
 /** True when the code is one of `CHAT_CHANNEL_DIALOG_ERROR_CODES`. */
 export function isChatChannelDialogErrorCode(code: string): code is ChatChannelDialogErrorCode {
@@ -198,15 +200,14 @@ export const ChatChannelPurposeSchema = z.enum(["GENERAL", "DAILY_UPDATES", "PUL
 export type ChatChannelPurpose = z.infer<typeof ChatChannelPurposeSchema>;
 export const ChatChannelPurpose = ChatChannelPurposeSchema.enum;
 
-/** `PUBLIC`: every member of the organization reads it; `PRIVATE`: only the users on its member list. */
+/**
+ * `PUBLIC`: every member of the organization reads it; `PRIVATE`: only the users on its member list;
+ * `DIRECT`: a direct message or group chat, read by its members only.
+ */
 export const ChatChannelVisibilitySchema = z.enum(["PUBLIC", "PRIVATE", "DIRECT"]);
 export type ChatChannelVisibility = z.infer<typeof ChatChannelVisibilitySchema>;
 export const ChatChannelVisibility = ChatChannelVisibilitySchema.enum;
 
-/**
- * The effective status of a thread. `ARCHIVED` covers an archive by hand and
- * one by inactivity; `CLOSED` is read-only and never archives by itself.
- */
 /** ONE_TO_ONE: a direct message between two people. GROUP: a group chat its owner manages. */
 export const ChatDirectKindSchema = z.enum(["ONE_TO_ONE", "GROUP"]);
 export type ChatDirectKind = z.infer<typeof ChatDirectKindSchema>;
@@ -232,6 +233,10 @@ export const CHAT_GROUP_NAME_MAX = 80;
 /** Most conversations one forward reaches. */
 export const CHAT_FORWARD_MAX_TARGETS = 5;
 
+/**
+ * The effective status of a thread. `ARCHIVED` covers an archive by hand and
+ * one by inactivity; `CLOSED` is read-only and never archives by itself.
+ */
 export const ChatThreadStatusSchema = z.enum(["ACTIVE", "CLOSED", "ARCHIVED"]);
 export type ChatThreadStatus = z.infer<typeof ChatThreadStatusSchema>;
 export const ChatThreadStatus = ChatThreadStatusSchema.enum;
@@ -285,6 +290,20 @@ export const chatMessageCreateRequestSchema = z.object({
   dailyUpdateId: z.string().nullable().optional(),
   replyToMessageId: z.string().nullable().optional(),
   clientNonce: z.string().min(1).max(CHAT_CLIENT_NONCE_MAX),
+});
+
+/** A group chat: an optional name and the other people in it (the creator joins on its own). */
+export const chatGroupCreateRequestSchema = z.object({
+  name: z.string().max(CHAT_GROUP_NAME_MAX).nullable(),
+  userIds: z
+    .array(z.string())
+    .min(CHAT_GROUP_MIN_OTHERS)
+    .max(CHAT_GROUP_MAX_MEMBERS - 1),
+});
+
+/** The conversations a message is forwarded to. */
+export const chatMessageForwardRequestSchema = z.object({
+  channelIds: z.array(z.string()).min(1).max(CHAT_FORWARD_MAX_TARGETS),
 });
 
 export const chatMessageUpdateRequestSchema = z.object({
@@ -384,9 +403,7 @@ export const chatTypingRequestSchema = z.object({
 // server, which answers 422 `KAZ_VAL_043` for the same cases.
 
 /** A browser `File`; checked without referencing `File` at import time, so the module loads on the server. */
-const fileSchema = z.custom<File>(
-  (value) => typeof File !== "undefined" && value instanceof File,
-);
+const fileSchema = z.custom<File>((value) => typeof File !== "undefined" && value instanceof File);
 
 /**
  * The composer's content (markdown with tokens, as sent) and files. Text or
@@ -869,13 +886,8 @@ export type ChatChannelResponse = z.infer<typeof chatChannelResponseSchema>;
 export type ChatUnreadResponse = z.infer<typeof chatUnreadResponseSchema>;
 export type ChatMemberResponse = z.infer<typeof chatMemberResponseSchema>;
 export type ChatDirectConversationResponse = z.infer<typeof chatDirectConversationResponseSchema>;
-export interface ChatGroupCreateRequest {
-  name: string | null;
-  userIds: string[];
-}
-export interface ChatMessageForwardRequest {
-  channelIds: string[];
-}
+export type ChatGroupCreateRequest = z.infer<typeof chatGroupCreateRequestSchema>;
+export type ChatMessageForwardRequest = z.infer<typeof chatMessageForwardRequestSchema>;
 export type ChatReadReceiptResponse = z.infer<typeof chatReadReceiptResponseSchema>;
 export type ChatReadReceiptsResponse = z.infer<typeof chatReadReceiptsResponseSchema>;
 export type ChatReadReceiptSignal = z.infer<typeof chatReadReceiptSignalSchema>;

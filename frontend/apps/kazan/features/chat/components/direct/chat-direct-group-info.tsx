@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Check, Crown, Loader2, LogOut, Pencil, Trash2, UserMinus, UserPlus } from "lucide-react";
+import { AlertCircle, Check, Crown, Loader2, LogOut, Pencil, Trash2, UserMinus, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -23,6 +23,7 @@ import {
   useLeaveChatGroup,
   useRemoveChatGroupMember,
   useRenameChatGroup,
+  useChatDirectGone,
 } from "../../hooks/use-chat-direct";
 import { useChatMeId } from "../../hooks/use-chat-messages";
 import { chatUserName } from "../../lib/chat-direct";
@@ -41,7 +42,9 @@ type Confirm = { kind: "leave" } | { kind: "delete" } | { kind: "remove"; userId
 export function ChatDirectGroupInfo({ channelId, onClose }: { channelId: string; onClose: () => void }) {
   const t = useTranslations("chat.direct");
   const meId = useChatMeId();
-  const { data: group } = useChatDirectConversation(channelId);
+  const { data: group, isError, error } = useChatDirectConversation(channelId);
+  // Deleted, left or removed: React Query keeps the last data, so this is checked before it.
+  const gone = useChatDirectGone(channelId, isError, error);
   const display = useChatDirectDisplay(meId);
   const rename = useRenameChatGroup();
   const remove = useRemoveChatGroupMember();
@@ -52,6 +55,20 @@ export function ChatDirectGroupInfo({ channelId, onClose }: { channelId: string;
   const [confirm, setConfirm] = useState<Confirm | null>(null);
 
   const back = () => chatDirectPanel.show({ kind: "conversation", id: channelId });
+  if (gone || (isError && !group)) {
+    return (
+      <>
+        <ChatDirectHeader title={t("info")} onBack={() => chatDirectPanel.inbox()} onClose={onClose} />
+        <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center">
+          <AlertCircle className="text-destructive h-6 w-6" />
+          <p className="text-foreground text-sm">{gone ? t("gone") : t("loadError")}</p>
+          <Button variant="outline" size="sm" onClick={() => chatDirectPanel.inbox()}>
+            {t("backToInbox")}
+          </Button>
+        </div>
+      </>
+    );
+  }
   if (!group) {
     return (
       <>
@@ -66,8 +83,7 @@ export function ChatDirectGroupInfo({ channelId, onClose }: { channelId: string;
 
   const owner = group.ownerId === meId;
   const title = display.title(group);
-  const saveName = () =>
-    rename.mutate({ channelId, name: name.trim() }, { onSuccess: () => setEditingName(false) });
+  const saveName = () => rename.mutate({ channelId, name: name.trim() }, { onSuccess: () => setEditingName(false) });
 
   const runConfirmed = () => {
     if (!confirm) return;
@@ -166,43 +182,43 @@ export function ChatDirectGroupInfo({ channelId, onClose }: { channelId: string;
             {[...group.memberIds]
               .sort((a, b) => Number(b === group.ownerId) - Number(a === group.ownerId))
               .map((userId) => {
-              const user = group.users[userId];
-              const memberName = chatUserName(user) || t("unknownMember");
-              const isOwner = userId === group.ownerId;
-              return (
-                <li key={userId} className="flex items-center gap-3 px-4 py-2">
-                  <UserAvatar
-                    user={{
-                      firstName: user?.firstName ?? undefined,
-                      lastName: user?.lastName ?? undefined,
-                      email: user?.email ?? undefined,
-                    }}
-                    size="sm"
-                    showName={false}
-                  />
-                  <span className="text-foreground min-w-0 flex-1 truncate text-sm">
-                    {userId === meId ? t("me", { name: memberName }) : memberName}
-                  </span>
-                  {isOwner && (
-                    <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
-                      <Crown className="h-3.5 w-3.5" aria-hidden />
-                      {t("owner")}
+                const user = group.users[userId];
+                const memberName = chatUserName(user) || t("unknownMember");
+                const isOwner = userId === group.ownerId;
+                return (
+                  <li key={userId} className="flex items-center gap-3 px-4 py-2">
+                    <UserAvatar
+                      user={{
+                        firstName: user?.firstName ?? undefined,
+                        lastName: user?.lastName ?? undefined,
+                        email: user?.email ?? undefined,
+                      }}
+                      size="sm"
+                      showName={false}
+                    />
+                    <span className="text-foreground min-w-0 flex-1 truncate text-sm">
+                      {userId === meId ? t("me", { name: memberName }) : memberName}
                     </span>
-                  )}
-                  {owner && userId !== meId && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={() => setConfirm({ kind: "remove", userId, name: memberName })}
-                      aria-label={t("remove", { name: memberName })}
-                      title={t("remove", { name: memberName })}
-                    >
-                      <UserMinus />
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
+                    {isOwner && (
+                      <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
+                        <Crown className="h-3.5 w-3.5" aria-hidden />
+                        {t("owner")}
+                      </span>
+                    )}
+                    {owner && userId !== meId && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => setConfirm({ kind: "remove", userId, name: memberName })}
+                        aria-label={t("remove", { name: memberName })}
+                        title={t("remove", { name: memberName })}
+                      >
+                        <UserMinus />
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
           </ul>
         </section>
         <section className="border-border mt-2 flex flex-col border-t py-2">

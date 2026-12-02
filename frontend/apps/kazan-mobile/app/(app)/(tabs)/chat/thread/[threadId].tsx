@@ -281,6 +281,12 @@ export default function ThreadScreen() {
     [meId, role, closed, router]
   );
 
+  // Stable, so the memoized rows do not render again on every typing or presence signal.
+  const onOpenAuthor = React.useCallback(
+    (userId: string) => router.push({ pathname: "/chat/user", params: { userId } }),
+    [router]
+  );
+
   const onOpenAttachment = React.useCallback(
     (message: ChatMessageResponse, attachment: ChatAttachmentResponse) => {
       router.push({
@@ -424,9 +430,7 @@ export default function ThreadScreen() {
             onLongPress={onLongPress}
             onSwipeReply={canWrite && !closed ? onSwipeReply : undefined}
             onOpenAttachment={onOpenAttachment}
-            onOpenAuthor={(userId: string) =>
-              router.push({ pathname: "/chat/user", params: { userId } })
-            }
+            onOpenAuthor={onOpenAuthor}
             onReactionPress={canWrite ? onReactionPress : undefined}
             outboxText={outboxText}
             jumpTo={jumpTarget}

@@ -10,6 +10,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Text } from "@/components/ui/text";
+import { toast } from "@/components/ui/toast";
 import { TextField } from "@/components/ui/text-field";
 import { useChatMeId, useChatMembers } from "@/hooks/queries/chat";
 import { useOpenChatDirect } from "@/hooks/queries/chatDirect";
@@ -41,8 +42,10 @@ const ROLE_LABEL: Record<string, TranslationKey> = {
 export default function ChatUserSheet() {
   const { t } = useTranslation();
   const router = useRouter();
-  const params = useLocalSearchParams<{ userId: string }>();
+  const params = useLocalSearchParams<{ userId: string; channelId?: string }>();
   const userId: string = params.userId ?? "";
+  // The direct conversation the sheet was opened from, if any.
+  const fromChannelId: string | null = params.channelId || null;
   const meId: string | undefined = useChatMeId();
   const members = useChatMembers();
   const openDirect = useOpenChatDirect();
@@ -70,6 +73,11 @@ export default function ChatUserSheet() {
             replyToMessageId: null,
             files: [],
           });
+        }
+        // Opened from this very conversation: back to it, not a second copy of it.
+        if (conversation.id === fromChannelId) {
+          router.back();
+          return;
         }
         router.replace({
           pathname: "/chat/direct/[channelId]",
@@ -137,7 +145,16 @@ export default function ChatUserSheet() {
             <ListRow
               icon={Mail}
               title={member.email}
-              onPress={() => void Linking.openURL(`mailto:${member.email}`)}
+              onPress={() =>
+                Linking.openURL(`mailto:${member.email}`).catch((error: unknown) => {
+                  // No mail app on the device: say so instead of doing nothing.
+                  console.warn(
+                    "[chat-user] opening a mail link failed",
+                    error instanceof Error ? error.message : error
+                  );
+                  toast.error(t("chatOpenLinkFailed"));
+                })
+              }
             />
           </ListSection>
         ) : null}

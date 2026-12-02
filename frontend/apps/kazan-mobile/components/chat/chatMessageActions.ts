@@ -71,7 +71,8 @@ export function chatMessageActions(
   // A system message of a group records a change; nobody acts on it.
   if (message.deleted || message.systemEvent) return [];
   const canWrite: boolean = chatCanWrite(rights.role);
-  const canModerate: boolean = chatCanModerate(rights.role);
+  // In a direct message or group chat only the author pins or deletes a message.
+  const canModerate: boolean = chatCanModerate(rights.role) && !rights.direct;
   const own: boolean = !!rights.meId && message.author?.userId === rights.meId;
   const summary: string | null = chatEntrySummary(message);
   const hasText: boolean =

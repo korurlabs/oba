@@ -1,14 +1,14 @@
 import { Stack, useRouter } from "expo-router";
 import { MessageCircle, SquarePen } from "lucide-react-native";
 import * as React from "react";
-import { ScrollView, View } from "react-native";
+import { FlatList, ScrollView, View } from "react-native";
 
 import { chatMemberName, chatMessageSnippet } from "@/components/chat/chatDisplay";
 import { chatUserName } from "@/components/chat/chatDirectModel";
 import { ChatDirectRow } from "@/components/chat/ChatDirectRow";
 import { useChatDirectDisplay } from "@/components/chat/useChatDirectDisplay";
 import { EmptyState } from "@/components/kazan/EmptyState";
-import { ListRow, ListSection } from "@/components/kazan/List";
+import { ListRow, ListSection, ListSectionRow } from "@/components/kazan/List";
 import { SearchField } from "@/components/kazan/SearchField";
 import { IconButton } from "@/components/ui/icon-button";
 import { SkeletonRow } from "@/components/ui/skeleton";
@@ -127,31 +127,16 @@ export default function ChatDirectInboxScreen() {
       );
     }
     if (!needle) {
-      if (all.length === 0) {
-        return (
-          <EmptyState
-            icon={MessageCircle}
-            title={t("chatDirectEmptyTitle")}
-            message={t("chatDirectEmptyDescription")}
-            actionLabel={t("chatDirectNewMessage")}
-            onAction={() => router.push("/chat/new-direct")}
-            className="mt-16"
-          />
-        );
-      }
+      // Not searching, with conversations: the FlatList below draws them.
       return (
-        <ListSection>
-          {all.map((conversation) => (
-            <ChatDirectRow
-              key={conversation.id}
-              conversation={conversation}
-              display={display}
-              meId={meId}
-              unread={unread.byId.get(conversation.id) ?? 0}
-              onPress={() => open(conversation.id)}
-            />
-          ))}
-        </ListSection>
+        <EmptyState
+          icon={MessageCircle}
+          title={t("chatDirectEmptyTitle")}
+          message={t("chatDirectEmptyDescription")}
+          actionLabel={t("chatDirectNewMessage")}
+          onAction={() => router.push("/chat/new-direct")}
+          className="mt-16"
+        />
       );
     }
     const searching: boolean = needle.length >= CHAT_SEARCH_MIN;
@@ -234,6 +219,38 @@ export default function ChatDirectInboxScreen() {
     );
   })();
 
+  const searchField = (
+    <SearchField label={t("chatDirectSearch")} value={text} onChangeText={setText} />
+  );
+
+  // Every conversation, which can be hundreds: a FlatList renders only those on screen.
+  if (!needle && all.length > 0) {
+    return (
+      <View className="flex-1 bg-screen">
+        {header}
+        <FlatList
+          data={all}
+          keyExtractor={(conversation) => conversation.id}
+          contentInsetAdjustmentBehavior="automatic"
+          keyboardShouldPersistTaps="handled"
+          contentContainerClassName="pb-10 pt-3"
+          ListHeaderComponent={<View className="pb-6">{searchField}</View>}
+          renderItem={({ item, index }) => (
+            <ListSectionRow index={index} count={all.length}>
+              <ChatDirectRow
+                conversation={item}
+                display={display}
+                meId={meId}
+                unread={unread.byId.get(item.id) ?? 0}
+                onPress={() => open(item.id)}
+              />
+            </ListSectionRow>
+          )}
+        />
+      </View>
+    );
+  }
+
   return (
     <View className="flex-1 bg-screen">
       {header}
@@ -242,7 +259,7 @@ export default function ChatDirectInboxScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="gap-6 pb-10 pt-3"
       >
-        <SearchField label={t("chatDirectSearch")} value={text} onChangeText={setText} />
+        {searchField}
         {body}
       </ScrollView>
     </View>

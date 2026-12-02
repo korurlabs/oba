@@ -184,6 +184,34 @@ class ChatDirectIT extends AbstractTenantIT {
     }
 
     @Test
+    void ownerOrAdminInADirectConversation_cannotDeleteOrPinAnotherMembersMessage() throws Exception {
+        // Arrange: the organization's admin in a direct message, its owner in a group
+        String direct = openDirect(admin, memberId);
+        String inDirect = send(member, direct, "only I decide on this one");
+        String group = createGroup(owner, "Owners too", memberId, extra.getUser().getId().toString());
+        String inGroup = send(member, group, "nor on this one");
+
+        // Act & Assert: neither the admin nor the owner deletes or pins the member's messages
+        mockMvc.perform(in(tenant, delete("/kazan/chat/messages/" + inDirect), admin, null))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_007"));
+        mockMvc.perform(in(tenant, put("/kazan/chat/messages/" + inDirect + "/pin"), admin, null))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_006"));
+        mockMvc.perform(in(tenant, delete("/kazan/chat/messages/" + inGroup), owner, null))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_007"));
+        mockMvc.perform(in(tenant, put("/kazan/chat/messages/" + inGroup + "/pin"), owner, null))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("KAZ_SEC_006"));
+        // The author still does both.
+        mockMvc.perform(in(tenant, put("/kazan/chat/messages/" + inDirect + "/pin"), member, null))
+                .andExpect(status().isOk());
+        mockMvc.perform(in(tenant, delete("/kazan/chat/messages/" + inGroup), member, null))
+                .andExpect(status().is2xxSuccessful());
+    }
+
+    @Test
     void directMessage_hasNoThreadsAndCannotBeLeft() throws Exception {
         // Arrange
         String channelId = openDirect(member, adminId);

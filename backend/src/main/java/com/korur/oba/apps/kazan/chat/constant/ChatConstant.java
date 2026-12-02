@@ -606,6 +606,18 @@ public final class ChatConstant {
      */
     public static final int MAX_GROUP_NAME_LENGTH = 80;
 
+    /** Why a direct message or group was refused: the caller named themself. */
+    public static final String REASON_SELF = "self";
+
+    /** Why a direct message or group was refused: a person left the organization meanwhile. */
+    public static final String REASON_VANISHED = "vanished";
+
+    /** Why a group was refused: too few or too many people. */
+    public static final String REASON_SIZE = "size";
+
+    /** Why a direct message or group was refused: a person who cannot take part (a guest, an agent, no Kazan). */
+    public static final String REASON_PARTICIPANT = "participant";
+
     /**
      * Most conversations the inbox lists, most recent activity first.
      */

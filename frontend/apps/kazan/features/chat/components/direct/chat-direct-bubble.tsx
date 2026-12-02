@@ -40,18 +40,16 @@ function storedAnchor(): ChatBubbleAnchor {
   let raw: string | null = null;
   try {
     raw = window.localStorage.getItem(ANCHOR_KEY);
-  } catch {
-    // Storage refused (a private window): the bubble starts in its corner.
-  }
+    // eslint-disable-next-line no-empty -- reason: storage refused (a private window): the bubble starts in its corner
+  } catch {}
   return parseChatBubbleAnchor(raw) ?? chatBubbleAnchor(defaultChatBubble(BUBBLE, viewport()), BUBBLE, viewport());
 }
 
 function storeAnchor(anchor: ChatBubbleAnchor): void {
   try {
     window.localStorage.setItem(ANCHOR_KEY, JSON.stringify(anchor));
-  } catch {
-    // Storage refused: the bubble keeps its place until the page reloads.
-  }
+    // eslint-disable-next-line no-empty -- reason: storage refused (a private window): the bubble keeps its place until the page reloads
+  } catch {}
 }
 
 /** The toolbar entry's box, which the pinned panel opens under; null when the top bar does not show it. */

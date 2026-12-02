@@ -174,7 +174,6 @@ export type ChatChannelVisibility = z.infer<typeof ChatChannelVisibilitySchema>;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- reason: the enum's type and its value map share one name.
 export const ChatChannelVisibility = ChatChannelVisibilitySchema.enum;
 
-/** `ARCHIVED` covers an archive by hand and one by inactivity; `CLOSED` is read-only. */
 /** ONE_TO_ONE: a direct message between two people. GROUP: a group chat its owner manages. */
 export const ChatDirectKindSchema = z.enum(["ONE_TO_ONE", "GROUP"]);
 export type ChatDirectKind = z.infer<typeof ChatDirectKindSchema>;
@@ -202,6 +201,7 @@ export const CHAT_FORWARD_MAX_TARGETS = 5;
 /** How many direct conversations Chat home lists before "See all". */
 export const CHAT_HOME_DIRECT_ROWS = 5;
 
+/** `ARCHIVED` covers an archive by hand and one by inactivity; `CLOSED` is read-only. */
 export const ChatThreadStatusSchema = z.enum(["ACTIVE", "CLOSED", "ARCHIVED"]);
 export type ChatThreadStatus = z.infer<typeof ChatThreadStatusSchema>;
 // eslint-disable-next-line @typescript-eslint/no-redeclare -- reason: the enum's type and its value map share one name.

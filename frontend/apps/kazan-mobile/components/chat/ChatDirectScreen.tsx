@@ -157,6 +157,13 @@ export function ChatDirectScreen() {
     [meId, role, router]
   );
 
+  // Stable, so the memoized rows do not render again on every typing or presence signal.
+  // The conversation goes along, so Message on the sheet returns here instead of opening it twice.
+  const onOpenAuthor = React.useCallback(
+    (userId: string) => router.push({ pathname: "/chat/user", params: { userId, channelId } }),
+    [router, channelId]
+  );
+
   const onOpenAttachment = React.useCallback(
     (message: ChatMessageResponse, attachment: ChatAttachmentResponse) => {
       router.push({
@@ -215,6 +222,14 @@ export function ChatDirectScreen() {
 
   const group: boolean = conversation?.kind === ChatDirectKind.GROUP;
   const title: string = conversation ? display.title(conversation) : "";
+  const directTexts = React.useMemo(
+    () => ({
+      emptyTitle: t("chatDirectNoMessagesYet"),
+      emptyBody: t("chatDirectSayHi", { name: title }),
+      gone: t("chatDirectGone"),
+    }),
+    [t, title]
+  );
   const other: ChatMemberResponse | undefined = group
     ? undefined
     : members?.find((member) => member.userId !== meId);
@@ -262,14 +277,15 @@ export function ChatDirectScreen() {
     />
   );
 
-  if (!conversation) {
-    const gone: boolean =
-      conversationQuery.isError &&
-      isApiError(conversationQuery.error, CHAT_ERROR_CODES.channelNotFound);
+  // Deleted, left or removed: React Query keeps the last data, so this is checked before it.
+  const gone: boolean =
+    conversationQuery.isError &&
+    isApiError(conversationQuery.error, CHAT_ERROR_CODES.channelNotFound);
+  if (gone || !conversation) {
     return (
       <View className="flex-1 justify-center bg-screen">
         {header}
-        {conversationQuery.isError ? (
+        {gone || conversationQuery.isError ? (
           <EmptyState
             icon={gone ? MessageCircleOff : undefined}
             variant={gone ? undefined : "error"}
@@ -301,9 +317,8 @@ export function ChatDirectScreen() {
           onSwipeReply={onSwipeReply}
           onReactionPress={onReactionPress}
           onOpenAttachment={onOpenAttachment}
-          onOpenAuthor={(userId: string) =>
-            router.push({ pathname: "/chat/user", params: { userId } })
-          }
+          onOpenAuthor={onOpenAuthor}
+          directTexts={directTexts}
           outboxText={outboxText}
           jumpTo={jumpTarget}
           onJumpHandled={onJumpHandled}

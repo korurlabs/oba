@@ -897,19 +897,34 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                   AND om.status = 'ACTIVE'
             ),
             readable AS (
+                -- Every public channel, from the later of the organization join and a member row's join ...
                 SELECT r.user_id AS user_id,
                        GREATEST(r.joined_at, COALESCE(cm.created_at, r.joined_at)) AS joined_at,
                        c.id AS channel_id,
-                       c.visibility = 'DIRECT' AS direct
+                       false AS direct
                 FROM reader r
                 JOIN kazan.chat_channels c
                   ON c.organization_id = :organizationId
                  AND c.deleted = false
+                 AND c.visibility = 'PUBLIC'
                 LEFT JOIN kazan.chat_channel_members cm
                        ON cm.channel_id = c.id
                       AND cm.user_id = r.user_id
-                WHERE c.visibility = 'PUBLIC'
-                   OR cm.id IS NOT NULL
+                UNION ALL
+                -- ... and the private channels and direct conversations the reader is a member of, found
+                -- from the reader's own member rows rather than from every channel of the organization.
+                SELECT r.user_id AS user_id,
+                       GREATEST(r.joined_at, cm.created_at) AS joined_at,
+                       c.id AS channel_id,
+                       c.visibility = 'DIRECT' AS direct
+                FROM reader r
+                JOIN kazan.chat_channel_members cm
+                  ON cm.user_id = r.user_id
+                JOIN kazan.chat_channels c
+                  ON c.id = cm.channel_id
+                 AND c.organization_id = :organizationId
+                 AND c.deleted = false
+                 AND c.visibility <> 'PUBLIC'
             ),
             share_mention AS MATERIALIZED (
                 SELECT mm.user_id AS user_id,

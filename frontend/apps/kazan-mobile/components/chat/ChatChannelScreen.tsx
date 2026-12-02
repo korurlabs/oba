@@ -321,6 +321,12 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     [meId, role, router]
   );
 
+  // Stable, so the memoized rows do not render again on every typing or presence signal.
+  const onOpenAuthor = React.useCallback(
+    (userId: string) => router.push({ pathname: "/chat/user", params: { userId } }),
+    [router]
+  );
+
   const onOpenAttachment = React.useCallback(
     (message: ChatMessageResponse, attachment: ChatAttachmentResponse) => {
       router.push({
@@ -446,11 +452,7 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
           onReactionPress={canReact ? onReactionPress : undefined}
           onOpenThread={share ? undefined : onOpenThread}
           onOpenAttachment={share ? undefined : onOpenAttachment}
-          onOpenAuthor={
-            share
-              ? undefined
-              : (userId: string) => router.push({ pathname: "/chat/user", params: { userId } })
-          }
+          onOpenAuthor={share ? undefined : onOpenAuthor}
           outboxText={outboxText}
           jumpTo={jumpTarget}
           onJumpHandled={onJumpHandled}

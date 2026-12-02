@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -89,13 +90,14 @@ public class ChatDirectServiceImpl implements ChatDirectService {
     private final AppAccessValidator appAccessValidator;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final LoggingService loggingService;
+    private final Clock clock;
 
     @Override
     @Transactional
     public ChatDirectConversationResponse openDirect(User user, UUID organizationId, ChatDirectOpenRequest request) {
         UUID otherId = request.userId();
         if (otherId.equals(user.getId())) {
-            throw invalid(organizationId, List.of(otherId), "self");
+            throw invalid(organizationId, List.of(otherId), ChatConstant.REASON_SELF);
         }
         ensureParticipants(organizationId, List.of(otherId));
 
@@ -116,7 +118,7 @@ public class ChatDirectServiceImpl implements ChatDirectService {
             }
             // Read back the stored row: this one, or the one a concurrent open stored first.
             existing = chatChannelRepository.findByOrganizationIdAndDirectKey(organizationId, directKey)
-                    .orElseThrow(() -> invalid(organizationId, List.of(otherId), "vanished"));
+                    .orElseThrow(() -> invalid(organizationId, List.of(otherId), ChatConstant.REASON_VANISHED));
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_DIRECT_OPENED,
                 existing.getId(), organizationId, created);
@@ -130,7 +132,7 @@ public class ChatDirectServiceImpl implements ChatDirectService {
         Set<UUID> others = new LinkedHashSet<>(request.userIds());
         others.remove(user.getId());
         if (others.size() < ChatConstant.MIN_GROUP_OTHERS || others.size() + 1 > ChatConstant.MAX_GROUP_MEMBERS) {
-            throw invalid(organizationId, others, "size");
+            throw invalid(organizationId, others, ChatConstant.REASON_SIZE);
         }
         ensureParticipants(organizationId, others);
 
@@ -190,7 +192,7 @@ public class ChatDirectServiceImpl implements ChatDirectService {
             return chatDirectQueryService.getConversation(user, organizationId, channelId);
         }
         if (current.size() + toAdd.size() > ChatConstant.MAX_GROUP_MEMBERS) {
-            throw invalid(organizationId, toAdd, "size");
+            throw invalid(organizationId, toAdd, ChatConstant.REASON_SIZE);
         }
         ensureParticipants(organizationId, toAdd);
 
@@ -279,6 +281,9 @@ public class ChatDirectServiceImpl implements ChatDirectService {
      * it has no members to manage, no name and no way to leave.
      */
     private ChatChannel requireGroup(UUID organizationId, User user, UUID channelId) {
+        // The row lock serializes the changes of one group: two members leaving at once
+        // each see the other gone, and two adds at once cannot pass the size limit together.
+        chatChannelRepository.findByIdAndOrganizationIdForUpdate(channelId, organizationId);
         ChatChannel channel = chatDirectQueryService.requireConversation(organizationId, user.getId(), channelId);
         if (channel.getDirectKind() != ChatDirectKind.GROUP) {
             chatValidator.ensureNotDirect(ChatChannelVisibility.DIRECT, channelId);
@@ -317,14 +322,14 @@ public class ChatDirectServiceImpl implements ChatDirectService {
     private void ensureParticipants(UUID organizationId, Collection<UUID> userIds) {
         Map<UUID, OrganizationMemberKindSummaryProjection> active = new HashMap<>();
         for (OrganizationMemberKindSummaryProjection member
-                : organizationMemberQueryService.listActiveMemberKindSummaries(organizationId, Instant.now())) {
+                : organizationMemberQueryService.listActiveMemberKindSummaries(organizationId, Instant.now(clock))) {
             active.put(member.getUserId(), member);
         }
         for (UUID userId : userIds) {
             OrganizationMemberKindSummaryProjection member = active.get(userId);
             if (member == null || !UserKind.HUMAN.name().equals(member.getKind())
                     || OrganizationMemberRole.GUEST.name().equals(member.getRole())) {
-                throw invalid(organizationId, userIds, "participant");
+                throw invalid(organizationId, userIds, ChatConstant.REASON_PARTICIPANT);
             }
         }
         appAccessValidator.ensureUsersHaveAppAccess(organizationId, App.KAZAN, userIds);

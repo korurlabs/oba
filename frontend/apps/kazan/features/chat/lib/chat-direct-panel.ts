@@ -90,9 +90,8 @@ export const chatDirectPanel = {
   setPinned(pinned: boolean): void {
     try {
       window.localStorage.setItem(PINNED_KEY, String(pinned));
-    } catch {
-      // Storage refused: the choice holds until the page reloads.
-    }
+      // eslint-disable-next-line no-empty -- reason: storage refused (a private window): the pin choice holds until the page reloads
+    } catch {}
     set({ ...state, pinned });
   },
   /** For tests: the panel closed on its inbox, floating. */

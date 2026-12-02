@@ -139,6 +139,30 @@ class ChatReadStateRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
+    void directConversation_listsOnlyItsMembers() {
+        // Arrange: a group of ada and alan; grace is in the organization, not in the group
+        UUID channelId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO kazan.chat_channels (id, name, slug, type, purpose, visibility, organization_id,
+                    direct_kind)
+                VALUES (?, '', ?, 'TEXT', 'GENERAL', 'DIRECT', ?, 'GROUP')
+                """, channelId, "dm-" + channelId, organizationId);
+        insertChannelMember(channelId, ada, CHANNEL_JOIN);
+        insertChannelMember(channelId, alan, CHANNEL_JOIN);
+
+        // Act
+        List<ChatReadReceiptProjection> readers = chatReadStateRepository.findChannelReadReceipts(organizationId,
+                channelId);
+
+        // Assert
+        assertThat(readers)
+                .extracting(ChatReadReceiptProjection::getUserId, ChatReadReceiptProjection::getMemberSince)
+                .containsExactlyElementsOf(sorted(List.of(
+                        tuple(ada, CHANNEL_JOIN),
+                        tuple(alan, CHANNEL_JOIN))));
+    }
+
+    @Test
     void thread_listsItsMembersWhoStillReadTheChannelWithTheThreadPosition() {
         // Arrange
         UUID channelId = insertChannel("PRIVATE");

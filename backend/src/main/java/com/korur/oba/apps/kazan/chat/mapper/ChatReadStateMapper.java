@@ -77,7 +77,8 @@ public interface ChatReadStateMapper {
     /**
      * Maps one reader's row of a read receipt query.
      *
-     * @param row a row of findChannelReadReceipts or findThreadReadReceipts
+     * @param row a row of {@link com.korur.oba.apps.kazan.chat.repository.ChatReadStateRepository#findChannelReadReceipts} or
+     *            {@link com.korur.oba.apps.kazan.chat.repository.ChatReadStateRepository#findThreadReadReceipts}
      * @return the reader's read position
      */
     @Mapping(target = "userId", source = "userId")

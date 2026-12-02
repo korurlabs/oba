@@ -164,17 +164,21 @@ function allowedActions(message: ChatMessageResponse, rights: ChatActionRights):
   const summary = chatEntrySummary(message);
   const hasText = summary !== null ? !!summary.trim() : message.content.trim().length > 0;
   const chatEditable = !isChatEntryCard(message);
+  // A channel the channel list does not hold is a direct conversation: owners and admins
+  // have no say over its members' messages there, only the author pins or deletes.
+  const inChannel = !rights.linkableChannelIds || rights.linkableChannelIds.has(message.channelId);
+  const moderates = rights.canModerate && inChannel;
   const allowed: Record<ChatMessageActionId, boolean> = {
     reply: rights.canWrite && !rights.closed,
     react: rights.canWrite,
     thread: rights.threads && (!!message.thread || (!message.threadId && rights.canWrite)),
-    pin: rights.canWrite && (own || rights.canModerate),
+    pin: rights.canWrite && (own || moderates),
     // A card stands for its daily update or share, which are not copied elsewhere.
     forward: rights.canWrite && chatEditable,
     copyText: hasText,
-    copyLink: !rights.linkableChannelIds || rights.linkableChannelIds.has(message.channelId),
+    copyLink: inChannel,
     edit: rights.canWrite && !rights.closed && own && chatEditable,
-    delete: rights.canWrite && (own || rights.canModerate) && chatEditable,
+    delete: rights.canWrite && (own || moderates) && chatEditable,
   };
   return ACTION_ORDER.filter((id) => allowed[id]);
 }
@@ -376,7 +380,6 @@ export function ChatMessageActionsProvider({
     </ChatMessageActionsContext.Provider>
   );
 }
-
 
 // ── Row ─────────────────────────────────────────────────────────────
 
@@ -859,7 +862,10 @@ export function ChatMessageMenus({ row, children }: { row: ChatMessageRowControl
                   <Button
                     key={id}
                     variant="ghost"
-                    className={cn("h-12 justify-start gap-3 px-3 text-base", id === "delete" && "text-destructive hover:text-destructive")}
+                    className={cn(
+                      "h-12 justify-start gap-3 px-3 text-base",
+                      id === "delete" && "text-destructive hover:text-destructive",
+                    )}
                     onClick={() => {
                       row.onSheetOpenChange(false);
                       row.choose(id, "sheet", false);

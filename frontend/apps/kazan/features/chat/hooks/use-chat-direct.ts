@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { isApiError } from "@oba/shared/api/axios";
 import {
   addChatGroupMembers,
   createChatGroup,
@@ -22,6 +23,7 @@ import {
 import { chatDirectUnread } from "../lib/chat-direct";
 import { chatDirectPanel } from "../lib/chat-direct-panel";
 import {
+  CHAT_ERROR_CODES,
   CHAT_SEARCH_MIN,
   type ChatDirectConversationResponse,
   type ChatGroupCreateRequest,
@@ -83,6 +85,26 @@ export function useChatDirectUnread() {
   const unread = useChatUnread().data;
   const channels = useChatChannels().data;
   return useMemo(() => chatDirectUnread(unread, channels), [unread, channels]);
+}
+
+/**
+ * Whether a conversation is gone for the reader: deleted, or they left or
+ * were removed. The detail query answers 404 `KAZ_NOT_015` then, while React
+ * Query still holds its last data, so a shown conversation checks this before
+ * that data. Its messages and read receipts leave the caches; the detail
+ * itself stays while it is shown, since removing an observed query fetches
+ * it again.
+ */
+export function useChatDirectGone(channelId: string, isError: boolean, error: unknown): boolean {
+  const queryClient = useQueryClient();
+  const orgId = useChatOrganizationId();
+  const gone = isError && isApiError(error, CHAT_ERROR_CODES.channelNotFound);
+  useEffect(() => {
+    if (!gone || !orgId) return;
+    queryClient.removeQueries({ queryKey: CHAT_KEYS.channel(orgId, channelId) });
+    queryClient.removeQueries({ queryKey: CHAT_KEYS.channelReadReceipts(orgId, channelId) });
+  }, [gone, orgId, channelId, queryClient]);
+  return gone;
 }
 
 /** After any change of a conversation: the inbox and its detail are read again. */
@@ -183,6 +205,7 @@ function useEndChatGroup(end: (channelId: string) => Promise<void>) {
       const organizationId = requireOrgId(orgId);
       queryClient.removeQueries({ queryKey: CHAT_KEYS.channel(organizationId, channelId) });
       queryClient.removeQueries({ queryKey: CHAT_KEYS.direct(organizationId, channelId) });
+      queryClient.removeQueries({ queryKey: CHAT_KEYS.channelReadReceipts(organizationId, channelId) });
       await refreshDirect(queryClient, organizationId);
     },
     onError: toastError,
