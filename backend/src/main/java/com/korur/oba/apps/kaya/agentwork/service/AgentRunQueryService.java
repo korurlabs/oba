@@ -11,6 +11,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
@@ -96,4 +97,18 @@ public interface AgentRunQueryService {
      * @return the brief
      */
     AgentRunBriefResponse getBrief(User agent, UUID runId);
+
+    /**
+     * Whether the calling agent may push to a branch, asked by its session before every push. A branch
+     * without an open agent pull request takes the push; an open pull request whose run belongs to another
+     * agent refuses it; the agent's own allows it while it used fewer pushes than an agent pull request may
+     * get. Pull requests are read in the agent's own organization only, and a caller that is not an agent
+     * is never refused.
+     *
+     * @param agent      the calling agent
+     * @param repository repository as "owner/name", in any case
+     * @param branch     the branch the session pushes
+     * @return whether the push is allowed, the pushes the caller's pull request used and the most it may get
+     */
+    AgentPushAllowanceResponse findPushAllowance(User agent, String repository, String branch);
 }

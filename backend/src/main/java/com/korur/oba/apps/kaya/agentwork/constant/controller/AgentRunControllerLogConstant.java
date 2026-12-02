@@ -39,4 +39,7 @@ public final class AgentRunControllerLogConstant {
 
     public static final String LIST_RUNS_REQUEST = "Received request to list the agent runs";
     public static final String LIST_RUNS_COMPLETED = "List agent runs request completed";
+
+    public static final String PUSH_ALLOWANCE_REQUEST = "Received request to get the push allowance of an agent";
+    public static final String PUSH_ALLOWANCE_COMPLETED = "Get push allowance request completed";
 }

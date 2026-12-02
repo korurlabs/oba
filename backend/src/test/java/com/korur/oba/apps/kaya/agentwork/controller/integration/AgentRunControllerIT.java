@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.agentwork.controller.integration;
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -10,10 +11,12 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
@@ -41,12 +44,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * A start records the organization's active version of the run's workflow and the brief serves that
  * version's text, so the session follows the workflow the server holds and never one from its checkout.
  * With no published version the run fails and the start answers 409.
+ *
+ * Before each push the session asks whether it may push to its branch: the agent's own open pull request
+ * allows it while pushes are left, another agent's refuses it, and a branch without one allows it.
  */
 class AgentRunControllerIT extends AbstractAgentRunIT {
 
     private static final String RUN_NOT_FOUND = "KAY_AGW_012";
     private static final String RUN_OF_ANOTHER_AGENT = "KAY_AGW_001";
     private static final String WORKFLOW_NOT_PUBLISHED = "KAY_AGW_026";
+    private static final String INVALID_VALUE = "GEN_VAL_001";
+    private static final String PUSH_ALLOWANCE = AGENT_RUNS + "push-allowance";
+    private static final String BRANCH = "claude/push-it";
+    // How GitHub spells the repository on the pull request; the session's hook asks in lower case.
+    private static final String GITHUB_SPELLING = "KorurLabs/Approval-IT";
+
+    @Autowired
+    private AgentPullRequestProperties agentPullRequestProperties;
 
     private String agentId;
     private String machineToken;
@@ -251,6 +265,129 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
         assertEquals("FAILED", run(buildRunId).get("state"));
         assertEquals(AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, run(buildRunId).get("failure_reason"));
+    }
+
+    /**
+     * The agent's own open pull request on the branch, linked although GitHub spells the repository with
+     * capitals, allows a push while pushes are left and reports the count; once the count reaches the
+     * maximum the same question is refused with the count at the maximum.
+     */
+    @Test
+    void getPushAllowance_agentsOwnOpenPullRequest_allowsWhilePushesAreLeftAndRefusesAtTheMaximum()
+            throws Exception {
+        int maxPushes = agentPullRequestProperties.getMaxFixRuns();
+        String pullRequestId = openPullRequestOf(agentId, maxPushes - 1);
+
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true))
+                .andExpect(jsonPath("$.data.pushesUsed").value(maxPushes - 1))
+                .andExpect(jsonPath("$.data.maxPushes").value(maxPushes));
+
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET fix_runs_used = ? WHERE id = ?::uuid", maxPushes,
+                pullRequestId);
+
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.pushesUsed").value(maxPushes))
+                .andExpect(jsonPath("$.data.maxPushes").value(maxPushes));
+    }
+
+    /**
+     * Another agent of the organization asking for the branch of this agent's open pull request is refused
+     * with a count of 0, which its hook reports as another agent's pull request, and does not learn the
+     * pushes this agent used.
+     */
+    @Test
+    void getPushAllowance_anotherAgentsMachine_isRefusedWithoutTheOwnersCount() throws Exception {
+        openPullRequestOf(agentId, 2);
+        String otherAgentId = createAgent(tenant, uniqueAgentName(), AgentFlow.ROUTINE, AgentProvider.ANTHROPIC,
+                "KAZAN", "KAYA");
+
+        askPushAllowance(issueMachineToken(otherAgentId), APPROVAL_REPOSITORY, BRANCH)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.pushesUsed").value(0))
+                .andExpect(jsonPath("$.data.maxPushes").value(agentPullRequestProperties.getMaxFixRuns()));
+    }
+
+    /**
+     * A branch without an open agent pull request, as a build run's branch is before its finish links the
+     * pull request, is allowed; so is the branch of a pull request that was closed, even one that used every
+     * push.
+     */
+    @Test
+    void getPushAllowance_branchWithoutAnOpenPullRequest_isAllowed() throws Exception {
+        String pullRequestId = openPullRequestOf(agentId, agentPullRequestProperties.getMaxFixRuns());
+
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, "claude/another-branch")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true))
+                .andExpect(jsonPath("$.data.pushesUsed").value(0));
+
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET state = 'CLOSED'::kaya_agent_pull_request_state_enum "
+                + "WHERE id = ?::uuid", pullRequestId);
+
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true))
+                .andExpect(jsonPath("$.data.pushesUsed").value(0));
+    }
+
+    /**
+     * A blank repository or branch, or one longer than its stored column, is refused with 422 GEN_VAL_001
+     * before any pull request is read, and a missing one with 400.
+     */
+    @Test
+    void getPushAllowance_blankOrOverlongParameters_answer422AndAMissingOne400() throws Exception {
+        askPushAllowance(machineToken, "a/" + "b".repeat(AgentRunConstant.MAX_REPOSITORY_LENGTH - 1), BRANCH)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, "c".repeat(AgentRunConstant.MAX_HEAD_BRANCH_LENGTH + 1))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
+        askPushAllowance(machineToken, " ", BRANCH)
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value(INVALID_VALUE));
+        mockMvc.perform(asAgent(machineToken, get(PUSH_ALLOWANCE).param("repository", APPROVAL_REPOSITORY), null))
+                .andExpect(status().isBadRequest());
+    }
+
+    /**
+     * The route takes only the machine token: a person's JWT is refused with 401 KAY_SEC_003.
+     */
+    @Test
+    void getPushAllowance_personsJwt_answers401MachineTokenRefused() throws Exception {
+        mockMvc.perform(in(tenant, get(PUSH_ALLOWANCE).param("repository", APPROVAL_REPOSITORY)
+                        .param("branch", BRANCH), ownerJwt(tenant), null))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value(MACHINE_TOKEN_REFUSED));
+    }
+
+    /** Asks for the push allowance of the branch of the repository with the given bearer token. */
+    private ResultActions askPushAllowance(String token, String repository, String branch) throws Exception {
+        return mockMvc.perform(asAgent(token, get(PUSH_ALLOWANCE).param("repository", repository)
+                .param("branch", branch), null));
+    }
+
+    /**
+     * An OPEN pull request on {@link #BRANCH}, linked by a build run of the agent that succeeded, with the
+     * repository as GitHub spells it and the given pushes used; returns its row id.
+     */
+    private String openPullRequestOf(String agentUserId, int pushesUsed) throws Exception {
+        BuildRun build = queuedBuildRun(agentUserId);
+        jdbcTemplate.update("UPDATE kaya.agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum, "
+                + "finished_at = now() WHERE id = ?::uuid", build.runId());
+        // A pull request number is unique per repository across every test class, so each test draws its own.
+        int number = ThreadLocalRandom.current().nextInt(1, 999_999_999);
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
+                                                      repository_full_name, number, url, head_branch, fix_runs_used)
+                VALUES (?::uuid, ?::uuid, ?::uuid, ?::uuid, ?, ?, ?, ?, ?)
+                RETURNING id::text
+                """, String.class, tenant.id(), build.ticketId(), build.planId(), build.runId(), GITHUB_SPELLING,
+                number, "https://github.com/" + GITHUB_SPELLING + "/pull/" + number, BRANCH, pushesUsed);
     }
 
     /** The start, plan, finish and fail of the run, each called with the given bearer token. */

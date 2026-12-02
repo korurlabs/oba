@@ -19,18 +19,23 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
 import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
@@ -55,6 +60,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final UserQueryService userQueryService;
     private final AgentRunValidator agentRunValidator;
     private final AgentRunSessionLinker agentRunSessionLinker;
+    private final AgentPullRequestRepository agentPullRequestRepository;
+    private final AgentPullRequestProperties agentPullRequestProperties;
 
     @Override
     public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
@@ -142,6 +149,46 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                 planRun ? null : branchOf(ticket),
                 approvedPlan == null ? null : agentRunMapper.toPlanVersionRef(approvedPlan),
                 earlierPlans);
+    }
+
+    @Override
+    public AgentPushAllowanceResponse findPushAllowance(User agent, String repository, String branch) {
+        int maxPushes = agentPullRequestProperties.getMaxFixRuns();
+        UUID organizationId = organizationOf(agent);
+        // A caller without an agent organization is a person. Only agents are capped: a person is the one who
+        // takes a pull request over once its agent used every push, so a person's push is never refused.
+        if (organizationId == null) {
+            return new AgentPushAllowanceResponse(true, 0, maxPushes);
+        }
+        List<AgentPullRequest> openPullRequests = agentPullRequestRepository.findAllOpenByHead(organizationId,
+                repository, branch, AgentPullRequestState.OPEN);
+        // No open agent pull request on the branch: a build run pushes its branch before its finish links the
+        // pull request, so nothing is counted yet and the push goes through.
+        if (openPullRequests.isEmpty()) {
+            return new AgentPushAllowanceResponse(true, 0, maxPushes);
+        }
+        int pushesUsed = 0;
+        for (AgentPullRequest pullRequest : openPullRequests) {
+            // The run that opened the pull request names the agent it belongs to. A run that cannot be found
+            // names nobody, so the pull request counts as another agent's and the push is refused rather
+            // than let through unchecked.
+            boolean callersPullRequest = agentRunRepository.findById(pullRequest.getAgentRunId())
+                    .map(AgentRun::getAgentUserId)
+                    .filter(agent.getId()::equals)
+                    .isPresent();
+            if (!callersPullRequest) {
+                // This push would change another agent's work. The count stays 0, below the maximum, which
+                // the session's hook reads as this reason and not as "no pushes left", and which does not
+                // show the caller how far the other agent got.
+                return new AgentPushAllowanceResponse(false, 0, maxPushes);
+            }
+            // Each ticket has its own branch and at most one open pull request, so this is one row in
+            // practice; should there be more, the one with the most pushes decides.
+            pushesUsed = Math.max(pushesUsed, pullRequest.getFixRunsUsed());
+        }
+        // Kaya counts every push GitHub reports on the pull request, so the push that would go past the
+        // maximum is the one refused here; the push that reached it already moved the ticket to TODO.
+        return new AgentPushAllowanceResponse(pushesUsed < maxPushes, pushesUsed, maxPushes);
     }
 
     /**

@@ -20,4 +20,5 @@ public final class AgentRunControllerResponseConstant {
     public static final String RESPONSE_AGENT_WORK_RETRIEVED = "Agent work retrieved successfully";
     public static final String RESPONSE_RUNS_RETRIEVED = "Agent runs retrieved successfully";
     public static final String RESPONSE_PLAN_RUN_QUEUED = "Agent plan run queued successfully";
+    public static final String RESPONSE_PUSH_ALLOWANCE_RETRIEVED = "Push allowance retrieved successfully";
 }

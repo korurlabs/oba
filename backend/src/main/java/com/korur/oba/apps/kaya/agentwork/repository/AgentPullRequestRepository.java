@@ -97,6 +97,29 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
                              @Param("state") AgentPullRequestState state);
 
     /**
+     * Finds the rows in a state whose head is a branch of a repository. GitHub compares repository names
+     * ignoring case, so the spelling of the caller does not matter; a branch name is compared exactly, as
+     * git tells branches apart by case.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param repositoryFullName repository as "owner/name"
+     * @param headBranch         branch the pull request merges from
+     * @param open               {@link AgentPullRequestState#OPEN}
+     * @return the rows
+     */
+    @Query("""
+            SELECT p FROM AgentPullRequest p
+            WHERE p.organizationId = :organizationId
+              AND lower(p.repositoryFullName) = lower(:repositoryFullName)
+              AND p.headBranch = :headBranch
+              AND p.state = :open
+            """)
+    List<AgentPullRequest> findAllOpenByHead(@Param("organizationId") UUID organizationId,
+                                             @Param("repositoryFullName") String repositoryFullName,
+                                             @Param("headBranch") String headBranch,
+                                             @Param("open") AgentPullRequestState open);
+
+    /**
      * Lists the rows in a state, oldest first.
      *
      * @param state OPEN
