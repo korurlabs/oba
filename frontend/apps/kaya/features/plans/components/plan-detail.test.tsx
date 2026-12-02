@@ -122,7 +122,8 @@ afterAll(() => {
 
 const { PlanDetail, planningHandoff } = await import("./plan-detail");
 const { PlanFeedbackForm } = await import("./plan-feedback-form");
-const { feedbackDecisions, planRefusalText } = await import("./plan-detail-data");
+const { agentDecisionNote, feedbackDecisions, mayWithdraw, planRefusalText } =
+  await import("./plan-detail-data");
 
 function render(value: PlanDetailResponse) {
   plan = value;
@@ -144,12 +145,17 @@ describe("Approve and canApprove", () => {
   });
 
   test("an older version takes only a comment", () => {
-    expect(feedbackDecisions(true, false)).toEqual(["COMMENT"]);
-    expect(feedbackDecisions(false, true)).toEqual(["REQUEST_CHANGES", "COMMENT"]);
-    expect(feedbackDecisions(true, true)).toEqual(["REQUEST_CHANGES", "COMMENT", "APPROVE"]);
+    expect(feedbackDecisions("SESSION", true, false)).toEqual(["COMMENT"]);
+    expect(feedbackDecisions("SESSION", false, true)).toEqual(["REQUEST_CHANGES", "COMMENT"]);
+    expect(feedbackDecisions("SESSION", true, true)).toEqual([
+      "REQUEST_CHANGES",
+      "COMMENT",
+      "APPROVE",
+    ]);
     const html = renderToStaticMarkup(
       <PlanFeedbackForm
         planId="p-1"
+        kind="SESSION"
         versionNumber={1}
         isLatestVersion={false}
         canApprove
@@ -223,17 +229,80 @@ describe("PlanDetail", () => {
 describe("planRefusalText", () => {
   test("the plan codes read in plain words", () => {
     const stale = new KayaApiError("conflict", 409, "KAY_PLN_001");
-    expect(planRefusalText(stale, "feedback")).toContain("A newer version of this plan exists.");
+    expect(planRefusalText(stale, "feedback", "SESSION")).toContain(
+      "A newer version of this plan exists."
+    );
     const delivered = new KayaApiError("conflict", 409, "KAY_PLN_003");
-    expect(planRefusalText(delivered, "withdraw")).toContain("already reached a session");
+    expect(planRefusalText(delivered, "withdraw", "SESSION")).toContain(
+      "already reached a session"
+    );
     const role = new KayaApiError("forbidden", 403, "GEN_SEC_003");
-    expect(planRefusalText(role, "feedback")).toBe(
+    expect(planRefusalText(role, "feedback", "SESSION")).toBe(
       "Only the user who wrote the plan, an admin or an owner can approve it."
     );
-    expect(planRefusalText(role, "withdraw")).toBe("You can withdraw only your own feedback.");
+    expect(planRefusalText(role, "withdraw", "SESSION")).toBe(
+      "You can withdraw only your own feedback."
+    );
   });
 
   test("an unknown refusal keeps the server's message", () => {
-    expect(planRefusalText(new KayaApiError("Boom", 500, null), "feedback")).toBe("Boom");
+    expect(planRefusalText(new KayaApiError("Boom", 500, null), "feedback", "SESSION")).toBe(
+      "Boom"
+    );
+  });
+});
+
+describe("agent plans", () => {
+  const AGENT_PLAN: PlanDetailResponse = {
+    ...PLAN,
+    kind: "AGENT",
+    ticketId: "ticket-0123456789",
+    feedback: [],
+  };
+
+  test("a reader who may not approve gets only a comment, since both decisions queue a run", () => {
+    expect(feedbackDecisions("AGENT", false, true)).toEqual(["COMMENT"]);
+    expect(feedbackDecisions("AGENT", true, true)).toEqual([
+      "REQUEST_CHANGES",
+      "COMMENT",
+      "APPROVE",
+    ]);
+    expect(feedbackDecisions("AGENT", true, false)).toEqual(["COMMENT"]);
+  });
+
+  test("a decision queued a run and stays; the reviewer's own comment can still be withdrawn", () => {
+    const decision = { ...(FEEDBACK[1] as PlanFeedbackResponse), decision: "APPROVE" as const };
+    expect(mayWithdraw(decision, me, "AGENT")).toBe(false);
+    expect(mayWithdraw(FEEDBACK[1] as PlanFeedbackResponse, me, "AGENT")).toBe(true);
+    expect(mayWithdraw(decision, me, "SESSION")).toBe(true);
+  });
+
+  test("says why no decision is offered, and nothing on other kinds or to an approver", () => {
+    expect(agentDecisionNote(AGENT_PLAN)).toContain("Only an admin or owner");
+    expect(agentDecisionNote({ ...AGENT_PLAN, reviewState: "APPROVED" })).toContain(
+      "its agent run is queued"
+    );
+    expect(agentDecisionNote({ ...AGENT_PLAN, canApprove: true })).toBeNull();
+    expect(agentDecisionNote(PLAN)).toBeNull();
+  });
+
+  test("the detail names the ticket instead of a session and offers no decision", () => {
+    const html = render(AGENT_PLAN);
+    expect(html).toContain("Agent plan");
+    expect(html).toContain("ticket-0");
+    expect(html).not.toContain("Latest session");
+    expect(html).not.toMatch(button("Request changes"));
+    expect(html).toMatch(button("Comment"));
+  });
+
+  test("the agent plan codes and the role refusal read in plain words", () => {
+    const decided = new KayaApiError("conflict", 409, "KAY_PLN_005");
+    expect(planRefusalText(decided, "feedback", "AGENT")).toContain(
+      "already approved or sent back"
+    );
+    const queued = new KayaApiError("conflict", 409, "KAY_PLN_006");
+    expect(planRefusalText(queued, "withdraw", "AGENT")).toContain("queued an agent run");
+    const role = new KayaApiError("forbidden", 403, "GEN_SEC_003");
+    expect(planRefusalText(role, "feedback", "AGENT")).toContain("other than the plan's agent");
   });
 });

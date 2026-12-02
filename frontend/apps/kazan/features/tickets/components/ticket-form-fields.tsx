@@ -52,6 +52,8 @@ import { MarkdownEditor } from "@oba/shared/components/markdown-editor-lazy";
 import type { MarkdownEditorComponents } from "@oba/shared/components/markdown-editor-components";
 import { DangerZone } from "@/components/shared/danger-zone";
 import { useTranslations } from "next-intl";
+import { ExternalLink } from "lucide-react";
+import { useRuntimeConfig } from "@oba/shared/providers";
 import { MissionRank } from "@/types/enums";
 import { useFormContext, type Control } from "react-hook-form";
 import { useTicketTypeOptions, usePriorityOptions, useStatusOptions } from "./ticket-form-options";
@@ -63,6 +65,7 @@ import { useProjects, useCreateProject } from "@/features/projects/hooks/use-pro
 import { useSprints } from "@/features/sprints/hooks/use-sprints";
 import { useMilestoneOptions } from "@/features/milestones/hooks/use-milestone-options";
 import { useTicketPageTab, type TicketPageTab } from "../hooks/use-ticket-page-tab";
+import { kayaTicketRunsUrl } from "../lib/kaya-runs-link";
 import {
   resolveAllowedStatuses,
   resolveDetachesFromParent,
@@ -244,6 +247,7 @@ export function TicketFormFields({
   isBacklogPending,
 }: TicketFormFieldsProps) {
   const t = useTranslations();
+  const kayaUrl = useRuntimeConfig().appUrls.kaya;
 
   // Which page tab is open, from `?t_tab=`. Called unconditionally to keep
   // hook order stable; only the page (`withTabs`) renders tabs at all — the
@@ -702,7 +706,13 @@ export function TicketFormFields({
     />
   );
 
-  const assigneeField = (
+  /**
+   * Assignees. The runs of an agent assigned to a saved ticket are shown in
+   * Kaya, so such a ticket links to them there, in a new tab like the other
+   * apps, and the user keeps their place in Kazan.
+   */
+  const kayaRunsUrl = mode === "edit" && ticket ? kayaTicketRunsUrl(kayaUrl, ticket) : null;
+  const assigneeSelect = (
     <SharedSelectField
       isMulti
       name="assigneeIds"
@@ -716,6 +726,22 @@ export function TicketFormFields({
       className={PANEL_CONTROL_CLASS}
       disabled={isReadOnly}
     />
+  );
+  const assigneeField = kayaRunsUrl ? (
+    <div className="flex flex-col gap-1">
+      {assigneeSelect}
+      <a
+        href={kayaRunsUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-primary inline-flex items-center gap-1 self-start text-xs font-medium hover:underline"
+      >
+        {t("ticket.agentRunsInKaya")}
+        <ExternalLink className="h-3 w-3" aria-hidden />
+      </a>
+    </div>
+  ) : (
+    assigneeSelect
   );
 
   const reviewerField = (

@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 // ── Enum Schemas ───────────────────────────────────────────────────
-export const PlanKindSchema = z.enum(["SPEC", "SESSION"]);
+/** AGENT is the plan the agent runs of one Kazan ticket propose; an admin or owner decides it. */
+export const PlanKindSchema = z.enum(["SPEC", "SESSION", "AGENT"]);
 export type PlanKind = z.infer<typeof PlanKindSchema>;
 export const PlanKind = PlanKindSchema.enum;
 
@@ -13,7 +14,8 @@ export const PlanFeedbackDecisionSchema = z.enum(["APPROVE", "REQUEST_CHANGES", 
 export type PlanFeedbackDecision = z.infer<typeof PlanFeedbackDecisionSchema>;
 export const PlanFeedbackDecision = PlanFeedbackDecisionSchema.enum;
 
-export const PlanVersionSourceSchema = z.enum(["FILE", "PLAN_MODE", "MESSAGE"]);
+/** AGENT_RUN is a version an agent's plan run submitted, which no Kaya session captured. */
+export const PlanVersionSourceSchema = z.enum(["FILE", "PLAN_MODE", "MESSAGE", "AGENT_RUN"]);
 export type PlanVersionSource = z.infer<typeof PlanVersionSourceSchema>;
 export const PlanVersionSource = PlanVersionSourceSchema.enum;
 
@@ -105,8 +107,10 @@ export const planListResponseSchema = z.object({
   id: z.string(),
   kind: PlanKindSchema,
   title: z.string(),
-  /** Repository-relative path of a spec; null for a session plan. */
+  /** Repository-relative path of a spec; null for a session or agent plan. */
   path: z.string().nullish(),
+  /** The Kazan ticket of an agent plan; null for the other kinds. */
+  ticketId: z.string().nullish(),
   repository: planReferenceResponseSchema,
   /** The pack the spec is about; null when no pack of the repository matches. */
   pack: planReferenceResponseSchema.nullish(),
@@ -182,7 +186,11 @@ export const planDetailResponseSchema = planListResponseSchema.extend({
   handoffs: z.array(planHandoffResponseSchema),
   /** Path below `handoffs/` of the planning handoff that names this spec. */
   planningHandoffPath: z.string().nullish(),
-  /** The caller is the plan's user, an ADMIN or an OWNER. */
+  /**
+   * The caller may approve: the plan's user, an ADMIN or an OWNER. For an
+   * agent plan only an ADMIN or OWNER who is not its agent, and only while
+   * its latest version is undecided.
+   */
   canApprove: z.boolean(),
 });
 

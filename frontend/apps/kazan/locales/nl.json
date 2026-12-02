@@ -187,6 +187,7 @@
     "typeField": "Type",
     "priorityField": "Prioriteit",
     "assigneeField": "Toegewezen aan",
+    "agentRunsInKaya": "Agentruns in Kaya",
     "statusField": "Status",
     "placementField": "Plaatsing",
     "backlogStatusHint": "Tickets in de backlog staan altijd op Te Doen.",

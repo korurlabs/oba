@@ -3,6 +3,7 @@
 import type { ComponentType, MouseEvent } from "react";
 import {
   BookOpen,
+  Bot,
   Boxes,
   ClipboardList,
   Cpu,
@@ -45,6 +46,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     alsoActiveOn: ["/sessions"],
   },
   { label: "Plans", href: "/plans", icon: ClipboardList, section: "Activity" },
+  { label: "Runs", href: "/runs", icon: Bot, section: "Activity" },
   { label: "Lessons", href: "/lessons", icon: Lightbulb, section: "Activity" },
   { label: "Accounts", href: "/accounts", icon: CreditCard, section: "Activity" },
   { label: "Packs", href: "/packs", icon: Boxes, section: "Configuration" },

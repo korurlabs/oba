@@ -187,6 +187,7 @@
     "typeField": "Type",
     "priorityField": "Priority",
     "assigneeField": "Assignee",
+    "agentRunsInKaya": "Agent runs in Kaya",
     "statusField": "Status",
     "placementField": "Placement",
     "backlogStatusHint": "Tickets in the backlog are always To Do.",
