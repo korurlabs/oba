@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -64,12 +66,17 @@ func allowanceBody(allowed bool, reason string, pushesUsed, maxPushes int) strin
 }
 
 // setupPush is a checkout on branch main that Kaya does not deliver, whose origin remote carries a
-// token as its password, and a fake Kaya that answers the push allowance with status and body.
-// The caller makes the run a cloud run or leaves it a laptop.
+// token as its password and names main as its default branch at the same commit, and a fake Kaya
+// that answers the push allowance with status and body. The caller makes the run a cloud run or
+// leaves it a laptop.
 func setupPush(t *testing.T, status int, body string) (repo string, kaya *pushKaya) {
 	t.Helper()
 	repo, _ = recordEnv(t, false)
 	gitIn(t, repo, "remote", "set-url", "origin", "https://x-access-token:"+pushToken+"@github.com/Someone/Private.git")
+	// What a clone records: origin's main and origin/HEAD pointing at it, the default branch the
+	// agent configuration check compares against.
+	gitIn(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+	gitIn(t, repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 	kaya = &pushKaya{status: status, body: body}
 	server := httptest.NewServer(kaya)
 	t.Cleanup(server.Close)
@@ -483,4 +490,148 @@ func TestPreToolUse_aCloudPushIsRefusedWhenGitConfigChangesWhatItSends(t *testin
 			}
 		})
 	}
+}
+
+// TestIsAgentConfigPath_matchesThePathsOfTheApproval checks the agent configuration paths against
+// the list of AgentConfigPathMatcher in the API: the top-level .github, the .agents, .claude and
+// .kaya folders at any depth, the folder itself included, and the instruction and MCP files in any
+// folder, all in any letter case; and nothing else, a .github below the root or a name that only
+// starts like one included.
+func TestIsAgentConfigPath_matchesThePathsOfTheApproval(t *testing.T) {
+	for path, want := range map[string]bool{
+		".github/workflows/ci.yml":     true,
+		".GitHub/CODEOWNERS":           true,
+		".agents/skills/a/SKILL.md":    true,
+		"projects/x/.Agents/rule.md":   true,
+		".claude":                      true,
+		".claude/settings.json":        true,
+		"app/.CLAUDE/commands/x.md":    true,
+		".kaya/current":                true,
+		"AGENTS.md":                    true,
+		"docs/Claude.md":               true,
+		"CLAUDE.local.md":              true,
+		"tools/.MCP.json":              true,
+		"":                             false,
+		"src/main.go":                  false,
+		"docs/.github/workflows/x.yml": false,
+		".githubx/x":                   false,
+		"agents.md.bak":                false,
+		"claude/settings.json":         false,
+		"README.md":                    false,
+	} {
+		if got := isAgentConfigPath(path); got != want {
+			t.Errorf("isAgentConfigPath(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+// TestPreToolUse_aCloudPushThatChangesAgentConfigurationIsRefusedWithoutAskingKaya checks the
+// commits of a push against origin's default branch: a commit that adds agent configuration in
+// another letter case, below a folder, in a file whose name git would quote, or that moves such a
+// file away, is refused before Kaya is asked, and the reason names the path. A commit that changes
+// other files goes on to Kaya.
+func TestPreToolUse_aCloudPushThatChangesAgentConfigurationIsRefusedWithoutAskingKaya(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(t *testing.T, repo string)
+		want   string
+	}{
+		"a mixed-case settings file": {func(t *testing.T, repo string) {
+			commitFile(t, repo, ".Claude/settings.json", "{}")
+		}, ".Claude/settings.json"},
+		"a workflow": {func(t *testing.T, repo string) {
+			commitFile(t, repo, ".github/workflows/build.yml", "on: push\n")
+		}, ".github/workflows/build.yml"},
+		"instructions below a folder": {func(t *testing.T, repo string) {
+			commitFile(t, repo, "projects/app/Agents.md", "rules\n")
+		}, "projects/app/Agents.md"},
+		"a name git would quote": {func(t *testing.T, repo string) {
+			commitFile(t, repo, ".claude/r\u00e8gle.md", "rules\n")
+		}, ".claude/r\u00e8gle.md"},
+		"a settings file moved away": {func(t *testing.T, repo string) {
+			// The file reaches the default branch first, so only the move is this branch's change.
+			commitFile(t, repo, ".claude/settings.json", "{}")
+			gitIn(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+			gitIn(t, repo, "mv", ".claude/settings.json", "settings.json")
+			gitIn(t, repo, "commit", "-q", "-m", "move")
+		}, ".claude/settings.json"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			t.Setenv(machine.EnvRemote, "true")
+			tc.change(t, repo)
+
+			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
+
+			want := "This push is refused before Kaya is asked: its commits change agent configuration, " +
+				"which only a person may change: " + tc.want
+			if reason := refusalOf(t, stdout); err != nil || stderr != "" || reason != want {
+				t.Fatalf("err = %v, stderr = %q, reason = %q; want %q", err, stderr, reason, want)
+			}
+			if asked := kaya.asked(); len(asked) != 0 {
+				t.Fatalf("Kaya was asked %v, want never", asked)
+			}
+		})
+	}
+
+	t.Run("other files go on to Kaya", func(t *testing.T) {
+		repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+		t.Setenv(machine.EnvRemote, "true")
+		commitFile(t, repo, "src/claude/agents.go", "package agents\n")
+
+		stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
+
+		if err != nil || stdout != "" || stderr != "" || len(kaya.asked()) != 1 {
+			t.Fatalf("err = %v, stdout = %q, stderr = %q, Kaya asked %d times; want the push let through after one question",
+				err, stdout, stderr, len(kaya.asked()))
+		}
+	})
+}
+
+// TestPreToolUse_aCloudPushWithoutAMergeBaseIsRefused checks that a push whose changes cannot be
+// told apart from the default branch's is refused before Kaya is asked: a checkout that records no
+// default branch of origin, and a branch that shares no history with it.
+func TestPreToolUse_aCloudPushWithoutAMergeBaseIsRefused(t *testing.T) {
+	for name, prepare := range map[string]func(t *testing.T, repo string){
+		"no default branch of origin": func(t *testing.T, repo string) {
+			gitIn(t, repo, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+		},
+		"no shared history": func(t *testing.T, repo string) {
+			gitIn(t, repo, "checkout", "-q", "--orphan", "main-2")
+			gitIn(t, repo, "commit", "-q", "--allow-empty", "-m", "unrelated")
+			gitIn(t, repo, "branch", "-q", "-D", "main")
+			gitIn(t, repo, "branch", "-q", "-m", "main")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			t.Setenv(machine.EnvRemote, "true")
+			prepare(t, repo)
+
+			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
+
+			want := "This push could not be checked with Kaya, so it is refused: list the changes of this branch " +
+				"against the default branch of origin (refs/remotes/origin/HEAD) in "
+			if reason := refusalOf(t, stdout); err != nil || stderr != "" || !strings.HasPrefix(reason, want) {
+				t.Fatalf("err = %v, stderr = %q, reason = %q; want it to start with %q", err, stderr, reason, want)
+			}
+			if asked := kaya.asked(); len(asked) != 0 {
+				t.Fatalf("Kaya was asked %v, want never", asked)
+			}
+		})
+	}
+}
+
+// commitFile writes content to the file at the slash-separated path in repo, creating its folders,
+// and commits it.
+func commitFile(t *testing.T, repo, path, content string) {
+	t.Helper()
+	file := filepath.Join(repo, filepath.FromSlash(path))
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, repo, "add", "--", path)
+	gitIn(t, repo, "commit", "-q", "-m", "add "+path)
 }

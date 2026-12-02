@@ -835,7 +835,8 @@ var pushAllowance = func(ctx context.Context, repository, branch string) (client
 // pushRefusal checks a git push of command, run in dir, and answers why it is refused, or "" when
 // Kaya allows it. Kaya knows an agent's branches by repository and branch name, so the hook first
 // makes sure that the push can only send the branch checked out in dir to the repository of its
-// origin remote, and then asks Kaya about that branch. Every failure refuses the push: a push the
+// origin remote, and that its commits change no agent configuration, and then asks Kaya about that
+// branch. Every failure refuses the push: a push the
 // hook could not check may be one to another branch, or one past the pull request's limit.
 func pushRefusal(ctx context.Context, dir, command string) string {
 	ctx, cancel := context.WithTimeout(ctx, pushCheckTimeout)
@@ -866,6 +867,17 @@ func pushRefusal(ctx context.Context, dir, command string) string {
 	}
 	if reason != "" {
 		return "This push is refused before Kaya is asked: " + reason
+	}
+	// An agent never changes what steers the next agent. The deny rules stop the file tools only,
+	// so a script could still write such a file; the commits of the push are checked here, before
+	// they leave the session.
+	paths, err := agentConfigChanges(ctx, dir)
+	if err != nil {
+		return "This push could not be checked with Kaya, so it is refused: " + err.Error()
+	}
+	if len(paths) > 0 {
+		return "This push is refused before Kaya is asked: its commits change agent configuration, which only a person may change: " +
+			strings.Join(paths, ", ")
 	}
 	allowance, err := pushAllowance(ctx, repository, branch)
 	if err != nil {
@@ -1074,6 +1086,66 @@ func pushConfigRefusal(ctx context.Context, dir, branch string) (string, error) 
 		}
 	}
 	return "", nil
+}
+
+// defaultBranchRef is the remote-tracking ref of origin's default branch that a clone records. It is
+// named in full, because a local branch or tag named origin/HEAD would take precedence over the
+// short name.
+const defaultBranchRef = "refs/remotes/origin/HEAD"
+
+// agentConfigChanges lists the paths that the commits of HEAD change since it left origin's default
+// branch, the merge base of the two, and that are agent configuration. Without a merge base the
+// changes cannot be told apart from the default branch's own, so that is an error.
+func agentConfigChanges(ctx context.Context, dir string) ([]string, error) {
+	// --no-renames lists both paths of a rename, since moving a file away also changes what an
+	// agent reads; -z keeps git from quoting a path with other than ASCII letters, which would hide
+	// a folder such as .claude behind a quote.
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "diff", "-z", "--no-renames", "--name-only", // #nosec G204 -- fixed git subcommand on the session's directory
+		defaultBranchRef+"...HEAD", "--").Output()
+	if err != nil {
+		return nil, fmt.Errorf("list the changes of this branch against the default branch of origin (%s) in %s: %w",
+			defaultBranchRef, dir, err)
+	}
+	var paths []string
+	for _, path := range strings.Split(string(out), "\x00") {
+		if isAgentConfigPath(path) {
+			paths = append(paths, path)
+		}
+	}
+	return paths, nil
+}
+
+// agentConfigDirectories are the folders that are agent configuration at any depth, with every
+// file in them, and agentConfigFileNames the file names that are agent configuration in any
+// folder, both in lower case. They are the lists of AgentConfigPathMatcher in the API, which lists
+// these paths for the person who approves a pull request.
+var (
+	agentConfigDirectories = map[string]bool{".agents": true, ".claude": true, ".kaya": true}
+	agentConfigFileNames   = map[string]bool{"agents.md": true, "claude.md": true, "claude.local.md": true, ".mcp.json": true}
+)
+
+// isAgentConfigPath reports whether path, relative to the repository root, is agent configuration,
+// as AgentConfigPathMatcher of the API decides it: the top-level .github folder, a folder of
+// agentConfigDirectories at any depth, or a file of agentConfigFileNames, compared ignoring case,
+// because a checkout on a file system that ignores case reads a differently cased file as the
+// same one.
+func isAgentConfigPath(path string) bool {
+	if path == "" {
+		return false
+	}
+	segments := strings.Split(strings.ToLower(path), "/")
+	// Only the top-level .github holds the workflows and the repository's GitHub settings.
+	if segments[0] == ".github" {
+		return true
+	}
+	// A folder of agent configuration counts at any depth, the folder itself included, since a
+	// link of that name makes every file it points at agent configuration.
+	for _, segment := range segments {
+		if agentConfigDirectories[segment] {
+			return true
+		}
+	}
+	return agentConfigFileNames[segments[len(segments)-1]]
 }
 
 // originRepository is the GitHub repository, owner/name in lower case, that a push from dir goes
