@@ -214,4 +214,13 @@ public class AgentPullRequest extends BaseEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "conflict_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
     private String conflictHeadSha;
+
+    /**
+     * Head commit SHA on which Kaya found the pull request changing agent configuration; null while the
+     * current head changes none. While it equals the current head, the agent's pushes to the pull request are
+     * refused. A later head that changes no agent configuration clears it.
+     */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "agent_config_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
+    private String agentConfigHeadSha;
 }

@@ -14,6 +14,8 @@ public final class GithubApprovalsClientLogConstant {
     public static final String OPERATION_FIND_APPROVAL_CHECK_RUN = "find the human approval check run";
     public static final String OPERATION_LIST_APPROVAL_CHECK_RUNS = "list the human approval check runs of a commit";
     public static final String OPERATION_CREATE_CONFLICT_CHECK_RUN = "create the merge conflict check run";
+    public static final String OPERATION_CREATE_AGENT_CONFIGURATION_CHECK_RUN =
+            "create the agent configuration check run";
 
     public static final String CALL_REFUSED_NOT_CONFIGURED =
             "GitHub approvals App call refused: one of the oba.integrations.github-approvals keys is blank. "

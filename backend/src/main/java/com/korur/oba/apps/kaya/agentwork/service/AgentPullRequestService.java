@@ -63,7 +63,9 @@ public interface AgentPullRequestService {
      * have changed: its end, its head and its CI verdict. It is also the only place that judges CI
      * again after a verdict was deferred because a run of the ticket was still open, and the only
      * place that finds merge conflicts, for which GitHub sends no event; each conflicting head is
-     * reported once.
+     * reported once. It also lists the changed files of the head and records a head that changes agent
+     * configuration, reported once, on which the agent's pushes are refused; a later head that changes
+     * none clears the record.
      *
      * @param pullRequestId the pull request's row
      */

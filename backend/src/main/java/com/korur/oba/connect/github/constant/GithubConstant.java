@@ -239,6 +239,20 @@ public final class GithubConstant {
             + "and push the merge commit; do not rebase or force-push. A later push gets this check again only when "
             + "it still conflicts.";
 
+    // ── Agent configuration check run ───────────────────────────────────────
+
+    // Posted failing on the head of an agent's pull request that changes agent configuration, the files that
+    // steer the next agent working in the repository. Kaya refuses the agent's pushes to that pull request,
+    // and this check tells the agent's session why; a person reviews the change instead.
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_NAME = "Kaya agent configuration";
+
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_TITLE = "Changes agent configuration";
+
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_SUMMARY = "This commit changes files that steer the "
+            + "agents working in this repository, such as .github, .agents, .claude or .kaya, AGENTS.md, CLAUDE.md "
+            + "or .mcp.json. Kaya refuses the agent's pushes to this pull request; a person reviews the change in the "
+            + "pull request approval view. A later push that changes none of these files clears this check.";
+
     // ── Webhook ─────────────────────────────────────────────────────────────
     // Delivery headers, as https://docs.github.com/en/webhooks/webhook-events-and-payloads names them.
     public static final String HEADER_EVENT = "X-GitHub-Event";

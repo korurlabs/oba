@@ -200,6 +200,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                     ownRun ? AgentPushAllowanceReason.OWN_RUN : AgentPushAllowanceReason.NOT_OWN_BRANCH);
         }
         int pushesUsed = 0;
+        boolean changesAgentConfiguration = false;
         for (AgentPullRequest pullRequest : openPullRequests) {
             // The run that opened the pull request names the agent it belongs to. A run that cannot be found
             // names nobody, so the pull request counts as another agent's and the push is refused rather
@@ -216,6 +217,16 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
             // Each ticket has its own branch and at most one open pull request, so this is one row in
             // practice; should there be more, the one with the most pushes decides.
             pushesUsed = Math.max(pushesUsed, pullRequest.getFixRunsUsed());
+            // The sweep recorded a head of the pull request that changes agent configuration. The record holds
+            // until the sweep reads a later head that changes none, so a head pushed since is refused as well
+            // until it was read.
+            changesAgentConfiguration |= pullRequest.getAgentConfigHeadSha() != null;
+        }
+        // An agent changing the files that steer the next agent is for a person to review, whatever pushes
+        // are left, so this refusal comes before the count.
+        if (changesAgentConfiguration) {
+            return new AgentPushAllowanceResponse(false, pushesUsed, maxPushes,
+                    AgentPushAllowanceReason.AGENT_CONFIGURATION);
         }
         // Kaya counts every push GitHub reports on the pull request, so the push that would go past the
         // maximum is the one refused here; the push that reached it already moved the ticket to TODO.

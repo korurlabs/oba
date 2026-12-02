@@ -378,6 +378,38 @@ class AgentRunQueryServiceImplUnitTest {
     }
 
     /**
+     * The caller's own open pull request whose head the sweep recorded as changing agent configuration
+     * refuses the push as AGENT_CONFIGURATION with the pushes it used, although pushes are left.
+     */
+    @Test
+    void findPushAllowance_ownPullRequestChangingAgentConfiguration_refusesItAsAgentConfiguration() {
+        User agent = agentIn(organizationId);
+        AgentPullRequest pullRequest = openPullRequestOf(agent.getId(), 1);
+        pullRequest.setAgentConfigHeadSha(AgentPullRequestMocks.HEAD_SHA);
+        branchHas(pullRequest);
+
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 1, MAX_PUSHES,
+                        AgentPushAllowanceReason.AGENT_CONFIGURATION));
+    }
+
+    /**
+     * A pull request that both used every push and changes agent configuration is refused as
+     * AGENT_CONFIGURATION, because a person must review that change whatever pushes are left.
+     */
+    @Test
+    void findPushAllowance_pushesUsedAndAgentConfiguration_refusesItAsAgentConfiguration() {
+        User agent = agentIn(organizationId);
+        AgentPullRequest pullRequest = openPullRequestOf(agent.getId(), MAX_PUSHES);
+        pullRequest.setAgentConfigHeadSha(AgentPullRequestMocks.HEAD_SHA);
+        branchHas(pullRequest);
+
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+                .isEqualTo(new AgentPushAllowanceResponse(false, MAX_PUSHES, MAX_PUSHES,
+                        AgentPushAllowanceReason.AGENT_CONFIGURATION));
+    }
+
+    /**
      * An open pull request whose run belongs to another agent of the organization refuses the push as
      * OTHER_AGENT with a count of 0, even when that agent used every push, so the caller does not learn the
      * other agent's count.

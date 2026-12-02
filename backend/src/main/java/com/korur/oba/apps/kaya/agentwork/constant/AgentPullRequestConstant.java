@@ -127,6 +127,14 @@ public final class AgentPullRequestConstant {
                     + " before it can be merged.";
 
     /**
+     * The pull request changes agent configuration on the head: the pull request number and the head
+     * commit, shortened to seven characters.
+     */
+    public static final String COMMENT_AGENT_CONFIGURATION =
+            "PR #%d changes agent configuration on head %.7s; Kaya refuses the agent's pushes to it while its head"
+                    + " does. A person reviews the change; the pull request approval view lists the files.";
+
+    /**
      * The pull request was merged.
      */
     public static final String COMMENT_MERGED = "PR #%d was merged.";

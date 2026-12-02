@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -38,12 +39,14 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 
 import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullRequestServiceLogConstant.*;
 
@@ -67,6 +70,9 @@ import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullReques
  *
  * CI is judged only while no run is open on the ticket, so a run's own pushes never move the
  * ticket to review in the middle of the run. The sweeper judges the head once the run has ended.
+ *
+ * The sweep also lists the changed files of each open pull request and records a head that changes
+ * agent configuration, on which the agent's pushes are refused until a later head changes none.
  */
 @Service
 @RequiredArgsConstructor
@@ -82,6 +88,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     private final AgentRunTicketReporter agentRunTicketReporter;
     private final GithubClient githubClient;
     private final GithubApprovalsClient githubApprovalsClient;
+    private final AgentConfigPathMatcher agentConfigPathMatcher;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
@@ -156,11 +163,18 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // GitHub sends no event when a push to the base branch puts the pull request in conflict, so this
         // read is where Kaya finds out. GitHub answers null while it still computes mergeable after a push;
         // only a definite false counts, and a null is read again by the next sweep. A head reported before
-        // is skipped here, so the sweep does not report it on every pass. This runs last, so a check run
-        // post that fails and is thrown never keeps the new head or the CI verdict from being applied.
+        // is skipped here, so the sweep does not report it on every pass. The reports run after the head and
+        // the CI verdict, so a check run post that fails and is thrown never keeps those from being applied.
         if (headSha != null && Boolean.FALSE.equals(onGithub.get().mergeable())
                 && !headSha.equalsIgnoreCase(snapshot.getConflictHeadSha())) {
             reportConflict(snapshot, headSha);
+        }
+        // Every sweep reads the changed files of the current head, so the head linked when the run finished,
+        // a head a webhook moved and a head whose read failed before are all checked within one sweep. It
+        // runs after the conflict report: a file listing that keeps failing must not keep conflicts
+        // unreported, while a conflict check post that fails delays this check by one sweep only.
+        if (headSha != null) {
+            checkAgentConfiguration(snapshot, headSha);
         }
     }
 
@@ -285,6 +299,72 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             return;
         }
         githubApprovalsClient.createConflictCheckRun(snapshot.getRepositoryFullName(), headSha,
+                snapshot.getId().toString());
+    }
+
+    /**
+     * Records whether the current head of an open pull request changes agent configuration: the files
+     * that steer the next agent working in the repository, such as its instructions, hooks and workflows.
+     * An agent that could change them could widen what the next run of any agent may do, so a person
+     * reviews such a change, and the agent's pushes to the pull request are refused from the head that
+     * changes them until a later head changes none.
+     *
+     * A head that changes them is reported once: a comment on the ticket in the agent's name and a
+     * failing check run on the head, which the agent's session watching the pull request sees. As with the
+     * conflict report, the files are read without a lock, the head is recorded and the ticket commented in
+     * one transaction, and the check run is posted after the commit. A post that fails is thrown to the
+     * sweep, which logs it as an error, and is not tried again for this head: the record already refuses
+     * the pushes and the comment already tells a person.
+     */
+    private void checkAgentConfiguration(AgentPullRequest snapshot, String headSha) {
+        GithubPullRequestFileListPayload files = githubClient.listPullRequestFiles(snapshot.getRepositoryFullName(),
+                snapshot.getNumber());
+        List<String> paths = agentConfigPathMatcher.findAgentConfigPaths(files.files());
+        // GitHub lists at most 3000 changed files of a pull request. A longer list may hide agent
+        // configuration past its end, so it counts as changing it, and a person looks.
+        boolean changesAgentConfiguration = !paths.isEmpty() || !files.complete();
+        Boolean found = transactionTemplate.execute((TransactionStatus status) -> {
+            // The files were read without a lock. A push that came in since moved the head, and the next sweep
+            // reads the files of that head afresh.
+            AgentPullRequest pullRequest = lockOpen(snapshot.getId());
+            if (pullRequest == null || !headSha.equalsIgnoreCase(pullRequest.getHeadSha())) {
+                return false;
+            }
+            if (!changesAgentConfiguration) {
+                // A head that changes none lifts the refusal an earlier head set; there is nothing to report.
+                if (pullRequest.getAgentConfigHeadSha() != null) {
+                    pullRequest.setAgentConfigHeadSha(null);
+                    loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AGENT_CONFIGURATION_CLEARED,
+                            pullRequest.getId(), pullRequest.getNumber(), headSha);
+                }
+                return false;
+            }
+            // This head was reported before; the sweep reads it again on every pass but reports it once.
+            if (headSha.equalsIgnoreCase(pullRequest.getAgentConfigHeadSha())) {
+                return false;
+            }
+            // Recorded even when the agent is gone and no comment can be written, because the refusal of
+            // the agent's pushes rests on this record and not on the comment.
+            pullRequest.setAgentConfigHeadSha(headSha);
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AGENT_CONFIGURATION_FOUND, pullRequest.getId(),
+                    pullRequest.getNumber(), headSha, files.complete(), paths);
+            agentOf(pullRequest).ifPresent((UUID agentUserId) -> agentRunTicketReporter.comment(
+                    pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
+                    String.format(AgentPullRequestConstant.COMMENT_AGENT_CONFIGURATION, pullRequest.getNumber(),
+                            headSha)));
+            return true;
+        });
+        if (!Boolean.TRUE.equals(found)) {
+            return;
+        }
+        // Without the approvals App, the only App oba posts check runs as, the record and the ticket comment
+        // are the whole report.
+        if (!githubApprovalsClient.isConfigured()) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AGENT_CONFIGURATION_CHECK_RUN_NOT_CONFIGURED,
+                    snapshot.getId(), headSha);
+            return;
+        }
+        githubApprovalsClient.createAgentConfigurationCheckRun(snapshot.getRepositoryFullName(), headSha,
                 snapshot.getId().toString());
     }
 

@@ -101,6 +101,16 @@
 --       next pass; this column makes it report each head once, and a new head
 --       that still conflicts is reported again. NULL on every existing row and
 --       until the first report.
+--   kaya.agent_pull_requests.agent_config_head_sha holds the head commit of an
+--       agent run's pull request on which oba found the pull request changing
+--       agent configuration: the files that steer the next agent working in
+--       the repository. While it equals the current head, oba refuses the
+--       agent's pushes to the pull request, which a person reviews instead.
+--       Each sweep lists the changed files of the current head: a head that
+--       changes such files is recorded here once, with a failing check run and
+--       a ticket comment, and a later head that changes none clears it. NULL
+--       on every existing row and while the current head changes no agent
+--       configuration.
 --   kaya.agent_pull_request_deliveries records each GitHub webhook delivery
 --       that changed a pull request an agent run opened: a push, a merge or
 --       close, or a finished workflow run.
@@ -244,7 +254,8 @@ ALTER TABLE kaya.agent_runs
     ADD CONSTRAINT agent_runs_release_number_ck CHECK (release_number IS NULL OR release_number >= 1);
 
 ALTER TABLE kaya.agent_pull_requests
-    ADD COLUMN conflict_head_sha CHAR(40);
+    ADD COLUMN conflict_head_sha CHAR(40),
+    ADD COLUMN agent_config_head_sha CHAR(40);
 
 -- =====================================================
 -- 9. Identify AGENT plans by their ticket

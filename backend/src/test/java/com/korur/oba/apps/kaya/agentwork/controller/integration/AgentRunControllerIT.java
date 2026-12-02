@@ -348,6 +348,34 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
+     * While the sweep's record says the head of the agent's own open pull request changes agent
+     * configuration, the push is refused as AGENT_CONFIGURATION with the pushes used; once a later head
+     * cleared the record, the same question is allowed as OWN_PULL_REQUEST again.
+     */
+    @Test
+    void getPushAllowance_ownPullRequestChangingAgentConfiguration_isRefusedUntilTheRecordIsCleared()
+            throws Exception {
+        String pullRequestId = openPullRequestOf(agentId, 1);
+        String headSha = "0123456789abcdef0123456789abcdef01234567";
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ?, agent_config_head_sha = ? "
+                + "WHERE id = ?::uuid", headSha, headSha, pullRequestId);
+
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.pushesUsed").value(1))
+                .andExpect(jsonPath("$.data.reason").value("AGENT_CONFIGURATION"));
+
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET agent_config_head_sha = NULL WHERE id = ?::uuid",
+                pullRequestId);
+
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true))
+                .andExpect(jsonPath("$.data.reason").value("OWN_PULL_REQUEST"));
+    }
+
+    /**
      * Another agent of the organization asking for the branch of this agent's open pull request is refused
      * as OTHER_AGENT with a count of 0, so it does not learn the pushes this agent used.
      */

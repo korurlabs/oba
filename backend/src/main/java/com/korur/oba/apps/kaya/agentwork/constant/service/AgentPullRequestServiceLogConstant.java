@@ -28,6 +28,14 @@ public final class AgentPullRequestServiceLogConstant {
             "Agent pull request has merge conflicts on its head, reported once: pullRequestId={}, number={}, headSha={}";
     public static final String CONFLICT_CHECK_RUN_NOT_CONFIGURED =
             "Merge conflict check run not posted, the approvals App is not configured: pullRequestId={}, headSha={}";
+    public static final String AGENT_CONFIGURATION_FOUND =
+            "Agent pull request changes agent configuration on its head, the agent's pushes are refused: "
+                    + "pullRequestId={}, number={}, headSha={}, complete={}, paths={}";
+    public static final String AGENT_CONFIGURATION_CLEARED =
+            "Agent pull request head no longer changes agent configuration: pullRequestId={}, number={}, headSha={}";
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_NOT_CONFIGURED =
+            "Agent configuration check run not posted, the approvals App is not configured: pullRequestId={}, "
+                    + "headSha={}";
     public static final String WAIT_ENDED =
             "Build run no longer waits for the ticket of an ended pull request: runId={}, waitingForTicketId={}";
     public static final String RUN_OF_PULL_REQUEST_MISSING =

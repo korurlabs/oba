@@ -12,12 +12,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,6 +27,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullRequestServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
@@ -40,11 +43,16 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
+import com.korur.oba.connect.github.dto.GithubPullRequestFileListPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.AT;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.HEAD_BRANCH;
@@ -61,6 +69,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -71,7 +80,7 @@ import static org.mockito.Mockito.when;
  * The loop on an agent's pull request with every collaborator mocked: a redelivered push changes
  * nothing, each push counts once towards the cap, a green head moves the ticket to review, a red head is
  * only recorded because the agent's session fixes it, the verdict waits while a run is open on the
- * ticket, and the sweep reports merge conflicts once per head.
+ * ticket, and the sweep reports merge conflicts and changes to agent configuration once per head.
  */
 @ExtendWith(MockitoExtension.class)
 class AgentPullRequestServiceImplUnitTest {
@@ -112,7 +121,8 @@ class AgentPullRequestServiceImplUnitTest {
     void setUp() {
         service = new AgentPullRequestServiceImpl(agentPullRequestRepository, agentPullRequestDeliveryRepository,
                 agentRunRepository, agentRunService, new AgentPullRequestProperties(), agentRunTicketReporter,
-                githubClient, githubApprovalsClient, applicationEventPublisher, new TransactionTemplate(transactionManager),
+                githubClient, githubApprovalsClient, new AgentConfigPathMatcher(), applicationEventPublisher,
+                new TransactionTemplate(transactionManager),
                 Clock.fixed(AT, ZoneOffset.UTC), loggingService, entityManager);
         openingRun = run(ORGANIZATION_ID, TICKET_ID, AGENT_USER_ID, AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
         pullRequest = openPullRequest(ORGANIZATION_ID, TICKET_ID, openingRun.getId());
@@ -358,6 +368,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void mergeableNotYetKnown_waitsForTheNextSweep() {
             stubOnGithub(HEAD_SHA, null);
+            filesOnGithub(true, "src/App.java");
 
             service.reconcile(pullRequest.getId());
 
@@ -372,6 +383,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void conflictOnTheHead_isReportedOncePerHead() {
             stubOnGithub(HEAD_SHA, false);
+            filesOnGithub(true, "src/App.java");
             stubConflictReport(true);
 
             service.reconcile(pullRequest.getId());
@@ -392,6 +404,7 @@ class AgentPullRequestServiceImplUnitTest {
         void newHeadStillInConflict_isReportedAgain() {
             pullRequest.setConflictHeadSha(HEAD_SHA);
             stubOnGithub(OTHER_SHA, false);
+            filesOnGithub(true, "src/App.java");
             stubConflictReport(true);
 
             service.reconcile(pullRequest.getId());
@@ -410,6 +423,7 @@ class AgentPullRequestServiceImplUnitTest {
         @Test
         void approvalsAppNotConfigured_commentsWithoutACheckRun() {
             stubOnGithub(HEAD_SHA, false);
+            filesOnGithub(true, "src/App.java");
             stubConflictReport(false);
 
             service.reconcile(pullRequest.getId());
@@ -437,6 +451,184 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(HEAD_SHA, pullRequest.getConflictHeadSha());
             verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_MERGE_CONFLICT, 7, HEAD_SHA));
+        }
+
+        /**
+         * A head that changes agent configuration next to other files gets one failing check run, one ticket
+         * comment in the agent's name and a warning naming the matching paths; the head is recorded, so the
+         * next sweep reads the same files again and reports nothing more.
+         */
+        @Test
+        void headChangingAgentConfiguration_isReportedOncePerHead() {
+            stubOnGithub(HEAD_SHA, true);
+            filesOnGithub(true, "src/App.java", ".claude/settings.json");
+            stubConflictReport(true);
+
+            service.reconcile(pullRequest.getId());
+            service.reconcile(pullRequest.getId());
+
+            assertEquals(HEAD_SHA, pullRequest.getAgentConfigHeadSha());
+            verify(githubApprovalsClient, times(1)).createAgentConfigurationCheckRun(REPOSITORY, HEAD_SHA,
+                    pullRequest.getId().toString());
+            verify(agentRunTicketReporter, times(1)).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    String.format(AgentPullRequestConstant.COMMENT_AGENT_CONFIGURATION, 7, HEAD_SHA));
+            verify(loggingService, times(1)).warn(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AgentPullRequestServiceLogConstant.AGENT_CONFIGURATION_FOUND), eq(pullRequest.getId()), eq(7),
+                    eq(HEAD_SHA), eq(true), eq(List.of(".claude/settings.json")));
+        }
+
+        /**
+         * A recorded head moves to a later head that changes no agent configuration: the record is cleared,
+         * which lifts the refusal of the agent's pushes, and nothing is reported.
+         */
+        @Test
+        void laterHeadWithoutAgentConfiguration_clearsTheRecord() {
+            pullRequest.setAgentConfigHeadSha(HEAD_SHA);
+            stubOnGithub(OTHER_SHA, true);
+            filesOnGithub(true, "src/App.java");
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+
+            service.reconcile(pullRequest.getId());
+
+            assertEquals(OTHER_SHA, pullRequest.getHeadSha());
+            assertNull(pullRequest.getAgentConfigHeadSha());
+            verifyNoInteractions(githubApprovalsClient, agentRunTicketReporter);
+            verify(loggingService).info(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AgentPullRequestServiceLogConstant.AGENT_CONFIGURATION_CLEARED), eq(pullRequest.getId()),
+                    eq(7), eq(OTHER_SHA));
+        }
+
+        /**
+         * A recorded head moves to a later head that still changes agent configuration: the later head is
+         * recorded and reported with its own check run and comment.
+         */
+        @Test
+        void laterHeadStillChangingAgentConfiguration_isReportedAgain() {
+            pullRequest.setAgentConfigHeadSha(HEAD_SHA);
+            stubOnGithub(OTHER_SHA, true);
+            filesOnGithub(true, "AGENTS.md");
+            stubConflictReport(true);
+
+            service.reconcile(pullRequest.getId());
+
+            assertEquals(OTHER_SHA, pullRequest.getAgentConfigHeadSha());
+            verify(githubApprovalsClient).createAgentConfigurationCheckRun(REPOSITORY, OTHER_SHA,
+                    pullRequest.getId().toString());
+            verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    String.format(AgentPullRequestConstant.COMMENT_AGENT_CONFIGURATION, 7, OTHER_SHA));
+        }
+
+        /**
+         * GitHub stops listing a pull request's files at 3000. A list cut off there may hide agent
+         * configuration, so the head is recorded and reported as changing it although no listed path does.
+         */
+        @Test
+        void fileListCutOff_countsAsChangingAgentConfiguration() {
+            stubOnGithub(HEAD_SHA, true);
+            filesOnGithub(false, "src/App.java");
+            stubConflictReport(true);
+
+            service.reconcile(pullRequest.getId());
+
+            assertEquals(HEAD_SHA, pullRequest.getAgentConfigHeadSha());
+            verify(githubApprovalsClient).createAgentConfigurationCheckRun(REPOSITORY, HEAD_SHA,
+                    pullRequest.getId().toString());
+        }
+
+        /**
+         * A push moved the head while the files were read: the files belong to a head that is no longer
+         * recorded, so nothing is recorded or reported, and the next sweep reads the new head.
+         */
+        @Test
+        void headMovedWhileTheFilesWereRead_recordsNothing() {
+            stubOnGithub(HEAD_SHA, true);
+            when(githubClient.listPullRequestFiles(REPOSITORY, 7)).thenAnswer((InvocationOnMock invocation) -> {
+                pullRequest.setHeadSha(OTHER_SHA);
+                return new GithubPullRequestFileListPayload(
+                        List.of(new GithubPullRequestFilePayload(".kaya/agent.yaml", null, "added")), true);
+            });
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+
+            service.reconcile(pullRequest.getId());
+
+            assertNull(pullRequest.getAgentConfigHeadSha());
+            verifyNoInteractions(githubApprovalsClient, agentRunTicketReporter);
+        }
+
+        /**
+         * Without the approvals App oba can post no check run, so the record and the ticket comment are the
+         * whole report, and the missing App is logged.
+         */
+        @Test
+        void agentConfigurationWithoutApprovalsApp_recordsAndCommentsWithoutACheckRun() {
+            stubOnGithub(HEAD_SHA, true);
+            filesOnGithub(true, ".mcp.json");
+            stubConflictReport(false);
+
+            service.reconcile(pullRequest.getId());
+
+            assertEquals(HEAD_SHA, pullRequest.getAgentConfigHeadSha());
+            verify(githubApprovalsClient, never()).createAgentConfigurationCheckRun(anyString(), anyString(),
+                    anyString());
+            verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    String.format(AgentPullRequestConstant.COMMENT_AGENT_CONFIGURATION, 7, HEAD_SHA));
+            verify(loggingService).info(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AgentPullRequestServiceLogConstant.AGENT_CONFIGURATION_CHECK_RUN_NOT_CONFIGURED),
+                    eq(pullRequest.getId()), eq(HEAD_SHA));
+        }
+
+        /**
+         * When the run that opened the pull request is gone there is no agent to comment in the name of, but
+         * the head is still recorded, because the refusal of the agent's pushes rests on the record.
+         */
+        @Test
+        void agentConfigurationWithTheRunGone_isRecordedWithoutAComment() {
+            stubOnGithub(HEAD_SHA, true);
+            filesOnGithub(true, ".github/workflows/ci.yml");
+            when(githubApprovalsClient.isConfigured()).thenReturn(true);
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.empty());
+
+            service.reconcile(pullRequest.getId());
+
+            assertEquals(HEAD_SHA, pullRequest.getAgentConfigHeadSha());
+            verifyNoInteractions(agentRunTicketReporter);
+            verify(githubApprovalsClient).createAgentConfigurationCheckRun(REPOSITORY, HEAD_SHA,
+                    pullRequest.getId().toString());
+        }
+
+        /**
+         * A check run post without a definite answer is thrown to the sweep, which logs it, but only after
+         * the head was recorded and the ticket commented; the next sweep finds the head recorded and does
+         * not repeat the failing post.
+         */
+        @Test
+        void agentConfigurationCheckRunPostFails_isThrownAfterTheRecordAndNotRetried() {
+            stubOnGithub(HEAD_SHA, true);
+            filesOnGithub(true, "docs/CLAUDE.md");
+            stubConflictReport(true);
+            when(githubApprovalsClient.createAgentConfigurationCheckRun(REPOSITORY, HEAD_SHA,
+                    pullRequest.getId().toString())).thenThrow(new GithubOutcomeUnknownException());
+
+            assertThrows(GithubOutcomeUnknownException.class, () -> service.reconcile(pullRequest.getId()));
+            service.reconcile(pullRequest.getId());
+
+            assertEquals(HEAD_SHA, pullRequest.getAgentConfigHeadSha());
+            verify(githubApprovalsClient, times(1)).createAgentConfigurationCheckRun(REPOSITORY, HEAD_SHA,
+                    pullRequest.getId().toString());
+            verify(agentRunTicketReporter, times(1)).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    String.format(AgentPullRequestConstant.COMMENT_AGENT_CONFIGURATION, 7, HEAD_SHA));
+        }
+
+        /**
+         * The changed files GitHub lists for the pull request, by path, and whether the list is whole.
+         */
+        private void filesOnGithub(boolean complete, String... paths) {
+            List<GithubPullRequestFilePayload> files = Arrays.stream(paths)
+                    .map((String path) -> new GithubPullRequestFilePayload(path, null, "modified"))
+                    .toList();
+            when(githubClient.listPullRequestFiles(REPOSITORY, 7))
+                    .thenReturn(new GithubPullRequestFileListPayload(files, complete));
         }
 
         /**

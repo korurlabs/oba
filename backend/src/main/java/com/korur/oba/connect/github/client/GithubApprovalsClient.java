@@ -44,9 +44,9 @@ import static com.korur.oba.connect.github.constant.client.GithubApprovalsClient
  * reading App's key cannot post it. Each token it asks for holds Checks write and Metadata read
  * only ({@link GithubTokenScope#CHECKS}).
  *
- * The one other check it posts is the failing "Kaya merge conflict" check on the head of an agent's
- * pull request. Its name differs, and every lookup of an approval compares the name, so it can never
- * pass for an approval.
+ * The two other checks it posts fail on the head of an agent's pull request: "Kaya merge conflict" and
+ * "Kaya agent configuration". Their names differ, and every lookup of an approval compares the name, so
+ * neither can pass for an approval.
  *
  * It decides no access: the caller has checked the person, the organization and the repository.
  * A 401 is answered by fetching a new installation token and retrying once; any other failure is
@@ -132,6 +132,29 @@ public class GithubApprovalsClient {
                 GithubConstant.CONFLICT_CHECK_RUN_NAME, headSha, GithubConstant.CHECK_RUN_STATUS_COMPLETED,
                 GithubConstant.CHECK_RUN_CONCLUSION_FAILURE, externalId, new GithubApiCheckRunRequest.Output(
                         GithubConstant.CONFLICT_CHECK_RUN_TITLE, GithubConstant.CONFLICT_CHECK_RUN_SUMMARY)));
+    }
+
+    /**
+     * Posts the "Kaya agent configuration" check run with conclusion failure on one commit, the head on which
+     * the pull request changes agent configuration. The check belongs to that commit only, so a later head
+     * that changes no agent configuration is left without it.
+     *
+     * The failures are those of {@link #createApprovalCheckRun}: an answer in the 4xx range means no
+     * check was created, and any other failure throws {@link GithubOutcomeUnknownException}.
+     *
+     * @param fullName   the repository's "owner/name"
+     * @param headSha    the commit that changes agent configuration
+     * @param externalId the agent pull request's own ID, so the check can be matched to it
+     * @return GitHub's ID of the new check run
+     * @throws GithubOutcomeUnknownException when GitHub timed out, the connection broke, it answered
+     *                                       with a server error or its answer held no check run ID
+     */
+    public long createAgentConfigurationCheckRun(String fullName, String headSha, String externalId) {
+        return createCheckRun(OPERATION_CREATE_AGENT_CONFIGURATION_CHECK_RUN, fullName, new GithubApiCheckRunRequest(
+                GithubConstant.AGENT_CONFIGURATION_CHECK_RUN_NAME, headSha, GithubConstant.CHECK_RUN_STATUS_COMPLETED,
+                GithubConstant.CHECK_RUN_CONCLUSION_FAILURE, externalId, new GithubApiCheckRunRequest.Output(
+                        GithubConstant.AGENT_CONFIGURATION_CHECK_RUN_TITLE,
+                        GithubConstant.AGENT_CONFIGURATION_CHECK_RUN_SUMMARY)));
     }
 
     /**
