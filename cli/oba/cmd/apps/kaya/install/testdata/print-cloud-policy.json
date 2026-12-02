@@ -26,7 +26,15 @@
       "Bash(gh repo create*)",
       "Bash(git push --force*)",
       "Bash(git push -f*)",
-      "Bash(git push * +*)"
+      "Bash(git push * +*)",
+      "Edit(.github/**)",
+      "Edit(**/.agents/**)",
+      "Edit(**/.claude/**)",
+      "Edit(**/.kaya/**)",
+      "Edit(**/AGENTS.md)",
+      "Edit(**/CLAUDE.md)",
+      "Edit(**/CLAUDE.local.md)",
+      "Edit(**/.mcp.json)"
     ]
   },
   "allowManagedPermissionRulesOnly": true,

@@ -101,13 +101,16 @@ var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptS
 // cloudDenyRules refuse a cloud session the commands that review or merge a pull request, change
 // a ruleset or a branch protection, start, rerun, cancel, enable or disable a GitHub Actions
 // workflow, send a repository dispatch event, change a webhook, create a repository, call the
-// GraphQL API or force a push. GitHub lets the session do all of that as the routine's owner. One
-// rule refuses both dispatch endpoints, of a workflow and of the repository, because a repository
-// dispatch event starts every workflow that listens for it. The gh api rules on repository
-// creation also refuse a fork and a copy of a template repository. GraphQL is refused as a whole
-// because one mutation reaches each of the refused REST actions. A * matches any text, spaces and
-// slashes included, so a gh api rule holds wherever the flags stand. The rules match command text
-// only, so they add depth to the limits outside the session and are no seal on their own.
+// GraphQL API or force a push, and every edit of agent configuration. GitHub lets the session do
+// all of that as the routine's owner. One rule refuses both dispatch endpoints, of a workflow and
+// of the repository, because a repository dispatch event starts every workflow that listens for
+// it. The gh api rules on repository creation also refuse a fork and a copy of a template
+// repository. GraphQL is refused as a whole because one mutation reaches each of the refused REST
+// actions. A * matches any text, spaces and slashes included, so a gh api rule holds wherever the
+// flags stand. The Bash rules match command text only, so they add depth to the limits outside
+// the session and are no seal on their own.
+// The Edit rules refuse the file tools, a Write included, on every turn of the session; a script
+// started from Bash can still write such a file, so a person's approval on GitHub stays the gate.
 var cloudDenyRules = []string{
 	"Bash(gh api *pulls/*/reviews*)",
 	"Bash(gh api *pulls/*/merge*)",
@@ -134,6 +137,16 @@ var cloudDenyRules = []string{
 	"Bash(git push --force*)",
 	"Bash(git push -f*)",
 	"Bash(git push * +*)",
+	// Agent configuration, the paths AgentConfigPathMatcher lists in the Kazan approval view: an agent
+	// never edits what steers the next agent, so these changes come from a person.
+	"Edit(.github/**)",
+	"Edit(**/.agents/**)",
+	"Edit(**/.claude/**)",
+	"Edit(**/.kaya/**)",
+	"Edit(**/AGENTS.md)",
+	"Edit(**/CLAUDE.md)",
+	"Edit(**/CLAUDE.local.md)",
+	"Edit(**/.mcp.json)",
 }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)

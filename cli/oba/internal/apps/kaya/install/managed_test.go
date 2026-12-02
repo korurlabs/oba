@@ -375,7 +375,10 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 		`"Bash(gh api */forks*)","Bash(gh api *graphql*)",` +
 		`"Bash(gh pr review*)","Bash(gh pr merge*)","Bash(gh workflow *)","Bash(gh run rerun*)",` +
 		`"Bash(gh run cancel*)","Bash(gh repo create*)",` +
-		`"Bash(git push --force*)","Bash(git push -f*)","Bash(git push * +*)"]}`
+		`"Bash(git push --force*)","Bash(git push -f*)","Bash(git push * +*)",` +
+		// The paths AgentConfigPathMatcher of the API names as agent configuration, one rule each.
+		`"Edit(.github/**)","Edit(**/.agents/**)","Edit(**/.claude/**)","Edit(**/.kaya/**)",` +
+		`"Edit(**/AGENTS.md)","Edit(**/CLAUDE.md)","Edit(**/CLAUDE.local.md)","Edit(**/.mcp.json)"]}`
 	if got := compactJSON(t, policy.Permissions); got != wantPermissions {
 		t.Fatalf("permissions = %s, want %s", got, wantPermissions)
 	}
