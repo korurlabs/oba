@@ -1,6 +1,7 @@
 {
   "permissions": {
     "disableBypassPermissionsMode": "disable",
+    "denyInsteadOfPrompting": true,
     "deny": [
       "Bash(gh api *pulls/*/reviews*)",
       "Bash(gh api *pulls/*/merge*)",

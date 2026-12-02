@@ -351,7 +351,8 @@ func TestRenderServerManaged_holdsMergeNoAttributionAndTheHooksOnly(t *testing.T
 }
 
 // TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks checks the
-// keys of the cloud policy and their values: bypass mode disabled, every deny rule (the GitHub calls
+// keys of the cloud policy and their values: bypass mode disabled, a denial instead of every
+// permission prompt, every deny rule (the GitHub calls
 // an agent may not make, REST writes of refs, tags, files, releases and merges, a forced push with
 // the flag before or after the refspec, every edit of agent configuration and every change of the
 // policy, the marker and the hooks' oba), managed permission rules and hooks only, and empty
@@ -372,7 +373,7 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 	if err := json.Unmarshal(content, &policy); err != nil {
 		t.Fatal(err)
 	}
-	wantPermissions := `{"disableBypassPermissionsMode":"disable","deny":["Bash(gh api *pulls/*/reviews*)",` +
+	wantPermissions := `{"disableBypassPermissionsMode":"disable","denyInsteadOfPrompting":true,"deny":["Bash(gh api *pulls/*/reviews*)",` +
 		`"Bash(gh api *pulls/*/merge*)","Bash(gh api *rulesets*)","Bash(gh api *branches/*/protection*)",` +
 		`"Bash(gh api */dispatches*)","Bash(gh api *actions/workflows/*/disable*)",` +
 		`"Bash(gh api *actions/workflows/*/enable*)","Bash(gh api *actions/runs/*/rerun*)",` +

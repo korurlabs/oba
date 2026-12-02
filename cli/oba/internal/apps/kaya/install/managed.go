@@ -387,14 +387,18 @@ func RenderServerManaged() ([]byte, error) {
 	return settings.Marshal()
 }
 
-// cloudPermissions is the permissions setting of the cloud policy.
+// cloudPermissions is the permissions setting of the cloud policy. DenyInsteadOfPrompting denies a
+// tool call that would wait on a permission prompt, and leaves out the question and plan tools: a
+// cloud session runs unattended, so a prompt would leave it waiting where nobody sees it.
 type cloudPermissions struct {
 	DisableBypassPermissionsMode string   `json:"disableBypassPermissionsMode"`
+	DenyInsteadOfPrompting       bool     `json:"denyInsteadOfPrompting"`
 	Deny                         []string `json:"deny"`
 }
 
 // RenderCloudPolicy renders the managed settings drop-in that the setup script of a cloud
-// environment installs: no bypass of permissions, the deny rules, managed permission rules and
+// environment installs: no bypass of permissions, a denial instead of every permission prompt, the
+// deny rules, managed permission rules and
 // managed hooks only, so that a hook or a rule planted in a branch's project settings never runs
 // in a cloud session, then no attribution and the cloud hook entries, which block the action when
 // they fail. It needs no input, so every oba renders the same bytes.
@@ -404,7 +408,8 @@ func RenderCloudPolicy() ([]byte, error) {
 		return nil, err
 	}
 	policy := jsonedit.NewObject()
-	if err := policy.Set("permissions", cloudPermissions{DisableBypassPermissionsMode: "disable", Deny: cloudDenyRules}); err != nil {
+	permissions := cloudPermissions{DisableBypassPermissionsMode: "disable", DenyInsteadOfPrompting: true, Deny: cloudDenyRules}
+	if err := policy.Set("permissions", permissions); err != nil {
 		return nil, err
 	}
 	if err := policy.Set("allowManagedPermissionRulesOnly", true); err != nil {
