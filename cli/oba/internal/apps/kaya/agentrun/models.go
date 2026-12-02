@@ -27,21 +27,18 @@ type Run struct {
 
 // Brief is everything a started run works from (AgentRunBriefResponse).
 type Brief struct {
-	RunID          string           `json:"runId"`
-	Kind           string           `json:"kind"`
-	DeadlineAt     string           `json:"deadlineAt"`
-	AgentUserID    string           `json:"agentUserId"`
-	AgentName      string           `json:"agentName"`
-	OwnerName      string           `json:"ownerName"`
-	WorkflowPath   string           `json:"workflowPath"`
-	Ticket         Ticket           `json:"ticket"`
-	Repository     string           `json:"repository"`
-	Branch         string           `json:"branch"`
-	ApprovedPlan   *PlanVersionRef  `json:"approvedPlan"`
-	EarlierPlans   []PlanVersionRef `json:"earlierPlans"`
-	ReviewComments []ReviewComment  `json:"reviewComments"`
-	CIFailures     []CIFailure      `json:"ciFailures"`
-	PullRequest    *PullRequest     `json:"pullRequest"`
+	RunID        string           `json:"runId"`
+	Kind         string           `json:"kind"`
+	DeadlineAt   string           `json:"deadlineAt"`
+	AgentUserID  string           `json:"agentUserId"`
+	AgentName    string           `json:"agentName"`
+	OwnerName    string           `json:"ownerName"`
+	WorkflowPath string           `json:"workflowPath"`
+	Ticket       Ticket           `json:"ticket"`
+	Repository   string           `json:"repository"`
+	Branch       string           `json:"branch"`
+	ApprovedPlan *PlanVersionRef  `json:"approvedPlan"`
+	EarlierPlans []PlanVersionRef `json:"earlierPlans"`
 }
 
 // Workflow is the workflow a run follows, as the checkout's verified Kaya release delivers it
@@ -90,35 +87,6 @@ type PlanFeedback struct {
 // Reviewer is the user who gave a feedback, by display name.
 type Reviewer struct {
 	Name string `json:"name"`
-}
-
-// ReviewComment is a review comment on the pull request that a fix run answers.
-type ReviewComment struct {
-	ID          int64  `json:"id"`
-	URL         string `json:"url"`
-	AuthorLogin string `json:"authorLogin"`
-	Path        string `json:"path"`
-	Line        *int   `json:"line"`
-	Body        string `json:"body"`
-}
-
-// CIFailure is a failed check of the pull request that a fix run repairs.
-type CIFailure struct {
-	WorkflowName string  `json:"workflowName"`
-	JobName      *string `json:"jobName"`
-	URL          string  `json:"url"`
-	LogTail      *string `json:"logTail"`
-}
-
-// PullRequest is the pull request of a fix run. HeadSHA is the commit the run was queued for;
-// the session checks out exactly that commit, so a push made after the run was queued is not
-// silently built on.
-type PullRequest struct {
-	Repository string  `json:"repository"`
-	Number     int     `json:"number"`
-	URL        string  `json:"url"`
-	HeadBranch string  `json:"headBranch"`
-	HeadSHA    *string `json:"headSha"`
 }
 
 // PlanVersion is a stored plan version (AgentPlanVersionResponse). ReviewState is the review

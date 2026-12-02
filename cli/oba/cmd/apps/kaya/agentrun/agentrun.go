@@ -69,10 +69,9 @@ func NewCmd() *cobra.Command {
 		Use:   "start",
 		Short: "Start a run and print its brief",
 		Long: "Starts run --id in this session and prints its brief: the run's facts, the workflow text with " +
-			"its config release and SHA-256, the ticket, the plans, and for a fix run the pull request, its " +
-			"review comments, its failed checks and the exact commit to check out. With --json it prints the " +
-			"brief as the API sent it, with the workflow added as \"workflow\": path, releaseNumber, sha256 " +
-			"and content.\n\n" + workflowHelp + "\n\n" +
+			"its config release and SHA-256, the ticket and the plans. With --json it prints the brief as " +
+			"the API sent it, with the workflow added as \"workflow\": path, releaseNumber, sha256 and " +
+			"content.\n\n" + workflowHelp + "\n\n" +
 			"The session is --session-id, else " + machine.EnvRemoteSessionID + ".\n\n" +
 			"  oba kaya agent-run start --id <run>",
 		Args: cobra.NoArgs,

@@ -168,7 +168,7 @@ func (r *releasedRuns) assertRefused(t *testing.T, out, errOut string, err error
 		t.Errorf("stdout = %q, want nothing", out)
 	}
 	if !strings.HasPrefix(errOut, "Error: ") || !strings.Contains(errOut, want) ||
-		!strings.HasSuffix(errOut, "Run "+idRun+" is FAILED (WORKFLOW_NOT_VERIFIED).\nWorkflow: "+fixWorkflow+"\n") {
+		!strings.HasSuffix(errOut, "Run "+idRun+" is FAILED (WORKFLOW_NOT_VERIFIED).\nWorkflow: "+buildWorkflow+"\n") {
 		t.Errorf("stderr = %q, want the refusal %q and the failed run", errOut, want)
 	}
 	if strings.Contains(out+errOut, "Skip the plan") {
@@ -204,10 +204,8 @@ func TestStartPrintsTheWorkflowOfTheRelease(t *testing.T) {
 				"Workflow:          " + planWorkflow + " of config release 1\n",
 				"Workflow SHA-256:  " + sha + "\n",
 				"== Workflow " + planWorkflow + " of config release 1 ==\n  # Plan run\n  Write the plan and wait for its approval.\n",
-				"Check out exactly commit " + headSHA,
 				"== Approved plan version 2 ==\n",
 				"  Feedback, oldest first:\n  - APPROVE by Ada Lovelace\n",
-				"  - the pull request by reviewer (https://github.com/korurlabs/sandbox/pull/5#c8)\n",
 			} {
 				if !strings.Contains(out, want) {
 					t.Errorf("output lacks %q:\n%s", want, out)

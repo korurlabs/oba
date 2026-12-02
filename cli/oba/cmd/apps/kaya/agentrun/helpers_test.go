@@ -20,18 +20,17 @@ import (
 const (
 	idRun    = "0d000000-0000-4000-8000-000000000001"
 	idTicket = "0b000000-0000-4000-8000-000000000001"
-	headSHA  = "3f1c2b4a5d6e7f8091a2b3c4d5e6f708192a3b4c"
 
 	runsPath  = "/kaya/delivery/agent-runs"
 	startPath = runsPath + "/" + idRun + "/start"
 	planPath  = runsPath + "/" + idRun + "/plan"
 	failPath  = runsPath + "/" + idRun + "/fail"
 
-	fixWorkflow = ".agents/workflows/agent-run-fix.md"
+	buildWorkflow = ".agents/workflows/agent-run-build.md"
 
-	// runJSON is a queued fix run: it has a workflow, and no release until its start reports one.
-	runJSON = `{"data":{"id":"` + idRun + `","ticketId":"` + idTicket + `","agentUserId":"a1","kind":"FIX",` +
-		`"state":"QUEUED","workflowPath":"` + fixWorkflow + `","releaseNumber":null,"createdAt":"2026-12-01T09:00:00Z"}}`
+	// runJSON is a queued build run: it has a workflow, and no release until its start reports one.
+	runJSON = `{"data":{"id":"` + idRun + `","ticketId":"` + idTicket + `","agentUserId":"a1","kind":"BUILD",` +
+		`"state":"QUEUED","workflowPath":"` + buildWorkflow + `","releaseNumber":null,"createdAt":"2026-12-01T09:00:00Z"}}`
 	conflictJSON = `{"success":false,"error":{"code":"KAY_AGW_017","message":"This agent run is not queued, so it cannot start."}}`
 	refusedJSON  = `{"success":false,"error":{"code":"KAY_SEC_003","message":"The machine token is missing, unknown, revoked or expired, or its machine is retired."}}`
 
@@ -80,13 +79,13 @@ func run(t *testing.T, args ...string) (string, string, error) {
 	return clitest.RunCLI(t, newRoot(), "", append([]string{"kaya"}, args...)...)
 }
 
-// briefJSON is the answer of a start of a fix run that follows the workflow at workflowPath.
+// briefJSON is the answer of a start of a build run that follows the workflow at workflowPath.
 func briefJSON(t *testing.T, workflowPath string) string {
 	t.Helper()
 	approved := planRef(2, "Change the exporter.", "APPROVED",
 		feedback("f1", 2, "APPROVE", "Ada Lovelace", nil, nil, nil, nil))
 	return encodeBrief(t, map[string]any{
-		"runId": idRun, "kind": "FIX", "deadlineAt": "2026-12-01T11:00:00Z", "agentUserId": "a1",
+		"runId": idRun, "kind": "BUILD", "deadlineAt": "2026-12-01T11:00:00Z", "agentUserId": "a1",
 		"agentName": "Builder", "ownerName": "Ada Lovelace",
 		"workflowPath": workflowPath,
 		"ticket":       map[string]any{"id": idTicket, "key": "OPS-12", "title": "Fix the export", "description": "The export drops rows.", "boardId": "b1"},
@@ -94,12 +93,6 @@ func briefJSON(t *testing.T, workflowPath string) string {
 		"branch":       "agent/ops-12",
 		"approvedPlan": approved,
 		"earlierPlans": []any{},
-		"reviewComments": []any{
-			map[string]any{"kind": "REVIEW_COMMENT", "id": 7, "url": "https://github.com/korurlabs/sandbox/pull/5#c7", "authorLogin": "reviewer", "path": "export/export.go", "line": 12, "body": "Keep the header row."},
-			map[string]any{"kind": "ISSUE_COMMENT", "id": 8, "url": "https://github.com/korurlabs/sandbox/pull/5#c8", "authorLogin": "reviewer", "path": nil, "line": nil, "body": "Add a changelog line."},
-		},
-		"ciFailures":  []any{map[string]any{"workflowName": "ci", "jobName": nil, "url": "https://github.com/korurlabs/sandbox/actions/runs/9", "logTail": nil}},
-		"pullRequest": map[string]any{"repository": "korurlabs/sandbox", "number": 5, "url": "https://github.com/korurlabs/sandbox/pull/5", "headBranch": "agent/ops-12", "headSha": headSHA},
 	})
 }
 
@@ -110,15 +103,12 @@ func planBriefJSON(t *testing.T, earlierPlans ...any) string {
 	return encodeBrief(t, map[string]any{
 		"runId": idRun, "kind": "PLAN", "deadlineAt": "2026-12-01T11:00:00Z", "agentUserId": "a1",
 		"agentName": "Builder", "ownerName": "Ada Lovelace",
-		"workflowPath":   ".agents/workflows/agent-run-plan.md",
-		"ticket":         map[string]any{"id": idTicket, "key": "OPS-12", "title": "Fix the export", "description": "The export drops rows.", "boardId": "b1"},
-		"repository":     nil,
-		"branch":         nil,
-		"approvedPlan":   nil,
-		"earlierPlans":   append([]any{}, earlierPlans...),
-		"reviewComments": []any{},
-		"ciFailures":     []any{},
-		"pullRequest":    nil,
+		"workflowPath": ".agents/workflows/agent-run-plan.md",
+		"ticket":       map[string]any{"id": idTicket, "key": "OPS-12", "title": "Fix the export", "description": "The export drops rows.", "boardId": "b1"},
+		"repository":   nil,
+		"branch":       nil,
+		"approvedPlan": nil,
+		"earlierPlans": append([]any{}, earlierPlans...),
 	})
 }
 

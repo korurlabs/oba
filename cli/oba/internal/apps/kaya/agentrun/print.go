@@ -77,19 +77,8 @@ func PrintBrief(out io.Writer, b Brief, workflow Workflow) error {
 	fact("Branch", b.Branch)
 	fact("Workflow", workflow.Path+" of config release "+strconv.Itoa(workflow.ReleaseNumber))
 	fact("Workflow SHA-256", workflow.SHA256)
-	headSHA := ""
-	if pr := b.PullRequest; pr != nil {
-		fact("Pull request", fmt.Sprintf("%s #%d (%s, branch %s)", pr.Repository, pr.Number, pr.URL, pr.HeadBranch))
-		if pr.HeadSHA != nil && *pr.HeadSHA != "" {
-			headSHA = guardrail.OneLine(*pr.HeadSHA)
-			fact("Head commit", headSHA)
-		}
-	}
 	if err := w.Flush(); err != nil {
 		return err
-	}
-	if headSHA != "" {
-		_, _ = fmt.Fprintf(out, "Check out exactly commit %s before you change anything.\n", headSHA)
 	}
 
 	heading(out, fmt.Sprintf("Workflow %s of config release %d", workflow.Path, workflow.ReleaseNumber))
@@ -111,33 +100,6 @@ func PrintBrief(out io.Writer, b Brief, workflow Workflow) error {
 		}
 		heading(out, title)
 		plan(out, p)
-	}
-	if len(b.ReviewComments) > 0 {
-		heading(out, "Review comments")
-		for _, c := range b.ReviewComments {
-			where := c.Path
-			if where == "" {
-				where = "the pull request"
-			}
-			if c.Line != nil {
-				where += ":" + strconv.Itoa(*c.Line)
-			}
-			_, _ = fmt.Fprintf(out, "%s- %s by %s (%s)\n", indent, guardrail.OneLine(where), guardrail.OneLine(c.AuthorLogin), guardrail.OneLine(c.URL))
-			block(out, indent+indent, c.Body)
-		}
-	}
-	if len(b.CIFailures) > 0 {
-		heading(out, "CI failures")
-		for _, f := range b.CIFailures {
-			name := f.WorkflowName
-			if f.JobName != nil && *f.JobName != "" {
-				name += " / " + *f.JobName
-			}
-			_, _ = fmt.Fprintf(out, "%s- %s (%s)\n", indent, guardrail.OneLine(name), guardrail.OneLine(f.URL))
-			if f.LogTail != nil {
-				block(out, indent+indent, *f.LogTail)
-			}
-		}
 	}
 	return nil
 }
