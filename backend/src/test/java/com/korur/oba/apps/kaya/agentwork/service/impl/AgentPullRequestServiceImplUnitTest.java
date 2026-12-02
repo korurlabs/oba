@@ -296,6 +296,9 @@ class AgentPullRequestServiceImplUnitTest {
                     AgentPullRequestConstant.STATUSES_RESET_TO_TODO, AgentTicketStage.TODO);
             verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
                     String.format(AgentPullRequestConstant.COMMENT_FIX_RUNS_USED, 7, maxPushes));
+            verify(loggingService, never()).warn(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AgentPullRequestServiceLogConstant.FIX_CAP_EXCEEDED), eq(pullRequest.getId()), eq(7),
+                    eq(maxPushes), eq(maxPushes), eq(TICKET_ID));
         }
 
         /**
@@ -312,6 +315,23 @@ class AgentPullRequestServiceImplUnitTest {
 
             assertEquals(maxPushes + 1, pullRequest.getFixRunsUsed());
             verifyNoInteractions(agentRunTicketReporter);
+        }
+
+        /**
+         * A push past the cap logs a warning with the pull request, its number, the pushes counted, the cap
+         * and the ticket, so a person sees a pull request that keeps getting pushes after its cap.
+         */
+        @Test
+        void pushPastTheCap_logsAWarning() {
+            int maxPushes = new AgentPullRequestProperties().getMaxFixRuns();
+            pullRequest.setFixRunsUsed(maxPushes);
+            stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
+
+            service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, HEAD_SHA, OTHER_SHA);
+
+            verify(loggingService).warn(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AgentPullRequestServiceLogConstant.FIX_CAP_EXCEEDED), eq(pullRequest.getId()), eq(7),
+                    eq(maxPushes + 1), eq(maxPushes), eq(TICKET_ID));
         }
 
         private void stubDelivery(String event, int inserted) {

@@ -227,6 +227,15 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                                     pullRequest.getNumber(), pullRequest.getFixRunsUsed()));
                 });
             }
+            // A push past the cap still counts, but the ticket went back to TODO on the push that reached it and
+            // nothing else reacts: the cap bounds cost and is no security boundary, since the session's hook that
+            // refuses such pushes can be bypassed. Each push past it warns, so a person sees which pull request
+            // keeps getting pushes after its cap.
+            if (pullRequest.getFixRunsUsed() > agentPullRequestProperties.getMaxFixRuns()) {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FIX_CAP_EXCEEDED, id, pullRequest.getNumber(),
+                        pullRequest.getFixRunsUsed(), agentPullRequestProperties.getMaxFixRuns(),
+                        pullRequest.getTicketId());
+            }
             return true;
         });
         return Boolean.TRUE.equals(moved);

@@ -27,6 +27,9 @@ public final class AgentPullRequestServiceLogConstant {
     public static final String FIX_CAP_REACHED =
             "Agent pull request reached its push cap, the ticket goes back to TODO: pullRequestId={}, number={}, "
                     + "pushes={}";
+    public static final String FIX_CAP_EXCEEDED =
+            "Agent pull request pushed past its push cap: pullRequestId={}, number={}, pushes={}, maxPushes={}, "
+                    + "ticketId={}";
     public static final String MERGE_CONFLICT_REPORTED =
             "Agent pull request has merge conflicts on its head, reported once: pullRequestId={}, number={}, headSha={}";
     public static final String CONFLICT_CHECK_RUN_NOT_CONFIGURED =
