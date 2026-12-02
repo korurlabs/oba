@@ -4,21 +4,16 @@ import { KayaApiError } from "@/lib/api/errors";
 
 import {
   AGENT_RUN_ERROR_CODES,
-  agentReviewSendRequestSchema,
   type AgentPlanResponse,
   type AgentRunResponse,
   type AgentWorkResponse,
 } from "../schemas";
 import { agentRunErrorText } from "./agent-run-errors";
 import {
-  agentConfigCommentsFirst,
   awaitsDecisionRun,
   canRetry,
   kayaPlanId,
   planRunsInWindow,
-  reviewCommentKey,
-  reviewSendRequest,
-  reviewSentText,
   runSessionLink,
   safeHttpsUrl,
   startBlock,
@@ -27,7 +22,6 @@ import {
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const HOUR = 60 * 60 * 1000;
-const HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
 
 function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
   return {
@@ -83,14 +77,16 @@ function work(overrides: Partial<AgentWorkResponse> = {}): AgentWorkResponse {
     runs: [],
     plans: [],
     pullRequest: null,
-    reviewComments: [],
-    reviewCommentsUnavailable: false,
     startableAgents: [],
     ...overrides,
   };
 }
 
 describe("kayaPlanId and waitingPlan", () => {
+  /**
+   * kayaPlanId takes the plan id of the newest version that names one, passing over a newer version
+   * without one, and is null when no version names a plan.
+   */
   test("the Kaya plan is the one the newest version that names a plan belongs to", () => {
     const plans = [plan(1, null, { planId: "plan-old" }), plan(2, "OPEN", { planId: null })];
     expect(kayaPlanId(plans)).toBe("plan-old");
@@ -98,6 +94,10 @@ describe("kayaPlanId and waitingPlan", () => {
     expect(kayaPlanId([])).toBeNull();
   });
 
+  /**
+   * waitingPlan returns the newest version only while its review is OPEN, and nothing once it is
+   * approved or sent back.
+   */
   test("only the newest version waits, and only while its review is open", () => {
     expect(waitingPlan([plan(1, null), plan(2, "OPEN")])?.id).toBe("version-2");
     expect(waitingPlan([plan(2, null), plan(3, "CHANGES_REQUESTED")])).toBeUndefined();
@@ -106,10 +106,17 @@ describe("kayaPlanId and waitingPlan", () => {
 });
 
 describe("startBlock", () => {
+  /**
+   * startBlock gives runOpen while a run is queued.
+   */
   test("refuses while a run is open", () => {
     expect(startBlock(work({ runs: [run({ state: "QUEUED" })] }), NOW)).toBe("runOpen");
   });
 
+  /**
+   * startBlock gives planApproved for a ticket with an approved plan, also while a build runs,
+   * because the server checks the approved plan before the open run.
+   */
   test("refuses a ticket with an approved plan, before an open run as the server does", () => {
     expect(startBlock(work({ plans: [plan(1, "APPROVED")] }), NOW)).toBe("planApproved");
     const building = work({
@@ -119,6 +126,10 @@ describe("startBlock", () => {
     expect(startBlock(building, NOW)).toBe("planApproved");
   });
 
+  /**
+   * startBlock gives capReached at three plan runs in the last 24 hours; a plan run older than 24
+   * hours and a build run do not count.
+   */
   test("refuses at three plan runs in 24 hours and counts only plan runs in the window", () => {
     const recent = [run({ id: "a" }), run({ id: "b" }), run({ id: "c" })];
     expect(startBlock(work({ runs: recent }), NOW)).toBe("capReached");
@@ -133,6 +144,10 @@ describe("startBlock", () => {
 });
 
 describe("canRetry", () => {
+  /**
+   * canRetry is true when the newest run ended FAILED, TIMED_OUT or CANCELLED, also after an older
+   * success.
+   */
   test.each(["FAILED", "TIMED_OUT", "CANCELLED"] as const)(
     "offers Retry when the newest run is %s",
     (state) => {
@@ -144,6 +159,10 @@ describe("canRetry", () => {
     }
   );
 
+  /**
+   * canRetry is false when the newest run succeeded, and while a run is open even though another
+   * run failed.
+   */
   test("offers no Retry after a success or while a run is open", () => {
     expect(canRetry(work({ runs: [run({ state: "SUCCEEDED" })] }))).toBe(false);
     const runs = [run({ id: "a", state: "FAILED" }), run({ id: "b", state: "RUNNING" })];
@@ -151,69 +170,13 @@ describe("canRetry", () => {
   });
 });
 
-describe("agentConfigCommentsFirst", () => {
-  test("puts comments on agent configuration first and keeps the server's order within each group", () => {
-    const comment = (id: number, path: string | null) => ({
-      kind: path ? ("REVIEW_COMMENT" as const) : ("ISSUE_COMMENT" as const),
-      id,
-      url: "https://github.com/acme/api/pull/1",
-      authorLogin: "octo",
-      path,
-      line: null,
-      body: "Fix",
-      agentPossible: false,
-    });
-    const ordered = agentConfigCommentsFirst(
-      [
-        comment(1, "src/a.ts"),
-        comment(2, "AGENTS.md"),
-        comment(3, null),
-        comment(4, "agents/x.md"),
-      ],
-      new Set(["AGENTS.md", "agents/x.md"])
-    );
-    expect(ordered.map((entry) => entry.id)).toEqual([2, 4, 1, 3]);
-  });
-});
-
-describe("reviewCommentKey", () => {
-  test("names a comment by its kind and id, so the same id under another kind is another comment", () => {
-    expect(reviewCommentKey({ kind: "REVIEW", id: 7 })).not.toBe(
-      reviewCommentKey({ kind: "ISSUE_COMMENT", id: 7 })
-    );
-    expect(reviewCommentKey({ kind: "REVIEW_COMMENT", id: 7 })).toBe(
-      reviewCommentKey({ kind: "REVIEW_COMMENT", id: 7 })
-    );
-  });
-});
-
-describe("reviewSendRequest", () => {
-  const chosen = [
-    { kind: "REVIEW_COMMENT", id: 11 },
-    { kind: "REVIEW", id: 11 },
-  ] as const;
-
-  test("names the held head of the read the dialog shows while a run is held", () => {
-    const body = reviewSendRequest(chosen, { heldRunKind: "FIX", heldHeadSha: HEAD_SHA });
-    expect(body).toEqual({ comments: [...chosen], heldHeadSha: HEAD_SHA });
-    expect(agentReviewSendRequestSchema.safeParse(body).success).toBe(true);
-  });
-
-  test("names no head for a run held on a head that was not read, or when nothing is held", () => {
-    expect(
-      reviewSendRequest(chosen, { heldRunKind: "CI_FIX", heldHeadSha: null }).heldHeadSha
-    ).toBeNull();
-    expect(
-      reviewSendRequest(chosen, { heldRunKind: null, heldHeadSha: HEAD_SHA }).heldHeadSha
-    ).toBeNull();
-    const nothingHeld = reviewSendRequest(chosen, { heldRunKind: null, heldHeadSha: null });
-    expect(agentReviewSendRequestSchema.safeParse(nothingHeld).success).toBe(true);
-  });
-});
-
 describe("awaitsDecisionRun", () => {
   const decidedAt = new Date(NOW - 30 * 1000).toISOString();
 
+  /**
+   * awaitsDecisionRun is true within the wait window after an approval or a request for changes,
+   * while no run was created since.
+   */
   test("waits for the run an approval or a request for changes queues", () => {
     expect(awaitsDecisionRun(work({ plans: [plan(1, "APPROVED", { decidedAt })] }), NOW)).toBe(
       true
@@ -223,6 +186,9 @@ describe("awaitsDecisionRun", () => {
     ).toBe(true);
   });
 
+  /**
+   * awaitsDecisionRun is false once a run was created after the decision, and while a run is open.
+   */
   test("stops once a run was created after the decision or a run is open", () => {
     const queued = run({
       kind: "BUILD",
@@ -236,6 +202,10 @@ describe("awaitsDecisionRun", () => {
     ).toBe(false);
   });
 
+  /**
+   * awaitsDecisionRun is false for a version without a decision, and once the decision is older
+   * than the wait window.
+   */
   test("does not wait for an undecided version or after the wait window", () => {
     expect(awaitsDecisionRun(work({ plans: [plan(1, "OPEN")] }), NOW)).toBe(false);
     const longAgo = new Date(NOW - 3 * 60 * 1000).toISOString();
@@ -248,21 +218,10 @@ describe("awaitsDecisionRun", () => {
   });
 });
 
-describe("reviewSentText", () => {
-  test("names a queued FIX run, or a review that waits for the open run (202)", () => {
-    const queued = {
-      fixPending: false,
-      run: run({ kind: "FIX", state: "QUEUED" }),
-      commentCount: 2,
-    };
-    expect(reviewSentText(queued)).toBe("Review sent to the agent.");
-    expect(reviewSentText({ fixPending: true, run: null, commentCount: 2 })).toBe(
-      "Review sent. The agent fixes it when the current run ends."
-    );
-  });
-});
-
 describe("safeHttpsUrl", () => {
+  /**
+   * safeHttpsUrl keeps an https URL and gives null for http, `javascript:`, null and undefined.
+   */
   test("opens only an https link", () => {
     expect(safeHttpsUrl("https://claude.ai/code/session_1")).toBe(
       "https://claude.ai/code/session_1"
@@ -278,16 +237,27 @@ describe("runSessionLink", () => {
   const WEB_SESSION = "https://claude.ai/code/session_1";
   const CLAUDE_SESSION_ID = "3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60";
 
+  /**
+   * runSessionLink opens the Kaya session page, inside Kaya, once the run has a Kaya session id,
+   * also when a web session exists.
+   */
   test("opens the Kaya session page once Kaya recorded the run's session", () => {
     expect(
       runSessionLink(run({ sessionUrl: WEB_SESSION, kayaSessionId: CLAUDE_SESSION_ID }))
     ).toEqual({ href: `/sessions/${CLAUDE_SESSION_ID}`, inKaya: true });
   });
 
+  /**
+   * runSessionLink encodes the session id, so a slash or a question mark in it stays inside one
+   * path segment.
+   */
   test("encodes the session id into the path", () => {
     expect(runSessionLink(run({ kayaSessionId: "a/b?c" }))?.href).toBe("/sessions/a%2Fb%3Fc");
   });
 
+  /**
+   * runSessionLink opens the https web session while the Kaya session id is null or missing.
+   */
   test("opens the session on the web until Kaya recorded it", () => {
     expect(runSessionLink(run({ sessionUrl: WEB_SESSION, kayaSessionId: null }))).toEqual({
       href: WEB_SESSION,
@@ -299,6 +269,9 @@ describe("runSessionLink", () => {
     });
   });
 
+  /**
+   * runSessionLink gives null without a Kaya session id and without an https web session.
+   */
   test("gives no link without a recording or an https session", () => {
     expect(runSessionLink(run())).toBeNull();
     expect(runSessionLink(run({ sessionUrl: "javascript:alert(1)" }))).toBeNull();
@@ -308,6 +281,10 @@ describe("runSessionLink", () => {
 describe("agentRunErrorText", () => {
   const refusal = (status: number, code: string) => new KayaApiError("Refused", status, code);
 
+  /**
+   * agentRunErrorText turns each refusal the page knows, by its code, into the words that explain
+   * it.
+   */
   test.each([
     ["an agent caller", refusal(403, "AGT_SEC_002"), "only a person can"],
     [
@@ -326,43 +303,16 @@ describe("agentRunErrorText", () => {
     ["an agent that cannot start", refusal(422, "KAY_AGW_011"), "not assigned to the ticket"],
     ["the plan run cap", refusal(429, "GEN_API_004"), "Too many agent runs"],
     ["nothing to retry", refusal(409, "KAY_AGW_023"), "no failed, timed-out or cancelled run"],
-    ["a released hold", refusal(409, "KAY_AGW_027"), "No run is held"],
-    [
-      "a held run moved again",
-      refusal(409, "KAY_AGW_029"),
-      "new head that changes agent configuration",
-    ],
-    [
-      "a retry whose fix run was held while it waited",
-      refusal(409, "KAY_AGW_038"),
-      "held while the retry waited",
-    ],
     ["a cancel of an ended run", refusal(409, "KAY_AGW_019"), "already ended"],
     ["a run that is gone", refusal(404, "KAY_AGW_012"), "no longer exists"],
-    ["a send without an open pull request", refusal(404, "KAY_AGW_014"), "no open pull request"],
-    ["a send without a GitHub connection", refusal(404, "KAY_AGW_040"), "GitHub is not connected"],
-    ["a send on a done ticket", refusal(409, "KAY_AGW_035"), "ticket is done"],
-    ["a send after the fix runs are used", refusal(409, "KAY_AGW_033"), "all its review fix runs"],
-    [
-      "a send to an agent that cannot be fired",
-      refusal(409, "KAY_AGW_028"),
-      "no active owner or no routine",
-    ],
-    [
-      "a comment that no longer counts",
-      refusal(422, "KAY_AGW_008"),
-      "no longer count toward a fix",
-    ],
-    ["a send that names another held head", refusal(409, "KAY_AGW_036"), "held on another head"],
-    [
-      "a send while another send queued a fix run",
-      refusal(409, "KAY_AGW_037"),
-      "Another send queued a fix run",
-    ],
   ] as const)("names %s", (_name, error, words) => {
     expect(agentRunErrorText(error)).toContain(words);
   });
 
+  /**
+   * Every code in AGENT_RUN_ERROR_CODES has words of its own: none falls back to the server's
+   * message, and no two codes share words.
+   */
   test("every code it reacts to has its own words", () => {
     const texts = Object.values(AGENT_RUN_ERROR_CODES).map((code: string) =>
       agentRunErrorText(new KayaApiError("Refused", 409, code))
@@ -371,6 +321,10 @@ describe("agentRunErrorText", () => {
     expect(new Set(texts).size).toBe(texts.length);
   });
 
+  /**
+   * A code the page does not know, or no code at all, falls back to the server's message, whatever
+   * the status.
+   */
   test("leaves an unknown refusal to the server's message, whatever its status", () => {
     expect(agentRunErrorText(refusal(500, "GEN_INT_001"))).toBe("Refused");
     expect(agentRunErrorText(refusal(409, "KAY_AGW_099"))).toBe("Refused");

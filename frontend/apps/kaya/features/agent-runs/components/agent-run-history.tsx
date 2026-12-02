@@ -18,7 +18,7 @@ export type AgentRunHistoryProps = {
   boardId: string;
   ticketId: string;
   runs: readonly AgentRunResponse[];
-  /** Retry fits the newest run: no run is open, it ended without success and nothing is held. */
+  /** Retry fits the newest run: no run is open and it ended without success. */
   canRetry: boolean;
 };
 

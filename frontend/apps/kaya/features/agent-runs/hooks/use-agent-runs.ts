@@ -5,17 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { PLAN_KEYS } from "@/features/plans/hooks/use-plans";
 import { useIdentity } from "@/lib/identity/identity-context";
 
-import {
-  cancelAgentRun,
-  getAgentWork,
-  listAgentRuns,
-  retryAgentRun,
-  sendAgentReview,
-  startAgentRun,
-} from "../api";
+import { cancelAgentRun, getAgentWork, listAgentRuns, retryAgentRun, startAgentRun } from "../api";
 import { awaitsDecisionRun, isOpenRun, openRun } from "../lib/agent-run-state";
 import type {
-  AgentReviewSendRequest,
   AgentRunListResponse,
   AgentRunQueryRequest,
   AgentRunStartRequest,
@@ -101,9 +93,10 @@ export function useAgentWork(boardId: string, ticketId: string) {
 /**
  * One write of the run page. The agent work is read again after a success and
  * after a refusal too, because a refusal usually means the work changed:
- * another person released a run, a run ended. A run also moves the ticket's
- * AGENT plan, so the plans are read again as well. The control that sent the
- * write shows the refusal from its `error`, so the hook only logs it.
+ * another person started or cancelled a run, a run ended. A run also moves
+ * the ticket's AGENT plan, so the plans are read again as well. The control
+ * that sent the write shows the refusal from its `error`, so the hook only
+ * logs it.
  */
 function useAgentRunWrite<TVariables, TResponse>(
   boardId: string,
@@ -138,7 +131,7 @@ export function useStartAgentRun(boardId: string, ticketId: string) {
   );
 }
 
-/** Starts the newest ended run again, or releases the fix run held on the pull request. */
+/** Starts the newest ended run again. */
 export function useRetryAgentRun(boardId: string, ticketId: string) {
   return useAgentRunWrite(boardId, ticketId, "Retry", () => retryAgentRun(boardId, ticketId));
 }
@@ -146,11 +139,5 @@ export function useRetryAgentRun(boardId: string, ticketId: string) {
 export function useCancelAgentRun(boardId: string, ticketId: string) {
   return useAgentRunWrite(boardId, ticketId, "Cancel", (runId: string) =>
     cancelAgentRun(boardId, ticketId, runId)
-  );
-}
-
-export function useSendAgentReview(boardId: string, ticketId: string) {
-  return useAgentRunWrite(boardId, ticketId, "Send review", (request: AgentReviewSendRequest) =>
-    sendAgentReview(boardId, ticketId, request)
   );
 }

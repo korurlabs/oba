@@ -4,7 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { KayaApiError } from "@/lib/api/errors";
 
 import type {
-  AgentReviewSendRequest,
   AgentRunListResponse,
   AgentRunResponse,
   AgentRunStartRequest,
@@ -17,7 +16,6 @@ import type {
 // the same modules.
 const BOARD_ID = "board-1";
 const TICKET_ID = "ticket-1";
-const HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
 
 const calls: unknown[][] = [];
 let failWith: Error | null = null;
@@ -78,8 +76,6 @@ beforeAll(() => {
     retryAgentRun: (boardId: string, ticketId: string) => done("retry", boardId, ticketId),
     cancelAgentRun: (boardId: string, ticketId: string, runId: string) =>
       done("cancel", boardId, ticketId, runId),
-    sendAgentReview: (boardId: string, ticketId: string, request: AgentReviewSendRequest) =>
-      done("sendReview", boardId, ticketId, request),
   }));
   mock.module("@/lib/identity/identity-context", () => ({
     ...previous.identity,
@@ -100,7 +96,6 @@ const {
   agentWorkRefetchInterval,
   useCancelAgentRun,
   useRetryAgentRun,
-  useSendAgentReview,
   useStartAgentRun,
 } = await import("./use-agent-runs");
 
@@ -108,7 +103,6 @@ type Writes = {
   start: ReturnType<typeof useStartAgentRun>;
   retry: ReturnType<typeof useRetryAgentRun>;
   cancel: ReturnType<typeof useCancelAgentRun>;
-  sendReview: ReturnType<typeof useSendAgentReview>;
 };
 
 let writes: Writes;
@@ -118,7 +112,6 @@ function Probe({ onRender }: { onRender: (found: Writes) => void }) {
     start: useStartAgentRun(BOARD_ID, TICKET_ID),
     retry: useRetryAgentRun(BOARD_ID, TICKET_ID),
     cancel: useCancelAgentRun(BOARD_ID, TICKET_ID),
-    sendReview: useSendAgentReview(BOARD_ID, TICKET_ID),
   });
   return null;
 }
@@ -138,58 +131,37 @@ const RELOADED = [
   ["plans", "org-1"],
 ];
 
-const review: AgentReviewSendRequest = {
-  comments: [
-    { kind: "REVIEW", id: 40 },
-    { kind: "ISSUE_COMMENT", id: 40 },
-  ],
-  heldHeadSha: HEAD_SHA,
-};
-
 describe("what each write sends and reloads", () => {
-  test("start, retry, cancel and send review call their endpoint and reload the work and the plans", async () => {
+  /**
+   * Start, retry and cancel each call their endpoint with the board, the ticket and their argument,
+   * and each reloads the ticket's agent work and the organization's plans.
+   */
+  test("start, retry and cancel call their endpoint and reload the work and the plans", async () => {
     await writes.start.mutateAsync({ agentUserId: "agent-1" });
     await writes.retry.mutateAsync(undefined);
     await writes.cancel.mutateAsync("run-1");
-    await writes.sendReview.mutateAsync(review);
 
     expect(calls).toEqual([
       ["start", BOARD_ID, TICKET_ID, { agentUserId: "agent-1" }],
       ["retry", BOARD_ID, TICKET_ID],
       ["cancel", BOARD_ID, TICKET_ID, "run-1"],
-      ["sendReview", BOARD_ID, TICKET_ID, review],
     ]);
-    expect(invalidated).toEqual([...RELOADED, ...RELOADED, ...RELOADED, ...RELOADED]);
+    expect(invalidated).toEqual([...RELOADED, ...RELOADED, ...RELOADED]);
   });
 
-  test.each([
-    ["the run is held on another head than the send names", "KAY_AGW_036"],
-    ["another send queued a fix run while the comments were read", "KAY_AGW_037"],
-  ])(
-    "a send refused because %s reaches the dialog, is logged and reloads the work",
-    async (_name, code) => {
-      const warn = console.warn;
-      const logged: unknown[][] = [];
-      console.warn = (...args: unknown[]) => void logged.push(args);
-      try {
-        failWith = new KayaApiError("Conflict", 409, code);
-        await expect(writes.sendReview.mutateAsync(review)).rejects.toBe(failWith);
-        expect(calls).toEqual([["sendReview", BOARD_ID, TICKET_ID, review]]);
-        expect(logged.map((entry) => entry[0])).toEqual(["[agent-runs] Send review refused"]);
-        expect(invalidated).toEqual(RELOADED);
-      } finally {
-        console.warn = warn;
-      }
-    }
-  );
-
-  test("a retry refused because the fix run was held while it waited reloads the work and the plans", async () => {
+  /**
+   * A refused retry, here 409 KAY_AGW_016 for a run opened meanwhile, rejects with the same error
+   * for the control to show, logs one warning, and still reloads the work and the plans, because a
+   * refusal usually means the work changed.
+   */
+  test("a retry refused because another run opened meanwhile reaches the control, is logged and reloads the work and the plans", async () => {
     const warn = console.warn;
     const logged: unknown[][] = [];
     console.warn = (...args: unknown[]) => void logged.push(args);
     try {
-      failWith = new KayaApiError("Conflict", 409, "KAY_AGW_038");
+      failWith = new KayaApiError("Conflict", 409, "KAY_AGW_016");
       await expect(writes.retry.mutateAsync(undefined)).rejects.toBe(failWith);
+      expect(calls).toEqual([["retry", BOARD_ID, TICKET_ID]]);
       expect(logged.map((entry) => entry[0])).toEqual(["[agent-runs] Retry refused"]);
       expect(invalidated).toEqual(RELOADED);
     } finally {
@@ -220,19 +192,24 @@ describe("agentWorkRefetchInterval", () => {
     return {
       runs: [],
       plans: [],
-      reviewComments: [],
-      reviewCommentsUnavailable: false,
       startableAgents: [],
       ...overrides,
     };
   }
 
+  /**
+   * While a run is open, the ticket's agent work is read again every AGENT_WORK_POLL_MS.
+   */
   test("reads again while a run is open", () => {
     expect(agentWorkRefetchInterval(work({ runs: [run({ state: "RUNNING" })] }), NOW)).toBe(
       AGENT_WORK_POLL_MS
     );
   });
 
+  /**
+   * Right after a plan decision, with no run created since, the work is read again every
+   * AGENT_WORK_DECISION_POLL_MS.
+   */
   test("reads again sooner right after a decision, until its run shows", () => {
     const decided = work({
       plans: [
@@ -254,6 +231,10 @@ describe("agentWorkRefetchInterval", () => {
     expect(agentWorkRefetchInterval(decided, NOW)).toBe(AGENT_WORK_DECISION_POLL_MS);
   });
 
+  /**
+   * With only ended runs and no fresh decision, or before the first answer, the work is not read
+   * again.
+   */
   test("does not read again when nothing is open or waiting", () => {
     expect(agentWorkRefetchInterval(work({ runs: [run({ state: "FAILED" })] }), NOW)).toBe(false);
     expect(agentWorkRefetchInterval(undefined, NOW)).toBe(false);
@@ -270,11 +251,19 @@ describe("agentRunsRefetchInterval", () => {
     waiting: false,
   });
 
+  /**
+   * The run list is read again every AGENT_WORK_POLL_MS while any run on the page is queued or
+   * running.
+   */
   test("reads the list again while a run on the page is queued or running", () => {
     expect(agentRunsRefetchInterval([row("SUCCEEDED"), row("QUEUED")])).toBe(AGENT_WORK_POLL_MS);
     expect(agentRunsRefetchInterval([row("RUNNING")])).toBe(AGENT_WORK_POLL_MS);
   });
 
+  /**
+   * The run list is not read again when every run on the page ended, when the page is empty, or
+   * before the first answer.
+   */
   test("stops once every run on the page ended, and before the first answer", () => {
     expect(agentRunsRefetchInterval([row("FAILED"), row("CANCELLED")])).toBe(false);
     expect(agentRunsRefetchInterval([])).toBe(false);

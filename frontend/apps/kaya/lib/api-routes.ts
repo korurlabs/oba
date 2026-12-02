@@ -49,8 +49,6 @@ export const API_ROUTES = {
     retry: (boardId: string, ticketId: string) => `${agentRunsPath(boardId, ticketId)}/retry`,
     cancel: (boardId: string, ticketId: string, runId: string) =>
       `${agentRunsPath(boardId, ticketId)}/${encodeURIComponent(runId)}/cancel`,
-    sendReview: (boardId: string, ticketId: string) =>
-      `${agentRunsPath(boardId, ticketId)}/send-review`,
   },
   lessons: {
     list: "/kaya/lessons",

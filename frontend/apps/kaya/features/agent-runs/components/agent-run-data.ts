@@ -11,8 +11,6 @@ type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "second
 export const RUN_KIND_LABELS: Readonly<Record<AgentRunKind, string>> = {
   PLAN: "Plan",
   BUILD: "Build",
-  FIX: "Review fix",
-  CI_FIX: "CI fix",
 };
 
 export const RUN_STATE_BADGES: Readonly<

@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { ExternalLink } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@oba/ui/sky/alert";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
 import { NativeSelect } from "@oba/ui/sky/field";
@@ -11,11 +10,10 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { KayaApiError } from "@/lib/api/errors";
 
-import { useAgentWork, useRetryAgentRun, useStartAgentRun } from "../hooks/use-agent-runs";
+import { useAgentWork, useStartAgentRun } from "../hooks/use-agent-runs";
 import { agentRunErrorText } from "../lib/agent-run-errors";
 import {
   canRetry,
-  isHeld,
   plansNewestFirst,
   safeHttpsUrl,
   startBlock,
@@ -25,7 +23,6 @@ import {
   AGENT_RUN_ERROR_CODES,
   PLAN_RUN_CAP,
   PLAN_RUN_CAP_WINDOW_HOURS,
-  SHORT_SHA_LENGTH,
   type AgentPullRequestResponse,
   type AgentRef,
   type AgentWorkResponse,
@@ -33,8 +30,7 @@ import {
 import { AgentPlanVersions } from "./agent-plan-versions";
 import { AgentRunError } from "./agent-run-error";
 import { AgentRunHistory } from "./agent-run-history";
-import { CI_BADGES, PULL_REQUEST_STATE_LABELS, RUN_KIND_LABELS } from "./agent-run-data";
-import { SendReviewDialog } from "./send-review-dialog";
+import { CI_BADGES, PULL_REQUEST_STATE_LABELS } from "./agent-run-data";
 
 /**
  * The refusals of a read that a reload does not change: Kaya does not know the
@@ -126,75 +122,10 @@ function StartSection({
 }
 
 /**
- * A fix run held because the head changes agent configuration: the held
- * head, the paths, and the release a person gives through Retry.
+ * The pull request the agent opened, its state and its CI. A review is given
+ * on GitHub: the agent's session watches the open pull request itself.
  */
-function HeldRunNotice({
-  boardId,
-  ticketId,
-  pullRequest,
-}: {
-  boardId: string;
-  ticketId: string;
-  pullRequest: AgentPullRequestResponse;
-}) {
-  const release = useRetryAgentRun(boardId, ticketId);
-  // The hold names its head; the last reported head stands in, and either may be unknown.
-  const heldSha = pullRequest.heldHeadSha ?? pullRequest.headSha;
-  const kind = pullRequest.heldRunKind ? RUN_KIND_LABELS[pullRequest.heldRunKind] : "fix";
-
-  return (
-    <Alert>
-      <AlertTitle>A {kind.toLowerCase()} run waits for a person</AlertTitle>
-      <AlertDescription>
-        <p>
-          {heldSha
-            ? `Head ${heldSha.slice(0, SHORT_SHA_LENGTH)} changes agent configuration, so the agent does not continue on its own. Check these paths, then release the run.`
-            : "The head changes agent configuration, so the agent does not continue on its own. Check these paths, then release the run."}
-        </p>
-        <ul
-          aria-label="Paths that hold the run"
-          className="flex flex-col gap-0.5 font-mono text-xs"
-        >
-          {pullRequest.heldPaths.map((path: string) => (
-            <li key={path} className="break-all">
-              {path}
-            </li>
-          ))}
-        </ul>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="mt-2"
-          onClick={() => release.mutate()}
-          disabled={release.isPending}
-        >
-          Release and retry
-        </Button>
-        {release.isError && (
-          <AgentRunError error={release.error} title="The run was not released." />
-        )}
-      </AlertDescription>
-    </Alert>
-  );
-}
-
-/** The pull request, its CI and fix loop, and "send review". */
-function PullRequestSection({
-  boardId,
-  ticketId,
-  work,
-  pullRequest,
-}: {
-  boardId: string;
-  ticketId: string;
-  work: AgentWorkResponse;
-  pullRequest: AgentPullRequestResponse;
-}) {
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [sent, setSent] = useState<string | null>(null);
-  const isOpen = pullRequest.state === "OPEN";
+function PullRequestSection({ pullRequest }: { pullRequest: AgentPullRequestResponse }) {
   const ci = CI_BADGES[pullRequest.ciState];
   const url = safeHttpsUrl(pullRequest.url);
 
@@ -218,47 +149,12 @@ function PullRequestSection({
             <ExternalLink className="size-3" aria-hidden />
           </a>
         )}
-        {isOpen && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="ml-auto"
-            onClick={() => {
-              setSent(null);
-              setReviewOpen(true);
-            }}
-          >
-            Send review to agent
-          </Button>
-        )}
       </div>
       <p className="text-muted-foreground text-xs">
-        Branch <code className="font-mono">{pullRequest.headBranch}</code>. CI fix rounds:{" "}
-        {pullRequest.ciRoundsUsed}. Review fix runs: {pullRequest.fixRunsUsed}.
+        Branch <code className="font-mono">{pullRequest.headBranch}</code>.
+        {pullRequest.state === "OPEN" &&
+          " Review it on GitHub: the agent's session watches the pull request and acts on new review comments and failed checks."}
       </p>
-      {pullRequest.fixPending && (
-        <p className="text-muted-foreground text-sm">
-          Review sent. The agent fixes it when the current run ends.
-        </p>
-      )}
-      {sent !== null && (
-        <p className="text-sm" role="status">
-          {sent}
-        </p>
-      )}
-      {isOpen && (
-        <SendReviewDialog
-          open={reviewOpen}
-          onOpenChange={setReviewOpen}
-          boardId={boardId}
-          ticketId={ticketId}
-          pullRequest={pullRequest}
-          comments={work.reviewComments}
-          commentsUnavailable={work.reviewCommentsUnavailable}
-          onSent={setSent}
-        />
-      )}
     </section>
   );
 }
@@ -275,7 +171,6 @@ function TicketRunsView({
   /** When the work was read; the plan run cap counts back from it. */
   readAt: number;
 }) {
-  const held = isHeld(work);
   const title = plansNewestFirst(work.plans).find((plan) => plan.servedTitle)?.servedTitle;
 
   return (
@@ -296,33 +191,23 @@ function TicketRunsView({
         block={startBlock(work, readAt)}
         options={work.startableAgents}
       />
-      {work.pullRequest && held && (
-        <HeldRunNotice boardId={boardId} ticketId={ticketId} pullRequest={work.pullRequest} />
-      )}
       <AgentRunHistory
         boardId={boardId}
         ticketId={ticketId}
         runs={work.runs}
-        canRetry={canRetry(work) && !held}
+        canRetry={canRetry(work)}
       />
       <AgentPlanVersions plans={work.plans} />
-      {work.pullRequest && (
-        <PullRequestSection
-          boardId={boardId}
-          ticketId={ticketId}
-          work={work}
-          pullRequest={work.pullRequest}
-        />
-      )}
+      {work.pullRequest && <PullRequestSection pullRequest={work.pullRequest} />}
     </div>
   );
 }
 
 /**
  * The agent runs of one Kazan ticket: Start, the runs with Cancel and Retry,
- * a held fix run and its release, the plan versions with a link to their
- * review in Plans, and the pull request with "send review". The server
- * decides every action and its refusal shows next to the control.
+ * the plan versions with a link to their review in Plans, and the pull
+ * request with its CI state. The server decides every action and its refusal
+ * shows next to the control.
  */
 export function TicketRuns({ boardId, ticketId }: { boardId: string; ticketId: string }) {
   const work = useAgentWork(boardId, ticketId);

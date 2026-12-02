@@ -3,6 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { API_ROUTES } from "./api-routes";
 
 describe("versioned config routes", () => {
+  /**
+   * The pack, repository pack and release routes build their Kaya paths from the ids.
+   */
   test("packs, effective items, pack lists and releases", () => {
     expect(API_ROUTES.packs.list).toBe("/kaya/packs");
     expect(API_ROUTES.packs.effective("p-1")).toBe("/kaya/packs/p-1/effective");
@@ -11,6 +14,9 @@ describe("versioned config routes", () => {
     expect(API_ROUTES.releases.detail("r-1", 12)).toBe("/kaya/repositories/r-1/releases/12");
   });
 
+  /**
+   * The version, draft and change routes build their Kaya paths from the ids.
+   */
   test("versions, drafts and changes", () => {
     expect(API_ROUTES.versions.detail("v-1")).toBe("/kaya/versions/v-1");
     expect(API_ROUTES.versions.file("v-1")).toBe("/kaya/versions/v-1/file");
@@ -28,6 +34,9 @@ describe("versioned config routes", () => {
     expect(API_ROUTES.changes.history).toBe("/kaya/changes/history");
   });
 
+  /**
+   * Each config kind list, the path mappings and the links have their fixed Kaya path.
+   */
   test("kind lists and links", () => {
     expect(API_ROUTES.rules.list).toBe("/kaya/rules");
     expect(API_ROUTES.agentsFiles.list).toBe("/kaya/agents-files");
@@ -45,10 +54,17 @@ describe("versioned config routes", () => {
     expect(API_ROUTES.links.dependencies).toBe("/kaya/links/dependencies");
   });
 
+  /**
+   * The workflow detail route puts the workflow id under /kaya/workflows.
+   */
   test("workflow detail", () => {
     expect(API_ROUTES.workflows.detail("w-1")).toBe("/kaya/workflows/w-1");
   });
 
+  /**
+   * A slash or question mark in a version, release or draft id is encoded, so the id stays one path
+   * segment.
+   */
   test("an id is encoded so it cannot add a path segment", () => {
     expect(API_ROUTES.versions.detail("../x")).toBe("/kaya/versions/..%2Fx");
     expect(API_ROUTES.releases.list("a/b")).toBe("/kaya/repositories/a%2Fb/releases");
@@ -57,6 +73,10 @@ describe("versioned config routes", () => {
 });
 
 describe("plan routes", () => {
+  /**
+   * The plan routes build their Kaya paths from the plan id, the version number and the feedback
+   * id.
+   */
   test("list, filters, detail, versions, diff and feedback", () => {
     expect(API_ROUTES.plans.list).toBe("/kaya/plans");
     expect(API_ROUTES.plans.filters).toBe("/kaya/plans/filters");
@@ -67,6 +87,9 @@ describe("plan routes", () => {
     expect(API_ROUTES.plans.feedbackItem("p-1", "f-1")).toBe("/kaya/plans/p-1/feedback/f-1");
   });
 
+  /**
+   * A slash or question mark in a plan or feedback id is encoded, so the id stays one path segment.
+   */
   test("an id is encoded so it cannot add a path segment", () => {
     expect(API_ROUTES.plans.detail("../x")).toBe("/kaya/plans/..%2Fx");
     expect(API_ROUTES.plans.feedbackItem("a/b", "c?d")).toBe("/kaya/plans/a%2Fb/feedback/c%3Fd");
@@ -74,6 +97,10 @@ describe("plan routes", () => {
 });
 
 describe("agent run routes", () => {
+  /**
+   * The run list has its own path, and the ticket's work, start, retry and cancel routes sit under
+   * the ticket's board and ticket path.
+   */
   test("the runs of a ticket sit under its board and ticket", () => {
     expect(API_ROUTES.agentRuns.list).toBe("/kaya/runs");
     expect(API_ROUTES.agentRuns.ticket("b-1", "t-1")).toBe("/kaya/runs/boards/b-1/tickets/t-1");
@@ -83,14 +110,15 @@ describe("agent run routes", () => {
     expect(API_ROUTES.agentRuns.retry("b-1", "t-1")).toBe(
       "/kaya/runs/boards/b-1/tickets/t-1/retry"
     );
-    expect(API_ROUTES.agentRuns.sendReview("b-1", "t-1")).toBe(
-      "/kaya/runs/boards/b-1/tickets/t-1/send-review"
-    );
     expect(API_ROUTES.agentRuns.cancel("b-1", "t-1", "r-1")).toBe(
       "/kaya/runs/boards/b-1/tickets/t-1/r-1/cancel"
     );
   });
 
+  /**
+   * A slash or question mark in a board, ticket or run id is encoded, so each id stays one path
+   * segment.
+   */
   test("an id is encoded so it cannot add a path segment", () => {
     expect(API_ROUTES.agentRuns.cancel("a/b", "../t", "r?x")).toBe(
       "/kaya/runs/boards/a%2Fb/tickets/..%2Ft/r%3Fx/cancel"
@@ -99,12 +127,20 @@ describe("agent run routes", () => {
 });
 
 describe("platform routes", () => {
+  /**
+   * The user and members routes keep the platform paths outside /kaya, with the organization id
+   * encoded.
+   */
   test("the user and the organization's members keep the platform paths", () => {
     expect(API_ROUTES.users.me).toBe("/users/me");
     expect(API_ROUTES.organizations.members("o-1")).toBe("/organizations/o-1/members");
     expect(API_ROUTES.organizations.members("a/b")).toBe("/organizations/a%2Fb/members");
   });
 
+  /**
+   * The organization's agents route keeps the platform path outside /kaya, with the organization id
+   * encoded.
+   */
   test("the organization's agents keep the platform path", () => {
     expect(API_ROUTES.organizations.agents("o-1")).toBe("/organizations/o-1/agents");
     expect(API_ROUTES.organizations.agents("a/b")).toBe("/organizations/a%2Fb/agents");

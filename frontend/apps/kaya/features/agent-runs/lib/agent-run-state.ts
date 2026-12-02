@@ -6,11 +6,6 @@ import {
   PLAN_RUN_CAP,
   PLAN_RUN_CAP_WINDOW_HOURS,
   type AgentPlanResponse,
-  type AgentPullRequestResponse,
-  type AgentReviewCommentResponse,
-  type AgentReviewSendCommentRequest,
-  type AgentReviewSendRequest,
-  type AgentReviewSendResponse,
   type AgentRunResponse,
   type AgentWorkResponse,
 } from "../schemas";
@@ -23,7 +18,11 @@ import {
  */
 export const DECISION_RUN_WAIT_MS = 2 * 60 * 1000;
 
+// A queued or running run has not ended yet, so it can still be cancelled and it
+// keeps the ticket busy: the server allows one such run per ticket.
 const OPEN_RUN_STATES: readonly AgentRunState[] = [AgentRunState.QUEUED, AgentRunState.RUNNING];
+// The ends a person may want to run again. A SUCCEEDED run did its work, so it
+// is not in the list.
 const RETRYABLE_RUN_STATES: readonly AgentRunState[] = [
   AgentRunState.FAILED,
   AgentRunState.TIMED_OUT,
@@ -44,11 +43,15 @@ export function isOpenRun(run: Pick<AgentRunResponse, "state">): boolean {
 
 /** The ticket's queued or running run; the server allows at most one. */
 export function openRun(work: AgentWorkResponse): AgentRunResponse | undefined {
+  // The first match is the only one, because the server never lets a ticket
+  // have two open runs.
   return work.runs.find(isOpenRun);
 }
 
 /** Runs newest first, by creation time. */
 export function runsNewestFirst(runs: readonly AgentRunResponse[]): AgentRunResponse[] {
+  // Sorts a copy: the runs belong to the query cache, which every reader of
+  // the same answer shares, so sorting them in place would change it for all.
   return [...runs].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
@@ -62,33 +65,37 @@ export function plansNewestFirst(plans: readonly AgentPlanResponse[]): AgentPlan
  * newest version or requests changes; null while the server names none.
  */
 export function kayaPlanId(plans: readonly AgentPlanResponse[]): string | null {
+  // Every version belongs to the ticket's one AGENT plan, so any version that
+  // names it will do. The newest is asked first, and a version that names no
+  // plan is passed over instead of ending the search.
   return plansNewestFirst(plans).find((plan) => plan.planId)?.planId ?? null;
 }
 
 /** The newest plan version while its review is open. */
 export function waitingPlan(plans: readonly AgentPlanResponse[]): AgentPlanResponse | undefined {
+  // Only the newest version can wait for a review: the server sends a review
+  // state on the newest version only, and null on every older one, because a
+  // new version replaces the one before it.
   const newest = plansNewestFirst(plans)[0];
   return newest?.reviewState === PlanReviewState.OPEN ? newest : undefined;
 }
 
-/**
- * True when Retry fits: no run is open and the newest run ended without
- * success. A held fix run is released by Retry as well; see {@link isHeld}.
- */
+/** True when Retry fits: no run is open and the newest run ended without success. */
 export function canRetry(work: AgentWorkResponse): boolean {
+  // A retry queues a run, and the server refuses a second open run on a ticket.
   if (openRun(work)) return false;
+  // The server retries only the ticket's newest run, so an older failure that
+  // a later run already followed offers nothing to retry.
   const newest = runsNewestFirst(work.runs)[0];
   return newest !== undefined && RETRYABLE_RUN_STATES.includes(newest.state);
-}
-
-/** True when a fix run waits for a person because the head changes agent configuration. */
-export function isHeld(work: AgentWorkResponse): boolean {
-  return !!work.pullRequest?.heldRunKind;
 }
 
 /** PLAN runs created in the cap window before `now`. */
 export function planRunsInWindow(runs: readonly AgentRunResponse[], now: number): number {
   const since = now - PLAN_RUN_CAP_WINDOW_HOURS * HOUR_MS;
+  // The cap limits plan runs only, so build runs are left out. The strict
+  // "after" matches the server's count, so a run exactly at the window's start
+  // no longer counts.
   return runs.filter((run) => run.kind === AgentRunKind.PLAN && Date.parse(run.createdAt) > since)
     .length;
 }
@@ -98,10 +105,14 @@ export function planRunsInWindow(runs: readonly AgentRunResponse[], now: number)
  * fits. The server stays the authority, and its refusal shows next to Start.
  */
 export function startBlock(work: AgentWorkResponse, now: number): StartBlock | null {
+  // An approved plan is built, not planned again, so Start stays closed even
+  // after the open run ends. The server checks this first, and so does the page.
   if (work.plans.some((plan) => plan.reviewState === PlanReviewState.APPROVED)) {
     return "planApproved";
   }
+  // A start queues a run, and the server allows one open run per ticket.
   if (openRun(work)) return "runOpen";
+  // The cap comes last: it only matters when nothing else stops the start.
   if (planRunsInWindow(work.runs, now) >= PLAN_RUN_CAP) return "capReached";
   return null;
 }
@@ -113,64 +124,22 @@ export function startBlock(work: AgentWorkResponse, now: number): StartBlock | n
  */
 export function awaitsDecisionRun(work: AgentWorkResponse, now: number): boolean {
   const newest = plansNewestFirst(work.plans)[0];
+  // Without a decision on the newest version no run is coming. With an open run
+  // the queued run already shows, so there is nothing left to wait for.
   if (!newest?.decidedAt || openRun(work)) return false;
   const decidedAt = Date.parse(newest.decidedAt);
+  // A decision at the plan run cap queues no run at all, so the wait ends when
+  // its window ends instead of reading the work again for ever.
   if (now - decidedAt > DECISION_RUN_WAIT_MS) return false;
+  // A run created at or after the decision is the one it queued, so the wait is
+  // over; "at" keeps a run that the server stored in the same millisecond.
   return !work.runs.some((run) => Date.parse(run.createdAt) >= decidedAt);
-}
-
-/**
- * The words for a sent review: the FIX run is queued, or it waits for the
- * open run to end when the server answered 202 with `fixPending`.
- */
-export function reviewSentText(response: AgentReviewSendResponse | null | undefined): string {
-  return response?.fixPending
-    ? "Review sent. The agent fixes it when the current run ends."
-    : "Review sent to the agent.";
-}
-
-/**
- * The identity of a review comment on the page and in a send: its kind and
- * its id together, because each GitHub list it comes from (reviews, diff
- * comments, conversation comments) has ids of its own.
- */
-export function reviewCommentKey(comment: AgentReviewSendCommentRequest): string {
-  return `${comment.kind}:${comment.id}`;
-}
-
-/**
- * The body of "send review", built from the same read of the pull request
- * the send dialog shows. A send releases a held run only on the head it
- * names, so it names the held head of that read while a run is held, and
- * null otherwise: a run held on another head, or held after that read, then
- * stays held instead of being released on paths the reader never saw.
- */
-export function reviewSendRequest(
-  comments: readonly AgentReviewSendCommentRequest[],
-  pullRequest: Pick<AgentPullRequestResponse, "heldRunKind" | "heldHeadSha">
-): AgentReviewSendRequest {
-  return {
-    comments: [...comments],
-    heldHeadSha: pullRequest.heldRunKind ? (pullRequest.heldHeadSha ?? null) : null,
-  };
-}
-
-/**
- * The comments that touch agent configuration first, so the reader sees what
- * would steer the agent itself before anything else; the order within each
- * group stays as the server gave it.
- */
-export function agentConfigCommentsFirst(
-  comments: readonly AgentReviewCommentResponse[],
-  agentConfigPaths: ReadonlySet<string>
-): AgentReviewCommentResponse[] {
-  const touches = (comment: AgentReviewCommentResponse) =>
-    !!comment.path && agentConfigPaths.has(comment.path);
-  return [...comments.filter(touches), ...comments.filter((comment) => !touches(comment))];
 }
 
 /** Only an https link opens: the URLs come from GitHub and the agent's session. */
 export function safeHttpsUrl(url: string | null | undefined): string | null {
+  // Anything else, such as a `javascript:` or a plain http link, gets no link
+  // at all rather than a link that runs code or leaves the encrypted web.
   return url && /^https:\/\//.test(url) ? url : null;
 }
 
@@ -186,9 +155,13 @@ export type RunSessionLink = { href: string; inKaya: boolean };
 export function runSessionLink(
   run: Pick<AgentRunResponse, "kayaSessionId"> & Partial<Pick<AgentRunResponse, "sessionUrl">>
 ): RunSessionLink | null {
+  // The recording in Kaya wins once it exists, so a reader stays in Kaya. The
+  // id is encoded, so it stays one path segment whatever characters it holds.
   if (run.kayaSessionId) {
     return { href: `/sessions/${encodeURIComponent(run.kayaSessionId)}`, inKaya: true };
   }
+  // Until Kaya holds the recording, the session on the web is the only place
+  // to see the run, and only over https.
   const url = safeHttpsUrl(run.sessionUrl);
   return url === null ? null : { href: url, inKaya: false };
 }

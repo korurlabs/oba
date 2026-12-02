@@ -5,15 +5,9 @@ import { PlanReviewStateSchema } from "@/features/plans/schemas";
 // ── Limits ─────────────────────────────────────────────────────────
 // The limits equal the server's; the server stays the authority.
 
-/** Most review comments one "send review" request may name. */
-export const REVIEW_COMMENT_SELECTION_MAX = 100;
-/** A full commit SHA, the only form of a held head the server accepts in "send review". */
-export const HELD_HEAD_SHA_PATTERN = /^[0-9a-fA-F]{40}$/;
 /** PLAN runs a ticket may start in {@link PLAN_RUN_CAP_WINDOW_HOURS} hours. */
 export const PLAN_RUN_CAP = 3;
 export const PLAN_RUN_CAP_WINDOW_HOURS = 24;
-/** The length of a commit SHA as the page shows it. */
-export const SHORT_SHA_LENGTH = 7;
 /** Most runs one page of `GET /kaya/runs` may hold. */
 export const AGENT_RUN_PAGE_SIZE_MAX = 50;
 
@@ -25,13 +19,12 @@ export const AGENT_RUN_PAGE_SIZE_MAX = 50;
  * refusal in Kaya reads.
  */
 export const AGENT_RUN_ERROR_CODES = {
-  /** An agent called; only a person starts, retries, cancels or sends a review (403). */
+  /** An agent called; only a person starts, retries or cancels (403). */
   agentRefused: "AGT_SEC_002",
   /**
    * The caller is neither an organization ADMIN or OWNER nor the owner of the
    * agent concerned: on the read, an agent assigned to the ticket or with a run
-   * on it; on a write, the agent it starts, cancels, retries or sends the
-   * review to (403).
+   * on it; on a write, the agent it starts, cancels or retries (403).
    */
   notAdminOrAgentOwner: "GEN_SEC_003",
   /** Kaya does not know the ticket on this board of the organization (404). */
@@ -44,48 +37,20 @@ export const AGENT_RUN_ERROR_CODES = {
   runNotRunning: "KAY_AGW_019",
   /** No failed, timed-out or cancelled run to retry, or the ticket is done (409). */
   nothingToRetry: "KAY_AGW_023",
-  /** No run is held on the pull request, possibly released by someone else (409). */
-  notHeld: "KAY_AGW_027",
-  /** The agent has no active owner or no routine; a held run stays held (409). */
-  notFireable: "KAY_AGW_028",
-  /** The pull request moved to a head that changes agent configuration again (409). */
-  heldAgain: "KAY_AGW_029",
   /** Start on a ticket that is not in TODO (409). */
   ticketNotTodo: "KAY_AGW_031",
   /** Start on a ticket whose plan is approved (409). */
   planApproved: "KAY_AGW_032",
-  /** The pull request used all its review fix runs (409). */
-  fixCapReached: "KAY_AGW_033",
-  /** The ticket is done, so no review is sent to the agent (409). */
-  ticketDone: "KAY_AGW_035",
-  /**
-   * A send named another held head than the run is held on, or the run was
-   * held after the page read it; the hold stays (409).
-   */
-  heldOnOtherHead: "KAY_AGW_036",
-  /** Another send queued a fix run while the comments were read; this send stored nothing (409). */
-  reviewSentMeanwhile: "KAY_AGW_037",
-  /**
-   * A retry of a fix run found the run held when it got its locks, so it
-   * released nothing; the hold stays until a person releases it (409).
-   */
-  heldDuringRetry: "KAY_AGW_038",
   /** The agent is no longer assigned to the ticket or can no longer start (422). */
   agentNotStartable: "KAY_AGW_011",
-  /** A selected comment no longer counts toward a fix (422). */
-  commentsNotCounting: "KAY_AGW_008",
   /** The run does not exist on this ticket (404). */
   runNotFound: "KAY_AGW_012",
-  /** The ticket has no open pull request of an agent run (404). */
-  noPullRequest: "KAY_AGW_014",
-  /** The organization has no GitHub connection, so no review is sent (404). */
-  githubNotConnected: "KAY_AGW_040",
 } as const;
 
 export type AgentRunErrorName = keyof typeof AGENT_RUN_ERROR_CODES;
 
 // ── Enum Schemas ───────────────────────────────────────────────────
-export const AgentRunKindSchema = z.enum(["PLAN", "BUILD", "FIX", "CI_FIX"]);
+export const AgentRunKindSchema = z.enum(["PLAN", "BUILD"]);
 export type AgentRunKind = z.infer<typeof AgentRunKindSchema>;
 export const AgentRunKind = AgentRunKindSchema.enum;
 
@@ -108,15 +73,6 @@ export const AgentPullRequestCiStateSchema = z.enum(["PENDING", "GREEN", "RED", 
 export type AgentPullRequestCiState = z.infer<typeof AgentPullRequestCiStateSchema>;
 export const AgentPullRequestCiState = AgentPullRequestCiStateSchema.enum;
 
-/**
- * The GitHub list a review comment comes from: a whole review, a diff
- * comment or a conversation comment. Each list has ids of its own, so a
- * comment is named by its kind and its id together.
- */
-export const AgentReviewCommentKindSchema = z.enum(["REVIEW", "REVIEW_COMMENT", "ISSUE_COMMENT"]);
-export type AgentReviewCommentKind = z.infer<typeof AgentReviewCommentKindSchema>;
-export const AgentReviewCommentKind = AgentReviewCommentKindSchema.enum;
-
 // ── Request Schemas ─────────────────────────────────────────────────
 /**
  * `GET /kaya/runs`: 1-based page, newest run first. An admin or owner lists
@@ -135,22 +91,6 @@ export const agentRunStartRequestSchema = z.object({
   agentUserId: z.string().min(1),
 });
 
-/** One counting review comment of a send, named by its kind and its GitHub id. */
-export const agentReviewSendCommentRequestSchema = z.object({
-  kind: AgentReviewCommentKindSchema,
-  id: z.number().int(),
-});
-
-/** The counting review comments the reader chose for the agent's next FIX run. */
-export const agentReviewSendRequestSchema = z.object({
-  comments: z.array(agentReviewSendCommentRequestSchema).min(1).max(REVIEW_COMMENT_SELECTION_MAX),
-  /**
-   * The held head of the pull request the send dialog showed, while it showed
-   * a held run; null otherwise. The send releases a held run only on this head.
-   */
-  heldHeadSha: z.string().regex(HELD_HEAD_SHA_PATTERN).nullable(),
-});
-
 // ── Response Schemas ────────────────────────────────────────────────
 /** One agent run. */
 export const agentRunResponseSchema = z.object({
@@ -161,7 +101,7 @@ export const agentRunResponseSchema = z.object({
   agentName: z.string().nullish(),
   kind: AgentRunKindSchema,
   state: AgentRunStateSchema,
-  /** The approved plan version a BUILD or fix run works from; null for a PLAN run. */
+  /** The approved plan version a BUILD run works from; null for a PLAN run. */
   planId: z.string().nullish(),
   /** The session that runs it, once a fire or start stored one. */
   sessionUrl: z.string().nullish(),
@@ -242,16 +182,13 @@ export const agentRunListResponseSchema = z.object({
   kayaSessionId: z.string().nullish(),
   /** The run is running and its session waits for a person, as an idle session does. */
   waiting: z.boolean(),
-  /**
-   * The pull request the run opened; for a fix run, the ticket's newest pull
-   * request opened before the run was queued.
-   */
+  /** The pull request the run opened. */
   pullRequestUrl: z.string().nullish(),
 });
 
 /**
- * The pull request the ticket's agent opened, with its CI and fix loop state:
- * the open one, or else the newest one, which may be MERGED or CLOSED.
+ * The pull request the ticket's agent opened, with its CI state: the open
+ * one, or else the newest one, which may be MERGED or CLOSED.
  */
 export const agentPullRequestResponseSchema = z.object({
   repositoryFullName: z.string(),
@@ -264,41 +201,6 @@ export const agentPullRequestResponseSchema = z.object({
   authorLogin: z.string().nullish(),
   state: AgentPullRequestStateSchema,
   ciState: AgentPullRequestCiStateSchema,
-  ciRoundsUsed: z.number(),
-  fixRunsUsed: z.number(),
-  /** A review was sent while a run was open; the FIX run follows when it ends. */
-  fixPending: z.boolean(),
-  /**
-   * The kind of the fix run held because the head changes agent
-   * configuration; null when nothing is held. A person releases it by Retry.
-   */
-  heldRunKind: AgentRunKindSchema.nullish(),
-  /** The agent configuration paths that held the run; empty when nothing is held. */
-  heldPaths: z.array(z.string()),
-  /** The head commit the hold is bound to; null when nothing is held. */
-  heldHeadSha: z.string().nullish(),
-});
-
-/**
- * A review, a diff comment or a conversation comment on the open pull
- * request that counts toward the next FIX run.
- */
-export const agentReviewCommentResponseSchema = z.object({
-  /** The GitHub list the comment comes from; with `id` it names the comment. */
-  kind: AgentReviewCommentKindSchema,
-  /** GitHub's id of the review or comment, unique only within its kind. */
-  id: z.number(),
-  url: z.string(),
-  /** Null for a deleted GitHub account. */
-  authorLogin: z.string().nullish(),
-  /** The file a diff comment is on; null for a whole review or a conversation comment. */
-  path: z.string().nullish(),
-  /** GitHub's list gives no line, so the server sends null. */
-  line: z.number().nullish(),
-  /** Null for a review that asks for changes without text. */
-  body: z.string().nullish(),
-  /** The author may be an agent: its login belongs to a person who owns an agent with a run on the pull request. */
-  agentPossible: z.boolean(),
 });
 
 /** An agent by the id a start names and the name its runs show. */
@@ -314,14 +216,6 @@ export const agentWorkResponseSchema = z.object({
   /** Newest first. */
   plans: z.array(agentPlanResponseSchema),
   pullRequest: agentPullRequestResponseSchema.nullish(),
-  /** Empty unless the pull request is OPEN. */
-  reviewComments: z.array(agentReviewCommentResponseSchema),
-  /**
-   * True when the pull request is open but its review comments cannot be
-   * shown: the organization has no GitHub connection, or GitHub could not be
-   * read. The list is then empty, never partial.
-   */
-  reviewCommentsUnavailable: z.boolean(),
   /**
    * The agents assigned to the ticket that the reader may start, ordered by
    * name: every one for an organization ADMIN or OWNER, else the ones the
@@ -331,28 +225,12 @@ export const agentWorkResponseSchema = z.object({
   startableAgents: z.array(agentRefSchema),
 });
 
-/**
- * The outcome of "send review": 201 with the queued FIX run, or 202 with
- * `fixPending` and no run while another run is open; the FIX run follows
- * when that run ends.
- */
-export const agentReviewSendResponseSchema = z.object({
-  fixPending: z.boolean(),
-  run: agentRunResponseSchema.nullish(),
-  /** The number of comments sent. */
-  commentCount: z.number(),
-});
-
 // ── Inferred Types ──────────────────────────────────────────────────
 export type AgentRunQueryRequest = z.infer<typeof agentRunQueryRequestSchema>;
 export type AgentRunListResponse = z.infer<typeof agentRunListResponseSchema>;
 export type AgentRunStartRequest = z.infer<typeof agentRunStartRequestSchema>;
-export type AgentReviewSendCommentRequest = z.infer<typeof agentReviewSendCommentRequestSchema>;
-export type AgentReviewSendRequest = z.infer<typeof agentReviewSendRequestSchema>;
 export type AgentRunResponse = z.infer<typeof agentRunResponseSchema>;
 export type AgentPlanResponse = z.infer<typeof agentPlanResponseSchema>;
 export type AgentPullRequestResponse = z.infer<typeof agentPullRequestResponseSchema>;
-export type AgentReviewCommentResponse = z.infer<typeof agentReviewCommentResponseSchema>;
 export type AgentRef = z.infer<typeof agentRefSchema>;
 export type AgentWorkResponse = z.infer<typeof agentWorkResponseSchema>;
-export type AgentReviewSendResponse = z.infer<typeof agentReviewSendResponseSchema>;

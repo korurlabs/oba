@@ -140,7 +140,7 @@ export function RunRows({ runs, now }: RunRowsProps) {
 }
 
 /**
- * Every plan, build and fix run of the organization's agents, newest first.
+ * Every plan and build run of the organization's agents, newest first.
  * A run whose session waits for a person shows the badge a waiting session
  * shows. An admin or owner sees every run, anyone else the runs of their agents.
  */
@@ -163,7 +163,7 @@ export function RunsPage() {
     <div className="flex flex-col gap-6">
       <PageHeading
         title="Runs"
-        description="The plan, build and fix runs agents make for Kazan tickets. Open a run's ticket to start, cancel or retry it."
+        description="The plan and build runs agents make for Kazan tickets. Open a run's ticket to start, cancel or retry it."
       />
       <ListToolbar
         filters={
@@ -201,7 +201,7 @@ export function RunsPage() {
               labels={{
                 emptyTitle: "No runs yet",
                 emptyDescription:
-                  "Runs appear when an agent assigned to a Kazan ticket plans, builds or fixes it.",
+                  "Runs appear when an agent assigned to a Kazan ticket plans or builds it.",
                 filteredTitle: "No run matches",
                 filteredDescription: "No run matches these filters.",
                 clearFilters: CLEAR_FILTERS_LABEL,

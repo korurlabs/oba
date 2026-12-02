@@ -88,6 +88,10 @@ beforeEach(() => {
 });
 
 describe("RunRows", () => {
+  /**
+   * A row links to its ticket's runs page, its Kaya session and its pull request, and shows the
+   * ticket key, the kind, the state, the waiting badge, the agent and the relative times.
+   */
   test("links each run to its ticket's runs page, its session and its pull request", () => {
     const html = renderToStaticMarkup(
       <RunRows
@@ -95,7 +99,7 @@ describe("RunRows", () => {
         runs={[
           row({
             state: "RUNNING",
-            kind: "FIX",
+            kind: "PLAN",
             kayaSessionId: "session-1",
             waiting: true,
             startedAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
@@ -106,7 +110,7 @@ describe("RunRows", () => {
     );
     expect(html).toContain('href="/runs/boards/board-1/tickets/ticket-1"');
     expect(html).toContain(">KAZ-7<");
-    expect(html).toContain(">Review fix<");
+    expect(html).toContain(">Plan<");
     expect(html).toContain(">Running<");
     expect(html).toContain("Waiting for you");
     expect(html).toContain("Builder Bot");
@@ -117,6 +121,10 @@ describe("RunRows", () => {
     expect(html).toContain("1 h ago");
   });
 
+  /**
+   * A row whose ticket and agent are gone keeps the ticket key and a short agent id without a runs
+   * page link, and an http pull request URL gets no link.
+   */
   test("keeps the key of a removed ticket and the id of a removed agent, without links", () => {
     const html = renderToStaticMarkup(
       <RunRows
@@ -142,6 +150,9 @@ describe("RunRows", () => {
 });
 
 describe("RunsPage", () => {
+  /**
+   * The page shows its loading state until the first answer, then the rows and the filter.
+   */
   test("shows the loading state, then the rows", () => {
     expect(renderToStaticMarkup(<RunsPage />)).toContain("Loading the runs");
     runsState.data = page([row()]);
@@ -150,6 +161,9 @@ describe("RunsPage", () => {
     expect(html).toContain("Filter");
   });
 
+  /**
+   * An empty list says there are no runs yet, and with a filter set it says no run matches.
+   */
   test("says when there are no runs, and when the filters match none", () => {
     runsState.data = page([]);
     expect(renderToStaticMarkup(<RunsPage />)).toContain("No runs yet");
@@ -157,6 +171,10 @@ describe("RunsPage", () => {
     expect(renderToStaticMarkup(<RunsPage />)).toContain("No run matches");
   });
 
+  /**
+   * A read refused with 403 GEN_SEC_003, a member who owns no agent, shows "cannot be shown" with
+   * the words that name who may see runs.
+   */
   test("tells a member who owns no agent that the runs cannot be shown", () => {
     runsState.error = new KayaApiError("Forbidden", 403, "GEN_SEC_003");
     const html = renderToStaticMarkup(<RunsPage />);
@@ -164,6 +182,9 @@ describe("RunsPage", () => {
     expect(html).toContain("the agent&#x27;s owner");
   });
 
+  /**
+   * A failed reload keeps the rows already shown and says that the latest reload failed.
+   */
   test("keeps the rows when a reload fails and says so", () => {
     runsState.data = page([row()]);
     runsState.error = new KayaApiError("The server says no", 500, "GEN_INT_001");
@@ -174,16 +195,24 @@ describe("RunsPage", () => {
 });
 
 describe("run list filters", () => {
+  /**
+   * The URL filters become a list request with only the filters that are set, and a page below 1
+   * becomes page 1.
+   */
   test("sends only the filters that are set, on a page of at least 1", () => {
     expect(toAgentRunQuery({ agentUserId: null, state: null, kind: null, page: 0 })).toEqual({
       page: 1,
       amount: 25,
     });
     expect(
-      toAgentRunQuery({ agentUserId: "agent-1", state: "RUNNING", kind: "CI_FIX", page: 3 })
-    ).toEqual({ page: 3, amount: 25, agentUserId: "agent-1", state: "RUNNING", kind: "CI_FIX" });
+      toAgentRunQuery({ agentUserId: "agent-1", state: "RUNNING", kind: "PLAN", page: 3 })
+    ).toEqual({ page: 3, amount: 25, agentUserId: "agent-1", state: "RUNNING", kind: "PLAN" });
   });
 
+  /**
+   * The agent filter merges the organization's agents with the agents of the rows, once each,
+   * sorted by name.
+   */
   test("offers the organization's agents and the agents of the rows, once each, by name", () => {
     const options = agentOptions(
       [{ id: "agent-2", name: "Alpha Bot" }],

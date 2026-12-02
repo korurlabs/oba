@@ -1,8 +1,6 @@
-import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import type { ReactNode } from "react";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { cleanup, renderLive } from "@oba/shared/testing/live-render";
 import type { PlanFeedbackResponse } from "@/features/plans/schemas";
 import { KayaApiError } from "@/lib/api/errors";
 import type { ApiResponse } from "@/types/api";
@@ -10,20 +8,14 @@ import type { ApiResponse } from "@/types/api";
 import type {
   AgentPlanResponse,
   AgentPullRequestResponse,
-  AgentReviewCommentResponse,
-  AgentReviewSendCommentRequest,
   AgentRunResponse,
   AgentWorkResponse,
 } from "../schemas";
-import type { SendReviewFormProps } from "./send-review-dialog";
 
 // The agent work and the writes are stand-ins; the page, its rules and the
-// error words are real. The dialog is a Radix portal
-// that needs a browser, so its parts render in place while it is open.
+// error words are real.
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
-const OTHER_SHA = "fedcba9876543210fedcba9876543210fedcba98";
-const NOT_HELD = { heldRunKind: null, heldHeadSha: null } as const;
 
 type WriteState = {
   isPending: boolean;
@@ -40,7 +32,7 @@ let workState: {
   dataUpdatedAt: number;
   refetch: () => Promise<unknown>;
 };
-let writes: Record<"start" | "retry" | "cancel" | "send", WriteState>;
+let writes: Record<"start" | "retry" | "cancel", WriteState>;
 
 function idle(): WriteState {
   return {
@@ -56,7 +48,6 @@ function idle(): WriteState {
 // Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
 // afterAll restore would otherwise put the mocks back for the files that run later.
 const actualHooks = { ...(await import("../hooks/use-agent-runs")) };
-const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
 const actualPlans = { ...(await import("@/features/plans/hooks/use-plans")) };
 const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
 
@@ -72,17 +63,6 @@ mock.module("../hooks/use-agent-runs", () => ({
   useStartAgentRun: () => writes.start,
   useRetryAgentRun: () => writes.retry,
   useCancelAgentRun: () => writes.cancel,
-  useSendAgentReview: () => writes.send,
-}));
-mock.module("@oba/ui/sky/dialog", () => ({
-  ...actualDialog,
-  Dialog: ({ open, children }: { open: boolean; children: ReactNode }) =>
-    open ? <>{children}</> : null,
-  DialogContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogFooter: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
-  DialogDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
 }));
 
 mock.module("@/features/plans/hooks/use-plans", () => ({
@@ -97,13 +77,11 @@ mock.module("@/lib/identity/identity-context", () => ({
 
 afterAll(() => {
   mock.module("../hooks/use-agent-runs", () => actualHooks);
-  mock.module("@oba/ui/sky/dialog", () => actualDialog);
   mock.module("@/features/plans/hooks/use-plans", () => actualPlans);
   mock.module("@/lib/identity/identity-context", () => actualIdentity);
 });
 
 const { TicketRuns } = await import("./ticket-runs");
-const { SendReviewDialog, SendReviewForm } = await import("./send-review-dialog");
 
 /** Text as `renderToStaticMarkup` escapes it. */
 function escaped(text: string): string {
@@ -174,12 +152,6 @@ function pullRequest(overrides: Partial<AgentPullRequestResponse> = {}): AgentPu
     authorLogin: "agent-bot",
     state: "OPEN",
     ciState: "GREEN",
-    ciRoundsUsed: 1,
-    fixRunsUsed: 1,
-    fixPending: false,
-    heldRunKind: null,
-    heldPaths: [],
-    heldHeadSha: null,
     ...overrides,
   };
 }
@@ -191,8 +163,6 @@ function render(work: Partial<AgentWorkResponse>): string {
       runs: [],
       plans: [],
       pullRequest: null,
-      reviewComments: [],
-      reviewCommentsUnavailable: false,
       startableAgents: [{ id: "agent-1", name: "Builder Bot" }],
       ...work,
     },
@@ -207,13 +177,16 @@ beforeEach(() => {
     dataUpdatedAt: NOW,
     refetch: () => Promise.resolve(),
   };
-  writes = { start: idle(), retry: idle(), cancel: idle(), send: idle() };
+  writes = { start: idle(), retry: idle(), cancel: idle() };
   planState = { data: undefined, error: null };
 });
 
-afterEach(cleanup);
-
 describe("TicketRuns", () => {
+  /**
+   * A read refused with a code that a reload cannot change, an unknown ticket or a reader who may
+   * not see the ticket's agent work, shows the "cannot be shown" title with the words for that
+   * code.
+   */
   test.each([
     [
       "a ticket Kaya does not know on the board",
@@ -235,6 +208,9 @@ describe("TicketRuns", () => {
     expect(html).toContain(escaped(words));
   });
 
+  /**
+   * Any other failed read, here a 500, shows the generic load error with the server's own message.
+   */
   test("shows any other failed read with the server's message", () => {
     workState.error = new KayaApiError("The server says no", 500, "GEN_INT_001");
     const html = renderToStaticMarkup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
@@ -242,6 +218,9 @@ describe("TicketRuns", () => {
     expect(html).toContain("The server says no");
   });
 
+  /**
+   * Each run state shows its badge label, next to the run's kind and its agent's name.
+   */
   test.each([
     ["QUEUED", "Queued"],
     ["RUNNING", "Running"],
@@ -256,6 +235,10 @@ describe("TicketRuns", () => {
     expect(html).toContain("Builder Bot");
   });
 
+  /**
+   * Each review state of the newest version shows its badge, an older version without a state shows
+   * as superseded, and the plan text shows.
+   */
   test.each([
     ["OPEN", "Open"],
     ["APPROVED", "Approved"],
@@ -267,18 +250,28 @@ describe("TicketRuns", () => {
     expect(html).toContain("Plan text v1");
   });
 
+  /**
+   * While the newest version waits for review, the page links to the ticket's plan in Plans and
+   * names that version.
+   */
   test("links the newest waiting version to its review in Plans", () => {
     const html = render({ plans: [plan(1, null), plan(2, "OPEN")] });
     expect(html).toContain('href="/plans/plan-1"');
     expect(html).toContain("Review plan v2");
   });
 
+  /**
+   * Without a Kaya plan id, the link falls back to the list of AGENT plans in Plans.
+   */
   test("links to the agent plans when the server names no Kaya plan", () => {
     const html = render({ plans: [plan(1, "APPROVED", { planId: null })] });
     expect(html).toContain('href="/plans?kind=AGENT&amp;reviewState=ALL"');
     expect(html).toContain("Open in Plans");
   });
 
+  /**
+   * Markup in an agent's plan is escaped, so it cannot add an element to the page.
+   */
   test("renders an agent's plan as text, never as HTML", () => {
     const html = render({
       plans: [plan(1, "OPEN", { content: '<img src="x" onerror="alert(1)">' })],
@@ -287,6 +280,10 @@ describe("TicketRuns", () => {
     expect(html).toContain("&lt;img");
   });
 
+  /**
+   * A version whose ticket changed after the plan run says so, and shows the title and description
+   * that run read.
+   */
   test("says when the ticket changed after the plan and shows what the plan used", () => {
     const html = render({
       plans: [
@@ -302,6 +299,9 @@ describe("TicketRuns", () => {
     expect(html).toContain("Old description");
   });
 
+  /**
+   * A decided version names its decider, and gives only the time when the server sends no name.
+   */
   test("names the decider, or only the time when the decider has no name", () => {
     const decidedAt = new Date(NOW).toISOString();
     const named = render({
@@ -319,6 +319,10 @@ describe("TicketRuns", () => {
     expect(unnamed).not.toContain("Decided by");
   });
 
+  /**
+   * With the plan's feedback read from Plans, each version shows only its own feedback, quoted
+   * lines and requested changes included, in place of the single decision line.
+   */
   test("shows every version's feedback from Plans instead of only the decision", () => {
     const feedback = (
       id: string,
@@ -371,6 +375,10 @@ describe("TicketRuns", () => {
     expect(html).not.toContain("on version");
   });
 
+  /**
+   * When Plans cannot be read, the version falls back to its decision and comment and says why the
+   * feedback is missing.
+   */
   test("shows the decision and why the feedback is missing when Plans cannot be read", () => {
     planState.error = new KayaApiError("The server says no", 500, "GEN_INT_001");
     const html = render({
@@ -387,6 +395,10 @@ describe("TicketRuns", () => {
     expect(html).toContain("Split the migration");
   });
 
+  /**
+   * A running run whose session waits for a person shows the "Waiting for you" badge; a running run
+   * that does not wait shows none.
+   */
   test("marks a running run whose session waits for a person as a waiting session is marked", () => {
     const html = render({
       runs: [run({ state: "RUNNING", kayaSessionId: "session-1", waiting: true })],
@@ -395,6 +407,11 @@ describe("TicketRuns", () => {
     expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Waiting for you");
   });
 
+  /**
+   * Each run shows the workflow path it follows and the release its session reported, or that none
+   * was reported. The release is plain text, not a link, and a run without a workflow shows no
+   * workflow line.
+   */
   test("shows each run's workflow path and the release its session reported, or that none was reported", () => {
     const html = render({
       runs: [
@@ -416,6 +433,10 @@ describe("TicketRuns", () => {
     expect(render({ runs: [run({ workflowPath: null })] })).not.toContain("Workflow:");
   });
 
+  /**
+   * Start lists only the agents the server says the reader may start, in the server's order, and
+   * never an agent that only has a run on the ticket.
+   */
   test("offers Start with only the agents the server says the reader may start, in its order", () => {
     const runOnly = "9f8e7d6c-0000-4000-8000-000000000003";
     const html = render({
@@ -435,6 +456,10 @@ describe("TicketRuns", () => {
     expect(html).toContain(">Start<");
   });
 
+  /**
+   * Each run names its agent by the name sent with the run, also an agent the reader may not start,
+   * and never falls back to a short id while a name exists.
+   */
   test("names each run's agent by the name the server sent, also one the reader may not start", () => {
     const html = render({
       startableAgents: [],
@@ -453,6 +478,10 @@ describe("TicketRuns", () => {
     expect(html).not.toContain("Agent agent-1");
   });
 
+  /**
+   * A run whose agent name is null or missing names its agent by the first eight characters of the
+   * agent's id.
+   */
   test.each([
     ["null", null],
     ["missing", undefined],
@@ -466,6 +495,10 @@ describe("TicketRuns", () => {
     }
   );
 
+  /**
+   * Without an agent the reader may start, Start shows no picker and no button, says who may start
+   * an agent, and does not point to Kazan.
+   */
   test("says no assigned agent is one the reader may start when the server offers none", () => {
     const html = render({ startableAgents: [] });
     expect(html).toContain("Start a plan run");
@@ -480,12 +513,18 @@ describe("TicketRuns", () => {
     expect(html).not.toContain("Kazan");
   });
 
+  /**
+   * Three plan runs within 24 hours replace Start with the plan run cap notice.
+   */
   test("names the plan run cap when three plan runs started in 24 hours", () => {
     const html = render({ runs: [run({ id: "a" }), run({ id: "b" }), run({ id: "c" })] });
     expect(html).toContain("an agent makes at most 3 plans for a ticket in");
     expect(html).not.toContain("Start a plan run");
   });
 
+  /**
+   * An approved plan replaces Start with its notice, and an open run hides Start.
+   */
   test("offers no Start after an approved plan or while a run is open", () => {
     expect(render({ plans: [plan(1, "APPROVED")] })).toContain(
       "The plan is approved, so no new plan run starts."
@@ -493,6 +532,10 @@ describe("TicketRuns", () => {
     expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Start a plan run");
   });
 
+  /**
+   * An open run offers Cancel; a failed newest run offers Retry and shows its failure reason
+   * escaped, as text.
+   */
   test("offers Cancel on an open run and Retry on the newest failed run", () => {
     expect(render({ runs: [run({ state: "RUNNING" })] })).toContain(">Cancel run<");
     const failed = render({ runs: [run({ state: "FAILED", failureReason: "Tests <failed>" })] });
@@ -500,6 +543,9 @@ describe("TicketRuns", () => {
     expect(failed).toContain("Tests &lt;failed&gt;");
   });
 
+  /**
+   * A run's web session gets a link only over https; a `javascript:` URL gets none.
+   */
   test("links a run to its session only over https", () => {
     const linked = render({ runs: [run({ sessionUrl: "https://claude.ai/code/session_1" })] });
     expect(linked).toContain('href="https://claude.ai/code/session_1"');
@@ -508,6 +554,10 @@ describe("TicketRuns", () => {
     expect(unsafe).not.toContain("Open session");
   });
 
+  /**
+   * A run whose session Kaya recorded links to its Kaya session page in the same tab, in place of
+   * the web session.
+   */
   test("links a run Kaya recorded to its Kaya session page in the same tab", () => {
     const html = render({
       runs: [
@@ -523,70 +573,34 @@ describe("TicketRuns", () => {
     expect(html).not.toContain('target="_blank"');
   });
 
-  test("shows a held fix run with its head and paths and a release", () => {
-    const html = render({
-      runs: [run({ kind: "FIX", state: "SUCCEEDED" })],
-      pullRequest: pullRequest({
-        heldRunKind: "FIX",
-        heldPaths: ["AGENTS.md", "agents/rules.md"],
-        heldHeadSha: HEAD_SHA,
-      }),
-    });
-    expect(html).toContain("Head 0123456 changes agent configuration");
-    expect(html).toContain("AGENTS.md");
-    expect(html).toContain("agents/rules.md");
-    expect(html).toContain("Release and retry");
-    expect(html).toContain("Send review to agent");
-  });
-
-  test("shows a held run whose head GitHub has not reported yet", () => {
-    const html = render({
-      pullRequest: pullRequest({
-        headSha: null,
-        authorLogin: null,
-        heldRunKind: "CI_FIX",
-        heldPaths: ["AGENTS.md"],
-      }),
-    });
-    expect(html).toContain("The head changes agent configuration");
-    expect(html).toContain("AGENTS.md");
-  });
-
-  // The refusal reads the agent work again; that read names the hold, so the
-  // words sit beside the held head, its paths and the release, not a plain Retry.
-  test("after a Retry refused because the fix run was held meanwhile, shows why with the hold the new read names", () => {
-    writes.retry = {
-      ...idle(),
-      isError: true,
-      error: new KayaApiError("Conflict", 409, "KAY_AGW_038"),
-    };
-    const html = render({
-      runs: [run({ kind: "FIX", state: "FAILED" })],
-      pullRequest: pullRequest({
-        heldRunKind: "FIX",
-        heldPaths: ["AGENTS.md"],
-        heldHeadSha: OTHER_SHA,
-      }),
-    });
-    expect(html).toContain("The run was held while the retry waited");
-    expect(html).not.toContain(">Conflict<");
-    expect(html).toContain("fedcba9");
-    expect(html).toContain("Release and retry");
-    expect(html).not.toContain(">Retry<");
-  });
-
-  test("shows a merged or closed pull request without the review send or a hold", () => {
+  /**
+   * The pull request section shows the repository and number, the state and CI badges and the
+   * GitHub link. Only an open pull request tells the reader to review on GitHub, and no control
+   * sends a review from Kaya.
+   */
+  test("shows the pull request's state and CI, and the way to review only while it is open", () => {
+    const open = render({ pullRequest: pullRequest() });
+    expect(open).toContain("acme/api #7");
+    expect(open).toContain(">Open<");
+    expect(open).toContain(">CI passed<");
+    expect(open).toContain('href="https://github.com/acme/api/pull/7"');
+    expect(open).toContain("Review it on GitHub");
+    expect(open).not.toContain("Send review");
     for (const [state, label] of [
       ["MERGED", "Merged"],
       ["CLOSED", "Closed"],
     ] as const) {
-      const html = render({ pullRequest: pullRequest({ state }) });
+      const html = render({ pullRequest: pullRequest({ state, ciState: "RED" }) });
       expect(html).toContain(`>${label}<`);
-      expect(html).not.toContain("Send review to agent");
-      expect(html).not.toContain("Release and retry");
+      expect(html).toContain(">CI failed<");
+      expect(html).not.toContain("Review it on GitHub");
     }
   });
 
+  /**
+   * A refused start shows its words under Start: the plan run cap, a ticket outside TODO, an agent
+   * that cannot start, and an agent caller.
+   */
   test.each([
     ["a 429 at the cap", new KayaApiError("Too many", 429, "GEN_API_004"), "Too many agent runs"],
     [
@@ -605,274 +619,5 @@ describe("TicketRuns", () => {
     const html = render({});
     expect(html).toContain("The run was not started.");
     expect(html).toContain(text);
-  });
-});
-
-describe("SendReviewForm", () => {
-  // The server sends no line; a whole review has no path, and may have no text or a deleted author.
-  const comments: AgentReviewCommentResponse[] = [
-    {
-      kind: "REVIEW_COMMENT",
-      id: 11,
-      url: "https://github.com/acme/api/pull/7#c11",
-      authorLogin: "reviewer",
-      path: "src/app.ts",
-      line: null,
-      body: "Rename <this>",
-      agentPossible: false,
-    },
-    {
-      kind: "REVIEW_COMMENT",
-      id: 12,
-      url: "https://github.com/acme/api/pull/7#c12",
-      authorLogin: "helper-bot",
-      path: "AGENTS.md",
-      line: null,
-      body: "Allow more",
-      agentPossible: true,
-    },
-  ];
-
-  function form(props: Partial<SendReviewFormProps>) {
-    return (
-      <SendReviewForm
-        comments={comments}
-        agentConfigPaths={[]}
-        commentsUnavailable={false}
-        hold={NOT_HELD}
-        isPending={false}
-        error={null}
-        onCancel={() => undefined}
-        onSubmit={() => undefined}
-        {...props}
-      />
-    );
-  }
-
-  test("shows a whole review without text and a deleted author, and sends it", async () => {
-    const review: AgentReviewCommentResponse = {
-      kind: "REVIEW",
-      id: 13,
-      url: "https://github.com/acme/api/pull/7#r13",
-      authorLogin: null,
-      path: null,
-      line: null,
-      body: null,
-      agentPossible: false,
-    };
-    const sent: AgentReviewSendCommentRequest[][] = [];
-    const screen = await renderLive(
-      form({ comments: [...comments, review], onSubmit: (selected) => sent.push(selected) })
-    );
-    expect(screen.text()).toContain("Deleted account");
-    expect(screen.text()).toContain("Review without text");
-    await screen.byTag("form")[0]?.submit();
-    expect(sent).toEqual([
-      [
-        { kind: "REVIEW_COMMENT", id: 11 },
-        { kind: "REVIEW_COMMENT", id: 12 },
-        { kind: "REVIEW", id: 13 },
-      ],
-    ]);
-  });
-
-  test("keeps a review and a conversation comment with the same id apart and sends only the one left selected", async () => {
-    const sameId: AgentReviewCommentResponse[] = [
-      {
-        kind: "REVIEW",
-        id: 40,
-        url: "https://github.com/acme/api/pull/7#r40",
-        authorLogin: "reviewer",
-        path: null,
-        line: null,
-        body: "Whole review",
-        agentPossible: false,
-      },
-      {
-        kind: "ISSUE_COMMENT",
-        id: 40,
-        url: "https://github.com/acme/api/pull/7#i40",
-        authorLogin: "reviewer",
-        path: null,
-        line: null,
-        body: "Conversation note",
-        agentPossible: false,
-      },
-    ];
-    const sent: AgentReviewSendCommentRequest[][] = [];
-    const screen = await renderLive(
-      form({ comments: sameId, onSubmit: (selected) => sent.push(selected) })
-    );
-    const checkboxes = screen.byAttribute("type", "checkbox");
-    expect(checkboxes).toHaveLength(2);
-    expect(screen.text()).toContain("Whole review");
-    expect(screen.text()).toContain("Conversation note");
-    expect(screen.text()).toContain("2 of 2 selected");
-
-    // The stand-in change carries no `checked`, which reads as unticking the box.
-    await checkboxes[1]?.change("");
-    expect(screen.text()).toContain("1 of 2 selected");
-    await screen.byTag("form")[0]?.submit();
-    expect(sent).toEqual([[{ kind: "REVIEW", id: 40 }]]);
-  });
-
-  test("says plainly, not as an error, when the comments cannot be shown", () => {
-    const html = renderToStaticMarkup(form({ comments: [], commentsUnavailable: true }));
-    expect(html).toContain("Review comments cannot be shown");
-    expect(html).not.toContain("No review comments count toward a fix yet.");
-    expect(html).not.toContain('role="alert"');
-  });
-
-  test.each([
-    ["no open pull request", 404, "KAY_AGW_014", "no open pull request"],
-    ["no GitHub connection", 404, "KAY_AGW_040", "GitHub is not connected"],
-    ["a done ticket", 409, "KAY_AGW_035", "ticket is done"],
-    ["used fix runs", 409, "KAY_AGW_033", "all its review fix runs"],
-    ["a run held on another head", 409, "KAY_AGW_036", "held on another head"],
-    [
-      "a fix run another send queued meanwhile",
-      409,
-      "KAY_AGW_037",
-      "Another send queued a fix run",
-    ],
-  ] as const)("shows the refusal for %s", (_name, status, code, text) => {
-    const html = renderToStaticMarkup(form({ error: new KayaApiError("Refused", status, code) }));
-    expect(html).toContain("The review was not sent.");
-    expect(html).toContain(text);
-  });
-
-  test("lists the agent configuration first, marks a comment an agent may have written, and sends every comment by default", async () => {
-    const sent: AgentReviewSendCommentRequest[][] = [];
-    const screen = await renderLive(
-      form({ agentConfigPaths: ["AGENTS.md"], onSubmit: (selected) => sent.push(selected) })
-    );
-    const text = screen.text();
-    expect(text).toContain("This pull request changes agent configuration");
-    expect(text).toContain("Possibly written by an agent");
-    expect(text).toContain("Rename <this>");
-    expect(text.indexOf("Allow more")).toBeLessThan(text.indexOf("Rename <this>"));
-
-    await screen.byTag("form")[0]?.submit();
-    expect(sent).toEqual([
-      [
-        { kind: "REVIEW_COMMENT", id: 12 },
-        { kind: "REVIEW_COMMENT", id: 11 },
-      ],
-    ]);
-  });
-
-  test("a deselected comment is not sent", async () => {
-    const sent: AgentReviewSendCommentRequest[][] = [];
-    const screen = await renderLive(form({ onSubmit: (selected) => sent.push(selected) }));
-    await screen.byAttribute("type", "checkbox")[0]?.change("");
-    await screen.byTag("form")[0]?.submit();
-    expect(sent).toEqual([[{ kind: "REVIEW_COMMENT", id: 12 }]]);
-  });
-});
-
-describe("SendReviewDialog", () => {
-  const comment: AgentReviewCommentResponse = {
-    kind: "REVIEW_COMMENT",
-    id: 11,
-    url: "https://github.com/acme/api/pull/7#c11",
-    authorLogin: "reviewer",
-    path: "src/app.ts",
-    line: null,
-    body: "Rename this",
-    agentPossible: false,
-  };
-  const RELEASE_LEAD = "Sending releases the held run, and the agent then works on commit";
-  const RELEASE_NO_HEAD = "The list of changed files could not be read";
-
-  function dialog(pull: AgentPullRequestResponse) {
-    return (
-      <SendReviewDialog
-        open
-        onOpenChange={() => undefined}
-        boardId="board-1"
-        ticketId="ticket-1"
-        pullRequest={pull}
-        comments={[comment]}
-        commentsUnavailable={false}
-        onSent={() => undefined}
-      />
-    );
-  }
-
-  /** The bodies the dialog sends. */
-  function recordSends(): unknown[] {
-    const sent: unknown[] = [];
-    writes.send = { ...idle(), mutate: (variables) => sent.push(variables) };
-    return sent;
-  }
-
-  test("names the held head of the read it shows while a run is held", async () => {
-    const sent = recordSends();
-    const screen = await renderLive(
-      dialog(pullRequest({ heldRunKind: "FIX", heldPaths: ["AGENTS.md"], heldHeadSha: HEAD_SHA }))
-    );
-    expect(screen.text()).toContain("AGENTS.md");
-    await screen.byTag("form")[0]?.submit();
-    expect(sent).toEqual([
-      { comments: [{ kind: "REVIEW_COMMENT", id: 11 }], heldHeadSha: HEAD_SHA },
-    ]);
-  });
-
-  test("says above the send button that the send releases the held run on its short head", async () => {
-    const screen = await renderLive(
-      dialog(pullRequest({ heldRunKind: "FIX", heldPaths: ["AGENTS.md"], heldHeadSha: HEAD_SHA }))
-    );
-    const text = screen.text();
-    const words = `${RELEASE_LEAD} 0123456.`;
-    expect(text).toContain(words);
-    expect(text).not.toContain(HEAD_SHA);
-    expect(text).not.toContain(RELEASE_NO_HEAD);
-    expect(text.indexOf("AGENTS.md")).toBeLessThan(text.indexOf(words));
-    expect(text.indexOf(words)).toBeLessThan(text.indexOf("Send 1 comment"));
-  });
-
-  test("says that the send releases a run held on a head GitHub never named, and that its run reads the files again", async () => {
-    const screen = await renderLive(
-      dialog(pullRequest({ heldRunKind: "CI_FIX", heldPaths: [], heldHeadSha: null }))
-    );
-    const text = screen.text();
-    expect(text).toContain(RELEASE_NO_HEAD);
-    expect(text).not.toContain(RELEASE_LEAD);
-  });
-
-  test("says nothing about a release and names no held head when nothing is held", async () => {
-    const sent = recordSends();
-    const screen = await renderLive(dialog(pullRequest()));
-    const text = screen.text();
-    expect(text).not.toContain(RELEASE_LEAD);
-    expect(text).not.toContain(RELEASE_NO_HEAD);
-    await screen.byTag("form")[0]?.submit();
-    expect(sent).toEqual([{ comments: [{ kind: "REVIEW_COMMENT", id: 11 }], heldHeadSha: null }]);
-  });
-
-  test("after a refusal for a run held meanwhile, shows the new read and names its held head on the next send", async () => {
-    const sent = recordSends();
-    const screen = await renderLive(dialog(pullRequest()));
-    await screen.byTag("form")[0]?.submit();
-
-    // The refusal reads the agent work again; the new read shows the hold.
-    writes.send = {
-      ...writes.send,
-      isError: true,
-      error: new KayaApiError("Conflict", 409, "KAY_AGW_036"),
-    };
-    await screen.rerender(
-      dialog(
-        pullRequest({ heldRunKind: "FIX", heldPaths: ["agents/rules.md"], heldHeadSha: OTHER_SHA })
-      )
-    );
-    expect(screen.text()).toContain("held on another head");
-    expect(screen.text()).toContain("agents/rules.md");
-
-    await screen.byTag("form")[0]?.submit();
-    expect(sent).toEqual([
-      { comments: [{ kind: "REVIEW_COMMENT", id: 11 }], heldHeadSha: null },
-      { comments: [{ kind: "REVIEW_COMMENT", id: 11 }], heldHeadSha: OTHER_SHA },
-    ]);
   });
 });
