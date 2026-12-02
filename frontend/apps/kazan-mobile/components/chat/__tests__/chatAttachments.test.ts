@@ -49,13 +49,14 @@ function localFile(overrides: Partial<ChatLocalFile> = {}): ChatLocalFile {
 }
 
 describe("isChatPreviewableImage", () => {
-  it("draws PNG and JPEG, with parameters and in any case", () => {
+  it("draws PNG, JPEG and WebP, with parameters and in any case", () => {
     expect(isChatPreviewableImage("image/png")).toBe(true);
     expect(isChatPreviewableImage("IMAGE/JPEG; charset=binary")).toBe(true);
+    // Chat images are uploaded as WebP.
+    expect(isChatPreviewableImage("image/webp")).toBe(true);
   });
 
   it("lists other images and files by name", () => {
-    expect(isChatPreviewableImage("image/webp")).toBe(false);
     expect(isChatPreviewableImage("image/gif")).toBe(false);
     expect(isChatPreviewableImage("application/pdf")).toBe(false);
     expect(isChatPreviewableImage(null)).toBe(false);
@@ -137,14 +138,15 @@ describe("chatImageBox at the web chat's message image size", () => {
 });
 
 describe("splitChatAttachments", () => {
-  it("draws PNG and JPEG and lists the rest, in order", () => {
+  it("draws PNG, JPEG and WebP and lists the rest, in order", () => {
     const png = attachment({ id: "p" });
     const pdf = attachment({ id: "d", contentType: "application/pdf", fileName: "a.pdf" });
     const jpg = attachment({ id: "j", contentType: "image/jpeg" });
     const webp = attachment({ id: "w", contentType: "image/webp" });
-    const { images, files } = splitChatAttachments([png, pdf, jpg, webp]);
-    expect(images.map((item) => item.id)).toEqual(["p", "j"]);
-    expect(files.map((item) => item.id)).toEqual(["d", "w"]);
+    const gif = attachment({ id: "g", contentType: "image/gif" });
+    const { images, files } = splitChatAttachments([png, pdf, jpg, webp, gif]);
+    expect(images.map((item) => item.id)).toEqual(["p", "j", "w"]);
+    expect(files.map((item) => item.id)).toEqual(["d", "g"]);
   });
 });
 
