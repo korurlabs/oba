@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.ticket.helper;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
@@ -14,7 +15,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 class TicketStatusNormalizerUnitTest {
 
-    private final TicketStatusNormalizer ticketStatusNormalizer = new TicketStatusNormalizer(new LoggingService());
+    private final TicketStatusNormalizer ticketStatusNormalizer = new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class));
 
     @Test
     void normalizeBacklogStatus_backlogTicketWaitingForThirdParty_resetsToTodo() {

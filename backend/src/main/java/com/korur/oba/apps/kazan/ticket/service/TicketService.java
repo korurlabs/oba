@@ -22,8 +22,8 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketBulkMoveResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -161,10 +161,10 @@ public interface TicketService {
      *
      * @param ticketId     the ticket
      * @param agentUserId  the agent the move is made for, recorded in the log
-     * @param fromStatuses the statuses the ticket may be in for the move
-     * @param targetStatus the status to move to, never DONE
+     * @param fromStages  the stages the ticket may be in for the move, by the names of its statuses
+     * @param targetStage the stage to move to, never DONE
      * @return true when the ticket moved; false when it is gone or in another status
      */
-    boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<TicketStatus> fromStatuses,
-                            TicketStatus targetStatus);
+    boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,
+                            AgentTicketStage targetStage);
 }

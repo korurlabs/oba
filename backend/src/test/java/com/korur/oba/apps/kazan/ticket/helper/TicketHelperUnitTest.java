@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -12,6 +13,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -21,6 +23,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -70,13 +73,18 @@ class TicketHelperUnitTest {
 
     // Real instance: the backlog status rule is behaviour under test, not a collaborator to stub.
     @Spy
-    private TicketStatusNormalizer ticketStatusNormalizer = new TicketStatusNormalizer(new LoggingService());
+    private TicketStatusNormalizer ticketStatusNormalizer = new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class));
 
     // Real instance: whether a move keeps the milestone is behaviour under test.
     @Spy
     private MilestoneValidator milestoneValidator =
             new MilestoneValidator(mock(MilestoneRepository.class), mock(MilestoneDependencyRepository.class),
                     new LoggingService());
+
+    @Mock
+
+    private AgentTicketChangePublisher agentTicketChangePublisher;
+
 
     @InjectMocks
     private TicketHelper ticketHelper;
@@ -239,6 +247,30 @@ class TicketHelperUnitTest {
             // Assert
             verify(ticketRepository).deleteAll(tickets);
             verify(ticketRepository, never()).saveAll(anyList());
+        }
+
+        // The delete takes the sub-tickets and the assignees with it, so the agents' tickets among them are read
+        // first, and agent work hears of them once the delete is written, as it does for a single delete.
+        @Test
+        void DELETE_agentsTicketsAmongThem_readsThemBeforeTheDeleteAndPublishesThemAfter() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            Board board = Board.builder().organizationId(organizationId).name("Board").prefix("B").build();
+            board.setId(UUID.randomUUID());
+            Ticket ticket = Ticket.builder().title("T").key("B-1").type(TicketType.FEATURE).board(board).build();
+            ticket.setId(UUID.randomUUID());
+            List<Ticket> tickets = List.of(ticket);
+            Map<UUID, List<UUID>> agentTicketIds = Map.of(organizationId, List.of(ticket.getId()));
+            when(agentTicketChangePublisher.agentTicketIdsByOrganization(tickets)).thenReturn(agentTicketIds);
+
+            // Act
+            ticketHelper.relocateTickets(tickets, TicketRelocationAction.DELETE, null, null, null, UUID.randomUUID());
+
+            // Assert
+            InOrder order = inOrder(agentTicketChangePublisher, ticketRepository);
+            order.verify(agentTicketChangePublisher).agentTicketIdsByOrganization(tickets);
+            order.verify(ticketRepository).deleteAll(tickets);
+            order.verify(agentTicketChangePublisher).publishDeleted(agentTicketIds);
         }
 
         @Test

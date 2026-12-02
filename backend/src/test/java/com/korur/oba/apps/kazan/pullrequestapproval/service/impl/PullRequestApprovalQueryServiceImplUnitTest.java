@@ -32,7 +32,6 @@ import com.korur.oba.apps.kazan.pullrequestapproval.dto.request.PullRequestAppro
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.response.PullRequestApprovalViewResponse;
 import com.korur.oba.apps.kazan.pullrequestapproval.entity.PullRequestApproval;
 import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestApprovalRefusal;
-import com.korur.oba.apps.kazan.pullrequestapproval.helper.AgentConfigPathMatcher;
 import com.korur.oba.apps.kazan.pullrequestapproval.mapper.PullRequestApprovalMapperImpl;
 import com.korur.oba.apps.kazan.pullrequestapproval.mock_data.PullRequestApprovalMocks;
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestApprovalRepository;
@@ -48,6 +47,7 @@ import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
+import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 

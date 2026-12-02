@@ -63,6 +63,16 @@ public interface TicketQueryService {
     Optional<Ticket> findEntityById(UUID ticketId);
 
     /**
+     * Locks the live ticket row until the caller's transaction ends. Must run inside a read-write
+     * transaction of the caller. A caller that also changes rows hanging off the ticket takes this lock
+     * first, as a ticket update does, so the two lock in the same order.
+     *
+     * @param ticketId the ticket to lock
+     * @return true when the ticket was locked, false when it is deleted or never existed
+     */
+    boolean lockForUpdate(UUID ticketId);
+
+    /**
      * Counts the total number of tickets in a board.
      * Used by other domains for key generation.
      *

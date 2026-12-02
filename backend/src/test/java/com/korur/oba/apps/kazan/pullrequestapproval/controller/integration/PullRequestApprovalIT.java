@@ -191,6 +191,9 @@ class PullRequestApprovalIT extends AbstractAgentIT {
      * now. The plan is by another agent, owned by the tenant's owner, whose plan run on the same ticket makes
      * the tenant's owner one of the people the approval check refuses as well. Returns the ticket, whose key
      * is {@link #ticketKey}.
+     *
+     * The runs are written to Kazan's own copy, as the agent work events write it when a run is stored and
+     * when a run links the pull request it opened.
      */
     private UUID openedByAgentRun(UUID ownerAtTheRun, UUID ownerNow) {
         UUID organizationId = tenant.organization().getId();
@@ -208,46 +211,31 @@ class PullRequestApprovalIT extends AbstractAgentIT {
                 INSERT INTO kazan.tickets (id, title, key, type, mission_rank, board_id, created_by_id)
                 VALUES (?, 'ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'M'::kazan_mission_rank_enum, ?, ?)
                 """, ticketId, ticketKey(ticketId), boardId, tenant.owner().getUser().getId());
-        UUID planRunId = UUID.randomUUID();
         jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
-                                                     kind, state)
-                VALUES (?, ?, ?, ?, ?, 'PLAN'::kazan_ticket_agent_run_kind_enum, 'SUCCEEDED'::kazan_ticket_agent_run_state_enum)
-                """, planRunId, organizationId, ticketId, planner, plannerOwner);
-        UUID planId = UUID.randomUUID();
+                INSERT INTO kazan.agent_run_owners (agent_run_id, organization_id, ticket_id, agent_user_id,
+                                                    agent_owner_user_id)
+                VALUES (?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), organizationId, ticketId, planner, plannerOwner);
         jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_plans (id, organization_id, ticket_id, agent_user_id, run_id, version_number,
-                                                      repository_full_name, content, content_sha256, ticket_sha256, state)
-                VALUES (?, ?, ?, ?, ?, 1, ?, 'plan', ?, ?, 'APPROVED'::kazan_ticket_agent_plan_state_enum)
-                """, planId, organizationId, ticketId, planner, planRunId, APPROVAL_REPOSITORY, "a".repeat(64),
-                "b".repeat(64));
-        UUID buildRunId = UUID.randomUUID();
-        jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_runs (id, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
-                                                     plan_id, kind, state)
-                VALUES (?, ?, ?, ?, ?, ?, 'BUILD'::kazan_ticket_agent_run_kind_enum, 'SUCCEEDED'::kazan_ticket_agent_run_state_enum)
-                """, buildRunId, organizationId, ticketId, builder, ownerAtTheRun, planId);
-        jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
-                                                              repository_full_name, number, url, head_branch)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'claude/sidebar')
-                """, organizationId, ticketId, planId, buildRunId, APPROVAL_REPOSITORY, number,
-                "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number);
+                INSERT INTO kazan.agent_run_owners (agent_run_id, repository_full_name, pr_number, organization_id,
+                                                    ticket_id, agent_user_id, agent_owner_user_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, UUID.randomUUID(), APPROVAL_REPOSITORY, number, organizationId, ticketId, builder, ownerAtTheRun);
         return ticketId;
     }
 
     /**
      * Records that a fix run of the agent that opened the pull request pushed to it later, created while the
-     * agent was given to the given person, as after a hand-over.
+     * agent was given to the given person, as after a hand-over. A fix run names no pull request; its ticket
+     * ties it to the one it pushes to.
      */
     private void pushedToByFixRun(UUID ticketId, UUID ownerAtTheRun) {
         jdbcTemplate.update("""
-                INSERT INTO kazan.ticket_agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
-                                                     plan_id, kind, state)
-                SELECT organization_id, ticket_id, agent_user_id, ?, plan_id, 'FIX'::kazan_ticket_agent_run_kind_enum,
-                       'SUCCEEDED'::kazan_ticket_agent_run_state_enum
-                FROM kazan.ticket_agent_runs
-                WHERE ticket_id = ? AND kind = 'BUILD'::kazan_ticket_agent_run_kind_enum
+                INSERT INTO kazan.agent_run_owners (agent_run_id, organization_id, ticket_id, agent_user_id,
+                                                    agent_owner_user_id)
+                SELECT gen_random_uuid(), organization_id, ticket_id, agent_user_id, ?
+                FROM kazan.agent_run_owners
+                WHERE ticket_id = ? AND pr_number IS NOT NULL
                 """, ownerAtTheRun, ticketId);
     }
 

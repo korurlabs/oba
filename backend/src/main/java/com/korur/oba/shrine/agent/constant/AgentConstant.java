@@ -1,5 +1,14 @@
 package com.korur.oba.shrine.agent.constant;
 
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.Set;
+
+// 4. Internal
+
 /**
  * Field names, audit keys and fixed values of agents.
  * Kept final with a private constructor to prevent instantiation or extension.
@@ -100,4 +109,16 @@ public final class AgentConstant {
     public static final String AUDIT_ACTION_AGENT_DELETED = "AGENT_DELETED";
     public static final String AUDIT_ACTION_AGENT_TOKEN_ISSUED = "AGENT_TOKEN_ISSUED";
     public static final String AUDIT_ACTION_AGENT_TOKEN_REVOKED = "AGENT_TOKEN_REVOKED";
+
+    // Agent configuration paths: what an agent working in a repository reads as its instructions. A path
+    // is split on the separator and compared in lower case.
+    public static final String AGENT_CONFIG_PATH_SEPARATOR = "/";
+    // The top-level directory that is agent configuration, with every file in it: the workflows and the
+    // repository's GitHub settings.
+    public static final String AGENT_CONFIG_ROOT_DIRECTORY = ".github";
+    // Directories that are agent configuration at any depth, with every file in them.
+    public static final Set<String> AGENT_CONFIG_DIRECTORIES = Set.of(".agents", ".claude", ".kaya");
+    // File names that are agent configuration in any directory.
+    public static final Set<String> AGENT_CONFIG_FILE_NAMES = Set.of("agents.md", "claude.md", "claude.local.md",
+            ".mcp.json");
 }

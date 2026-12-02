@@ -21,10 +21,10 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.agentrun.dto.projection.AgentRunOfPullRequestProjection;
-import com.korur.oba.apps.kazan.agentrun.service.AgentRunQueryService;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
+import com.korur.oba.apps.kazan.pullrequestapproval.dto.projection.PullRequestAgentRunProjection;
 import com.korur.oba.apps.kazan.pullrequestapproval.mock_data.PullRequestApprovalMocks;
+import com.korur.oba.apps.kazan.pullrequestapproval.repository.AgentRunOwnerRepository;
 
 @ExtendWith(MockitoExtension.class)
 class PullRequestRunLinkQueryServiceImplUnitTest {
@@ -33,19 +33,19 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
     private static final int NUMBER = PullRequestApprovalMocks.NUMBER;
 
     @Mock
-    private AgentRunQueryService agentRunQueryService;
+    private AgentRunOwnerRepository agentRunOwnerRepository;
 
     private final UUID organizationId = UUID.randomUUID();
     private PullRequestRunLinkQueryServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new PullRequestRunLinkQueryServiceImpl(agentRunQueryService);
+        service = new PullRequestRunLinkQueryServiceImpl(agentRunOwnerRepository);
     }
 
-    private static AgentRunOfPullRequestProjection run(UUID ticketId, String ticketKey, UUID runAgentOwnerUserId,
-                                                       UUID currentAgentOwnerUserId) {
-        AgentRunOfPullRequestProjection run = mock(AgentRunOfPullRequestProjection.class);
+    private static PullRequestAgentRunProjection run(UUID ticketId, String ticketKey, UUID runAgentOwnerUserId,
+                                                     UUID currentAgentOwnerUserId) {
+        PullRequestAgentRunProjection run = mock(PullRequestAgentRunProjection.class);
         when(run.getTicketId()).thenReturn(ticketId);
         when(run.getTicketKey()).thenReturn(ticketKey);
         when(run.getRunAgentOwnerUserId()).thenReturn(runAgentOwnerUserId);
@@ -57,8 +57,8 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
      * A run after the first of the same pull request: the link takes the ticket from the first run, so only the
      * owners of this one are read.
      */
-    private static AgentRunOfPullRequestProjection laterRun(UUID runAgentOwnerUserId, UUID currentAgentOwnerUserId) {
-        AgentRunOfPullRequestProjection run = mock(AgentRunOfPullRequestProjection.class);
+    private static PullRequestAgentRunProjection laterRun(UUID runAgentOwnerUserId, UUID currentAgentOwnerUserId) {
+        PullRequestAgentRunProjection run = mock(PullRequestAgentRunProjection.class);
         when(run.getRunAgentOwnerUserId()).thenReturn(runAgentOwnerUserId);
         when(run.getCurrentAgentOwnerUserId()).thenReturn(currentAgentOwnerUserId);
         return run;
@@ -73,8 +73,8 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
             UUID ticketId = UUID.randomUUID();
             UUID ownerAtRunId = UUID.randomUUID();
             UUID currentOwnerId = UUID.randomUUID();
-            AgentRunOfPullRequestProjection run = run(ticketId, "ACME-241", ownerAtRunId, currentOwnerId);
-            when(agentRunQueryService.findRunsOfPullRequest(organizationId, REPOSITORY, NUMBER))
+            PullRequestAgentRunProjection run = run(ticketId, "ACME-241", ownerAtRunId, currentOwnerId);
+            when(agentRunOwnerRepository.findRunsOfPullRequest(organizationId, REPOSITORY, NUMBER))
                     .thenReturn(List.of(run));
 
             // Act
@@ -92,9 +92,9 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
             UUID openerOwnerAtRunId = UUID.randomUUID();
             UUID fixOwnerAtRunId = UUID.randomUUID();
             UUID currentOwnerId = UUID.randomUUID();
-            AgentRunOfPullRequestProjection buildRun = run(ticketId, "ACME-241", openerOwnerAtRunId, currentOwnerId);
-            AgentRunOfPullRequestProjection fixRun = laterRun(fixOwnerAtRunId, currentOwnerId);
-            when(agentRunQueryService.findRunsOfPullRequest(organizationId, REPOSITORY, NUMBER))
+            PullRequestAgentRunProjection buildRun = run(ticketId, "ACME-241", openerOwnerAtRunId, currentOwnerId);
+            PullRequestAgentRunProjection fixRun = laterRun(fixOwnerAtRunId, currentOwnerId);
+            when(agentRunOwnerRepository.findRunsOfPullRequest(organizationId, REPOSITORY, NUMBER))
                     .thenReturn(List.of(buildRun, fixRun));
 
             // Act
@@ -114,9 +114,9 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
             UUID ticketId = UUID.randomUUID();
             UUID openerOwnerAtRunId = UUID.randomUUID();
             UUID fixOwnerAtRunId = UUID.randomUUID();
-            AgentRunOfPullRequestProjection buildRun = run(ticketId, "ACME-241", openerOwnerAtRunId, null);
-            AgentRunOfPullRequestProjection fixRun = laterRun(fixOwnerAtRunId, null);
-            when(agentRunQueryService.findRunsOfPullRequest(organizationId, REPOSITORY, NUMBER))
+            PullRequestAgentRunProjection buildRun = run(ticketId, "ACME-241", openerOwnerAtRunId, null);
+            PullRequestAgentRunProjection fixRun = laterRun(fixOwnerAtRunId, null);
+            when(agentRunOwnerRepository.findRunsOfPullRequest(organizationId, REPOSITORY, NUMBER))
                     .thenReturn(List.of(buildRun, fixRun));
 
             // Act
@@ -130,7 +130,7 @@ class PullRequestRunLinkQueryServiceImplUnitTest {
         @Test
         void pullRequestNoAgentRunOpened_returnsEmpty() {
             // Arrange
-            when(agentRunQueryService.findRunsOfPullRequest(organizationId, REPOSITORY, NUMBER))
+            when(agentRunOwnerRepository.findRunsOfPullRequest(organizationId, REPOSITORY, NUMBER))
                     .thenReturn(List.of());
 
             // Act

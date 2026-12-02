@@ -60,6 +60,7 @@ import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -73,6 +74,7 @@ import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
@@ -101,6 +103,8 @@ class TicketServiceImplUnitAgentTest {
     private UserQueryService agentUserQueryService;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
+    @Mock
+    private AgentTicketChangePublisher agentTicketChangePublisher;
 
     private TicketServiceImpl ticketService;
 
@@ -136,7 +140,8 @@ class TicketServiceImplUnitAgentTest {
                 mock(MilestoneValidator.class),
                 ticketMapper,
                 mock(TicketHelper.class),
-                new TicketStatusNormalizer(loggingService),
+                agentTicketChangePublisher,
+                new TicketStatusNormalizer(loggingService, mock(AgentTicketChangePublisher.class)),
                 new TicketTypeNormalizer(loggingService),
                 userQueryService,
                 loggingService,
@@ -200,11 +205,13 @@ class TicketServiceImplUnitAgentTest {
     }
 
     @Test
-    void createTicket_withAssignees_publishesEachAddedAssigneeOnce() {
+    void createTicket_withAssignees_publishesEachAddedAssigneeOnceAndTellsTheAgents() {
         UUID personId = person.getId();
         TicketCreateRequest request = createRequest(TicketStatus.TODO,
                 List.of(agent.getId(), personId, agent.getId()), null);
         givenMapped(request);
+        when(userQueryService.getUserEntityById(agent.getId())).thenReturn(agent);
+        when(userQueryService.getUserEntityById(personId)).thenReturn(person);
 
         ticketService.createTicket(person, organizationId, boardId, request);
 
@@ -212,6 +219,7 @@ class TicketServiceImplUnitAgentTest {
         assertThat(event.organizationId()).isEqualTo(organizationId);
         assertThat(event.ticketKey()).isEqualTo("B-0");
         assertThat(event.addedUserIds()).containsExactly(agent.getId(), personId);
+        assertThat(event.addedAgentUserIds()).containsExactly(agent.getId());
         assertThat(event.actorId()).isEqualTo(personId);
         assertThat(event.actorKind()).isEqualTo(UserKind.HUMAN);
     }
@@ -236,12 +244,14 @@ class TicketServiceImplUnitAgentTest {
         TicketCreateRequest request = createRequest(TicketStatus.TODO, List.of(person.getId()), null);
         givenMapped(request);
         when(agentUserQueryService.getUserEntitiesByIds(List.of(person.getId()))).thenReturn(List.of(person));
+        when(userQueryService.getUserEntityById(person.getId())).thenReturn(person);
 
         ticketService.createTicket(agent, organizationId, boardId, request);
 
         verify(ticketRepository).save(any(Ticket.class));
         TicketAssigneesAddedEvent event = publishedEvent();
         assertThat(event.addedUserIds()).containsExactly(person.getId());
+        assertThat(event.addedAgentUserIds()).isEmpty();
         assertThat(event.actorKind()).isEqualTo(UserKind.AGENT);
     }
 
@@ -376,6 +386,8 @@ class TicketServiceImplUnitAgentTest {
         User kept = user(UserKind.HUMAN);
         ticket.getAssignees().add(TicketAssignee.builder()
                 .ticket(ticket).user(kept).build());
+        when(userQueryService.getUserEntityById(kept.getId())).thenReturn(kept);
+        when(userQueryService.getUserEntityById(agent.getId())).thenReturn(agent);
 
         ticketService.updateTicket(person, organizationId, boardId, ticket.getId(),
                 updateRequest(null, List.of(kept.getId(), agent.getId()), null));
@@ -384,6 +396,7 @@ class TicketServiceImplUnitAgentTest {
         assertThat(event.ticketId()).isEqualTo(ticket.getId());
         assertThat(event.ticketKey()).isEqualTo("B-7");
         assertThat(event.addedUserIds()).containsExactly(agent.getId());
+        assertThat(event.addedAgentUserIds()).containsExactly(agent.getId());
         assertThat(event.actorId()).isEqualTo(person.getId());
         assertThat(event.actorKind()).isEqualTo(UserKind.HUMAN);
     }
@@ -413,6 +426,49 @@ class TicketServiceImplUnitAgentTest {
 
         verify(ticketRepository).save(ticket);
         verifyNoInteractions(agentUserQueryService, applicationEventPublisher);
+    }
+
+    // Agent work keeps a copy of the ticket's title, description and status, so a change to any of them
+    // has to reach it.
+    @Test
+    void updateTicket_personChangesTheTitle_publishesTheAgentTicketChange() {
+        Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
+        TicketUpdateRequest request = textRequest("Sharper title", null);
+        doAnswer((InvocationOnMock invocation) -> {
+            ticket.setTitle("Sharper title");
+            return null;
+        }).when(ticketMapper).updateEntity(ticket, request);
+
+        ticketService.updateTicket(person, organizationId, boardId, ticket.getId(), request);
+
+        verify(agentTicketChangePublisher).publishIfAgentAssigned(ticket);
+    }
+
+    @Test
+    void updateTicket_personChangesTheStatus_publishesTheAgentTicketChange() {
+        Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
+        TicketUpdateRequest request = updateRequest(TicketStatus.IN_REVIEW, null, null);
+        doAnswer((InvocationOnMock invocation) -> {
+            ticket.setStatus(TicketStatus.IN_REVIEW);
+            return null;
+        }).when(ticketMapper).updateEntity(ticket, request);
+
+        ticketService.updateTicket(person, organizationId, boardId, ticket.getId(), request);
+
+        verify(agentTicketChangePublisher).publishIfAgentAssigned(ticket);
+    }
+
+    @Test
+    void updateTicket_titleDescriptionAndStatusUnchanged_publishesNoAgentTicketChange() {
+        Ticket ticket = storedTicket(TicketStatus.TODO);
+        User kept = user(UserKind.HUMAN);
+        ticket.getAssignees().add(TicketAssignee.builder()
+                .ticket(ticket).user(kept).build());
+
+        ticketService.updateTicket(person, organizationId, boardId, ticket.getId(),
+                updateRequest(null, List.of(kept.getId()), null));
+
+        verifyNoInteractions(agentTicketChangePublisher);
     }
 
     @Test
@@ -513,12 +569,14 @@ class TicketServiceImplUnitAgentTest {
     void moveForAgentRun_sprintTicketInALeftStatus_movesAndSaves() {
         Ticket ticket = sprintTicket(TicketStatus.TODO);
 
-        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(TicketStatus.TODO),
-                TicketStatus.IN_PROGRESS);
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO),
+                AgentTicketStage.IN_PROGRESS);
 
         assertThat(moved).isTrue();
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
-        verify(ticketRepository).save(ticket);
+        InOrder order = inOrder(ticketRepository, agentTicketChangePublisher);
+        order.verify(ticketRepository).save(ticket);
+        order.verify(agentTicketChangePublisher).publishIfAgentAssigned(ticket);
     }
 
     // A person moved the ticket meanwhile; the run does not undo that.
@@ -527,11 +585,12 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = sprintTicket(TicketStatus.WAITING_FOR_THIRD_PARTY);
 
         boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(),
-                Set.of(TicketStatus.TODO, TicketStatus.IN_REVIEW), TicketStatus.IN_PROGRESS);
+                Set.of(AgentTicketStage.TODO, AgentTicketStage.IN_REVIEW), AgentTicketStage.IN_PROGRESS);
 
         assertThat(moved).isFalse();
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.WAITING_FOR_THIRD_PARTY);
         verify(ticketRepository, never()).save(any(Ticket.class));
+        verifyNoInteractions(agentTicketChangePublisher);
     }
 
     @Test
@@ -539,8 +598,8 @@ class TicketServiceImplUnitAgentTest {
         Ticket ticket = storedTicket(TicketStatus.TODO);
         when(ticketRepository.findById(ticket.getId())).thenReturn(Optional.of(ticket));
 
-        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(TicketStatus.TODO),
-                TicketStatus.IN_PROGRESS);
+        boolean moved = ticketService.moveForAgentRun(ticket.getId(), agent.getId(), Set.of(AgentTicketStage.TODO),
+                AgentTicketStage.IN_PROGRESS);
 
         assertThat(moved).isFalse();
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.TODO);
@@ -552,8 +611,8 @@ class TicketServiceImplUnitAgentTest {
         UUID ticketId = UUID.randomUUID();
         when(ticketRepository.findById(ticketId)).thenReturn(Optional.empty());
 
-        assertThat(ticketService.moveForAgentRun(ticketId, agent.getId(), Set.of(TicketStatus.TODO),
-                TicketStatus.IN_PROGRESS)).isFalse();
+        assertThat(ticketService.moveForAgentRun(ticketId, agent.getId(), Set.of(AgentTicketStage.TODO),
+                AgentTicketStage.IN_PROGRESS)).isFalse();
         verify(ticketRepository, never()).save(any(Ticket.class));
     }
 

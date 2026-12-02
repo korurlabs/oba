@@ -57,6 +57,7 @@ public class TicketHelper {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketHelper.class);
 
     private final TicketRepository ticketRepository;
+    private final AgentTicketChangePublisher agentTicketChangePublisher;
     private final BoardRepository boardRepository;
     private final CommentRepository commentRepository;
     private final TicketAssigneeRepository ticketAssigneeRepository;
@@ -156,7 +157,9 @@ public class TicketHelper {
      * a sub-ticket never sits on another board than its parent. A given sub-ticket
      * that would change board while its parent stays goes to the backlog of its own
      * board instead, with its given descendants. {@link TicketRelocationAction#DELETE}
-     * cascades to sub-tickets via JPA {@link jakarta.persistence.CascadeType#REMOVE}.
+     * cascades to sub-tickets via JPA {@link jakarta.persistence.CascadeType#REMOVE}, and
+     * agent work hears of every deleted ticket, sub-tickets included, that an agent is
+     * assigned to, as it does for a single ticket delete.
      *
      * @param tickets         the tickets to relocate
      * @param action          the relocation action to perform
@@ -179,7 +182,9 @@ public class TicketHelper {
         }
 
         if (action == TicketRelocationAction.DELETE) {
+            Map<UUID, List<UUID>> agentTicketIds = agentTicketChangePublisher.agentTicketIdsByOrganization(tickets);
             ticketRepository.deleteAll(tickets);
+            agentTicketChangePublisher.publishDeleted(agentTicketIds);
             loggingService.info(LOG_PREFIX, LogLayer.HELPER,
                     TicketServiceLogConstant.TICKETS_RELOCATED,
                     tickets.size(), "DELETE", sourceContextId);
@@ -515,6 +520,8 @@ public class TicketHelper {
         ticket.setProject(null);
         long nextNumber = boardRepository.incrementAndGetTicketCounter(targetBoard.getId());
         ticket.setKey(targetBoard.getPrefix() + "-" + nextNumber);
+        // Agent work names its branches after the key, so a ticket that changes board tells it the new one.
+        agentTicketChangePublisher.publishIfAgentAssigned(ticket);
         int nextOrder = ticketRepository.maxDisplayOrderByBoard_Id(targetBoard.getId()) + 1;
         ticket.setDisplayOrder(nextOrder);
         if (ticket.getMilestone() != null

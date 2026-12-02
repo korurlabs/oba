@@ -53,6 +53,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -652,12 +653,13 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
             LoggingService loggingService = new LoggingService();
             TicketHelper ticketHelper = new TicketHelper(
                     ticketRepository,
+                    mock(AgentTicketChangePublisher.class),
                     mock(BoardRepository.class),
                     mock(CommentRepository.class),
                     mock(TicketAssigneeRepository.class),
                     mock(TicketReviewerRepository.class),
                     mock(TicketLabelRepository.class),
-                    new TicketStatusNormalizer(loggingService),
+                    new TicketStatusNormalizer(loggingService, mock(AgentTicketChangePublisher.class)),
                     new MilestoneValidator(mock(MilestoneRepository.class), mock(MilestoneDependencyRepository.class),
                             loggingService),
                     loggingService);
@@ -688,7 +690,8 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     mock(MilestoneValidator.class),
                     ticketMapper,
                     ticketHelper,
-                    new TicketStatusNormalizer(loggingService),
+                    mock(AgentTicketChangePublisher.class),
+                    new TicketStatusNormalizer(loggingService, mock(AgentTicketChangePublisher.class)),
                     new TicketTypeNormalizer(loggingService),
                     mock(UserQueryService.class),
                     loggingService,
