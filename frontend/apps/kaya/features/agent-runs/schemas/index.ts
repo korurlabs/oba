@@ -174,6 +174,14 @@ export const agentRunResponseSchema = z.object({
   waiting: z.boolean(),
   /** Why the run failed or was cancelled, as the agent or the server wrote it. */
   failureReason: z.string().nullish(),
+  /** The path of the workflow the run's kind follows; null for a kind without one. */
+  workflowPath: z.string().nullable(),
+  /**
+   * The number of the verified release the session's CLI read the workflow
+   * from, as the CLI reported it at the start; null until reported. A record,
+   * not a gate: the server checks the release itself before the run starts.
+   */
+  releaseNumber: z.number().int().nullable(),
   createdAt: z.string(),
   startedAt: z.string().nullish(),
   deadlineAt: z.string().nullish(),

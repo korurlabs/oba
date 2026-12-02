@@ -142,6 +142,17 @@ function AgentRunRow({
             </span>
           ))}
       </p>
+      <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
+        {run.workflowPath !== null && (
+          <span className="break-all">
+            Workflow: <code className="font-mono">{run.workflowPath}</code>
+          </span>
+        )}
+        {/* A release page is one repository's, and the run names no repository, so the number stays plain text. */}
+        <span>
+          {run.releaseNumber !== null ? `Release ${run.releaseNumber}` : "Release not reported"}
+        </span>
+      </p>
       {run.failureReason && (
         <p className="text-xs break-words whitespace-pre-wrap">
           <span className="text-muted-foreground font-medium">Reason: </span>

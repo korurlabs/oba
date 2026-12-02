@@ -42,6 +42,8 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
     kayaSessionId: null,
     waiting: false,
     failureReason: null,
+    workflowPath: null,
+    releaseNumber: null,
     createdAt: new Date(NOW - HOUR).toISOString(),
     startedAt: null,
     deadlineAt: null,

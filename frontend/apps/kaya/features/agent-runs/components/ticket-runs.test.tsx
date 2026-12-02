@@ -128,6 +128,8 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
     kayaSessionId: null,
     waiting: false,
     failureReason: null,
+    workflowPath: ".agents/workflows/agent-run-plan.md",
+    releaseNumber: null,
     createdAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
     startedAt: null,
     deadlineAt: null,
@@ -391,6 +393,27 @@ describe("TicketRuns", () => {
     });
     expect(html).toContain("Waiting for you");
     expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Waiting for you");
+  });
+
+  test("shows each run's workflow path and the release its session reported, or that none was reported", () => {
+    const html = render({
+      runs: [
+        run({
+          id: "run-2",
+          kind: "BUILD",
+          workflowPath: ".agents/workflows/agent-run-build.md",
+          releaseNumber: 12,
+        }),
+        run({ id: "run-1" }),
+      ],
+    });
+    expect(html).toContain(".agents/workflows/agent-run-build.md");
+    expect(html).toContain(".agents/workflows/agent-run-plan.md");
+    expect(html).toContain("Release 12");
+    expect(html).toContain("Release not reported");
+    // No release page link: the run names no repository, and release numbers count one repository's releases.
+    expect(html).not.toContain("release=12");
+    expect(render({ runs: [run({ workflowPath: null })] })).not.toContain("Workflow:");
   });
 
   test("offers Start with only the agents the server says the reader may start, in its order", () => {

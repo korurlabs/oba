@@ -209,6 +209,8 @@ describe("agentWorkRefetchInterval", () => {
       kind: "PLAN",
       state: "SUCCEEDED",
       waiting: false,
+      workflowPath: null,
+      releaseNumber: null,
       createdAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
       ...overrides,
     };
