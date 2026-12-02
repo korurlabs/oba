@@ -111,6 +111,8 @@ var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptS
 // the session and are no seal on their own.
 // The Edit rules refuse the file tools, a Write included, on every turn of the session; a script
 // started from Bash can still write such a file, so a person's approval on GitHub stays the gate.
+// The last rules keep the session away from what switches Kaya off: the managed settings, the
+// marker and the oba the hooks run.
 var cloudDenyRules = []string{
 	"Bash(gh api *pulls/*/reviews*)",
 	"Bash(gh api *pulls/*/merge*)",
@@ -147,6 +149,16 @@ var cloudDenyRules = []string{
 	"Edit(**/CLAUDE.md)",
 	"Edit(**/CLAUDE.local.md)",
 	"Edit(**/.mcp.json)",
+	// The managed settings, the cloud marker and the oba of the hooks: a session that deletes or
+	// replaces one of them turns off the deny rules or Kaya's hooks, and the settings reload while it
+	// runs. A // path is absolute. The Bash rules catch the commands that name these paths after a
+	// word, such as rm, mv, cp, chmod and a cd into the folder.
+	"Edit(//etc/claude-code/**)",
+	"Edit(//etc/oba-kaya/**)",
+	"Edit(//usr/local/bin/oba)",
+	"Bash(* /etc/claude-code*)",
+	"Bash(* /etc/oba-kaya*)",
+	"Bash(* /usr/local/bin/oba*)",
 }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -268,30 +280,44 @@ func renderHooks(command func(event, subcommand string) string, recordTimeoutOf 
 }
 
 // cloudHookCommand is the command of a cloud hook entry of event for oba kaya hook subcommand.
-// Without the marker it exits 0 and runs nothing. With the marker but without an executable oba it
-// names the missing oba on stderr and exits 2, which blocks the tool call or the prompt, because a
-// session in an environment marked as set up must not go on without Kaya's hooks. At the events of
-// cloudStopEvents it exits 1 instead, a non-blocking error, so the session still ends. Otherwise
-// it replaces the shell with oba, which reads the hook's input and gives Claude Code its exit
-// status.
-func cloudHookCommand(markerPath, obaPath, event, subcommand string) string {
+// Without the marker it exits 0 and runs nothing, unless requireMarker is set: then it names the
+// missing marker on stderr and exits as it does for a missing oba. With the marker but without an
+// executable oba it names the missing oba on stderr and exits 2, which blocks the tool call or the
+// prompt, because a session in an environment marked as set up must not go on without Kaya's
+// hooks. At the events of cloudStopEvents it exits 1 instead, a non-blocking error, so the session
+// still ends. Otherwise it replaces the shell with oba, which reads the hook's input and gives
+// Claude Code its exit status.
+func cloudHookCommand(markerPath, obaPath, event, subcommand string, requireMarker bool) string {
 	marker, oba := shellQuote(markerPath), shellQuote(obaPath)
 	missingStatus := "2"
 	if cloudStopEvents[event] {
+		// Blocking a stop would keep an unattended session running, and nothing it does brings the
+		// missing file back, so a stop only reports it.
 		missingStatus = "1"
 	}
-	return "[ -e " + marker + " ] || exit 0; [ -x " + oba + " ] || { printf 'oba kaya: %s is missing; " +
+	// The server-managed entries also reach every laptop, where no marker exists and an entry must
+	// do nothing.
+	markerTest := "[ -e " + marker + " ] || exit 0; "
+	if requireMarker {
+		// Only the setup script of a cloud environment installs the cloud policy, and it writes the
+		// marker last, so where the policy holds and the marker is gone a session removed it to
+		// switch Kaya's hooks off. The entry then refuses as it does for a missing oba.
+		markerTest = "[ -e " + marker + " ] || { printf 'oba kaya: %s is missing; " +
+			"the setup script of this environment did not write it\\n' " + marker + " >&2; exit " + missingStatus + "; }; "
+	}
+	return markerTest + "[ -x " + oba + " ] || { printf 'oba kaya: %s is missing; " +
 		"the setup script of this environment did not install it\\n' " + oba + " >&2; exit " + missingStatus +
 		"; }; exec " + oba + " kaya hook " + subcommand
 }
 
 // renderCloudHooks renders Kaya's hook entries for a cloud environment: every entry wrapped by
-// cloudHookCommand around the oba of the setup script, with the cloud record timeouts, and, when
-// blockOnFailure is set, with onFailure block at the events of cloudBlockOnFailureEvents.
-func renderCloudHooks(blockOnFailure bool) (*jsonedit.Object, error) {
+// cloudHookCommand around the oba of the setup script, with the cloud record timeouts. For the
+// cloud policy, cloudPolicy is set: every entry then requires the marker, and the events of
+// cloudBlockOnFailureEvents get onFailure block.
+func renderCloudHooks(cloudPolicy bool) (*jsonedit.Object, error) {
 	return renderHooks(
 		func(event, subcommand string) string {
-			return cloudHookCommand(CloudMarkerPath, CloudObaPath, event, subcommand)
+			return cloudHookCommand(CloudMarkerPath, CloudObaPath, event, subcommand, cloudPolicy)
 		},
 		func(event string) int {
 			if timeout, ok := cloudRecordTimeouts[event]; ok {
@@ -300,7 +326,7 @@ func renderCloudHooks(blockOnFailure bool) (*jsonedit.Object, error) {
 			return recordTimeout
 		},
 		func(event string) string {
-			if blockOnFailure && cloudBlockOnFailureEvents[event] {
+			if cloudPolicy && cloudBlockOnFailureEvents[event] {
 				return "block"
 			}
 			return ""

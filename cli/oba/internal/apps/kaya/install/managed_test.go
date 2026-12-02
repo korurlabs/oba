@@ -312,12 +312,12 @@ func settingsKeys(t *testing.T, content []byte) []string {
 var cloudRenderers = []struct {
 	name   string
 	render func() ([]byte, error)
-	// blocksOnFailure is whether the entries at PreToolUse, UserPromptSubmit and
-	// UserPromptExpansion set onFailure block.
-	blocksOnFailure bool
+	// cloudPolicy is whether these are the cloud policy's entries, which require the marker and set
+	// onFailure block at PreToolUse, UserPromptSubmit and UserPromptExpansion.
+	cloudPolicy bool
 }{
 	{name: "server-managed settings", render: RenderServerManaged},
-	{name: "cloud policy", render: RenderCloudPolicy, blocksOnFailure: true},
+	{name: "cloud policy", render: RenderCloudPolicy, cloudPolicy: true},
 }
 
 func render(t *testing.T, renderer func() ([]byte, error)) []byte {
@@ -352,8 +352,9 @@ func TestRenderServerManaged_holdsMergeNoAttributionAndTheHooksOnly(t *testing.T
 
 // TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks checks the
 // keys of the cloud policy and their values: bypass mode disabled, every deny rule (the GitHub calls
-// an agent may not make, a forced push and every edit of agent configuration), managed permission
-// rules and hooks only, and empty attribution.
+// an agent may not make, a forced push, every edit of agent configuration and every change of the
+// policy, the marker and the hooks' oba), managed permission rules and hooks only, and empty
+// attribution.
 func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks(t *testing.T) {
 	content := render(t, RenderCloudPolicy)
 
@@ -382,7 +383,11 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 		`"Bash(git push --force*)","Bash(git push -f*)","Bash(git push * +*)",` +
 		// The paths AgentConfigPathMatcher of the API names as agent configuration, one rule each.
 		`"Edit(.github/**)","Edit(**/.agents/**)","Edit(**/.claude/**)","Edit(**/.kaya/**)",` +
-		`"Edit(**/AGENTS.md)","Edit(**/CLAUDE.md)","Edit(**/CLAUDE.local.md)","Edit(**/.mcp.json)"]}`
+		`"Edit(**/AGENTS.md)","Edit(**/CLAUDE.md)","Edit(**/CLAUDE.local.md)","Edit(**/.mcp.json)",` +
+		// The managed settings, the marker and the oba of the hooks, as absolute paths and as the
+		// argument of a command.
+		`"Edit(//etc/claude-code/**)","Edit(//etc/oba-kaya/**)","Edit(//usr/local/bin/oba)",` +
+		`"Bash(* /etc/claude-code*)","Bash(* /etc/oba-kaya*)","Bash(* /usr/local/bin/oba*)"]}`
 	if got := compactJSON(t, policy.Permissions); got != wantPermissions {
 		t.Fatalf("permissions = %s, want %s", got, wantPermissions)
 	}
@@ -437,6 +442,10 @@ func cloudHookEntries(t *testing.T, content []byte) []cloudHookEntry {
 	return entries
 }
 
+// TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts checks that both kinds of
+// cloud settings hold every entry of the laptop drop-in, each wrapped in the marker and oba tests,
+// with the cloud record timeouts: the server-managed entries exit 0 without the marker, the cloud
+// policy's refuse without it and set onFailure block where a failure can block.
 func TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts(t *testing.T) {
 	const oba = "/usr/local/bin/oba"
 	laptop, err := RenderManaged(oba)
@@ -453,13 +462,18 @@ func TestCloudSettings_wrapEveryEntryOfTheDropInWithTheCloudRecordTimeouts(t *te
 				if entry.event == "Stop" || entry.event == "SubagentStop" {
 					missingStatus = "1"
 				}
-				entry.command = "[ -e /etc/oba-kaya/cloud ] || exit 0; [ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; " +
+				markerTest := "[ -e /etc/oba-kaya/cloud ] || exit 0; "
+				if renderer.cloudPolicy {
+					markerTest = "[ -e /etc/oba-kaya/cloud ] || { printf 'oba kaya: %s is missing; " +
+						"the setup script of this environment did not write it\\n' /etc/oba-kaya/cloud >&2; exit " + missingStatus + "; }; "
+				}
+				entry.command = markerTest + "[ -x /usr/local/bin/oba ] || { printf 'oba kaya: %s is missing; " +
 					"the setup script of this environment did not install it\\n' /usr/local/bin/oba >&2; exit " + missingStatus + "; }; " +
 					"exec /usr/local/bin/oba kaya hook " + subcommand
 				if subcommand == "record" && entry.event == "Stop" {
 					entry.timeout = 25
 				}
-				if renderer.blocksOnFailure &&
+				if renderer.cloudPolicy &&
 					(entry.event == "PreToolUse" || entry.event == "UserPromptSubmit" || entry.event == "UserPromptExpansion") {
 					entry.onFailure = "block"
 				}
@@ -605,10 +619,14 @@ func runCloudHook(t *testing.T, command string) (int, string, int) {
 	return 0, "", 0
 }
 
+// TestCloudHookCommand_runsObaOnlyWithTheMarkerAndRefusesWithoutOba checks an entry that does not
+// require the marker, as the server-managed settings render it: it does nothing without the marker,
+// replaces the shell with oba when both exist, and exits 2 with a line on stderr when oba is missing
+// or cannot run.
 func TestCloudHookCommand_runsObaOnlyWithTheMarkerAndRefusesWithoutOba(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "a b's dir")
 	marker, oba := filepath.Join(dir, "cloud"), filepath.Join(dir, "bin", "oba")
-	command := cloudHookCommand(marker, oba, "PreToolUse", "record")
+	command := cloudHookCommand(marker, oba, "PreToolUse", "record", false)
 
 	t.Run("without the marker it exits 0 and runs nothing", func(t *testing.T) {
 		_, argsFile, _ := fakeOba(t, oba)
@@ -695,6 +713,53 @@ func TestCloudSettings_letAStopEndWithoutObaAndBlockEveryOtherEvent(t *testing.T
 						entry.event, status, stderr, want, wantStderr)
 				}
 				ran[entry.event] = true
+			}
+			for _, event := range []string{"Stop", "SubagentStop", "SessionEnd", "PreToolUse"} {
+				if !ran[event] {
+					t.Fatalf("no %s entry ran", event)
+				}
+			}
+		})
+	}
+}
+
+// TestCloudSettings_withoutTheMarkerTheCloudPolicyRefusesAndTheServerManagedSettingsDoNothing
+// checks every rendered entry with an oba in place and the marker gone: an entry of the cloud
+// policy names the missing marker on stderr and exits 2, or 1 at Stop and SubagentStop, and runs
+// no oba, because only a session that removed the marker leaves the policy without it; an entry of
+// the server-managed settings, which also reach laptops, exits 0 in silence.
+func TestCloudSettings_withoutTheMarkerTheCloudPolicyRefusesAndTheServerManagedSettingsDoNothing(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "a b's dir")
+	marker, oba := filepath.Join(dir, "cloud"), filepath.Join(dir, "bin", "oba")
+	_, argsFile, _ := fakeOba(t, oba)
+	wantStderr := "oba kaya: " + marker + " is missing; the setup script of this environment did not write it\n"
+
+	for _, renderer := range cloudRenderers {
+		t.Run(renderer.name, func(t *testing.T) {
+			ran := map[string]bool{}
+			for _, entry := range cloudHookEntries(t, render(t, renderer.render)) {
+				command := strings.ReplaceAll(entry.command, CloudMarkerPath, shellQuote(marker))
+				command = strings.ReplaceAll(command, CloudObaPath, shellQuote(oba))
+				wantStatus, wantErr := 0, ""
+				if renderer.cloudPolicy {
+					// The cloud policy refuses like a missing oba: blocking where that blocks the
+					// action, a non-blocking error where blocking would keep the session running.
+					wantStatus, wantErr = 2, wantStderr
+					if entry.event == "Stop" || entry.event == "SubagentStop" {
+						wantStatus = 1
+					}
+				}
+
+				_, stderr, status := runCloudHook(t, command)
+
+				if status != wantStatus || stderr != wantErr {
+					t.Fatalf("%s without the marker: exit status %d, stderr %q, want %d and %q",
+						entry.event, status, stderr, wantStatus, wantErr)
+				}
+				ran[entry.event] = true
+			}
+			if _, err := os.Stat(argsFile); !os.IsNotExist(err) {
+				t.Fatalf("oba ran without the marker: %v", err)
 			}
 			for _, event := range []string{"Stop", "SubagentStop", "SessionEnd", "PreToolUse"} {
 				if !ran[event] {
