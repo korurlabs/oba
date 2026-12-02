@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { cleanup, renderLive } from "@oba/shared/testing/live-render";
+import type { PlanFeedbackResponse } from "@/features/plans/schemas";
 import { KayaApiError } from "@/lib/api/errors";
 import type { ApiResponse } from "@/types/api";
 
@@ -56,6 +57,14 @@ function idle(): WriteState {
 // afterAll restore would otherwise put the mocks back for the files that run later.
 const actualHooks = { ...(await import("../hooks/use-agent-runs")) };
 const actualDialog = { ...(await import("@oba/ui/sky/dialog")) };
+const actualPlans = { ...(await import("@/features/plans/hooks/use-plans")) };
+const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
+
+/** The ticket's plan in Plans, read for the feedback on each version. */
+let planState: {
+  data: { data: { feedback: PlanFeedbackResponse[] } } | undefined;
+  error: Error | null;
+};
 
 mock.module("../hooks/use-agent-runs", () => ({
   ...actualHooks,
@@ -76,9 +85,21 @@ mock.module("@oba/ui/sky/dialog", () => ({
   DialogDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
 }));
 
+mock.module("@/features/plans/hooks/use-plans", () => ({
+  ...actualPlans,
+  usePlan: () => planState,
+  useWithdrawFeedback: () => idle(),
+}));
+mock.module("@/lib/identity/identity-context", () => ({
+  ...actualIdentity,
+  useIdentity: () => ({ me: { id: "user-me" }, organization: { organizationId: "org-1" } }),
+}));
+
 afterAll(() => {
   mock.module("../hooks/use-agent-runs", () => actualHooks);
   mock.module("@oba/ui/sky/dialog", () => actualDialog);
+  mock.module("@/features/plans/hooks/use-plans", () => actualPlans);
+  mock.module("@/lib/identity/identity-context", () => actualIdentity);
 });
 
 const { TicketRuns } = await import("./ticket-runs");
@@ -105,6 +126,7 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
     planId: null,
     sessionUrl: null,
     kayaSessionId: null,
+    waiting: false,
     failureReason: null,
     createdAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
     startedAt: null,
@@ -116,7 +138,7 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
 
 function plan(
   versionNumber: number,
-  state: AgentPlanResponse["state"],
+  reviewState: AgentPlanResponse["reviewState"],
   overrides: Partial<AgentPlanResponse> = {}
 ): AgentPlanResponse {
   return {
@@ -124,7 +146,7 @@ function plan(
     planId: "plan-1",
     versionNumber,
     sha256: "0".repeat(64),
-    state,
+    reviewState,
     repositoryFullName: "acme/api",
     content: `Plan text v${versionNumber}`,
     fileScope: ["src/app.ts"],
@@ -184,6 +206,7 @@ beforeEach(() => {
     refetch: () => Promise.resolve(),
   };
   writes = { start: idle(), retry: idle(), cancel: idle(), send: idle() };
+  planState = { data: undefined, error: null };
 });
 
 afterEach(cleanup);
@@ -232,10 +255,10 @@ describe("TicketRuns", () => {
   });
 
   test.each([
-    ["PROPOSED", "Waiting for approval"],
+    ["OPEN", "Open"],
     ["APPROVED", "Approved"],
-    ["REJECTED", "Changes requested"],
-    ["SUPERSEDED", "Superseded"],
+    ["CHANGES_REQUESTED", "Changes requested"],
+    [null, "Superseded"],
   ] as const)("renders a %s plan version", (state, label) => {
     const html = render({ plans: [plan(1, state)] });
     expect(html).toContain(`>${label}<`);
@@ -243,7 +266,7 @@ describe("TicketRuns", () => {
   });
 
   test("links the newest waiting version to its review in Plans", () => {
-    const html = render({ plans: [plan(1, "REJECTED"), plan(2, "PROPOSED")] });
+    const html = render({ plans: [plan(1, null), plan(2, "OPEN")] });
     expect(html).toContain('href="/plans/plan-1"');
     expect(html).toContain("Review plan v2");
   });
@@ -256,7 +279,7 @@ describe("TicketRuns", () => {
 
   test("renders an agent's plan as text, never as HTML", () => {
     const html = render({
-      plans: [plan(1, "PROPOSED", { content: '<img src="x" onerror="alert(1)">' })],
+      plans: [plan(1, "OPEN", { content: '<img src="x" onerror="alert(1)">' })],
     });
     expect(html).not.toContain("<img");
     expect(html).toContain("&lt;img");
@@ -265,7 +288,7 @@ describe("TicketRuns", () => {
   test("says when the ticket changed after the plan and shows what the plan used", () => {
     const html = render({
       plans: [
-        plan(1, "PROPOSED", {
+        plan(1, "OPEN", {
           ticketChanged: true,
           servedTitle: "Old title",
           servedDescription: "Old description",
@@ -292,6 +315,82 @@ describe("TicketRuns", () => {
     const unnamed = render({ plans: [plan(1, "APPROVED", { decidedAt })] });
     expect(unnamed).toContain("Decided on");
     expect(unnamed).not.toContain("Decided by");
+  });
+
+  test("shows every version's feedback from Plans instead of only the decision", () => {
+    const feedback = (
+      id: string,
+      versionNumber: number,
+      decision: PlanFeedbackResponse["decision"],
+      comment: string | null,
+      lines: Partial<PlanFeedbackResponse> = {}
+    ): PlanFeedbackResponse => ({
+      id,
+      versionNumber,
+      reviewer: { id: "user-ada", name: "Ada Lovelace" },
+      decision,
+      comment,
+      createdAt: new Date(NOW).toISOString(),
+      ...lines,
+    });
+    planState.data = {
+      data: {
+        feedback: [
+          feedback("f-1", 1, "COMMENT", "Keep the old lookup", {
+            lineStart: 2,
+            lineEnd: 3,
+            quote: "Drop the lookup",
+          }),
+          feedback("f-2", 1, "REQUEST_CHANGES", "Split the migration"),
+          feedback("f-3", 2, "COMMENT", "Looks better"),
+        ],
+      },
+    };
+    const html = render({
+      plans: [
+        plan(1, null, {
+          decidedAt: new Date(NOW).toISOString(),
+          decidedByFirstName: "Ada",
+          decisionComment: "Split the migration",
+        }),
+        plan(2, "OPEN"),
+      ],
+    });
+    expect(html).toContain("Keep the old lookup");
+    expect(html).toContain("Drop the lookup");
+    expect(html).toContain("Lines 2");
+    expect(html).toContain("Requested changes");
+    expect(html).toContain("Split the migration");
+    expect(html).toContain("Looks better");
+    // The feedback list names the decision, so the decision line goes.
+    expect(html).not.toContain("Decided by");
+    // Each version shows only its own feedback.
+    expect(html.indexOf("Looks better")).toBeLessThan(html.indexOf("Keep the old lookup"));
+    expect(html).not.toContain("on version");
+  });
+
+  test("shows the decision and why the feedback is missing when Plans cannot be read", () => {
+    planState.error = new KayaApiError("The server says no", 500, "GEN_INT_001");
+    const html = render({
+      plans: [
+        plan(1, "CHANGES_REQUESTED", {
+          decidedAt: new Date(NOW).toISOString(),
+          decisionComment: "Split the migration",
+        }),
+      ],
+    });
+    expect(html).toContain("The feedback could not be loaded");
+    expect(html).toContain("The server says no");
+    expect(html).toContain("Decided on");
+    expect(html).toContain("Split the migration");
+  });
+
+  test("marks a running run whose session waits for a person as a waiting session is marked", () => {
+    const html = render({
+      runs: [run({ state: "RUNNING", kayaSessionId: "session-1", waiting: true })],
+    });
+    expect(html).toContain("Waiting for you");
+    expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Waiting for you");
   });
 
   test("offers Start with only the agents the server says the reader may start, in its order", () => {

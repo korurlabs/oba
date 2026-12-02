@@ -5,6 +5,8 @@ import type { ApiResponse } from "@/types/api";
 import type {
   AgentReviewSendRequest,
   AgentReviewSendResponse,
+  AgentRunListResponse,
+  AgentRunQueryRequest,
   AgentRunResponse,
   AgentRunStartRequest,
   AgentWorkResponse,
@@ -16,6 +18,18 @@ import type {
 // through; anyone else gets 403 GEN_SEC_003. The read concerns the agents
 // assigned to the ticket and the agents with a run on it; a write concerns
 // the agent it starts, cancels, retries or sends the review to.
+
+/**
+ * One page of the organization's runs, newest first. An admin or owner gets
+ * every run, anyone else the runs of the agents they own; 403 GEN_SEC_003 for
+ * a member who owns no agent.
+ */
+export async function listAgentRuns(params: AgentRunQueryRequest) {
+  const res = await api.get<ApiResponse<AgentRunListResponse[]>>(API_ROUTES.agentRuns.list, {
+    params,
+  });
+  return res.data;
+}
 
 /** The runs, plan versions, pull request and counting review comments of one ticket. */
 export async function getAgentWork(boardId: string, ticketId: string) {

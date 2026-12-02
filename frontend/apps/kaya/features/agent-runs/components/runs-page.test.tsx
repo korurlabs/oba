@@ -1,0 +1,197 @@
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { KayaApiError } from "@/lib/api/errors";
+import type { ApiResponse } from "@/types/api";
+
+import type { AgentRunFilterParams } from "../hooks/use-agent-run-filter-params";
+import type { AgentRunListResponse } from "../schemas";
+
+// The run list, its URL filters and the platform's agents are stand-ins; the
+// page, its rows and its words are real.
+const NOW = Date.parse("2026-12-01T12:00:00Z");
+
+let runsState: {
+  data: ApiResponse<AgentRunListResponse[]> | undefined;
+  error: Error | null;
+  refetch: () => Promise<unknown>;
+};
+let filters: AgentRunFilterParams;
+
+// Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
+// afterAll restore would otherwise put the mocks back for the files that run later.
+const actualHooks = { ...(await import("../hooks/use-agent-runs")) };
+const actualFilters = { ...(await import("../hooks/use-agent-run-filter-params")) };
+const actualMachines = { ...(await import("@/features/machines/hooks/use-machines")) };
+
+mock.module("../hooks/use-agent-runs", () => ({
+  ...actualHooks,
+  useAgentRuns: () => runsState,
+}));
+mock.module("../hooks/use-agent-run-filter-params", () => ({
+  ...actualFilters,
+  useAgentRunFilterParams: () => [filters, () => Promise.resolve()],
+}));
+mock.module("@/features/machines/hooks/use-machines", () => ({
+  ...actualMachines,
+  useAgents: () => ({ data: undefined, error: null }),
+}));
+
+afterAll(() => {
+  mock.module("../hooks/use-agent-runs", () => actualHooks);
+  mock.module("../hooks/use-agent-run-filter-params", () => actualFilters);
+  mock.module("@/features/machines/hooks/use-machines", () => actualMachines);
+});
+
+const { RunRows, RunsPage } = await import("./runs-page");
+const { agentOptions, toAgentRunQuery } = await import("./run-list-data");
+
+function row(overrides: Partial<AgentRunListResponse> = {}): AgentRunListResponse {
+  return {
+    id: "run-1",
+    kind: "BUILD",
+    state: "SUCCEEDED",
+    agentUserId: "agent-1",
+    agentName: "Builder Bot",
+    ticketId: "ticket-1",
+    ticketKey: "KAZ-7",
+    boardId: "board-1",
+    createdAt: new Date(NOW - 2 * 60 * 60 * 1000).toISOString(),
+    startedAt: null,
+    finishedAt: null,
+    kayaSessionId: null,
+    waiting: false,
+    pullRequestUrl: null,
+    ...overrides,
+  };
+}
+
+function page(rows: AgentRunListResponse[]): ApiResponse<AgentRunListResponse[]> {
+  return {
+    success: true,
+    data: rows,
+    pagination: {
+      totalElements: rows.length,
+      totalPages: 1,
+      currentPage: 1,
+      pageSize: 25,
+      first: true,
+      last: true,
+      empty: rows.length === 0,
+    },
+  };
+}
+
+beforeEach(() => {
+  runsState = { data: undefined, error: null, refetch: () => Promise.resolve() };
+  filters = { agentUserId: null, state: null, kind: null, page: 1 };
+});
+
+describe("RunRows", () => {
+  test("links each run to its ticket's runs page, its session and its pull request", () => {
+    const html = renderToStaticMarkup(
+      <RunRows
+        now={NOW}
+        runs={[
+          row({
+            state: "RUNNING",
+            kind: "FIX",
+            kayaSessionId: "session-1",
+            waiting: true,
+            startedAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
+            pullRequestUrl: "https://github.com/acme/api/pull/7",
+          }),
+        ]}
+      />
+    );
+    expect(html).toContain('href="/runs/boards/board-1/tickets/ticket-1"');
+    expect(html).toContain(">KAZ-7<");
+    expect(html).toContain(">Review fix<");
+    expect(html).toContain(">Running<");
+    expect(html).toContain("Waiting for you");
+    expect(html).toContain("Builder Bot");
+    expect(html).toContain('href="/sessions/session-1"');
+    expect(html).toContain('href="https://github.com/acme/api/pull/7"');
+    expect(html).toContain("#7");
+    expect(html).toContain("2 h ago");
+    expect(html).toContain("1 h ago");
+  });
+
+  test("keeps the key of a removed ticket and the id of a removed agent, without links", () => {
+    const html = renderToStaticMarkup(
+      <RunRows
+        now={NOW}
+        runs={[
+          row({
+            ticketId: null,
+            boardId: null,
+            agentName: null,
+            agentUserId: "9f8e7d6c-0000-4000-8000-000000000003",
+            pullRequestUrl: "http://github.com/acme/api/pull/7",
+          }),
+        ]}
+      />
+    );
+    expect(html).toContain(">KAZ-7<");
+    expect(html).not.toContain('href="/runs/');
+    expect(html).toContain("Agent 9f8e7d6c");
+    expect(html).not.toContain("Waiting for you");
+    // Only an https pull request link opens.
+    expect(html).not.toContain("http://github.com");
+  });
+});
+
+describe("RunsPage", () => {
+  test("shows the loading state, then the rows", () => {
+    expect(renderToStaticMarkup(<RunsPage />)).toContain("Loading the runs");
+    runsState.data = page([row()]);
+    const html = renderToStaticMarkup(<RunsPage />);
+    expect(html).toContain(">KAZ-7<");
+    expect(html).toContain("Filter");
+  });
+
+  test("says when there are no runs, and when the filters match none", () => {
+    runsState.data = page([]);
+    expect(renderToStaticMarkup(<RunsPage />)).toContain("No runs yet");
+    filters = { ...filters, state: "FAILED" };
+    expect(renderToStaticMarkup(<RunsPage />)).toContain("No run matches");
+  });
+
+  test("tells a member who owns no agent that the runs cannot be shown", () => {
+    runsState.error = new KayaApiError("Forbidden", 403, "GEN_SEC_003");
+    const html = renderToStaticMarkup(<RunsPage />);
+    expect(html).toContain("The runs cannot be shown");
+    expect(html).toContain("the agent&#x27;s owner");
+  });
+
+  test("keeps the rows when a reload fails and says so", () => {
+    runsState.data = page([row()]);
+    runsState.error = new KayaApiError("The server says no", 500, "GEN_INT_001");
+    const html = renderToStaticMarkup(<RunsPage />);
+    expect(html).toContain(">KAZ-7<");
+    expect(html).toContain("The latest reload failed");
+  });
+});
+
+describe("run list filters", () => {
+  test("sends only the filters that are set, on a page of at least 1", () => {
+    expect(toAgentRunQuery({ agentUserId: null, state: null, kind: null, page: 0 })).toEqual({
+      page: 1,
+      amount: 25,
+    });
+    expect(
+      toAgentRunQuery({ agentUserId: "agent-1", state: "RUNNING", kind: "CI_FIX", page: 3 })
+    ).toEqual({ page: 3, amount: 25, agentUserId: "agent-1", state: "RUNNING", kind: "CI_FIX" });
+  });
+
+  test("offers the organization's agents and the agents of the rows, once each, by name", () => {
+    const options = agentOptions(
+      [{ id: "agent-2", name: "Alpha Bot" }],
+      [row(), row({ id: "run-2", agentUserId: "agent-2", agentName: "Alpha Bot" })]
+    );
+    expect(options).toEqual([
+      { value: "agent-2", label: "Alpha Bot" },
+      { value: "agent-1", label: "Builder Bot" },
+    ]);
+  });
+});

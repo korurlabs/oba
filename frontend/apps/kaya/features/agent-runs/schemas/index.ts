@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { PlanReviewStateSchema } from "@/features/plans/schemas";
+
 // ── Limits ─────────────────────────────────────────────────────────
 // The limits equal the server's; the server stays the authority.
 
@@ -12,6 +14,8 @@ export const PLAN_RUN_CAP = 3;
 export const PLAN_RUN_CAP_WINDOW_HOURS = 24;
 /** The length of a commit SHA as the page shows it. */
 export const SHORT_SHA_LENGTH = 7;
+/** Most runs one page of `GET /kaya/runs` may hold. */
+export const AGENT_RUN_PAGE_SIZE_MAX = 50;
 
 // ── Error codes the page reacts to ─────────────────────────────────
 
@@ -96,10 +100,6 @@ export const AgentRunStateSchema = z.enum([
 export type AgentRunState = z.infer<typeof AgentRunStateSchema>;
 export const AgentRunState = AgentRunStateSchema.enum;
 
-export const AgentPlanStateSchema = z.enum(["PROPOSED", "APPROVED", "REJECTED", "SUPERSEDED"]);
-export type AgentPlanState = z.infer<typeof AgentPlanStateSchema>;
-export const AgentPlanState = AgentPlanStateSchema.enum;
-
 export const AgentPullRequestStateSchema = z.enum(["OPEN", "MERGED", "CLOSED"]);
 export type AgentPullRequestState = z.infer<typeof AgentPullRequestStateSchema>;
 export const AgentPullRequestState = AgentPullRequestStateSchema.enum;
@@ -118,6 +118,18 @@ export type AgentReviewCommentKind = z.infer<typeof AgentReviewCommentKindSchema
 export const AgentReviewCommentKind = AgentReviewCommentKindSchema.enum;
 
 // ── Request Schemas ─────────────────────────────────────────────────
+/**
+ * `GET /kaya/runs`: 1-based page, newest run first. An admin or owner lists
+ * every run of the organization, anyone else the runs of the agents they own.
+ */
+export const agentRunQueryRequestSchema = z.object({
+  page: z.number().int().min(1).optional(),
+  amount: z.number().int().min(1).max(AGENT_RUN_PAGE_SIZE_MAX).optional(),
+  agentUserId: z.string().optional(),
+  state: AgentRunStateSchema.optional(),
+  kind: AgentRunKindSchema.optional(),
+});
+
 /** Starts a PLAN run of one assigned agent on a ticket in TODO. */
 export const agentRunStartRequestSchema = z.object({
   agentUserId: z.string().min(1),
@@ -158,6 +170,8 @@ export const agentRunResponseSchema = z.object({
    * session, the key of its session page; null until Kaya holds that recording.
    */
   kayaSessionId: z.string().nullish(),
+  /** The run is running and its session waits for a person, as an idle session does. */
+  waiting: z.boolean(),
   /** Why the run failed or was cancelled, as the agent or the server wrote it. */
   failureReason: z.string().nullish(),
   createdAt: z.string(),
@@ -179,8 +193,12 @@ export const agentPlanResponseSchema = z.object({
   sha256: z.string(),
   /** The paths the agent said it would change. */
   fileScope: z.array(z.string()),
-  state: AgentPlanStateSchema,
-  /** Null while undecided, or when the decider has no name. */
+  /** The review state of the ticket's plan on its newest version; null on every older version. */
+  reviewState: PlanReviewStateSchema.nullish(),
+  /**
+   * The newest approval or change request on this version: null while
+   * undecided, or when the decider has no name.
+   */
   decidedByFirstName: z.string().nullish(),
   decidedByLastName: z.string().nullish(),
   /** Null while undecided. */
@@ -194,6 +212,33 @@ export const agentPlanResponseSchema = z.object({
   servedTitle: z.string().nullish(),
   /** The description the plan run read; null when it had none. */
   servedDescription: z.string().nullish(),
+});
+
+/** One run as the organization's run list shows it. */
+export const agentRunListResponseSchema = z.object({
+  id: z.string(),
+  kind: AgentRunKindSchema,
+  state: AgentRunStateSchema,
+  agentUserId: z.string(),
+  /** Null when the agent is gone. */
+  agentName: z.string().nullish(),
+  /** Null when the ticket's row is gone. */
+  ticketId: z.string().nullish(),
+  /** Kept for a deleted ticket too. */
+  ticketKey: z.string().nullish(),
+  boardId: z.string().nullish(),
+  createdAt: z.string(),
+  startedAt: z.string().nullish(),
+  finishedAt: z.string().nullish(),
+  /** The Claude Code session id of the run's recorded session, the key of its session page. */
+  kayaSessionId: z.string().nullish(),
+  /** The run is running and its session waits for a person, as an idle session does. */
+  waiting: z.boolean(),
+  /**
+   * The pull request the run opened; for a fix run, the ticket's newest pull
+   * request opened before the run was queued.
+   */
+  pullRequestUrl: z.string().nullish(),
 });
 
 /**
@@ -291,6 +336,8 @@ export const agentReviewSendResponseSchema = z.object({
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
+export type AgentRunQueryRequest = z.infer<typeof agentRunQueryRequestSchema>;
+export type AgentRunListResponse = z.infer<typeof agentRunListResponseSchema>;
 export type AgentRunStartRequest = z.infer<typeof agentRunStartRequestSchema>;
 export type AgentReviewSendCommentRequest = z.infer<typeof agentReviewSendCommentRequestSchema>;
 export type AgentReviewSendRequest = z.infer<typeof agentReviewSendRequestSchema>;

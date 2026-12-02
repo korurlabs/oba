@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 
+import { StateBadge } from "@/components/common";
 import { Badge } from "@oba/ui/sky/badge";
 import { Button } from "@oba/ui/sky/button";
 import { dateTimeText } from "@/lib/format-time";
@@ -89,6 +90,7 @@ function AgentRunRow({
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-medium">{RUN_KIND_LABELS[run.kind]}</span>
         <Badge variant={state.variant}>{state.label}</Badge>
+        {run.waiting && <StateBadge state="waiting" />}
         <span className="text-muted-foreground text-xs">{agent}</span>
         {session !== null &&
           (session.inKaya ? (

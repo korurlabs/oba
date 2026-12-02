@@ -8,12 +8,22 @@ import { useIdentity } from "@/lib/identity/identity-context";
 import {
   cancelAgentRun,
   getAgentWork,
+  listAgentRuns,
   retryAgentRun,
   sendAgentReview,
   startAgentRun,
 } from "../api";
-import { awaitsDecisionRun, openRun } from "../lib/agent-run-state";
-import type { AgentReviewSendRequest, AgentRunStartRequest, AgentWorkResponse } from "../schemas";
+import { awaitsDecisionRun, isOpenRun, openRun } from "../lib/agent-run-state";
+import type {
+  AgentReviewSendRequest,
+  AgentRunListResponse,
+  AgentRunQueryRequest,
+  AgentRunStartRequest,
+  AgentWorkResponse,
+} from "../schemas";
+
+/** Runs one page of the run list holds. */
+export const AGENT_RUNS_PAGE_SIZE = 25;
 
 /** How often the page reads again while a run is queued or running. */
 export const AGENT_WORK_POLL_MS = 15_000;
@@ -24,6 +34,8 @@ export const AGENT_WORK_DECISION_POLL_MS = 5_000;
 /** Every key starts with the organization, so answers of one never show under another. */
 export const AGENT_RUN_KEYS = {
   all: (organizationId: string) => ["agent-runs", organizationId] as const,
+  list: (organizationId: string, params: AgentRunQueryRequest) =>
+    [...AGENT_RUN_KEYS.all(organizationId), "list", params] as const,
   ticket: (organizationId: string, boardId: string, ticketId: string) =>
     [...AGENT_RUN_KEYS.all(organizationId), "ticket", boardId, ticketId] as const,
 };
@@ -40,6 +52,34 @@ export function agentWorkRefetchInterval(
   if (!work) return false;
   if (openRun(work)) return AGENT_WORK_POLL_MS;
   return awaitsDecisionRun(work, now) ? AGENT_WORK_DECISION_POLL_MS : false;
+}
+
+/** Every {@link AGENT_WORK_POLL_MS} while a run on the page is open; else not at all. */
+export function agentRunsRefetchInterval(
+  runs: readonly AgentRunListResponse[] | null | undefined
+): number | false {
+  return (runs ?? []).some((run: AgentRunListResponse) => isOpenRun(run))
+    ? AGENT_WORK_POLL_MS
+    : false;
+}
+
+/**
+ * One page of the organization's runs, read again every
+ * {@link AGENT_WORK_POLL_MS} while a run on it is open, only while the tab is
+ * visible, so an ended run and a session that waits show without a reload.
+ */
+export function useAgentRuns(params: AgentRunQueryRequest) {
+  const { organization } = useIdentity();
+  return useQuery({
+    queryKey: AGENT_RUN_KEYS.list(organization.organizationId, params),
+    queryFn: () => listAgentRuns(params),
+    refetchInterval: (query) => agentRunsRefetchInterval(query.state.data?.data),
+    refetchIntervalInBackground: false,
+    // A new filter or page keeps the current rows until its answer arrives,
+    // but never the rows of the organization the user just left.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === organization.organizationId ? previous : undefined,
+  });
 }
 
 /**

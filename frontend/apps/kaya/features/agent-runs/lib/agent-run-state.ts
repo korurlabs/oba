@@ -1,5 +1,6 @@
+import { PlanReviewState } from "@/features/plans/schemas";
+
 import {
-  AgentPlanState,
   AgentRunKind,
   AgentRunState,
   PLAN_RUN_CAP,
@@ -37,7 +38,7 @@ const HOUR_MS = 60 * 60 * 1000;
 export type StartBlock = "runOpen" | "planApproved" | "capReached";
 
 /** A queued or running run can still be cancelled; one ended run cannot. */
-export function isOpenRun(run: AgentRunResponse): boolean {
+export function isOpenRun(run: Pick<AgentRunResponse, "state">): boolean {
   return OPEN_RUN_STATES.includes(run.state);
 }
 
@@ -64,10 +65,10 @@ export function kayaPlanId(plans: readonly AgentPlanResponse[]): string | null {
   return plansNewestFirst(plans).find((plan) => plan.planId)?.planId ?? null;
 }
 
-/** The newest plan version while it waits for a decision. */
+/** The newest plan version while its review is open. */
 export function waitingPlan(plans: readonly AgentPlanResponse[]): AgentPlanResponse | undefined {
   const newest = plansNewestFirst(plans)[0];
-  return newest?.state === AgentPlanState.PROPOSED ? newest : undefined;
+  return newest?.reviewState === PlanReviewState.OPEN ? newest : undefined;
 }
 
 /**
@@ -97,7 +98,9 @@ export function planRunsInWindow(runs: readonly AgentRunResponse[], now: number)
  * fits. The server stays the authority, and its refusal shows next to Start.
  */
 export function startBlock(work: AgentWorkResponse, now: number): StartBlock | null {
-  if (work.plans.some((plan) => plan.state === AgentPlanState.APPROVED)) return "planApproved";
+  if (work.plans.some((plan) => plan.reviewState === PlanReviewState.APPROVED)) {
+    return "planApproved";
+  }
   if (openRun(work)) return "runOpen";
   if (planRunsInWindow(work.runs, now) >= PLAN_RUN_CAP) return "capReached";
   return null;
@@ -180,7 +183,9 @@ export type RunSessionLink = { href: string; inKaya: boolean };
  * like every session page; until then the session on the web opens, over https
  * only. A run without either has no link.
  */
-export function runSessionLink(run: AgentRunResponse): RunSessionLink | null {
+export function runSessionLink(
+  run: Pick<AgentRunResponse, "kayaSessionId"> & Partial<Pick<AgentRunResponse, "sessionUrl">>
+): RunSessionLink | null {
   if (run.kayaSessionId) {
     return { href: `/sessions/${encodeURIComponent(run.kayaSessionId)}`, inKaya: true };
   }

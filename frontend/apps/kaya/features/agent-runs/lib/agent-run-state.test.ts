@@ -40,6 +40,7 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
     planId: null,
     sessionUrl: null,
     kayaSessionId: null,
+    waiting: false,
     failureReason: null,
     createdAt: new Date(NOW - HOUR).toISOString(),
     startedAt: null,
@@ -51,7 +52,7 @@ function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
 
 function plan(
   versionNumber: number,
-  state: AgentPlanResponse["state"],
+  reviewState: AgentPlanResponse["reviewState"],
   overrides: Partial<AgentPlanResponse> = {}
 ): AgentPlanResponse {
   return {
@@ -59,7 +60,7 @@ function plan(
     planId: "plan-1",
     versionNumber,
     sha256: "0".repeat(64),
-    state,
+    reviewState,
     repositoryFullName: "acme/api",
     content: "Plan",
     fileScope: [],
@@ -89,18 +90,15 @@ function work(overrides: Partial<AgentWorkResponse> = {}): AgentWorkResponse {
 
 describe("kayaPlanId and waitingPlan", () => {
   test("the Kaya plan is the one the newest version that names a plan belongs to", () => {
-    const plans = [
-      plan(1, "REJECTED", { planId: "plan-old" }),
-      plan(2, "PROPOSED", { planId: null }),
-    ];
+    const plans = [plan(1, null, { planId: "plan-old" }), plan(2, "OPEN", { planId: null })];
     expect(kayaPlanId(plans)).toBe("plan-old");
-    expect(kayaPlanId([plan(1, "PROPOSED", { planId: null })])).toBeNull();
+    expect(kayaPlanId([plan(1, "OPEN", { planId: null })])).toBeNull();
     expect(kayaPlanId([])).toBeNull();
   });
 
-  test("only the newest version waits, and only while it is PROPOSED", () => {
-    expect(waitingPlan([plan(1, "REJECTED"), plan(2, "PROPOSED")])?.id).toBe("version-2");
-    expect(waitingPlan([plan(2, "PROPOSED"), plan(3, "SUPERSEDED")])).toBeUndefined();
+  test("only the newest version waits, and only while its review is open", () => {
+    expect(waitingPlan([plan(1, null), plan(2, "OPEN")])?.id).toBe("version-2");
+    expect(waitingPlan([plan(2, null), plan(3, "CHANGES_REQUESTED")])).toBeUndefined();
     expect(waitingPlan([plan(1, "APPROVED")])).toBeUndefined();
   });
 });
@@ -218,9 +216,9 @@ describe("awaitsDecisionRun", () => {
     expect(awaitsDecisionRun(work({ plans: [plan(1, "APPROVED", { decidedAt })] }), NOW)).toBe(
       true
     );
-    expect(awaitsDecisionRun(work({ plans: [plan(1, "REJECTED", { decidedAt })] }), NOW)).toBe(
-      true
-    );
+    expect(
+      awaitsDecisionRun(work({ plans: [plan(1, "CHANGES_REQUESTED", { decidedAt })] }), NOW)
+    ).toBe(true);
   });
 
   test("stops once a run was created after the decision or a run is open", () => {
@@ -237,10 +235,13 @@ describe("awaitsDecisionRun", () => {
   });
 
   test("does not wait for an undecided version or after the wait window", () => {
-    expect(awaitsDecisionRun(work({ plans: [plan(1, "PROPOSED")] }), NOW)).toBe(false);
+    expect(awaitsDecisionRun(work({ plans: [plan(1, "OPEN")] }), NOW)).toBe(false);
     const longAgo = new Date(NOW - 3 * 60 * 1000).toISOString();
     expect(
-      awaitsDecisionRun(work({ plans: [plan(1, "REJECTED", { decidedAt: longAgo })] }), NOW)
+      awaitsDecisionRun(
+        work({ plans: [plan(1, "CHANGES_REQUESTED", { decidedAt: longAgo })] }),
+        NOW
+      )
     ).toBe(false);
   });
 });

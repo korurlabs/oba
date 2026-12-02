@@ -1,5 +1,4 @@
 import type {
-  AgentPlanState,
   AgentPullRequestCiState,
   AgentPullRequestState,
   AgentRunKind,
@@ -27,13 +26,13 @@ export const RUN_STATE_BADGES: Readonly<
   CANCELLED: { label: "Cancelled", variant: "outline" },
 };
 
-export const PLAN_STATE_BADGES: Readonly<
-  Record<AgentPlanState, { label: string; variant: BadgeVariant }>
-> = {
-  PROPOSED: { label: "Waiting for approval", variant: "info" },
-  APPROVED: { label: "Approved", variant: "success" },
-  REJECTED: { label: "Changes requested", variant: "warning" },
-  SUPERSEDED: { label: "Superseded", variant: "muted" },
+/**
+ * A plan version that is not the newest. Only the newest carries the plan's
+ * review state, which reads as it reads in Plans.
+ */
+export const EARLIER_PLAN_BADGE: { label: string; variant: BadgeVariant } = {
+  label: "Superseded",
+  variant: "muted",
 };
 
 export const PULL_REQUEST_STATE_LABELS: Readonly<Record<AgentPullRequestState, string>> = {

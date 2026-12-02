@@ -41,6 +41,8 @@ export const API_ROUTES = {
       `/kaya/plans/${encodeURIComponent(planId)}/feedback/${encodeURIComponent(feedbackId)}`,
   },
   agentRuns: {
+    /** Every run of the organization, or of the agents the caller owns. */
+    list: "/kaya/runs",
     /** The agent work of one ticket; every write of a run sits below it. */
     ticket: (boardId: string, ticketId: string) => agentRunsPath(boardId, ticketId),
     start: (boardId: string, ticketId: string) => `${agentRunsPath(boardId, ticketId)}/start`,

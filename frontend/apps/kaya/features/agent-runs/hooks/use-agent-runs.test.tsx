@@ -5,6 +5,7 @@ import { KayaApiError } from "@/lib/api/errors";
 
 import type {
   AgentReviewSendRequest,
+  AgentRunListResponse,
   AgentRunResponse,
   AgentRunStartRequest,
   AgentWorkResponse,
@@ -95,6 +96,7 @@ afterAll(() => {
 const {
   AGENT_WORK_DECISION_POLL_MS,
   AGENT_WORK_POLL_MS,
+  agentRunsRefetchInterval,
   agentWorkRefetchInterval,
   useCancelAgentRun,
   useRetryAgentRun,
@@ -206,6 +208,7 @@ describe("agentWorkRefetchInterval", () => {
       agentUserId: "agent-1",
       kind: "PLAN",
       state: "SUCCEEDED",
+      waiting: false,
       createdAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
       ...overrides,
     };
@@ -239,7 +242,7 @@ describe("agentWorkRefetchInterval", () => {
           content: "Plan",
           sha256: "0".repeat(64),
           fileScope: [],
-          state: "APPROVED",
+          reviewState: "APPROVED",
           decidedAt: new Date(NOW - 10 * 1000).toISOString(),
           createdAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
           ticketChanged: false,
@@ -252,5 +255,27 @@ describe("agentWorkRefetchInterval", () => {
   test("does not read again when nothing is open or waiting", () => {
     expect(agentWorkRefetchInterval(work({ runs: [run({ state: "FAILED" })] }), NOW)).toBe(false);
     expect(agentWorkRefetchInterval(undefined, NOW)).toBe(false);
+  });
+});
+
+describe("agentRunsRefetchInterval", () => {
+  const row = (state: AgentRunListResponse["state"]): AgentRunListResponse => ({
+    id: `run-${state}`,
+    kind: "BUILD",
+    state,
+    agentUserId: "agent-1",
+    createdAt: "2026-12-01T11:00:00Z",
+    waiting: false,
+  });
+
+  test("reads the list again while a run on the page is queued or running", () => {
+    expect(agentRunsRefetchInterval([row("SUCCEEDED"), row("QUEUED")])).toBe(AGENT_WORK_POLL_MS);
+    expect(agentRunsRefetchInterval([row("RUNNING")])).toBe(AGENT_WORK_POLL_MS);
+  });
+
+  test("stops once every run on the page ended, and before the first answer", () => {
+    expect(agentRunsRefetchInterval([row("FAILED"), row("CANCELLED")])).toBe(false);
+    expect(agentRunsRefetchInterval([])).toBe(false);
+    expect(agentRunsRefetchInterval(undefined)).toBe(false);
   });
 });

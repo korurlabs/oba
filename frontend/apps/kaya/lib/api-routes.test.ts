@@ -75,6 +75,7 @@ describe("plan routes", () => {
 
 describe("agent run routes", () => {
   test("the runs of a ticket sit under its board and ticket", () => {
+    expect(API_ROUTES.agentRuns.list).toBe("/kaya/runs");
     expect(API_ROUTES.agentRuns.ticket("b-1", "t-1")).toBe("/kaya/runs/boards/b-1/tickets/t-1");
     expect(API_ROUTES.agentRuns.start("b-1", "t-1")).toBe(
       "/kaya/runs/boards/b-1/tickets/t-1/start"
