@@ -22,7 +22,7 @@ public record AgentRunFinishRequest(
                 + "refused for every other run", nullable = true,
                 example = "https://github.com/korurlabs/sandbox/pull/42")
         @Size(max = AgentRunConstant.MAX_PULL_REQUEST_URL_LENGTH,
-                message = "Pull request URL must be at most 300 characters")
+                message = AgentRunConstant.PULL_REQUEST_URL_SIZE_MESSAGE)
         String pullRequestUrl
 ) {
 }

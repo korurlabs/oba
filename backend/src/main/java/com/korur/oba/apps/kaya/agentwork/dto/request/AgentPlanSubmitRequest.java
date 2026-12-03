@@ -25,25 +25,25 @@ public record AgentPlanSubmitRequest(
         @Schema(description = "Repository as owner/name, an active GitHub repository of the organization's "
                 + "Kaya repository list",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "korurlabs/sandbox")
-        @NotBlank(message = "Repository is required")
-        @Size(max = AgentRunConstant.MAX_REPOSITORY_LENGTH, message = "Repository must be at most 200 characters")
+        @NotBlank(message = AgentRunConstant.REPOSITORY_REQUIRED_MESSAGE)
+        @Size(max = AgentRunConstant.MAX_REPOSITORY_LENGTH, message = AgentRunConstant.REPOSITORY_SIZE_MESSAGE)
         String repository,
 
         @Schema(description = "Plan text, 1 to 200,000 characters", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "1. Add the lookup that ignores case.\n2. Cover it with a unit test.")
-        @NotBlank(message = "Plan content is required")
+        @NotBlank(message = AgentRunConstant.PLAN_CONTENT_REQUIRED_MESSAGE)
         @Size(max = AgentRunConstant.MAX_PLAN_CONTENT_LENGTH,
-                message = "Plan content must be at most 200000 characters")
+                message = AgentRunConstant.PLAN_CONTENT_SIZE_MESSAGE)
         String content,
 
         // Paths or directory prefixes relative to the repository root; a trailing slash marks a prefix.
         @Schema(description = "Paths or directory prefixes the build will touch, relative to the repository root, "
                 + "1 to 200 entries of at most 500 characters", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "[\"backend/src/main/java/com/example/\", \"README.md\"]")
-        @NotEmpty(message = "File scope is required")
-        @Size(max = AgentRunConstant.MAX_FILE_SCOPE_ENTRIES, message = "File scope must have at most 200 entries")
-        List<@NotBlank(message = "A file scope entry must not be blank")
+        @NotEmpty(message = AgentRunConstant.FILE_SCOPE_REQUIRED_MESSAGE)
+        @Size(max = AgentRunConstant.MAX_FILE_SCOPE_ENTRIES, message = AgentRunConstant.FILE_SCOPE_SIZE_MESSAGE)
+        List<@NotBlank(message = AgentRunConstant.FILE_SCOPE_ENTRY_BLANK_MESSAGE)
              @Size(max = AgentRunConstant.MAX_FILE_SCOPE_PATH_LENGTH,
-                     message = "A file scope entry must be at most 500 characters") String> fileScope
+                     message = AgentRunConstant.FILE_SCOPE_ENTRY_SIZE_MESSAGE) String> fileScope
 ) {
 }

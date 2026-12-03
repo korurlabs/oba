@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 
 /**
  * Request payload of a person's Start of a plan run on the ticket's runs in Kaya.
@@ -19,7 +20,7 @@ public record AgentRunStartByUserRequest(
 
         @Schema(description = "The assigned agent that makes the plan", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "3fa85f64-5717-4562-b3fc-2c963f66afa6")
-        @NotNull(message = "Agent user id is required")
+        @NotNull(message = AgentRunConstant.AGENT_USER_ID_REQUIRED_MESSAGE)
         UUID agentUserId
 ) {
 }

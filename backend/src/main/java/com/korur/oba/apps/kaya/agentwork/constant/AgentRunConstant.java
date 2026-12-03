@@ -103,6 +103,42 @@ public final class AgentRunConstant {
      */
     public static final int MAX_PULL_REQUEST_URL_LENGTH = 300;
 
+    // ── Validation messages ─────────────────────────────────────────────────
+    // A message that names a limit reads it from the length above that its check uses, so the text a
+    // client sees cannot drift from the limit it is held to.
+
+    public static final String REPOSITORY_REQUIRED_MESSAGE = "Repository is required";
+    public static final String REPOSITORY_SIZE_MESSAGE =
+            "Repository must be at most " + MAX_REPOSITORY_LENGTH + " characters";
+    public static final String BRANCH_REQUIRED_MESSAGE = "Branch is required";
+    public static final String BRANCH_SIZE_MESSAGE = "Branch must be at most " + MAX_HEAD_BRANCH_LENGTH + " characters";
+    public static final String PLAN_CONTENT_REQUIRED_MESSAGE = "Plan content is required";
+    public static final String PLAN_CONTENT_SIZE_MESSAGE =
+            "Plan content must be at most " + MAX_PLAN_CONTENT_LENGTH + " characters";
+    public static final String FILE_SCOPE_REQUIRED_MESSAGE = "File scope is required";
+    public static final String FILE_SCOPE_SIZE_MESSAGE =
+            "File scope must have at most " + MAX_FILE_SCOPE_ENTRIES + " entries";
+    public static final String FILE_SCOPE_ENTRY_BLANK_MESSAGE = "A file scope entry must not be blank";
+    public static final String FILE_SCOPE_ENTRY_SIZE_MESSAGE =
+            "A file scope entry must be at most " + MAX_FILE_SCOPE_PATH_LENGTH + " characters";
+    public static final String SESSION_ID_REQUIRED_MESSAGE = "Session ID is required";
+    public static final String SESSION_ID_SIZE_MESSAGE =
+            "Session ID must be at most " + MAX_SESSION_ID_LENGTH + " characters";
+    public static final String SESSION_URL_SIZE_MESSAGE =
+            "Session URL must be at most " + MAX_SESSION_URL_LENGTH + " characters";
+    public static final String SESSION_URL_FORMAT_MESSAGE = "Session URL must be an HTTPS URL without spaces";
+    public static final String RELEASE_NUMBER_MIN_MESSAGE = "Release number must be at least 1";
+    public static final String FAILURE_REASON_REQUIRED_MESSAGE = "Reason is required";
+    public static final String FAILURE_REASON_SIZE_MESSAGE =
+            "Reason must be at most " + MAX_FAILURE_REASON_LENGTH + " characters";
+    public static final String FAILURE_REASON_FORMAT_MESSAGE =
+            "Reason must be upper-case letters, digits and underscores, starting with a letter";
+    public static final String FAILURE_DETAIL_SIZE_MESSAGE =
+            "Detail must be at most " + MAX_FAILURE_DETAIL_LENGTH + " characters";
+    public static final String PULL_REQUEST_URL_SIZE_MESSAGE =
+            "Pull request URL must be at most " + MAX_PULL_REQUEST_URL_LENGTH + " characters";
+    public static final String AGENT_USER_ID_REQUIRED_MESSAGE = "Agent user id is required";
+
     // ── Configuration ───────────────────────────────────────────────────────
 
     /**

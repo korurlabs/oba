@@ -22,15 +22,15 @@ public record AgentRunFailRequest(
 
         @Schema(description = "Reason code in upper case, at most 64 characters",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "VERIFICATION_FAILED")
-        @NotBlank(message = "Reason is required")
-        @Size(max = AgentRunConstant.MAX_FAILURE_REASON_LENGTH, message = "Reason must be at most 64 characters")
+        @NotBlank(message = AgentRunConstant.FAILURE_REASON_REQUIRED_MESSAGE)
+        @Size(max = AgentRunConstant.MAX_FAILURE_REASON_LENGTH, message = AgentRunConstant.FAILURE_REASON_SIZE_MESSAGE)
         @Pattern(regexp = "^[A-Z][A-Z0-9_]*$",
-                message = "Reason must be upper-case letters, digits and underscores, starting with a letter")
+                message = AgentRunConstant.FAILURE_REASON_FORMAT_MESSAGE)
         String reason,
 
         @Schema(description = "What went wrong, at most 2,000 characters", nullable = true,
                 example = "mvn verify still fails after three fix attempts: AgentRunIT.start_twoSessions")
-        @Size(max = AgentRunConstant.MAX_FAILURE_DETAIL_LENGTH, message = "Detail must be at most 2000 characters")
+        @Size(max = AgentRunConstant.MAX_FAILURE_DETAIL_LENGTH, message = AgentRunConstant.FAILURE_DETAIL_SIZE_MESSAGE)
         String detail
 ) {
 }

@@ -132,13 +132,13 @@ public class AgentRunController {
             @Parameter(description = "Repository the push goes to, as owner/name in any case",
                     example = "korurlabs/sandbox")
             @RequestParam
-            @NotBlank(message = "Repository is required")
-            @Size(max = AgentRunConstant.MAX_REPOSITORY_LENGTH, message = "Repository must be at most 200 characters")
+            @NotBlank(message = AgentRunConstant.REPOSITORY_REQUIRED_MESSAGE)
+            @Size(max = AgentRunConstant.MAX_REPOSITORY_LENGTH, message = AgentRunConstant.REPOSITORY_SIZE_MESSAGE)
             String repository,
             @Parameter(description = "Branch the push goes to", example = "claude/ops-12")
             @RequestParam
-            @NotBlank(message = "Branch is required")
-            @Size(max = AgentRunConstant.MAX_HEAD_BRANCH_LENGTH, message = "Branch must be at most 255 characters")
+            @NotBlank(message = AgentRunConstant.BRANCH_REQUIRED_MESSAGE)
+            @Size(max = AgentRunConstant.MAX_HEAD_BRANCH_LENGTH, message = AgentRunConstant.BRANCH_SIZE_MESSAGE)
             String branch) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PUSH_ALLOWANCE_REQUEST);
 
