@@ -10,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.pullrequestapproval.constant.listener.PullRequestPusherListenerLogConstant.*;
+
 import com.korur.oba.apps.kazan.pullrequestapproval.constant.PullRequestApprovalConstant;
 import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestPusherAction;
 import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestPusherService;
@@ -19,8 +21,6 @@ import com.korur.oba.connect.github.properties.GithubProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-
-import static com.korur.oba.apps.kazan.pullrequestapproval.constant.listener.PullRequestPusherListenerLogConstant.*;
 
 /**
  * Records who opened or pushed to a pull request, from the GitHub deliveries the webhook publishes, so the

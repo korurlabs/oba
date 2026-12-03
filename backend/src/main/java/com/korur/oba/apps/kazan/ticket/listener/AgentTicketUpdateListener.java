@@ -11,6 +11,8 @@ import lombok.RequiredArgsConstructor;
 import java.util.Optional;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.ticket.constant.listener.AgentTicketUpdateListenerLogConstant.*;
+
 import com.korur.oba.apps.kazan.comment.service.CommentService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
@@ -21,8 +23,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.event.AgentTicketUpdateRequestedEvent;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
-
-import static com.korur.oba.apps.kazan.ticket.constant.listener.AgentTicketUpdateListenerLogConstant.*;
 
 /**
  * Writes on a ticket what agent work reports about an agent's run: a move of the ticket and a comment, both

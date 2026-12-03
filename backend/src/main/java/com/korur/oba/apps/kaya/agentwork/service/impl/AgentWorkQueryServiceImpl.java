@@ -26,6 +26,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServiceLogConstant.*;
+
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
@@ -62,8 +64,6 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
-
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServiceLogConstant.*;
 
 /**
  * Implementation of the read behind the ticket's runs in Kaya.

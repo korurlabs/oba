@@ -15,6 +15,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentTicketServiceLogConstant.*;
+
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicketAssignee;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentTicketAssigneeRepository;
@@ -26,8 +28,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.service.UserQueryService;
-
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentTicketServiceLogConstant.*;
 
 /**
  * Implementation of Kaya's copy of agent tickets. The ticket app locks the ticket's row before it

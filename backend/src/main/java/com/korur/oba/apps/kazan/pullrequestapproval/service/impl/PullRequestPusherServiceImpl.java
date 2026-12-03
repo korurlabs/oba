@@ -12,14 +12,14 @@ import java.time.Clock;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.pullrequestapproval.constant.service.PullRequestPusherServiceLogConstant.*;
+
 import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestPusherAction;
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestPusherRepository;
 import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestPusherService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-
-import static com.korur.oba.apps.kazan.pullrequestapproval.constant.service.PullRequestPusherServiceLogConstant.*;
 
 /**
  * Implementation of the pusher record. The insert skips a delivery ID that is stored already, so

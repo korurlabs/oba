@@ -12,6 +12,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kaya.agentwork.constant.helper.AgentRunTicketReporterLogConstant.*;
+
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -20,8 +22,6 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentTicketUpdateRequestedEvent;
 import com.korur.oba.shrine.identity.service.UserQueryService;
-
-import static com.korur.oba.apps.kaya.agentwork.constant.helper.AgentRunTicketReporterLogConstant.*;
 
 /**
  * Decides what an agent's run and its pull request report on the ticket, a comment and a status move, both

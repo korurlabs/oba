@@ -20,6 +20,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullRequestServiceLogConstant.*;
+
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
@@ -47,8 +49,6 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
-
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullRequestServiceLogConstant.*;
 
 /**
  * Implementation of the loop on the pull requests agent runs opened.

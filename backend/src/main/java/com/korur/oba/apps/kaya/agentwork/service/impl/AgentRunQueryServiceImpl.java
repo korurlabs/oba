@@ -14,6 +14,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant.*;
+
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
@@ -47,8 +49,6 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
-
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant.*;
 
 /**
  * Implementation of agent run read operations.

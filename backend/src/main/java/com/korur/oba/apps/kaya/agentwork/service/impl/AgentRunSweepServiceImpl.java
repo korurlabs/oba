@@ -21,6 +21,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant.*;
+
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
@@ -49,8 +51,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
-
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant.*;
 
 /**
  * Implementation of the sweep of agent runs. Every run is changed in its own short transaction by

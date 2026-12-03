@@ -11,13 +11,13 @@ import lombok.RequiredArgsConstructor;
 import java.util.UUID;
 
 // 4. Internal
+import static com.korur.oba.apps.kazan.pullrequestapproval.constant.service.PullRequestRunLinkServiceLogConstant.*;
+
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.AgentRunOwnerRepository;
 import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestRunLinkService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-
-import static com.korur.oba.apps.kazan.pullrequestapproval.constant.service.PullRequestRunLinkServiceLogConstant.*;
 
 /**
  * Implementation of the agent run copy. Both writes are one statement that skips or updates a run stored
