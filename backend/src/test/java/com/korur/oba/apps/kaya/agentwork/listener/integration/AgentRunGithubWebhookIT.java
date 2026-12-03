@@ -237,7 +237,9 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     /**
      * Records that a build run of an agent of the GitHub App's organization opened pull request
      * NUMBER of the repository for a ticket, after an approved plan, linked on head FIRST_SHA; returns
-     * the pull request.
+     * the pull request. Its push allowance lies in the future, so every move in these tests counts as
+     * allowed: a move without an allowance writes a ticket comment, which needs the ticket's backlog that
+     * this fixture does not create.
      */
     private UUID openedByAgentRun(String repository) {
         UUID organization = GITHUB_WEBHOOK_ORGANIZATION_ID;
@@ -272,8 +274,8 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         return jdbcTemplate.queryForObject("""
                 INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                               repository_full_name, number, url, head_branch,
-                                                              head_sha)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'claude/menu', ?)
+                                                              head_sha, push_allowed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'claude/menu', ?, now() + interval '1 day')
                 RETURNING id
                 """, UUID.class, organization, ticket, plan, buildRun, repository, NUMBER,
                 "https://github.com/" + repository + "/pull/" + NUMBER, FIRST_SHA);
