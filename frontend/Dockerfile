@@ -14,6 +14,12 @@
 ARG BASE_IMAGE=docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
 FROM ${BASE_IMAGE}
 
+# The pinned base image is not rebuilt each time Alpine publishes a security
+# fix, so its packages fall behind (busybox, OpenSSL). Upgrading them here gives
+# every build the current Alpine fixes; the digest pin still fixes the Java or
+# Node.js release.
+RUN apk upgrade --no-cache
+
 # The standalone server runs on node alone. The base image also ships npm, npx,
 # corepack and Yarn, which nothing in the container runs, and the packages they
 # bundle carry vulnerabilities of their own that a scan of the image reports.
