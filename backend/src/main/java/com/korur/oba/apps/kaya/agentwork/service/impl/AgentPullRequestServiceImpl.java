@@ -75,7 +75,9 @@ import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
  * configuration is recorded for good: the agent's pushes are refused from then on. A move with no
  * push allowance given since the move before it is recorded too, since the agent's session asks for
  * one before each push. Each record gets one ticket comment and a failing check run on its head and
- * on every later head.
+ * on every later head. A head whose files cannot be read is recorded as not checked instead of moved,
+ * which refuses the agent's pushes until a sweep reads the head GitHub shows, so the guards and the
+ * push cap never stop holding while GitHub cannot be read.
  */
 @Service
 @RequiredArgsConstructor
@@ -108,11 +110,21 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         if (id.isEmpty() || headSha == null || !githubClient.isEnabledFor(organizationId)) {
             return false;
         }
-        // The files of exactly the pushed head are read before the change step. A read that fails is thrown
-        // and the head does not move, so no head counts without its check; the next sweep moves the head to
-        // what GitHub shows and reads that head's files then.
-        HeadFiles files = readHeadFiles(repositoryFullName, baseRef, headSha);
-        return movedHead(id.get(), deliveryId, before, headSha, files);
+        // The files of exactly the pushed head are read before the change step, so no head counts without its
+        // check. When the read fails, the head does not move and is recorded as not checked instead, which
+        // refuses the agent's pushes until a sweep has read the head GitHub shows: the push cap and the agent
+        // configuration check keep holding while GitHub cannot be read.
+        HeadFiles files;
+        try {
+            files = readHeadFiles(repositoryFullName, baseRef, headSha);
+        } catch (RuntimeException exception) {
+            // Not thrown on: the delivery is answered as handled, so the listeners after this one still run for
+            // it. GitHub does not send a failed delivery again on its own, so a 500 would retry nothing; the
+            // sweep retries the read.
+            recordHeadNotChecked(id.get(), repositoryFullName, number, headSha, exception);
+            return false;
+        }
+        return movedHead(id.get(), deliveryId, before, headSha, files, null);
     }
 
     @Override
@@ -146,6 +158,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             return;
         }
         AgentPullRequest snapshot = found.get();
+        // The record of a head that could not be checked, as it stood before GitHub is read: a read in this pass
+        // may clear only that record, not one a delivery writes while GitHub is being read.
+        String notCheckedBeforeRead = snapshot.getNotCheckedHeadSha();
         Optional<GithubPullRequestPayload> onGithub =
                 githubClient.getPullRequest(snapshot.getRepositoryFullName(), snapshot.getNumber());
         // GitHub has no pull request with this number in the repository any more. The row is left open and
@@ -169,12 +184,19 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         if (headSha != null && !headSha.equalsIgnoreCase(snapshot.getHeadSha())) {
             // A push whose webhook never reached Kaya, or was dropped as out of order: GitHub shows another
             // head than the one recorded. The sweep settles the head GitHub shows, counted as one push however
-            // many pushes it took, and checks that head as a webhook push would have been checked.
-            moveToNewerHead(snapshot, baseRef, headSha);
-        } else if (headSha != null && snapshot.getAgentConfigHeadSha() == null) {
+            // many pushes it took, and checks that head as a webhook push would have been checked. When GitHub
+            // cannot be read for that head, it is recorded as not checked and this pass ends here, so CI is not
+            // judged on a head GitHub has moved past.
+            if (!moveToNewerHead(snapshot, baseRef, headSha, notCheckedBeforeRead)) {
+                return;
+            }
+        } else if (headSha != null
+                && (snapshot.getAgentConfigHeadSha() == null || notCheckedBeforeRead != null)) {
             // The head did not move. It is still read while no head was found changing agent configuration,
-            // because the head recorded when the run finished never went through a move and its check.
-            checkAgentConfiguration(snapshot, baseRef, headSha);
+            // because the head recorded when the run finished never went through a move and its check. It is
+            // also read while a head GitHub reported earlier could not be checked: GitHub now shows the recorded
+            // head again, and this read of it is the retry that lets the agent push again.
+            checkAgentConfiguration(snapshot, baseRef, headSha, notCheckedBeforeRead);
         }
         // A finished workflow run's webhook can be missed as well, so each sweep also judges the head; this
         // reads GitHub only while the head still waits for its verdict.
@@ -194,26 +216,57 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * Moves the recorded head to the head GitHub shows, unless GitHub says that head is not newer. A
      * pull request read on GitHub can show an older head than one a webhook recorded a moment before;
      * moving back to it would count a push twice and judge an old commit.
+     *
+     * @return false when GitHub could not be read for its head, which is then recorded as not checked
      */
-    private void moveToNewerHead(AgentPullRequest snapshot, String baseRef, String headSha) {
+    private boolean moveToNewerHead(AgentPullRequest snapshot, String baseRef, String headSha,
+                                    String notCheckedBeforeRead) {
         String recordedHeadSha = snapshot.getHeadSha();
-        if (recordedHeadSha != null) {
-            Optional<GithubComparisonPayload> direction =
-                    githubApprovalsClient.compareCommits(snapshot.getRepositoryFullName(), recordedHeadSha, headSha);
-            // "behind": every commit of GitHub's head is already in the recorded head, so it is older.
-            // "identical": the same commit spelled another way. Both leave the head where it is. "ahead" and
-            // "diverged" (a force-push) move it, and so does a comparison GitHub cannot make, because the
-            // recorded commit is gone and only GitHub's head is left to check.
-            if (direction.isPresent() && isNotNewer(direction.get().status())) {
-                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_NOT_NEWER, snapshot.getId(),
-                        snapshot.getNumber(), recordedHeadSha, headSha, direction.get().status());
-                return;
+        boolean newer;
+        HeadFiles files = null;
+        try {
+            newer = recordedHeadSha == null || isNewer(snapshot, recordedHeadSha, headSha);
+            if (newer) {
+                files = readHeadFiles(snapshot.getRepositoryFullName(), baseRef, headSha);
             }
+        } catch (RuntimeException exception) {
+            // Either read failing leaves GitHub's head unchecked. Recording it refuses the agent's pushes until
+            // a later sweep reads it; the error is logged with the record, so it is not thrown on to the sweep.
+            recordHeadNotChecked(snapshot.getId(), snapshot.getRepositoryFullName(), snapshot.getNumber(), headSha,
+                    exception);
+            return false;
         }
-        HeadFiles files = readHeadFiles(snapshot.getRepositoryFullName(), baseRef, headSha);
+        if (!newer) {
+            // The recorded head stays. While a head GitHub reported earlier could not be checked, the recorded
+            // head is read again as an unmoved head is, because a sweep that never reads anything would never
+            // let the agent push again.
+            if (notCheckedBeforeRead != null) {
+                checkAgentConfiguration(snapshot, baseRef, recordedHeadSha, notCheckedBeforeRead);
+            }
+            return true;
+        }
         // The recorded head the comparison started from is passed as the head before the move, so a push a
         // webhook recorded since is never moved back to the head this sweep read.
-        movedHead(snapshot.getId(), null, recordedHeadSha, headSha, files);
+        movedHead(snapshot.getId(), null, recordedHeadSha, headSha, files, notCheckedBeforeRead);
+        return true;
+    }
+
+    /**
+     * Whether GitHub's head is newer than the recorded one.
+     */
+    private boolean isNewer(AgentPullRequest snapshot, String recordedHeadSha, String headSha) {
+        Optional<GithubComparisonPayload> direction =
+                githubApprovalsClient.compareCommits(snapshot.getRepositoryFullName(), recordedHeadSha, headSha);
+        // "behind": every commit of GitHub's head is already in the recorded head, so it is older.
+        // "identical": the same commit spelled another way. Both leave the head where it is. "ahead" and
+        // "diverged" (a force-push) move it, and so does a comparison GitHub cannot make, because the
+        // recorded commit is gone and only GitHub's head is left to check.
+        if (direction.isPresent() && isNotNewer(direction.get().status())) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_NOT_NEWER, snapshot.getId(),
+                    snapshot.getNumber(), recordedHeadSha, headSha, direction.get().status());
+            return false;
+        }
+        return true;
     }
 
     // ── Changes, each in its own transaction ────────────────────────────────
@@ -223,8 +276,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * the failing check runs the records call for on that head. A check run post that fails is thrown
      * after the move committed and is not tried again for this head: the records already hold, and the
      * ticket comments already tell a person.
+     *
+     * @param notCheckedBeforeRead the head recorded as not checked when the sweep began to read GitHub; null
+     *                             for a delivery
      */
-    private boolean movedHead(UUID id, String deliveryId, String before, String headSha, HeadFiles files) {
+    private boolean movedHead(UUID id, String deliveryId, String before, String headSha, HeadFiles files,
+                              String notCheckedBeforeRead) {
         HeadMove move = transactionTemplate.execute((TransactionStatus status) -> {
             AgentPullRequest pullRequest = lockOpen(id);
             // Nothing moved when the pull request is no longer open, GitHub named no head, or the head is the
@@ -259,6 +316,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_MOVED, id, pullRequest.getNumber(), headSha);
             recordAgentConfiguration(pullRequest, headSha, files);
             recordUncheckedPush(pullRequest, headSha, previousMoveAt);
+            clearNotCheckedHead(pullRequest, headSha, notCheckedBeforeRead);
             // Every push GitHub reports after the pull request was linked counts once: the delivery check
             // above drops a redelivery, and the count lives here, so a rebuilt cloud VM cannot reset it.
             pullRequest.setFixRunsUsed(pullRequest.getFixRunsUsed() + 1);
@@ -296,6 +354,29 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         }
         postGuardChecks(id, move.repositoryFullName(), headSha, move.agentConfiguration(), move.uncheckedPush());
         return true;
+    }
+
+    /**
+     * Records that GitHub reported a head Kaya could not check, and logs the failure as an error, the route
+     * by which a failing GitHub call reaches a person. The head does not move and the push does not count.
+     * The record is committed in its own transaction, so no later failure rolls it back, and it refuses the
+     * agent's pushes until a sweep has read the head GitHub shows.
+     */
+    private void recordHeadNotChecked(UUID id, String repositoryFullName, int number, String headSha,
+                                      RuntimeException cause) {
+        loggingService.error(LOG_PREFIX, LogLayer.SERVICE, HEAD_NOT_CHECKED, cause, id, number, repositoryFullName,
+                headSha);
+        transactionTemplate.executeWithoutResult((TransactionStatus status) -> {
+            AgentPullRequest pullRequest = lockOpen(id);
+            // An ended pull request takes no more pushes, and the recorded head is no new head: it was checked
+            // when it moved there, or it is the head the run finished on, which the sweep reads.
+            if (pullRequest == null || headSha.equalsIgnoreCase(pullRequest.getHeadSha())) {
+                return;
+            }
+            // The latest head that could not be checked is kept: one is enough to refuse the agent's pushes, and
+            // the sweep reads whatever head GitHub shows by then.
+            pullRequest.setNotCheckedHeadSha(headSha);
+        });
     }
 
     private boolean ended(UUID id, String deliveryId, boolean merged) {
@@ -389,9 +470,11 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * As with the conflict report, the files are read without a lock, the head is recorded and the ticket
      * commented in one transaction, and the check run is posted after the commit. A post that fails is
      * thrown to the sweep, which logs it as an error, and is not tried again for this head: the record
-     * already refuses the pushes and the comment already tells a person.
+     * already refuses the pushes and the comment already tells a person. A read that succeeds also clears
+     * the record of a head that could not be checked, and a read that fails is thrown and leaves it.
      */
-    private void checkAgentConfiguration(AgentPullRequest snapshot, String baseRef, String headSha) {
+    private void checkAgentConfiguration(AgentPullRequest snapshot, String baseRef, String headSha,
+                                         String notCheckedBeforeRead) {
         HeadFiles files = readHeadFiles(snapshot.getRepositoryFullName(), baseRef, headSha);
         Boolean found = transactionTemplate.execute((TransactionStatus status) -> {
             // The files were read without a lock. A push that came in since moved the head, and that move ran
@@ -400,6 +483,7 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             if (pullRequest == null || !headSha.equalsIgnoreCase(pullRequest.getHeadSha())) {
                 return false;
             }
+            clearNotCheckedHead(pullRequest, headSha, notCheckedBeforeRead);
             return recordAgentConfiguration(pullRequest, headSha, files);
         });
         if (Boolean.TRUE.equals(found)) {
@@ -537,6 +621,22 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         agentOf(pullRequest).ifPresent((UUID agentUserId) -> agentRunTicketReporter.comment(
                 pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
                 String.format(AgentPullRequestConstant.COMMENT_UNCHECKED_PUSH, pullRequest.getNumber(), headSha)));
+    }
+
+    /**
+     * Clears the record of a head that could not be checked, now that a head was read whole on GitHub. The
+     * record goes when it names the head just read, or when it was already set before GitHub was read, since
+     * the head GitHub showed then has now been checked. A record a delivery wrote for another head while
+     * GitHub was being read stays, so a push GitHub reported during the read is never let through unchecked;
+     * the next sweep reads it.
+     */
+    private static void clearNotCheckedHead(AgentPullRequest pullRequest, String checkedHeadSha,
+                                            String notCheckedBeforeRead) {
+        String notCheckedHeadSha = pullRequest.getNotCheckedHeadSha();
+        if (notCheckedHeadSha != null && (notCheckedHeadSha.equalsIgnoreCase(checkedHeadSha)
+                || notCheckedHeadSha.equalsIgnoreCase(notCheckedBeforeRead))) {
+            pullRequest.setNotCheckedHeadSha(null);
+        }
     }
 
     private void applyVerdict(AgentPullRequest pullRequest, AgentPullRequestCiState verdict, UUID agentUserId) {

@@ -239,4 +239,13 @@ public class AgentPullRequest extends BaseEntity {
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "unchecked_push_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
     private String uncheckedPushHeadSha;
+
+    /**
+     * Head commit SHA GitHub last reported that Kaya could not check, because the read of its changed files
+     * failed; null while every head Kaya saw was checked. While it is set, the agent's pushes are refused;
+     * the sweep clears it once a read of the head GitHub shows succeeds.
+     */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "not_checked_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
+    private String notCheckedHeadSha;
 }

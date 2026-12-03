@@ -23,6 +23,11 @@ public enum AgentPushAllowanceReason {
     // reviews; the refusal holds for every later push to that pull request.
     AGENT_CONFIGURATION,
 
+    // GitHub reported a head of this agent's open pull request on the branch that Kaya could not check yet,
+    // or Kaya has no approvals App to check heads with. A push now would be neither counted nor checked, so
+    // the agent waits until a sweep has checked the head GitHub shows.
+    HEAD_NOT_CHECKED,
+
     // The branch is the head of another agent's open pull request, or of one whose run is gone.
     OTHER_AGENT,
 

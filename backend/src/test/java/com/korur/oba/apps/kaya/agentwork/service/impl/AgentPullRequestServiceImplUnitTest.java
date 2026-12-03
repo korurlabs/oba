@@ -387,23 +387,35 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         /**
-         * A pushed head whose files cannot be read does not move: the read fails before the change step, so a
-         * head never counts without its check, and the next sweep moves the head and reads it then.
+         * A pushed head whose files cannot be read, as when GitHub is down, does not move and does not count,
+         * so a head never counts without its check. The delivery is still handled without an error, so the
+         * webhook answers 2xx and the listeners after this one run. The pushed head is recorded as not
+         * checked, which refuses the agent's pushes until a sweep reads it, and the failure is logged as an
+         * error with the pull request and the repository.
          */
         @Test
-        void pushedHeadWhoseFilesCannotBeRead_doesNotMove() {
+        void pushedHeadWhoseFilesCannotBeRead_isRecordedAsNotCheckedAndDoesNotMove() {
+            // Arrange: the pull request is the agent's, and GitHub fails the read of the pushed head's files.
             when(agentPullRequestRepository.findIdOf(ORGANIZATION_ID, REPOSITORY, 7))
                     .thenReturn(Optional.of(pullRequest.getId()));
             when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
-            when(githubApprovalsClient.compareCommits(REPOSITORY, BASE, OTHER_SHA))
-                    .thenThrow(new IllegalStateException("GitHub did not answer"));
+            IllegalStateException failure = new IllegalStateException("GitHub did not answer");
+            when(githubApprovalsClient.compareCommits(REPOSITORY, BASE, OTHER_SHA)).thenThrow(failure);
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
 
-            assertThrows(IllegalStateException.class, () -> service.applyPush(ORGANIZATION_ID, DELIVERY_ID,
-                    REPOSITORY, 7, BASE, HEAD_SHA, OTHER_SHA));
+            // Act: no exception reaches the caller, which is what lets the webhook answer 2xx.
+            boolean moved = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, BASE, HEAD_SHA, OTHER_SHA);
 
+            // Assert: the head stays and nothing counts, but the pushed head is on record as not checked.
+            assertFalse(moved);
             assertEquals(HEAD_SHA, pullRequest.getHeadSha());
             assertEquals(0, pullRequest.getFixRunsUsed());
-            verify(agentPullRequestRepository, never()).findByIdForUpdate(any());
+            assertEquals(OTHER_SHA, pullRequest.getNotCheckedHeadSha());
+            // The error names the pull request, its number, the repository and the head, and carries the cause.
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AgentPullRequestServiceLogConstant.HEAD_NOT_CHECKED), eq(failure), eq(pullRequest.getId()),
+                    eq(7), eq(REPOSITORY), eq(OTHER_SHA));
+            // The delivery is not stored, so the sweep's later move of this head is the one that counts.
             verifyNoInteractions(agentPullRequestDeliveryRepository);
         }
 
@@ -1052,6 +1064,132 @@ class AgentPullRequestServiceImplUnitTest {
 
             assertEquals(THIRD_SHA, pullRequest.getHeadSha());
             assertEquals(0, pullRequest.getFixRunsUsed());
+        }
+
+        /**
+         * GitHub shows a newer head whose files cannot be read, as when GitHub rate-limits the approvals App.
+         * The sweep does not fail: it records that head as not checked, so the agent's pushes are refused, and
+         * leaves the recorded head and the count alone, because a head never moves or counts unchecked.
+         */
+        @Test
+        void newerHeadWhoseFilesCannotBeRead_isRecordedAsNotChecked() {
+            // Arrange: GitHub shows OTHER_SHA, newer than the recorded HEAD_SHA, but its files cannot be read.
+            stubOnGithub(OTHER_SHA, true);
+            directionOnGithub("ahead");
+            when(githubApprovalsClient.compareCommits(REPOSITORY, BASE, OTHER_SHA))
+                    .thenThrow(new IllegalStateException("GitHub rate limit"));
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+
+            // Act: no exception reaches the sweeper.
+            service.reconcile(pullRequest.getId());
+
+            // Assert: nothing moved or counted, and GitHub's head is on record as not checked.
+            assertEquals(HEAD_SHA, pullRequest.getHeadSha());
+            assertEquals(0, pullRequest.getFixRunsUsed());
+            assertEquals(OTHER_SHA, pullRequest.getNotCheckedHeadSha());
+        }
+
+        /**
+         * A delivery could not check its pushed head, and the agent's pushes were refused since. A later sweep
+         * reads GitHub again and succeeds: GitHub now shows a head two pushes past the recorded one. The head
+         * moves there, the pushes in between count as one, and the record is cleared, so the agent may push
+         * again.
+         */
+        @Test
+        void notCheckedHeadReadLater_clearsTheRecordMovesTheHeadAndCountsOnce() {
+            // Arrange: a delivery recorded OTHER_SHA as not checked. GitHub now shows THIRD_SHA, pushed after
+            // OTHER_SHA, and this time both reads answer.
+            pullRequest.setNotCheckedHeadSha(OTHER_SHA);
+            stubOnGithub(THIRD_SHA, true);
+            when(githubApprovalsClient.compareCommits(REPOSITORY, HEAD_SHA, THIRD_SHA))
+                    .thenReturn(Optional.of(comparison("ahead", true)));
+            filesOnGithub(THIRD_SHA, true, "src/App.java");
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+
+            // Act
+            service.reconcile(pullRequest.getId());
+
+            // Assert: one move to GitHub's head, counted once, and no record left to refuse the agent's pushes.
+            assertEquals(THIRD_SHA, pullRequest.getHeadSha());
+            assertEquals(1, pullRequest.getFixRunsUsed());
+            assertNull(pullRequest.getNotCheckedHeadSha());
+            assertNull(pullRequest.getAgentConfigHeadSha());
+        }
+
+        /**
+         * A head that could not be checked turns out, once a sweep reads it, to change agent configuration. The
+         * record of the unchecked head is cleared, and the head is recorded for good as changing agent
+         * configuration, so the agent's pushes stay refused, now for that reason.
+         */
+        @Test
+        void notCheckedHeadReadLaterChangingAgentConfiguration_isRecordedForGood() {
+            // Arrange: OTHER_SHA could not be checked when it was pushed; GitHub still shows it, and it changes
+            // the agents' instructions.
+            pullRequest.setNotCheckedHeadSha(OTHER_SHA);
+            stubOnGithub(OTHER_SHA, true);
+            directionOnGithub("ahead");
+            filesOnGithub(OTHER_SHA, true, "AGENTS.md");
+            stubConflictReport(true);
+
+            // Act
+            service.reconcile(pullRequest.getId());
+
+            // Assert: the head moved and counted, the unchecked record is gone and the agent configuration
+            // record took its place, with its failing check run.
+            assertEquals(OTHER_SHA, pullRequest.getHeadSha());
+            assertEquals(1, pullRequest.getFixRunsUsed());
+            assertNull(pullRequest.getNotCheckedHeadSha());
+            assertEquals(OTHER_SHA, pullRequest.getAgentConfigHeadSha());
+            verify(githubApprovalsClient).createAgentConfigurationCheckRun(REPOSITORY, OTHER_SHA,
+                    pullRequest.getId().toString());
+        }
+
+        /**
+         * A head that could not be checked was force-pushed away: GitHub shows the recorded head again. The
+         * sweep reads the recorded head, as it reads an unmoved head, and that read clears the record, so the
+         * agent may push again without a move or a count.
+         */
+        @Test
+        void notCheckedHeadGoneFromGithub_isClearedByReadingTheRecordedHead() {
+            // Arrange: OTHER_SHA is on record as not checked, but GitHub shows the recorded HEAD_SHA.
+            pullRequest.setNotCheckedHeadSha(OTHER_SHA);
+            stubOnGithub(HEAD_SHA, true);
+            filesOnGithub(HEAD_SHA, true, "src/App.java");
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+
+            // Act
+            service.reconcile(pullRequest.getId());
+
+            // Assert: the head stayed, nothing counted, and the record is gone.
+            assertEquals(HEAD_SHA, pullRequest.getHeadSha());
+            assertEquals(0, pullRequest.getFixRunsUsed());
+            assertNull(pullRequest.getNotCheckedHeadSha());
+        }
+
+        /**
+         * While the sweep reads the files of GitHub's head, a delivery for a later push fails its own read and
+         * records that later head as not checked. The sweep's move still applies, but it leaves that record,
+         * because the later head was never read: the agent's pushes stay refused until the next sweep.
+         */
+        @Test
+        void headRecordedAsNotCheckedDuringTheSweep_staysOnRecord() {
+            // Arrange: GitHub shows OTHER_SHA; while the sweep reads its files, a delivery records THIRD_SHA.
+            stubOnGithub(OTHER_SHA, true);
+            directionOnGithub("ahead");
+            when(githubApprovalsClient.compareCommits(REPOSITORY, BASE, OTHER_SHA))
+                    .thenAnswer((InvocationOnMock invocation) -> {
+                        pullRequest.setNotCheckedHeadSha(THIRD_SHA);
+                        return Optional.of(comparison("ahead", true, "src/App.java"));
+                    });
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId())).thenReturn(Optional.of(pullRequest));
+
+            // Act
+            service.reconcile(pullRequest.getId());
+
+            // Assert: the sweep moved to the head it read, and the record of the unread head stays.
+            assertEquals(OTHER_SHA, pullRequest.getHeadSha());
+            assertEquals(1, pullRequest.getFixRunsUsed());
+            assertEquals(THIRD_SHA, pullRequest.getNotCheckedHeadSha());
         }
 
         /**

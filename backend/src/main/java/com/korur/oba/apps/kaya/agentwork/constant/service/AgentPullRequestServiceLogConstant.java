@@ -45,6 +45,9 @@ public final class AgentPullRequestServiceLogConstant {
                     + "number={}, headSha={}, previousMoveAt={}, pushAllowedAt={}";
     public static final String PUSH_CHECK_RUN_NOT_CONFIGURED =
             "Push check run not posted, the approvals App is not configured: pullRequestId={}, headSha={}";
+    public static final String HEAD_NOT_CHECKED =
+            "Agent pull request head could not be checked on GitHub, the agent's pushes are refused until a sweep "
+                    + "checks it: pullRequestId={}, number={}, repository={}, headSha={}";
     public static final String HEAD_NOT_NEWER =
             "GitHub's head is not newer than the recorded one, the sweep leaves the head: pullRequestId={}, "
                     + "number={}, recordedHeadSha={}, headSha={}, status={}";

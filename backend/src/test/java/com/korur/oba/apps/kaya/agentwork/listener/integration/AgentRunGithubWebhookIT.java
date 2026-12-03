@@ -31,6 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -214,6 +215,36 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         assertThat(headOf(pullRequestId)).isEqualTo(THIRD_SHA);
         assertThat(pushesOf(pullRequestId)).isEqualTo(2);
         assertThat(deliveriesOf(pullRequestId)).isEqualTo(2);
+    }
+
+    /**
+     * A signed synchronize delivery whose pushed head cannot be read on GitHub, as when the approvals App may
+     * not read the repository's contents, is still answered 200. The head does not move and the push does not
+     * count, but the pushed head is stored as not checked, which refuses the agent's pushes until a sweep
+     * reads it. The record is committed, and the pusher listener that handles the same delivery still records
+     * who pushed.
+     */
+    @Test
+    void synchronizeDelivery_headCannotBeRead_isAnsweredOkAndRecordsTheHeadAsNotChecked() throws Exception {
+        // Arrange: GitHub refuses the read of the pushed head's files.
+        String repository = repository();
+        UUID pullRequestId = openedByAgentRun(repository);
+        doThrow(new IllegalStateException("Resource not accessible by integration"))
+                .when(githubApprovalsClient).compareCommits(repository, "main", SECOND_SHA);
+
+        // Act: deliver expects the 200 that tells GitHub the delivery was handled.
+        deliver(UUID.randomUUID().toString(), pullRequest("synchronize", repository, FIRST_SHA, SECOND_SHA));
+
+        // Assert: no move, no count, no stored delivery, and the pushed head on record as not checked.
+        assertThat(headOf(pullRequestId)).isEqualTo(FIRST_SHA);
+        assertThat(pushesOf(pullRequestId)).isZero();
+        assertThat(deliveriesOf(pullRequestId)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT not_checked_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
+                pullRequestId)).isEqualTo(SECOND_SHA);
+        // The other listener of the delivery ran too: the sender is recorded as the pusher of the head.
+        assertThat(count("SELECT count(*) FROM kazan.pull_request_pushers WHERE repository_full_name = ? "
+                + "AND head_sha = ?", repository, SECOND_SHA)).isOne();
     }
 
     // ── Deliveries ──────────────────────────────────────────────────────────

@@ -353,6 +353,8 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
             throws Exception {
         int maxPushes = agentPullRequestProperties.getMaxFixRuns();
         String pullRequestId = openPullRequestOf(agentId, maxPushes - 1);
+        // Kaya counts and checks the agent's pushes through the approvals App, so it must be configured.
+        doReturn(true).when(githubApprovalsClient).isConfigured();
 
         askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
                 .andExpect(status().isOk())
@@ -426,6 +428,7 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 List.of(new GithubPullRequestFilePayload("src/App.java", null, "modified")), true)))
                 .when(githubApprovalsClient).compareCommits(anyString(), eq("main"), anyString());
         doReturn(1L).when(githubApprovalsClient).createPushCheckRun(anyString(), anyString(), anyString());
+        doReturn(true).when(githubApprovalsClient).isConfigured();
         assertNull(pushAllowedAt(pullRequestId));
 
         askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH).andExpect(status().isOk());
@@ -443,6 +446,54 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
         assertEquals(2, jdbcTemplate.queryForObject(
                 "SELECT fix_runs_used FROM kaya.agent_pull_requests WHERE id = ?::uuid", Integer.class,
                 pullRequestId));
+    }
+
+    /**
+     * While a head GitHub reported for the agent's own open pull request could not be checked, the push is
+     * refused as HEAD_NOT_CHECKED with the pushes used, although pushes are left and the approvals App is
+     * configured. Once a sweep has read that head and cleared the record, the same question is allowed again.
+     */
+    @Test
+    void getPushAllowance_ownPullRequestWithAHeadNotChecked_isRefusedUntilTheRecordIsCleared() throws Exception {
+        // Arrange: one push used, the approvals App configured, and a head on record as not checked.
+        String pullRequestId = openPullRequestOf(agentId, 1);
+        doReturn(true).when(githubApprovalsClient).isConfigured();
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET not_checked_head_sha = ? WHERE id = ?::uuid",
+                "89abcdef0123456789abcdef0123456789abcdef", pullRequestId);
+
+        // Act and assert: refused while the record is there.
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.pushesUsed").value(1))
+                .andExpect(jsonPath("$.data.reason").value("HEAD_NOT_CHECKED"));
+
+        // A sweep that reads the head clears the record; the agent may push again.
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET not_checked_head_sha = NULL WHERE id = ?::uuid",
+                pullRequestId);
+
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(true))
+                .andExpect(jsonPath("$.data.reason").value("OWN_PULL_REQUEST"));
+    }
+
+    /**
+     * With a blank approvals App configuration, as in this test environment, Kaya can neither count nor check
+     * the agent's pushes, so the agent's own open pull request with pushes left is refused as
+     * HEAD_NOT_CHECKED instead of allowed as OWN_PULL_REQUEST.
+     */
+    @Test
+    void getPushAllowance_ownPullRequestWithoutAnApprovalsApp_isRefusedAsHeadNotChecked() throws Exception {
+        // Arrange: a clean pull request with no push used; the approvals App is left unconfigured.
+        openPullRequestOf(agentId, 0);
+
+        // Act and assert
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.pushesUsed").value(0))
+                .andExpect(jsonPath("$.data.reason").value("HEAD_NOT_CHECKED"));
     }
 
     private Object pushAllowedAt(String pullRequestId) {

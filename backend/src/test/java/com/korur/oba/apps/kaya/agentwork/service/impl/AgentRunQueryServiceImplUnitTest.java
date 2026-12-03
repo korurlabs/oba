@@ -47,6 +47,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -84,6 +85,8 @@ class AgentRunQueryServiceImplUnitTest {
     private AgentRunSessionLinker agentRunSessionLinker;
     @Mock
     private AgentPullRequestRepository agentPullRequestRepository;
+    @Mock
+    private GithubApprovalsClient githubApprovalsClient;
 
     private final AgentPullRequestProperties agentPullRequestProperties = new AgentPullRequestProperties();
 
@@ -98,7 +101,7 @@ class AgentRunQueryServiceImplUnitTest {
         service = new AgentRunQueryServiceImpl(agentRunRepository, agentTicketQueryService,
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
                 userQueryService, new AgentRunValidator(loggingService), agentRunSessionLinker,
-                agentPullRequestRepository, agentPullRequestProperties, loggingService);
+                agentPullRequestRepository, agentPullRequestProperties, githubApprovalsClient, loggingService);
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
     }
 
@@ -357,6 +360,7 @@ class AgentRunQueryServiceImplUnitTest {
     void findPushAllowance_ownPullRequestWithPushesLeft_allowsItAndReportsThePushesUsed() {
         User agent = agentIn(organizationId);
         branchHas(openPullRequestOf(agent.getId(), MAX_PUSHES - 1));
+        when(githubApprovalsClient.isConfigured()).thenReturn(true);
 
         assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
                 .isEqualTo(new AgentPushAllowanceResponse(true, MAX_PUSHES - 1, MAX_PUSHES,
@@ -391,6 +395,43 @@ class AgentRunQueryServiceImplUnitTest {
         assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 1, MAX_PUSHES,
                         AgentPushAllowanceReason.AGENT_CONFIGURATION));
+    }
+
+    /**
+     * The agent's own open pull request with pushes left, but with a head GitHub reported that Kaya could
+     * not check, refuses the push as HEAD_NOT_CHECKED: that head was neither counted nor checked, so one
+     * more push could go past the cap or bring in agent configuration unseen.
+     */
+    @Test
+    void findPushAllowance_ownPullRequestWithAHeadNotChecked_refusesItAsHeadNotChecked() {
+        // Arrange: one push used of three, and a later head GitHub reported is on record as not checked.
+        User agent = agentIn(organizationId);
+        AgentPullRequest pullRequest = openPullRequestOf(agent.getId(), 1);
+        pullRequest.setNotCheckedHeadSha(AgentPullRequestMocks.OTHER_SHA);
+        branchHas(pullRequest);
+
+        // Act and assert: refused, with the pushes used so far for the hook's message.
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 1, MAX_PUSHES,
+                        AgentPushAllowanceReason.HEAD_NOT_CHECKED));
+    }
+
+    /**
+     * With no approvals App configured, Kaya cannot read any head's files, so it can neither count the
+     * agent's pushes nor check them for agent configuration. The agent's own open pull request with pushes
+     * left is then refused as HEAD_NOT_CHECKED instead of allowed as OWN_PULL_REQUEST.
+     */
+    @Test
+    void findPushAllowance_approvalsAppNotConfigured_refusesTheOwnPullRequestAsHeadNotChecked() {
+        // Arrange: a clean pull request with pushes left, but the approvals App's configuration is blank.
+        User agent = agentIn(organizationId);
+        branchHas(openPullRequestOf(agent.getId(), 0));
+        when(githubApprovalsClient.isConfigured()).thenReturn(false);
+
+        // Act and assert: refused, where a configured App would allow it.
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
+                        AgentPushAllowanceReason.HEAD_NOT_CHECKED));
     }
 
     /**
@@ -496,6 +537,7 @@ class AgentRunQueryServiceImplUnitTest {
     void findPushAllowance_allowance_isLoggedAtDebugOnly() {
         User agent = agentIn(organizationId);
         branchHas(openPullRequestOf(agent.getId(), 0));
+        when(githubApprovalsClient.isConfigured()).thenReturn(true);
 
         service.findPushAllowance(agent, REPOSITORY, BRANCH);
 

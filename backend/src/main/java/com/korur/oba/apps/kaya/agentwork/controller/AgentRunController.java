@@ -113,7 +113,8 @@ public class AgentRunController {
             description = "Tells the calling agent whether it may push to a branch, and why: allowed on the head of "
                     + "the agent's own open pull request while it has pushes left, and on the branch of a running run "
                     + "of the agent before its pull request is open; refused once the agent's pull request changed "
-                    + "agent configuration on any head, on another agent's pull request and on any other branch. A "
+                    + "agent configuration on any head, while a head of it could not be checked on GitHub yet or no "
+                    + "approvals App is configured, on another agent's pull request and on any other branch. A "
                     + "caller that is not an agent is allowed. An allowance on the agent's own pull request is "
                     + "recorded on it, so a later push without one is noticed")
     @ApiResponses(value = {

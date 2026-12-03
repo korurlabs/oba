@@ -123,6 +123,16 @@
 --       not refuse pushes for it; it comments on the ticket once and posts a
 --       failing check run on that head and on every later head. NULL on every
 --       existing row and while every counted head move was allowed.
+--   kaya.agent_pull_requests.not_checked_head_sha holds the head commit
+--       GitHub last reported for the pull request when oba could not check
+--       it: the call that lists its changed files failed, for example because
+--       GitHub was down or the App lacks the permission. The head does not
+--       move and the push does not count, but this row is committed, and oba
+--       refuses the agent's pushes to the pull request while it is set, so
+--       the push cap and the agent configuration check cannot be passed by
+--       pushing while GitHub cannot be read. The sweep reads the head again
+--       every few minutes and clears the column once a read succeeds. NULL on
+--       every existing row and while every head oba saw was checked.
 --   kaya.agent_pull_request_deliveries records each GitHub webhook delivery
 --       that changed a pull request an agent run opened: a push, a merge or
 --       close, or a finished workflow run.
@@ -269,7 +279,8 @@ ALTER TABLE kaya.agent_pull_requests
     ADD COLUMN conflict_head_sha CHAR(40),
     ADD COLUMN agent_config_head_sha CHAR(40),
     ADD COLUMN push_allowed_at TIMESTAMP WITH TIME ZONE,
-    ADD COLUMN unchecked_push_head_sha CHAR(40);
+    ADD COLUMN unchecked_push_head_sha CHAR(40),
+    ADD COLUMN not_checked_head_sha CHAR(40);
 
 -- =====================================================
 -- 9. Identify AGENT plans by their ticket

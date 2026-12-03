@@ -28,8 +28,10 @@ public interface AgentPullRequestService {
      * Before the head moves, the files the new head changes against the base branch are read on GitHub;
      * a head that changes agent configuration is recorded for good, and a push with no push allowance
      * since the head last moved is recorded as unchecked. Each record is commented on the ticket once,
-     * and its failing check run is posted on this head and on every later one. A read that fails is
-     * thrown and the head does not move.
+     * and its failing check run is posted on this head and on every later one. When that read fails,
+     * the head does not move, the failure is logged as an error, and the head is recorded as not
+     * checked, which refuses the agent's pushes until a sweep has read the head GitHub shows; the
+     * delivery is still handled without an error.
      *
      * @param organizationId     organization that owns the GitHub integration
      * @param deliveryId         GitHub's ID of the delivery
@@ -77,7 +79,9 @@ public interface AgentPullRequestService {
      * reported once. A head GitHub shows is moved to only when GitHub says it is newer than the
      * recorded one, and it goes through the same guards as a pushed head, before CI is judged. While no
      * head was found changing agent configuration, an unmoved head is read for it too, so the head
-     * recorded when the run finished is checked; a head found changing it is recorded for good.
+     * recorded when the run finished is checked; a head found changing it is recorded for good. A
+     * GitHub head that cannot be read is recorded as not checked, and this pass ends there; the next
+     * pass reads again, and a read that succeeds clears that record.
      *
      * @param pullRequestId the pull request's row
      */

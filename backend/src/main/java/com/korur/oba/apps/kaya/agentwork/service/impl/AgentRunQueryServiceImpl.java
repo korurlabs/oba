@@ -44,6 +44,7 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -70,6 +71,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final AgentRunSessionLinker agentRunSessionLinker;
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentPullRequestProperties agentPullRequestProperties;
+    private final GithubApprovalsClient githubApprovalsClient;
     private final LoggingService loggingService;
 
     @Override
@@ -201,6 +203,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         }
         int pushesUsed = 0;
         boolean changesAgentConfiguration = false;
+        boolean headNotChecked = false;
         for (AgentPullRequest pullRequest : openPullRequests) {
             // The run that opened the pull request names the agent it belongs to. A run that cannot be found
             // names nobody, so the pull request counts as another agent's and the push is refused rather
@@ -220,6 +223,9 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
             // A head of the pull request changed agent configuration. The record is never cleared, so every
             // later push is refused too, also one that would undo the change.
             changesAgentConfiguration |= pullRequest.getAgentConfigHeadSha() != null;
+            // GitHub reported a head Kaya could not check yet, so the pushes before it are not counted and its
+            // files are not checked.
+            headNotChecked |= pullRequest.getNotCheckedHeadSha() != null;
         }
         // An agent changing the files that steer the next agent is for a person to review, whatever pushes
         // are left, so this refusal comes before the count.
@@ -231,6 +237,14 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         // maximum is the one refused here; the push that reached it already moved the ticket to TODO.
         if (pushesUsed >= maxPushes) {
             return new AgentPushAllowanceResponse(false, pushesUsed, maxPushes, AgentPushAllowanceReason.PUSHES_USED);
+        }
+        // Kaya checks and counts each head through the approvals App. Without it, or while a head could not be
+        // checked, the next push would be neither counted nor checked, so the agent waits instead, until the App
+        // is configured and a sweep has read the head GitHub shows. The two refusals above are final and come
+        // first, so they are not hidden behind this one, which passes.
+        if (headNotChecked || !githubApprovalsClient.isConfigured()) {
+            return new AgentPushAllowanceResponse(false, pushesUsed, maxPushes,
+                    AgentPushAllowanceReason.HEAD_NOT_CHECKED);
         }
         return new AgentPushAllowanceResponse(true, pushesUsed, maxPushes, AgentPushAllowanceReason.OWN_PULL_REQUEST);
     }
