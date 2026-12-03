@@ -61,12 +61,14 @@ import com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
@@ -2826,6 +2828,53 @@ class AgentRunServiceImplUnitTest {
                                 .containsEntry(AgentRunConstant.FIELD_REPOSITORY, "korurlabs/sandbox");
                     });
             verifyNoInteractions(planService, agentPlanVersionRepository);
+        }
+    }
+
+    @Nested
+    class AllowPush {
+
+        /**
+         * An answer that allows the push onto the agent's own open pull request stamps the allowance time (the
+         * clock's now) on that pull request of the agent's organization, repository and branch, and the answer
+         * is returned unchanged.
+         */
+        @Test
+        void ownPullRequestAnswer_stampsTheAllowanceOnThePullRequest() {
+            User caller = agent();
+            AgentPushAllowanceResponse answer =
+                    new AgentPushAllowanceResponse(true, 2, 10, AgentPushAllowanceReason.OWN_PULL_REQUEST);
+            when(agentRunQueryService.findPushAllowance(caller, "korurlabs/sandbox", "claude/OPS-12"))
+                    .thenReturn(answer);
+
+            AgentPushAllowanceResponse result = service.allowPush(caller, "korurlabs/sandbox", "claude/OPS-12");
+
+            assertThat(result).isSameAs(answer);
+            verify(agentPullRequestRepository).recordPushAllowance(organizationId, "korurlabs/sandbox",
+                    "claude/OPS-12", AgentPullRequestState.OPEN, NOW);
+        }
+
+        /**
+         * Every answer other than OWN_PULL_REQUEST (an allowed own run, or any refusal) stamps nothing, because
+         * only a push onto an open agent pull request has an allowance to count against its head moves.
+         */
+        @Test
+        void anyOtherAnswer_stampsNothing() {
+            User caller = agent();
+            for (AgentPushAllowanceReason reason : AgentPushAllowanceReason.values()) {
+                if (reason == AgentPushAllowanceReason.OWN_PULL_REQUEST) {
+                    continue;
+                }
+                AgentPushAllowanceResponse answer =
+                        new AgentPushAllowanceResponse(reason == AgentPushAllowanceReason.OWN_RUN, 0, 10, reason);
+                when(agentRunQueryService.findPushAllowance(caller, "korurlabs/sandbox", "claude/OPS-12"))
+                        .thenReturn(answer);
+
+                AgentPushAllowanceResponse result = service.allowPush(caller, "korurlabs/sandbox", "claude/OPS-12");
+
+                assertThat(result).isSameAs(answer);
+            }
+            verify(agentPullRequestRepository, never()).recordPushAllowance(any(), any(), any(), any(), any());
         }
     }
 

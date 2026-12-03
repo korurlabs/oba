@@ -13,6 +13,7 @@ import com.jayway.jsonpath.JsonPath;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -22,13 +23,21 @@ import java.util.concurrent.ThreadLocalRandom;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.dto.GithubComparisonPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -69,6 +78,15 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
 
     @Autowired
     private AgentPullRequestProperties agentPullRequestProperties;
+
+    @Autowired
+    private AgentPullRequestService agentPullRequestService;
+
+    @Autowired
+    private GithubClient githubClient;
+
+    @Autowired
+    private GithubApprovalsClient githubApprovalsClient;
 
     private String agentId;
     private String machineToken;
@@ -382,6 +400,61 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.allowed").value(false))
                 .andExpect(jsonPath("$.data.pushesUsed").value(1))
                 .andExpect(jsonPath("$.data.reason").value("AGENT_CONFIGURATION"));
+    }
+
+    /**
+     * A push allowance answered OWN_PULL_REQUEST through the controller stamps push_allowed_at on the agent's
+     * pull request, so the first head move after it is covered and records nothing. A later head move counted
+     * with no new allowance is noticed: that head is recorded in unchecked_push_head_sha and the push is
+     * counted all the same, because Kaya warns about such a push and refuses none.
+     */
+    @Test
+    void getPushAllowance_stampsThePullRequest_andALaterMoveWithoutAnAllowanceRecordsTheUncheckedHead()
+            throws Exception {
+        String pullRequestId = openPullRequestOf(agentId, 0);
+        String firstHead = "1111111111111111111111111111111111111111";
+        String secondHead = "2222222222222222222222222222222222222222";
+        String thirdHead = "3333333333333333333333333333333333333333";
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ? WHERE id = ?::uuid", firstHead,
+                pullRequestId);
+        int number = jdbcTemplate.queryForObject("SELECT number FROM kaya.agent_pull_requests WHERE id = ?::uuid",
+                Integer.class, pullRequestId);
+        // GitHub is played by the spies: the integration is on for this organization and every head changes
+        // one application file, never agent configuration.
+        doReturn(true).when(githubClient).isEnabledFor(UUID.fromString(tenant.id()));
+        doReturn(Optional.of(new GithubComparisonPayload("ahead",
+                List.of(new GithubPullRequestFilePayload("src/App.java", null, "modified")), true)))
+                .when(githubApprovalsClient).compareCommits(anyString(), eq("main"), anyString());
+        doReturn(1L).when(githubApprovalsClient).createPushCheckRun(anyString(), anyString(), anyString());
+        assertNull(pushAllowedAt(pullRequestId));
+
+        askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH).andExpect(status().isOk());
+
+        // The allowance is stamped, and the first move after it uses it up without a record.
+        assertEquals(true, pushAllowedAt(pullRequestId) != null);
+        agentPullRequestService.applyPush(UUID.fromString(tenant.id()), UUID.randomUUID().toString(), GITHUB_SPELLING, number,
+                "main", firstHead, secondHead);
+        assertNull(uncheckedHeadOf(pullRequestId));
+
+        // A second move with no allowance since the first one is the push that skipped the check.
+        agentPullRequestService.applyPush(UUID.fromString(tenant.id()), UUID.randomUUID().toString(), GITHUB_SPELLING, number,
+                "main", secondHead, thirdHead);
+        assertEquals(thirdHead, uncheckedHeadOf(pullRequestId));
+        assertEquals(2, jdbcTemplate.queryForObject(
+                "SELECT fix_runs_used FROM kaya.agent_pull_requests WHERE id = ?::uuid", Integer.class,
+                pullRequestId));
+    }
+
+    private Object pushAllowedAt(String pullRequestId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT push_allowed_at FROM kaya.agent_pull_requests WHERE id = ?::uuid", Object.class,
+                pullRequestId);
+    }
+
+    private String uncheckedHeadOf(String pullRequestId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT unchecked_push_head_sha FROM kaya.agent_pull_requests WHERE id = ?::uuid", String.class,
+                pullRequestId);
     }
 
     /**
