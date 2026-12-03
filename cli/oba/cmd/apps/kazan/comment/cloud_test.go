@@ -87,7 +87,7 @@ func TestCloudCommentListJSONIsTheCommentsWithoutACredential(t *testing.T) {
 	checkUnsigned(t, api)
 }
 
-// On a laptop list and add sign in as before: the stored session's token and organization, and
+// On a laptop add signs in as before: the stored session's token and organization, and
 // no lookup of /users/me.
 func TestLaptopCommentAddSignsWithTheStoredSession(t *testing.T) {
 	api := newAPI(t)
