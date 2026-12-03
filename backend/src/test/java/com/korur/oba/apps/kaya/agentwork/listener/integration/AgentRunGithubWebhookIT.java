@@ -17,6 +17,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
 import com.korur.oba.apps.kaya.agentwork.support.AgentTicketFixture;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
@@ -39,6 +40,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * head of a pull request an agent run opened moves the head and counts, and a pull request no run
  * opened gets nothing. A delivery that does not start from the recorded head, as an opened delivery,
  * a late one or one sent again, records nothing and never moves the head back.
+ *
+ * The pull requests have no push allowance, as when a person pushes to the agent's branch, so every
+ * move is noticed as unchecked and the first one is commented on the ticket. The ticket sits in no
+ * backlog of its own, as a ticket in a sprint does, on a board that has its backlog, as every board does.
  *
  * GitHub is played by the GitHub client spies: the integration is enabled for the App's organization, and
  * every pushed head, compared with the base branch, changes one application file and no agent
@@ -132,6 +137,41 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         assertThat(headOf(pullRequestId)).isEqualTo(THIRD_SHA);
         assertThat(pushesOf(pullRequestId)).isEqualTo(2);
         assertThat(deliveriesOf(pullRequestId)).isEqualTo(2);
+    }
+
+    /**
+     * A signed synchronize delivery with no push allowance before it, for a pull request whose ticket sits in no
+     * backlog of its own, is accepted and applies in full: the head moves and counts, the pushed head is recorded
+     * as unchecked, and the agent writes exactly one comment on the ticket that names the pull request and head.
+     * A ticket without a backlog of its own is a valid ticket, and the comment never needs that backlog.
+     */
+    @Test
+    void synchronizeDelivery_withoutAllowance_onTicketWithoutItsOwnBacklog_recordsTheHeadAndComments()
+            throws Exception {
+        // Arrange: the fixture's ticket is in no backlog, and the pull request has no push allowance.
+        String repository = repository();
+        UUID pullRequestId = openedByAgentRun(repository);
+        assertThat(count("""
+                SELECT count(*) FROM kazan.tickets t JOIN kaya.agent_pull_requests p ON p.ticket_id = t.id
+                WHERE p.id = ? AND t.backlog_id IS NULL
+                """, pullRequestId)).isOne();
+
+        // Act: deliver answers 200 only when the whole move, the comment included, committed.
+        deliver(UUID.randomUUID().toString(), pullRequest("synchronize", repository, FIRST_SHA, SECOND_SHA));
+
+        // Assert: the head, the count and the unchecked-push record hold, and the agent commented once.
+        assertThat(headOf(pullRequestId)).isEqualTo(SECOND_SHA);
+        assertThat(pushesOf(pullRequestId)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT unchecked_push_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
+                pullRequestId)).isEqualTo(SECOND_SHA);
+        assertThat(count("""
+                SELECT count(*) FROM kazan.comments c
+                JOIN kaya.agent_pull_requests p ON p.ticket_id = c.ticket_id
+                JOIN kaya.agent_runs r ON r.id = p.agent_run_id
+                WHERE p.id = ? AND c.author_id = r.agent_user_id AND c.content = ?
+                """, pullRequestId, String.format(AgentPullRequestConstant.COMMENT_UNCHECKED_PUSH, NUMBER,
+                SECOND_SHA))).isOne();
     }
 
     /**
@@ -237,9 +277,7 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     /**
      * Records that a build run of an agent of the GitHub App's organization opened pull request
      * NUMBER of the repository for a ticket, after an approved plan, linked on head FIRST_SHA; returns
-     * the pull request. Its push allowance lies in the future, so every move in these tests counts as
-     * allowed: a move without an allowance writes a ticket comment, which needs the ticket's backlog that
-     * this fixture does not create.
+     * the pull request, which has no push allowance.
      */
     private UUID openedByAgentRun(String repository) {
         UUID organization = GITHUB_WEBHOOK_ORGANIZATION_ID;
@@ -261,6 +299,9 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         jdbcTemplate.update("INSERT INTO kazan.boards (id, name, prefix, slug, organization_id) VALUES (?, ?, ?, ?, ?)",
                 boardId, "board " + prefix, prefix, "board-" + boardId, organization);
         boardIds.add(boardId);
+        // Kazan creates a board's backlog together with the board, and loading a ticket loads its board's
+        // backlog with it; the ticket itself stays in no backlog.
+        jdbcTemplate.update("INSERT INTO kazan.backlogs (id, board_id) VALUES (?, ?)", UUID.randomUUID(), boardId);
         UUID ticket = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO kazan.tickets (id, title, key, type, mission_rank, board_id, created_by_id)
@@ -274,8 +315,8 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
         return jdbcTemplate.queryForObject("""
                 INSERT INTO kaya.agent_pull_requests (organization_id, ticket_id, plan_id, agent_run_id,
                                                               repository_full_name, number, url, head_branch,
-                                                              head_sha, push_allowed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'claude/menu', ?, now() + interval '1 day')
+                                                              head_sha)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'claude/menu', ?)
                 RETURNING id
                 """, UUID.class, organization, ticket, plan, buildRun, repository, NUMBER,
                 "https://github.com/" + repository + "/pull/" + NUMBER, FIRST_SHA);
