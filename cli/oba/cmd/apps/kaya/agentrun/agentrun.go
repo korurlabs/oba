@@ -19,8 +19,8 @@ import (
 
 // exitRunStopped ends a run command whose run cannot go on, so the session stops working on it
 // instead of retrying: the API refused the call with a 409 and an agent work code (no longer
-// queued, its ticket closed, the agent busy), or a start refused the run's workflow and reported
-// the run as failed.
+// queued, its ticket closed, the agent busy), or a start refused the run's workflow or the
+// session's policy and reported the run as failed.
 const exitRunStopped = 4
 
 const (
@@ -32,8 +32,8 @@ const (
 		"cloud environment adds the agent's machine token as the network secret for the Kaya host, the host " +
 		"of the cloud marker's kaya_host= line, else OBA_API_URL, else the production API."
 	exitHelp = "Exit codes: 0 done; 4 the run cannot go on (stop working on it): the API refused the call " +
-		"with a 409 and an agent work code (KAY_AGW_...), or start refused the run's workflow and reported " +
-		"the run as failed; 2 not found; 3 refused; 1 any other error."
+		"with a 409 and an agent work code (KAY_AGW_...), or start refused the run's workflow or the cloud " +
+		"session's policy and reported the run as failed; 2 not found; 3 refused; 1 any other error."
 	workflowHelp = "The brief names the path of the workflow the run follows. 'start' prints its text from the " +
 		"checkout's active Kaya release, as the signed manifest pins it, never the file of the work tree, " +
 		"which a branch can track and change, and reports that release's number with the start, which Kaya " +
@@ -41,6 +41,12 @@ const (
 		"delivers no such file, the checkout does not match the release, or another release became active " +
 		"while the run started; the run has started then, so 'start' reports it as failed with the reason " +
 		agentrun.ReasonWorkflowNotVerified + "."
+	policyHelp = "In a cloud environment with the cloud marker, 'start' also checks, once the run has started, " +
+		"that Kaya's cloud policy holds in the session: claude --version is 2.1.319 or later, which " +
+		"permissions.denyInsteadOfPrompting needs, and its PreToolUse hook left /tmp/oba-kaya-policy-loaded, " +
+		"which shows that Claude Code read the drop-in. It prints what claude --version printed on stderr, also " +
+		"when the policy holds. Otherwise it reports the started run as failed with the reason " +
+		agentrun.ReasonPolicyNotInForce + "."
 )
 
 // NewCmd builds the oba kaya agent-run command with its subcommands.
@@ -50,7 +56,7 @@ func NewCmd() *cobra.Command {
 		Short: "Take, start, plan, finish and fail the runs of an agent",
 		Long: "The commands an agent's session works a run with: 'next' takes the next queued run, " +
 			"'start' starts it and prints its brief, 'plan' submits a plan, 'finish' and 'fail' end it.\n\n" +
-			workflowHelp + "\n\n" + tokenHelp + "\n\n" + cloudHelp + "\n\n" + exitHelp,
+			workflowHelp + "\n\n" + policyHelp + "\n\n" + tokenHelp + "\n\n" + cloudHelp + "\n\n" + exitHelp,
 	}
 
 	nextCmd := &cobra.Command{
@@ -71,7 +77,7 @@ func NewCmd() *cobra.Command {
 		Long: "Starts run --id in this session and prints its brief: the run's facts, the workflow text with " +
 			"its config release and SHA-256, the ticket and the plans. With --json it prints the brief as " +
 			"the API sent it, with the workflow added as \"workflow\": path, releaseNumber, sha256 and " +
-			"content.\n\n" + workflowHelp + "\n\n" +
+			"content.\n\n" + workflowHelp + "\n\n" + policyHelp + "\n\n" +
 			"The session is --session-id, else " + machine.EnvRemoteSessionID + ".\n\n" +
 			"  oba kaya agent-run start --id <run>",
 		Args: cobra.NoArgs,
@@ -174,9 +180,21 @@ func runStart(cmd *cobra.Command, runID, sessionID, sessionURL string) error {
 	if err != nil {
 		return stopOnConflict(cmd, err)
 	}
+	// An agent may only work a run where Kaya's cloud policy holds: its deny rules and its push
+	// check. Like the workflow below, this is checked once the run has started, so the run can be
+	// reported as failed.
+	version, err := agentrun.CloudPolicyInForce(cmd.Context())
+	if version != "" {
+		// Which Claude Code a hosted session runs shows nowhere else, so a marked cloud run prints
+		// it, also when the policy holds, for whoever reads the session's output.
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "claude --version printed %q\n", version)
+	}
+	if err != nil {
+		return refuseStart(cmd, api, runID, agentrun.ReasonPolicyNotInForce, err)
+	}
 	workflow, err := agentrun.ReleasedWorkflow(cmd.Context(), brief.WorkflowPath, release)
 	if err != nil {
-		return refuseWorkflow(cmd, api, runID, err)
+		return refuseStart(cmd, api, runID, agentrun.ReasonWorkflowNotVerified, err)
 	}
 	data, err = agentrun.WithWorkflow(data, workflow)
 	if err != nil {
@@ -188,14 +206,15 @@ func runStart(cmd *cobra.Command, runID, sessionID, sessionURL string) error {
 	return agentrun.PrintBrief(cmd.OutOrStdout(), brief, workflow)
 }
 
-// refuseWorkflow prints why the started run's workflow was refused and reports the run as failed:
-// a fired run counts against its agent's busy runs, and only a running one can be failed, so
-// refusing before the start would hold the agent busy until the run's deadline. The command then
-// ends with exitRunStopped and prints no brief, so the session follows no other text. When the
-// failure cannot be reported, the error says so, and the session reports it itself.
-func refuseWorkflow(cmd *cobra.Command, api *kayaclient.Client, runID string, refused error) error {
+// refuseStart prints why the started run cannot be worked, the policy or the workflow, and reports
+// the run as failed with reason: a fired run counts against its agent's busy runs, and only a
+// running one can be failed, so refusing before the start would hold the agent busy until the
+// run's deadline. The command then ends with exitRunStopped and prints no brief, so the session
+// follows no other text. When the failure cannot be reported, the error says so, and the session
+// reports it itself.
+func refuseStart(cmd *cobra.Command, api *kayaclient.Client, runID, reason string, refused error) error {
 	_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Error:", refused)
-	run, err := agentrun.FailUnverified(cmd.Context(), api, runID, refused)
+	run, err := agentrun.FailStarted(cmd.Context(), api, runID, reason, refused)
 	if err != nil {
 		return stopOnConflict(cmd, fmt.Errorf("run %s was not reported as failed: %w", runID, err))
 	}

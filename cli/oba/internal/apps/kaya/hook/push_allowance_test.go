@@ -587,6 +587,35 @@ func TestPreToolUse_aCloudPushIsRefusedWhenOriginHasMoreThanOnePushURL(t *testin
 	}
 }
 
+// TestPreToolUse_leavesThePolicySentinelOnlyWhereTheCloudMarkerIs checks that the PreToolUse hook
+// leaves the policy sentinel before a tool call, which oba kaya agent-run start looks for, in an
+// environment with the cloud marker only: a run that is cloud only by CLAUDE_CODE_REMOTE and a
+// laptop get no file, since nothing there installs or checks the cloud policy.
+func TestPreToolUse_leavesThePolicySentinelOnlyWhereTheCloudMarkerIs(t *testing.T) {
+	for name, tc := range map[string]struct {
+		mode func(t *testing.T)
+		want bool
+	}{
+		"cloud by the marker":   {cloudModes["by the marker"], true},
+		"cloud by the variable": {cloudModes["by the variable"], false},
+		"a laptop":              {func(*testing.T) {}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, _ := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			tc.mode(t)
+
+			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "oba kaya agent-run start --id run-1"))
+
+			if err != nil || refusalOf(t, stdout) != "" || stderr != "" {
+				t.Fatalf("err = %v, stdout = %q, stderr = %q; want the call let through", err, stdout, stderr)
+			}
+			if loaded, err := machine.PolicyLoaded(); loaded != tc.want || err != nil {
+				t.Fatalf("PolicyLoaded() = %v, %v; want %v", loaded, err, tc.want)
+			}
+		})
+	}
+}
+
 // TestPreToolUse_aCloudPushIsRefusedWhenGitConfigChangesWhatItSends checks the git config a push
 // without a refspec follows: a remote.origin.push refspec, a mirroring origin, a push.default that
 // may push other branches, and a push remote other than origin for the branch or for every branch

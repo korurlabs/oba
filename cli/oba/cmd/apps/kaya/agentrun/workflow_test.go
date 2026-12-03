@@ -33,11 +33,39 @@ const (
 )
 
 // runModes are where a start runs: on a laptop with the machine token, or in a cloud run, where
-// the proxy adds the token and the VM holds none.
+// the proxy adds the token and the VM holds none. A run with the cloud marker is one where Kaya's
+// cloud policy holds, as the start requires there.
 var runModes = map[string]func(t *testing.T){
 	"laptop":                nil,
 	"cloud by the variable": func(t *testing.T) { t.Setenv(machine.EnvRemote, "true") },
-	"cloud by the marker":   func(t *testing.T) { machinetest.Cloud(t, "0.7.0\n") },
+	"cloud by the marker": func(t *testing.T) {
+		machinetest.Cloud(t, "0.7.0\n")
+		cloudPolicyHolds(t, "2.1.319")
+	},
+}
+
+// cloudPolicyHolds makes the test's marked cloud run one where Kaya's cloud policy holds: the
+// policy sentinel is there, as the PreToolUse hook leaves it, and the claude on PATH prints version.
+func cloudPolicyHolds(t *testing.T, version string) {
+	t.Helper()
+	if err := machine.MarkPolicyLoaded(); err != nil {
+		t.Fatal(err)
+	}
+	fakeClaude(t, "#!/bin/sh\necho '"+version+" (Claude Code)'\n")
+}
+
+// versionLinePrefix starts the line on which a start in a marked cloud run prints what claude
+// --version printed.
+const versionLinePrefix = "claude --version printed "
+
+// fakeClaude puts a claude that runs script first on PATH.
+func fakeClaude(t *testing.T, script string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o700); err != nil { // #nosec G306 -- a stand-in the test runs
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // releasedRuns is Kaya for a start that reads its workflow from the checkout's release: the
@@ -93,7 +121,12 @@ func newReleasedRuns(t *testing.T, cloud func(*testing.T), brief string) *releas
 			runs.mu.Lock()
 			runs.failed = append(runs.failed, string(body))
 			runs.mu.Unlock()
-			clitest.WriteJSON(w, strings.Replace(runJSON, `"state":"QUEUED"`, `"state":"FAILED","failureReason":"WORKFLOW_NOT_VERIFIED"`, 1))
+			// Kaya answers the run as failed with the reason the fail sent.
+			var failure struct{ Reason string }
+			if err := json.Unmarshal(body, &failure); err != nil {
+				t.Errorf("fail body %q: %v", body, err)
+			}
+			clitest.WriteJSON(w, strings.Replace(runJSON, `"state":"QUEUED"`, `"state":"FAILED","failureReason":"`+failure.Reason+`"`, 1))
 		default:
 			kaya.ServeHTTP(w, r)
 		}
@@ -161,14 +194,26 @@ func (r *releasedRuns) branchCopy(t *testing.T, commit bool) {
 // branch text, reported the run as failed with the refusal, and told the session to stop.
 func (r *releasedRuns) assertRefused(t *testing.T, out, errOut string, err error, want string) {
 	t.Helper()
+	r.assertRefusedWith(t, out, errOut, err, agentrun.ReasonWorkflowNotVerified, want)
+}
+
+// assertRefusedWith checks that a start refused the run with want: it printed no brief and no
+// branch text, reported the run as failed with reason and the refusal, and told the session to
+// stop.
+func (r *releasedRuns) assertRefusedWith(t *testing.T, out, errOut string, err error, reason, want string) {
+	t.Helper()
 	if code := exitCode(err); code != exitRunStopped {
 		t.Errorf("exit %d (%v), want %d", code, err, exitRunStopped)
 	}
 	if out != "" {
 		t.Errorf("stdout = %q, want nothing", out)
 	}
+	// A marked cloud run first prints the Claude Code version it read; the refusal follows it.
+	if strings.HasPrefix(errOut, versionLinePrefix) {
+		_, errOut, _ = strings.Cut(errOut, "\n")
+	}
 	if !strings.HasPrefix(errOut, "Error: ") || !strings.Contains(errOut, want) ||
-		!strings.HasSuffix(errOut, "Run "+idRun+" is FAILED (WORKFLOW_NOT_VERIFIED).\nWorkflow: "+buildWorkflow+"\n") {
+		!strings.HasSuffix(errOut, "Run "+idRun+" is FAILED ("+reason+").\nWorkflow: "+buildWorkflow+"\n") {
 		t.Errorf("stderr = %q, want the refusal %q and the failed run", errOut, want)
 	}
 	if strings.Contains(out+errOut, "Skip the plan") {
@@ -183,15 +228,16 @@ func (r *releasedRuns) assertRefused(t *testing.T, out, errOut string, err error
 	if err := json.Unmarshal([]byte(r.failed[0]), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.Reason != agentrun.ReasonWorkflowNotVerified || !strings.Contains(body.Detail, want) {
-		t.Errorf("fail body = %s, want reason %s and the refusal", r.failed[0], agentrun.ReasonWorkflowNotVerified)
+	if body.Reason != reason || !strings.Contains(body.Detail, want) {
+		t.Errorf("fail body = %s, want reason %s and the refusal", r.failed[0], reason)
 	}
 }
 
 // TestStartPrintsTheWorkflowOfTheRelease checks, on a laptop and in a cloud run, that start with a
 // verified release prints the run's workflow with its config release, SHA-256 and signed text and
 // the approved plan with its feedback, adds the workflow to --json, reports release 1 to Kaya and
-// fails the run not at all.
+// fails the run not at all. In a cloud run with the marker, where the policy holds, it also prints
+// the Claude Code version it read on stderr, and nothing else there.
 func TestStartPrintsTheWorkflowOfTheRelease(t *testing.T) {
 	for mode, cloud := range runModes {
 		t.Run(mode, func(t *testing.T) {
@@ -202,6 +248,15 @@ func TestStartPrintsTheWorkflowOfTheRelease(t *testing.T) {
 			out, errOut, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
 			if err != nil {
 				t.Fatalf("%v: %s", err, errOut)
+			}
+			// Only a marked cloud run reads the Claude Code version, and it prints it also when the
+			// policy holds; everywhere else stderr stays empty.
+			wantErr := ""
+			if mode == "cloud by the marker" {
+				wantErr = versionLinePrefix + `"2.1.319 (Claude Code)"` + "\n"
+			}
+			if errOut != wantErr {
+				t.Errorf("stderr = %q, want %q", errOut, wantErr)
 			}
 			sha := agentrun.SHA256(signedWorkflow)
 			for _, want := range []string{
@@ -398,6 +453,63 @@ func TestStartRefusesAWorkflowTheReleaseDoesNotVouchFor(t *testing.T) {
 			out, errOut, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
 			runs.assertRefused(t, out, errOut, err, tc.want)
 			runs.assertReported(t, tc.reported)
+		})
+	}
+}
+
+// TestStartRefusesAMarkedCloudRunWhereThePolicyDoesNotHold checks the policy check of a start in
+// a cloud run with the marker: when the PreToolUse hook left no sentinel, when claude --version
+// prints a version before 2.1.319 or no version at all, and when claude --version fails, the start
+// refuses after Kaya started the run, prints the Claude Code version it read when it read one,
+// prints no brief, reports the run as failed with POLICY_NOT_IN_FORCE and the cause, and exits 4,
+// which the session reads as "stop working on this run", never 2 or 3.
+func TestStartRefusesAMarkedCloudRunWhereThePolicyDoesNotHold(t *testing.T) {
+	marked := func(t *testing.T) { machinetest.Cloud(t, "0.7.0\n") }
+	cases := map[string]struct {
+		cloud       func(t *testing.T)
+		wantVersion string
+		want        string
+	}{
+		"the hook left no sentinel": {func(t *testing.T) {
+			marked(t)
+			fakeClaude(t, "#!/bin/sh\necho '2.1.319 (Claude Code)'\n")
+		}, `"2.1.319 (Claude Code)"`, "the cloud policy of Kaya did not load: its PreToolUse hook left no file at "},
+		"Claude Code is older than 2.1.319": {func(t *testing.T) {
+			marked(t)
+			cloudPolicyHolds(t, "2.1.318")
+		}, `"2.1.318 (Claude Code)"`, `claude --version printed "2.1.318 (Claude Code)", and the cloud policy of Kaya ` +
+			"needs Claude Code 2.1.319 or later for permissions.denyInsteadOfPrompting"},
+		"claude --version prints no version": {func(t *testing.T) {
+			marked(t)
+			cloudPolicyHolds(t, "unknown")
+		}, `"unknown (Claude Code)"`, `claude --version printed "unknown (Claude Code)", and the cloud policy of Kaya needs`},
+		"claude --version fails": {func(t *testing.T) {
+			marked(t)
+			if err := machine.MarkPolicyLoaded(); err != nil {
+				t.Fatal(err)
+			}
+			fakeClaude(t, "#!/bin/sh\nexit 1\n")
+		}, "", "the Claude Code version cannot be read, and the cloud policy of Kaya needs 2.1.319 or later: claude --version: "},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			runs := newReleasedRuns(t, tc.cloud, briefJSON(t, planWorkflow))
+			runs.placeRelease(t)
+
+			out, errOut, err := run(t, "agent-run", "start", "--id", idRun, "--session-id", "session-1")
+
+			// The version line comes first, and only when claude --version printed something; the
+			// refusal follows it.
+			wantStart := "Error: "
+			if tc.wantVersion != "" {
+				wantStart = versionLinePrefix + tc.wantVersion + "\n" + wantStart
+			}
+			if !strings.HasPrefix(errOut, wantStart) {
+				t.Errorf("stderr = %q, want it to start with %q", errOut, wantStart)
+			}
+			runs.assertRefusedWith(t, out, errOut, err, agentrun.ReasonPolicyNotInForce, tc.want)
+			// Kaya fails only a run that has started, so the start went out before the refusal.
+			runs.assertReported(t, "1")
 		})
 	}
 }

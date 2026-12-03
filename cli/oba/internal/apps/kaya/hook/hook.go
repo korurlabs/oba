@@ -771,6 +771,17 @@ func sessionEnd(ctx context.Context, in hookInput) error {
 // Kaya did not deliver. Kaya itself refuses nothing else in a checkout that is not cut over; on a
 // laptop the checkout's own guards still can.
 func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writer) error {
+	// In an environment whose setup script wrote the cloud marker, every tool call first leaves the
+	// policy sentinel. oba kaya agent-run start refuses a run where it is missing: a session that
+	// never ran this hook did not load Kaya's cloud policy, so it would work without the deny rules
+	// and without the push check below.
+	if machine.CloudMarked() {
+		if err := machine.MarkPolicyLoaded(); err != nil {
+			// The call goes on, because the start refuses the run and names the missing file; this
+			// line on stderr says why the file is missing.
+			_ = hookFailed(stderr, err)
+		}
+	}
 	// An agent's cloud session keeps pushing fixes to its pull request after the run finished, and
 	// only Kaya knows how many pushes that pull request has used, so the push waits for Kaya's
 	// answer. This comes before the checkout is recognised: an agent pushes to repositories that

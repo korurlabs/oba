@@ -73,11 +73,12 @@ func openDelivery(ctx context.Context) (*delivery.Deliverer, error) {
 	return delivery.Open(ctx, checkout, false)
 }
 
-// FailUnverified reports a started run as failed because ReleasedWorkflow refused its workflow,
-// with the refusal as the detail, cut to the API's limit. A started run that is not reported
-// stays running, and keeps its agent busy, until its deadline.
-func FailUnverified(ctx context.Context, api *kayaclient.Client, runID string, refused error) (Run, error) {
-	run, _, err := Fail(ctx, api, runID, ReasonWorkflowNotVerified, cut(refused.Error(), maxFailureDetailLength))
+// FailStarted reports a started run as failed with reason because the start refused it, such as
+// when ReleasedWorkflow refused its workflow, with the refusal as the detail, cut to the API's
+// limit. A started run that is not reported stays running, and keeps its agent busy, until its
+// deadline.
+func FailStarted(ctx context.Context, api *kayaclient.Client, runID, reason string, refused error) (Run, error) {
+	run, _, err := Fail(ctx, api, runID, reason, cut(refused.Error(), maxFailureDetailLength))
 	return run, err
 }
 
