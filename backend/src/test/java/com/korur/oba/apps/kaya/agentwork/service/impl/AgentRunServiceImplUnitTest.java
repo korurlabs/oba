@@ -619,8 +619,10 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
-         * Of the queued runs of every kind, a run that fixes a pull request is claimed first, CI_FIX before
-         * FIX, then BUILD before PLAN, so the work closest to review moves first.
+         * Of queued runs of every kind, read as PLAN, BUILD, FIX, CI_FIX, a claim is tried for CI_FIX first,
+         * then FIX, then BUILD, then PLAN, so the work closest to review moves first. The first three claims
+         * find their run taken by a parallel change, so every attempt is made, in that order, and the PLAN
+         * run, tried last, is the one claimed.
          */
         @Test
         void queuedRunsOfEveryKind_claimsCiFixBeforeFixBeforeBuildBeforePlan() {
@@ -633,11 +635,21 @@ class AgentRunServiceImplUnitTest {
             workflowsPublished();
             when(agentTicketQueryService.findLive(ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_REVIEW, organizationId)));
-            when(agentRunRepository.claimForFire(ciFix.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
+            // A claim that updates no row lost its run to a parallel change, so the service moves on to the
+            // next run; only the last one in the fire order is still QUEUED.
+            when(agentRunRepository.claimForFire(ciFix.getId(), AgentRunState.QUEUED, NOW)).thenReturn(0);
+            when(agentRunRepository.claimForFire(fix.getId(), AgentRunState.QUEUED, NOW)).thenReturn(0);
+            when(agentRunRepository.claimForFire(build.getId(), AgentRunState.QUEUED, NOW)).thenReturn(0);
+            when(agentRunRepository.claimForFire(plan.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
 
             Optional<AgentRunFireClaim> claim = service.claimNextFire(organizationId, agentId);
 
-            assertThat(claim).map(AgentRunFireClaim::runId).contains(ciFix.getId());
+            assertThat(claim).map(AgentRunFireClaim::runId).contains(plan.getId());
+            InOrder fireOrder = inOrder(agentRunRepository);
+            fireOrder.verify(agentRunRepository).claimForFire(ciFix.getId(), AgentRunState.QUEUED, NOW);
+            fireOrder.verify(agentRunRepository).claimForFire(fix.getId(), AgentRunState.QUEUED, NOW);
+            fireOrder.verify(agentRunRepository).claimForFire(build.getId(), AgentRunState.QUEUED, NOW);
+            fireOrder.verify(agentRunRepository).claimForFire(plan.getId(), AgentRunState.QUEUED, NOW);
         }
 
         /**

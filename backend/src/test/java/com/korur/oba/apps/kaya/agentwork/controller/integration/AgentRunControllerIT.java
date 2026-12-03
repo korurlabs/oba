@@ -14,6 +14,7 @@ import com.jayway.jsonpath.JsonPath;
 // 3. Java SDK
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -286,15 +287,21 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * The start of a plan run under a released workflow names the path .agents/workflows/agent-run-plan.md in the brief
-     * and serves no workflow text.
+     * The start of a plan run under a released workflow names the path .agents/workflows/agent-run-plan.md in the
+     * brief, and the brief holds exactly its twelve fields, none of them workflow text, so no workflow text is served
+     * under any key.
      */
     @Test
     void startRun_releasedWorkflow_namesItsPathInTheBriefAndServesNoText() throws Exception {
-        startAsAgent("session-workflow")
+        MvcResult result = startAsAgent("session-workflow")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.workflowPath").value(".agents/workflows/agent-run-plan.md"))
-                .andExpect(jsonPath("$.data.workflow").doesNotExist());
+                .andReturn();
+
+        // The exact key set, not the absence of one name, so a field that carries workflow text fails here.
+        Map<String, Object> brief = JsonPath.read(result.getResponse().getContentAsString(), "$.data");
+        assertEquals(Set.of("runId", "kind", "deadlineAt", "agentUserId", "agentName", "ownerName", "workflowPath",
+                "ticket", "repository", "branch", "approvedPlan", "earlierPlans"), brief.keySet());
     }
 
     // A build works in the repository its plan names, so the newest release of that repository decides.

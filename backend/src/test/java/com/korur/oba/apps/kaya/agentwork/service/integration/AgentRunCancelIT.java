@@ -96,10 +96,10 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
     // Deleting a sprint with its tickets ends the agents' work on them as a single ticket delete does.
     /**
      * Deleting a sprint together with its tickets cancels the fired run of its ticket with the reason TICKET_DELETED
-     * and marks Kaya's copy of the ticket deleted.
+     * and soft-deletes Kaya's copy of the ticket: the row stays and its deleted_at is set.
      */
     @Test
-    void deleteSprint_withItsTickets_cancelsTheRunAsTicketDeletedAndDeletesKayasCopy() throws Exception {
+    void deleteSprint_withItsTickets_cancelsTheRunAsTicketDeletedAndSoftDeletesKayasCopy() throws Exception {
         String ticketId = createTicket(agentId);
         String runId = runIdOf(ticketId, agentId);
         awaitFired(runId);
