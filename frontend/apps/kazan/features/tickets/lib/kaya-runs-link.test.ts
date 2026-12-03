@@ -5,6 +5,9 @@ import { kayaTicketRunsUrl } from "./kaya-runs-link";
 const KAYA = "https://kaya.example.test";
 
 describe("kayaTicketRunsUrl", () => {
+  /**
+   * A ticket with a person and an agent among its assignees links to its runs page in Kaya, under its board.
+   */
   test("links a ticket with an agent assignee to its runs in Kaya", () => {
     const ticket = {
       id: "ticket-1",
@@ -16,6 +19,9 @@ describe("kayaTicketRunsUrl", () => {
     );
   });
 
+  /**
+   * A ticket assigned only to people, or to an assignee of no known kind, has no Kaya link.
+   */
   test("gives no link to a ticket whose assignees are all people", () => {
     const ticket = {
       id: "ticket-1",
@@ -25,6 +31,9 @@ describe("kayaTicketRunsUrl", () => {
     expect(kayaTicketRunsUrl(KAYA, ticket)).toBeNull();
   });
 
+  /**
+   * A ticket whose assignees are null or missing has no Kaya link.
+   */
   test("gives no link to a ticket without assignees", () => {
     expect(
       kayaTicketRunsUrl(KAYA, { id: "ticket-1", board: { id: "board-1" }, assignees: null })
@@ -32,6 +41,9 @@ describe("kayaTicketRunsUrl", () => {
     expect(kayaTicketRunsUrl(KAYA, { id: "ticket-1", board: { id: "board-1" } })).toBeNull();
   });
 
+  /**
+   * A ticket without a board has no Kaya link, because Kaya needs the board to find the ticket.
+   */
   test("gives no link to a ticket without a board, which Kaya needs to find it", () => {
     const ticket = { id: "ticket-1", board: null, assignees: [{ kind: "AGENT" as const }] };
     expect(kayaTicketRunsUrl(KAYA, ticket)).toBeNull();

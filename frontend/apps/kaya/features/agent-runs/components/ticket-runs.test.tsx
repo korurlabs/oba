@@ -526,9 +526,9 @@ describe("TicketRuns", () => {
    * An approved plan replaces Start with its notice, and an open run hides Start.
    */
   test("offers no Start after an approved plan or while a run is open", () => {
-    expect(render({ plans: [plan(1, "APPROVED")] })).toContain(
-      "The plan is approved, so no new plan run starts."
-    );
+    const approved = render({ plans: [plan(1, "APPROVED")] });
+    expect(approved).toContain("The plan is approved, so no new plan run starts.");
+    expect(approved).not.toContain("Start a plan run");
     expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Start a plan run");
   });
 

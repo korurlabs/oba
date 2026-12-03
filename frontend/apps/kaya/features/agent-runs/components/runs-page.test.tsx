@@ -215,12 +215,13 @@ describe("run list filters", () => {
    */
   test("offers the organization's agents and the agents of the rows, once each, by name", () => {
     const options = agentOptions(
-      [{ id: "agent-2", name: "Alpha Bot" }],
-      [row(), row({ id: "run-2", agentUserId: "agent-2", agentName: "Alpha Bot" })]
+      [{ id: "agent-2", name: "Zulu Bot" }],
+      [row(), row({ id: "run-2", agentUserId: "agent-2", agentName: "Zulu Bot" })]
     );
+    // The organization's agent arrives first but sorts last, so the order proves the sort.
     expect(options).toEqual([
-      { value: "agent-2", label: "Alpha Bot" },
       { value: "agent-1", label: "Builder Bot" },
+      { value: "agent-2", label: "Zulu Bot" },
     ]);
   });
 });

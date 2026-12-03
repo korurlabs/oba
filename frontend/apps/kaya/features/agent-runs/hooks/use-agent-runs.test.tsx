@@ -210,7 +210,7 @@ describe("agentWorkRefetchInterval", () => {
    * Right after a plan decision, with no run created since, the work is read again every
    * AGENT_WORK_DECISION_POLL_MS.
    */
-  test("reads again sooner right after a decision, until its run shows", () => {
+  test("reads again sooner right after a decision", () => {
     const decided = work({
       plans: [
         {

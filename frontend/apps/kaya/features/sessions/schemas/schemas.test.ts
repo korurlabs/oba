@@ -56,6 +56,9 @@ describe("sessionListResponseSchema", () => {
     expect(parsed.links[0]?.kind).toBe("PULL_REQUEST");
   });
 
+  /**
+   * A session link of kind KAZAN_TICKET with the source AGENT_RUN parses, and keeps that source.
+   */
   test("reads the ticket link Kaya added for an agent run", () => {
     const parsed = sessionListResponseSchema.parse({
       ...SESSION,

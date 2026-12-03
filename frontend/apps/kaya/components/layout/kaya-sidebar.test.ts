@@ -10,6 +10,9 @@ describe("the menu", () => {
     expect(NAV_ITEMS[plans]?.href).toBe("/plans");
   });
 
+  /**
+   * Runs is the item right after Plans, links to /runs and sits in the Activity section.
+   */
   test("Runs sits at /runs in Activity, right after Plans", () => {
     const labels = NAV_ITEMS.map((item) => item.label);
     const runs = labels.indexOf("Runs");
@@ -18,6 +21,9 @@ describe("the menu", () => {
     expect(NAV_ITEMS[runs]?.section).toBe("Activity");
   });
 
+  /**
+   * Lessons is the item right after Runs, links to /lessons and sits in the Activity section.
+   */
   test("Lessons sits at /lessons in Activity, right after Runs", () => {
     const labels = NAV_ITEMS.map((item) => item.label);
     const lessons = labels.indexOf("Lessons");
@@ -40,6 +46,9 @@ describe("the menu", () => {
     expect(NAV_ITEMS[accounts]?.section).toBe("Activity");
   });
 
+  /**
+   * Each section lists its pages in this exact order, with Runs between Plans and Lessons in Activity.
+   */
   test("each section lists its pages in order", () => {
     const labelsOf = (section: string) =>
       NAV_ITEMS.filter((item) => item.section === section).map((item) => item.label);
