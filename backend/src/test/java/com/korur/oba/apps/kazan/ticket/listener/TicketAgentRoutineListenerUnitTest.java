@@ -196,8 +196,11 @@ class TicketAgentRoutineListenerUnitTest {
         verifyNoInteractions(applicationEventPublisher);
     }
 
-    // Agent work and the ticket change commit or roll back together, which only a listener that runs
-    // synchronously inside the change's transaction gives.
+    /**
+     * Each of the four ticket handlers is a plain event listener, neither transactional nor async, so it
+     * runs synchronously inside the ticket change's transaction: agent work and the ticket change commit
+     * or roll back together.
+     */
     @Test
     void handlers_runSynchronouslyInsideTheTicketTransaction() throws NoSuchMethodException {
         for (Method method : List.of(
