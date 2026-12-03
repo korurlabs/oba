@@ -444,8 +444,8 @@ func TestPreToolUse_aCloudPushOfAnotherFormIsRefusedWithoutAskingKaya(t *testing
 // nothing else: the push of the loop workflow, git push origin HEAD alone, passes, also behind a git
 // binary's folder and with an output redirection without an &. A separator anywhere in the call
 // fails it, before or after the push, and so does any command in front of git, among them the
-// bypasses of the second security review that change the branch, the config, the remote or the
-// folder in the same call, and the calls that only mention git push.
+// known bypasses that change the branch, the config, the remote or the folder in the same call
+// before the push runs, and the calls that only mention git push.
 func TestPushAlone_isTrueOnlyForAGitPushThatIsTheWholeCall(t *testing.T) {
 	for command, want := range map[string]bool{
 		"git push origin HEAD":                 true,
@@ -495,9 +495,9 @@ func TestPushAlone_isTrueOnlyForAGitPushThatIsTheWholeCall(t *testing.T) {
 }
 
 // TestPreToolUse_aCloudCallThatMentionsGitPushIsRefusedWithWhatToDo checks, end to end, the
-// refusal of a call that holds git push without being a push of its own: the bypasses of the
-// second security review, a push with a separator after it, and the four calls that only mention
-// git push are each refused with the one reason that says to push in a call of its own and to
+// refusal of a call that holds git push without being a push of its own: the known bypasses that
+// change what the push sends in the same call, a push with a separator after it, and the four
+// calls that only mention git push are each refused with the one reason that says to push in a call of its own and to
 // write other calls without the words, and Kaya is never asked. The push of the loop workflow, git
 // push origin HEAD alone, still asks Kaya once and goes on.
 func TestPreToolUse_aCloudCallThatMentionsGitPushIsRefusedWithWhatToDo(t *testing.T) {
