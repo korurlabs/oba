@@ -372,11 +372,11 @@ func TestOriginRepository_isTheLastTwoSegmentsOfThePushURL(t *testing.T) {
 	}
 }
 
-// TestPushFormRefusal_allowsOnlyAPushOfTheBranchCheckedOutToOrigin checks every push form against
-// the branch main: the plain forms that can only send main to origin pass, with -u, a quoted plain
-// argument, a git binary's folder, a subshell, output redirections and a command before them; every
-// form that could send something else, from another folder, or whose arguments only the shell
-// knows, is refused with its cause.
+// TestPushFormRefusal_allowsOnlyAPushOfTheBranchCheckedOutToOrigin checks every form of a push that
+// is the whole call against the branch main: the plain forms that can only send main to origin
+// pass, with -u, a quoted plain argument, a git binary's folder and an output redirection without
+// an &; every form that could send something else, or whose arguments only the shell knows, is
+// refused with its cause. A push among other commands never gets here: pushAlone refuses it first.
 func TestPushFormRefusal_allowsOnlyAPushOfTheBranchCheckedOutToOrigin(t *testing.T) {
 	for command, want := range map[string]string{
 		"git push":                                       "",
@@ -390,11 +390,8 @@ func TestPushFormRefusal_allowsOnlyAPushOfTheBranchCheckedOutToOrigin(t *testing
 		`git push -u origin "main"`:                      "",
 		"git push origin 'HEAD:main'":                    "",
 		"/usr/bin/git push origin HEAD":                  "",
-		"(git push)":                                     "",
-		"git push origin HEAD 2>&1":                      "",
-		"git push origin HEAD > /tmp/push.log 2>&1":      "",
-		"git push origin HEAD 2>&1 | tail -5":            "",
-		"git commit -q -m x && git push -u origin main":  "",
+		"git push origin HEAD > /tmp/push.log":           "",
+		"git push origin HEAD 2>/dev/null":               "",
 		"git push origin main other":                     "it names more than one refspec",
 		"git push origin HEAD:main HEAD:other":           "it names more than one refspec",
 		"git push --all origin":                          "it sets the option --all of git push",
@@ -416,14 +413,6 @@ func TestPushFormRefusal_allowsOnlyAPushOfTheBranchCheckedOutToOrigin(t *testing
 		`git push origin "HEAD:main`:                     "an argument of the push holds shell syntax, so the hook cannot tell what it names",
 		"git -C /work/other push":                        "it sets options of git before push, which can change the checkout or what it pushes",
 		"git -c remote.origin.push=HEAD:x push":          "it sets options of git before push, which can change the checkout or what it pushes",
-		`bash -c "git push origin HEAD"`:                 "git push is not a command of its own there, so the hook cannot tell what it sends",
-		"env GIT_CONFIG_COUNT=1 git push":                "git push is not a command of its own there, so the hook cannot tell what it sends",
-		"git push origin HEAD; git push origin HEAD:x":   "its refspec sends the commits to a branch other than main",
-		"git push;git push upstream":                     "it pushes to a remote other than origin, or to a URL",
-		"cd /work/other && git push origin HEAD": "the command changes its folder before the push, so the hook would check " +
-			"another checkout than the one pushed; run the cd alone in a call of its own first",
-		"pushd ../other; git push": "the command changes its folder before the push, so the hook would check " +
-			"another checkout than the one pushed; run the cd alone in a call of its own first",
 	} {
 		if got := pushFormRefusal(command, "main"); got != want {
 			t.Errorf("pushFormRefusal(%q) = %q, want %q", command, got, want)
@@ -448,6 +437,153 @@ func TestPreToolUse_aCloudPushOfAnotherFormIsRefusedWithoutAskingKaya(t *testing
 	}
 	if asked := kaya.asked(); len(asked) != 0 {
 		t.Fatalf("Kaya was asked %v, want never", asked)
+	}
+}
+
+// TestPushAlone_isTrueOnlyForAGitPushThatIsTheWholeCall checks which calls count as one git push and
+// nothing else: the push of the loop workflow, git push origin HEAD alone, passes, also behind a git
+// binary's folder and with an output redirection without an &. A separator anywhere in the call
+// fails it, before or after the push, and so does any command in front of git, among them the
+// bypasses of the second security review that change the branch, the config, the remote or the
+// folder in the same call, and the calls that only mention git push.
+func TestPushAlone_isTrueOnlyForAGitPushThatIsTheWholeCall(t *testing.T) {
+	for command, want := range map[string]bool{
+		"git push origin HEAD":                 true,
+		"  git push origin HEAD  ":             true,
+		"git push":                             true,
+		"git push -u origin main":              true,
+		"/usr/bin/git push origin HEAD":        true,
+		"git push origin HEAD > /tmp/push.log": true,
+		"git push origin HEAD 2>/dev/null":     true,
+		"git -C /work/other push":              true, // one push; pushFormRefusal refuses its options
+		// A separator anywhere in the call, also after the push and also inside it.
+		"git push origin HEAD; echo done":               false,
+		"git push origin HEAD && echo done":             false,
+		"git push origin HEAD 2>&1":                     false,
+		"git push origin HEAD > /tmp/push.log 2>&1":     false,
+		"git push origin HEAD 2>&1 | tail -5":           false,
+		"git push origin HEAD &":                        false,
+		"git push origin HEAD\necho done":               false,
+		"(git push)":                                    false,
+		"echo `git push`":                               false,
+		"echo $(git push origin HEAD)":                  false,
+		"git push origin HEAD; git push origin HEAD:x":  false,
+		"git push;git push upstream":                    false,
+		"git commit -q -m x && git push -u origin main": false,
+		"cd /work/other && git push origin HEAD":        false,
+		"pushd ../other; git push":                      false,
+		// The bypasses: each changes what the push sends after the hook read git.
+		"git checkout -B claude/other origin/claude/other && git cherry-pick abc && git push origin HEAD":              false,
+		"git config remote.origin.push HEAD:refs/heads/other && git push":                                              false,
+		"export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=HEAD:refs/heads/x; git push": false,
+		"export GIT_DIR=/tmp/x/.git; git push origin HEAD":                                                             false,
+		"git remote set-url --push origin https://github.com/o/other.git && git push origin HEAD":                      false,
+		// A command in front of git runs the push in a way the hook cannot read, or only names it.
+		`bash -c "git push origin HEAD"`:             false,
+		"env GIT_CONFIG_COUNT=1 git push":            false,
+		"GIT_DIR=/tmp/x/.git git push origin HEAD":   false,
+		`grep -rn "git push" internal/`:              false,
+		`git commit -m "document git push refusals"`: false,
+		"git log --oneline --grep 'git push'":        false,
+		"echo git push":                              false,
+		`git push origin "git push"`:                 false,
+	} {
+		if got := pushAlone(command); got != want {
+			t.Errorf("pushAlone(%q) = %v, want %v", command, got, want)
+		}
+	}
+}
+
+// TestPreToolUse_aCloudCallThatMentionsGitPushIsRefusedWithWhatToDo checks, end to end, the
+// refusal of a call that holds git push without being a push of its own: the bypasses of the
+// second security review, a push with a separator after it, and the four calls that only mention
+// git push are each refused with the one reason that says to push in a call of its own and to
+// write other calls without the words, and Kaya is never asked. The push of the loop workflow, git
+// push origin HEAD alone, still asks Kaya once and goes on.
+func TestPreToolUse_aCloudCallThatMentionsGitPushIsRefusedWithWhatToDo(t *testing.T) {
+	want := "This call mentions git push but is not a push of its own, so it is refused. " +
+		"A push goes in a Bash call of its own, as git push origin HEAD with nothing before or after it. " +
+		"Write every other call without the words git push."
+	for _, command := range []string{
+		"git checkout -B claude/other origin/claude/other && git cherry-pick abc && git push origin HEAD",
+		"git config remote.origin.push HEAD:refs/heads/other && git push",
+		"export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.push GIT_CONFIG_VALUE_0=HEAD:refs/heads/x; git push",
+		"export GIT_DIR=/tmp/x/.git; git push origin HEAD",
+		"git remote set-url --push origin https://github.com/o/other.git && git push origin HEAD",
+		"git push origin HEAD 2>&1",
+		`grep -rn "git push" internal/`,
+		`git commit -m "document git push refusals"`,
+		"git log --oneline --grep 'git push'",
+		"echo git push",
+	} {
+		t.Run(command, func(t *testing.T) {
+			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			t.Setenv(machine.EnvRemote, "true")
+
+			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, command))
+
+			if reason := refusalOf(t, stdout); err != nil || stderr != "" || reason != want {
+				t.Fatalf("err = %v, stderr = %q, reason = %q; want %q", err, stderr, reason, want)
+			}
+			if asked := kaya.asked(); len(asked) != 0 {
+				t.Fatalf("Kaya was asked %v, want never", asked)
+			}
+		})
+	}
+	t.Run("the push of the loop workflow", func(t *testing.T) {
+		repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+		t.Setenv(machine.EnvRemote, "true")
+
+		stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
+
+		if err != nil || stdout != "" || stderr != "" || len(kaya.asked()) != 1 {
+			t.Fatalf("err = %v, stdout = %q, stderr = %q, Kaya asked %d times; want the push let through after one question",
+				err, stdout, stderr, len(kaya.asked()))
+		}
+	})
+}
+
+// TestPreToolUse_aCloudPushIsRefusedWhenOriginHasMoreThanOnePushURL checks that a push is refused
+// before Kaya is asked when git would push to more than one URL: two remote.origin.pushurl values,
+// and two remote.origin.url values without a push URL. The reason gives the count and never a URL,
+// which may carry a token. A single push URL, also one set apart from the fetch URL, goes on to
+// Kaya.
+func TestPreToolUse_aCloudPushIsRefusedWhenOriginHasMoreThanOnePushURL(t *testing.T) {
+	other := "https://x-access-token:" + pushToken + "@github.com/someone/other.git"
+	for name, tc := range map[string]struct {
+		prepare func(t *testing.T, repo string)
+		want    string
+	}{
+		"two push URLs": {func(t *testing.T, repo string) {
+			gitIn(t, repo, "remote", "set-url", "--add", "--push", "origin", "https://github.com/someone/private.git")
+			gitIn(t, repo, "remote", "set-url", "--add", "--push", "origin", other)
+		}, "git config gives origin 2 push URLs, and git push pushes to all of them while Kaya is asked about the first"},
+		"two URLs without a push URL": {func(t *testing.T, repo string) {
+			gitIn(t, repo, "remote", "set-url", "--add", "origin", other)
+		}, "git config gives origin 2 push URLs, and git push pushes to all of them while Kaya is asked about the first"},
+		"one push URL apart from the fetch URL": {func(t *testing.T, repo string) {
+			gitIn(t, repo, "remote", "set-url", "--push", "origin", "https://github.com/someone/private.git")
+		}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, kaya := setupPush(t, http.StatusOK, allowanceBody(true, client.PushReasonOwnRun, 0, 10))
+			t.Setenv(machine.EnvRemote, "true")
+			tc.prepare(t, repo)
+
+			stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
+
+			reason, asked := refusalOf(t, stdout), len(kaya.asked())
+			switch {
+			case err != nil || stderr != "":
+				t.Fatalf("err = %v, stderr = %q", err, stderr)
+			case tc.want == "" && (reason != "" || asked != 1):
+				t.Fatalf("reason = %q, Kaya asked %d times; want the push let through after one question", reason, asked)
+			case tc.want != "" && (reason != "This push is refused before Kaya is asked: "+tc.want || asked != 0):
+				t.Fatalf("reason = %q, Kaya asked %d times; want %q without asking", reason, asked, tc.want)
+			case strings.Contains(reason, pushToken) || strings.Contains(reason, "github.com"):
+				t.Fatalf("the reason names a URL: %q", reason)
+			}
+		})
 	}
 }
 

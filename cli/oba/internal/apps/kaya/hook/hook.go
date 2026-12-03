@@ -839,6 +839,12 @@ var pushAllowance = func(ctx context.Context, repository, branch string) (client
 // branch. Every failure refuses the push: a push the
 // hook could not check may be one to another branch, or one past the pull request's limit.
 func pushRefusal(ctx context.Context, dir, command string) string {
+	// Only a push that is the whole call can be checked, so anything else that holds git push is
+	// refused before git is read: a push placed among other commands, and a call that only names git
+	// push, such as a grep or a commit message, which the hook cannot tell apart from a push.
+	if !pushAlone(command) {
+		return pushMentionRefusal
+	}
 	ctx, cancel := context.WithTimeout(ctx, pushCheckTimeout)
 	defer cancel()
 	// Kaya knows an agent's pull request by its repository and head branch, so the hook reads both
@@ -934,77 +940,75 @@ func plainPushForms(branch string) string {
 		", git push origin HEAD or git push origin HEAD:" + branch + ", with nothing else in its arguments"
 }
 
+// pushMentionRefusal refuses a call that holds git push without being a git push alone. Such a call
+// is either a push among other commands, or a command that only names git push, such as a grep or
+// a commit message; the hook cannot tell the two apart, so it says how to write each.
+const pushMentionRefusal = "This call mentions git push but is not a push of its own, so it is refused. " +
+	"A push goes in a Bash call of its own, as git push origin HEAD with nothing before or after it. " +
+	"Write every other call without the words git push."
+
+// callSeparators are the characters that let one Bash call run more than one command, or one
+// command inside another: ; & | and a line break separate commands, ( opens a subshell and, as $(,
+// a command substitution, and a backtick is the older form of a command substitution.
+const callSeparators = ";&|\n(`"
+
 // pushPrefix is what may stand before git in a push: nothing, or the folder of a git binary, such
 // as /usr/bin/.
 var pushPrefix = regexp.MustCompile(`^[A-Za-z0-9._/-]*/$`)
 
-// pushRedirection is an output redirection of a command, such as 2>&1, >/dev/null or > log.txt. It
-// changes where the push's output goes, not what is pushed, so the form check skips it.
-var pushRedirection = regexp.MustCompile("(^|\\s)(\\d*|&)>>?(&\\d+|\\s*[^\\s;&|()<>`]+)")
+// pushAlone reports whether command is one git push and nothing else: no other command runs before,
+// after or around it, and nothing stands before git but the folder of a git binary.
+func pushAlone(command string) bool {
+	// The hook reads the branch, the git config and the remote before the call runs. Another
+	// command in the same call, such as a git checkout, a git config, an export or a cd, would change
+	// them after that read and before the push, so the hook would vouch for a push it never saw.
+	if strings.ContainsAny(command, callSeparators) {
+		return false
+	}
+	match := gitPushCommand.FindStringSubmatchIndex(command)
+	if match == nil {
+		// No git push at all: the caller asks only about a command that isGitPush matched, so this
+		// is not a push the hook can read.
+		return false
+	}
+	// Without a separator the call is one command, so git must be its first word. Anything else in
+	// front, such as bash -c ", env, a variable, grep or echo, either runs the push in a way the
+	// hook cannot read or only names it. Group 1 of the match is the character before git, so git
+	// starts where that group ends.
+	if before := strings.TrimSpace(command[:match[3]]); before != "" && !pushPrefix.MatchString(before) {
+		return false
+	}
+	// A second git push can only stand among the arguments of the first, as text such as a quoted
+	// message, so the call is no plain push either. Group 3 starts right after the word push.
+	return !gitPushCommand.MatchString(command[match[6]:])
+}
 
-// pushEnd is the first character that ends the command a push is in: a separator, the end of a
-// subshell or of a command substitution.
-var pushEnd = regexp.MustCompile("[;&|)\\n`]")
-
-// changesDirectory finds a cd or pushd, which moves the commands after it into another folder.
-var changesDirectory = regexp.MustCompile("(^|[;&|(`\\s])(cd|pushd)([;&|)`\\s]|$)")
+// pushRedirection is an output redirection of a command, such as >/dev/null, 2>/dev/null or
+// > log.txt. It changes where the push's output goes, not what is pushed, so the form check skips
+// it. The forms with an &, such as 2>&1, never get here: pushAlone refuses every &.
+var pushRedirection = regexp.MustCompile("(^|\\s)\\d*>>?\\s*[^\\s;&|()<>`]+")
 
 // pushArgument is an argument the form check can read as written: no quotes left, no variable, no
 // command substitution, no glob and no escape, so the shell passes it to git unchanged.
 var pushArgument = regexp.MustCompile(`^[A-Za-z0-9._/@:+=-]+$`)
 
-// pushFormRefusal reads every git push in command and answers why one of them could send something
-// other than branch to origin, or "" when each is one of the forms plainPushForms names. It refuses
-// what it cannot read as plain text, since only the shell knows what that becomes.
+// pushFormRefusal reads the git push of command, a call that pushAlone found to be one push and
+// nothing else, and answers why it could send something other than branch to origin, or "" when it
+// is one of the forms plainPushForms names. It refuses what it cannot read as plain text, since
+// only the shell knows what that becomes.
 func pushFormRefusal(command, branch string) string {
-	for start := 0; start < len(command); {
-		match := gitPushCommand.FindStringSubmatchIndex(command[start:])
-		if match == nil {
-			return ""
-		}
-		// The match starts with the character before git, if any, so git starts where that group
-		// ends; push ends where the group of the character after it starts. Group 2, git's own
-		// options, is set when git has any.
-		gitStart, pushEnds, gitOptions := start+match[3], start+match[6], match[4] != -1
-		if reason := onePushRefusal(command, gitStart, pushEnds, gitOptions, branch); reason != "" {
-			return reason
-		}
-		// The next push may start at the character that ended this one, as in git push;git push.
-		start = pushEnds
-	}
-	return ""
-}
-
-// onePushRefusal checks the git push of command whose git starts at gitStart and whose push word
-// ends at pushEnds: why it could send something other than branch to origin, or "".
-func onePushRefusal(command string, gitStart, pushEnds int, gitOptions bool, branch string) string {
-	// The hook reads the repository and the branch in the folder the call starts in. A cd or pushd
-	// earlier in the same call moves the push to a checkout the hook did not read.
-	if changesDirectory.MatchString(command[:gitStart]) {
-		return "the command changes its folder before the push, so the hook would check another checkout than the one pushed; " +
-			"run the cd alone in a call of its own first"
-	}
-	// Only git at the start of a command, behind nothing but a folder, is a push the hook can read.
-	// Anything else in front, such as bash -c ", env GIT_CONFIG_COUNT=1 or a quote, may change what
-	// the push sends, and the hook cannot tell.
-	before := command[:gitStart]
-	if cut := strings.LastIndexAny(before, ";&|(\n`"); cut >= 0 {
-		before = before[cut+1:]
-	}
-	if before = strings.TrimSpace(before); before != "" && !pushPrefix.MatchString(before) {
-		return "git push is not a command of its own there, so the hook cannot tell what it sends"
+	match := gitPushCommand.FindStringSubmatchIndex(command)
+	if match == nil {
+		return ""
 	}
 	// git's own options before push, such as -C <dir> or -c remote.origin.push=<refspec>, can push
-	// another checkout or set what is pushed.
-	if gitOptions {
+	// another checkout or set what is pushed. Group 2 of the match is set when git has any.
+	if match[4] != -1 {
 		return "it sets options of git before push, which can change the checkout or what it pushes"
 	}
-	// The arguments run to the end of the command, after the redirections of its output are left
-	// out: 2>&1 holds an & that would otherwise end the command early.
-	rest := pushRedirection.ReplaceAllString(command[pushEnds:], " ")
-	if end := pushEnd.FindStringIndex(rest); end != nil {
-		rest = rest[:end[0]]
-	}
+	// The arguments run from the word push to the end of the call, with the redirections of its
+	// output left out. Group 3 of the match starts right after the word push.
+	rest := pushRedirection.ReplaceAllString(command[match[6]:], " ")
 	var positional []string
 	for _, field := range strings.Fields(rest) {
 		// A plain argument in a pair of quotes is still plain: the shell only removes the quotes.
@@ -1066,8 +1070,20 @@ func refspecRefusal(refspec, branch string) string {
 // pushConfigRefusal reads the git config of dir that decides what a push sends without naming it,
 // and where, and answers why a push of branch could send something else, or "" when it cannot.
 // It refuses on what the command text does not show: a planted remote.origin.push makes git push
-// send any refspec, and the other keys send the push to another remote or push other branches.
+// send any refspec, a second push URL sends the push to another repository as well, and the other
+// keys send the push to another remote or push other branches.
 func pushConfigRefusal(ctx context.Context, dir, branch string) (string, error) {
+	// origin may have more than one push URL, from several remote.origin.pushurl values or, without
+	// any, several remote.origin.url values, and git push then pushes to every one of them. Kaya is
+	// asked about the repository of the first URL only, so a second one would get the push unasked.
+	urls, err := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "--push", "--all", "origin").Output() // #nosec G204 -- fixed git subcommand on the session's directory
+	if err != nil {
+		return "", fmt.Errorf("read the push URLs of origin in %s: %w", dir, err)
+	}
+	if count := len(strings.Split(strings.TrimSpace(string(urls)), "\n")); count > 1 {
+		// The URLs are not repeated, since one may carry a token.
+		return fmt.Sprintf("git config gives origin %d push URLs, and git push pushes to all of them while Kaya is asked about the first", count), nil
+	}
 	out, err := exec.CommandContext(ctx, "git", "-C", dir, "config", "-z", "--get-regexp", // #nosec G204 -- fixed git subcommand on the session's directory
 		`^(remote\.origin\.(push|mirror)|remote\.pushdefault|push\.default|branch\..*\.(remote|pushremote))$`).Output()
 	var exitErr *exec.ExitError
