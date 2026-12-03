@@ -23,7 +23,7 @@ public record AgentPullRequestResponse(
         Integer number,
         @Schema(description = "URL of the pull request", example = "https://github.com/korurlabs/sandbox/pull/42")
         String url,
-        @Schema(description = "Head branch", example = "claude/kagi-412")
+        @Schema(description = "Head branch", example = "claude/kzn-311")
         String headBranch,
         @Schema(description = "Head commit recorded last; null until GitHub reported one", nullable = true,
                 example = "0123456789abcdef0123456789abcdef01234567")

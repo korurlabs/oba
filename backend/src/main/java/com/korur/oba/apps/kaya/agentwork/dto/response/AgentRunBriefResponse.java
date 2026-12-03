@@ -43,7 +43,7 @@ public record AgentRunBriefResponse(
         @Schema(description = "Repository of the approved plan; null for a plan run", nullable = true,
                 example = "korurlabs/sandbox")
         String repository,
-        @Schema(description = "Branch to push to; null for a plan run", nullable = true, example = "claude/kagi-412")
+        @Schema(description = "Branch to push to; null for a plan run", nullable = true, example = "claude/kzn-311")
         String branch,
         @Schema(description = "The approved plan; null for a plan run", nullable = true)
         AgentPlanVersionRef approvedPlan,
