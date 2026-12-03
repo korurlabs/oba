@@ -211,6 +211,33 @@ func TestPreToolUse_aCloudPushIsRefusedWithTheCauseWhenKayaRefusesIt(t *testing.
 	}
 }
 
+// TestPreToolUse_aCloudPushIsRefusedWithWaitAndPushLaterWhileKayaHasNotCheckedTheHead checks the
+// refusal Kaya gives while it has not read the newest head of the agent's pull request on GitHub:
+// the hook refuses the push with the code HEAD_NOT_CHECKED and a sentence that tells the session
+// to wait for Kaya's next sweep and push again, and not to look for another way to push.
+func TestPreToolUse_aCloudPushIsRefusedWithWaitAndPushLaterWhileKayaHasNotCheckedTheHead(t *testing.T) {
+	// Kaya answers the push allowance with a refusal for an unchecked head; the counts are the
+	// pull request's, which this refusal does not name.
+	repo, kaya := setupPush(t, http.StatusOK, allowanceBody(false, client.PushReasonHeadNotChecked, 3, 10))
+	// The hook checks pushes only in a cloud run.
+	t.Setenv(machine.EnvRemote, "true")
+
+	stdout, stderr, err := runHook(t, "pre-tool-use", bashCall(repo, "git push origin HEAD"))
+
+	// The refusal carries the code, so a session can act on it, and the sentence says what to do:
+	// wait for the sweep and push the same way again, since another way to push is not checked.
+	want := "Kaya refuses this push to main of someone/private with the code HEAD_NOT_CHECKED: " +
+		"Kaya has not yet checked the newest head of the open agent pull request on this branch " +
+		"and checks it on its next sweep, every five minutes, so wait and push again later, and do not try another way to push"
+	if reason := refusalOf(t, stdout); err != nil || stderr != "" || reason != want {
+		t.Fatalf("err = %v, stderr = %q, reason = %q; want %q", err, stderr, reason, want)
+	}
+	// The hook asked Kaya exactly once: the refusal is Kaya's answer, not a check of the hook's own.
+	if n := len(kaya.asked()); n != 1 {
+		t.Fatalf("Kaya was asked %d times, want once", n)
+	}
+}
+
 // TestPreToolUse_aCloudPushIsRefusedOnAnAnswerItCannotActOn checks that the hook fails closed on an
 // answer it cannot read: a reason code this oba does not know, no reason at all, and an answer whose
 // allowed flag contradicts its reason, either way. Each is refused with the flag and the code.

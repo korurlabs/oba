@@ -932,6 +932,12 @@ func allowanceRefusal(allowance client.PushAllowance, branch, repository string)
 		// Kaya found agent configuration among the pull request's changes after an earlier push; what
 		// steers the next agent is a person's change, so the agent stops pushing.
 		return refused + "the open agent pull request on this branch changes agent configuration, which only a person may change"
+	case allowance.Reason == client.PushReasonHeadNotChecked:
+		// Kaya counts and checks every head of an agent pull request; a head it could not read on
+		// GitHub yet would leave this push neither counted nor checked. The refusal passes once a sweep
+		// has read that head, so the agent waits rather than look for a push the hook does not see.
+		return refused + "Kaya has not yet checked the newest head of the open agent pull request on this branch " +
+			"and checks it on its next sweep, every five minutes, so wait and push again later, and do not try another way to push"
 	case allowance.Reason == client.PushReasonOtherAgent:
 		// Another agent's pull request uses the branch, whose work this push would change.
 		return refused + "the branch is the head of another agent's open pull request, or of one whose run Kaya cannot find"

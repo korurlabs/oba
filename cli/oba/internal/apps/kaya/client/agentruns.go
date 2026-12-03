@@ -51,6 +51,9 @@ const (
 	PushReasonPushesUsed = "PUSHES_USED"
 	// PushReasonAgentConfiguration: that pull request changes agent configuration.
 	PushReasonAgentConfiguration = "AGENT_CONFIGURATION"
+	// PushReasonHeadNotChecked: GitHub reported a head of that pull request that Kaya could not
+	// check yet, or Kaya has no approvals App to check heads with.
+	PushReasonHeadNotChecked = "HEAD_NOT_CHECKED"
 	// PushReasonOtherAgent: the branch is the head of another agent's open pull request, or of one
 	// whose run Kaya cannot find.
 	PushReasonOtherAgent = "OTHER_AGENT"
