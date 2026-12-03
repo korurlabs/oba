@@ -46,6 +46,7 @@ import com.korur.oba.connect.github.dto.GithubApprovalCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubApprovalCheckRunPayload;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
+import com.korur.oba.connect.github.mapper.GithubPayloadMapperImpl;
 import com.korur.oba.connect.github.mock_data.GithubMocks;
 import com.korur.oba.connect.github.properties.GithubApprovalsProperties;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
@@ -87,7 +88,8 @@ class GithubApprovalsClientUnitTest {
         RestClient restClient = builder.build();
         GithubAppTokenProvider tokenProvider =
                 new GithubAppTokenProvider(restClient, properties, GithubMocks.clock(), loggingService);
-        client = new GithubApprovalsClient(restClient, tokenProvider, properties, loggingService);
+        client = new GithubApprovalsClient(restClient, tokenProvider, properties, new GithubPayloadMapperImpl(),
+                loggingService);
         externalId = UUID.randomUUID().toString();
     }
 

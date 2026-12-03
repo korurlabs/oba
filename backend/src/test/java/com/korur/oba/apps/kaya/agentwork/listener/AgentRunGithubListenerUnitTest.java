@@ -46,7 +46,8 @@ class AgentRunGithubListenerUnitTest {
 
     /**
      * An opened pull request delivery applies the push of its head commit to the agent pull request of its
-     * organization, repository and number, with no head before it, since GitHub names none on this action.
+     * organization, repository and number, with its base branch, which the head's files are read against,
+     * and no head before it, since GitHub names none on this action.
      */
     @Test
     void onPullRequest_opened_appliesThePush() {
@@ -54,8 +55,8 @@ class AgentRunGithubListenerUnitTest {
 
         listener.onPullRequest(pullRequest(context, null, false));
 
-        verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, null,
-                HEAD_SHA);
+        verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, "main",
+                null, HEAD_SHA);
     }
 
     /**
@@ -69,7 +70,7 @@ class AgentRunGithubListenerUnitTest {
         listener.onPullRequest(pullRequest(context, OTHER_SHA, false));
 
         verify(agentPullRequestService).applyPush(context.organizationId(), context.deliveryId(), REPOSITORY, 7,
-                OTHER_SHA, HEAD_SHA);
+                "main", OTHER_SHA, HEAD_SHA);
     }
 
     /**
@@ -128,8 +129,8 @@ class AgentRunGithubListenerUnitTest {
 
         listener.onPullRequest(pullRequest(context, OTHER_SHA, false));
 
-        verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, OTHER_SHA,
-                HEAD_SHA);
+        verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, "main",
+                OTHER_SHA, HEAD_SHA);
     }
 
     private static GithubPullRequestEvent pullRequest(GithubDeliveryContext context, String before, boolean merged) {

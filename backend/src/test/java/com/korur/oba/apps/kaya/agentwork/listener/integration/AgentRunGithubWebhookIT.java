@@ -1,25 +1,35 @@
 package com.korur.oba.apps.kaya.agentwork.listener.integration;
 
 // 1. Framework-level
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // 2. Third-party
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
 import com.korur.oba.apps.kaya.agentwork.support.AgentTicketFixture;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.dto.GithubComparisonPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.mock_data.GithubWebhookMocks;
 import com.korur.oba.support.ObaIntegrationTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -29,6 +39,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * head of a pull request an agent run opened moves the head and counts, and a pull request no run
  * opened gets nothing. A delivery that does not start from the recorded head, as an opened delivery,
  * a late one or one sent again, records nothing and never moves the head back.
+ *
+ * GitHub is played by the GitHub client spies: the integration is enabled for the App's organization, and
+ * every pushed head, compared with the base branch, changes one application file and no agent
+ * configuration. No test reaches GitHub.
  */
 class AgentRunGithubWebhookIT extends ObaIntegrationTest {
 
@@ -41,6 +55,24 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
     private final List<String> repositories = new ArrayList<>();
     private final List<UUID> boardIds = new ArrayList<>();
     private final List<UUID> userIds = new ArrayList<>();
+
+    @Autowired
+    private GithubClient githubClient;
+
+    @Autowired
+    private GithubApprovalsClient githubApprovalsClient;
+
+    /**
+     * A push moves the head only for the organization the integration is set up for, and only after the files
+     * of the pushed head were read against the base branch "main" the deliveries name.
+     */
+    @BeforeEach
+    void stubGithub() {
+        doReturn(true).when(githubClient).isEnabledFor(GITHUB_WEBHOOK_ORGANIZATION_ID);
+        doReturn(Optional.of(new GithubComparisonPayload("ahead",
+                List.of(new GithubPullRequestFilePayload("src/main/java/App.java", null, "modified")), true)))
+                .when(githubApprovalsClient).compareCommits(anyString(), eq("main"), anyString());
+    }
 
     @AfterEach
     void cleanUp() {

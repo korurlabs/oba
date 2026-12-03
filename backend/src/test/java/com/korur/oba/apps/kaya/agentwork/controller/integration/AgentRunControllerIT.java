@@ -355,12 +355,12 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
     }
 
     /**
-     * While the sweep's record says the head of the agent's own open pull request changes agent
-     * configuration, the push is refused as AGENT_CONFIGURATION with the pushes used; once a later head
-     * cleared the record, the same question is allowed as OWN_PULL_REQUEST again.
+     * Once a head of the agent's own open pull request was recorded as changing agent configuration, the
+     * push is refused as AGENT_CONFIGURATION with the pushes used, and still so after the head moved on to a
+     * later commit, because the record is kept for good.
      */
     @Test
-    void getPushAllowance_ownPullRequestChangingAgentConfiguration_isRefusedUntilTheRecordIsCleared()
+    void getPushAllowance_ownPullRequestThatChangedAgentConfiguration_isRefusedOnEveryLaterHead()
             throws Exception {
         String pullRequestId = openPullRequestOf(agentId, 1);
         String headSha = "0123456789abcdef0123456789abcdef01234567";
@@ -373,13 +373,15 @@ class AgentRunControllerIT extends AbstractAgentRunIT {
                 .andExpect(jsonPath("$.data.pushesUsed").value(1))
                 .andExpect(jsonPath("$.data.reason").value("AGENT_CONFIGURATION"));
 
-        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET agent_config_head_sha = NULL WHERE id = ?::uuid",
-                pullRequestId);
+        // A later head, which may undo the change, leaves the record where it is.
+        jdbcTemplate.update("UPDATE kaya.agent_pull_requests SET head_sha = ? WHERE id = ?::uuid",
+                "89abcdef0123456789abcdef0123456789abcdef", pullRequestId);
 
         askPushAllowance(machineToken, APPROVAL_REPOSITORY, BRANCH)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.allowed").value(true))
-                .andExpect(jsonPath("$.data.reason").value("OWN_PULL_REQUEST"));
+                .andExpect(jsonPath("$.data.allowed").value(false))
+                .andExpect(jsonPath("$.data.pushesUsed").value(1))
+                .andExpect(jsonPath("$.data.reason").value("AGENT_CONFIGURATION"));
     }
 
     /**
