@@ -112,9 +112,10 @@ public class AgentRunController {
     @Operation(summary = "Get push allowance",
             description = "Tells the calling agent whether it may push to a branch, and why: allowed on the head of "
                     + "the agent's own open pull request while it has pushes left, and on the branch of a running run "
-                    + "of the agent before its pull request is open; refused while the agent's pull request changes "
-                    + "agent configuration, on another agent's pull request and on any other branch. A caller that "
-                    + "is not an agent is allowed")
+                    + "of the agent before its pull request is open; refused once the agent's pull request changed "
+                    + "agent configuration on any head, on another agent's pull request and on any other branch. A "
+                    + "caller that is not an agent is allowed. An allowance on the agent's own pull request is "
+                    + "recorded on it, so a later push without one is noticed")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Repository or branch missing"),
@@ -142,7 +143,7 @@ public class AgentRunController {
             String branch) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PUSH_ALLOWANCE_REQUEST);
 
-        AgentPushAllowanceResponse response = agentRunQueryService.findPushAllowance(user, repository, branch);
+        AgentPushAllowanceResponse response = agentRunService.allowPush(user, repository, branch);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, AgentRunControllerLogConstant.PUSH_ALLOWANCE_COMPLETED);
 

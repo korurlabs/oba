@@ -217,9 +217,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
             // Each ticket has its own branch and at most one open pull request, so this is one row in
             // practice; should there be more, the one with the most pushes decides.
             pushesUsed = Math.max(pushesUsed, pullRequest.getFixRunsUsed());
-            // The sweep recorded a head of the pull request that changes agent configuration. The record holds
-            // until the sweep reads a later head that changes none, so a head pushed since is refused as well
-            // until it was read.
+            // A head of the pull request changed agent configuration. The record is never cleared, so every
+            // later push is refused too, also one that would undo the change.
             changesAgentConfiguration |= pullRequest.getAgentConfigHeadSha() != null;
         }
         // An agent changing the files that steer the next agent is for a person to review, whatever pushes

@@ -21,13 +21,17 @@ import java.util.function.Function;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.GithubApprovalCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubApprovalCheckRunPayload;
+import com.korur.oba.connect.github.dto.GithubComparisonPayload;
+import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
 import com.korur.oba.connect.github.dto.api.GithubApiCheckRun;
 import com.korur.oba.connect.github.dto.api.GithubApiCheckRunList;
 import com.korur.oba.connect.github.dto.api.GithubApiCheckRunRequest;
+import com.korur.oba.connect.github.dto.api.GithubApiComparison;
 import com.korur.oba.connect.github.enums.GithubTokenScope;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
 import com.korur.oba.connect.github.helper.GithubErrorTranslator;
+import com.korur.oba.connect.github.mapper.GithubPayloadMapper;
 import com.korur.oba.connect.github.properties.GithubApprovalsProperties;
 import com.korur.oba.dojo.exception.enums.ExceptionInternalError;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
@@ -40,13 +44,17 @@ import static com.korur.oba.connect.github.constant.client.GithubApprovalsClient
 /**
  * Posts and lists the "Kazan human approval" check runs as the approvals GitHub App, the only App a
  * ruleset accepts that check from. It is kept apart from {@link GithubClient}, which reads pull requests
- * as another App, so the key that satisfies the required check is used for check runs only and the
- * reading App's key cannot post it. Each token it asks for holds Checks write and Metadata read
- * only ({@link GithubTokenScope#CHECKS}).
+ * as another App, so the reading App's key cannot post the required check. A check run token holds
+ * Checks write and Metadata read only ({@link GithubTokenScope#CHECKS}).
  *
- * The two other checks it posts fail on the head of an agent's pull request: "Kaya merge conflict" and
- * "Kaya agent configuration". Their names differ, and every lookup of an approval compares the name, so
- * neither can pass for an approval.
+ * The three other checks it posts fail on the head of an agent's pull request: "Kaya merge conflict",
+ * "Kaya agent configuration" and "Kaya push check". Their names differ, and every lookup of an approval
+ * compares the name, so none can pass for an approval.
+ *
+ * It also compares two commits of a repository, which needs Contents read
+ * ({@link GithubTokenScope#CONTENTS}). That read runs as this App because it is installed only on the
+ * repositories agents work in, so Contents read reaches the code of those repositories only; the reading
+ * App is installed on every repository of the organization and is never granted it.
  *
  * It decides no access: the caller has checked the person, the organization and the repository.
  * A 401 is answered by fetching a new installation token and retrying once; any other failure is
@@ -61,6 +69,7 @@ public class GithubApprovalsClient {
     private final RestClient restClient;
     private final GithubAppTokenProvider tokenProvider;
     private final GithubApprovalsProperties properties;
+    private final GithubPayloadMapper payloadMapper;
     private final LoggingService loggingService;
 
     /**
@@ -69,13 +78,16 @@ public class GithubApprovalsClient {
      * @param restClient     a client with the GitHub API base URL, its headers and timeouts
      * @param tokenProvider  the source of the approvals App's installation tokens, never the reading App's
      * @param properties     the approvals App's configuration
+     * @param payloadMapper  maps GitHub's payloads
      * @param loggingService the logging service
      */
     public GithubApprovalsClient(RestClient restClient, GithubAppTokenProvider tokenProvider,
-                                 GithubApprovalsProperties properties, LoggingService loggingService) {
+                                 GithubApprovalsProperties properties, GithubPayloadMapper payloadMapper,
+                                 LoggingService loggingService) {
         this.restClient = restClient;
         this.tokenProvider = tokenProvider;
         this.properties = properties;
+        this.payloadMapper = payloadMapper;
         this.loggingService = loggingService;
     }
 
@@ -135,9 +147,9 @@ public class GithubApprovalsClient {
     }
 
     /**
-     * Posts the "Kaya agent configuration" check run with conclusion failure on one commit, the head on which
-     * the pull request changes agent configuration. The check belongs to that commit only, so a later head
-     * that changes no agent configuration is left without it.
+     * Posts the "Kaya agent configuration" check run with conclusion failure on one commit: a head of a pull
+     * request that changed agent configuration on this head or an earlier one. A check belongs to one commit
+     * only, so the caller posts it on every later head as well.
      *
      * The failures are those of {@link #createApprovalCheckRun}: an answer in the 4xx range means no
      * check was created, and any other failure throws {@link GithubOutcomeUnknownException}.
@@ -158,12 +170,73 @@ public class GithubApprovalsClient {
     }
 
     /**
+     * Posts the "Kaya push check" check run with conclusion failure on one commit: a head of an agent's pull
+     * request that this push or an earlier one brought without Kaya allowing the push first. A check belongs
+     * to one commit only, so the caller posts it on every later head as well.
+     *
+     * The failures are those of {@link #createApprovalCheckRun}: an answer in the 4xx range means no
+     * check was created, and any other failure throws {@link GithubOutcomeUnknownException}.
+     *
+     * @param fullName   the repository's "owner/name"
+     * @param headSha    the commit the check is posted on
+     * @param externalId the agent pull request's own ID, so the check can be matched to it
+     * @return GitHub's ID of the new check run
+     * @throws GithubOutcomeUnknownException when GitHub timed out, the connection broke, it answered
+     *                                       with a server error or its answer held no check run ID
+     */
+    public long createPushCheckRun(String fullName, String headSha, String externalId) {
+        return createCheckRun(OPERATION_CREATE_PUSH_CHECK_RUN, fullName, new GithubApiCheckRunRequest(
+                GithubConstant.PUSH_CHECK_RUN_NAME, headSha, GithubConstant.CHECK_RUN_STATUS_COMPLETED,
+                GithubConstant.CHECK_RUN_CONCLUSION_FAILURE, externalId, new GithubApiCheckRunRequest.Output(
+                        GithubConstant.PUSH_CHECK_RUN_TITLE, GithubConstant.PUSH_CHECK_RUN_SUMMARY)));
+    }
+
+    /**
+     * Compares two commits the way a pull request of the head into the base does: the files the head
+     * changes since the merge base of the two, and how the head relates to the base. GitHub lists at most
+     * 300 files of a comparison, so a list of that size is marked incomplete.
+     *
+     * @param fullName the repository's "owner/name"
+     * @param base     a branch name or commit SHA of the repository
+     * @param head     a branch name or commit SHA of the repository
+     * @return the comparison, or empty when GitHub does not know one of the two in the repository
+     */
+    public Optional<GithubComparisonPayload> compareCommits(String fullName, String base, String head) {
+        ensureConfigured(OPERATION_COMPARE_COMMITS);
+        String[] repositoryName = splitFullName(fullName);
+        return execute(OPERATION_COMPARE_COMMITS, GithubTokenScope.CONTENTS, false, (String token) -> {
+            try {
+                // One commit per page: the files come on the first page whatever its size, and the commits
+                // they belong to are not read.
+                GithubApiComparison comparison = restClient.get()
+                        .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_COMPARE)
+                                .queryParam(GithubConstant.PARAM_PER_PAGE, GithubConstant.COMPARE_COMMITS_PER_PAGE)
+                                .build(repositoryName[0], repositoryName[1], base, head))
+                        .headers((HttpHeaders headers) -> headers.setBearerAuth(token))
+                        .retrieve()
+                        .body(GithubApiComparison.class);
+                if (comparison == null) {
+                    return Optional.empty();
+                }
+                List<GithubPullRequestFilePayload> files = payloadMapper.toFilePayloads(
+                        comparison.files() == null ? List.of() : comparison.files());
+                return Optional.of(new GithubComparisonPayload(comparison.status(), files,
+                        files.size() < GithubConstant.COMPARE_FILES_MAX));
+            } catch (HttpClientErrorException.NotFound exception) {
+                // An unknown commit or branch is an answer, not a failure: the caller decides what it means.
+                loggingService.info(LOG_PREFIX, LogLayer.CLIENT, COMPARISON_ABSENT, base, head, fullName);
+                return Optional.empty();
+            }
+        });
+    }
+
+    /**
      * Posts one finished check run and returns GitHub's ID of it.
      */
     private long createCheckRun(String operation, String fullName, GithubApiCheckRunRequest body) {
         ensureConfigured(operation);
         String[] repositoryName = splitFullName(fullName);
-        GithubApiCheckRun checkRun = execute(operation, true, (String token) ->
+        GithubApiCheckRun checkRun = execute(operation, GithubTokenScope.CHECKS, true, (String token) ->
                 restClient.post()
                         .uri(GithubConstant.PATH_CHECK_RUNS, repositoryName[0], repositoryName[1])
                         .headers((HttpHeaders headers) -> headers.setBearerAuth(token))
@@ -258,7 +331,7 @@ public class GithubApprovalsClient {
      */
     private List<GithubApiCheckRun> readCheckRunPage(String operation, String[] repositoryName, String appId,
                                                      String headSha, int page) {
-        GithubApiCheckRunList list = execute(operation, false, (String token) ->
+        GithubApiCheckRunList list = execute(operation, GithubTokenScope.CHECKS, false, (String token) ->
                 restClient.get()
                         .uri((UriBuilder builder) -> builder.path(GithubConstant.PATH_COMMIT_CHECK_RUNS)
                                 .queryParam(GithubConstant.PARAM_CHECK_NAME, GithubConstant.APPROVAL_CHECK_RUN_NAME)
@@ -287,24 +360,25 @@ public class GithubApprovalsClient {
     }
 
     /**
-     * Runs one authenticated call with a token of the approvals App. A 401 means the cached token
-     * was revoked or expired early: the token is dropped and the call is made once more with a new
-     * one. A second 401, and every other failure, is logged and thrown as a GHB error.
+     * Runs one authenticated call with a token of the approvals App narrowed to the given scope. A 401
+     * means the cached token was revoked or expired early: the token is dropped and the call is made once
+     * more with a new one. A second 401, and every other failure, is logged and thrown as a GHB error.
      *
      * For a call that creates something on GitHub, only an answer in the 4xx range proves GitHub
      * refused it; a failed token request comes before anything is sent. A server error or a call
      * without an answer then throws {@link GithubOutcomeUnknownException}, because GitHub may
      * have carried it out.
      */
-    private <T> T execute(String operation, boolean createsOnGithub, Function<String, T> call) {
-        String token = tokenProvider.installationToken(GithubTokenScope.CHECKS);
+    private <T> T execute(String operation, GithubTokenScope scope, boolean createsOnGithub,
+                          Function<String, T> call) {
+        String token = tokenProvider.installationToken(scope);
         try {
             try {
                 return call.apply(token);
             } catch (HttpClientErrorException.Unauthorized exception) {
                 loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TOKEN_REJECTED_RETRYING, operation);
                 tokenProvider.invalidate(token);
-                return call.apply(tokenProvider.installationToken(GithubTokenScope.CHECKS));
+                return call.apply(tokenProvider.installationToken(scope));
             }
         } catch (RestClientResponseException exception) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_FAILED_STATUS, exception, operation,

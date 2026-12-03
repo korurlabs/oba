@@ -216,11 +216,27 @@ public class AgentPullRequest extends BaseEntity {
     private String conflictHeadSha;
 
     /**
-     * Head commit SHA on which Kaya found the pull request changing agent configuration; null while the
-     * current head changes none. While it equals the current head, the agent's pushes to the pull request are
-     * refused. A later head that changes no agent configuration clears it.
+     * First head commit SHA on which Kaya found the pull request changing agent configuration; null while
+     * no head did. Never cleared: once set, the agent's pushes to the pull request are refused and every
+     * later head gets the failing agent configuration check as well.
      */
     @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "agent_config_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
     private String agentConfigHeadSha;
+
+    /**
+     * Time Kaya last allowed the agent a push to the head branch; null before the first allowance. A
+     * counted head move needs an allowance given since the move before it.
+     */
+    @Column(name = "push_allowed_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)
+    private Instant pushAllowedAt;
+
+    /**
+     * First head commit SHA that reached the pull request without an allowance given since the move before
+     * it; null while every counted move was allowed. Never cleared: that head and every later head get the
+     * failing push check.
+     */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "unchecked_push_head_sha", length = AgentRunConstant.COMMIT_SHA_LENGTH, nullable = true)
+    private String uncheckedPushHeadSha;
 }

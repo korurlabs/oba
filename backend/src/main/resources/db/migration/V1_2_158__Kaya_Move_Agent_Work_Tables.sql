@@ -101,16 +101,28 @@
 --       next pass; this column makes it report each head once, and a new head
 --       that still conflicts is reported again. NULL on every existing row and
 --       until the first report.
---   kaya.agent_pull_requests.agent_config_head_sha holds the head commit of an
---       agent run's pull request on which oba found the pull request changing
---       agent configuration: the files that steer the next agent working in
---       the repository. While it equals the current head, oba refuses the
---       agent's pushes to the pull request, which a person reviews instead.
---       Each sweep lists the changed files of the current head: a head that
---       changes such files is recorded here once, with a failing check run and
---       a ticket comment, and a later head that changes none clears it. NULL
---       on every existing row and while the current head changes no agent
---       configuration.
+--   kaya.agent_pull_requests.agent_config_head_sha holds the first head commit
+--       of an agent run's pull request on which oba found the pull request
+--       changing agent configuration: the files that steer the next agent
+--       working in the repository. oba lists the changed files of every head a
+--       push or a sweep moves the pull request to, and of the head the sweep
+--       finds. Once set it is never cleared, because a later head that undoes
+--       the change does not undo what the earlier head's CI already ran: oba
+--       refuses the agent's pushes to the pull request from then on, comments
+--       on the ticket once, and posts a failing check run on that head and on
+--       every later head, so the person who approves sees it. NULL on every
+--       existing row and while no head changed agent configuration.
+--   kaya.agent_pull_requests.push_allowed_at holds the time oba last allowed
+--       the agent a push to the pull request's head branch, when its session
+--       asked before the push. Each head move oba counts must find an
+--       allowance given since the move before it, and the move uses it up.
+--       NULL on every existing row and until the first allowance.
+--   kaya.agent_pull_requests.unchecked_push_head_sha holds the first head
+--       commit that reached the pull request without such an allowance: a
+--       push that skipped the session's check, or a person's push. oba does
+--       not refuse pushes for it; it comments on the ticket once and posts a
+--       failing check run on that head and on every later head. NULL on every
+--       existing row and while every counted head move was allowed.
 --   kaya.agent_pull_request_deliveries records each GitHub webhook delivery
 --       that changed a pull request an agent run opened: a push, a merge or
 --       close, or a finished workflow run.
@@ -255,7 +267,9 @@ ALTER TABLE kaya.agent_runs
 
 ALTER TABLE kaya.agent_pull_requests
     ADD COLUMN conflict_head_sha CHAR(40),
-    ADD COLUMN agent_config_head_sha CHAR(40);
+    ADD COLUMN agent_config_head_sha CHAR(40),
+    ADD COLUMN push_allowed_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN unchecked_push_head_sha CHAR(40);
 
 -- =====================================================
 -- 9. Identify AGENT plans by their ticket

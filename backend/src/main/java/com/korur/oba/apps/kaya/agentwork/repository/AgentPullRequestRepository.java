@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.agentwork.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -118,6 +120,32 @@ public interface AgentPullRequestRepository extends JpaRepository<AgentPullReque
                                              @Param("repositoryFullName") String repositoryFullName,
                                              @Param("headBranch") String headBranch,
                                              @Param("open") AgentPullRequestState open);
+
+    /**
+     * Stamps the time of a push allowance on the open pull requests of a branch, matched as
+     * {@link #findAllOpenByHead} matches them. One statement, so a head move that holds the row lock is
+     * waited for and never writes an older stamp back over this one.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param repositoryFullName repository as "owner/name", in any case
+     * @param headBranch         branch the pull request merges from
+     * @param open               {@link AgentPullRequestState#OPEN}
+     * @param now                the time of the allowance
+     * @return the rows stamped
+     */
+    @Modifying
+    @Query("""
+            UPDATE AgentPullRequest p SET p.pushAllowedAt = :now, p.updatedAt = :now
+            WHERE p.organizationId = :organizationId
+              AND lower(p.repositoryFullName) = lower(:repositoryFullName)
+              AND p.headBranch = :headBranch
+              AND p.state = :open
+            """)
+    int recordPushAllowance(@Param("organizationId") UUID organizationId,
+                            @Param("repositoryFullName") String repositoryFullName,
+                            @Param("headBranch") String headBranch,
+                            @Param("open") AgentPullRequestState open,
+                            @Param("now") Instant now);
 
     /**
      * Lists the rows in a state, oldest first.

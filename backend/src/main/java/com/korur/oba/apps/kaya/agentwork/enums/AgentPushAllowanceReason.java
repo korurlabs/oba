@@ -19,7 +19,8 @@ public enum AgentPushAllowanceReason {
     // This agent's open pull request on the branch used every push it may get.
     PUSHES_USED,
 
-    // This agent's open pull request on the branch changes agent configuration, which a person reviews.
+    // A head of this agent's open pull request on the branch changed agent configuration, which a person
+    // reviews; the refusal holds for every later push to that pull request.
     AGENT_CONFIGURATION,
 
     // The branch is the head of another agent's open pull request, or of one whose run is gone.

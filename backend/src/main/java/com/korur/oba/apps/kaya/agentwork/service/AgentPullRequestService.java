@@ -25,16 +25,23 @@ public interface AgentPullRequestService {
      * top of the recorded head applies, so deliveries that arrive late, out of order or replayed leave
      * the pull request alone; the sweep reads the head from GitHub instead.
      *
+     * Before the head moves, the files the new head changes against the base branch are read on GitHub;
+     * a head that changes agent configuration is recorded for good, and a push with no push allowance
+     * since the head last moved is recorded as unchecked. Each record is commented on the ticket once,
+     * and its failing check run is posted on this head and on every later one. A read that fails is
+     * thrown and the head does not move.
+     *
      * @param organizationId     organization that owns the GitHub integration
      * @param deliveryId         GitHub's ID of the delivery
      * @param repositoryFullName repository as "owner/name"
      * @param number             pull request number
+     * @param baseRef            the pull request's base branch, which the head's files are read against
      * @param before             the head commit before the push, as the delivery names it; null when it names none
      * @param headSha            the new head commit
      * @return true when the pull request is an agent run's and the head changed now
      */
-    boolean applyPush(UUID organizationId, String deliveryId, String repositoryFullName, int number, String before,
-                      String headSha);
+    boolean applyPush(UUID organizationId, String deliveryId, String repositoryFullName, int number, String baseRef,
+                      String before, String headSha);
 
     /**
      * Applies the end of a pull request. A merge comments and ends the wait of builds on the same
@@ -67,9 +74,10 @@ public interface AgentPullRequestService {
      * have changed: its end, its head and its CI verdict. It is also the only place that judges CI
      * again after a verdict was deferred because a run of the ticket was still open, and the only
      * place that finds merge conflicts, for which GitHub sends no event; each conflicting head is
-     * reported once. It also lists the changed files of the head and records a head that changes agent
-     * configuration, reported once, on which the agent's pushes are refused; a later head that changes
-     * none clears the record.
+     * reported once. A head GitHub shows is moved to only when GitHub says it is newer than the
+     * recorded one, and it goes through the same guards as a pushed head, before CI is judged. While no
+     * head was found changing agent configuration, an unmoved head is read for it too, so the head
+     * recorded when the run finished is checked; a head found changing it is recorded for good.
      *
      * @param pullRequestId the pull request's row
      */

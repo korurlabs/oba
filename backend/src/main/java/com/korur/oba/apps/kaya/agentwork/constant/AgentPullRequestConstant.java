@@ -131,8 +131,16 @@ public final class AgentPullRequestConstant {
      * commit, shortened to seven characters.
      */
     public static final String COMMENT_AGENT_CONFIGURATION =
-            "PR #%d changes agent configuration on head %.7s; Kaya refuses the agent's pushes to it while its head"
-                    + " does. A person reviews the change; the pull request approval view lists the files.";
+            "PR #%d changes agent configuration on head %.7s; Kaya refuses the agent's pushes to it from now on. A"
+                    + " person reviews the change; the pull request approval view lists the files.";
+
+    /**
+     * A head reached the pull request without the push check the agent's session makes before each push:
+     * the pull request number and the head commit, shortened to seven characters.
+     */
+    public static final String COMMENT_UNCHECKED_PUSH =
+            "PR #%d: a push reached this pull request without the Kaya push check (head %.7s); if a person pushed it,"
+                    + " this can be ignored.";
 
     /**
      * The pull request was merged.

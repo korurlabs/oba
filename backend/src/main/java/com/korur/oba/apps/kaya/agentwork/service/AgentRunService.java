@@ -15,6 +15,7 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
@@ -300,4 +301,17 @@ public interface AgentRunService {
      *         neither an ADMIN or OWNER nor the agent's owner
      */
     AgentRunResponse startPlan(User user, UUID organizationId, UUID boardId, UUID ticketId, UUID agentUserId);
+
+    /**
+     * Answers the calling agent's session before a push, as
+     * {@link com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService#findPushAllowance} decides, and
+     * stamps the time of an allowance onto the agent's own open pull request on the branch. A head move of
+     * that pull request with no allowance since the move before it is then known to have skipped this check.
+     *
+     * @param agent      the calling agent
+     * @param repository repository as "owner/name", in any case
+     * @param branch     the branch the session pushes
+     * @return the answer of the query
+     */
+    AgentPushAllowanceResponse allowPush(User agent, String repository, String branch);
 }

@@ -14,7 +14,7 @@ public final class AgentPullRequestServiceLogConstant {
     public static final String DELIVERY_ALREADY_APPLIED =
             "Pull request delivery applied before, nothing changes: pullRequestId={}, delivery={}, event={}";
     public static final String PUSH_OUT_OF_ORDER =
-            "Push delivery not on the recorded head, left to the sweep: pullRequestId={}, delivery={}, before={}, "
+            "Head move not on the recorded head, left to the next sweep: pullRequestId={}, delivery={}, before={}, "
                     + "headSha={}, recordedHeadSha={}";
     public static final String HEAD_MOVED =
             "Agent pull request head moved, CI is watched again: pullRequestId={}, number={}, headSha={}";
@@ -37,11 +37,17 @@ public final class AgentPullRequestServiceLogConstant {
     public static final String AGENT_CONFIGURATION_FOUND =
             "Agent pull request changes agent configuration on its head, the agent's pushes are refused: "
                     + "pullRequestId={}, number={}, headSha={}, complete={}, paths={}";
-    public static final String AGENT_CONFIGURATION_CLEARED =
-            "Agent pull request head no longer changes agent configuration: pullRequestId={}, number={}, headSha={}";
     public static final String AGENT_CONFIGURATION_CHECK_RUN_NOT_CONFIGURED =
             "Agent configuration check run not posted, the approvals App is not configured: pullRequestId={}, "
                     + "headSha={}";
+    public static final String UNCHECKED_PUSH =
+            "Agent pull request head moved without a push allowance since the move before it: pullRequestId={}, "
+                    + "number={}, headSha={}, previousMoveAt={}, pushAllowedAt={}";
+    public static final String PUSH_CHECK_RUN_NOT_CONFIGURED =
+            "Push check run not posted, the approvals App is not configured: pullRequestId={}, headSha={}";
+    public static final String HEAD_NOT_NEWER =
+            "GitHub's head is not newer than the recorded one, the sweep leaves the head: pullRequestId={}, "
+                    + "number={}, recordedHeadSha={}, headSha={}, status={}";
     public static final String WAIT_ENDED =
             "Build run no longer waits for the ticket of an ended pull request: runId={}, waitingForTicketId={}";
     public static final String RUN_OF_PULL_REQUEST_MISSING =

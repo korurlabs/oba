@@ -35,12 +35,14 @@ import com.korur.oba.apps.kaya.agentwork.dto.request.AgentPlanSubmitRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFailRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunFinishRequest;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.event.AgentRunFireRequestedEvent;
@@ -57,6 +59,7 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentRunProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
@@ -138,6 +141,7 @@ public class AgentRunServiceImpl implements AgentRunService {
     private final AgentRunTicketReporter agentRunTicketReporter;
     private final AgentRunSessionLinker agentRunSessionLinker;
     private final RunAgentReader runAgentReader;
+    private final AgentRunQueryService agentRunQueryService;
 
     @Override
     @Transactional
@@ -486,6 +490,20 @@ public class AgentRunServiceImpl implements AgentRunService {
                         && plan.reviewState() == PlanReviewState.APPROVED)
                 .map((AgentPlanVersionView plan) -> queueDecision(plan, true))
                 .orElse(false);
+    }
+
+    @Override
+    @Transactional
+    public AgentPushAllowanceResponse allowPush(User agent, String repository, String branch) {
+        AgentPushAllowanceResponse answer = agentRunQueryService.findPushAllowance(agent, repository, branch);
+        // A push allowed onto the agent's own open pull request is stamped on that pull request, so the head
+        // move the push brings finds an allowance given since the move before it. The other answers stamp
+        // nothing: they refuse the push, or no agent pull request is open on the branch yet.
+        if (answer.reason() == AgentPushAllowanceReason.OWN_PULL_REQUEST) {
+            agentPullRequestRepository.recordPushAllowance(agent.getAgentDetail().getOrganizationId(), repository,
+                    branch, AgentPullRequestState.OPEN, Instant.now(clock));
+        }
+        return answer;
     }
 
     @Override

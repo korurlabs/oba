@@ -39,9 +39,10 @@ import static com.korur.oba.connect.github.constant.config.GithubConfigLogConsta
  * GitHub calls need their own base URL, headers and connect and read timeouts, and it is not a bean,
  * so no other code picks it up by type.
  *
- * The approvals App, which only posts the human approval check run, gets its own properties, token
- * provider and client. Its token provider is not a bean, so nothing but {@link GithubApprovalsClient}
- * can ask it for a token, and the reading App's provider never holds the approvals App's key.
+ * The approvals App, which posts the human approval check run and compares commits in the repositories
+ * agents work in, gets its own properties, token provider and client. Its token provider is not a bean, so
+ * nothing but {@link GithubApprovalsClient} can ask it for a token, and the reading App's provider never
+ * holds the approvals App's key.
  */
 @Configuration
 @RequiredArgsConstructor
@@ -116,12 +117,14 @@ public class GithubConfig {
      *
      * @param restClientBuilder Spring Boot's REST client builder, a new instance per injection
      * @param properties        the approvals App's configuration
+     * @param payloadMapper     maps GitHub's payloads
      * @param clock             the application clock
      * @return the client
      */
     @Bean
     public GithubApprovalsClient githubApprovalsClient(RestClient.Builder restClientBuilder,
-                                                       GithubApprovalsProperties properties, Clock clock) {
+                                                       GithubApprovalsProperties properties,
+                                                       GithubPayloadMapper payloadMapper, Clock clock) {
         if (properties.isConfigured()) {
             loggingService.info(LOG_PREFIX, LogLayer.CONFIG, APPROVALS_APP_ENABLED);
         } else {
@@ -130,7 +133,7 @@ public class GithubConfig {
         GithubAppTokenProvider tokenProvider = new GithubAppTokenProvider(
                 githubRestClient(restClientBuilder.clone()), properties, clock, loggingService);
         return new GithubApprovalsClient(githubRestClient(restClientBuilder.clone()), tokenProvider, properties,
-                loggingService);
+                payloadMapper, loggingService);
     }
 
     /**
