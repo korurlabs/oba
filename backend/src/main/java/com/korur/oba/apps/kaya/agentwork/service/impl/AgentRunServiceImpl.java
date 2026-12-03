@@ -211,6 +211,10 @@ public class AgentRunServiceImpl implements AgentRunService {
             if (!workflowReleasedOrFail(run)) {
                 continue;
             }
+            // Only a claim sets fired_at, and the claims of one agent wait for its fire lock, so a claim that
+            // updates no row means the run left QUEUED after the list was read: another transaction ended it,
+            // such as a ticket change or a person's cancel. An ended run must not fire, so the next one gets
+            // the turn.
             if (agentRunRepository.claimForFire(run.getId(), AgentRunState.QUEUED, now) == 0) {
                 continue;
             }

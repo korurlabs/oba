@@ -52,6 +52,9 @@ public class AgentPlanReader {
         }
         AgentPlanVersion first = rows.get(0);
         Optional<Plan> plan = planQueryService.findAgentPlan(first.getOrganizationId(), ticketId);
+        // An AGENT plan and its versions are deleted only with their organization, whose cascade deletes these
+        // rows in the same statement. Rows without a plan therefore mean that delete committed between the two
+        // reads: the ticket goes with its organization and has no plan left to show.
         if (plan.isEmpty()) {
             return List.of();
         }
@@ -67,6 +70,9 @@ public class AgentPlanReader {
         List<AgentPlanVersionView> views = new ArrayList<>(rows.size());
         for (AgentPlanVersion row : rows) {
             PlanVersion version = versionsById.get(row.getPlanVersionId());
+            // The same delete, committed after the plan was read, takes every version at once. A version without
+            // its text cannot be shown or built, so it is left out, and the list comes back empty, as it will once
+            // the delete is done.
             if (version == null) {
                 continue;
             }
