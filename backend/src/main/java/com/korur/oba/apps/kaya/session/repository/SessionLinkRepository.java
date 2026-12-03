@@ -62,7 +62,7 @@ public interface SessionLinkRepository extends JpaRepository<SessionLink, UUID>,
      * Adds the ticket link of an agent run, unless the session already has it (from the recorder, by
      * hand or from an earlier batch of the run's session).
      *
-     * @param kind the SessionLinkKind name
+     * @param kind the {@link SessionLinkKind} name
      * @return 1 when the link was added, 0 when the session had it
      */
     @Modifying(flushAutomatically = true)

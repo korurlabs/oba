@@ -17,7 +17,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequestDelivery;
 
 /**
- * Repository interface for AgentPullRequestDelivery entity database operations.
+ * Repository interface for {@link AgentPullRequestDelivery} entity database operations.
  */
 @Repository
 public interface AgentPullRequestDeliveryRepository extends JpaRepository<AgentPullRequestDelivery, UUID> {

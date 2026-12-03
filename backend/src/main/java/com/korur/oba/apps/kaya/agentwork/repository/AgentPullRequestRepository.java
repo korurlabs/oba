@@ -21,7 +21,7 @@ import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 
 /**
- * Repository interface for AgentPullRequest entity database operations.
+ * Repository interface for {@link AgentPullRequest} entity database operations.
  */
 @Repository
 public interface AgentPullRequestRepository extends JpaRepository<AgentPullRequest, UUID> {

@@ -342,8 +342,9 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     /**
      * The approval rule of a plan without the refusal: the user linked to the plan's user, or an
      * ADMIN or OWNER of the organization. An AGENT plan is decided only by an ADMIN or OWNER who is
-     * not its agent, and only while its latest version is undecided. It is the rule PlanService
-     * applies to an APPROVE, so the page offers Approve exactly when the API accepts it.
+     * not its agent, and only while its latest version is undecided. It is the rule
+     * {@link com.korur.oba.apps.kaya.plan.service.PlanService} applies to an APPROVE, so the page offers
+     * Approve exactly when the API accepts it.
      */
     private boolean canApprove(User user, UUID organizationId, Plan plan) {
         boolean agentPlan = plan.getKind() == PlanKind.AGENT;

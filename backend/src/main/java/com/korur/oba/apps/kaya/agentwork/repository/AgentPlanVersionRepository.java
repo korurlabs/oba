@@ -22,7 +22,7 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 
 /**
- * Repository interface for AgentPlanVersion entity database operations.
+ * Repository interface for {@link AgentPlanVersion} entity database operations.
  */
 @Repository
 public interface AgentPlanVersionRepository extends JpaRepository<AgentPlanVersion, UUID> {

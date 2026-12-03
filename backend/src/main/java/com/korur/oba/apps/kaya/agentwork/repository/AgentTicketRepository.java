@@ -18,7 +18,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 
 /**
- * Repository interface for AgentTicket entity database operations.
+ * Repository interface for {@link AgentTicket} entity database operations.
  */
 @Repository
 public interface AgentTicketRepository extends JpaRepository<AgentTicket, UUID>,
