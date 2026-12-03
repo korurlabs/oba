@@ -352,11 +352,11 @@ func TestRenderServerManaged_holdsMergeNoAttributionAndTheHooksOnly(t *testing.T
 
 // TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks checks the
 // keys of the cloud policy and their values: bypass mode disabled, a denial instead of every
-// permission prompt, every deny rule (the GitHub calls
-// an agent may not make, REST writes of refs, tags, files, releases and merges, a forced push with
-// the flag before or after the refspec, every edit of agent configuration and every change of the
-// policy, the marker and the hooks' oba), managed permission rules and hooks only, and empty
-// attribution.
+// permission prompt, every deny rule (the GitHub calls an agent may not make, REST writes of refs,
+// tags, files, releases and merges, a branch rename, a gh alias, any call to the GitHub API host, a
+// forced push with the flag before or after the refspec, every edit of agent configuration and
+// every change of the policy, the marker and the hooks' oba), managed permission rules and hooks
+// only, and empty attribution.
 func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks(t *testing.T) {
 	content := render(t, RenderCloudPolicy)
 
@@ -385,6 +385,9 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 		`"Bash(gh api *merges*)","Bash(gh api *update-branch*)","Bash(gh release *)",` +
 		`"Bash(gh pr review*)","Bash(gh pr merge*)","Bash(gh workflow *)","Bash(gh run rerun*)",` +
 		`"Bash(gh run cancel*)","Bash(gh repo create*)",` +
+		// A branch rename, a gh alias that hides a refused command, and any call to the GitHub API
+		// host, such as by curl.
+		`"Bash(gh api *branches/*/rename*)","Bash(gh alias *)","Bash(* api.github.com*)",` +
 		`"Bash(git push --force*)","Bash(git push -f*)","Bash(git push * +*)",` +
 		// The force flags placed after the remote or the refspec.
 		`"Bash(git push * --force*)","Bash(git push * -f *)","Bash(git push * -f)",` +

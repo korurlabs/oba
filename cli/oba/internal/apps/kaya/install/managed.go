@@ -148,6 +148,13 @@ var cloudDenyRules = []string{
 	"Bash(gh run rerun*)",
 	"Bash(gh run cancel*)",
 	"Bash(gh repo create*)",
+	// A branch rename needs only push access to that branch and moves the branch past the push
+	// check. A gh alias can name any refused gh command under a new word, and a call to the GitHub
+	// API host, by curl or another tool, can make any of the refused REST writes. The host rule
+	// matches where api.github.com is a word of its own, after a space.
+	"Bash(gh api *branches/*/rename*)",
+	"Bash(gh alias *)",
+	"Bash(* api.github.com*)",
 	"Bash(git push --force*)",
 	"Bash(git push -f*)",
 	"Bash(git push * +*)",
