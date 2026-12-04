@@ -36,8 +36,19 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for a person's control of the agent runs of a ticket: Retry queues the ticket's failed,
- * timed-out or cancelled run again, and Cancel ends an open run.
+ * REST controller for a person's control of the agent runs of a ticket in the Kaya web app: Retry queues the
+ * ticket's failed, timed-out or cancelled run again, and Cancel ends an open run.
+ *
+ * Why the name: the controllers of agent runs split by caller. {@link AgentRunController} serves the agent's
+ * own session, authenticated by the agent's machine token under /kaya/delivery, and acts on the run as the
+ * agent. The "Ticket" controllers serve a person, authenticated by a JWT and the X-Organization-ID header,
+ * on the path of one ticket, /kaya/runs/boards/{boardId}/tickets/{ticketId}. This one acts on a run that
+ * already exists, through {@link AgentRunService#retry} and {@link AgentRunService#cancelByUser};
+ * {@link TicketAgentWorkController}, on the same path, reads the ticket's agent work as a whole and starts new
+ * work; {@link AgentRunListController} lists the runs of every ticket.
+ *
+ * In the agent loop described on {@link AgentRunController}, this is where a person steps in when a run
+ * failed, timed out or must stop.
  *
  * Every call names the organization in the X-Organization-ID header and needs Kaya access and the MEMBER
  * role. It is open to an ADMIN or OWNER of the organization and to the owner of the agent whose run it

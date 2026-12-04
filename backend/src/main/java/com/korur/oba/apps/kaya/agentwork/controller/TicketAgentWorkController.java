@@ -42,9 +42,21 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the agent work of a ticket: the read of the ticket's agent work and a person's Start
- * of a plan run. A person approves or sends back the plan an agent proposed as Kaya plan feedback on the
- * ticket's AGENT plan.
+ * REST controller for the agent work of a ticket in the Kaya web app: the read of everything agents did and
+ * may do on the ticket, and a person's Start of a plan run.
+ *
+ * Why it exists: the ticket's runs in Kaya need one read of the ticket's agent work, which
+ * {@link AgentWorkQueryService#getAgentWork} assembles: its runs and plan versions, its pull request, whether
+ * the caller may decide a plan, and the agents the caller may start. Start, through
+ * {@link AgentRunService#startPlan}, queues a plan run for an assigned agent, as assigning the agent does. How it
+ * differs from the other controllers: {@link TicketAgentRunController} has the same caller, a person with a
+ * JWT and the X-Organization-ID header, and the same ticket path, but acts on a run that already exists
+ * (Retry, Cancel); {@link AgentRunController} serves the agent's own session with its machine token, not a
+ * person; {@link AgentRunListController} lists the runs of every ticket of the organization.
+ *
+ * In the agent loop described on {@link AgentRunController}, Start is the first step: it queues the plan run
+ * the agent's session then starts and plans. A person approves that plan or sends it back as plan feedback
+ * on the ticket's AGENT plan in {@link com.korur.oba.apps.kaya.plan.controller.PlanController}, not here.
  *
  * Every call names the organization in the X-Organization-ID header and needs Kaya access. The agent work is
  * read by an ADMIN or OWNER of the organization and by the owner of an agent assigned to the ticket or with

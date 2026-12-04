@@ -50,15 +50,37 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for an agent's hosted session working on its runs: the next run to start, the start
- * that serves the brief, the plan of a PLAN run, the finish or failure that ends a run, and whether the
- * session may push to a branch.
+ * REST controller an agent's hosted session calls while it works on its own runs: the next run to start, the
+ * start that serves the brief, the plan of a plan run, the finish or failure that ends a run, and whether the
+ * session may push to a branch. It is the agent's side of the agent loop; people use
+ * {@link TicketAgentWorkController}, {@link TicketAgentRunController} and {@link AgentRunListController}.
  *
- * Every call carries the machine token an admin registered for the agent, on the machine token chain: the
- * token names the organization and the machine's user, so the request carries no JWT and no
- * X-Organization-ID, and the machine's user is the caller. A run is found only in the caller's own
- * organization and only for the agent it belongs to: a person's machine finds no run, and another agent's
- * machine is refused with 403, so a session steered by text it read cannot act on a run that is not its own.
+ * The agent loop, step by step:
+ * - A person assigns an agent to a ticket in TODO, or presses Start in {@link TicketAgentWorkController}.
+ *   Either queues a plan run: a {@link com.korur.oba.apps.kaya.agentwork.entity.AgentRun} of one of the kinds
+ *   in {@link com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind}.
+ * - Once that commits, {@link com.korur.oba.apps.kaya.agentwork.listener.AgentRunFireListener} fires the
+ *   agent's routine, and the routine's vendor starts a hosted session with a fire text that names the run.
+ * - The session calls {@link #startRun}, reads the brief, researches the ticket, proposes a plan with
+ *   {@link #submitPlan} and ends the run with {@link #finishRun}.
+ * - A person approves the plan or requests changes as plan feedback in
+ *   {@link com.korur.oba.apps.kaya.plan.controller.PlanController}; {@link AgentRunService#queueAfterDecision}
+ *   then queues a build run, or a new plan run, which is fired and started the same way.
+ * - The build run's session pushes the ticket's branch, asking {@link #getPushAllowance} before each push,
+ *   opens a pull request and reports it on its finish, which links the pull request to the ticket.
+ * - A person can retry or cancel a run in {@link TicketAgentRunController}, and follows every run of the
+ *   organization in {@link AgentRunListController}.
+ *
+ * It is a separate class because its caller is not a person in the browser but the session, which has no
+ * JWT. Every call carries the machine token an admin registered for the agent, and the base path sits under
+ * /kaya/delivery, which only a machine token may call. The token names the organization and the machine's
+ * user, so the request carries no X-Organization-ID, and the machine's user, the agent, is the caller. The
+ * work goes to {@link AgentRunService} and {@link AgentRunQueryService} with that agent, where the people's
+ * controllers pass an organization, a board and a ticket.
+ *
+ * A run is found only in the caller's own organization and only for the agent it belongs to: a person's
+ * machine finds no run, and another agent's machine is refused with 403, so a session steered by text it
+ * read cannot act on a run that is not its own.
  */
 @RestController
 @RequiredArgsConstructor
@@ -74,7 +96,15 @@ public class AgentRunController {
     private final LoggingService loggingService;
 
     /**
-     * Returns the caller's oldest run a session may start, for a session started without a run id.
+     * Returns the next run of the calling agent without starting it: the agent's oldest queued run that does
+     * not wait for another ticket whose build changes the same files, or 204 when there is none. It changes
+     * nothing; the session starts the returned run with {@link #startRun}.
+     *
+     * A session that a fire started does not need this call: its fire text
+     * ({@link com.korur.oba.apps.kaya.agentwork.dto.AgentRunFireText}) names the run, and the session calls
+     * {@link #startRun} with that id at once. This call serves a session started without a run id, as the
+     * daily schedule does: it asks which run waits, starts that one, or ends on 204. The query is
+     * {@link AgentRunQueryService#findNext}.
      */
     @GetMapping("/next")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -105,7 +135,21 @@ public class AgentRunController {
     }
 
     /**
-     * Tells the calling agent's session, before each push, whether it may push to a branch.
+     * Tells the calling agent's session, before each push, whether it may push to a branch, and why.
+     *
+     * The calling agent is the agent user the request's machine token belongs to. A person's machine token may
+     * call it too and is always allowed, because only agents are held to their own branches. The session's
+     * push hook asks before every push and stops the push on a refusal.
+     *
+     * The allowance keeps an agent on its own work: it may push the branch a running build or fix run of it
+     * was served in its brief, and once the pull request is open, that pull request's head while it has pushes
+     * left. It may never push the default branch, a colleague's branch or another agent's pull request. Its own
+     * pull request is refused once a push changed agent configuration, which a person must review, or while
+     * Kaya cannot check and count its heads on GitHub yet. Each answer carries its reason as a
+     * {@link com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason}.
+     *
+     * {@link AgentRunQueryService#findPushAllowance} decides; {@link AgentRunService#allowPush} also stamps an
+     * allowance onto the agent's own open pull request, so a later push that skipped this check is noticed.
      */
     @GetMapping("/push-allowance")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -153,7 +197,29 @@ public class AgentRunController {
     }
 
     /**
-     * Starts a QUEUED run for the calling session and serves its brief.
+     * Starts a queued run for the calling agent's session and returns the run's brief. The session calls it
+     * before any other work on the run, with the run id from its fire text or from {@link #getNextRun}.
+     *
+     * The brief, an {@link AgentRunBriefResponse}, is everything the session needs to do the run, served by
+     * oba and never read from the repository checkout: the run's id, kind and deadline; the names of the agent
+     * and of the person it works for, which every comment of the run starts with; the path of the workflow
+     * file the run follows; the ticket with the title and description the run serves. A build or fix run also
+     * gets the repository and branch to push to and the approved plan; a plan run gets every earlier plan
+     * version of the ticket with the feedback people gave on it, so a new plan answers that feedback.
+     *
+     * What a start changes, as {@link AgentRunService#start} does it:
+     * - the run moves from {@link com.korur.oba.apps.kaya.agentwork.enums.AgentRunState#QUEUED} to
+     *   {@link com.korur.oba.apps.kaya.agentwork.enums.AgentRunState#RUNNING} and records the session, a
+     *   deadline after which the sweep times it out, and the ticket text it serves, so a later edit of the
+     *   ticket cannot steer a build;
+     * - the ticket moves from TODO to in progress in the agent's name;
+     * - the agent's audit trail records the start.
+     * A run whose ticket is gone, done or no longer assigned to the agent is cancelled instead, and a run
+     * whose repository's release does not deliver its workflow fails instead.
+     *
+     * With the brief, the session follows the workflow file: a plan run proposes a plan with
+     * {@link #submitPlan}, a build run pushes the branch and opens a pull request, and every run ends with
+     * {@link #finishRun} or {@link #failRun}.
      */
     @PostMapping("/{runId}/start")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
