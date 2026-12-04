@@ -153,45 +153,20 @@ public class BoardController {
     }
 
     /**
-     * Resolves a board by its URL slug among the boards the current user is a member of, the
-     * slug given as a query parameter. Clients use this form: a slug in the path is matched
-     * against the board sub-resources too, so a board named after one ("projects", "members")
-     * read as an invalid board id there.
+     * Resolves a board by its URL slug among the boards the current user is a member of. The slug
+     * is a query parameter, not a path segment: {@code /by-slug/{slug}} would also match the
+     * board sub-resource routes ({@code /{boardId}/projects}, {@code /{boardId}/members}, ...),
+     * so a board named after one of them read as an invalid board id.
      */
-    @GetMapping(value = "/by-slug", params = "slug")
+    @GetMapping("/by-slug")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "Get board by slug",
             description = "Resolves a live board by its exact URL slug, given as the slug query parameter. "
                     + "A board the caller is not a member of reads as not found.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not a member of the organization, or membership or "
-                    + "organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "No live board of the organization has the slug, or the "
-                    + "caller is not a member of it (KAZ_NOT_001)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<BoardListResponse>> getBoardBySlugParameter(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @RequestParam String slug) {
-        return getBoardBySlug(user, organizationId, slug);
-    }
-
-    /**
-     * Resolves a board by its URL slug among the boards the current user is a member of. Kept
-     * for clients of earlier versions: a slug that names a board sub-resource ("projects",
-     * "members") matches that route instead, so new clients use {@code /by-slug?slug=}.
-     */
-    @GetMapping("/by-slug/{slug}")
-    @RequiredUserAccess(OrganizationMemberRole.GUEST)
-    @Operation(summary = "Get board by slug",
-            description = "Resolves a live board by its exact URL slug. A board the caller is not a member of "
-                    + "reads as not found.")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "400", description = "Missing slug, or missing or malformed "
+                    + "X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Not a member of the organization, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "No live board of the organization has the slug, or the "
@@ -201,7 +176,7 @@ public class BoardController {
     public ResponseEntity<CustomResponse<BoardListResponse>> getBoardBySlug(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable String slug) {
+            @RequestParam String slug) {
         // Log the incoming get board by slug request.
         loggingService.observe(
                 LOG_PREFIX,

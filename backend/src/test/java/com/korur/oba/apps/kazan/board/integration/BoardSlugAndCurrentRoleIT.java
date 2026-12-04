@@ -97,13 +97,6 @@ class BoardSlugAndCurrentRoleIT extends AbstractTenantIT {
         }
     }
 
-    @Test
-    void slugInThePath_stillResolvesForEarlierClients() throws Exception {
-        MvcResult result = mockMvc.perform(in(tenant, get("/kazan/boards/by-slug/" + parentSlug), owner.jwt(), null))
-                .andExpect(status().isOk()).andReturn();
-        assertThat((String) read(result, "$.data.id")).isEqualTo(parentId);
-    }
-
     private static String roleOf(MvcResult result, String boardId) throws Exception {
         return only(JsonPath.read(result.getResponse().getContentAsString(),
                 "$.data[?(@.id == '" + boardId + "')].currentUserRole"));
