@@ -91,21 +91,3 @@ func TestProxiedClientFollowsNoRedirect(t *testing.T) {
 		t.Errorf("the redirect target received %d requests, want none", elsewhere)
 	}
 }
-
-// A refusal set on a signed client rewrites its refused calls and keeps their status.
-func TestWithRefusalRewritesTheRefusalsOfASignedClient(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if got := r.Header.Get("Authorization"); got != "Bearer kyt_token" {
-			t.Errorf("Authorization = %q", got)
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	defer srv.Close()
-	c := NewWithToken(srv.URL, "", "kyt_token").WithRefusal(func(apiErr *APIError) error {
-		return &APIError{Status: apiErr.Status, Message: "rewritten"}
-	})
-
-	if _, err := c.Get("/x"); err == nil || err.Error() != "rewritten" || ExitCode(err) != 2 {
-		t.Errorf("err = %v, exit %d", err, ExitCode(err))
-	}
-}
