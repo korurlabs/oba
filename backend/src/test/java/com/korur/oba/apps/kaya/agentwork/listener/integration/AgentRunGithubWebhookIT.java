@@ -24,6 +24,7 @@ import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestFilePayload;
+import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
 import com.korur.oba.connect.github.mock_data.GithubWebhookMocks;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -243,6 +244,42 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
                 "SELECT not_checked_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
                 pullRequestId)).isEqualTo(SECOND_SHA);
         // The other listener of the delivery ran too: the sender is recorded as the pusher of the head.
+        assertThat(count("SELECT count(*) FROM kazan.pull_request_pushers WHERE repository_full_name = ? "
+                + "AND head_sha = ?", repository, SECOND_SHA)).isOne();
+    }
+
+    /**
+     * Both listeners of a pull request delivery are wired as in production, Kaya's first and the one that
+     * records who pushed after it. A signed synchronize delivery moves the head, and posting the failing push
+     * check on that head then fails on GitHub. Kaya logs the failure and does not throw, so the webhook answers
+     * 200 and the second listener still records the sender as the pusher of the head, which is what keeps that
+     * person from approving the change they pushed. The move had committed with its records, so the head is
+     * not recorded as not checked.
+     */
+    @Test
+    void synchronizeDelivery_checkRunPostFailsAfterTheMove_isAnsweredOkAndRecordsThePusher() throws Exception {
+        // Arrange: the approvals App is set up, and GitHub fails the push check on the pushed head. The pull
+        // request has no push allowance, so its move calls for that check.
+        String repository = repository();
+        UUID pullRequestId = openedByAgentRun(repository);
+        doReturn(true).when(githubApprovalsClient).isConfigured();
+        doThrow(new GithubOutcomeUnknownException()).when(githubApprovalsClient)
+                .createPushCheckRun(eq(repository), eq(SECOND_SHA), anyString());
+
+        // Act: deliver expects the 200 that tells GitHub the delivery was handled.
+        deliver(UUID.randomUUID().toString(), pullRequest("synchronize", repository, FIRST_SHA, SECOND_SHA));
+
+        // Assert: the move committed before the post failed: the head moved, the push counted and is on record
+        // as pushed without an allowance, and the head is not on record as not checked, since it was checked.
+        assertThat(headOf(pullRequestId)).isEqualTo(SECOND_SHA);
+        assertThat(pushesOf(pullRequestId)).isOne();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT unchecked_push_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
+                pullRequestId)).isEqualTo(SECOND_SHA);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT not_checked_head_sha FROM kaya.agent_pull_requests WHERE id = ?", String.class,
+                pullRequestId)).isNull();
+        // The listener after Kaya's ran: the sender is recorded as the pusher of the head.
         assertThat(count("SELECT count(*) FROM kazan.pull_request_pushers WHERE repository_full_name = ? "
                 + "AND head_sha = ?", repository, SECOND_SHA)).isOne();
     }

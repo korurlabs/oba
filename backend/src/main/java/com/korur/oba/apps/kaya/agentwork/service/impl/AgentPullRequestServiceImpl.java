@@ -75,10 +75,10 @@ import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
  * configuration is recorded for good: the agent's pushes are refused from then on. A move with no
  * push allowance given since the move before it is recorded too, since the agent's session asks for
  * one before each push. Each record gets one ticket comment and a failing check run on its head and
- * on every later head. A head whose files cannot be read is recorded as not checked instead of moved,
- * and so is a head a delivery reports out of order, which refuses the agent's pushes until a sweep reads
- * the head GitHub shows, so the guards and the push cap never stop holding while GitHub cannot be read or
- * a delivery is late.
+ * on every later head. A head whose files cannot be read or whose move fails is recorded as not checked
+ * instead of moved, and so is a head a delivery reports out of order, which refuses the agent's pushes
+ * until a sweep reads the head GitHub shows, so the guards and the push cap never stop holding while
+ * GitHub cannot be read or a delivery is late.
  */
 @Service
 @RequiredArgsConstructor
@@ -125,7 +125,18 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             recordHeadNotChecked(id.get(), repositoryFullName, number, headSha, exception);
             return false;
         }
-        return movedHead(id.get(), deliveryId, before, headSha, files, null);
+        // A failure of the move or of the check runs after it is not thrown on either. The listener that records
+        // who pushed handles this delivery after this one, and Spring skips it once a listener throws, which would
+        // let the person who pushed approve their own change. A move that failed rolled back whole, so its head
+        // is recorded as not checked and the agent's pushes stay closed until a sweep moves it. When only a check
+        // run post failed, the move had committed with its records, so the record skips the head it moved to.
+        try {
+            return movedHead(id.get(), deliveryId, before, headSha, files, null);
+        } catch (RuntimeException exception) {
+            // A failing record is thrown on: a skipped pusher record is the lesser harm than pushes left open.
+            recordHeadNotChecked(id.get(), repositoryFullName, number, headSha, exception);
+            return false;
+        }
     }
 
     @Override
@@ -186,8 +197,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             // A push whose webhook never reached Kaya, or was dropped as out of order: GitHub shows another
             // head than the one recorded. The sweep settles the head GitHub shows, counted as one push however
             // many pushes it took, and checks that head as a webhook push would have been checked. When GitHub
-            // cannot be read for that head, it is recorded as not checked and this pass ends here, so CI is not
-            // judged on a head GitHub has moved past.
+            // cannot be read for that head or the move fails, it is recorded as not checked and this pass ends
+            // here, so CI is not judged on a head GitHub has moved past.
             if (!moveToNewerHead(snapshot, baseRef, headSha, notCheckedBeforeRead)) {
                 return;
             }
@@ -218,7 +229,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      * pull request read on GitHub can show an older head than one a webhook recorded a moment before;
      * moving back to it would count a push twice and judge an old commit.
      *
-     * @return false when GitHub could not be read for its head, which is then recorded as not checked
+     * @return false when GitHub could not be read for its head or the move failed, and the head is then recorded
+     *         as not checked, or when a check run post failed after the move
      */
     private boolean moveToNewerHead(AgentPullRequest snapshot, String baseRef, String headSha,
                                     String notCheckedBeforeRead) {
@@ -248,7 +260,15 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         }
         // The recorded head the comparison started from is passed as the head before the move, so a push a
         // webhook recorded since is never moved back to the head this sweep read.
-        movedHead(snapshot.getId(), null, recordedHeadSha, headSha, files, notCheckedBeforeRead);
+        try {
+            movedHead(snapshot.getId(), null, recordedHeadSha, headSha, files, notCheckedBeforeRead);
+        } catch (RuntimeException exception) {
+            // A move that failed rolled back whole, as for a delivery: GitHub's head is recorded as not checked,
+            // so the agent's pushes stay closed until a later sweep moves it. A failing record is thrown on.
+            recordHeadNotChecked(snapshot.getId(), snapshot.getRepositoryFullName(), snapshot.getNumber(), headSha,
+                    exception);
+            return false;
+        }
         return true;
     }
 
@@ -275,8 +295,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
     /**
      * Moves the recorded head and runs both guards on the new head in the same transaction, then posts
      * the failing check runs the records call for on that head. A check run post that fails is thrown
-     * after the move committed and is not tried again for this head: the records already hold, and the
-     * ticket comments already tell a person.
+     * after the move committed; both callers log it, and it is not tried again for this head: the records
+     * already hold, and the ticket comments already tell a person.
      *
      * @param notCheckedBeforeRead the head recorded as not checked when the sweep began to read GitHub; null
      *                             for a delivery

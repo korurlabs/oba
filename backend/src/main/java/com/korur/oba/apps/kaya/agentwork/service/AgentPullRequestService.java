@@ -28,10 +28,12 @@ public interface AgentPullRequestService {
      * Before the head moves, the files the new head changes against the base branch are read on GitHub;
      * a head that changes agent configuration is recorded for good, and a push with no push allowance
      * since the head last moved is recorded as unchecked. Each record is commented on the ticket once,
-     * and its failing check run is posted on this head and on every later one. When that read fails,
-     * the head does not move, the failure is logged as an error, and the head is recorded as not
-     * checked, which refuses the agent's pushes until a sweep has read the head GitHub shows; the
-     * delivery is still handled without an error.
+     * and its failing check run is posted on this head and on every later one. When that read or the
+     * move fails, the head does not move, the failure is logged as an error, and the head is recorded as
+     * not checked, which refuses the agent's pushes until a sweep has read the head GitHub shows. A check
+     * run post that fails after the move is logged the same way and leaves the moved head and its records.
+     * Either way the delivery is still handled without an error, so the other listeners of the delivery
+     * run; only a failure to write the not-checked record is thrown.
      *
      * @param organizationId     organization that owns the GitHub integration
      * @param deliveryId         GitHub's ID of the delivery
@@ -40,7 +42,8 @@ public interface AgentPullRequestService {
      * @param baseRef            the pull request's base branch, which the head's files are read against
      * @param before             the head commit before the push, as the delivery names it; null when it names none
      * @param headSha            the new head commit
-     * @return true when the pull request is an agent run's and the head changed now
+     * @return true when the pull request is an agent run's and the head changed now; false also when a
+     *         failure after the read was logged
      */
     boolean applyPush(UUID organizationId, String deliveryId, String repositoryFullName, int number, String baseRef,
                       String before, String headSha);

@@ -464,6 +464,71 @@ class AgentPullRequestServiceImplUnitTest {
         }
 
         /**
+         * The pushed head was read, but the move's own transaction fails, here on the database while the
+         * delivery is stored. The move rolls back whole, so nothing moved or counted, and the pushed head is
+         * recorded as not checked in a transaction of its own, which keeps the agent's pushes refused until a
+         * sweep moves it. The failure is logged as an error and not thrown, so the listener returns normally and
+         * the listener that records who pushed still runs for the same delivery.
+         */
+        @Test
+        void pushedHeadWhoseMoveFails_isRecordedAsNotCheckedAndHandledWithoutAnError() {
+            // Arrange: the pushed head reads as clean, then storing the delivery, the first write of the move,
+            // fails. It fails before the pull request changes, since these mocks roll nothing back as a database
+            // would.
+            stubLock();
+            IllegalStateException failure = new IllegalStateException("database connection lost");
+            when(agentPullRequestDeliveryRepository.insertIfAbsent(DELIVERY_ID, GithubConstant.EVENT_PULL_REQUEST,
+                    AT, ORGANIZATION_ID, pullRequest.getId())).thenThrow(failure);
+
+            // Act: no exception reaches the caller, which is what lets the next listener of the delivery run.
+            boolean moved = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, BASE, HEAD_SHA, OTHER_SHA);
+
+            // Assert: the head stays and nothing counts, but the pushed head is on record as not checked.
+            assertFalse(moved);
+            assertEquals(HEAD_SHA, pullRequest.getHeadSha());
+            assertEquals(0, pullRequest.getFixRunsUsed());
+            assertEquals(OTHER_SHA, pullRequest.getNotCheckedHeadSha());
+            // The error names the pull request, its number, the repository and the head, and carries the cause.
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AgentPullRequestServiceLogConstant.HEAD_NOT_CHECKED), eq(failure), eq(pullRequest.getId()),
+                    eq(7), eq(REPOSITORY), eq(OTHER_SHA));
+        }
+
+        /**
+         * The move fails, and so does writing the record of the head as not checked. That second failure is
+         * thrown, so the webhook answers 500 and GitHub shows the delivery as failed for a person to redeliver:
+         * left unthrown, nothing would refuse the agent's pushes and nobody would see it. The first failure is
+         * not lost, because it was logged as an error before the record was tried.
+         */
+        @Test
+        void pushedHeadWhoseMoveAndRecordFail_throwsTheRecordFailure() {
+            // Arrange: the pull request is the agent's and its head reads as clean. The move locks the row and
+            // then fails to store the delivery; the record's lock of the row fails after it.
+            when(agentPullRequestRepository.findIdOf(ORGANIZATION_ID, REPOSITORY, 7))
+                    .thenReturn(Optional.of(pullRequest.getId()));
+            when(githubClient.isEnabledFor(ORGANIZATION_ID)).thenReturn(true);
+            when(githubApprovalsClient.compareCommits(REPOSITORY, BASE, OTHER_SHA))
+                    .thenReturn(Optional.of(comparison("ahead", true, "src/App.java")));
+            IllegalStateException moveFailure = new IllegalStateException("database connection lost");
+            IllegalStateException recordFailure = new IllegalStateException("database still unreachable");
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId()))
+                    .thenReturn(Optional.of(pullRequest))
+                    .thenThrow(recordFailure);
+            when(agentPullRequestDeliveryRepository.insertIfAbsent(DELIVERY_ID, GithubConstant.EVENT_PULL_REQUEST,
+                    AT, ORGANIZATION_ID, pullRequest.getId())).thenThrow(moveFailure);
+
+            // Act and assert: the record's own failure reaches the caller.
+            IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                    () -> service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, BASE, HEAD_SHA, OTHER_SHA));
+            assertEquals(recordFailure, thrown);
+            // The move's failure was logged as an error with its cause before the record was tried.
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AgentPullRequestServiceLogConstant.HEAD_NOT_CHECKED), eq(moveFailure), eq(pullRequest.getId()),
+                    eq(7), eq(REPOSITORY), eq(OTHER_SHA));
+            assertNull(pullRequest.getNotCheckedHeadSha());
+        }
+
+        /**
          * GitHub cannot compare the pushed head with the base branch, so the head's files are unknown: they
          * count as changing agent configuration, as a file list cut off at GitHub's limit does.
          */
@@ -1131,6 +1196,37 @@ class AgentPullRequestServiceImplUnitTest {
             assertEquals(HEAD_SHA, pullRequest.getHeadSha());
             assertEquals(0, pullRequest.getFixRunsUsed());
             assertEquals(OTHER_SHA, pullRequest.getNotCheckedHeadSha());
+        }
+
+        /**
+         * GitHub shows a newer head whose files read as clean, but the move's own transaction fails, here on
+         * locking the pull request's row. The sweep does not fail: GitHub's head is recorded as not checked in a
+         * transaction of its own, so the agent's pushes are refused until a later sweep moves it, and the error
+         * is logged. The pass ends there, so CI is not judged on a head GitHub has moved past.
+         */
+        @Test
+        void newerHeadWhoseMoveFails_isRecordedAsNotChecked() {
+            // Arrange: GitHub shows OTHER_SHA, newer and clean. The move's lock of the row fails; the record's
+            // lock right after it works.
+            stubOnGithub(OTHER_SHA, true);
+            directionOnGithub("ahead");
+            filesOnGithub(OTHER_SHA, true, "src/App.java");
+            IllegalStateException failure = new IllegalStateException("lock wait timeout");
+            when(agentPullRequestRepository.findByIdForUpdate(pullRequest.getId()))
+                    .thenThrow(failure)
+                    .thenReturn(Optional.of(pullRequest));
+
+            // Act: no exception reaches the sweeper.
+            service.reconcile(pullRequest.getId());
+
+            // Assert: nothing moved or counted, GitHub's head is on record as not checked, and the error carries
+            // the cause.
+            assertEquals(HEAD_SHA, pullRequest.getHeadSha());
+            assertEquals(0, pullRequest.getFixRunsUsed());
+            assertEquals(OTHER_SHA, pullRequest.getNotCheckedHeadSha());
+            verify(loggingService).error(any(LogPrefix.class), eq(LogLayer.SERVICE),
+                    eq(AgentPullRequestServiceLogConstant.HEAD_NOT_CHECKED), eq(failure), eq(pullRequest.getId()),
+                    eq(7), eq(REPOSITORY), eq(OTHER_SHA));
         }
 
         /**
