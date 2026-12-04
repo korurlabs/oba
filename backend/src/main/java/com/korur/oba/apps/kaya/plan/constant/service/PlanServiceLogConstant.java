@@ -61,9 +61,6 @@ public final class PlanServiceLogConstant {
     // --- Agent plans ---
     public static final String AGENT_PLAN_CREATED = "Agent plan {} created for ticket {} of organization {} by agent {}";
     public static final String AGENT_VERSION_ADDED = "Version {} of agent plan {} stored for ticket {} by agent {}";
-    public static final String AGENT_PLAN_ALREADY_DECIDED = "Refused {} by user {} on agent plan {} version {}: the plan is already {}";
-    public static final String AGENT_PLAN_OWN_DECISION = "Refused {} by user {} on agent plan {}: the user is the plan's own agent";
-    public static final String AGENT_DECISION_FINAL = "Refused withdrawal of {} feedback {} on agent plan {} by user {}: it queued a run";
     public static final String AGENT_PLAN_DECIDED = "Agent plan {} of ticket {} decided {} on version {} by user {}";
 
     // --- Pack matching ---

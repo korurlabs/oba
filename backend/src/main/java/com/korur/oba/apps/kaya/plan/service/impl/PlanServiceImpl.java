@@ -53,6 +53,7 @@ import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
 import com.korur.oba.apps.kaya.plan.service.PlanService;
+import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 
@@ -61,14 +62,13 @@ import com.korur.oba.shrine.agent.validator.AgentValidator;
 public class PlanServiceImpl implements PlanService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(PlanServiceImpl.class);
-    private static final List<PlanFeedbackDecision> DECIDING = List.of(PlanFeedbackDecision.APPROVE,
-            PlanFeedbackDecision.REQUEST_CHANGES);
 
     private final PlanRepository planRepository;
     private final PlanVersionRepository planVersionRepository;
     private final PlanFeedbackRepository planFeedbackRepository;
     private final UserAccessHelper userAccessHelper;
     private final AgentValidator agentValidator;
+    private final PlanValidator planValidator;
     private final PlanMapper planMapper;
     private final LoggingService loggingService;
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -96,7 +96,8 @@ public class PlanServiceImpl implements PlanService {
         });
         requireValidFeedback(user, plan, version, request);
         requireLatestForDecision(user, plan, version, request.decision());
-        boolean agentDecision = plan.getKind() == PlanKind.AGENT && DECIDING.contains(request.decision());
+        boolean agentDecision = plan.getKind() == PlanKind.AGENT
+                && PlanConstant.DECIDING_DECISIONS.contains(request.decision());
         if (agentDecision) {
             requireAgentPlanDecider(user, organizationId, plan, version, request.decision());
         } else if (request.decision() == PlanFeedbackDecision.APPROVE) {
@@ -143,12 +144,7 @@ public class PlanServiceImpl implements PlanService {
             throw new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE,
                     Map.of(PlanConstant.FIELD_FEEDBACK_ID, feedbackId.toString()));
         }
-        if (plan.getKind() == PlanKind.AGENT && DECIDING.contains(feedback.getDecision())) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_DECISION_FINAL,
-                    feedback.getDecision(), feedbackId, planId, user.getId());
-            throw new ConflictException(ExceptionDomainKayaError.PLN_AGENT_DECISION_FINAL,
-                    Map.of(PlanConstant.FIELD_FEEDBACK_ID, feedbackId.toString()));
-        }
+        planValidator.ensureAgentDecisionWithdrawable(plan, feedback, user.getId());
         if (feedback.getDeliveredAt() != null) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.FEEDBACK_ALREADY_DELIVERED,
                     feedbackId, planId, feedback.getDeliveredSessionId(), user.getId());
@@ -159,7 +155,7 @@ public class PlanServiceImpl implements PlanService {
         planFeedbackRepository.delete(feedback);
         planFeedbackRepository.flush();
         plan.setOpenFeedbackCount(Math.max(plan.getOpenFeedbackCount() - 1, 0));
-        if (DECIDING.contains(feedback.getDecision())) {
+        if (PlanConstant.DECIDING_DECISIONS.contains(feedback.getDecision())) {
             plan.setReviewState(reviewStateOfLatestVersion(plan));
         }
         planRepository.save(plan);
@@ -258,20 +254,9 @@ public class PlanServiceImpl implements PlanService {
      */
     private void requireAgentPlanDecider(User user, UUID organizationId, Plan plan, PlanVersion version,
             PlanFeedbackDecision decision) {
-        if (user.getId().equals(plan.getUserId())) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_PLAN_OWN_DECISION,
-                    decision, user.getId(), plan.getId());
-            throw new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE,
-                    Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString()));
-        }
+        planValidator.ensureNotOwnAgentDecision(user, plan, decision);
         userAccessHelper.requireAdmin(user, organizationId);
-        if (plan.getReviewState() != PlanReviewState.OPEN) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.AGENT_PLAN_ALREADY_DECIDED,
-                    decision, user.getId(), plan.getId(), version.getNumber(), plan.getReviewState());
-            throw new ConflictException(ExceptionDomainKayaError.PLN_AGENT_PLAN_DECIDED,
-                    Map.of(PlanConstant.FIELD_PLAN_ID, plan.getId().toString(),
-                            PlanConstant.FIELD_REVIEW_STATE, plan.getReviewState().name()));
-        }
+        planValidator.ensureAgentPlanOpen(user, plan, version, decision);
     }
 
     private Plan lockedPlan(UUID organizationId, UUID planId) {
@@ -338,7 +323,7 @@ public class PlanServiceImpl implements PlanService {
     private PlanReviewState reviewStateOfLatestVersion(Plan plan) {
         return planVersionRepository.findByPlanIdAndNumber(plan.getId(), plan.getLatestVersionNumber())
                 .flatMap(latest -> planFeedbackRepository.findFirstByVersionIdAndDecisionInOrderByCreatedAtDescIdDesc(
-                        latest.getId(), DECIDING))
+                        latest.getId(), PlanConstant.DECIDING_DECISIONS))
                 .map(decision -> decision.getDecision() == PlanFeedbackDecision.APPROVE
                         ? PlanReviewState.APPROVED : PlanReviewState.CHANGES_REQUESTED)
                 .orElse(PlanReviewState.OPEN);

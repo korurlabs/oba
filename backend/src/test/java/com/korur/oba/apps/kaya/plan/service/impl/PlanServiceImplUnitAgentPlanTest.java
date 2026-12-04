@@ -48,6 +48,7 @@ import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
+import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
 import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -91,9 +92,10 @@ class PlanServiceImplUnitAgentPlanTest {
 
     @BeforeEach
     void setUp() {
+        LoggingService loggingService = new LoggingService();
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
-                userAccessHelper, agentValidator, planMapper, new LoggingService(), applicationEventPublisher,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                userAccessHelper, agentValidator, new PlanValidator(loggingService), planMapper, loggingService,
+                applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private Plan agentPlan(PlanReviewState state, int latest) {

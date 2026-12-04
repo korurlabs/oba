@@ -5,8 +5,10 @@ package com.korur.oba.apps.kaya.plan.constant;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.List;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
 
 /**
  * Field names and limits of plans, their versions and their feedback. The limits match the checks
@@ -113,4 +115,9 @@ public final class PlanConstant {
     public static final int COMMENT_MAX_LENGTH = 4000;
     public static final int QUOTE_MAX_LENGTH = 500;
     public static final int DELIVERED_SESSION_ID_MAX_LENGTH = 100;
+
+    // --- Decisions ---
+    // The feedback that decides a plan rather than comments on it; on an AGENT plan it queues a run.
+    public static final List<PlanFeedbackDecision> DECIDING_DECISIONS = List.of(PlanFeedbackDecision.APPROVE,
+            PlanFeedbackDecision.REQUEST_CHANGES);
 }

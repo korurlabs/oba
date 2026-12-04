@@ -25,6 +25,7 @@ import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanVersionRepository;
+import com.korur.oba.apps.kaya.plan.validator.PlanValidator;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -57,7 +58,8 @@ class PlanServiceImplUnitAgentTest {
         LoggingService loggingService = new LoggingService();
         planService = new PlanServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 mock(UserAccessHelper.class), new AgentValidator(userQueryService, loggingService),
-                mock(PlanMapper.class), loggingService, mock(ApplicationEventPublisher.class), Clock.systemUTC());
+                new PlanValidator(loggingService), mock(PlanMapper.class), loggingService,
+                mock(ApplicationEventPublisher.class), Clock.systemUTC());
     }
 
     @Test
