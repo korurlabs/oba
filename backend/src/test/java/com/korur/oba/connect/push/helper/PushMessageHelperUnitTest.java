@@ -95,6 +95,25 @@ class PushMessageHelperUnitTest {
     }
 
     @Test
+    void toMessage_directMessageWithoutPreviews_saysANewMessageArrived() {
+        // Arrange: a direct message is titled with its sender
+        PushRequest request = chat(PushKind.DIRECT, SENDER, null, "See you at 3", false);
+
+        // Act
+        ExpoPushMessage message = toMessage(request, PushKind.DIRECT, PREVIEWS_OFF);
+
+        // Assert
+        assertEquals(SENDER, message.title());
+        assertEquals("New message in " + SENDER, message.body());
+    }
+
+    @Test
+    void isAllowed_directMessage_followsTheMentionsAndRepliesSwitch() {
+        assertTrue(pushMessageHelper.isAllowed(PushKind.DIRECT, PREVIEWS_ON));
+        assertFalse(pushMessageHelper.isAllowed(PushKind.DIRECT, new PushPreferenceResponse(false, true, true, true, true)));
+    }
+
+    @Test
     void toMessage_textWithPreviews_showsSenderAndText() {
         // Arrange
         PushRequest request = chat(PushKind.MENTION, CHANNEL, null, "  Deploy is green  ", false);

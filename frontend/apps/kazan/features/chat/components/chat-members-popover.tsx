@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { getDisplayName, UserAvatar } from "@/components/ui/user-avatar";
+import { ChatUserCard } from "./chat-user-card";
 import { useChatMembers } from "../hooks/use-chat-messages";
 import {
   ChatChannelVisibility,
@@ -156,33 +157,43 @@ function MemberGroup({ title, members }: { title: string; members: ChatMemberRes
           const user = memberUser(member);
           const name = getDisplayName(user);
           return (
-            <li key={member.userId} className="flex items-center gap-2.5 rounded-md px-2 py-1.5">
-              <span className="relative inline-flex shrink-0">
-                <UserAvatar user={user} size="sm" showName={false} />
-                <span
-                  className={cn(
-                    "ring-popover absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2",
-                    member.online ? "bg-emerald-500" : "bg-muted-foreground/40"
-                  )}
-                  aria-hidden
-                />
-              </span>
-              <span className={cn("flex min-w-0 flex-1 flex-col", !member.online && "opacity-70")}>
-                <span className="text-foreground truncate text-sm font-medium">
-                  {name}
-                  <span className="sr-only">
-                    , {member.online ? t("statusOnline") : t("statusOffline")}
-                  </span>
+            <li key={member.userId}>
+              {/* The person's card: who they are, Message and a quick message. */}
+              <ChatUserCard
+                userId={member.userId}
+                fallbackName={name}
+                side="left"
+                className="hover:bg-muted/60 flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 hover:no-underline"
+              >
+                <span className="relative inline-flex shrink-0">
+                  <UserAvatar user={user} size="sm" showName={false} />
+                  <span
+                    className={cn(
+                      "ring-popover absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2",
+                      member.online ? "bg-emerald-500" : "bg-muted-foreground/40"
+                    )}
+                    aria-hidden
+                  />
                 </span>
-                {member.email && member.email !== name && (
-                  <span className="text-muted-foreground truncate text-xs">{member.email}</span>
+                <span
+                  className={cn("flex min-w-0 flex-1 flex-col", !member.online && "opacity-70")}
+                >
+                  <span className="text-foreground truncate text-sm font-medium">
+                    {name}
+                    <span className="sr-only">
+                      , {member.online ? t("statusOnline") : t("statusOffline")}
+                    </span>
+                  </span>
+                  {member.email && member.email !== name && (
+                    <span className="text-muted-foreground truncate text-xs">{member.email}</span>
+                  )}
+                </span>
+                {member.role !== "MEMBER" && (
+                  <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px] font-medium">
+                    {tRoles(member.role)}
+                  </Badge>
                 )}
-              </span>
-              {member.role !== "MEMBER" && (
-                <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px] font-medium">
-                  {tRoles(member.role)}
-                </Badge>
-              )}
+              </ChatUserCard>
             </li>
           );
         })}

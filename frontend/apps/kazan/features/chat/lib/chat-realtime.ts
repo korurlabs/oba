@@ -19,6 +19,15 @@ export function chatChannelDestination(organizationId: string, channelId: string
 }
 
 /**
+ * One channel's READ_RECEIPT signals, for the channel and its threads. A
+ * topic of its own, with the channel topic's readers, so only the views that
+ * draw read receipts receive them.
+ */
+export function chatChannelReadReceiptsDestination(organizationId: string, channelId: string): string {
+  return realtimeOrganizationTopic(organizationId, `/chat/channels/${channelId}/read-receipts`);
+}
+
+/**
  * The reader's own chat signals: unread counts, thread membership, and
  * CHANNEL_CHANGED for private channels the reader is or was on (and for every
  * private channel when the reader is OWNER or ADMIN).

@@ -2,7 +2,7 @@
 
 import { memo, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Loader2, MessageSquareOff, RotateCcw, Trash2 } from "lucide-react";
+import { AlertCircle, Forward, Loader2, MessageSquareOff, RotateCcw, Trash2 } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Button } from "@/components/ui/button";
 import { getDisplayName, type UserAvatarUser } from "@/components/ui/user-avatar";
@@ -18,7 +18,9 @@ import {
 } from "../schemas";
 import { ChatAttachments, ChatPendingFiles, type ChatMessageSide } from "./chat-attachments";
 import { useChatMessageRow } from "./chat-message-actions";
+import { chatSystemText } from "../lib/chat-direct";
 import { ChatMessageContent } from "./chat-message-content";
+import { ChatReadReceiptMark } from "./chat-read-receipts";
 import {
   ChatMessageBubble,
   ChatMessageLayout,
@@ -35,7 +37,7 @@ export { CHAT_ROW_ATTRIBUTE } from "./chat-message-shell";
 export type ChatMessageSlot = (message: ChatMessageResponse) => ReactNode;
 
 function authorUser(
-  author: { firstName?: string | null; lastName?: string | null; email?: string | null } | null,
+  author: { firstName?: string | null; lastName?: string | null; email?: string | null } | null
 ): UserAvatarUser {
   return {
     firstName: author?.firstName ?? undefined,
@@ -102,8 +104,16 @@ export const ChatMessage = memo(function ChatMessage({
     );
   }
 
+  if (message.systemEvent) {
+    return (
+      <ChatSystemMessage message={message} meId={meId} dates={dates} highlighted={highlighted} />
+    );
+  }
+
   const own = !!meId && message.author?.userId === meId;
   const side: ChatMessageSide = own ? "end" : "start";
+  // Only the reader's own messages carry ticks; the mark reads the conversation's receipts itself.
+  const receipt = own ? <ChatReadReceiptMark message={message} /> : undefined;
 
   const toolbar = interaction && <HoverToolbar row={interaction} side={side} />;
 
@@ -122,11 +132,14 @@ export const ChatMessage = memo(function ChatMessage({
           side={side}
           grouped={false}
           author={updateAuthor}
+          authorId={update.author?.userId}
           name={getDisplayName(updateAuthor) || t("unknownMember")}
           createdAt={update.createdAt}
           dates={dates}
           meta={
-            <MessageMeta editedAt={update.editedAt} pinnedAt={message.pinnedAt} dates={dates} />
+            <MessageMeta editedAt={update.editedAt} pinnedAt={message.pinnedAt} dates={dates}>
+              {receipt}
+            </MessageMeta>
           }
           footer={footer}
           toolbar={toolbar}
@@ -157,10 +170,15 @@ export const ChatMessage = memo(function ChatMessage({
           side={side}
           grouped={false}
           author={user}
+          authorId={message.author?.userId}
           name={name}
           createdAt={message.createdAt}
           dates={dates}
-          meta={<MessageMeta editedAt={share.editedAt} pinnedAt={message.pinnedAt} dates={dates} />}
+          meta={
+            <MessageMeta editedAt={share.editedAt} pinnedAt={message.pinnedAt} dates={dates}>
+              {receipt}
+            </MessageMeta>
+          }
           footer={footer}
           toolbar={toolbar}
         >
@@ -190,16 +208,31 @@ export const ChatMessage = memo(function ChatMessage({
         side={side}
         grouped={grouped}
         author={user}
+        authorId={message.author?.userId}
         name={name}
         createdAt={message.createdAt}
         dates={dates}
-        meta={<MessageMeta editedAt={message.editedAt} pinnedAt={message.pinnedAt} dates={dates} />}
+        meta={
+          <MessageMeta editedAt={message.editedAt} pinnedAt={message.pinnedAt} dates={dates}>
+            {receipt}
+          </MessageMeta>
+        }
         quote={
-          message.replyTo && <ChatReplyPreview replyTo={message.replyTo} users={message.users} onJump={onJumpTo} />
+          message.replyTo && (
+            <ChatReplyPreview replyTo={message.replyTo} users={message.users} onJump={onJumpTo} />
+          )
         }
         footer={footer}
         toolbar={toolbar}
       >
+        {message.forwarded && (
+          <ChatMessagePart>
+            <span className="text-muted-foreground inline-flex items-center gap-1 text-[11px] italic">
+              <Forward className="h-3 w-3" aria-hidden />
+              {t("forwarded")}
+            </span>
+          </ChatMessagePart>
+        )}
         {message.content.trim().length > 0 && (
           <ChatMessageBubble side={side}>
             <ChatMessageContent
@@ -221,6 +254,41 @@ export const ChatMessage = memo(function ChatMessage({
     </ChatRowFrame>
   );
 });
+
+// ── System message ──────────────────────────────────────────────────
+
+/**
+ * A change of a group chat, centred between the messages in small muted
+ * type, with its time on hover: who created the group, joined, left, was
+ * removed, renamed it or owns it now. Nobody acts on it.
+ */
+function ChatSystemMessage({
+  message,
+  meId,
+  dates,
+  highlighted,
+}: {
+  message: ChatMessageResponse;
+  meId: string | undefined;
+  dates: UseDateFormat;
+  highlighted: boolean;
+}) {
+  const t = useTranslations("chat.message");
+  const tSystem = useTranslations("chat.system");
+  const text = chatSystemText(message, meId, t("unknownMember"), tSystem("you"));
+  if (!text) return null;
+  return (
+    <ChatRowFrame rowId={message.id} grouped={false} highlighted={highlighted}>
+      <p
+        className="text-muted-foreground mx-auto max-w-[85%] py-0.5 text-center text-xs"
+        title={dates.formatDateTime(message.createdAt)}
+        suppressHydrationWarning
+      >
+        {tSystem(text.key, text.values)}
+      </p>
+    </ChatRowFrame>
+  );
+}
 
 // ── Unsent message ──────────────────────────────────────────────────
 
@@ -277,10 +345,15 @@ export function ChatOutboxRow({
         name={getDisplayName(author)}
         createdAt={row.createdAt}
         dates={dates}
-        quote={replyTo && <ChatReplyPreview replyTo={replyTo} users={replyUsers} onJump={onJumpTo} />}
+        quote={
+          replyTo && <ChatReplyPreview replyTo={replyTo} users={replyUsers} onJump={onJumpTo} />
+        }
         footer={
           failed ? (
-            <div role="alert" className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs">
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-xs"
+            >
               <span className="text-destructive inline-flex items-center gap-1 font-medium">
                 <AlertCircle className="h-3.5 w-3.5" aria-hidden />
                 {t("notSent")}

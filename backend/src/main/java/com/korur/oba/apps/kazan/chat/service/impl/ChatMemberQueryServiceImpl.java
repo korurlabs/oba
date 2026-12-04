@@ -123,7 +123,8 @@ public class ChatMemberQueryServiceImpl implements ChatMemberQueryService {
         if (authorsOnly) {
             return new HashSet<>(chatMessageRepository.findAuthorIdsByChannelId(channel.getId()));
         }
-        if (channel.getVisibility() == ChatChannelVisibility.PRIVATE) {
+        // A private channel's or a direct message's readers are its member list.
+        if (channel.getVisibility() != ChatChannelVisibility.PUBLIC) {
             return new HashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(channel.getId()));
         }
         return null;

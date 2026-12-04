@@ -13,6 +13,7 @@ import { Pin, Reply } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { UserAvatar, type UserAvatarUser } from "@/components/ui/user-avatar";
+import { ChatUserCard } from "./chat-user-card";
 import type { UseDateFormat } from "@oba/shared/i18n/use-date-format";
 import { CHAT_SWIPE_OFFSET_VAR, CHAT_SWIPE_PROGRESS_VAR } from "../hooks/use-swipe-to-reply";
 import type { ChatMessageSide } from "./chat-attachments";
@@ -219,20 +220,27 @@ export function HoverToolbar({
 
 // ── Message ─────────────────────────────────────────────────────────
 
-/** "(edited)" with its time in a tooltip, and the pin mark; nothing when neither applies. */
+/**
+ * "(edited)" with its time in a tooltip, the pin mark, and the read receipt of
+ * the reader's own message (`children`); nothing when none applies. A receipt
+ * that renders nothing (still loading) leaves the element empty, which hides
+ * it, so a grouped message gets no blank line.
+ */
 export function MessageMeta({
   editedAt,
   pinnedAt,
   dates,
+  children,
 }: {
   editedAt: string | null | undefined;
   pinnedAt: string | null | undefined;
   dates: UseDateFormat;
+  children?: ReactNode;
 }) {
   const t = useTranslations("chat.message");
-  if (!editedAt && !pinnedAt) return null;
+  if (!editedAt && !pinnedAt && !children) return null;
   return (
-    <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[11px]">
+    <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[11px] empty:hidden">
       {editedAt && (
         <TooltipProvider>
           <Tooltip>
@@ -253,6 +261,7 @@ export function MessageMeta({
           <span className="sr-only">{t("pinned")}</span>
         </span>
       )}
+      {children}
     </span>
   );
 }
@@ -278,11 +287,15 @@ function Gutter({
   grouped,
   createdAt,
   user,
+  userId,
+  name,
   dates,
 }: {
   grouped: boolean;
   createdAt: string;
   user: UserAvatarUser;
+  userId: string | null | undefined;
+  name: string;
   dates: UseDateFormat;
 }) {
   return (
@@ -297,7 +310,13 @@ function Gutter({
           {dates.formatTime(createdAt)}
         </time>
       ) : (
-        <UserAvatar user={user} size="md" showName={false} className="mt-0.5" />
+        <ChatUserCard
+          userId={userId}
+          fallbackName={name}
+          className="mt-0.5 rounded-full hover:no-underline"
+        >
+          <UserAvatar user={user} size="md" showName={false} />
+        </ChatUserCard>
       )}
     </div>
   );
@@ -305,12 +324,14 @@ function Gutter({
 
 function Header({
   name,
+  userId,
   createdAt,
   dates,
   side,
   children,
 }: {
   name: string;
+  userId: string | null | undefined;
   createdAt: string;
   dates: UseDateFormat;
   side: ChatMessageSide;
@@ -321,7 +342,9 @@ function Header({
       {...partProps}
       className={cn("flex flex-wrap items-baseline gap-x-2", side === "end" && "flex-row-reverse")}
     >
-      <span className="text-foreground text-sm font-semibold">{name}</span>
+      <ChatUserCard userId={userId} fallbackName={name}>
+        <span className="text-foreground text-sm font-semibold">{name}</span>
+      </ChatUserCard>
       <time
         dateTime={createdAt}
         title={dates.formatDateTime(createdAt)}
@@ -340,6 +363,8 @@ interface ChatMessageLayoutProps {
   /** A continuation of the previous message's author group: the time on hover instead of avatar and header. */
   grouped: boolean;
   author: UserAvatarUser;
+  /** The author's user ID: their avatar and name open their card. Null for nobody to open. */
+  authorId?: string | null;
   name: string;
   createdAt: string;
   dates: UseDateFormat;
@@ -368,6 +393,7 @@ export function ChatMessageLayout({
   side,
   grouped,
   author,
+  authorId,
   name,
   createdAt,
   dates,
@@ -388,12 +414,19 @@ export function ChatMessageLayout({
         </div>
       )}
       <div className={cn("flex gap-3", end && "flex-row-reverse")}>
-        <Gutter grouped={grouped} createdAt={createdAt} user={author} dates={dates} />
+        <Gutter
+          grouped={grouped}
+          createdAt={createdAt}
+          user={author}
+          userId={authorId}
+          name={name}
+          dates={dates}
+        />
         <div
           className={cn("flex min-w-0 flex-1 flex-col gap-1.5", end ? "items-end" : "items-start")}
         >
           {!grouped && (
-            <Header name={name} createdAt={createdAt} dates={dates} side={side}>
+            <Header name={name} userId={authorId} createdAt={createdAt} dates={dates} side={side}>
               {meta}
             </Header>
           )}
@@ -431,7 +464,7 @@ export function ChatMessageBubble({
       {...partProps}
       className={cn(
         "max-w-full min-w-0 rounded-none border px-3 py-2 text-sm sm:max-w-[85%]",
-        end ? "border-primary/25 bg-[#f6fbff] dark:bg-primary/10" : "bg-card border-border",
+        end ? "border-primary/25 dark:bg-primary/10 bg-[#f6fbff]" : "bg-card border-border",
         fill && "w-full",
         className
       )}

@@ -1,6 +1,7 @@
 import {
   Archive,
   ChevronRight,
+  Forward,
   GitPullRequest,
   Lock,
   MessagesSquare,
@@ -22,8 +23,10 @@ import {
   chatUserDisplayName,
   isOwnChatMessage,
 } from "@/components/chat/chatDisplay";
+import { chatSystemKey, chatSystemText } from "@/components/chat/chatDirectModel";
 import { ChatMarkdownView, type ChatMarkdownHandlers } from "@/components/chat/ChatMarkdownView";
 import { ChatPendingImages } from "@/components/chat/ChatPendingImages";
+import { ChatReadReceiptMark } from "@/components/chat/ChatReadReceipts";
 import { ChatSwipeToReply } from "@/components/chat/ChatSwipeToReply";
 import { chatThreadSummaryPeople } from "@/components/chat/chatThreadModel";
 import { Avatar, AvatarStack } from "@/components/ui/avatar";
@@ -90,6 +93,8 @@ export type ChatMessageRowProps = ChatMarkdownHandlers & {
   onOpenQuote?: (messageId: string) => void;
   /** Opens a file of a message in the viewer; without it the files only show. */
   onOpenAttachment?: (message: ChatMessageResponse, attachment: ChatAttachmentResponse) => void;
+  /** Opens the author's card (who they are, Message); a tap on their avatar or name. */
+  onOpenAuthor?: (userId: string) => void;
 };
 
 /**
@@ -395,6 +400,32 @@ function MessageBubble({
 }
 
 /**
+ * A group's record of a change (created, people added or removed, renamed,
+ * a new owner): one centred line between the messages, which nobody answers.
+ */
+function ChatSystemRow({
+  message,
+  meId,
+}: {
+  message: ChatMessageResponse;
+  meId: string | undefined;
+}) {
+  const { t } = useTranslation();
+  const dates = useDates();
+  const text = chatSystemText(message, meId, t("chatUnknownMember"), t("chatSystemYou"));
+  if (!text) return null;
+  const time: string | null = dates.time(message.createdAt);
+  return (
+    <View className="items-center px-8 py-2" accessible accessibilityRole="text">
+      <Text variant="caption" className="text-center text-muted-foreground">
+        {t(chatSystemKey(text), text.values)}
+        {time ? ` · ${time}` : ""}
+      </Text>
+    </View>
+  );
+}
+
+/**
  * One message of a channel. Others' messages sit on the left with the
  * author's avatar, the reader's own on the right without one, each in its
  * bubble; then the quoted reply, a daily update or pull request card,
@@ -414,6 +445,7 @@ function ChatMessageRowImpl({
   threadMentionCount = 0,
   hideThreadSummary = false,
   onOpenAttachment,
+  onOpenAuthor,
   jumped = false,
   onOpenQuote,
 }: ChatMessageRowProps) {
@@ -428,6 +460,12 @@ function ChatMessageRowImpl({
   const hasText: boolean = message.content.trim().length > 0;
   const bubble: boolean = message.deleted || hasText;
   const edited: boolean = !!message.editedAt && !message.deleted;
+
+  if (message.systemEvent) return <ChatSystemRow message={message} meId={meId} />;
+
+  const authorId: string | undefined = message.author?.userId;
+  const openAuthor: (() => void) | undefined =
+    onOpenAuthor && authorId ? () => onOpenAuthor(authorId) : undefined;
 
   const row = (
     <Pressable
@@ -452,14 +490,34 @@ function ChatMessageRowImpl({
       )}
     >
       {own ? null : (
-        <View className={AVATAR_COLUMN}>{grouped ? null : <Avatar name={author} size="md" />}</View>
+        <View className={AVATAR_COLUMN}>
+          {grouped ? null : openAuthor ? (
+            <Pressable
+              onPress={openAuthor}
+              accessibilityRole="button"
+              accessibilityLabel={t("chatOpenProfile", { name: author })}
+              hitSlop={4}
+              className="active:opacity-60"
+            >
+              <Avatar name={author} size="md" />
+            </Pressable>
+          ) : (
+            <Avatar name={author} size="md" />
+          )}
+        </View>
       )}
       <View className={cn("flex-1 pb-0.5", own ? "items-end" : "items-start")}>
         {grouped ? null : (
           // The reader's own header is the time alone: the side and colour say whose it is.
           <View className="mb-0.5 flex-row items-baseline gap-1.5 px-1">
             {own ? null : (
-              <Text variant="subhead" numberOfLines={1} className="shrink font-sans-semibold">
+              <Text
+                variant="subhead"
+                numberOfLines={1}
+                className="shrink font-sans-semibold"
+                onPress={openAuthor}
+                suppressHighlighting
+              >
                 {author}
               </Text>
             )}
@@ -479,6 +537,15 @@ function ChatMessageRowImpl({
           </View>
         )}
         <ReplyQuote message={message} onOpenQuote={onOpenQuote} />
+        {message.forwarded && !message.deleted ? (
+          // A copy says only that it was forwarded, never from whom.
+          <View className="mb-0.5 flex-row items-center gap-1 px-1">
+            <Icon as={Forward} size={12} className="text-muted-foreground" />
+            <Text variant="caption" className="italic text-muted-foreground">
+              {t("chatForwarded")}
+            </Text>
+          </View>
+        ) : null}
         {message.deleted ? (
           <MessageBubble own={own} tail={!grouped} jumped={jumped}>
             <Text className="italic text-muted-foreground">{t("chatDeletedMessage")}</Text>
@@ -510,6 +577,12 @@ function ChatMessageRowImpl({
             }
           />
         )}
+        {own && !message.deleted ? (
+          // The ticks sit under the content, as in WhatsApp; the mark reads the conversation's receipts itself.
+          <View className="mt-0.5 px-1">
+            <ChatReadReceiptMark message={message} />
+          </View>
+        ) : null}
         <ChatReactions message={message} onReactionPress={onReactionPress} />
         {hideThreadSummary ? null : (
           <ChatThreadSummary

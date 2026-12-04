@@ -78,6 +78,7 @@ export const pullRequestKeys = {
       channelId,
       filter.statuses.join(","),
       filter.personId,
+      filter.reviewerIds.join(","),
     ] as const,
   authorsAll: (orgId: string) => [...pullRequestKeys.all(orgId), "authors"] as const,
   /** The people who wrote in the channel, the Person filter's options. */
@@ -121,7 +122,7 @@ export function pullRequestErrorCode(error: unknown): string | undefined {
 
 /** True when the filter narrows the channel. */
 export function isPullRequestFilterActive(filter: PullRequestChannelFilter): boolean {
-  return filter.statuses.length > 0 || filter.personId !== null;
+  return filter.statuses.length > 0 || filter.personId !== null || filter.reviewerIds.length > 0;
 }
 
 /** The statuses that count as an open share: every status but merged. */
@@ -136,8 +137,8 @@ export const OPEN_SHARE_STATUSES: readonly PullRequestShareStatus[] = [
 
 /**
  * A page of the channel narrowed by `filter`, oldest first, with the chat's
- * cursors. The server binds the statuses comma-separated; with statuses
- * chosen it drops plain messages.
+ * cursors. The server binds the statuses and reviewers comma-separated;
+ * with either chosen it drops plain messages.
  */
 export async function listFilteredChannelMessages(
   channelId: string,
@@ -151,6 +152,7 @@ export async function listFilteredChannelMessages(
       limit: CHAT_PAGE_SIZE,
       authorId: filter.personId ?? undefined,
       pullRequestStatuses: filter.statuses.length > 0 ? filter.statuses.join(",") : undefined,
+      reviewerIds: filter.reviewerIds.length > 0 ? filter.reviewerIds.join(",") : undefined,
     },
   });
   return readData(chatMessagePageSchema, response.data);

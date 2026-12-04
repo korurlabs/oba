@@ -7,6 +7,7 @@ import {
   MessageSquare,
   Newspaper,
   Plus,
+  SquarePen,
   type LucideIcon,
 } from "lucide-react-native";
 import * as React from "react";
@@ -14,6 +15,8 @@ import { RefreshControl, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { chatAuthorName } from "@/components/chat/chatDisplay";
+import { ChatDirectRow } from "@/components/chat/ChatDirectRow";
+import { useChatDirectDisplay } from "@/components/chat/useChatDirectDisplay";
 import { chatCanModerate } from "@/components/chat/chatMessageActions";
 import {
   chatChannelUnread,
@@ -32,12 +35,14 @@ import { SkeletonRow } from "@/components/ui/skeleton";
 import { useThemeColors } from "@/components/ui/use-theme-colors";
 import { chatKeys, useChatChannelPreviews, useChatMeId, useChatUnread } from "@/hooks/queries/chat";
 import { useChatChannelOrder } from "@/hooks/queries/chatChannelOrder";
+import { useChatDirectConversations, useChatDirectUnread } from "@/hooks/queries/chatDirect";
 import { useMissingUpdates } from "@/hooks/queries/updates";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
 import { useTranslation, type TranslationKey } from "@/i18n";
 import { businessToday } from "@/lib/dates";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
 import {
+  CHAT_HOME_DIRECT_ROWS,
   ChatChannelPurpose,
   ChatChannelVisibility,
   type ChatChannelResponse,
@@ -73,6 +78,10 @@ export default function ChatHomeScreen() {
   const unread = useChatUnread().data;
   const previews = useChatChannelPreviews(channels);
   const sections = React.useMemo(() => chatHomeSections(channels), [channels]);
+  const directQuery = useChatDirectConversations();
+  const directUnread = useChatDirectUnread();
+  const directDisplay = useChatDirectDisplay(meId);
+  const direct = directQuery.data ?? [];
   const canModerate: boolean = chatCanModerate(useOrganizationRole());
   // Only owners and admins may read who has posted; anyone else keeps the preview.
   const report = useMissingUpdates(businessToday(), canModerate).data;
@@ -95,6 +104,7 @@ export default function ChatHomeScreen() {
       queryClient.refetchQueries({ queryKey: chatKeys.channels(orgId), type: "active" }),
       queryClient.refetchQueries({ queryKey: chatKeys.unread(orgId), type: "active" }),
       queryClient.refetchQueries({ queryKey: chatKeys.previewsAll(orgId), type: "active" }),
+      queryClient.refetchQueries({ queryKey: chatKeys.directList(orgId), type: "active" }),
     ])
       .catch((error: unknown) => {
         // The list shows its own error state; this only ends the pull.
@@ -171,6 +181,42 @@ export default function ChatHomeScreen() {
     );
   };
 
+  // The most recent direct messages and groups, with the whole inbox one tap away.
+  const directSection = (
+    <ListSection header={t("chatDirectSectionTitle")}>
+      {direct.slice(0, CHAT_HOME_DIRECT_ROWS).map((conversation) => (
+        <ChatDirectRow
+          key={conversation.id}
+          conversation={conversation}
+          display={directDisplay}
+          meId={meId}
+          unread={directUnread.byId.get(conversation.id) ?? 0}
+          onPress={() =>
+            router.push({
+              pathname: "/chat/direct/[channelId]",
+              params: { channelId: conversation.id },
+            })
+          }
+        />
+      ))}
+      {direct.length === 0 ? (
+        <ListRow
+          icon={SquarePen}
+          title={t("chatDirectNewMessage")}
+          subtitle={t("chatDirectEmptyDescription")}
+          onPress={() => router.push("/chat/new-direct")}
+        />
+      ) : (
+        <ListRow
+          title={t("chatDirectSeeAll")}
+          badge={directUnread.total}
+          unread={directUnread.total > 0}
+          onPress={() => router.push("/chat/direct")}
+        />
+      )}
+    </ListSection>
+  );
+
   const body = (() => {
     if (query.isPending) {
       return (
@@ -211,6 +257,7 @@ export default function ChatHomeScreen() {
             {sections.chats.map((channel) => row(channel, false))}
           </ListSection>
         ) : null}
+        {directSection}
       </>
     );
   })();
@@ -219,8 +266,13 @@ export default function ChatHomeScreen() {
     <SafeAreaView edges={["top"]} className="flex-1 bg-screen">
       <TabRootHeader
         title={t("tabChat")}
-        actions={
-          canModerate
+        actions={[
+          {
+            icon: SquarePen,
+            label: t("chatDirectNewMessage"),
+            onPress: () => router.push("/chat/new-direct"),
+          },
+          ...(canModerate
             ? [
                 {
                   icon: Plus,
@@ -228,8 +280,8 @@ export default function ChatHomeScreen() {
                   onPress: () => router.push("/chat/new-channel"),
                 },
               ]
-            : undefined
-        }
+            : []),
+        ]}
       />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
