@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kaya.agentwork.listener;
 
 // 1. Framework-level
+import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 // 2. Third-party
 import org.junit.jupiter.api.BeforeEach;
@@ -14,20 +16,28 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.service.AgentPullRequestService;
+import com.korur.oba.apps.kazan.pullrequestapproval.listener.PullRequestPusherListener;
+import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestPusherService;
 import com.korur.oba.connect.github.dto.event.GithubDeliveryContext;
 import com.korur.oba.connect.github.dto.event.GithubPullRequestEvent;
 import com.korur.oba.connect.github.dto.event.GithubWorkflowRunEvent;
+import com.korur.oba.connect.github.properties.GithubProperties;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.HEAD_SHA;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.OTHER_SHA;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.REPOSITORY;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.context;
 import static com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks.workflowRun;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AgentRunGithubListenerUnitTest {
@@ -131,6 +141,40 @@ class AgentRunGithubListenerUnitTest {
 
         verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, "main",
                 OTHER_SHA, HEAD_SHA);
+    }
+
+    /**
+     * Spring stops calling the listeners of an event once one of them throws. Both this listener and the one
+     * that records who pushed listen to pull request deliveries, and this one runs first: when recording the
+     * pusher fails, the push has already been applied to the agent's pull request, where it is checked and
+     * counted, and the failure still reaches the webhook, which answers 500.
+     */
+    @Test
+    void onPullRequest_pusherRecordFails_thePushIsAppliedBeforeIt() {
+        // Arrange: both listeners in one Spring context, the pusher listener registered first so that only the
+        // declared order can put this listener ahead of it, and the pusher record failing.
+        PullRequestPusherService pullRequestPusherService = mock(PullRequestPusherService.class);
+        IllegalStateException failure = new IllegalStateException("pusher record failed");
+        when(pullRequestPusherService.recordPusher(any(), anyString(), anyString(), anyInt(), any(), anyString(),
+                anyString())).thenThrow(failure);
+        GithubProperties githubProperties = new GithubProperties();
+        githubProperties.setOrganizationId(ORGANIZATION_ID);
+        GithubDeliveryContext context = context(ORGANIZATION_ID, "synchronize");
+        ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+                .withBean(AgentPullRequestService.class, () -> agentPullRequestService)
+                .withBean(PullRequestPusherService.class, () -> pullRequestPusherService)
+                .withBean(GithubProperties.class, () -> githubProperties)
+                .withBean(LoggingService.class, () -> mock(LoggingService.class))
+                .withBean(PullRequestPusherListener.class)
+                .withBean(AgentRunGithubListener.class);
+
+        contextRunner.run((AssertableApplicationContext spring) -> {
+            // Act and assert: the pusher's failure is thrown to whoever published the delivery ...
+            assertThatThrownBy(() -> spring.publishEvent(pullRequest(context, OTHER_SHA, false))).isSameAs(failure);
+            // ... and the push reached the agent's pull request before it.
+            verify(agentPullRequestService).applyPush(ORGANIZATION_ID, context.deliveryId(), REPOSITORY, 7, "main",
+                    OTHER_SHA, HEAD_SHA);
+        });
     }
 
     private static GithubPullRequestEvent pullRequest(GithubDeliveryContext context, String before, boolean merged) {

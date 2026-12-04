@@ -2,6 +2,8 @@ package com.korur.oba.apps.kaya.agentwork.listener;
 
 // 1. Framework-level
 import org.springframework.context.event.EventListener;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 // 2. Third-party
@@ -24,6 +26,11 @@ import com.korur.oba.connect.github.dto.event.GithubWorkflowRunEvent;
  * again by a redelivery or by the sweeper, which reads the pull request on GitHub. A delivery
  * applied before changes nothing, because its ID is recorded with the change it made.
  *
+ * A pull request delivery reaches this listener before any other listener of it. Spring calls no further
+ * listener once one throws, so a failure elsewhere, such as recording who pushed, can never keep a push
+ * from being checked and counted here. A failure here skips those listeners in turn, and GitHub then
+ * shows the delivery as failed for a person to redeliver.
+ *
  * - pull_request opened and synchronize: a push on top of the recorded head moves the head of an agent's
  *   pull request; an opened delivery names no earlier head, so the sweep settles the head instead;
  * - pull_request closed: the agent's pull request ends, merged or not;
@@ -41,6 +48,7 @@ public class AgentRunGithubListener {
      * @param event the delivery
      */
     @EventListener
+    @Order(Ordered.HIGHEST_PRECEDENCE)
     public void onPullRequest(GithubPullRequestEvent event) {
         GithubDeliveryContext context = event.context();
         String action = context.action();

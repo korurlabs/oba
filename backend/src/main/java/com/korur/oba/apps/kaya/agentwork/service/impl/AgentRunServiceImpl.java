@@ -739,6 +739,10 @@ public class AgentRunServiceImpl implements AgentRunService {
                 .url(pullRequest.url())
                 .headBranch(pullRequest.headRef())
                 .headSha(pullRequest.headSha())
+                // The head the run finished on went through no push check: Kaya has not read its files. It starts
+                // on record as not checked, so the agent's first push after the finish waits until a sweep has read
+                // that head on GitHub, and a change it brought in cannot be pushed away again unseen.
+                .notCheckedHeadSha(pullRequest.headSha())
                 .authorLogin(pullRequest.authorLogin())
                 // Only an open pull request is linked, a draft included.
                 .state(AgentPullRequestState.OPEN)

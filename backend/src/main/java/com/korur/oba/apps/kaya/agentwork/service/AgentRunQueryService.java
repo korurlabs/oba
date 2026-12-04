@@ -103,7 +103,8 @@ public interface AgentRunQueryService {
      * pushes only to its own branches: the head of its own open pull request while that has pushes left, and
      * before a pull request is open the branch a running run of it was served. Its own pull request refuses
      * the push once any of its heads changed agent configuration, and while GitHub reported a head Kaya could
-     * not check yet or no approvals App is configured to check heads with. Another agent's open pull request
+     * not check yet, no approvals App is configured to check heads with, or the main GitHub App is not set up
+     * for the organization. Another agent's open pull request
      * and every other branch refuse the push. Pull requests and runs are read in the agent's own
      * organization only, and a caller that is not an agent is never refused. Each refusal is logged.
      *

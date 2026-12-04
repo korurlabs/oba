@@ -24,8 +24,9 @@ public enum AgentPushAllowanceReason {
     AGENT_CONFIGURATION,
 
     // GitHub reported a head of this agent's open pull request on the branch that Kaya could not check yet,
-    // or Kaya has no approvals App to check heads with. A push now would be neither counted nor checked, so
-    // the agent waits until a sweep has checked the head GitHub shows.
+    // or Kaya has no approvals App to check heads with or no main GitHub App set up for the organization to
+    // take pushes in. A push now would be neither counted nor checked, so the agent waits until a sweep has
+    // checked the head GitHub shows.
     HEAD_NOT_CHECKED,
 
     // The branch is the head of another agent's open pull request, or of one whose run is gone.

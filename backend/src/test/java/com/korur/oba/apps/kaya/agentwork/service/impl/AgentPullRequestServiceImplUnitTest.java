@@ -243,7 +243,7 @@ class AgentPullRequestServiceImplUnitTest {
          * recorded, and the drop is logged, so the sweep settles the head from GitHub.
          */
         @Test
-        void latePush_afterALaterPushWasRecorded_leavesThePullRequestAlone() {
+        void latePush_afterALaterPushWasRecorded_leavesTheHeadAndTheCountAlone() {
             pullRequest.setHeadSha(THIRD_SHA);
             pullRequest.setFixRunsUsed(2);
             pullRequest.setCiState(AgentPullRequestCiState.GREEN);
@@ -259,6 +259,50 @@ class AgentPullRequestServiceImplUnitTest {
             verify(loggingService).info(any(LogPrefix.class), eq(LogLayer.SERVICE),
                     eq(AgentPullRequestServiceLogConstant.PUSH_OUT_OF_ORDER), eq(pullRequest.getId()), eq(DELIVERY_ID),
                     eq(HEAD_SHA), eq(OTHER_SHA), eq(THIRD_SHA));
+        }
+
+        /**
+         * GitHub may deliver two pushes in the wrong order. Push B (OTHER_SHA to THIRD_SHA) arrives before push A
+         * (HEAD_SHA to OTHER_SHA), and B's head changes a workflow file. B was not pushed on top of the recorded
+         * head, so it cannot move it or count, but what its files showed is kept: B's head is recorded for good
+         * as changing agent configuration, and as not checked, which the push allowance refuses as
+         * HEAD_NOT_CHECKED before any sweep has run. When A arrives it moves the head and counts as usual, and the
+         * record of B's head stays, because no read has covered B's head yet; the next sweep reads it.
+         */
+        @Test
+        void pushDeliveredBeforeTheEarlierPush_recordsWhatItsHeadChangedAndClosesThePushes() {
+            // Arrange: the recorded head is HEAD_SHA. B's head THIRD_SHA changes a workflow, A's head OTHER_SHA
+            // changes an ordinary file only (the default of stubLock).
+            stubDelivery(GithubConstant.EVENT_PULL_REQUEST, 1);
+            when(githubApprovalsClient.compareCommits(REPOSITORY, BASE, THIRD_SHA))
+                    .thenReturn(Optional.of(comparison("ahead", true, ".github/workflows/ci.yml")));
+            when(agentRunRepository.findById(openingRun.getId())).thenReturn(Optional.of(openingRun));
+
+            // Act: push B is delivered first.
+            boolean movedByB = service.applyPush(ORGANIZATION_ID, SECOND_DELIVERY_ID, REPOSITORY, 7, BASE, OTHER_SHA,
+                    THIRD_SHA);
+
+            // Assert: nothing moved or counted, but B's head is on record as changing agent configuration, with
+            // its one ticket comment, and as not checked, so the agent's next push is refused.
+            assertFalse(movedByB);
+            assertEquals(HEAD_SHA, pullRequest.getHeadSha());
+            assertEquals(0, pullRequest.getFixRunsUsed());
+            assertEquals(THIRD_SHA, pullRequest.getAgentConfigHeadSha());
+            assertEquals(THIRD_SHA, pullRequest.getNotCheckedHeadSha());
+            verify(agentRunTicketReporter).comment(ORGANIZATION_ID, AGENT_USER_ID, TICKET_ID,
+                    String.format(AgentPullRequestConstant.COMMENT_AGENT_CONFIGURATION, 7, THIRD_SHA));
+
+            // Act: push A is delivered late, on top of the recorded head.
+            boolean movedByA = service.applyPush(ORGANIZATION_ID, DELIVERY_ID, REPOSITORY, 7, BASE, HEAD_SHA,
+                    OTHER_SHA);
+
+            // Assert: A moves the head and counts once. Both records of B's head stay: the agent configuration
+            // record for good, and the not-checked record until a sweep reads the head GitHub shows.
+            assertTrue(movedByA);
+            assertEquals(OTHER_SHA, pullRequest.getHeadSha());
+            assertEquals(1, pullRequest.getFixRunsUsed());
+            assertEquals(THIRD_SHA, pullRequest.getAgentConfigHeadSha());
+            assertEquals(THIRD_SHA, pullRequest.getNotCheckedHeadSha());
         }
 
         /**

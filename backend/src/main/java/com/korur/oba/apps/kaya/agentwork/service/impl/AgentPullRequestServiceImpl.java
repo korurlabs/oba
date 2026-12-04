@@ -76,8 +76,9 @@ import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
  * push allowance given since the move before it is recorded too, since the agent's session asks for
  * one before each push. Each record gets one ticket comment and a failing check run on its head and
  * on every later head. A head whose files cannot be read is recorded as not checked instead of moved,
- * which refuses the agent's pushes until a sweep reads the head GitHub shows, so the guards and the
- * push cap never stop holding while GitHub cannot be read.
+ * and so is a head a delivery reports out of order, which refuses the agent's pushes until a sweep reads
+ * the head GitHub shows, so the guards and the push cap never stop holding while GitHub cannot be read or
+ * a delivery is late.
  */
 @Service
 @RequiredArgsConstructor
@@ -298,6 +299,16 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             if ((deliveryId != null || before != null) && !readAgainstRecordedHead) {
                 loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PUSH_OUT_OF_ORDER, id, deliveryId, before, headSha,
                         pullRequest.getHeadSha());
+                // A delivery dropped here still reports a head that was on GitHub, and CI may have run on it whether
+                // it stays or not. What its files showed is kept: agent configuration on it is recorded for good, as
+                // on a moved head. Its push is not counted, so the agent's pushes are refused until a sweep has read
+                // the head GitHub shows; otherwise one delivery that arrives late or out of order, as GitHub may
+                // send them, would leave the pushes open and every later delivery dropped until that sweep. A
+                // sweep that raced another move records nothing: that move checked the head it recorded.
+                if (deliveryId != null) {
+                    recordAgentConfiguration(pullRequest, headSha, files);
+                    pullRequest.setNotCheckedHeadSha(headSha);
+                }
                 return null;
             }
             // A delivery applied before is dropped even when it fits the recorded head again, as after a

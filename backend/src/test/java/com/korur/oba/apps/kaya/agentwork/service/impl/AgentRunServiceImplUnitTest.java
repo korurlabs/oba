@@ -1619,6 +1619,35 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
+         * The finish links the pull request with its head on record as not checked. Kaya has not read the files of
+         * the head the run finished on, so the push allowance refuses the agent's next push as HEAD_NOT_CHECKED until
+         * a sweep has read that head on GitHub and cleared the record. Without it, the first push could add and
+         * then remove agent configuration with no check of the linked head.
+         */
+        @Test
+        void finish_linksThePullRequest_withItsHeadOnRecordAsNotChecked() {
+            // Arrange: a running build run whose branch has an open pull request on GitHub at HEAD_SHA.
+            AgentRun run = runningBuild();
+            githubHasThePullRequestFrom(BRANCH);
+            when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
+                    AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
+            when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
+            when(agentRunMapper.toResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
+                    agentId, null, AgentRunKind.BUILD, AgentRunState.SUCCEEDED, planId, null, null, false, null,
+                    run.getCreatedAt(), null, null, NOW, null, null));
+
+            // Act
+            service.finish(agent(), run.getId(), new AgentRunFinishRequest(PULL_REQUEST_URL));
+
+            // Assert: the stored link names the head GitHub showed both as its head and as the head not checked yet,
+            // which is what the push allowance refuses on.
+            ArgumentCaptor<AgentPullRequest> stored = ArgumentCaptor.forClass(AgentPullRequest.class);
+            verify(agentPullRequestRepository).saveAndFlush(stored.capture());
+            assertThat(stored.getValue().getHeadSha()).isEqualTo(HEAD_SHA);
+            assertThat(stored.getValue().getNotCheckedHeadSha()).isEqualTo(HEAD_SHA);
+        }
+
+        /**
          * A pull request that GitHub does not find refuses the finish with a NotFoundException of code KAY_AGW_042. No
          * link is stored and the run is not ended, so a link is never stored from the URL alone.
          */

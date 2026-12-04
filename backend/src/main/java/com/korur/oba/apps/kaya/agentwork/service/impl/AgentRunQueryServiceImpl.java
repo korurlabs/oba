@@ -45,6 +45,7 @@ import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
+import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -72,6 +73,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentPullRequestProperties agentPullRequestProperties;
     private final GithubApprovalsClient githubApprovalsClient;
+    private final GithubClient githubClient;
     private final LoggingService loggingService;
 
     @Override
@@ -238,11 +240,13 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         if (pushesUsed >= maxPushes) {
             return new AgentPushAllowanceResponse(false, pushesUsed, maxPushes, AgentPushAllowanceReason.PUSHES_USED);
         }
-        // Kaya checks and counts each head through the approvals App. Without it, or while a head could not be
-        // checked, the next push would be neither counted nor checked, so the agent waits instead, until the App
-        // is configured and a sweep has read the head GitHub shows. The two refusals above are final and come
-        // first, so they are not hidden behind this one, which passes.
-        if (headNotChecked || !githubApprovalsClient.isConfigured()) {
+        // Kaya checks and counts each head through the approvals App, and takes the pushes in only while the main
+        // GitHub App is set up for this organization: without it, deliveries are not applied and the sweep reads
+        // nothing. Without either App, or while a head could not be checked, the next push would be neither
+        // counted nor checked, so the agent waits instead, until both Apps are set up and a sweep has read the
+        // head GitHub shows. The two refusals above are final and come first, so they are not hidden behind this
+        // one, which passes.
+        if (headNotChecked || !githubApprovalsClient.isConfigured() || !githubClient.isEnabledFor(organizationId)) {
             return new AgentPushAllowanceResponse(false, pushesUsed, maxPushes,
                     AgentPushAllowanceReason.HEAD_NOT_CHECKED);
         }

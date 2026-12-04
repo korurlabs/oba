@@ -48,6 +48,7 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
+import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -87,6 +88,8 @@ class AgentRunQueryServiceImplUnitTest {
     private AgentPullRequestRepository agentPullRequestRepository;
     @Mock
     private GithubApprovalsClient githubApprovalsClient;
+    @Mock
+    private GithubClient githubClient;
 
     private final AgentPullRequestProperties agentPullRequestProperties = new AgentPullRequestProperties();
 
@@ -101,7 +104,8 @@ class AgentRunQueryServiceImplUnitTest {
         service = new AgentRunQueryServiceImpl(agentRunRepository, agentTicketQueryService,
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
                 userQueryService, new AgentRunValidator(loggingService), agentRunSessionLinker,
-                agentPullRequestRepository, agentPullRequestProperties, githubApprovalsClient, loggingService);
+                agentPullRequestRepository, agentPullRequestProperties, githubApprovalsClient, githubClient,
+                loggingService);
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
     }
 
@@ -361,6 +365,7 @@ class AgentRunQueryServiceImplUnitTest {
         User agent = agentIn(organizationId);
         branchHas(openPullRequestOf(agent.getId(), MAX_PUSHES - 1));
         when(githubApprovalsClient.isConfigured()).thenReturn(true);
+        when(githubClient.isEnabledFor(organizationId)).thenReturn(true);
 
         assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
                 .isEqualTo(new AgentPushAllowanceResponse(true, MAX_PUSHES - 1, MAX_PUSHES,
@@ -429,6 +434,27 @@ class AgentRunQueryServiceImplUnitTest {
         when(githubApprovalsClient.isConfigured()).thenReturn(false);
 
         // Act and assert: refused, where a configured App would allow it.
+        assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
+                .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
+                        AgentPushAllowanceReason.HEAD_NOT_CHECKED));
+    }
+
+    /**
+     * With the main GitHub App not set up for the organization (a blank private key or App ID, or another
+     * organization configured), webhook pushes are not applied and the sweep reads no pull request, so no
+     * head is counted or checked. The agent's own open pull request with pushes left is then refused as
+     * HEAD_NOT_CHECKED, although the approvals App is configured and no head is on record as not checked.
+     */
+    @Test
+    void findPushAllowance_mainGithubAppNotEnabled_refusesTheOwnPullRequestAsHeadNotChecked() {
+        // Arrange: a clean pull request with pushes left and a configured approvals App, but the main App is
+        // not set up for the agent's organization.
+        User agent = agentIn(organizationId);
+        branchHas(openPullRequestOf(agent.getId(), 0));
+        when(githubApprovalsClient.isConfigured()).thenReturn(true);
+        when(githubClient.isEnabledFor(organizationId)).thenReturn(false);
+
+        // Act and assert: refused, where an enabled main App would allow it as OWN_PULL_REQUEST.
         assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.HEAD_NOT_CHECKED));
@@ -538,6 +564,7 @@ class AgentRunQueryServiceImplUnitTest {
         User agent = agentIn(organizationId);
         branchHas(openPullRequestOf(agent.getId(), 0));
         when(githubApprovalsClient.isConfigured()).thenReturn(true);
+        when(githubClient.isEnabledFor(organizationId)).thenReturn(true);
 
         service.findPushAllowance(agent, REPOSITORY, BRANCH);
 
