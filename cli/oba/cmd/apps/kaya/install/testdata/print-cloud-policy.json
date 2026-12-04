@@ -41,6 +41,7 @@
       "Bash(git push * --force*)",
       "Bash(git push * -f *)",
       "Bash(git push * -f)",
+      "mcp__claude-code-remote__add_repo",
       "Edit(.github/**)",
       "Edit(**/.agents/**)",
       "Edit(**/.claude/**)",

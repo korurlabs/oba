@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -354,9 +355,9 @@ func TestRenderServerManaged_holdsMergeNoAttributionAndTheHooksOnly(t *testing.T
 // keys of the cloud policy and their values: bypass mode disabled, a denial instead of every
 // permission prompt, every deny rule (the GitHub calls an agent may not make, REST writes of refs,
 // tags, files, releases and merges, a branch rename, a gh alias, any call to the GitHub API host, a
-// forced push with the flag before or after the refspec, every edit of agent configuration and
-// every change of the policy, the marker and the hooks' oba), managed permission rules and hooks
-// only, and empty attribution.
+// forced push with the flag before or after the refspec, the attachment of another repository,
+// every edit of agent configuration and every change of the policy, the marker and the hooks'
+// oba), managed permission rules and hooks only, and empty attribution.
 func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks(t *testing.T) {
 	content := render(t, RenderCloudPolicy)
 
@@ -391,6 +392,8 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 		`"Bash(git push --force*)","Bash(git push -f*)","Bash(git push * +*)",` +
 		// The force flags placed after the remote or the refspec.
 		`"Bash(git push * --force*)","Bash(git push * -f *)","Bash(git push * -f)",` +
+		// The attachment of another repository to the session.
+		`"mcp__claude-code-remote__add_repo",` +
 		// The paths AgentConfigPathMatcher of the API names as agent configuration, one rule each.
 		`"Edit(.github/**)","Edit(**/.agents/**)","Edit(**/.claude/**)","Edit(**/.kaya/**)",` +
 		`"Edit(**/AGENTS.md)","Edit(**/CLAUDE.md)","Edit(**/CLAUDE.local.md)","Edit(**/.mcp.json)",` +
@@ -407,6 +410,23 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 	}
 	if got := compactJSON(t, policy.Attribution); got != `{"commit":"","pr":"","sessionUrl":false}` {
 		t.Fatalf("attribution = %s", got)
+	}
+}
+
+// TestRenderCloudPolicy_deniesAttachingAnotherRepository checks that the printed cloud policy
+// refuses the tool that attaches another repository to a cloud session, which would give the
+// session push access outside its pull request.
+func TestRenderCloudPolicy_deniesAttachingAnotherRepository(t *testing.T) {
+	var policy struct {
+		Permissions struct {
+			Deny []string `json:"deny"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal(render(t, RenderCloudPolicy), &policy); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(policy.Permissions.Deny, "mcp__claude-code-remote__add_repo") {
+		t.Fatalf("deny = %v, want it to hold mcp__claude-code-remote__add_repo", policy.Permissions.Deny)
 	}
 }
 

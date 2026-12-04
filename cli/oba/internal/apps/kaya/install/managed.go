@@ -111,6 +111,9 @@ var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptS
 // actions. A * matches any text, spaces and slashes included, so a gh api rule holds wherever the
 // flags stand. The Bash rules match command text only, so they add depth to the limits outside
 // the session and are no seal on their own.
+// The add_repo tool of the cloud session's MCP server is refused because it attaches another
+// repository with push access on the routine owner's account, so the session could push outside
+// its pull request, past the push check and outside what Kaya watches.
 // The Edit rules refuse the file tools, a Write included, on every turn of the session; a script
 // started from Bash can still write such a file, so a person's approval on GitHub stays the gate.
 // The last rules keep the session away from what switches Kaya off: the managed settings, the
@@ -162,6 +165,9 @@ var cloudDenyRules = []string{
 	"Bash(git push * --force*)",
 	"Bash(git push * -f *)",
 	"Bash(git push * -f)",
+	// Attaching another repository gives the session push access outside its pull request, past
+	// the push check and outside what Kaya watches.
+	"mcp__claude-code-remote__add_repo",
 	// Agent configuration, the paths AgentConfigPathMatcher lists in the Kazan approval view: an agent
 	// never edits what steers the next agent, so these changes come from a person.
 	"Edit(.github/**)",
