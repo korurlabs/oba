@@ -2,7 +2,8 @@ export const API_ROUTES = {
   boards: {
     list: "/kazan/boards",
     detail: (id: string) => `/kazan/boards/${id}`,
-    bySlug: (slug: string) => `/kazan/boards/by-slug/${encodeURIComponent(slug)}`,
+    // A query parameter: in the path, a slug such as "projects" matches a board sub-resource route.
+    bySlug: (slug: string) => `/kazan/boards/by-slug?slug=${encodeURIComponent(slug)}`,
     related: (boardId: string) => `/kazan/boards/${boardId}/related`,
     addChildren: (boardId: string) => `/kazan/boards/${boardId}/children`,
   },
@@ -109,6 +110,9 @@ export const API_ROUTES = {
   allTickets: {
     list: "/kazan/tickets",
     byKey: (key: string) => `/kazan/tickets/by-key/${encodeURIComponent(key)}`,
+    /** At most 100 keys per request; a key the reader cannot read is left out of the answer. */
+    byKeys: (keys: readonly string[]) =>
+      `/kazan/tickets/by-keys?keys=${encodeURIComponent(keys.join(","))}`,
   },
   updates: {
     list: "/kazan/updates",

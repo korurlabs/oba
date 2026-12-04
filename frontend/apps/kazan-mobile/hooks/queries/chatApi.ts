@@ -52,6 +52,20 @@ export async function listChatChannels(): Promise<ChatChannelResponse[]> {
   return readData(z.array(chatChannelResponseSchema), response.data);
 }
 
+const channelLatestMessageSchema = z.object({
+  channelId: z.string(),
+  message: chatMessageResponseSchema.nullable(),
+});
+
+/** One readable channel with its newest message, null before the first. */
+export type ChannelLatestMessage = z.infer<typeof channelLatestMessageSchema>;
+
+/** The newest message of every channel the reader can read, in one request. */
+export async function listChannelLatestMessages(): Promise<ChannelLatestMessage[]> {
+  const response = await api.get(API_ROUTES.chat.channelLatestMessages);
+  return readData(z.array(channelLatestMessageSchema), response.data);
+}
+
 /** A page of a channel's own messages, oldest first. */
 export async function listChannelMessages(
   channelId: string,

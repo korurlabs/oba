@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { getSession, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { usersApi, type UserMeResponse } from "../api";
 import type { UserPreferences } from "../schema";
 import { USERS_KEYS } from "./use-get-me";
+import { getClientSession } from "../../../libs/auth/client-session";
 
 /**
  * Builds the preferences to save from the ones the server holds now. It gets
@@ -87,7 +88,7 @@ export function useUpdateUserPreferences() {
     mutationFn: async (update: UserPreferencesUpdate): Promise<UserMeResponse> => {
       // Read at request time, as `useUpdateMe` does: the `useSession` state
       // can hold an expired token.
-      const current = await getSession({ broadcast: false });
+      const current = await getClientSession();
       return writeUserPreferences(
         queryClient,
         current?.accessToken ?? session?.accessToken,

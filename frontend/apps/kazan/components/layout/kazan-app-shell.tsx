@@ -9,7 +9,7 @@ import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropd
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { GrantedApp } from "@oba/shared/features/users/schema";
-import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
+import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
 import { ChatDirectBubble } from "@/features/chat/components/direct/chat-direct-bubble";
 import { ChatDirectToolbarButton } from "@/features/chat/components/direct/chat-direct-toolbar-button";
@@ -19,6 +19,7 @@ import { useDarkMode } from "@/hooks/use-dark-mode";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
 import { ChatUnreadTitle } from "./chat-unread-title";
+import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { KazanLogo } from "./kazan-logo";
 import { KazanMenu } from "./kazan-menu";
 import { SidebarWidthProvider, useSidebarWidthContext } from "./sidebar-context";
@@ -32,7 +33,7 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
   { href, ...props },
   ref
 ) {
-  return <Link ref={ref} href={href} {...props} />;
+  return <HoverPrefetchLink ref={ref} href={href} {...props} />;
 });
 
 /**

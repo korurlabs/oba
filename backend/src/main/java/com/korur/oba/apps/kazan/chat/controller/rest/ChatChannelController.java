@@ -31,9 +31,11 @@ import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerResponseC
 import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelMembersRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatChannelUpdateRequest;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelLatestMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelService;
+import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -65,6 +67,7 @@ public class ChatChannelController {
 
     private final ChatChannelService chatChannelService;
     private final ChatChannelQueryService chatChannelQueryService;
+    private final ChatMessageQueryService chatMessageQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -91,6 +94,36 @@ public class ChatChannelController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_CHANNELS_LIST_COMPLETED);
 
         return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_CHANNELS_RETRIEVED, response);
+    }
+
+    /**
+     * Lists the newest message of every channel the caller can read, for the preview lines of a
+     * channel list, in one request instead of a one-message page per channel.
+     */
+    @GetMapping("/latest-messages")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "List the newest message of each readable chat channel",
+            description = "One entry per listed channel with member true, in the order of the channel list, with its "
+                    + "newest live top-level message as the caller sees it, or null when it has none")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Membership or organization disabled"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<ChatChannelLatestMessageResponse>>> listChannelLatestMessages(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_CHANNEL_LATEST_MESSAGES_REQUEST);
+
+        List<ChatChannelLatestMessageResponse> response =
+                chatMessageQueryService.listChannelLatestMessages(user, organizationId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_CHANNEL_LATEST_MESSAGES_COMPLETED);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_CHANNEL_LATEST_MESSAGES_RETRIEVED, response);
     }
 
     /**

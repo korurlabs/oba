@@ -8,6 +8,7 @@ import {
   type MyTicketsFilters,
   type MyTicketsMode,
 } from "@/hooks/queries/ticketParams";
+import { openP1Incidents } from "@/components/incidents/incidentModel";
 import { keepPreviousWithin } from "@/hooks/queries/placeholder";
 import { useMe } from "@/hooks/queries/users";
 import { api, readData } from "@/lib/api";
@@ -60,27 +61,51 @@ export function useMyTickets(mode: MyTicketsMode, filters: MyTicketsFilters, sea
 /** How often the tab badges refetch while the app is in the foreground. */
 export const BADGE_REFETCH_MS = 60_000;
 
-/** The count of open P1 and P2 incidents for the Incidents tab badge. */
-export function useUrgentIncidentCount() {
+/**
+ * Open P1 and P2 incidents, newest first, in one query: the Incidents tab
+ * badge counts them and the P1 banner lists the P1 ones. Only the badge,
+ * mounted with the tab bar for as long as the tabs show, refetches on an
+ * interval; another reader with its own timer would read the same list again
+ * at its own moment. Silent: a badge or banner that fails to load is left
+ * off, not toasted every minute; the Incidents tab shows the failure.
+ */
+function useUrgentIncidents<T>(select: (incidents: TicketListItem[]) => T, poll: boolean) {
   const orgId: string | null = useActiveOrganizationId();
-  return useQuery<number>({
+  return useQuery<TicketListItem[], Error, T>({
     queryKey: ticketKeys.urgentIncidents(orgId ?? ""),
     queryFn: async () => {
-      // Silent: a badge that fails to load is left off, not toasted every minute.
       const response = await api
-        .get(API_ROUTES.tickets.all, { params: URGENT_INCIDENT_PARAMS, _silentErrors: true })
+        .get(API_ROUTES.tickets.all, {
+          params: { ...URGENT_INCIDENT_PARAMS, sortBy: "createdAt", sortDirection: "desc" },
+          _silentErrors: true,
+        })
         .catch((error: unknown) => {
           console.warn(
-            "[tabs] incident badge failed",
+            "[tabs] urgent incidents failed",
             error instanceof Error ? error.message : error
           );
           throw error;
         });
-      return readData(ticketListSchema, response.data).length;
+      return readData(ticketListSchema, response.data);
     },
+    select,
     enabled: !!orgId,
-    refetchInterval: BADGE_REFETCH_MS,
+    refetchInterval: poll ? BADGE_REFETCH_MS : false,
   });
+}
+
+function countOf(incidents: TicketListItem[]): number {
+  return incidents.length;
+}
+
+/** The count of open P1 and P2 incidents for the Incidents tab badge; the one reader that polls. */
+export function useUrgentIncidentCount() {
+  return useUrgentIncidents(countOf, true);
+}
+
+/** Open P1 incidents, newest first, for the banner on the Boards list and Home. */
+export function useOpenP1Incidents() {
+  return useUrgentIncidents(openP1Incidents, false);
 }
 
 /**

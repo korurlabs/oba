@@ -181,7 +181,8 @@ export const boardListResponseSchema = z.object({
   slug: z.string(),
   color: z.string().optional(),
   icon: z.string().optional(),
-  currentUserRole: BoardMemberRoleSchema.optional(),
+  /** The reader's role on the board; null when they are no member, absent from servers before it. */
+  currentUserRole: BoardMemberRoleSchema.nullable().optional(),
 });
 
 export const boardListWithChildrenResponseSchema = boardListResponseSchema.extend({

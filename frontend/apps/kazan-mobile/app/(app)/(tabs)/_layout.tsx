@@ -55,7 +55,7 @@ export default function TabsLayout() {
   useRealtimeSession(useActiveOrganizationId());
   useChatChannelListRealtime();
   const incidentCount: number = useUrgentIncidentCount().data ?? 0;
-  const chatUnread = useChatUnread().data;
+  const chatUnread = useChatUnread({ poll: true }).data;
   const invitationCount: number = useMe(true).data?.pendingInvitations?.length ?? 0;
   const incidentBadge: string | null = formatBadgeCount(incidentCount);
   const chatBadge: string | null = formatBadgeCount(chatUnread?.total);

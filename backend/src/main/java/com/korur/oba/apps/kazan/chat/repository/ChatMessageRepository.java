@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.chat.dto.projection.ChatChannelLatestMessageProjection;
 import com.korur.oba.apps.kazan.chat.dto.projection.ChatReactionSummaryProjection;
 import com.korur.oba.apps.kazan.chat.dto.projection.ChatReplyPreviewProjection;
 import com.korur.oba.apps.kazan.chat.dto.projection.ChatThreadSummaryProjection;
@@ -151,6 +152,32 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
             """, nativeQuery = true)
     Optional<ChatMessage> findByAuthorIdAndClientNonceWithDeleted(@Param("authorId") UUID authorId,
                                                                   @Param("clientNonce") String clientNonce);
+
+    /**
+     * Finds the newest live top-level message of each of the given channels in one read, through
+     * chat_messages_channel_id_created_at_idx, one probe per channel, as the direct message inbox
+     * does. A channel without one is returned with a null message ID.
+     *
+     * @param channelIds IDs of the channels; never empty, because a native IN list cannot be empty
+     * @return one row per channel
+     */
+    @Query(value = """
+            SELECT c.id AS channelId,
+                   lm.id AS lastMessageId
+            FROM kazan.chat_channels c
+            LEFT JOIN LATERAL (
+                SELECT m.id
+                FROM kazan.chat_messages m
+                WHERE m.channel_id = c.id
+                  AND m.thread_id IS NULL
+                  AND m.deleted = false
+                ORDER BY m.created_at DESC, m.id DESC
+                LIMIT 1
+            ) lm ON true
+            WHERE c.id IN (:channelIds)
+            """, nativeQuery = true)
+    List<ChatChannelLatestMessageProjection> findLatestMessageIdsOfChannels(
+            @Param("channelIds") Collection<UUID> channelIds);
 
     /**
      * Finds the newest messages of a channel, including deleted thread roots.
