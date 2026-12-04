@@ -29,9 +29,9 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.support.AbstractTenantIT;
 
 /**
  * Direct messages, group chats and forwarding against the real schema and the whole request chain:

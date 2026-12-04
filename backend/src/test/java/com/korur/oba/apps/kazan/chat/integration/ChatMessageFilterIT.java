@@ -16,7 +16,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 
 /**
  * The limits of a channel page's filters against the whole request chain: the pull requests

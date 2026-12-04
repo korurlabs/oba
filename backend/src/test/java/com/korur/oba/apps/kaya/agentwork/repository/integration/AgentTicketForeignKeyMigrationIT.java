@@ -37,7 +37,7 @@ import com.korur.oba.support.ScratchDatabases;
 class AgentTicketForeignKeyMigrationIT extends ObaIntegrationTest {
 
     private static final String BEFORE = "1.2.153";
-    private static final String AFTER = "1.2.158";
+    private static final String AFTER = "1.2.159";
 
     private static ScratchDatabases databases;
 

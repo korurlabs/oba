@@ -36,7 +36,7 @@ import com.korur.oba.support.ScratchDatabases;
 class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
 
     private static final String BEFORE = "1.2.153";
-    private static final String AFTER = "1.2.159";
+    private static final String AFTER = "1.2.160";
     private static final String REPOSITORY = "KorurLabs/Oba-It";
 
     private static ScratchDatabases databases;
