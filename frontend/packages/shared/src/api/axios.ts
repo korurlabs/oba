@@ -1,11 +1,11 @@
 import axios, { AxiosError, CreateAxiosDefaults } from "axios";
 import { auth } from "../libs/auth";
-import { getSession } from "next-auth/react";
 import { recoverSessionAfterUnauthorized } from "../libs/auth/session-recovery";
 import { devError, devLog } from "../helpers/dev-log";
 import type { ApiResponse } from "../schema";
 import { resolveOrganizationHeader } from "./organization-header";
 import { getRuntimeConfig } from "../lib/runtime-config";
+import { getClientSession } from "../libs/auth/client-session";
 
 /**
  * A request the API refused or could not complete. `message` is the text the
@@ -95,7 +95,7 @@ export function createApiClient(config?: CreateAxiosDefaults) {
     }
 
     const session =
-      typeof window === "undefined" ? await auth() : await getSession({ broadcast: false });
+      typeof window === "undefined" ? await auth() : await getClientSession();
 
     if (session?.accessToken) {
       req.headers.Authorization = `Bearer ${session.accessToken}`;

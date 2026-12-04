@@ -41,6 +41,7 @@ public interface MailMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "relationId", ignore = true)
     @Mapping(target = "mailTemplateId", ignore = true)
+    @Mapping(target = "signatureTemplateId", ignore = true)
     Mail toEntity(MailRequest request);
 
     /**
@@ -57,6 +58,7 @@ public interface MailMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "relationId", ignore = true)
     @Mapping(target = "mailTemplateId", source = "id")
+    @Mapping(target = "signatureTemplateId", ignore = true)
     Mail fromTemplate(MailTemplate mailTemplate);
 
     /**
@@ -72,5 +74,6 @@ public interface MailMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "relationId", ignore = true)
     @Mapping(target = "mailTemplateId", ignore = true)
+    @Mapping(target = "signatureTemplateId", ignore = true)
     void updateEntity(@MappingTarget Mail mail, MailRequest request);
 }

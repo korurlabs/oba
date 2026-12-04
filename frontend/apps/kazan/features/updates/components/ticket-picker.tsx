@@ -9,9 +9,10 @@ import {
 } from "@oba/shared/components/sensey-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { Button } from "@/components/ui/button";
-import { TicketFilterPanel } from "@/features/tickets/components/ticket-filter-panel";
+import { ViewOptionsPopover } from "@/features/tickets/components/view-options-popover";
 import type { TicketListResponse } from "@/features/tickets/schemas";
 import { useSearchPathFilter } from "@/features/tickets/lib/search-match";
+import { useTicketColumnToggleItems } from "@/features/tickets/hooks/use-ticket-column-toggle-items";
 import { useTicketPickerColumns } from "../hooks/use-ticket-picker-columns";
 import type { useTicketPicker } from "../hooks/use-ticket-picker";
 
@@ -31,6 +32,8 @@ interface TicketPickerProps {
   description: string;
   /** Tooltip of the filter panel's save button: where the filters are saved for. */
   saveFiltersTooltip: string;
+  /** Tooltip of the Columns tab's save button: where the layout is saved for. */
+  saveColumnsTooltip: string;
 }
 
 /**
@@ -42,6 +45,10 @@ interface TicketPickerProps {
  * active every root is expanded and shows only the sub-tickets that match or
  * lead to one that does, because a root can be listed only because one of its
  * sub-tickets matched.
+ *
+ * The View control holds the columns and the filters, as on a board's lists.
+ * Both are saved under the picker's own key, so each screen that picks
+ * tickets keeps its own layout. The table sorts by a header click.
  */
 export function TicketPicker({
   picker,
@@ -50,9 +57,12 @@ export function TicketPicker({
   title,
   description,
   saveFiltersTooltip,
+  saveColumnsTooltip,
 }: TicketPickerProps) {
   const t = useTranslations();
   const columns = useTicketPickerColumns();
+  const columnToggleItems = useTicketColumnToggleItems();
+  const { prefs } = picker;
   const titleId = useId();
 
   const rowSelection = useMemo<RowSelectionState>(
@@ -150,23 +160,38 @@ export function TicketPicker({
           className="w-40 sm:w-56"
         />
         <div className="flex-1" />
-        <TicketFilterPanel
-          filters={picker.filters}
-          onChange={picker.setFilters}
-          onClear={picker.clearFilters}
-          activeCount={picker.activeFilterCount}
-          boardId=""
-          boardOptions={picker.boardOptions}
-          onSavePreferences={() => picker.prefs.saveFilters(picker.filters)}
-          onResetPreferences={async () => {
-            if (await picker.prefs.resetFilters()) {
-              picker.clearFilters();
-            }
+        <ViewOptionsPopover
+          columns={{
+            columns: columnToggleItems,
+            columnVisibility: prefs.columnVisibility,
+            onColumnVisibilityChange: prefs.setColumnVisibility,
+            columnOrder: prefs.columnOrder,
+            onColumnOrderChange: prefs.setColumnOrder,
+            onSave: () => prefs.saveColumns(prefs.columnVisibility, prefs.columnOrder),
+            onReset: () => prefs.resetColumns(),
+            saveDisabled: !prefs.hasColumnChanges(prefs.columnVisibility, prefs.columnOrder),
+            isSaving: prefs.isSaving,
+            hasSavedPreferences: prefs.hasColumnOverride,
+            saveTooltip: saveColumnsTooltip,
           }}
-          saveDisabled={!picker.prefs.hasFilterChanges(picker.filters)}
-          isSaving={picker.prefs.isSaving}
-          hasSavedPreferences={picker.prefs.hasSavedFilters}
-          saveTooltip={saveFiltersTooltip}
+          filters={{
+            filters: picker.filters,
+            onChange: picker.setFilters,
+            onClear: picker.clearFilters,
+            activeCount: picker.activeFilterCount,
+            boardId: "",
+            boardOptions: picker.boardOptions,
+            onSavePreferences: () => prefs.saveFilters(picker.filters),
+            onResetPreferences: async () => {
+              if (await prefs.resetFilters()) {
+                picker.clearFilters();
+              }
+            },
+            saveDisabled: !prefs.hasFilterChanges(picker.filters),
+            isSaving: prefs.isSaving,
+            hasSavedPreferences: prefs.hasSavedFilters,
+            saveTooltip: saveFiltersTooltip,
+          }}
         />
       </div>
 
@@ -209,6 +234,10 @@ export function TicketPicker({
             rowSelection={rowSelection}
             onRowSelectionChange={handleRowSelectionChange}
             getRowId={(row) => row.id}
+            columnVisibility={prefs.columnVisibility}
+            onColumnVisibilityChange={prefs.setColumnVisibility}
+            columnOrder={prefs.columnOrder}
+            onColumnOrderChange={prefs.setColumnOrder}
             virtualized
           />
         )}

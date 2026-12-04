@@ -217,10 +217,12 @@ export type PullRequestShareResponse = z.infer<typeof pullRequestShareResponseSc
 
 /**
  * What the pull requests channel is narrowed to: share statuses (any of
- * them, in the order of the status enum) and the person who wrote. Empty
- * statuses and a null person narrow nothing.
+ * them, in the order of the status enum), the person who wrote and share
+ * reviewers (any of them, sorted). Empty statuses, a null person and empty
+ * reviewers narrow nothing.
  */
 export interface PullRequestChannelFilter {
   statuses: PullRequestShareStatus[];
   personId: string | null;
+  reviewerIds: string[];
 }

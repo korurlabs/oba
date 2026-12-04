@@ -51,7 +51,8 @@ export const API_ROUTES = {
   boards: {
     list: "/kazan/boards",
     byId: (boardId: string): string => `/kazan/boards/${encode(boardId)}`,
-    bySlug: (slug: string): string => `/kazan/boards/by-slug/${encode(slug)}`,
+    // A query parameter: in the path, a slug such as "projects" matches a board sub-resource route.
+    bySlug: (slug: string): string => `/kazan/boards/by-slug?slug=${encode(slug)}`,
     related: (boardId: string): string => `/kazan/boards/${encode(boardId)}/related`,
     /** GET the board's members with their board role; POST adds one. */
     members: (boardId: string): string => `/kazan/boards/${encode(boardId)}/members`,
@@ -110,6 +111,8 @@ export const API_ROUTES = {
       `/kazan/boards/${encode(boardId)}/tickets/${encode(ticketId)}/comments/${encode(commentId)}`,
   },
   sprints: {
+    /** GET the ACTIVE sprint of every board the reader is a member of. */
+    active: "/kazan/sprints/active",
     /** GET a board's sprints; POST creates one. */
     list: (boardId: string): string => `/kazan/boards/${encode(boardId)}/sprints`,
     childBoards: (boardId: string): string =>
@@ -144,7 +147,19 @@ export const API_ROUTES = {
     members: "/kazan/chat/members",
     unread: "/kazan/chat/unread",
     readState: "/kazan/chat/read-state",
+    direct: "/kazan/chat/direct",
+    directConversation: (channelId: string): string => `/kazan/chat/direct/${encode(channelId)}`,
+    directGroups: "/kazan/chat/direct/groups",
+    directMembers: (channelId: string): string => `/kazan/chat/direct/${encode(channelId)}/members`,
+    directMember: (channelId: string, userId: string): string =>
+      `/kazan/chat/direct/${encode(channelId)}/members/${encode(userId)}`,
+    directMembership: (channelId: string): string =>
+      `/kazan/chat/direct/${encode(channelId)}/membership`,
+    forward: (messageId: string): string => `/kazan/chat/messages/${encode(messageId)}/forward`,
+    readReceipts: "/kazan/chat/read-receipts",
     channels: "/kazan/chat/channels",
+    /** GET the newest message of every channel the reader can read, for the channel list previews. */
+    channelLatestMessages: "/kazan/chat/channels/latest-messages",
     channel: (channelId: string): string => `/kazan/chat/channels/${encode(channelId)}`,
     channelMembers: (channelId: string): string =>
       `/kazan/chat/channels/${encode(channelId)}/members`,

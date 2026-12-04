@@ -4,9 +4,11 @@ import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { useSession } from "next-auth/react";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { useUpdateMe } from "@oba/shared/features/users/hooks/use-update-me";
-import { findParentId, indexBoardTree } from "@/features/boards/lib/board-tree";
+import { useUpdateUserPreferences } from "@oba/shared/features/users/hooks/use-update-user-preferences";
+import type { UserPreferences } from "@oba/shared/features/users/schema";
+import { indexBoardTree } from "@/features/boards/lib/board-tree";
 import type {
   BoardListWithChildrenResponse,
   BoardListResponse,
@@ -14,8 +16,13 @@ import type {
 
 // ── Types ────────────────────────────────────────────────────────────
 
-/** Stored at userPreferences.sidebar */
-interface SidebarPreferences {
+/**
+ * One organization's sidebar, stored at `userPreferences.kazanSidebar[orgId]`.
+ * Older versions kept a single record for every organization at
+ * `userPreferences.sidebar`; it is still read for an organization without an
+ * entry of its own, and never written.
+ */
+export interface SidebarPreferences {
   /** Ordered array of UNPINNED parent board IDs only */
   boardOrder: string[];
   /** Array of pinned board IDs */
@@ -40,6 +47,51 @@ export interface PinnedBoardItem {
   parentBoardId?: string;
   /** Whether this board has child boards, so its pinned row can expand in place */
   hasChildren: boolean;
+}
+
+// ── Storage ──────────────────────────────────────────────────────────
+
+/** Key of the per-organization sidebar records in `userPreferences`. */
+export const SIDEBAR_BY_ORGANIZATION_KEY = "kazanSidebar";
+/** Key of the record older versions shared by every organization. */
+export const LEGACY_SIDEBAR_KEY = "sidebar";
+/** Key of the personal workspace's record, which has no organization id. */
+export const PERSONAL_SIDEBAR_KEY = "personal";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * The sidebar saved for the organization: its own record, else the record
+ * older versions shared by every organization, else null.
+ */
+export function readSidebarPreferences(
+  preferences: UserPreferences | null | undefined,
+  organizationKey: string,
+): SidebarPreferences | null {
+  const byOrganization = preferences?.[SIDEBAR_BY_ORGANIZATION_KEY];
+  if (isRecord(byOrganization) && isRecord(byOrganization[organizationKey])) {
+    return byOrganization[organizationKey] as unknown as SidebarPreferences;
+  }
+  const legacy = preferences?.[LEGACY_SIDEBAR_KEY];
+  return isRecord(legacy) ? (legacy as unknown as SidebarPreferences) : null;
+}
+
+/** The preferences with the organization's sidebar record replaced and every other key kept. */
+export function withSidebarPreferences(
+  preferences: UserPreferences,
+  organizationKey: string,
+  sidebar: SidebarPreferences,
+): UserPreferences {
+  const byOrganization = preferences[SIDEBAR_BY_ORGANIZATION_KEY];
+  return {
+    ...preferences,
+    [SIDEBAR_BY_ORGANIZATION_KEY]: {
+      ...(isRecord(byOrganization) ? byOrganization : {}),
+      [organizationKey]: sidebar,
+    },
+  };
 }
 
 // ── Reconciliation (pure functions) ──────────────────────────────────
@@ -136,31 +188,40 @@ export function reconcileChildBoardOrder(
   return { orderedChildren, cleanOrder: finalOrder, isDirty };
 }
 
-/** A board placed in a new list whose move the board tree does not show yet. */
-interface PendingPlacement {
-  boardId: string;
-  /** Parent of the list the board was placed in; `null` for the top level. */
-  parentId: string | null;
-}
-
 // ── Hook ──────────────────────────────────────────────────────────────
 
+/**
+ * The order and the pins of the sidebar's boards, saved per organization.
+ *
+ * The board tree lists the boards of the selected organization only, so an id
+ * the tree does not hold is not a stale one: it can be a board of another
+ * organization in a record older versions shared, or one the tree did not
+ * load. Reconciliation therefore only decides what is shown. The saved record
+ * changes when the user moves or pins a board, never because of what the
+ * tree holds; pruning it used to unpin every board of the other
+ * organizations on each switch.
+ */
 export function useSidebarBoardPreferences(
   apiBoards: BoardListWithChildrenResponse[],
 ) {
   const t = useTranslations("preferences");
   const { data: meResponse, isFetched: isMeFetched } = useGetMe();
-  const updateMeMutation = useUpdateMe();
+  const preferencesMutation = useUpdateUserPreferences();
+  const writeUserPreferences = preferencesMutation.mutateAsync;
+  const { data: session, status: sessionStatus } = useSession();
+  // Undefined until the session says which organization is selected.
+  const organizationKey =
+    sessionStatus === "loading"
+      ? undefined
+      : session?.user?.defaultOrganizationId || PERSONAL_SIDEBAR_KEY;
 
   const userPreferences = meResponse?.data?.userPreferences;
 
-  // Extract sidebar preferences from userPreferences
-  const savedPrefs = useMemo((): SidebarPreferences | null => {
-    if (!userPreferences) return null;
-    const sidebarPrefs = userPreferences["sidebar"] as SidebarPreferences | undefined;
-    if (!sidebarPrefs) return null;
-    return sidebarPrefs;
-  }, [userPreferences]);
+  const savedPrefs = useMemo(
+    (): SidebarPreferences | null =>
+      organizationKey ? readSidebarPreferences(userPreferences, organizationKey) : null,
+    [userPreferences, organizationKey],
+  );
 
   // ── Local state ─────────────────────────────────────────────────────
   /** Only unpinned parent board IDs */
@@ -186,25 +247,101 @@ export function useSidebarBoardPreferences(
   useEffect(() => { pinnedChildBoardIdsRef.current = pinnedChildBoardIds; }, [pinnedChildBoardIds]);
   useEffect(() => { pinnedDisplayOrderRef.current = pinnedDisplayOrder; }, [pinnedDisplayOrder]);
 
-  // Initialize from saved prefs when user data loads
-  useEffect(() => {
-    if (!isMeFetched) return;
+  // ── Save helpers ────────────────────────────────────────────────────
 
-    setBoardOrder(savedPrefs?.boardOrder ?? []);
-    setPinnedBoardIds(savedPrefs?.pinnedBoardIds ?? []);
-    setChildBoardOrder(savedPrefs?.childBoardOrder ?? {});
-    setPinnedChildBoardIds(savedPrefs?.pinnedChildBoardIds ?? {});
-    setPinnedDisplayOrder(savedPrefs?.pinnedDisplayOrder ?? []);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The save the timer waits to run, so it can run early instead of being dropped. */
+  const pendingSaveRef = useRef<(() => void) | null>(null);
+
+  /**
+   * The organization the sidebar on screen belongs to. While an organization
+   * switch reloads the session the key is unknown, but the sidebar still shows
+   * the organization left, so a change made then is saved there.
+   */
+  const lastOrganizationKeyRef = useRef(organizationKey);
+  if (organizationKey) lastOrganizationKeyRef.current = organizationKey;
+
+  /**
+   * Each organization's record from a save that has not finished: the cached
+   * user still holds the record before it, so a switch back to that
+   * organization in the meantime loads this one instead.
+   */
+  const unsavedSidebarsRef = useRef<Record<string, SidebarPreferences>>({});
+
+  const flushPendingSave = useCallback(() => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = undefined;
+    const save = pendingSaveRef.current;
+    pendingSaveRef.current = null;
+    save?.();
+  }, []);
+
+  // A move or a pin is saved after a pause, so a burst of moves costs one
+  // save. The record and the organization are taken when the change is made:
+  // an organization switch in that pause still saves to the organization the
+  // change was made in.
+  const debouncedSave = useCallback(
+    (
+      order: string[],
+      pinned: string[],
+      childOrder: Record<string, string[]>,
+      pinnedChildren?: Record<string, string[]>,
+      displayOrder?: string[],
+    ) => {
+      const key = organizationKey ?? lastOrganizationKeyRef.current;
+      if (!key) return;
+      const sidebar: SidebarPreferences = {
+        boardOrder: order,
+        pinnedBoardIds: pinned,
+        childBoardOrder: childOrder,
+        pinnedChildBoardIds: pinnedChildren ?? pinnedChildBoardIdsRef.current,
+        pinnedDisplayOrder: displayOrder ?? pinnedDisplayOrderRef.current,
+      };
+      const save = () => {
+        unsavedSidebarsRef.current[key] = sidebar;
+        writeUserPreferences((current) => withSidebarPreferences(current, key, sidebar))
+          .catch((error: unknown) => {
+            // The new order stays on screen, so without the toast the user would
+            // take it for saved and lose it on the next page load.
+            console.error("[useSidebarBoardPreferences] sidebar order save failed:", error);
+            toast.error(t("sidebarSaveError"));
+          })
+          .finally(() => {
+            // A later save of the same organization keeps its own record.
+            if (unsavedSidebarsRef.current[key] === sidebar) delete unsavedSidebarsRef.current[key];
+          });
+      };
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+      pendingSaveRef.current = save;
+      saveTimerRef.current = setTimeout(flushPendingSave, 2000);
+    },
+    [organizationKey, writeUserPreferences, flushPendingSave, t],
+  );
+
+  // A change still waiting is saved when the sidebar goes away.
+  useEffect(() => flushPendingSave, [flushPendingSave]);
+
+  // Load the organization's record when the user is known, and again on an
+  // organization switch, after saving a change still waiting for the one left.
+  useEffect(() => {
+    if (!isMeFetched || !organizationKey) return;
+    flushPendingSave();
+
+    const record = unsavedSidebarsRef.current[organizationKey] ?? savedPrefs;
+    setBoardOrder(record?.boardOrder ?? []);
+    setPinnedBoardIds(record?.pinnedBoardIds ?? []);
+    setChildBoardOrder(record?.childBoardOrder ?? {});
+    setPinnedChildBoardIds(record?.pinnedChildBoardIds ?? {});
+    setPinnedDisplayOrder(record?.pinnedDisplayOrder ?? []);
     setIsInitialized(true);
-  }, [isMeFetched]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isMeFetched, organizationKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Reconciled boards ───────────────────────────────────────────────
-  const { orderedBoards, pinnedIds, isDirty } = useMemo(() => {
+  const { orderedBoards, pinnedIds } = useMemo(() => {
     if (!isInitialized || apiBoards.length === 0) {
       return {
         orderedBoards: apiBoards,
         pinnedIds: [] as string[],
-        isDirty: false,
       };
     }
     return reconcileBoardOrder(apiBoards, boardOrder, pinnedBoardIds);
@@ -215,135 +352,6 @@ export function useSidebarBoardPreferences(
   // Every board at any depth, because pinned children and child order are
   // keyed by a parent that can sit anywhere in the tree.
   const boardIndex = useMemo(() => indexBoardTree(apiBoards), [apiBoards]);
-
-  // Set while a placed board's list differs from where the board tree still
-  // shows it. Reconciling in that window would drop the board from the list
-  // it was placed in, because the tree does not list it there yet.
-  const pendingPlacementRef = useRef<PendingPlacement | null>(null);
-
-  // ── Save helpers ────────────────────────────────────────────────────
-
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  const saveSidebarPreferences = useCallback(
-    async (prefs: SidebarPreferences) => {
-      const currentPrefs = (userPreferences ?? {}) as Record<string, unknown>;
-
-      const newPrefs = {
-        ...currentPrefs,
-        sidebar: prefs,
-      };
-
-      await updateMeMutation.mutateAsync({
-        userPreferences: newPrefs,
-      });
-    },
-    [userPreferences, updateMeMutation],
-  );
-
-  const debouncedSave = useCallback(
-    (
-      order: string[],
-      pinned: string[],
-      childOrder: Record<string, string[]>,
-      pinnedChildren?: Record<string, string[]>,
-      displayOrder?: string[],
-    ) => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = setTimeout(async () => {
-        try {
-          await saveSidebarPreferences({
-            boardOrder: order,
-            pinnedBoardIds: pinned,
-            childBoardOrder: childOrder,
-            pinnedChildBoardIds: pinnedChildren ?? pinnedChildBoardIdsRef.current,
-            pinnedDisplayOrder: displayOrder ?? pinnedDisplayOrderRef.current,
-          });
-        } catch (error) {
-          // The new order stays on screen, so without the toast the user would
-          // take it for saved and lose it on the next page load.
-          console.error("[useSidebarBoardPreferences] sidebar order save failed:", error);
-          toast.error(t("sidebarSaveError"));
-        }
-      }, 2000);
-    },
-    [saveSidebarPreferences, t],
-  );
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
-  }, []);
-
-  // Auto-save when reconciliation detects stale entries
-  useEffect(() => {
-    const pending = pendingPlacementRef.current;
-    if (pending) {
-      const settled =
-        boardIndex.has(pending.boardId) &&
-        findParentId(apiBoards, pending.boardId) === pending.parentId;
-      if (!settled) return;
-      pendingPlacementRef.current = null;
-    }
-    if (isDirty && isInitialized && apiBoards.length > 0) {
-      // Reconcile parent board order (unpinned only)
-      const { cleanOrder, pinnedIds: cleanPinned } = reconcileBoardOrder(
-        apiBoards,
-        boardOrder,
-        pinnedBoardIds,
-      );
-
-      // Clean child board order (unpinned children only) and pinned child board IDs
-      const cleanChildOrder: Record<string, string[]> = {};
-      const cleanPinnedChildren: Record<string, string[]> = {};
-
-      for (const [parentId, pinned] of Object.entries(pinnedChildBoardIds)) {
-        const parent = boardIndex.get(parentId);
-        if (parent?.childBoards) {
-          const childIdSet = new Set((parent.childBoards as BoardListResponse[]).map((c) => c.id));
-          const validPinned = pinned.filter((id) => childIdSet.has(id));
-          if (validPinned.length > 0) {
-            cleanPinnedChildren[parentId] = validPinned;
-          }
-        }
-      }
-
-      for (const [parentId, order] of Object.entries(childBoardOrder)) {
-        const parent = boardIndex.get(parentId);
-        if (parent?.childBoards) {
-          const pinnedForParent = cleanPinnedChildren[parentId] ?? [];
-          const { cleanOrder: cleanChildren } = reconcileChildBoardOrder(
-            parent.childBoards as BoardListResponse[],
-            order,
-            pinnedForParent,
-          );
-          if (cleanChildren.length > 0) {
-            cleanChildOrder[parentId] = cleanChildren;
-          }
-        }
-      }
-
-      // Clean pinnedDisplayOrder: keep only IDs that are still pinned (parent or child)
-      const allValidPinnedIds = new Set([
-        ...cleanPinned,
-        ...Object.values(cleanPinnedChildren).flat(),
-      ]);
-      const cleanDisplayOrder = pinnedDisplayOrder.filter((id) => allValidPinnedIds.has(id));
-      // Append any pinned IDs not yet in display order
-      const displaySet = new Set(cleanDisplayOrder);
-      const missingPinned = [...allValidPinnedIds].filter((id) => !displaySet.has(id));
-      const finalDisplayOrder = [...cleanDisplayOrder, ...missingPinned];
-
-      setBoardOrder(cleanOrder);
-      setPinnedBoardIds(cleanPinned);
-      setChildBoardOrder(cleanChildOrder);
-      setPinnedChildBoardIds(cleanPinnedChildren);
-      setPinnedDisplayOrder(finalDisplayOrder);
-      debouncedSave(cleanOrder, cleanPinned, cleanChildOrder, cleanPinnedChildren, finalDisplayOrder);
-    }
-  }, [isDirty, isInitialized, apiBoards]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Actions ─────────────────────────────────────────────────────────
 
@@ -399,9 +407,8 @@ export function useSidebarBoardPreferences(
    * returns a function that restores both lists. With the same parent on
    * both sides it reorders within that list.
    *
-   * Call it after the board tree shows the move: reconciliation waits for the
-   * tree to list the board under `toParentId` (and, after the undo, under
-   * `fromParentId` again) before it prunes ids the tree does not hold.
+   * The saved lists keep the board's id while the board tree still shows it
+   * in its old place; the shown order follows once the tree shows the move.
    */
   const placeBoard = useCallback(
     (
@@ -442,13 +449,7 @@ export function useSidebarBoardPreferences(
       }
       setList(toParentId, target);
 
-      const apply = (
-        order: string[],
-        childOrder: Record<string, string[]>,
-        settlesUnder: string | null,
-      ) => {
-        pendingPlacementRef.current =
-          fromParentId === toParentId ? null : { boardId, parentId: settlesUnder };
+      const apply = (order: string[], childOrder: Record<string, string[]>) => {
         boardOrderRef.current = order;
         childBoardOrderRef.current = childOrder;
         setBoardOrder(order);
@@ -456,8 +457,8 @@ export function useSidebarBoardPreferences(
         debouncedSave(order, pinned, childOrder);
       };
 
-      apply(nextOrder, nextChildOrder, toParentId);
-      return () => apply(previousOrder, previousChildOrder, fromParentId);
+      apply(nextOrder, nextChildOrder);
+      return () => apply(previousOrder, previousChildOrder);
     },
     [apiBoards, boardIndex, debouncedSave],
   );
@@ -703,7 +704,7 @@ export function useSidebarBoardPreferences(
     allPinnedBoards,
     unpinnedRootBoards,
     isReady: isInitialized && isMeFetched,
-    isSaving: updateMeMutation.isPending,
+    isSaving: preferencesMutation.isPending,
     reorderBoards,
     reorderChildBoards,
     reorderPinnedBoards,

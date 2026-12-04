@@ -120,4 +120,27 @@ public interface DocumentTemplateQueryService {
      * @return true when at least one template names it
      */
     boolean existsByLegalEntity(UUID organizationId, UUID legalEntityId);
+
+    /**
+     * Reads the stored HTML of a SIGNATURE template of the organization: its signature table,
+     * reduced and cleaned when it was uploaded. The HTML of any other type was never checked,
+     * so it is refused rather than returned.
+     *
+     * Called by Otak's outreach send, to place the mail's signature between its body and its
+     * footer.
+     *
+     * @param organizationId the organization the caller acts in
+     * @param templateId     the signature template
+     * @return the signature HTML
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         (DOC_NOT_001) when the organization has no template with the id
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
+     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE}
+     *         (DOC_VAL_002) when the template is not a SIGNATURE template or has no HTML yet
+     * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
+     *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_DOWNLOAD}
+     *         (AZR_UPS_002) when the HTML blob can not be read
+     */
+    String getSignatureHtml(UUID organizationId, UUID templateId);
 }

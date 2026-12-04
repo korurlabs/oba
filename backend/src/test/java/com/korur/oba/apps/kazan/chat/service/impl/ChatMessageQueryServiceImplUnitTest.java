@@ -73,6 +73,8 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentQueryService;
 class ChatMessageQueryServiceImplUnitTest {
 
     private static final List<String> ALL_STATUSES = List.of("DRAFT", "OPEN", "IN_REVIEW", "MERGED", "DISCUSS");
+    /** The reviewer list the service passes while no reviewer is chosen: the nil UUID alone. */
+    private static final List<UUID> NO_REVIEWER = List.of(new UUID(0L, 0L));
 
     @Mock
     private ChatMessageRepository chatMessageRepository;
@@ -172,7 +174,7 @@ class ChatMessageQueryServiceImplUnitTest {
         @Test
         void latest_dropsTheProbeRowAndReportsOlder() {
             // Arrange
-            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES, 3))
+            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES, true, NO_REVIEWER, 3))
                     .thenReturn(List.of(message("a", "2026-10-20T07:00:00Z"), message("b", "2026-10-20T07:01:00Z"),
                     message("c", "2026-10-20T07:02:00Z")));
 
@@ -190,7 +192,7 @@ class ChatMessageQueryServiceImplUnitTest {
         void before_hasNewerAndDropsOldestProbe() {
             // Arrange
             ChatMessage cursor = givenCursor(message("cursor", "2026-10-20T08:00:00Z"));
-            when(chatMessageRepository.findChannelMessagesBefore(channelId, null, null, null, true, ALL_STATUSES,
+            when(chatMessageRepository.findChannelMessagesBefore(channelId, null, null, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3)).thenReturn(List.of(message("a", "2026-10-20T07:00:00Z"),
                     message("b", "2026-10-20T07:01:00Z"), message("c", "2026-10-20T07:02:00Z")));
             ChatMessageQueryRequest request = page(2);
@@ -209,7 +211,7 @@ class ChatMessageQueryServiceImplUnitTest {
         void after_withoutProbeRow_reportsNoNewer() {
             // Arrange
             ChatMessage cursor = givenCursor(message("cursor", "2026-10-20T06:00:00Z"));
-            when(chatMessageRepository.findChannelMessagesAfter(channelId, null, null, null, true, ALL_STATUSES,
+            when(chatMessageRepository.findChannelMessagesAfter(channelId, null, null, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3))
                     .thenReturn(List.of(message("a", "2026-10-20T07:00:00Z")));
             ChatMessageQueryRequest request = page(2);
@@ -236,7 +238,7 @@ class ChatMessageQueryServiceImplUnitTest {
                     message("o3", "2026-10-20T07:00:00Z", "10000000-0000-0000-0000-000000000000"),
                     cursor,
                     message("n1", "2026-10-20T07:00:00Z", "f0000000-0000-0000-0000-000000000000"));
-            when(chatMessageRepository.findChannelMessagesAround(channelId, null, null, null, true, ALL_STATUSES,
+            when(chatMessageRepository.findChannelMessagesAround(channelId, null, null, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3, 3)).thenReturn(rows);
             ChatMessageQueryRequest request = page(4);
             request.setAround(cursor.getId());
@@ -256,13 +258,13 @@ class ChatMessageQueryServiceImplUnitTest {
             Instant start = Instant.parse("2026-11-02T21:00:00Z");
             Instant end = Instant.parse("2026-11-03T21:00:00Z");
             ChatMessage cursor = givenCursor(message("cursor", "2026-11-03T08:00:00Z"));
-            when(chatMessageRepository.findLatestChannelMessages(channelId, start, end, null, true, ALL_STATUSES, 3))
+            when(chatMessageRepository.findLatestChannelMessages(channelId, start, end, null, true, ALL_STATUSES, true, NO_REVIEWER, 3))
                     .thenReturn(List.of());
-            when(chatMessageRepository.findChannelMessagesBefore(channelId, start, end, null, true, ALL_STATUSES,
+            when(chatMessageRepository.findChannelMessagesBefore(channelId, start, end, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3)).thenReturn(List.of());
-            when(chatMessageRepository.findChannelMessagesAfter(channelId, start, end, null, true, ALL_STATUSES,
+            when(chatMessageRepository.findChannelMessagesAfter(channelId, start, end, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3)).thenReturn(List.of());
-            when(chatMessageRepository.findChannelMessagesAround(channelId, start, end, null, true, ALL_STATUSES,
+            when(chatMessageRepository.findChannelMessagesAround(channelId, start, end, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3, 3)).thenReturn(List.of());
             LocalDate day = LocalDate.of(2026, 11, 3);
 
@@ -285,12 +287,12 @@ class ChatMessageQueryServiceImplUnitTest {
             service.listChannelMessages(reader, organizationId, around);
 
             // Assert
-            verify(chatMessageRepository).findLatestChannelMessages(channelId, start, end, null, true, ALL_STATUSES, 3);
-            verify(chatMessageRepository).findChannelMessagesBefore(channelId, start, end, null, true, ALL_STATUSES,
+            verify(chatMessageRepository).findLatestChannelMessages(channelId, start, end, null, true, ALL_STATUSES, true, NO_REVIEWER, 3);
+            verify(chatMessageRepository).findChannelMessagesBefore(channelId, start, end, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3);
-            verify(chatMessageRepository).findChannelMessagesAfter(channelId, start, end, null, true, ALL_STATUSES,
+            verify(chatMessageRepository).findChannelMessagesAfter(channelId, start, end, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3);
-            verify(chatMessageRepository).findChannelMessagesAround(channelId, start, end, null, true, ALL_STATUSES,
+            verify(chatMessageRepository).findChannelMessagesAround(channelId, start, end, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3, 3);
         }
 
@@ -299,13 +301,13 @@ class ChatMessageQueryServiceImplUnitTest {
             // Arrange
             UUID authorId = UUID.randomUUID();
             ChatMessage cursor = givenCursor(message("cursor", "2026-11-03T08:00:00Z"));
-            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, authorId, true, ALL_STATUSES,
+            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, authorId, true, ALL_STATUSES, true, NO_REVIEWER,
                     3)).thenReturn(List.of());
-            when(chatMessageRepository.findChannelMessagesBefore(channelId, null, null, authorId, true, ALL_STATUSES,
+            when(chatMessageRepository.findChannelMessagesBefore(channelId, null, null, authorId, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3)).thenReturn(List.of());
-            when(chatMessageRepository.findChannelMessagesAfter(channelId, null, null, authorId, true, ALL_STATUSES,
+            when(chatMessageRepository.findChannelMessagesAfter(channelId, null, null, authorId, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3)).thenReturn(List.of());
-            when(chatMessageRepository.findChannelMessagesAround(channelId, null, null, authorId, true, ALL_STATUSES,
+            when(chatMessageRepository.findChannelMessagesAround(channelId, null, null, authorId, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3, 3)).thenReturn(List.of());
             ChatMessageQueryRequest latest = page(2);
             latest.setAuthorId(authorId);
@@ -326,20 +328,20 @@ class ChatMessageQueryServiceImplUnitTest {
             service.listChannelMessages(reader, organizationId, around);
 
             // Assert
-            verify(chatMessageRepository).findLatestChannelMessages(channelId, null, null, authorId, true, ALL_STATUSES,
+            verify(chatMessageRepository).findLatestChannelMessages(channelId, null, null, authorId, true, ALL_STATUSES, true, NO_REVIEWER,
                     3);
-            verify(chatMessageRepository).findChannelMessagesBefore(channelId, null, null, authorId, true, ALL_STATUSES,
+            verify(chatMessageRepository).findChannelMessagesBefore(channelId, null, null, authorId, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3);
-            verify(chatMessageRepository).findChannelMessagesAfter(channelId, null, null, authorId, true, ALL_STATUSES,
+            verify(chatMessageRepository).findChannelMessagesAfter(channelId, null, null, authorId, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3);
-            verify(chatMessageRepository).findChannelMessagesAround(channelId, null, null, authorId, true, ALL_STATUSES,
+            verify(chatMessageRepository).findChannelMessagesAround(channelId, null, null, authorId, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3, 3);
         }
 
         @Test
         void listChannelMessages_noFilter_passesNulls() {
             // Arrange
-            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES, 3))
+            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES, true, NO_REVIEWER, 3))
                     .thenReturn(List.of());
 
             // Act
@@ -347,7 +349,7 @@ class ChatMessageQueryServiceImplUnitTest {
 
             // Assert
             verify(chatMessageRepository).findLatestChannelMessages(eq(channelId), isNull(), isNull(), isNull(),
-                    eq(true), eq(ALL_STATUSES), eq(3));
+                    eq(true), eq(ALL_STATUSES), eq(true), eq(NO_REVIEWER), eq(3));
         }
 
         @Test
@@ -355,13 +357,13 @@ class ChatMessageQueryServiceImplUnitTest {
             // Arrange
             List<String> statuses = List.of("IN_REVIEW", "OPEN");
             ChatMessage cursor = givenCursor(message("cursor", "2026-11-03T08:00:00Z"));
-            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, null, false, statuses, 3))
+            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, null, false, statuses, true, NO_REVIEWER, 3))
                     .thenReturn(List.of());
-            when(chatMessageRepository.findChannelMessagesBefore(channelId, null, null, null, false, statuses,
+            when(chatMessageRepository.findChannelMessagesBefore(channelId, null, null, null, false, statuses, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3)).thenReturn(List.of());
-            when(chatMessageRepository.findChannelMessagesAfter(channelId, null, null, null, false, statuses,
+            when(chatMessageRepository.findChannelMessagesAfter(channelId, null, null, null, false, statuses, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3)).thenReturn(List.of());
-            when(chatMessageRepository.findChannelMessagesAround(channelId, null, null, null, false, statuses,
+            when(chatMessageRepository.findChannelMessagesAround(channelId, null, null, null, false, statuses, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3, 3)).thenReturn(List.of());
             List<PullRequestShareStatus> chosen = List.of(PullRequestShareStatus.IN_REVIEW,
                     PullRequestShareStatus.OPEN);
@@ -384,19 +386,19 @@ class ChatMessageQueryServiceImplUnitTest {
             service.listChannelMessages(reader, organizationId, around);
 
             // Assert
-            verify(chatMessageRepository).findLatestChannelMessages(channelId, null, null, null, false, statuses, 3);
-            verify(chatMessageRepository).findChannelMessagesBefore(channelId, null, null, null, false, statuses,
+            verify(chatMessageRepository).findLatestChannelMessages(channelId, null, null, null, false, statuses, true, NO_REVIEWER, 3);
+            verify(chatMessageRepository).findChannelMessagesBefore(channelId, null, null, null, false, statuses, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3);
-            verify(chatMessageRepository).findChannelMessagesAfter(channelId, null, null, null, false, statuses,
+            verify(chatMessageRepository).findChannelMessagesAfter(channelId, null, null, null, false, statuses, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3);
-            verify(chatMessageRepository).findChannelMessagesAround(channelId, null, null, null, false, statuses,
+            verify(chatMessageRepository).findChannelMessagesAround(channelId, null, null, null, false, statuses, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 3, 3);
         }
 
         @Test
         void listChannelMessages_emptyPullRequestStatuses_appliesNoFilter() {
             // Arrange
-            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES, 3))
+            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES, true, NO_REVIEWER, 3))
                     .thenReturn(List.of());
             ChatMessageQueryRequest request = page(2);
             request.setPullRequestStatuses(List.of());
@@ -405,7 +407,7 @@ class ChatMessageQueryServiceImplUnitTest {
             service.listChannelMessages(reader, organizationId, request);
 
             // Assert
-            verify(chatMessageRepository).findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES,
+            verify(chatMessageRepository).findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     3);
         }
 
@@ -416,7 +418,7 @@ class ChatMessageQueryServiceImplUnitTest {
             Instant start = Instant.parse("2026-11-02T21:00:00Z");
             Instant end = Instant.parse("2026-11-03T21:00:00Z");
             when(chatMessageRepository.findLatestChannelMessages(channelId, start, end, authorId, false,
-                    List.of("MERGED"), 3)).thenReturn(List.of());
+                    List.of("MERGED"), true, NO_REVIEWER, 3)).thenReturn(List.of());
             ChatMessageQueryRequest request = page(2);
             request.setDay(LocalDate.of(2026, 11, 3));
             request.setAuthorId(authorId);
@@ -427,7 +429,65 @@ class ChatMessageQueryServiceImplUnitTest {
 
             // Assert
             verify(chatMessageRepository).findLatestChannelMessages(channelId, start, end, authorId, false,
-                    List.of("MERGED"), 3);
+                    List.of("MERGED"), true, NO_REVIEWER, 3);
+        }
+
+        @Test
+        void listChannelMessages_reviewerIdsGiven_passesFalseAndTheIdsToEveryPage() {
+            // Arrange
+            List<UUID> reviewers = List.of(UUID.randomUUID(), UUID.randomUUID());
+            ChatMessage cursor = givenCursor(message("cursor", "2026-11-03T08:00:00Z"));
+            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES,
+                    false, reviewers, 3)).thenReturn(List.of());
+            when(chatMessageRepository.findChannelMessagesBefore(channelId, null, null, null, true, ALL_STATUSES,
+                    false, reviewers, cursor.getCreatedAt(), cursor.getId(), 3)).thenReturn(List.of());
+            when(chatMessageRepository.findChannelMessagesAfter(channelId, null, null, null, true, ALL_STATUSES,
+                    false, reviewers, cursor.getCreatedAt(), cursor.getId(), 3)).thenReturn(List.of());
+            when(chatMessageRepository.findChannelMessagesAround(channelId, null, null, null, true, ALL_STATUSES,
+                    false, reviewers, cursor.getCreatedAt(), cursor.getId(), 3, 3)).thenReturn(List.of());
+            ChatMessageQueryRequest latest = page(2);
+            latest.setReviewerIds(reviewers);
+            ChatMessageQueryRequest before = page(2);
+            before.setReviewerIds(reviewers);
+            before.setBefore(cursor.getId());
+            ChatMessageQueryRequest after = page(2);
+            after.setReviewerIds(reviewers);
+            after.setAfter(cursor.getId());
+            ChatMessageQueryRequest around = page(4);
+            around.setReviewerIds(reviewers);
+            around.setAround(cursor.getId());
+
+            // Act
+            service.listChannelMessages(reader, organizationId, latest);
+            service.listChannelMessages(reader, organizationId, before);
+            service.listChannelMessages(reader, organizationId, after);
+            service.listChannelMessages(reader, organizationId, around);
+
+            // Assert
+            verify(chatMessageRepository).findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES,
+                    false, reviewers, 3);
+            verify(chatMessageRepository).findChannelMessagesBefore(channelId, null, null, null, true, ALL_STATUSES,
+                    false, reviewers, cursor.getCreatedAt(), cursor.getId(), 3);
+            verify(chatMessageRepository).findChannelMessagesAfter(channelId, null, null, null, true, ALL_STATUSES,
+                    false, reviewers, cursor.getCreatedAt(), cursor.getId(), 3);
+            verify(chatMessageRepository).findChannelMessagesAround(channelId, null, null, null, true, ALL_STATUSES,
+                    false, reviewers, cursor.getCreatedAt(), cursor.getId(), 3, 3);
+        }
+
+        @Test
+        void listChannelMessages_emptyReviewerIds_appliesNoFilter() {
+            // Arrange
+            when(chatMessageRepository.findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES,
+                    true, NO_REVIEWER, 3)).thenReturn(List.of());
+            ChatMessageQueryRequest request = page(2);
+            request.setReviewerIds(List.of());
+
+            // Act
+            service.listChannelMessages(reader, organizationId, request);
+
+            // Assert
+            verify(chatMessageRepository).findLatestChannelMessages(channelId, null, null, null, true, ALL_STATUSES,
+                    true, NO_REVIEWER, 3);
         }
 
         @Test
@@ -437,7 +497,7 @@ class ChatMessageQueryServiceImplUnitTest {
             cursor.setDeleted(true);
             givenCursor(cursor);
             when(chatMessageRepository.findChannelMessagesBefore(eq(channelId), isNull(), isNull(), isNull(), eq(true),
-                    eq(ALL_STATUSES), eq(cursor.getCreatedAt()),
+                    eq(ALL_STATUSES), eq(true), eq(NO_REVIEWER), eq(cursor.getCreatedAt()),
                     eq(cursor.getId()), anyInt())).thenReturn(List.of(message("a", "2026-10-20T07:00:00Z")));
             ChatMessageQueryRequest request = page(2);
             request.setBefore(cursor.getId());
@@ -475,7 +535,7 @@ class ChatMessageQueryServiceImplUnitTest {
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_MESSAGE_FOUND.getCode());
             verify(chatMessageRepository, never()).findChannelMessagesBefore(any(), any(), any(), any(), anyBoolean(),
-                    any(), any(), any(), anyInt());
+                    any(), anyBoolean(), any(), any(), any(), anyInt());
         }
 
         @Test
@@ -492,7 +552,7 @@ class ChatMessageQueryServiceImplUnitTest {
                     .isInstanceOf(NotFoundException.class)
                     .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_CHAT_MESSAGE_FOUND.getCode());
             verify(chatMessageRepository, never()).findChannelMessagesBefore(any(), any(), any(), any(), anyBoolean(),
-                    any(), any(), any(), anyInt());
+                    any(), anyBoolean(), any(), any(), any(), anyInt());
         }
     }
 
@@ -791,14 +851,15 @@ class ChatMessageQueryServiceImplUnitTest {
                     .isInstanceOf(ValidationException.class)
                     .extracting("errorCode").isEqualTo(ExceptionValidationError.VALIDATION.getCode());
             verify(chatMessageRepository, never()).findLatestChannelMessages(any(), any(), any(), any(), anyBoolean(),
-                    any(), anyInt());
+                    any(), anyBoolean(), any(), anyInt());
         }
 
         @Test
         void channelPage_largestLimit_readsItWithTheProbeRow() {
             // Arrange
             when(chatMessageRepository.findLatestChannelMessages(eq(channelId), isNull(), isNull(), isNull(),
-                    eq(true), eq(ALL_STATUSES), eq(ChatConstant.MAX_PAGE_SIZE + 1))).thenReturn(List.of());
+                    eq(true), eq(ALL_STATUSES), eq(true), eq(NO_REVIEWER),
+                    eq(ChatConstant.MAX_PAGE_SIZE + 1))).thenReturn(List.of());
 
             // Act
             ChatMessagePageResponse response = service.listChannelMessages(reader, organizationId,
@@ -813,7 +874,7 @@ class ChatMessageQueryServiceImplUnitTest {
         void aroundPage_smallestLimit_probesNoOlderAndOneNewerRow() {
             // Arrange
             ChatMessage cursor = givenCursor(message("cursor", "2026-10-20T07:00:00Z"));
-            when(chatMessageRepository.findChannelMessagesAround(channelId, null, null, null, true, ALL_STATUSES,
+            when(chatMessageRepository.findChannelMessagesAround(channelId, null, null, null, true, ALL_STATUSES, true, NO_REVIEWER,
                     cursor.getCreatedAt(), cursor.getId(), 1, 2)).thenReturn(List.of(
                     message("older", "2026-10-20T06:00:00Z"), cursor));
             ChatMessageQueryRequest request = page(ChatConstant.MIN_PAGE_SIZE);

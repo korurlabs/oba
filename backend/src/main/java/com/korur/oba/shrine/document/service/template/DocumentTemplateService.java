@@ -100,8 +100,9 @@ public interface DocumentTemplateService {
      *
      * This is a full replace, as every PUT of this API: every field of the request is
      * written. The client sends the whole template it shows, and the stored row then equals
-     * it, without a merge rule for absent fields. The type may change, because every type
-     * holds the same pair of files. The files stay as they are: they change only
+     * it, without a merge rule for absent fields. The type may change among the types that hold
+     * the same pair of files; a template with files never changes into or out of SIGNATURE
+     * (DOC_STA_002), because a signature holds other files. The files stay as they are: they change only
      * through {@link #replaceFiles(UUID, User, UUID, MultipartFile, MultipartFile)}.
      *
      * Attachments already copied from the template keep their own content: they are copies,
@@ -137,6 +138,11 @@ public interface DocumentTemplateService {
      * than its HTML. After the first upload the template is ready for use and its PDF can be
      * copied onto attachments.
      *
+     * A SIGNATURE template is the exception: its PDF is optional, and its HTML is reduced to
+     * the signature table and cleaned before anything is uploaded
+     * ({@link com.korur.oba.shrine.document.helper.template.SignatureHtmlFilter}), because Otak
+     * pastes that HTML into mails that leave the organization.
+     *
      * The order follows from Blob Storage being outside the database transaction:
      * - upload the new blobs through
      *   {@link com.korur.oba.shrine.document.helper.common.DocumentFileStorage#store},
@@ -159,14 +165,17 @@ public interface DocumentTemplateService {
      * @param user           the authenticated user, recorded as last editor
      * @param templateId     the template whose files are replaced
      * @param html           the new HTML file, a non-empty text/html part
-     * @param pdf            the new PDF file rendered from it, a non-empty application/pdf part
+     * @param pdf            the new PDF file rendered from it, a non-empty application/pdf part; null or
+     *                       empty is allowed for a SIGNATURE template
      * @return the updated template, with signed URLs of the new files
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
-     *         (DOC_VAL_001) when a part is missing, empty or not an HTML or PDF file
+     *         (DOC_VAL_001) when a part is missing, empty or not an HTML or PDF file, or
+     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
+     *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD}
      *         (AZR_UPS_001) when a file can not be read or uploaded
@@ -224,7 +233,7 @@ public interface DocumentTemplateService {
      *         {@link com.korur.oba.dojo.exception.enums.ExceptionValidationError#VALIDATION} with the field
      *         entityType when it is neither MAIL nor RELATION,
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE}
-     *         (DOC_VAL_002) when the template has no PDF, or
+     *         (DOC_VAL_002) when the template is a SIGNATURE template or has no PDF, or
      *         {@link com.korur.oba.shrine.storage.exception.ExceptionDomainStorageError#VAL_FILE_ALREADY_EXISTS}
      *         (STG_VAL_005) when the parent already holds the same PDF
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException

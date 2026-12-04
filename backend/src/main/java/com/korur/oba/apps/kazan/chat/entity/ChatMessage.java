@@ -6,6 +6,8 @@ package com.korur.oba.apps.kazan.chat.entity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -19,6 +21,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -28,6 +32,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
+import com.korur.oba.apps.kazan.chat.enums.ChatSystemEvent;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -143,6 +148,30 @@ public class ChatMessage extends SoftDeleteBaseEntity {
      */
     @Column(name = "client_nonce", length = ChatConstant.MAX_CLIENT_NONCE_LENGTH, nullable = true)
     private String clientNonce;
+
+    /**
+     * What a system message of a group chat records; null for every message a
+     * person wrote.
+     */
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "system_event", nullable = true, updatable = false)
+    private ChatSystemEvent systemEvent;
+
+    /**
+     * The users a system message is about; empty for every other message.
+     */
+    @Builder.Default
+    @Column(name = "system_user_ids", columnDefinition = "UUID[]", nullable = false, updatable = false)
+    private UUID[] systemUserIds = new UUID[0];
+
+    /**
+     * True when the author forwarded the message from another conversation;
+     * nothing links it to the original or its author.
+     */
+    @Builder.Default
+    @Column(name = "forwarded", nullable = false, updatable = false)
+    private boolean forwarded = false;
 
     // -------------Relations-----------//
 

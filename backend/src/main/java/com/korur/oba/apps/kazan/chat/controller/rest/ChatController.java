@@ -38,6 +38,7 @@ import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerLogConstant;
 import com.korur.oba.apps.kazan.chat.constant.controller.ChatControllerResponseConstant;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageCreateRequest;
+import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageForwardRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageQueryRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatReactionRequest;
@@ -47,6 +48,7 @@ import com.korur.oba.apps.kazan.chat.dto.response.ChatMemberResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessagePageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatReactionSummaryResponse;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptsResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
 import com.korur.oba.apps.kazan.chat.service.ChatMemberQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
@@ -104,14 +106,17 @@ public class ChatController {
                     + "Europe/Istanbul) and authorId keep only the messages of that day and author, cursors included. "
                     + "Optional pullRequestStatuses (comma-separated DRAFT, OPEN, IN_REVIEW, MERGED, DISCUSS) keeps "
                     + "only pull request share entries whose live share has one of them, in every page direction; "
-                    + "plain messages and deleted thread roots are then left out. The filters combine with AND")
+                    + "plain messages and deleted thread roots are then left out. Optional reviewerIds "
+                    + "(comma-separated user IDs, at most 50) keeps only pull request share entries whose live share "
+                    + "names any of them as a reviewer, likewise. The filters combine with AND")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed parameter"),
             @ApiResponse(responseCode = "403", description = "Membership or organization disabled"),
             @ApiResponse(responseCode = "404", description = "Channel not found or not readable (KAZ_NOT_015), or cursor message not in it (KAZ_NOT_013)"),
             @ApiResponse(responseCode = "422", description = "More than one cursor (KAZ_VAL_049), limit outside 1 to 50, "
-                    + "or an unknown pullRequestStatuses value (GEN_VAL_001)"),
+                    + "an unknown pullRequestStatuses value or a malformed reviewerIds value (GEN_VAL_001), "
+                    + "or more than 50 reviewerIds"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ChatMessagePageResponse>> listChannelMessages(
@@ -189,6 +194,44 @@ public class ChatController {
                 ChatControllerLogConstant.CHAT_MESSAGE_CREATE_COMPLETED);
 
         return ResponseUtil.created(ChatControllerResponseConstant.RESPONSE_CHAT_MESSAGE_CREATED, response);
+    }
+
+    /**
+     * Forwards a message to other conversations.
+     */
+    @PostMapping("/messages/{messageId}/forward")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Forward chat message",
+            description = "Posts a copy of the message, by the caller and marked forwarded, in each named channel, "
+                    + "direct message or group chat (at most 5). The copy keeps the text and the files but names "
+                    + "neither the original author nor the original conversation and notifies nobody it names: user "
+                    + "mentions become plain text, and a ticket the caller cannot open becomes its key. Each copy is a "
+                    + "new message for its conversation's readers, with its own pushes")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed body"),
+            @ApiResponse(responseCode = "403", description = "GUEST role, membership or organization disabled"),
+            @ApiResponse(responseCode = "404", description = "Message (KAZ_NOT_013) or a conversation (KAZ_NOT_015) "
+                    + "not found or not readable"),
+            @ApiResponse(responseCode = "422", description = "A daily update (KAZ_VAL_047), a pull request share, or "
+                    + "a system message (KAZ_VAL_066), or more than 5 conversations (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "429", description = "Sending faster than the send rate (GEN_API_004)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<ChatMessageResponse>>> forwardMessage(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID messageId,
+            @Valid @RequestBody ChatMessageForwardRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_MESSAGE_FORWARD_REQUEST);
+
+        List<ChatMessageResponse> response = chatMessageService.forwardMessage(user, organizationId, messageId,
+                request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_MESSAGE_FORWARD_COMPLETED);
+
+        return ResponseUtil.created(ChatControllerResponseConstant.RESPONSE_CHAT_MESSAGE_FORWARDED, response);
     }
 
     /**
@@ -486,6 +529,46 @@ public class ChatController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ChatControllerLogConstant.CHAT_UNREAD_GET_COMPLETED);
 
         return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_UNREAD_RETRIEVED, response);
+    }
+
+    /**
+     * Reads every reader's position in the channel, or in a thread, so the
+     * client draws the read receipts of all its messages from one request.
+     */
+    @GetMapping("/read-receipts")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Get chat read receipts",
+            description = "Every reader of the channel (threadId omitted) or of the thread, with memberSince and the "
+                    + "read position: ACTIVE people of the organization who read the channel, or the thread's members "
+                    + "who still read its channel; agents are left out. A reader has read a message when "
+                    + "(lastReadAt, lastReadMessageId) is at or after the message's (createdAt, id), and counts for it "
+                    + "only when memberSince is at or before its createdAt. READ_RECEIPT signals on the topic "
+                    + "/topic/organizations/{organizationId}/chat/channels/{channelId}/read-receipts "
+                    + "carry later moves")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing X-Organization-ID header or malformed parameter"),
+            @ApiResponse(responseCode = "403", description = "Membership or organization disabled"),
+            @ApiResponse(responseCode = "404", description = "Channel not found or not readable (KAZ_NOT_015), or thread of the channel not found (KAZ_NOT_014)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ChatReadReceiptsResponse>> getReadReceipts(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Parameter(description = "The channel, or the channel of the thread", required = true)
+            @RequestParam UUID channelId,
+            @Parameter(description = "The thread; omitted for the channel itself")
+            @RequestParam(required = false) UUID threadId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_READ_RECEIPTS_GET_REQUEST);
+
+        ChatReadReceiptsResponse response = chatReadStateQueryService.getReadReceipts(user, organizationId,
+                channelId, threadId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ChatControllerLogConstant.CHAT_READ_RECEIPTS_GET_COMPLETED);
+
+        return ResponseUtil.ok(ChatControllerResponseConstant.RESPONSE_CHAT_READ_RECEIPTS_RETRIEVED, response);
     }
 
     /**

@@ -287,3 +287,72 @@ func TestOutreachCreateWithoutCampaignSendsNone(t *testing.T) {
 		t.Errorf("body = %s", body)
 	}
 }
+
+const signatureID = "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a"
+
+func TestOutreachCreateWithSignature(t *testing.T) {
+	api := clitest.NewSignedInAPI(t)
+	api.Respond("POST "+outreachesPath, http.StatusCreated, `{"data":`+outreachJSON("DRAFT", "")+`}`)
+	_, _, err := runCLI(t, "otak", "outreach", "create", "--relation", clitest.RelationID, "--contact", contactID,
+		"--type", "mail", "--title", "First contact", "--template", templateID, "--signature", " "+signatureID+" ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b struct {
+		SignatureTemplateID *string `json:"signatureTemplateId"`
+	}
+	if err := json.Unmarshal([]byte(api.Request("POST "+outreachesPath).Body), &b); err != nil {
+		t.Fatal(err)
+	}
+	if b.SignatureTemplateID == nil || *b.SignatureTemplateID != signatureID {
+		t.Errorf("signatureTemplateId = %v", b.SignatureTemplateID)
+	}
+}
+
+func TestOutreachCreateWithoutSignatureSendsNone(t *testing.T) {
+	api := clitest.NewSignedInAPI(t)
+	api.Respond("POST "+outreachesPath, http.StatusCreated, `{"data":`+outreachJSON("DRAFT", "")+`}`)
+	if _, _, err := runCLI(t, "otak", "outreach", "create", "--relation", clitest.RelationID, "--contact", contactID,
+		"--type", "mail", "--title", "First contact", "--template", templateID); err != nil {
+		t.Fatal(err)
+	}
+	if body := api.Request("POST " + outreachesPath).Body; strings.Contains(body, "signatureTemplateId") {
+		t.Errorf("body = %s", body)
+	}
+}
+
+func TestOutreachCreateCallRefusesSignature(t *testing.T) {
+	api := clitest.NewSignedInAPI(t)
+	_, _, err := runCLI(t, "otak", "outreach", "create", "--relation", clitest.RelationID, "--contact", contactID,
+		"--title", "T", "--type", "call", "--signature", signatureID)
+	if err == nil || !strings.Contains(err.Error(), "a CALL outreach has no mail; leave out --signature") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := api.Calls(); len(got) != 0 {
+		t.Errorf("calls = %v", got)
+	}
+}
+
+func TestOutreachCreateShowsSignatureErrors(t *testing.T) {
+	for _, tt := range []struct {
+		response string
+		want     []string
+	}{
+		{`{"error":{"code":"OTK_VAL_018","message":"The signature template is not a signature with its HTML.",` +
+			`"errorValues":{"signatureTemplateId":"` + signatureID + `"}}}`,
+			[]string{"OTK_VAL_018: The signature template is not a signature with its HTML.", "signatureTemplateId: " + signatureID}},
+		{`{"error":{"code":"OTK_VAL_019","message":"The signature is in another language than the mail.",` +
+			`"errorValues":{"language":"NL","signatureTemplateId":"` + signatureID + `"}}}`,
+			[]string{"OTK_VAL_019: The signature is in another language than the mail.", "language: NL"}},
+	} {
+		api := clitest.NewSignedInAPI(t)
+		api.Respond("POST "+outreachesPath, http.StatusUnprocessableEntity, tt.response)
+		_, _, err := runCLI(t, "otak", "outreach", "create", "--relation", clitest.RelationID, "--contact", contactID,
+			"--title", "T", "--type", "mail", "--template", templateID, "--signature", signatureID)
+		for _, want := range tt.want {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("err = %v, want %q", err, want)
+			}
+		}
+	}
+}

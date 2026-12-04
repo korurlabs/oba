@@ -335,7 +335,9 @@
       "inBacklog": "Backlog'da",
       "labels": "Etiketler",
       "project": "Proje",
-      "progress": "İlerleme"
+      "progress": "İlerleme",
+      "weight": "Ağırlık",
+      "createdBy": "Oluşturan"
     },
     "bulkMove": {
       "title": "Seçili Biletleri Taşı",
@@ -1006,6 +1008,10 @@
       "noAccess": "Kazan erişimi yok",
       "noAccessHint": "Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir.",
       "refused": "Bu üyenin Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
+    },
+    "presence": {
+      "online": "Çevrimiçi",
+      "offline": "Çevrimdışı"
     }
   },
   "sidebar": {
@@ -1308,7 +1314,7 @@
       "pickerTitle": "Biletler",
       "pickerDescription": "Güncellemen için biletleri işaretle. Liste kayıtlı filtrelerinle, kayıtlı filtre yoksa kendi biletlerinle başlar; her filtre değiştirilebilir.",
       "saveFiltersTooltip": "Bu filtreleri güncelleme bilet listesi için kaydet",
-      "progressColumn": "İlerleme",
+      "saveColumnsTooltip": "Bu sütunları güncelleme bilet listesi için kaydet",
       "ticketsLoadError": "Biletler yüklenemedi.",
       "selectedTitle": "Seçilen biletler",
       "selectedCount": "{count} / {max}",
@@ -1732,7 +1738,8 @@
       "notSent": "Gönderilmedi",
       "tooFast": "Çok hızlı mesaj gönderiyorsunuz. Biraz bekleyip tekrar deneyin.",
       "retry": "Tekrar dene",
-      "discard": "Sil"
+      "discard": "Sil",
+      "forwarded": "İletildi"
     },
     "reply": {
       "deleted": "Asıl mesaj silindi",
@@ -1987,7 +1994,8 @@
       "copyLink": "Mesaj bağlantısını kopyala",
       "edit": "Mesajı düzenle",
       "delete": "Mesajı sil",
-      "sheetTitle": "Mesaj işlemleri"
+      "sheetTitle": "Mesaj işlemleri",
+      "forward": "İlet"
     },
     "deleteMessage": {
       "title": "Mesajı sil",
@@ -2159,6 +2167,138 @@
         "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
         "noKazanAccess": "Eklediğiniz herkesin Kazan erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
       }
+    },
+    "forward": {
+      "title": "Mesajı ilet",
+      "description": "En fazla {max} sohbete bir kopya gönder. Gönderen olarak sen görünürsün ve nereden geldiği yazmaz.",
+      "search": "Sohbet ara",
+      "loading": "Sohbetler yükleniyor…",
+      "empty": "Eşleşen sohbet yok.",
+      "listLabel": "Sohbetler",
+      "selected": "{max} sohbetten {count} seçildi",
+      "send": "İlet",
+      "sent": "{count, plural, one {# sohbete iletildi} other {# sohbete iletildi}}"
+    },
+    "system": {
+      "you": "seni",
+      "groupCreated": "{actor} grubu oluşturdu",
+      "groupCreatedByMe": "Grubu oluşturdun",
+      "membersAdded": "{actor}, {names} kişisini ekledi",
+      "membersAddedByMe": "{names} kişisini ekledin",
+      "memberRemoved": "{actor}, {names} kişisini çıkardı",
+      "memberRemovedByMe": "{names} kişisini çıkardın",
+      "memberLeft": "{actor} gruptan ayrıldı",
+      "meLeft": "Gruptan ayrıldın",
+      "groupRenamed": "{actor} grubun adını “{name}” olarak değiştirdi",
+      "groupRenamedByMe": "Grubun adını “{name}” olarak değiştirdin",
+      "groupNameRemoved": "{actor} grubun adını kaldırdı",
+      "groupNameRemovedByMe": "Grubun adını kaldırdın",
+      "ownerChanged": "Grubun sahibi artık {names}",
+      "meOwner": "Grubun sahibi artık sensin"
+    },
+    "direct": {
+      "bubble": "Mesajlar",
+      "bubbleUnread": "{count, plural, one {Mesajlar, # okunmamış} other {Mesajlar, # okunmamış}}",
+      "bubbleHint": "Mesajlar. Taşımak için sürükle; Alt ve ok tuşlarıyla da taşınır.",
+      "panelLabel": "Direkt mesajlar",
+      "title": "Mesajlar",
+      "back": "Geri",
+      "close": "Kapat",
+      "newMessage": "Yeni mesaj",
+      "search": "Kişi veya mesaj ara",
+      "listLabel": "Sohbetler",
+      "loading": "Yükleniyor…",
+      "loadError": "Mesajlar yüklenemedi.",
+      "retry": "Tekrar dene",
+      "emptyTitle": "Henüz mesaj yok",
+      "emptyDescription": "Bir ekip arkadaşına yaz ya da bir grup başlat.",
+      "noMatch": "Eşleşen sohbet yok.",
+      "noMessagesYet": "Henüz mesaj yok",
+      "attachment": "Bir ek gönderdi",
+      "previewMine": "Sen: {text}",
+      "previewFrom": "{name}: {text}",
+      "rowUnread": "{title}, {count, plural, one {# okunmamış mesaj} other {# okunmamış mesaj}}",
+      "unknownMember": "bilinmeyen üye",
+      "titleMore": "{names} +{count}",
+      "emptyGroup": "Boş grup",
+      "gone": "Bu sohbet artık yok.",
+      "backToInbox": "Mesajlara dön",
+      "memberCount": "{count, plural, one {# üye} other {# üye}}",
+      "info": "Grup bilgisi",
+      "logLabel": "{title} ile mesajlar",
+      "sayHi": "{name} kişisine merhaba de.",
+      "composerPlaceholder": "{name} kişisine yaz",
+      "addPeople": "Kişi ekle",
+      "add": "Ekle",
+      "createGroup": "Grup oluştur",
+      "startChat": "Sohbet et",
+      "peopleSearch": "Kişi ara",
+      "pickerHint": "Direkt mesaj için bir kişi, grup için daha fazla kişi seç.",
+      "peopleLabel": "Kişiler",
+      "noPeople": "Eşleşen kimse yok.",
+      "cannotMessage": "Mesaj gönderilemez",
+      "groupNamePlaceholder": "Grup adı (isteğe bağlı)",
+      "groupName": "Grup adı",
+      "groupFull": "Bir grupta en fazla {max} kişi olur.",
+      "selected": "{count, plural, =0 {Kimse seçilmedi} one {# kişi seçildi} other {# kişi seçildi}}",
+      "added": "{count, plural, one {# kişi eklendi} other {# kişi eklendi}}",
+      "saveName": "Adı kaydet",
+      "rename": "Grubu yeniden adlandır",
+      "memberCountOf": "{max} kişiden {count}",
+      "members": "Üyeler",
+      "me": "{name} (sen)",
+      "owner": "Sahibi",
+      "remove": "{name} kişisini çıkar",
+      "leave": "Gruptan ayrıl",
+      "delete": "Grubu sil",
+      "removeTitle": "{name} çıkarılsın mı?",
+      "deleteTitle": "Bu grup silinsin mi?",
+      "leaveTitle": "Bu gruptan ayrılmak istiyor musun?",
+      "removeBody": "{name} bu grubu ve mesajlarını artık görmeyecek.",
+      "deleteBody": "Grup ve mesajları herkes için kaldırılır.",
+      "leaveOwnerBody": "Mesajlarını artık görmeyeceksin. Grupta en uzun süredir bulunan üye grubun sahibi olur.",
+      "leaveBody": "Mesajlarını artık görmeyeceksin.",
+      "cancel": "Vazgeç",
+      "removeConfirm": "Çıkar",
+      "removed": "{name} çıkarıldı",
+      "left": "Gruptan ayrıldın",
+      "deleted": "Grup silindi",
+      "start": "Sohbetin başlangıcı",
+      "composerPlaceholderGroup": "{name} grubuna yaz",
+      "pin": "Üst çubuğa sabitle",
+      "unpin": "Üst çubuktan kaldır",
+      "sectionConversations": "Sohbetler",
+      "sectionPeople": "Kişiler",
+      "sectionMessages": "Mesajlar",
+      "searching": "Aranıyor…",
+      "searchError": "Mesajlarda arama yapılamadı.",
+      "noMessageMatch": "Eşleşen mesaj yok.",
+      "messagePerson": "{name} kişisine mesaj gönder",
+      "openMessage": "{title} içindeki mesajı aç",
+      "you": "Sen"
+    },
+    "userCard": {
+      "unknown": "Bilinmeyen üye",
+      "you": "{name} (sen)",
+      "online": "Çevrimiçi",
+      "offline": "Çevrimdışı",
+      "formerMember": "Artık üye değil",
+      "message": "{name} kişisine mesaj gönder",
+      "quickMessage": "Hızlı mesaj gönder",
+      "send": "Gönder",
+      "role": {
+        "OWNER": "Sahip",
+        "ADMIN": "Yönetici",
+        "MEMBER": "Üye",
+        "GUEST": "Misafir"
+      }
+    },
+    "receipts": {
+      "sent": "Gönderildi",
+      "readBy": "{total} kişiden {read} kişi okudu",
+      "readByAll": "Herkes okudu",
+      "readHeading": "Okuyanlar",
+      "notReadYet": "Henüz okumayanlar"
     }
   },
   "pullRequests": {
@@ -2179,8 +2319,10 @@
     },
     "filters": {
       "status": "Durum",
+      "reviewer": "İnceleyen",
+      "reviewersUnavailable": "Üyeler yüklenemedi.",
       "empty": "Bu filtrelere uyan pull request yok.",
-      "emptyDescription": "Filtrelerden başka durumlar veya başka bir kişi seçin."
+      "emptyDescription": "Filtrelerden başka durumlar, başka bir kişi veya başka inceleyenler seçin."
     },
     "states": {
       "OPEN": "Açık",
@@ -2251,6 +2393,7 @@
       "relatedTicketsPickerTitle": "Biletler",
       "relatedTicketsPickerDescription": "Bu pull request'in ilgili olduğu biletleri işaretleyin. Liste kayıtlı filtrelerinizle, kayıtlı filtre yoksa kendi biletlerinizle başlar; her filtre değiştirilebilir.",
       "relatedTicketsSaveFilters": "Bu filtreleri pull request bilet listesi için kaydet",
+      "relatedTicketsSaveColumns": "Bu sütunları pull request bilet listesi için kaydet",
       "relatedTicketsEmpty": "Henüz ilgili bilet yok. Listeden bilet işaretleyin.",
       "relatedTicketNoAccessHint": "Artık bu biletin panosunun üyesi değilsiniz ya da bilet silindi. Kayıtlı anahtarını ve başlığını korur; kaldırabilirsiniz.",
       "loadError": "Paylaşım yüklenemedi.",

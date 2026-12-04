@@ -55,16 +55,22 @@ public class MailServiceImpl implements MailService {
      * {@inheritDoc}
      *
      * Copies the template through {@link MailMapper#fromTemplate}, which also records the
-     * template id, then sets the organization and the relation.
+     * template id, checks the signature against the copied language
+     * ({@link MailValidator#ensureSignatureFits}), then sets the organization, the relation and
+     * the signature.
      */
     @Override
     @Transactional
-    public Mail createFromTemplate(UUID organizationId, UUID relationId, UUID mailTemplateId) {
+    public Mail createFromTemplate(UUID organizationId, UUID relationId, UUID mailTemplateId,
+                                   UUID signatureTemplateId) {
         MailTemplate mailTemplate = mailTemplateQueryService.getEntity(organizationId, mailTemplateId);
 
         Mail mail = mailMapper.fromTemplate(mailTemplate);
+        // The mail takes the template's language, so the signature is checked against that.
+        mailValidator.ensureSignatureFits(organizationId, signatureTemplateId, mail.getLanguage());
         mail.setOrganizationId(organizationId);
         mail.setRelationId(relationId);
+        mail.setSignatureTemplateId(signatureTemplateId);
         mail = mailRepository.save(mail);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MAIL_COPIED_FROM_TEMPLATE, mail.getId(), mailTemplateId,
@@ -75,15 +81,18 @@ public class MailServiceImpl implements MailService {
     /**
      * {@inheritDoc}
      *
-     * Maps the request through {@link MailMapper#toEntity}, then sets the organization and
-     * the relation.
+     * Checks the signature against the request's language ({@link MailValidator#ensureSignatureFits}),
+     * maps the request through {@link MailMapper#toEntity}, then sets the organization, the
+     * relation and the signature.
      */
     @Override
     @Transactional
-    public Mail create(UUID organizationId, UUID relationId, MailRequest request) {
+    public Mail create(UUID organizationId, UUID relationId, MailRequest request, UUID signatureTemplateId) {
+        mailValidator.ensureSignatureFits(organizationId, signatureTemplateId, request.language());
         Mail mail = mailMapper.toEntity(request);
         mail.setOrganizationId(organizationId);
         mail.setRelationId(relationId);
+        mail.setSignatureTemplateId(signatureTemplateId);
         mail = mailRepository.save(mail);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MAIL_CREATED, mail.getId(), organizationId, relationId);
@@ -93,14 +102,18 @@ public class MailServiceImpl implements MailService {
     /**
      * {@inheritDoc}
      *
-     * Writes the request through {@link MailMapper#updateEntity} and flushes, so the
-     * outreach response read right after carries the stored content.
+     * Checks the signature against the new language ({@link MailValidator#ensureSignatureFits}),
+     * writes the request through {@link MailMapper#updateEntity}, sets the signature, and
+     * flushes, so the outreach response read right after carries the stored content.
      */
     @Override
     @Transactional
-    public void update(UUID organizationId, UUID mailId, MailRequest request) {
+    public void update(UUID organizationId, UUID mailId, MailRequest request, UUID signatureTemplateId) {
         Mail mail = mailValidator.ensureMailExists(organizationId, mailId);
+        mailValidator.ensureSignatureFits(organizationId, signatureTemplateId, request.language());
         mailMapper.updateEntity(mail, request);
+        // A full update: null removes the signature.
+        mail.setSignatureTemplateId(signatureTemplateId);
         mailRepository.saveAndFlush(mail);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MAIL_UPDATED, mailId, organizationId);

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { useMe } from "@/hooks/queries/users";
@@ -6,6 +6,7 @@ import {
   getChatMessage,
   getChatThread,
   getChatUnread,
+  listChannelLatestMessages,
   listChannelMessages,
   listChatChannels,
   listChatMembers,
@@ -14,6 +15,7 @@ import {
   listThreadMessages,
   searchChatMessages,
   searchChatTickets,
+  type ChannelLatestMessage,
   type ChatSearchInput,
 } from "@/hooks/queries/chatApi";
 import {
@@ -62,9 +64,11 @@ export function useChatMeId(): string | undefined {
 /**
  * `GET /kazan/chat/unread`: the reader's unread state. The tab badge reads
  * `total`; the channel list reads the per-channel counts. Realtime keeps it
- * current, and the interval covers a closed realtime session.
+ * current, and the interval covers a closed realtime session. Only the tab
+ * bar, mounted for as long as the tabs show, passes `poll`: every reader that
+ * polled ran its own timer and read the same counts again at its own moment.
  */
-export function useChatUnread() {
+export function useChatUnread({ poll = false }: { poll?: boolean } = {}) {
   const orgId: string | null = useActiveOrganizationId();
   return useQuery<ChatUnread>({
     queryKey: chatKeys.unread(orgId ?? ""),
@@ -75,7 +79,7 @@ export function useChatUnread() {
         throw error;
       }),
     enabled: !!orgId,
-    refetchInterval: BADGE_REFETCH_MS,
+    refetchInterval: poll ? BADGE_REFETCH_MS : false,
   });
 }
 
@@ -110,6 +114,22 @@ export function useChatMembers(enabled: boolean = true) {
     queryFn: () => listChatMembers(),
     enabled: enabled && !!orgId,
   });
+}
+
+/**
+ * Whether a user is online, for the dot on their avatar: true or false for an
+ * active member of the organization, undefined for anyone else (a former
+ * member, nobody) and while the members load, so no dot shows. Every avatar
+ * reads the one cached member list, which PRESENCE signals keep current.
+ */
+export function useChatPresence(): (userId: string | null | undefined) => boolean | undefined {
+  const { data: members } = useChatMembers();
+  return useMemo(() => {
+    const online = new Map<string, boolean>(
+      (members ?? []).map((member) => [member.userId.toLowerCase(), member.online])
+    );
+    return (userId) => (userId ? online.get(userId.toLowerCase()) : undefined);
+  }, [members]);
 }
 
 /**
@@ -182,35 +202,33 @@ export function useChatMessages(channelId: string | null, threadId: string | nul
 /** How long a channel preview counts as fresh; realtime refreshes it before then. */
 const PREVIEW_STALE_MS = 60_000;
 
+/** No previews: the map while they load or failed, and for an organization without channels. */
+const NO_PREVIEWS: ReadonlyMap<string, ChatMessageResponse | null> = new Map();
+
 /**
- * The newest message of each readable channel, for the channel list. The API
- * has no last-message field, so each preview is a one-message page; it is
- * refreshed when the channel's unread state changes and on every re-sync.
+ * The newest message of each readable channel, for the channel list, in one
+ * request for every channel. A channel the answer lists with no message maps
+ * to null; one it does not list (not readable, or the previews still load) is
+ * missing. Realtime refreshes it when a channel's unread state changes and on
+ * every re-sync.
  */
 export function useChatChannelPreviews(
   channels: readonly ChatChannelResponse[]
 ): ReadonlyMap<string, ChatMessageResponse | null> {
   const orgId: string | null = useActiveOrganizationId();
-  const readable: ChatChannelResponse[] = channels.filter((channel) => channel.member);
-  return useQueries({
-    queries: readable.map((channel) => ({
-      queryKey: chatKeys.preview(orgId ?? "", channel.id),
-      queryFn: async (): Promise<ChatMessageResponse | null> => {
-        const page: ChatMessagePage = await listChannelMessages(channel.id, {}, 1);
-        return page.items[page.items.length - 1] ?? null;
-      },
-      enabled: !!orgId,
-      staleTime: PREVIEW_STALE_MS,
-    })),
-    combine: (results: UseQueryResult<ChatMessageResponse | null>[]) => {
-      const previews = new Map<string, ChatMessageResponse | null>();
-      results.forEach((result, index) => {
-        const channel: ChatChannelResponse | undefined = readable[index];
-        if (channel && result.data !== undefined) previews.set(channel.id, result.data);
-      });
-      return previews as ReadonlyMap<string, ChatMessageResponse | null>;
-    },
+  const hasReadable: boolean = channels.some((channel) => channel.member);
+  const { data } = useQuery<ReadonlyMap<string, ChatMessageResponse | null>>({
+    queryKey: chatKeys.previewsAll(orgId ?? ""),
+    queryFn: async () =>
+      new Map(
+        (await listChannelLatestMessages()).map(
+          (entry: ChannelLatestMessage) => [entry.channelId, entry.message] as const
+        )
+      ),
+    enabled: !!orgId && hasReadable,
+    staleTime: PREVIEW_STALE_MS,
   });
+  return data ?? NO_PREVIEWS;
 }
 
 /** How often a failed link preview is asked again before it shows its error. */

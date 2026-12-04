@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronRight, MessagesSquare, type LucideIcon } from "lucide-react";
-import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
+import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import {
   Collapsible,
   CollapsibleContent,
@@ -23,6 +23,7 @@ import { useChatChannels } from "@/features/chat/hooks/use-chat-channels";
 import { chatChannelPath, CHATS_PATH } from "@/features/chat/lib/chat-route";
 import type { ChatChannelPurpose } from "@/features/chat/schemas";
 import { useSidebarSectionOpen } from "@/hooks/use-sidebar-section-open";
+import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { useSidebarContext } from "./sidebar-context";
 import { useChatUnreadCount } from "./sidebar-chat-unread";
 import { BADGE_MAX, SIDEBAR_ROW_CLASS, SIDEBAR_ROW_TRAILING_CLASS } from "./sidebar-item";
@@ -112,13 +113,13 @@ export function ChatChannelNavItem({ purpose, label, icon: Icon }: ChatChannelNa
         tooltip={countLabel ? `${label} (${countLabel})` : label}
         className={cn(SIDEBAR_ROW_CLASS, countLabel && "pr-9")}
       >
-        <Link href={path} onClick={closeMobile}>
+        <HoverPrefetchLink href={path} onClick={closeMobile}>
           <Icon />
           <span>
             {label}
             {countLabel && <span className="sr-only">, {countLabel}</span>}
           </span>
-        </Link>
+        </HoverPrefetchLink>
       </SidebarMenuButton>
       {countLabel && <RowUnreadBadge shownCount={shownCount} />}
     </SidebarMenuItem>
@@ -165,13 +166,13 @@ export function ChatNavItem() {
           tooltip={countLabel ? `${label} (${countLabel})` : label}
           className={cn(SIDEBAR_ROW_CLASS, countLabel && "group-has-data-[sidebar=menu-action]/menu-item:pr-14")}
         >
-          <Link href={CHATS_PATH} onClick={closeMobile}>
+          <HoverPrefetchLink href={CHATS_PATH} onClick={closeMobile}>
             <MessagesSquare />
             <span>
               {label}
               {countLabel && <span className="sr-only">, {countLabel}</span>}
             </span>
-          </Link>
+          </HoverPrefetchLink>
         </SidebarMenuButton>
         {countLabel && <RowUnreadBadge shownCount={shownCount} className="right-7" />}
         <CollapsibleTrigger asChild>

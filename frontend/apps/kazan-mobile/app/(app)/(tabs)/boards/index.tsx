@@ -9,7 +9,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useMe } from "@/hooks/queries/users";
 import { BoardListRow } from "@/components/boards/BoardListRow";
 import {
-  activeSprint,
   canCreateBoard,
   canEditBoard,
   flattenBoardTree,
@@ -42,14 +41,14 @@ import {
   useBoardTree,
   useMyBoardRoleState,
   useOpenTicketCounts,
-  useSprintsOfBoards,
+  useActiveSprintsOfBoards,
 } from "@/hooks/queries/boards";
+import { ticketKeys } from "@/hooks/queries/tickets";
 import { useOnlineWriteGuard } from "@/hooks/useOnlineWriteGuard";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
 import { useRecentBoards } from "@/hooks/useRecentBoards";
 import { useTranslation } from "@/i18n";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
-import type { Sprint } from "@/lib/schemas/boards";
 
 /**
  * The Boards tab root: the active organization, a banner while a P1 incident
@@ -115,8 +114,7 @@ export default function BoardsScreen() {
     () => rows.filter((row) => !pinnedIds.has(row.id)),
     [rows, pinnedIds]
   );
-  const boardIds: string[] = React.useMemo(() => rows.map((row) => row.id), [rows]);
-  const sprintsByBoard: Record<string, Sprint[]> = useSprintsOfBoards(boardIds);
+  const activeSprintOf = useActiveSprintsOfBoards();
   const searching: boolean = query.trim().length > 0;
   const matchedRows: BoardRow[] = React.useMemo(() => searchBoardRows(rows, query), [rows, query]);
   const organizationName: string =
@@ -130,7 +128,7 @@ export default function BoardsScreen() {
     Promise.all([
       queryClient.refetchQueries({ queryKey: boardKeys.all(orgId), type: "active" }),
       queryClient.refetchQueries({ queryKey: boardTicketKeys.openByBoard(orgId), type: "active" }),
-      queryClient.refetchQueries({ queryKey: boardTicketKeys.openP1(orgId), type: "active" }),
+      queryClient.refetchQueries({ queryKey: ticketKeys.urgentIncidents(orgId), type: "active" }),
     ])
       .catch((error: unknown) => {
         // The list and its sections show their own failure; this only ends the pull.
@@ -150,7 +148,7 @@ export default function BoardsScreen() {
 
   const rowProps = (row: BoardRow) => ({
     row,
-    activeSprint: sprintsByBoard[row.id] ? activeSprint(sprintsByBoard[row.id]) : undefined,
+    activeSprint: activeSprintOf?.(row.id),
     openCount: openCounts.data?.[row.id],
     onPress: openBoardRow,
     onLongPress: openMenu,

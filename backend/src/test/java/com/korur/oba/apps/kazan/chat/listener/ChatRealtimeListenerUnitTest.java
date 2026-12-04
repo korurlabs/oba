@@ -43,6 +43,7 @@ import com.korur.oba.apps.kazan.chat.dto.signal.ChatMessageSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatPinSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatPresenceSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatReactionSignal;
+import com.korur.oba.apps.kazan.chat.dto.signal.ChatReadReceiptSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatThreadMembershipSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatThreadSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatUnreadSignal;
@@ -634,6 +635,8 @@ class ChatRealtimeListenerUnitTest {
     @Nested
     class ReadStateChanged {
 
+        private final Instant lastReadAt = Instant.parse("2026-12-01T09:15:00Z");
+
         @Test
         void onlineReader_getsFreshCounts() {
             // Arrange
@@ -644,10 +647,45 @@ class ChatRealtimeListenerUnitTest {
 
             // Act
             listener.onReadStateChanged(new ChatReadStateChangedEvent(organizationId, channelId, readerId, null,
-                    messageId));
+                    messageId, lastReadAt));
 
             // Assert
             assertThat(unreadQueryUsers()).containsExactly(readerId);
+            verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE,
+                    new ChatUnreadSignal(ChatConstant.SIGNAL_UNREAD_CHANGED, readerUnread));
+        }
+
+        @Test
+        void movedPosition_goesToTheReadReceiptTopicOnly() {
+            // Arrange
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(authorId));
+
+            // Act
+            listener.onReadStateChanged(new ChatReadStateChangedEvent(organizationId, channelId, readerId, threadId,
+                    messageId, lastReadAt));
+
+            // Assert
+            verify(realtimeSignalBus).publishToTopic(channelTopic + ChatConstant.CHAT_CHANNEL_READ_RECEIPTS_TOPIC_SUFFIX,
+                    new ChatReadReceiptSignal(ChatConstant.SIGNAL_READ_RECEIPT, channelId, threadId, readerId,
+                            messageId, lastReadAt));
+            // Clients built before read receipts never see the new signal type on the channel topic.
+            verify(realtimeSignalBus, never()).publishToTopic(eq(channelTopic), any());
+        }
+
+        @Test
+        void clearedShareMentionWithoutAMove_sendsNoReadReceipt() {
+            // Arrange
+            when(realtimeSessionRegistry.onlineUserIds(organizationId)).thenReturn(Set.of(readerId));
+            ChatUnreadResponse readerUnread = unread(0);
+            when(chatReadStateQueryService.getUnreadByUsers(eq(organizationId), anyCollection()))
+                    .thenReturn(Map.of(readerId, readerUnread));
+
+            // Act
+            listener.onReadStateChanged(new ChatReadStateChangedEvent(organizationId, channelId, readerId, null,
+                    messageId, null));
+
+            // Assert
+            verify(realtimeSignalBus, never()).publishToTopic(any(), any());
             verify(realtimeSignalBus).publishToUser(readerId, organizationId, ChatConstant.CHAT_USER_QUEUE,
                     new ChatUnreadSignal(ChatConstant.SIGNAL_UNREAD_CHANGED, readerUnread));
         }
@@ -659,7 +697,7 @@ class ChatRealtimeListenerUnitTest {
 
             // Act
             listener.onReadStateChanged(new ChatReadStateChangedEvent(organizationId, channelId, readerId, threadId,
-                    messageId));
+                    messageId, null));
 
             // Assert
             verifyNoInteractions(chatReadStateQueryService, realtimeSignalBus);

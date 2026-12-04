@@ -20,13 +20,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { getDisplayName, UserAvatar } from "@/components/ui/user-avatar";
+import { getDisplayName } from "@/components/ui/user-avatar";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { useChatOpenChannelId } from "../hooks/use-chat-channels";
 import { useChatMembers, useChatSearch, useChatThread } from "../hooks/use-chat-messages";
 import { useChatParams } from "../hooks/use-chat-params";
 import { chatMessagePlainText } from "../lib/chat-message-text";
 import { CHAT_SEARCH_MIN, type ChatMessageResponse } from "../schemas";
+import { ChatUserAvatar } from "./chat-user-avatar";
 
 /** The author filter's value for "every author"; a Select item cannot have an empty value. */
 const ANY_AUTHOR = "any";
@@ -99,7 +100,7 @@ export function ChatFoundMessage({ message, query, onJump }: ChatFoundMessagePro
 
   return (
     <div className="group/found hover:bg-muted/60 flex gap-2.5 rounded-md px-2 py-2">
-      <UserAvatar user={authorUser} size="sm" showName={false} />
+      <ChatUserAvatar userId={author?.userId} user={authorUser} size="sm" showName={false} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="text-foreground truncate text-sm font-medium">{name}</span>

@@ -9,22 +9,26 @@ import { USERS_KEYS } from "@oba/shared/features/users/hooks/use-get-me";
 // and the toast are recorded; the hook, the query cache and the messages are
 // real.
 let sent: Record<string, unknown>[];
+let serverPreferences: Record<string, unknown>;
 let answer: () => Promise<{ success: boolean }>;
 let pending: boolean;
 let resolvedTheme: string | undefined;
 let applied: string[];
 let toasts: string[];
 
-const actualUpdateMe = { ...(await import("@oba/shared/features/users/hooks/use-update-me")) };
+const actualUpdatePreferences = {
+  ...(await import("@oba/shared/features/users/hooks/use-update-user-preferences")),
+};
 const actualThemes = { ...(await import("next-themes")) };
 const actualSonner = { ...(await import("sonner")) };
 
-mock.module("@oba/shared/features/users/hooks/use-update-me", () => ({
-  ...actualUpdateMe,
-  useUpdateMe: () => ({
+// The update is applied to the preferences the test says the server holds.
+mock.module("@oba/shared/features/users/hooks/use-update-user-preferences", () => ({
+  ...actualUpdatePreferences,
+  useUpdateUserPreferences: () => ({
     isPending: pending,
-    mutateAsync: (data: { userPreferences: Record<string, unknown> }) => {
-      sent.push(data.userPreferences);
+    mutateAsync: (update: (current: Record<string, unknown>) => Record<string, unknown>) => {
+      sent.push(update({ ...serverPreferences }));
       return answer();
     },
   }),
@@ -38,15 +42,19 @@ mock.module("sonner", () => ({
   toast: { ...actualSonner.toast, error: (message: string) => toasts.push(message) },
 }));
 afterAll(() => {
-  mock.module("@oba/shared/features/users/hooks/use-update-me", () => actualUpdateMe);
+  mock.module(
+    "@oba/shared/features/users/hooks/use-update-user-preferences",
+    () => actualUpdatePreferences,
+  );
   mock.module("next-themes", () => actualThemes);
   mock.module("sonner", () => actualSonner);
 });
 
 const { useDarkMode } = await import("./use-dark-mode");
 
-/** Renders once to obtain the hook's state, bound to a cache holding the given preferences. */
+/** Renders once to obtain the hook's state, with the server holding the given preferences. */
 function darkModeWith(userPreferences: Record<string, unknown>) {
+  serverPreferences = userPreferences;
   const queryClient = new QueryClient();
   queryClient.setQueryData(USERS_KEYS.me, { success: true, data: { userPreferences } });
   let result: ReturnType<typeof useDarkMode> | undefined;

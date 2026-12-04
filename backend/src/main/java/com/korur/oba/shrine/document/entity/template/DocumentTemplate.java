@@ -30,8 +30,9 @@ import com.korur.oba.shrine.document.enums.common.DocumentType;
  * attachment. Reusable mails are not document templates: Otak keeps them as mail templates.
  *
  * Content. Every template holds the blob URLs of an HTML file and the PDF rendered from
- * it, whatever its {@link DocumentType}. It is created without files and is not ready for
- * use until both are stored (see {@link #isReady()}).
+ * it. A {@link DocumentType#SIGNATURE} template holds only the signature table of its HTML,
+ * filtered on upload, and its PDF is optional. A template is created without files and is not
+ * ready for use until they are stored (see {@link #isReady()}).
  *
  * Organization scoping. Every template belongs to one organization and is only read and
  * written within it: every lookup goes through
@@ -130,7 +131,8 @@ public class DocumentTemplate extends BaseEntity {
     // -------------Enums-----------//
 
     /**
-     * Kind of document; may change on update, because every type holds the same pair of files.
+     * Kind of document; may change on update among the types that hold the same pair of files,
+     * but not into or out of SIGNATURE once files are stored.
      */
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
@@ -149,9 +151,10 @@ public class DocumentTemplate extends BaseEntity {
     // -------------Derived-----------//
 
     /**
-     * Tells whether the template is complete: both its HTML and its PDF file are stored.
-     * Derived, not a column. Both files are always uploaded together, so a ready template is
-     * also one whose PDF can be copied onto an attachment.
+     * Tells whether the template is complete: both its HTML and its PDF file are stored, or for
+     * a {@link DocumentType#SIGNATURE} template its HTML, because a signature's PDF is optional.
+     * Derived, not a column. The files of any other type are always uploaded together, so a
+     * ready template of such a type is also one whose PDF can be copied onto an attachment.
      *
      * Read by the template responses, as their ready flag. The copy onto an attachment checks
      * only the PDF, in
@@ -160,6 +163,9 @@ public class DocumentTemplate extends BaseEntity {
      * @return true when the template is ready for use
      */
     public boolean isReady() {
+        if (type == DocumentType.SIGNATURE) {
+            return htmlBlobUrl != null;
+        }
         return htmlBlobUrl != null && pdfBlobUrl != null;
     }
 }

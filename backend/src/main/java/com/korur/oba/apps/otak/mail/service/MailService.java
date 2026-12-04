@@ -32,12 +32,22 @@ public interface MailService {
      * @param organizationId the organization the caller acts in
      * @param relationId     the relation of the outreach, already checked in the organization
      * @param mailTemplateId the mail template to copy
+     * @param signatureTemplateId the SIGNATURE document template of the mail, in the language of
+     *                            the mail template, or null for none
      * @return the saved mail
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#NOT_MAIL_TEMPLATE_FOUND}
      *         (OTK_NOT_010) if the organization has no such mail template
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         (DOC_NOT_001) if the organization has no template with the signature id
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SIGNATURE_NOT_USABLE}
+     *         (OTK_VAL_018) if the signature template is not a SIGNATURE template with its HTML, or
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SIGNATURE_LANGUAGE_MISMATCH}
+     *         (OTK_VAL_019) if it is in another language than the mail
      */
-    Mail createFromTemplate(UUID organizationId, UUID relationId, UUID mailTemplateId);
+    Mail createFromTemplate(UUID organizationId, UUID relationId, UUID mailTemplateId, UUID signatureTemplateId);
 
     /**
      * Creates a mail of the relation written by hand, without a template link.
@@ -45,21 +55,42 @@ public interface MailService {
      * @param organizationId the organization the caller acts in
      * @param relationId     the relation of the outreach, already checked in the organization
      * @param request        the subject, body and language
+     * @param signatureTemplateId the SIGNATURE document template of the mail, in the request's
+     *                            language, or null for none
      * @return the saved mail
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         (DOC_NOT_001) if the organization has no template with the signature id
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SIGNATURE_NOT_USABLE}
+     *         (OTK_VAL_018) if the signature template is not a SIGNATURE template with its HTML, or
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SIGNATURE_LANGUAGE_MISMATCH}
+     *         (OTK_VAL_019) if it is in another language than the mail
      */
-    Mail create(UUID organizationId, UUID relationId, MailRequest request);
+    Mail create(UUID organizationId, UUID relationId, MailRequest request, UUID signatureTemplateId);
 
     /**
-     * Replaces the subject, body and language of a mail.
+     * Replaces the subject, body, language and signature of a mail, a full update: a null
+     * signature removes it.
      *
      * @param organizationId the organization the caller acts in
      * @param mailId         the mail identifier
      * @param request        the new subject, body and language
+     * @param signatureTemplateId the SIGNATURE document template of the mail, in the request's
+     *                            language, or null for none
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.dojo.exception.enums.ExceptionNotFoundError#RESOURCE_FOUND} if the
      *         organization has no such mail
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
+     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         (DOC_NOT_001) if the organization has no template with the signature id
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SIGNATURE_NOT_USABLE}
+     *         (OTK_VAL_018) if the signature template is not a SIGNATURE template with its HTML, or
+     *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SIGNATURE_LANGUAGE_MISMATCH}
+     *         (OTK_VAL_019) if it is in another language than the mail
      */
-    void update(UUID organizationId, UUID mailId, MailRequest request);
+    void update(UUID organizationId, UUID mailId, MailRequest request, UUID signatureTemplateId);
 
     /**
      * Deletes a mail and the attachments that have the mail as parent. The caller deletes and

@@ -14,6 +14,7 @@ import {
   reachOutSteps,
   startFromScratch,
   toReachOutRequest,
+  withMailLanguage,
   type ReachOutSelection,
 } from "./reach-out";
 
@@ -110,6 +111,53 @@ describe("mail source", () => {
   });
 });
 
+describe("signature", () => {
+  const signed: ReachOutSelection = { ...complete, signatureTemplateId: "signature-en" };
+
+  test("a new reach-out starts without a signature", () => {
+    expect(emptyReachOutSelection().signatureTemplateId).toBeNull();
+  });
+
+  test("another language drops the signature, the same language keeps it", () => {
+    expect(withMailLanguage(signed, "NL")).toMatchObject({
+      language: "NL",
+      signatureTemplateId: null,
+    });
+    expect(withMailLanguage(signed, "EN")).toBe(signed);
+  });
+
+  test("a template in another language drops the signature", () => {
+    const dutch = { ...template, id: "template-nl", language: "NL" } as const;
+    expect(applyTemplate(signed, dutch).signatureTemplateId).toBeNull();
+  });
+
+  test("a template in the same language keeps the signature", () => {
+    const other = { ...template, id: "template-2", name: "Follow-up" };
+    expect(applyTemplate(signed, other).signatureTemplateId).toBe("signature-en");
+  });
+
+  test("writing from scratch in NL drops an English signature", () => {
+    expect(startFromScratch(signed).signatureTemplateId).toBeNull();
+  });
+
+  test("the picked signature goes with the mail, by template or as typed", () => {
+    expect(toReachOutRequest("relation-1", signed)).toMatchObject({
+      mailTemplateId: "template-1",
+      signatureTemplateId: "signature-en",
+    });
+    expect(toReachOutRequest("relation-1", { ...signed, body: "Edited." })).toMatchObject({
+      mailTemplateId: null,
+      signatureTemplateId: "signature-en",
+    });
+  });
+
+  test("a call never carries a signature, which the server refuses there", () => {
+    expect(
+      toReachOutRequest("relation-1", { ...signed, type: "CALL" }).signatureTemplateId
+    ).toBeNull();
+  });
+});
+
 describe("isStepComplete", () => {
   test("nothing but the channel and attachments is answered at the start", () => {
     const empty = emptyReachOutSelection();
@@ -161,6 +209,7 @@ describe("toReachOutRequest", () => {
       mailTemplateId: "template-1",
       mail: null,
       campaignId: null,
+      signatureTemplateId: null,
     });
   });
 
@@ -195,6 +244,7 @@ describe("toReachOutRequest", () => {
       mailTemplateId: null,
       mail: { subject: "Hi", body: "Body", language: "TR" },
       campaignId: null,
+      signatureTemplateId: null,
     });
   });
 });
@@ -242,6 +292,7 @@ describe("WhatsApp and call reach-outs", () => {
       mailTemplateId: null,
       mail: null,
       campaignId: null,
+      signatureTemplateId: null,
     });
   });
 });

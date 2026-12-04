@@ -377,6 +377,7 @@ public class ChatMessageMapperHelper {
             knownUsers.put(message.getAuthor().getId(), message.getAuthor());
             userIds.add(message.getAuthor().getId());
             userIds.addAll(tokensById.get(message.getId()).userIds());
+            userIds.addAll(List.of(message.getSystemUserIds()));
         }
         for (ChatReplyPreviewProjection preview : previews.values()) {
             if (!Boolean.TRUE.equals(preview.getDeleted())) {
@@ -417,6 +418,8 @@ public class ChatMessageMapperHelper {
             Set<UUID> messageUserIds = new LinkedHashSet<>();
             messageUserIds.add(message.getAuthor().getId());
             messageUserIds.addAll(tokens.userIds());
+            // A system message names the users it is about.
+            messageUserIds.addAll(List.of(message.getSystemUserIds()));
             if (replyTo != null && replyTo.authorId() != null) {
                 messageUserIds.add(replyTo.authorId());
                 messageUserIds.addAll(quotedTokens.get(replyTo.messageId()) == null

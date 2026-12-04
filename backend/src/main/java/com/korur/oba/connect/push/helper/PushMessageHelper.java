@@ -55,7 +55,7 @@ public class PushMessageHelper {
             return true;
         }
         return switch (kind) {
-            case MENTION, REPLY, REVIEW, NUDGE -> isOn(preferences.mentionsAndReplies());
+            case MENTION, REPLY, REVIEW, NUDGE, DIRECT -> isOn(preferences.mentionsAndReplies());
             case EVERYONE -> isOn(preferences.everyone());
             case HERE -> isOn(preferences.here());
             case INCIDENT -> isOn(preferences.urgentIncidents());
@@ -122,6 +122,7 @@ public class PushMessageHelper {
             case REPLY -> PushConstant.BODY_REPLY_HIDDEN_FORMAT;
             case EVERYONE -> PushConstant.BODY_EVERYONE_HIDDEN_FORMAT;
             case HERE -> PushConstant.BODY_HERE_HIDDEN_FORMAT;
+            case DIRECT -> PushConstant.BODY_DIRECT_HIDDEN_FORMAT;
             default -> PushConstant.BODY_REVIEW_HIDDEN_FORMAT;
         };
     }
@@ -136,7 +137,7 @@ public class PushMessageHelper {
 
     private String categoryId(PushKind kind) {
         return switch (kind) {
-            case MENTION, REPLY, EVERYONE, HERE, REVIEW -> PushConstant.CATEGORY_CHAT_MESSAGE;
+            case MENTION, REPLY, EVERYONE, HERE, REVIEW, DIRECT -> PushConstant.CATEGORY_CHAT_MESSAGE;
             default -> null;
         };
     }

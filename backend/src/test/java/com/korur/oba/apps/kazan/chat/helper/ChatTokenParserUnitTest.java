@@ -173,6 +173,24 @@ class ChatTokenParserUnitTest {
 
             assertThat(parser.renderPlain(content, Map.of(), Map.of())).isEqualTo(content);
         }
+
+        @Test
+        void renderUsersPlain_writesUsersAsNamesAndKeepsTicketTokens() {
+            // Arrange: a forwarded copy keeps its ticket references but names nobody
+            UUID member = UUID.randomUUID();
+            UUID ticketId = UUID.randomUUID();
+            Map<UUID, ChatUserResponse> users = Map.of(
+                    member, new ChatUserResponse(member, "Ada", "Lovelace", "ada@example.com", true));
+            String content = ChatMocks.userToken(member) + " <@everyone> " + ChatMocks.ticketToken(ticketId)
+                    + " `" + ChatMocks.userToken(member) + "`";
+
+            // Act
+            String rendered = parser.renderUsersPlain(content, users);
+
+            // Assert
+            assertThat(rendered).isEqualTo("@Ada Lovelace @everyone " + ChatMocks.ticketToken(ticketId)
+                    + " `" + ChatMocks.userToken(member) + "`");
+        }
     }
 
     @Nested

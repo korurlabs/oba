@@ -32,7 +32,8 @@ import {
   Pencil,
   Plus,
 } from "lucide-react";
-import { Link, useRouter } from "@oba/shared/libs/i18n/navigation";
+import { useRouter } from "@oba/shared/libs/i18n/navigation";
+import { HoverPrefetchLink } from "@/components/layout/hover-prefetch-link";
 import {
   SidebarMenuSub,
   SidebarMenuSubButton,
@@ -339,13 +340,13 @@ function SortableChannelRow({
       >
         {channel.member ? (
           // Not natively draggable: the browser's link drag would take over the row's drag.
-          <Link
+          <HoverPrefetchLink
             href={chatChannelPath(channel)}
             onClick={onNavigate}
             draggable={false}
           >
             {content}
-          </Link>
+          </HoverPrefetchLink>
         ) : (
           // An admin's private channel they are not on: its content is hidden, so the row opens its member list.
           <button

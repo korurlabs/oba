@@ -13,7 +13,7 @@ import type { VisibilityState } from "@tanstack/react-table";
 import type { TicketListResponse } from "@/features/tickets/schemas";
 import { useSearchPathFilter } from "@/features/tickets/lib/search-match";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
-import { useAllTicketColumns } from "../hooks/use-all-ticket-columns";
+import { useTicketColumns } from "@/features/tickets/hooks/use-ticket-columns";
 import type { AllTicketListResponse } from "../schemas";
 
 // ── Types ────────────────────────────────────────────────────────────
@@ -52,7 +52,7 @@ export function AllTicketsList({
 }: AllTicketsListProps) {
   const subRowFilter = useSearchPathFilter<TicketListResponse>(search);
   const t = useTranslations();
-  const columns = useAllTicketColumns({ onCopyLink });
+  const columns = useTicketColumns({ onCopyLink });
 
   // Filter to parent tickets only (sub-tickets rendered as hierarchy)
   const parentTickets = useMemo(() => {

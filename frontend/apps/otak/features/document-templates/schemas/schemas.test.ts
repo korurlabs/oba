@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { documentFilesFormData } from "../api";
 import {
   createDocumentTemplateFormSchema,
+  DOCUMENT_TYPES,
+  DocumentTypeSchema,
   documentTemplateToFormValues,
   emptyDocumentTemplateFormValues,
   toDocumentTemplateFiles,
@@ -105,6 +108,63 @@ describe("documentTemplateToFormValues", () => {
     });
     expect(values.legalEntityId).toBe("");
     expect(values.type).toBe("CONTRACT");
+  });
+});
+
+describe("signature templates", () => {
+  const signature = (overrides: Partial<DocumentTemplateFormValues> = {}) =>
+    proposal({ type: "SIGNATURE", ...overrides });
+
+  test("a signature is a template type", () => {
+    expect(messages(signature())).toEqual({});
+  });
+
+  test("a signature takes its HTML without a PDF", () => {
+    expect(messages(signature({ htmlFile: html }))).toEqual({});
+    expect(toDocumentTemplateFiles(signature({ htmlFile: html }))).toEqual({
+      html,
+      pdf: null,
+    });
+  });
+
+  test("a signature still takes a PDF next to its HTML", () => {
+    expect(messages(signature({ htmlFile: html, pdfFile: pdf }))).toEqual({});
+    expect(toDocumentTemplateFiles(signature({ htmlFile: html, pdfFile: pdf }))).toEqual({
+      html,
+      pdf,
+    });
+  });
+
+  test("a PDF alone still needs the HTML", () => {
+    expect(messages(signature({ pdfFile: pdf }))).toEqual({
+      htmlFile: "t:errors.htmlFileRequired",
+    });
+  });
+
+  test("an HTML alone over 12 MB is refused", () => {
+    const big = new File([new Uint8Array(12 * 1024 * 1024 + 1)], "big.html", {
+      type: "text/html",
+    });
+    expect(messages(signature({ htmlFile: big }))).toEqual({ pdfFile: "t:errors.filesTooLarge" });
+  });
+
+  test("documents never offer the signature type", () => {
+    expect(DOCUMENT_TYPES).not.toContain("SIGNATURE");
+    expect(DOCUMENT_TYPES).toHaveLength(DocumentTypeSchema.options.length - 1);
+  });
+});
+
+describe("documentFilesFormData", () => {
+  test("a signature upload leaves the PDF part out", () => {
+    const body = documentFilesFormData({ html, pdf: null });
+    expect(body.get("html")).toBeInstanceOf(Blob);
+    expect(body.has("pdf")).toBe(false);
+  });
+
+  test("a full upload sends both parts with their media types", () => {
+    const body = documentFilesFormData({ html, pdf });
+    expect((body.get("html") as Blob).type).toStartWith("text/html");
+    expect((body.get("pdf") as Blob).type).toBe("application/pdf");
   });
 });
 

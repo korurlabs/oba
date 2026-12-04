@@ -17,6 +17,7 @@ public final class SprintControllerResponseConstant {
     public static final String RESPONSE_SPRINT_DELETED = "Sprint deleted successfully";
     public static final String RESPONSE_SPRINT_RETRIEVED = "Sprint retrieved successfully";
     public static final String RESPONSE_SPRINT_LIST_RETRIEVED = "Sprints retrieved successfully";
+    public static final String RESPONSE_ACTIVE_SPRINT_LIST_RETRIEVED = "Active sprints retrieved successfully";
     public static final String RESPONSE_SPRINT_CHILD_BOARDS_RETRIEVED = "Sprint child boards retrieved successfully";
     public static final String RESPONSE_SPRINT_START_PREVIEW_RETRIEVED = "Sprint start preview retrieved successfully";
     public static final String RESPONSE_SPRINT_STARTED = "Sprint started successfully";

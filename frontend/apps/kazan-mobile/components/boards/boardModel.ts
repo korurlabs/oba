@@ -30,8 +30,9 @@ function byName(a: { name: string }, b: { name: string }): number {
 }
 
 /**
- * The board order the user arranged in Kazan web's sidebar, kept in
- * `userPreferences.sidebar`: top-level boards, and child boards per parent.
+ * The board order the user arranged in Kazan web's sidebar, kept per
+ * organization in `userPreferences.kazanSidebar`: top-level boards, and child
+ * boards per parent.
  */
 export interface SavedBoardOrder {
   boardOrder: readonly string[];
@@ -86,6 +87,24 @@ export function flattenBoardTree(
   };
   for (const board of sortSiblings(tree, order?.boardOrder ?? [])) visit(board, 0, null);
   return rows;
+}
+
+/**
+ * The reader's role on each board of the tree, children included, as the
+ * board list states it. A board the list gives no role field for (a server
+ * from before the field) is missing, so its role is read elsewhere; null is a
+ * board the server says the reader holds no role on.
+ */
+export function boardRolesOfTree(tree: readonly BoardTreeItem[]): Map<string, string | null> {
+  const roles: Map<string, string | null> = new Map();
+  const visit = (boards: readonly BoardTreeItem[]): void => {
+    for (const board of boards) {
+      if (board.currentUserRole !== undefined) roles.set(board.id, board.currentUserRole);
+      visit(board.childBoards ?? []);
+    }
+  };
+  visit(tree);
+  return roles;
 }
 
 /** Rows whose name or key contains the query, ignoring case; every row for a blank query. */

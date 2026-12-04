@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<title>E-mailhandtekening Jan Jansen</title>
+<!-- A preview page around the signature table, as a signature generator writes it. -->
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600&display=swap");
+  body { margin: 0; font-family: "Alexandria", system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Jan Jansen</h1>
+  <div class="preview">
+<table id="signature" role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="border-collapse:collapse;width:600px;border:1px solid #e2ecf7;background-color:#f1f7ff;font-family:'Segoe UI', Arial, Helvetica, sans-serif;" bgcolor="#f1f7ff">
+  <tr><td colspan="2" height="3" bgcolor="#4aa3ff" style="padding:0;height:3px;font-size:0;line-height:3px;mso-line-height-rule:exactly;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" width="600" height="3" alt="" style="display:block;border:0;"></td></tr>
+  <tr>
+    <td width="190" valign="top" style="width:190px;padding:0;"><a href="https://example.com" style="text-decoration:none;"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" width="189" height="112" alt="Example" style="display:block;border:0;"></a></td>
+    <td valign="middle" style="padding:18px 24px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+        <tr><td style="font-family:Consolas, 'Courier New', monospace;font-size:8px;color:#2f8fe9;">// CONSULTANCY</td></tr>
+        <tr><td style="font-size:20px;font-weight:bold;color:#16273a;">Jan Jansen</td></tr>
+        <tr><td style="font-size:13px;color:#2f4f6a;">Director &middot; Sales</td></tr>
+      </table>
+    </td>
+  </tr>
+  <tr>
+    <!-- The phone sits in the logo's column. -->
+    <td width="190" style="padding:10px 24px;font-size:12px;"><span style="color:#2f8fe9;">T&nbsp;&nbsp;</span><a href="tel:+31201234567" style="color:#2f4f6a;text-decoration:none;">020 123 4567</a></td>
+    <td style="padding:10px 24px;font-size:12px;"><span style="color:#2f8fe9;">E&nbsp;&nbsp;</span><a href="mailto:jan@example.com" style="color:#2f4f6a;">jan@example.com</a></td>
+  </tr>
+</table>
+  </div>
+  <div class="actions">
+    <a class="button primary" href="signature-jan-jansen.zip" download="Example - Jan Jansen.zip">Download</a>
+    <button type="button" class="button secondary" id="copy">Kopieer</button>
+  </div>
+</main>
+<script>
+  document.getElementById("copy").addEventListener("click", () => document.execCommand("copy"));
+</script>
+</body>
+</html>

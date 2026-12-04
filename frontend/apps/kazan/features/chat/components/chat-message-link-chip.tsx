@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Hash, MessageSquareText } from "lucide-react";
 import { useRouter } from "@oba/shared/libs/i18n/navigation";
 import { cn } from "@oba/ui/lib/utils";
-import { UserAvatar, getDisplayName } from "@/components/ui/user-avatar";
+import { getDisplayName } from "@/components/ui/user-avatar";
 import { useChatChannels, useChatOpenChannelId } from "../hooks/use-chat-channels";
 import { useChatParams } from "../hooks/use-chat-params";
 import { useChatMessage, useChatThread } from "../hooks/use-chat-messages";
@@ -13,6 +13,7 @@ import type { ChatMessageLink, ChatMessageLinkChannel } from "../lib/chat-messag
 import { chatMessageSnippet } from "../lib/chat-message-text";
 import { chatChannelPath } from "../lib/chat-route";
 import type { ChatChannelResponse } from "../schemas";
+import { ChatUserAvatar } from "./chat-user-avatar";
 
 /** About one line of the linked message. */
 const SNIPPET_LENGTH = 80;
@@ -109,7 +110,8 @@ export function ChatMessageLinkPreview({ link, onJump }: ChatMessageLinkPreviewP
   const body = (
     <>
       <MessageSquareText className="size-3.5 shrink-0" aria-hidden />
-      <UserAvatar
+      <ChatUserAvatar
+        userId={author?.userId}
         user={{
           firstName: author?.firstName ?? undefined,
           lastName: author?.lastName ?? undefined,

@@ -364,6 +364,7 @@ function RelatedTicketPicker({
       title={t("relatedTicketsPickerTitle")}
       description={t("relatedTicketsPickerDescription")}
       saveFiltersTooltip={t("relatedTicketsSaveFilters")}
+      saveColumnsTooltip={t("relatedTicketsSaveColumns")}
     />
   );
 }

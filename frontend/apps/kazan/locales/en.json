@@ -335,7 +335,9 @@
       "inBacklog": "In Backlog",
       "labels": "Labels",
       "project": "Project",
-      "progress": "Progress"
+      "progress": "Progress",
+      "weight": "Weight",
+      "createdBy": "Created By"
     },
     "bulkMove": {
       "title": "Move Selected Tickets",
@@ -1006,6 +1008,10 @@
       "noAccess": "No Kazan access",
       "noAccessHint": "No Kazan access. An owner or admin can grant Kazan in Ulak.",
       "refused": "This member has no Kazan access. An owner or admin can grant Kazan in Ulak."
+    },
+    "presence": {
+      "online": "Online",
+      "offline": "Offline"
     }
   },
   "sidebar": {
@@ -1308,7 +1314,7 @@
       "pickerTitle": "Tickets",
       "pickerDescription": "Tick the tickets for your update. The list starts with your saved filters, or with your own tickets if none are saved; every filter can be changed.",
       "saveFiltersTooltip": "Save these filters for the update ticket list",
-      "progressColumn": "Progress",
+      "saveColumnsTooltip": "Save these columns for the update ticket list",
       "ticketsLoadError": "The tickets could not be loaded.",
       "selectedTitle": "Selected tickets",
       "selectedCount": "{count} of {max}",
@@ -1732,7 +1738,8 @@
       "notSent": "Not sent",
       "tooFast": "You are sending messages too fast. Wait a moment and try again.",
       "retry": "Retry",
-      "discard": "Delete"
+      "discard": "Delete",
+      "forwarded": "Forwarded"
     },
     "reply": {
       "deleted": "Original message was deleted",
@@ -1987,7 +1994,8 @@
       "copyLink": "Copy message link",
       "edit": "Edit message",
       "delete": "Delete message",
-      "sheetTitle": "Message actions"
+      "sheetTitle": "Message actions",
+      "forward": "Forward"
     },
     "deleteMessage": {
       "title": "Delete message",
@@ -2159,6 +2167,138 @@
         "notAllowed": "Only an owner or admin of the organization can do this.",
         "noKazanAccess": "Everyone you add must have Kazan access. An owner or admin can grant Kazan in Ulak."
       }
+    },
+    "forward": {
+      "title": "Forward message",
+      "description": "Send a copy to up to {max} chats. It shows you as the sender and does not say where it came from.",
+      "search": "Search chats",
+      "loading": "Loading chats…",
+      "empty": "No chats match.",
+      "listLabel": "Chats",
+      "selected": "{count} of {max} selected",
+      "send": "Forward",
+      "sent": "{count, plural, one {Forwarded to # chat} other {Forwarded to # chats}}"
+    },
+    "system": {
+      "you": "you",
+      "groupCreated": "{actor} created the group",
+      "groupCreatedByMe": "You created the group",
+      "membersAdded": "{actor} added {names}",
+      "membersAddedByMe": "You added {names}",
+      "memberRemoved": "{actor} removed {names}",
+      "memberRemovedByMe": "You removed {names}",
+      "memberLeft": "{actor} left",
+      "meLeft": "You left",
+      "groupRenamed": "{actor} renamed the group to “{name}”",
+      "groupRenamedByMe": "You renamed the group to “{name}”",
+      "groupNameRemoved": "{actor} removed the group name",
+      "groupNameRemovedByMe": "You removed the group name",
+      "ownerChanged": "{names} is now the owner",
+      "meOwner": "You are now the owner"
+    },
+    "direct": {
+      "bubble": "Messages",
+      "bubbleUnread": "{count, plural, one {Messages, # unread} other {Messages, # unread}}",
+      "bubbleHint": "Messages. Drag to move; Alt and the arrow keys move it too.",
+      "panelLabel": "Direct messages",
+      "title": "Messages",
+      "back": "Back",
+      "close": "Close",
+      "newMessage": "New message",
+      "search": "Search people or messages",
+      "listLabel": "Conversations",
+      "loading": "Loading…",
+      "loadError": "Messages could not be loaded.",
+      "retry": "Retry",
+      "emptyTitle": "No messages yet",
+      "emptyDescription": "Message a teammate, or start a group.",
+      "noMatch": "No conversations match.",
+      "noMessagesYet": "No messages yet",
+      "attachment": "Sent an attachment",
+      "previewMine": "You: {text}",
+      "previewFrom": "{name}: {text}",
+      "rowUnread": "{title}, {count, plural, one {# unread message} other {# unread messages}}",
+      "unknownMember": "unknown member",
+      "titleMore": "{names} +{count}",
+      "emptyGroup": "Empty group",
+      "gone": "This conversation is no longer available.",
+      "backToInbox": "Back to messages",
+      "memberCount": "{count, plural, one {# member} other {# members}}",
+      "info": "Group info",
+      "logLabel": "Messages with {title}",
+      "sayHi": "Say hi to {name}.",
+      "composerPlaceholder": "Message {name}",
+      "addPeople": "Add people",
+      "add": "Add",
+      "createGroup": "Create group",
+      "startChat": "Chat",
+      "peopleSearch": "Search people",
+      "pickerHint": "Pick one person for a direct message, or more for a group.",
+      "peopleLabel": "People",
+      "noPeople": "Nobody matches.",
+      "cannotMessage": "Cannot be messaged",
+      "groupNamePlaceholder": "Group name (optional)",
+      "groupName": "Group name",
+      "groupFull": "A group has at most {max} people.",
+      "selected": "{count, plural, =0 {Nobody selected} one {# selected} other {# selected}}",
+      "added": "{count, plural, one {# person added} other {# people added}}",
+      "saveName": "Save name",
+      "rename": "Rename group",
+      "memberCountOf": "{count} of {max} people",
+      "members": "Members",
+      "me": "{name} (you)",
+      "owner": "Owner",
+      "remove": "Remove {name}",
+      "leave": "Leave group",
+      "delete": "Delete group",
+      "removeTitle": "Remove {name}?",
+      "deleteTitle": "Delete this group?",
+      "leaveTitle": "Leave this group?",
+      "removeBody": "{name} will no longer see this group or its messages.",
+      "deleteBody": "The group and its messages are removed for everyone.",
+      "leaveOwnerBody": "You will no longer see its messages. The member who has been in it longest becomes its owner.",
+      "leaveBody": "You will no longer see its messages.",
+      "cancel": "Cancel",
+      "removeConfirm": "Remove",
+      "removed": "{name} was removed",
+      "left": "You left the group",
+      "deleted": "Group deleted",
+      "start": "Start of the conversation",
+      "composerPlaceholderGroup": "Message {name}",
+      "pin": "Pin to the top bar",
+      "unpin": "Unpin from the top bar",
+      "sectionConversations": "Conversations",
+      "sectionPeople": "People",
+      "sectionMessages": "Messages",
+      "searching": "Searching…",
+      "searchError": "Messages could not be searched.",
+      "noMessageMatch": "No messages match.",
+      "messagePerson": "Message {name}",
+      "openMessage": "Open the message in {title}",
+      "you": "You"
+    },
+    "userCard": {
+      "unknown": "Unknown member",
+      "you": "{name} (you)",
+      "online": "Online",
+      "offline": "Offline",
+      "formerMember": "No longer a member",
+      "message": "Message {name}",
+      "quickMessage": "Send a quick message",
+      "send": "Send",
+      "role": {
+        "OWNER": "Owner",
+        "ADMIN": "Admin",
+        "MEMBER": "Member",
+        "GUEST": "Guest"
+      }
+    },
+    "receipts": {
+      "sent": "Sent",
+      "readBy": "Read by {read} of {total}",
+      "readByAll": "Read by everyone",
+      "readHeading": "Read",
+      "notReadYet": "Not read yet"
     }
   },
   "pullRequests": {
@@ -2179,8 +2319,10 @@
     },
     "filters": {
       "status": "Status",
+      "reviewer": "Reviewer",
+      "reviewersUnavailable": "The members could not be loaded.",
       "empty": "No pull requests match these filters.",
-      "emptyDescription": "Choose other statuses or another person in the filters."
+      "emptyDescription": "Choose other statuses, another person or other reviewers in the filters."
     },
     "states": {
       "OPEN": "Open",
@@ -2251,6 +2393,7 @@
       "relatedTicketsPickerTitle": "Tickets",
       "relatedTicketsPickerDescription": "Tick the tickets this pull request relates to. The list starts with your saved filters, or with your own tickets if none are saved; every filter can be changed.",
       "relatedTicketsSaveFilters": "Save these filters for the pull request ticket list",
+      "relatedTicketsSaveColumns": "Save these columns for the pull request ticket list",
       "relatedTicketsEmpty": "No related ticket yet. Tick tickets in the list.",
       "relatedTicketNoAccessHint": "You are no longer a member of this ticket's board, or the ticket was deleted. It keeps its stored key and title, and you can remove it.",
       "loadError": "The share could not be loaded.",

@@ -77,6 +77,10 @@ public class BoardQueryServiceImpl implements BoardQueryService {
                 .map(Board::getId)
                 .collect(Collectors.toSet());
 
+        // The reader's role on each board, read once, so a client needs no member list per board.
+        Map<UUID, BoardMemberRole> rolesByBoardId =
+                boardMemberQueryService.getMemberRolesByBoardId(user.getId(), organizationId);
+
         if (Boolean.TRUE.equals(request.getIncludeChildren())) {
             // Build parent-child hierarchy: group child boards under their parents,
             // only including children the user is explicitly a member of.
@@ -97,6 +101,7 @@ public class BoardQueryServiceImpl implements BoardQueryService {
             List<BoardListWithChildrenResponse> topLevelBoards = allMemberBoards.stream()
                     .filter(board -> !nestedChildIds.contains(board.getId()))
                     .map(boardMapper::toListWithChildrenResponse)
+                    .map(response -> response.withCurrentUserRoles(rolesByBoardId))
                     .toList();
 
             Page<BoardListWithChildrenResponse> boards = paginateList(topLevelBoards, request);
@@ -108,7 +113,7 @@ public class BoardQueryServiceImpl implements BoardQueryService {
         List<BoardListWithChildrenResponse> flatBoards = allMemberBoards.stream()
                 .map(board -> {
                     board.setChildBoards(null);
-                    return boardMapper.toListWithChildrenResponse(board);
+                    return boardMapper.toListWithChildrenResponse(board).withCurrentUserRoles(rolesByBoardId);
                 })
                 .toList();
 

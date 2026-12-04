@@ -24,6 +24,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelPurpose;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelType;
 import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
+import com.korur.oba.apps.kazan.chat.enums.ChatDirectKind;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 
 /**
@@ -100,4 +101,19 @@ public class ChatChannel extends SoftDeleteBaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "visibility", nullable = false)
     private ChatChannelVisibility visibility;
+
+    /**
+     * ONE_TO_ONE or GROUP for a {@link ChatChannelVisibility#DIRECT} channel; null for any other.
+     */
+    @Enumerated(EnumType.STRING)
+    @JdbcType(PostgreSQLEnumJdbcType.class)
+    @Column(name = "direct_kind", nullable = true, updatable = false)
+    private ChatDirectKind directKind;
+
+    /**
+     * The two user IDs of a ONE_TO_ONE conversation, sorted and joined by a
+     * colon, unique among the organization's live channels; null otherwise.
+     */
+    @Column(name = "direct_key", length = 80, nullable = true, updatable = false)
+    private String directKey;
 }

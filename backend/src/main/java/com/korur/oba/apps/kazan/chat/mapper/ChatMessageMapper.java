@@ -216,6 +216,9 @@ public interface ChatMessageMapper {
     @Mapping(target = "thread", source = "parts.thread")
     @Mapping(target = "dailyUpdate", source = "parts.dailyUpdate")
     @Mapping(target = "pullRequestShare", source = "parts.pullRequestShare")
+    @Mapping(target = "systemEvent", source = "message.systemEvent")
+    @Mapping(target = "systemUserIds", source = "message.systemUserIds")
+    @Mapping(target = "forwarded", source = "message.forwarded")
     @Mapping(target = "users", source = "parts.users")
     @Mapping(target = "version", source = "message.updatedAt")
     ChatMessageResponse toResponse(ChatMessage message, ChatMessageParts parts);
@@ -259,6 +262,9 @@ public interface ChatMessageMapper {
     @Mapping(target = "thread", source = "parts.thread")
     @Mapping(target = "dailyUpdate", ignore = true)
     @Mapping(target = "pullRequestShare", ignore = true)
+    @Mapping(target = "systemEvent", ignore = true)
+    @Mapping(target = "systemUserIds", expression = "java(java.util.List.of())")
+    @Mapping(target = "forwarded", constant = "false")
     @Mapping(target = "users", source = "parts.users")
     @Mapping(target = "version", source = "version")
     ChatMessageResponse toPlaceholderResponse(UUID messageId, UUID organizationId, UUID channelId, Instant createdAt,

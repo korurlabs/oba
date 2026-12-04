@@ -28,9 +28,12 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backlog.entity.Backlog;
@@ -234,6 +237,20 @@ public class TicketQueryServiceImpl implements TicketQueryService {
                 });
 
         return ticketMapper.toAllTicketListResponse(ticket);
+    }
+
+    @Override
+    public List<AllTicketListResponse> listTicketsByKeys(UUID userId, UUID organizationId, List<String> keys) {
+        // Same scoping as the single key lookup; a key the user cannot read is simply absent.
+        Map<String, Ticket> ticketsByKey = getAccessibleTicketsByKeys(userId, organizationId, keys).stream()
+                .collect(Collectors.toMap(Ticket::getKey, Function.identity(), (first, second) -> first));
+        // The caller lists the tickets in its own order, so they come back in the order asked.
+        return keys.stream()
+                .distinct()
+                .map(ticketsByKey::get)
+                .filter(Objects::nonNull)
+                .map(ticketMapper::toAllTicketListResponse)
+                .toList();
     }
 
     @Override

@@ -93,6 +93,30 @@ class ChatSendRateLimiterUnitTest {
         assertThatCode(() -> sendTimes(userId, 5)).doesNotThrowAnyException();
     }
 
+    @Test
+    void severalSendsAtOnce_takeTheirSlotsTogether() {
+        // Arrange
+        UUID userId = UUID.randomUUID();
+        limiter.acquire(userId, 4);
+
+        // Act & Assert: one slot is left
+        assertThatCode(() -> limiter.acquire(userId)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> limiter.acquire(userId)).isInstanceOf(TooManyRequestsException.class);
+    }
+
+    @Test
+    void severalSendsWithTooFewSlots_areRefusedWholeAndTakeNone() {
+        // Arrange
+        UUID userId = UUID.randomUUID();
+        sendTimes(userId, 1);
+
+        // Act: five at once do not fit next to the one send
+        assertThatThrownBy(() -> limiter.acquire(userId, 5)).isInstanceOf(TooManyRequestsException.class);
+
+        // Assert: the refused five took no slot, so the four that are left still pass
+        assertThatCode(() -> limiter.acquire(userId, 4)).doesNotThrowAnyException();
+    }
+
     /**
      * A clock the test moves forward by hand.
      */

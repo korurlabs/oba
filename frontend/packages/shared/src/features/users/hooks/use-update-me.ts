@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { getSession, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { usersApi, type UserMeResponse } from "../api";
 import type { UserUpdate } from "../schema";
+import { getClientSession } from "../../../libs/auth/client-session";
 
 const KEYS = {
   all: ["users"] as const,
@@ -34,7 +35,7 @@ export function useUpdateMe() {
 
   return useMutation({
     mutationFn: async (data: UserUpdate): Promise<UserMeResponse> => {
-      const current = await getSession({ broadcast: false });
+      const current = await getClientSession();
       const response = await usersApi.updateMe(
         current?.accessToken ?? session?.accessToken,
         data,

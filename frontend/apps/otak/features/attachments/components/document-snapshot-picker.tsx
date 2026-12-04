@@ -7,7 +7,11 @@ import { SelectFieldStandalone, type SelectOption } from "@oba/shared/features/f
 import { Button } from "@oba/ui/sky/button";
 import { NativeSelect } from "@oba/ui/sky/field";
 import { FilterLabel } from "@oba/ui/sky/filter-label";
-import { DocumentTypeSchema, type DocumentType } from "@/features/document-templates/schemas";
+import {
+  DOCUMENT_TYPES,
+  DocumentTypeSchema,
+  type DocumentType,
+} from "@/features/document-templates/schemas";
 import { documentErrorText } from "@/features/documents/lib/document-error";
 import { useAttachDocumentSnapshot } from "../hooks/use-document-snapshots";
 import { useSnapshotDocumentOptions } from "../hooks/use-snapshot-document-options";
@@ -60,7 +64,8 @@ export function DocumentSnapshotPicker({ mailId, relationId }: DocumentSnapshotP
 
   const typeOptions = useMemo(
     () =>
-      DocumentTypeSchema.options.map((value) => ({ value, label: tTemplates(`types.${value}`) })),
+      // A document is never a signature, which only the templates know.
+      DOCUMENT_TYPES.map((value) => ({ value, label: tTemplates(`types.${value}`) })),
     [tTemplates]
   );
 
