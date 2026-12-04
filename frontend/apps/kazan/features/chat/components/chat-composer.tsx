@@ -42,6 +42,7 @@ import { CHAT_TYPING_DESTINATION } from "../lib/chat-realtime";
 import { chatComposerKeymap } from "../lib/chat-shortcuts";
 import { chatMessagePlainText } from "../lib/chat-message-text";
 import { chatUserDisplayName } from "../lib/render-chat-markdown";
+import { prepareChatFiles } from "../lib/chat-image-prep";
 import {
   CHAT_ERROR_CODES,
   CHAT_MAX_FILES,
@@ -753,8 +754,14 @@ function ChatComposerEditor({
 
   // ── Files ──
 
+  // Images being compressed; the message waits for them, so none is sent without its files.
+  const [preparing, setPreparing] = useState(0);
   const addFiles = useCallback((added: File[]) => {
-    if (added.length > 0) setFiles((current) => [...current, ...added]);
+    if (added.length === 0) return;
+    setPreparing((count) => count + 1);
+    void prepareChatFiles(added)
+      .then((prepared) => setFiles((current) => [...current, ...prepared]))
+      .finally(() => setPreparing((count) => count - 1));
   }, []);
   useEffect(() => {
     addFilesRef.current = addFiles;
@@ -838,7 +845,7 @@ function ChatComposerEditor({
   // An edit names its message; a new message needs the readable open channel, unknown while the channels load.
   const canSubmit = editing
     ? issues.every((code) => code === "chat.composer.empty") && (!blank || editKeepsFiles)
-    : issues.length === 0 && !!channelId;
+    : issues.length === 0 && !!channelId && preparing === 0;
 
   const tooFast = outbox.some(
     (row) => row.status === "failed" && row.errorCode === CHAT_ERROR_CODES.rateLimited,
