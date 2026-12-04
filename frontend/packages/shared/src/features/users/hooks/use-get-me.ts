@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { usersApi } from "../api";
-import { getSession, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
+import { getClientSession } from "../../../libs/auth/client-session";
 
 /**
  * Re-exported so server components can call the EXACT same api function the
@@ -39,7 +40,7 @@ export function useGetMe() {
   return useQuery({
     queryKey: USERS_KEYS.me,
     queryFn: async () => {
-      const current = await getSession({ broadcast: false });
+      const current = await getClientSession();
       const response = await usersApi.getMe(current?.accessToken ?? session?.accessToken);
       if (response.success !== true || !response.data) {
         const error = new Error(

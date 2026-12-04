@@ -1,5 +1,6 @@
 import type { Session } from "next-auth";
 import { getSession } from "next-auth/react";
+import { forgetSessionReadInFlight } from "./client-session";
 import { AuthError } from "./types";
 
 /**
@@ -144,5 +145,8 @@ async function runRecovery(readSession: SessionReader): Promise<SessionRecoveryO
   // window at once.
   lastRefreshedAt = Date.now();
   lastExpiredAt = 0;
+  // The request is retried with the token read again: a read that began before
+  // the refresh would still give the refused one.
+  forgetSessionReadInFlight();
   return "refreshed";
 }
