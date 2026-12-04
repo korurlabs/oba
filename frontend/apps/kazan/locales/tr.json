@@ -335,7 +335,9 @@
       "inBacklog": "Backlog'da",
       "labels": "Etiketler",
       "project": "Proje",
-      "progress": "İlerleme"
+      "progress": "İlerleme",
+      "weight": "Ağırlık",
+      "createdBy": "Oluşturan"
     },
     "bulkMove": {
       "title": "Seçili Biletleri Taşı",
@@ -1006,6 +1008,10 @@
       "noAccess": "Kazan erişimi yok",
       "noAccessHint": "Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir.",
       "refused": "Bu üyenin Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
+    },
+    "presence": {
+      "online": "Çevrimiçi",
+      "offline": "Çevrimdışı"
     }
   },
   "sidebar": {
@@ -1308,7 +1314,7 @@
       "pickerTitle": "Biletler",
       "pickerDescription": "Güncellemen için biletleri işaretle. Liste kayıtlı filtrelerinle, kayıtlı filtre yoksa kendi biletlerinle başlar; her filtre değiştirilebilir.",
       "saveFiltersTooltip": "Bu filtreleri güncelleme bilet listesi için kaydet",
-      "progressColumn": "İlerleme",
+      "saveColumnsTooltip": "Bu sütunları güncelleme bilet listesi için kaydet",
       "ticketsLoadError": "Biletler yüklenemedi.",
       "selectedTitle": "Seçilen biletler",
       "selectedCount": "{count} / {max}",
@@ -2387,6 +2393,7 @@
       "relatedTicketsPickerTitle": "Biletler",
       "relatedTicketsPickerDescription": "Bu pull request'in ilgili olduğu biletleri işaretleyin. Liste kayıtlı filtrelerinizle, kayıtlı filtre yoksa kendi biletlerinizle başlar; her filtre değiştirilebilir.",
       "relatedTicketsSaveFilters": "Bu filtreleri pull request bilet listesi için kaydet",
+      "relatedTicketsSaveColumns": "Bu sütunları pull request bilet listesi için kaydet",
       "relatedTicketsEmpty": "Henüz ilgili bilet yok. Listeden bilet işaretleyin.",
       "relatedTicketNoAccessHint": "Artık bu biletin panosunun üyesi değilsiniz ya da bilet silindi. Kayıtlı anahtarını ve başlığını korur; kaldırabilirsiniz.",
       "loadError": "Paylaşım yüklenemedi.",

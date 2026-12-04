@@ -335,7 +335,9 @@
       "inBacklog": "In Backlog",
       "labels": "Labels",
       "project": "Project",
-      "progress": "Voortgang"
+      "progress": "Voortgang",
+      "weight": "Gewicht",
+      "createdBy": "Aangemaakt door"
     },
     "bulkMove": {
       "title": "Geselecteerde Tickets Verplaatsen",
@@ -1006,6 +1008,10 @@
       "noAccess": "Geen toegang tot Kazan",
       "noAccessHint": "Geen toegang tot Kazan. Een eigenaar of beheerder kan Kazan toekennen in Ulak.",
       "refused": "Dit lid heeft geen toegang tot Kazan. Een eigenaar of beheerder kan Kazan toekennen in Ulak."
+    },
+    "presence": {
+      "online": "Online",
+      "offline": "Offline"
     }
   },
   "sidebar": {
@@ -1308,7 +1314,7 @@
       "pickerTitle": "Tickets",
       "pickerDescription": "Vink de tickets voor je update aan. De lijst begint met je opgeslagen filters, of met je eigen tickets als er geen zijn opgeslagen; elk filter kan worden aangepast.",
       "saveFiltersTooltip": "Deze filters opslaan voor de ticketlijst van updates",
-      "progressColumn": "Voortgang",
+      "saveColumnsTooltip": "Deze kolommen opslaan voor de ticketlijst van updates",
       "ticketsLoadError": "De tickets konden niet worden geladen.",
       "selectedTitle": "Geselecteerde tickets",
       "selectedCount": "{count} van {max}",
@@ -2387,6 +2393,7 @@
       "relatedTicketsPickerTitle": "Tickets",
       "relatedTicketsPickerDescription": "Vink de tickets aan waar deze pull request bij hoort. De lijst begint met je opgeslagen filters, of met je eigen tickets als er geen zijn opgeslagen; elk filter kan worden aangepast.",
       "relatedTicketsSaveFilters": "Deze filters opslaan voor de ticketlijst van pull requests",
+      "relatedTicketsSaveColumns": "Deze kolommen opslaan voor de ticketlijst van pull requests",
       "relatedTicketsEmpty": "Nog geen gerelateerd ticket. Vink tickets aan in de lijst.",
       "relatedTicketNoAccessHint": "Je bent geen lid meer van het bord van dit ticket, of het ticket is verwijderd. Het behoudt zijn opgeslagen sleutel en titel, en je kunt het verwijderen.",
       "loadError": "De gedeelde pull request kon niet worden geladen.",
