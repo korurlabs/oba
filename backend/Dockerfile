@@ -14,6 +14,12 @@
 ARG BASE_IMAGE=docker.io/library/eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89
 FROM ${BASE_IMAGE}
 
+# The pinned base image is not rebuilt each time Alpine publishes a security
+# fix, so its packages fall behind (busybox, OpenSSL). Upgrading them here gives
+# every build the current Alpine fixes; the digest pin still fixes the Java or
+# Node.js release.
+RUN apk upgrade --no-cache
+
 WORKDIR /app
 
 COPY ./target/*.jar oba-api.jar

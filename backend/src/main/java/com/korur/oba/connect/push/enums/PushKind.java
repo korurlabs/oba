@@ -23,6 +23,9 @@ public enum PushKind {
     // A pull request share that asks the user for a review.
     REVIEW,
 
+    // A message in one of the user's direct messages or group chats.
+    DIRECT,
+
     // A reminder from a colleague to post today's daily update.
     NUDGE,
 

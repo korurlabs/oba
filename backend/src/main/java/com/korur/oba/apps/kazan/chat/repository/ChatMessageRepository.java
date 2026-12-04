@@ -163,6 +163,10 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      *                       share entries whose live share has one of pullRequestStatuses
      * @param pullRequestStatuses status names to keep when anyPullRequestStatus is false; never empty,
      *                       because a native IN list cannot be empty
+     * @param anyReviewer     true applies no reviewer filter; false keeps only pull request
+     *                       share entries whose live share names one of reviewerIds as a reviewer
+     * @param reviewerIds     reviewers to keep when anyReviewer is false; never empty,
+     *                       because a native IN list cannot be empty
      * @param limit          maximum number of rows
      * @return up to limit messages, oldest first
      */
@@ -178,6 +182,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                              WHERE s.id = m.pull_request_share_id
                                                                AND s.deleted = false
                                                                AND CAST(s.status AS text) IN (:pullRequestStatuses)))
+                       AND (:anyReviewer OR EXISTS (SELECT 1 FROM kazan.pull_request_shares s
+                                                             JOIN kazan.pull_request_share_reviewers r ON r.share_id = s.id
+                                                             WHERE s.id = m.pull_request_share_id
+                                                               AND s.deleted = false
+                                                               AND r.user_id IN (:reviewerIds)))
                        AND m.thread_id IS NULL
                        AND m.deleted = false
                      ORDER BY m.created_at DESC, m.id DESC
@@ -193,6 +202,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                              WHERE s.id = m.pull_request_share_id
                                                                AND s.deleted = false
                                                                AND CAST(s.status AS text) IN (:pullRequestStatuses)))
+                       AND (:anyReviewer OR EXISTS (SELECT 1 FROM kazan.pull_request_shares s
+                                                             JOIN kazan.pull_request_share_reviewers r ON r.share_id = s.id
+                                                             WHERE s.id = m.pull_request_share_id
+                                                               AND s.deleted = false
+                                                               AND r.user_id IN (:reviewerIds)))
                        AND m.deleted = true
                      ORDER BY m.created_at DESC, m.id DESC
                      LIMIT :limit)
@@ -208,6 +222,8 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                 @Param("authorId") UUID authorId,
                                                 @Param("anyPullRequestStatus") boolean anyPullRequestStatus,
                                                 @Param("pullRequestStatuses") Collection<String> pullRequestStatuses,
+                                                @Param("anyReviewer") boolean anyReviewer,
+                                                @Param("reviewerIds") Collection<UUID> reviewerIds,
                                                 @Param("limit") int limit);
 
     /**
@@ -221,6 +237,10 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      * @param anyPullRequestStatus true applies no status filter; false keeps only pull request
      *                        share entries whose live share has one of pullRequestStatuses
      * @param pullRequestStatuses status names to keep when anyPullRequestStatus is false; never empty,
+     *                        because a native IN list cannot be empty
+     * @param anyReviewer     true applies no reviewer filter; false keeps only pull request
+     *                        share entries whose live share names one of reviewerIds as a reviewer
+     * @param reviewerIds     reviewers to keep when anyReviewer is false; never empty,
      *                        because a native IN list cannot be empty
      * @param cursorCreatedAt created_at of the cursor message
      * @param cursorId        ID of the cursor message
@@ -239,6 +259,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                              WHERE s.id = m.pull_request_share_id
                                                                AND s.deleted = false
                                                                AND CAST(s.status AS text) IN (:pullRequestStatuses)))
+                       AND (:anyReviewer OR EXISTS (SELECT 1 FROM kazan.pull_request_shares s
+                                                             JOIN kazan.pull_request_share_reviewers r ON r.share_id = s.id
+                                                             WHERE s.id = m.pull_request_share_id
+                                                               AND s.deleted = false
+                                                               AND r.user_id IN (:reviewerIds)))
                        AND m.thread_id IS NULL
                        AND m.deleted = false
                        AND (m.created_at, m.id) < (:cursorCreatedAt, :cursorId)
@@ -255,6 +280,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                              WHERE s.id = m.pull_request_share_id
                                                                AND s.deleted = false
                                                                AND CAST(s.status AS text) IN (:pullRequestStatuses)))
+                       AND (:anyReviewer OR EXISTS (SELECT 1 FROM kazan.pull_request_shares s
+                                                             JOIN kazan.pull_request_share_reviewers r ON r.share_id = s.id
+                                                             WHERE s.id = m.pull_request_share_id
+                                                               AND s.deleted = false
+                                                               AND r.user_id IN (:reviewerIds)))
                        AND m.deleted = true
                        AND (m.created_at, m.id) < (:cursorCreatedAt, :cursorId)
                      ORDER BY m.created_at DESC, m.id DESC
@@ -271,6 +301,8 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                 @Param("authorId") UUID authorId,
                                                 @Param("anyPullRequestStatus") boolean anyPullRequestStatus,
                                                 @Param("pullRequestStatuses") Collection<String> pullRequestStatuses,
+                                                @Param("anyReviewer") boolean anyReviewer,
+                                                @Param("reviewerIds") Collection<UUID> reviewerIds,
                                                 @Param("cursorCreatedAt") Instant cursorCreatedAt,
                                                 @Param("cursorId") UUID cursorId,
                                                 @Param("limit") int limit);
@@ -286,6 +318,10 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      * @param anyPullRequestStatus true applies no status filter; false keeps only pull request
      *                        share entries whose live share has one of pullRequestStatuses
      * @param pullRequestStatuses status names to keep when anyPullRequestStatus is false; never empty,
+     *                        because a native IN list cannot be empty
+     * @param anyReviewer     true applies no reviewer filter; false keeps only pull request
+     *                        share entries whose live share names one of reviewerIds as a reviewer
+     * @param reviewerIds     reviewers to keep when anyReviewer is false; never empty,
      *                        because a native IN list cannot be empty
      * @param cursorCreatedAt created_at of the cursor message
      * @param cursorId        ID of the cursor message
@@ -303,6 +339,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                          WHERE s.id = m.pull_request_share_id
                                                            AND s.deleted = false
                                                            AND CAST(s.status AS text) IN (:pullRequestStatuses)))
+                   AND (:anyReviewer OR EXISTS (SELECT 1 FROM kazan.pull_request_shares s
+                                                         JOIN kazan.pull_request_share_reviewers r ON r.share_id = s.id
+                                                         WHERE s.id = m.pull_request_share_id
+                                                           AND s.deleted = false
+                                                           AND r.user_id IN (:reviewerIds)))
                    AND m.thread_id IS NULL
                    AND m.deleted = false
                    AND (m.created_at, m.id) > (:cursorCreatedAt, :cursorId)
@@ -319,6 +360,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                          WHERE s.id = m.pull_request_share_id
                                                            AND s.deleted = false
                                                            AND CAST(s.status AS text) IN (:pullRequestStatuses)))
+                   AND (:anyReviewer OR EXISTS (SELECT 1 FROM kazan.pull_request_shares s
+                                                         JOIN kazan.pull_request_share_reviewers r ON r.share_id = s.id
+                                                         WHERE s.id = m.pull_request_share_id
+                                                           AND s.deleted = false
+                                                           AND r.user_id IN (:reviewerIds)))
                    AND m.deleted = true
                    AND (m.created_at, m.id) > (:cursorCreatedAt, :cursorId)
                  ORDER BY m.created_at ASC, m.id ASC
@@ -333,6 +379,8 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                @Param("authorId") UUID authorId,
                                                @Param("anyPullRequestStatus") boolean anyPullRequestStatus,
                                                @Param("pullRequestStatuses") Collection<String> pullRequestStatuses,
+                                               @Param("anyReviewer") boolean anyReviewer,
+                                               @Param("reviewerIds") Collection<UUID> reviewerIds,
                                                @Param("cursorCreatedAt") Instant cursorCreatedAt,
                                                @Param("cursorId") UUID cursorId,
                                                @Param("limit") int limit);
@@ -352,6 +400,10 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      *                        share entries whose live share has one of pullRequestStatuses
      * @param pullRequestStatuses status names to keep when anyPullRequestStatus is false; never empty,
      *                        because a native IN list cannot be empty
+     * @param anyReviewer     true applies no reviewer filter; false keeps only pull request
+     *                        share entries whose live share names one of reviewerIds as a reviewer
+     * @param reviewerIds     reviewers to keep when anyReviewer is false; never empty,
+     *                        because a native IN list cannot be empty
      * @param cursorCreatedAt created_at of the cursor message
      * @param cursorId        ID of the cursor message
      * @param olderLimit      maximum number of rows before the cursor
@@ -370,6 +422,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                              WHERE s.id = m.pull_request_share_id
                                                                AND s.deleted = false
                                                                AND CAST(s.status AS text) IN (:pullRequestStatuses)))
+                       AND (:anyReviewer OR EXISTS (SELECT 1 FROM kazan.pull_request_shares s
+                                                             JOIN kazan.pull_request_share_reviewers r ON r.share_id = s.id
+                                                             WHERE s.id = m.pull_request_share_id
+                                                               AND s.deleted = false
+                                                               AND r.user_id IN (:reviewerIds)))
                        AND m.thread_id IS NULL
                        AND m.deleted = false
                        AND (m.created_at, m.id) < (:cursorCreatedAt, :cursorId)
@@ -386,6 +443,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                              WHERE s.id = m.pull_request_share_id
                                                                AND s.deleted = false
                                                                AND CAST(s.status AS text) IN (:pullRequestStatuses)))
+                       AND (:anyReviewer OR EXISTS (SELECT 1 FROM kazan.pull_request_shares s
+                                                             JOIN kazan.pull_request_share_reviewers r ON r.share_id = s.id
+                                                             WHERE s.id = m.pull_request_share_id
+                                                               AND s.deleted = false
+                                                               AND r.user_id IN (:reviewerIds)))
                        AND m.deleted = true
                        AND (m.created_at, m.id) < (:cursorCreatedAt, :cursorId)
                      ORDER BY m.created_at DESC, m.id DESC
@@ -404,6 +466,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                              WHERE s.id = m.pull_request_share_id
                                                                AND s.deleted = false
                                                                AND CAST(s.status AS text) IN (:pullRequestStatuses)))
+                       AND (:anyReviewer OR EXISTS (SELECT 1 FROM kazan.pull_request_shares s
+                                                             JOIN kazan.pull_request_share_reviewers r ON r.share_id = s.id
+                                                             WHERE s.id = m.pull_request_share_id
+                                                               AND s.deleted = false
+                                                               AND r.user_id IN (:reviewerIds)))
                        AND m.thread_id IS NULL
                        AND m.deleted = false
                        AND (m.created_at, m.id) >= (:cursorCreatedAt, :cursorId)
@@ -420,6 +487,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                              WHERE s.id = m.pull_request_share_id
                                                                AND s.deleted = false
                                                                AND CAST(s.status AS text) IN (:pullRequestStatuses)))
+                       AND (:anyReviewer OR EXISTS (SELECT 1 FROM kazan.pull_request_shares s
+                                                             JOIN kazan.pull_request_share_reviewers r ON r.share_id = s.id
+                                                             WHERE s.id = m.pull_request_share_id
+                                                               AND s.deleted = false
+                                                               AND r.user_id IN (:reviewerIds)))
                        AND m.deleted = true
                        AND (m.created_at, m.id) >= (:cursorCreatedAt, :cursorId)
                      ORDER BY m.created_at ASC, m.id ASC
@@ -436,6 +508,8 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                                                 @Param("authorId") UUID authorId,
                                                 @Param("anyPullRequestStatus") boolean anyPullRequestStatus,
                                                 @Param("pullRequestStatuses") Collection<String> pullRequestStatuses,
+                                                @Param("anyReviewer") boolean anyReviewer,
+                                                @Param("reviewerIds") Collection<UUID> reviewerIds,
                                                 @Param("cursorCreatedAt") Instant cursorCreatedAt,
                                                 @Param("cursorId") UUID cursorId,
                                                 @Param("olderLimit") int olderLimit,
@@ -779,9 +853,12 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
      * the read position; the ORDER BY keeps the planner on that index, where
      * LIMIT alone would make a sequential scan look cheaper.
      *
+     * A system message of a group chat (system_event set) is never unread.
+     *
      * Each row also counts the unread messages that notify the user
      * (mentionCount), with the same unread filters, the same cap and the
-     * same index walk: a message that mentions everyone, that has a mention
+     * same index walk: every message of a direct message or group chat
+     * (visibility DIRECT), a message that mentions everyone, that has a mention
      * row for the user (a direct mention, or a here mention that reached the
      * user while online), or that replies to a live message of the user. A
      * reply to a message the user deleted notifies nobody. The mention rows
@@ -820,18 +897,34 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                   AND om.status = 'ACTIVE'
             ),
             readable AS (
+                -- Every public channel, from the later of the organization join and a member row's join ...
                 SELECT r.user_id AS user_id,
                        GREATEST(r.joined_at, COALESCE(cm.created_at, r.joined_at)) AS joined_at,
-                       c.id AS channel_id
+                       c.id AS channel_id,
+                       false AS direct
                 FROM reader r
                 JOIN kazan.chat_channels c
                   ON c.organization_id = :organizationId
                  AND c.deleted = false
+                 AND c.visibility = 'PUBLIC'
                 LEFT JOIN kazan.chat_channel_members cm
                        ON cm.channel_id = c.id
                       AND cm.user_id = r.user_id
-                WHERE c.visibility = 'PUBLIC'
-                   OR cm.id IS NOT NULL
+                UNION ALL
+                -- ... and the private channels and direct conversations the reader is a member of, found
+                -- from the reader's own member rows rather than from every channel of the organization.
+                SELECT r.user_id AS user_id,
+                       GREATEST(r.joined_at, cm.created_at) AS joined_at,
+                       c.id AS channel_id,
+                       c.visibility = 'DIRECT' AS direct
+                FROM reader r
+                JOIN kazan.chat_channel_members cm
+                  ON cm.user_id = r.user_id
+                JOIN kazan.chat_channels c
+                  ON c.id = cm.channel_id
+                 AND c.organization_id = :organizationId
+                 AND c.deleted = false
+                 AND c.visibility <> 'PUBLIC'
             ),
             share_mention AS MATERIALIZED (
                 SELECT mm.user_id AS user_id,
@@ -866,6 +959,7 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                     WHERE m.channel_id = rc.channel_id
                       AND m.thread_id IS NULL
                       AND m.deleted = false
+                      AND m.system_event IS NULL
                       AND m.author_id <> rc.user_id
                       AND (m.created_at, m.id) > (COALESCE(rs.last_read_at, rc.joined_at), rs.last_read_message_id)
                     ORDER BY m.created_at DESC, m.id DESC
@@ -878,9 +972,11 @@ public interface ChatMessageRepository extends SoftDeleteRepository<ChatMessage,
                     WHERE m.channel_id = rc.channel_id
                       AND m.thread_id IS NULL
                       AND m.deleted = false
+                      AND m.system_event IS NULL
                       AND m.author_id <> rc.user_id
                       AND (m.created_at, m.id) > (COALESCE(rs.last_read_at, rc.joined_at), rs.last_read_message_id)
-                      AND (m.mentions_everyone
+                      AND (rc.direct
+                           OR m.mentions_everyone
                            OR EXISTS (SELECT 1 FROM kazan.chat_message_mentions mm
                                       WHERE mm.message_id = m.id
                                         AND mm.user_id = rc.user_id)

@@ -51,4 +51,15 @@ public final class ChatServiceLogConstant {
     public static final String CHAT_CHANNELS_LISTED = "Chat channels listed for user {} in organization {}: {}";
     public static final String CHAT_INITIAL_CHANNELS_CREATED = "Chat initial channels created for organization {}: {}";
     public static final String CHAT_DAILY_UPDATE_CHANNEL_ABSENT = "Chat daily update card skipped: organization {} has no daily updates channel, daily update {}";
+
+    // ── Direct messages ──────────────────────────────────────────────────────
+    public static final String CHAT_DIRECT_OPENED = "Chat direct message opened: channelId={}, organizationId={}, created={}";
+    public static final String CHAT_GROUP_CREATED = "Chat group created: channelId={}, organizationId={}, memberCount={}";
+    public static final String CHAT_GROUP_RENAMED = "Chat group renamed: channelId={}, userId={}";
+    public static final String CHAT_GROUP_MEMBERS_ADDED = "Chat group members added: channelId={}, added={}";
+    public static final String CHAT_GROUP_MEMBER_REMOVED = "Chat group member removed: channelId={}, userId={}, removedBy={}";
+    public static final String CHAT_GROUP_LEFT = "Chat group left: channelId={}, userId={}, newOwnerId={}";
+    public static final String CHAT_GROUP_DELETED = "Chat group deleted: channelId={}, userId={}";
+    public static final String CHAT_MESSAGE_FORWARDED = "Chat message forwarded: messageId={}, userId={}, targets={}, files={}";
+    public static final String CHAT_DIRECT_CONVERSATIONS_LISTED = "Chat direct conversations listed: userId={}, organizationId={}, count={}";
 }

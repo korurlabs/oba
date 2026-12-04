@@ -1,6 +1,7 @@
 import {
   Archive,
   ChevronRight,
+  Forward,
   GitPullRequest,
   Lock,
   MessagesSquare,
@@ -22,8 +23,10 @@ import {
   chatUserDisplayName,
   isOwnChatMessage,
 } from "@/components/chat/chatDisplay";
+import { chatSystemKey, chatSystemText } from "@/components/chat/chatDirectModel";
 import { ChatMarkdownView, type ChatMarkdownHandlers } from "@/components/chat/ChatMarkdownView";
 import { ChatPendingImages } from "@/components/chat/ChatPendingImages";
+import { ChatReadReceiptMark } from "@/components/chat/ChatReadReceipts";
 import { ChatSwipeToReply } from "@/components/chat/ChatSwipeToReply";
 import { chatThreadSummaryPeople } from "@/components/chat/chatThreadModel";
 import { Avatar, AvatarStack } from "@/components/ui/avatar";
@@ -43,9 +46,7 @@ import {
   type ChatReactionSummaryResponse,
 } from "@/lib/schemas/chat";
 import { cn } from "@/lib/utils";
-
-/** Leading column of a row: the avatar, or the same width under a grouped header. */
-const AVATAR_COLUMN = "w-8";
+import { useChatPresence } from "@/hooks/queries/chat";
 
 /**
  * The empty side of a row, so a bubble never spans the screen and whose
@@ -90,6 +91,8 @@ export type ChatMessageRowProps = ChatMarkdownHandlers & {
   onOpenQuote?: (messageId: string) => void;
   /** Opens a file of a message in the viewer; without it the files only show. */
   onOpenAttachment?: (message: ChatMessageResponse, attachment: ChatAttachmentResponse) => void;
+  /** Opens the author's card (who they are, Message); a tap on their avatar or name. */
+  onOpenAuthor?: (userId: string) => void;
 };
 
 /**
@@ -107,6 +110,7 @@ export function ReplyQuote({
   className?: string;
 }) {
   const { t } = useTranslation();
+  const presence = useChatPresence();
   const reply = message.replyTo;
   if (!reply) return null;
   const author: string = reply.authorId
@@ -146,7 +150,7 @@ export function ReplyQuote({
         <View className="shrink flex-row items-center gap-2 rounded-md border-l-2 border-primary bg-muted py-1.5 pl-2.5 pr-2">
           <View className="shrink gap-0.5">
             <View className="flex-row items-center gap-1.5">
-              <Avatar name={author} size="sm" />
+              <Avatar name={author} size="sm" online={presence(reply.authorId)} />
               <Text
                 variant="footnote"
                 numberOfLines={1}
@@ -242,6 +246,7 @@ export function ChatThreadSummary({
 }) {
   const { t } = useTranslation();
   const dates = useDates();
+  const presence = useChatPresence();
   const thread = message.thread;
   const unknownMember: string = t("chatUnknownMember");
   const people = React.useMemo(
@@ -312,7 +317,10 @@ export function ChatThreadSummary({
       </View>
       {people.names.length > 0 ? (
         <AvatarStack
-          people={people.names.map((name: string) => ({ name }))}
+          people={people.names.map((name: string, index: number) => ({
+            name,
+            online: presence(people.userIds[index]),
+          }))}
           total={people.total}
           size="sm"
         />
@@ -395,6 +403,42 @@ function MessageBubble({
 }
 
 /**
+ * A group's record of a change (created, people added or removed, renamed,
+ * a new owner): one centred line between the messages, which nobody answers.
+ */
+function ChatSystemRow({
+  message,
+  meId,
+}: {
+  message: ChatMessageResponse;
+  meId: string | undefined;
+}) {
+  const { t } = useTranslation();
+  const dates = useDates();
+  const text = chatSystemText(message, meId, t("chatUnknownMember"), t("chatSystemYou"));
+  if (!text) return null;
+  const time: string | null = dates.time(message.createdAt);
+  return (
+    <View className="items-center px-8 py-2" accessible accessibilityRole="text">
+      <Text variant="caption" className="text-center text-muted-foreground">
+        {t(chatSystemKey(text), text.values)}
+        {time ? ` · ${time}` : ""}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * The author's avatar in a message header, with their presence dot. Its own
+ * component, so a presence change re-renders the headers' avatars, not every
+ * message of the list.
+ */
+function AuthorAvatar({ name, userId }: { name: string; userId: string | undefined }) {
+  const presence = useChatPresence();
+  return <Avatar name={name} size="sm" online={presence(userId)} />;
+}
+
+/**
  * One message of a channel. Others' messages sit on the left with the
  * author's avatar, the reader's own on the right without one, each in its
  * bubble; then the quoted reply, a daily update or pull request card,
@@ -414,6 +458,7 @@ function ChatMessageRowImpl({
   threadMentionCount = 0,
   hideThreadSummary = false,
   onOpenAttachment,
+  onOpenAuthor,
   jumped = false,
   onOpenQuote,
 }: ChatMessageRowProps) {
@@ -428,6 +473,12 @@ function ChatMessageRowImpl({
   const hasText: boolean = message.content.trim().length > 0;
   const bubble: boolean = message.deleted || hasText;
   const edited: boolean = !!message.editedAt && !message.deleted;
+
+  if (message.systemEvent) return <ChatSystemRow message={message} meId={meId} />;
+
+  const authorId: string | undefined = message.author?.userId;
+  const openAuthor: (() => void) | undefined =
+    onOpenAuthor && authorId ? () => onOpenAuthor(authorId) : undefined;
 
   const row = (
     <Pressable
@@ -444,41 +495,71 @@ function ChatMessageRowImpl({
           : undefined
       }
       className={cn(
-        "flex-row gap-3 px-4",
+        "px-4",
         own ? OWN_ROW_GUTTER : OTHERS_ROW_GUTTER,
         grouped ? "pt-0.5" : "pt-3",
         // A message without a text bubble shows the jump mark on its row.
         jumped && !bubble && "bg-primary-light"
       )}
     >
-      {own ? null : (
-        <View className={AVATAR_COLUMN}>{grouped ? null : <Avatar name={author} size="md" />}</View>
-      )}
-      <View className={cn("flex-1 pb-0.5", own ? "items-end" : "items-start")}>
+      <View className={cn("pb-0.5", own ? "items-end" : "items-start")}>
         {grouped ? null : (
-          // The reader's own header is the time alone: the side and colour say whose it is.
-          <View className="mb-0.5 flex-row items-baseline gap-1.5 px-1">
-            {own ? null : (
-              <Text variant="subhead" numberOfLines={1} className="shrink font-sans-semibold">
-                {author}
-              </Text>
+          // Others' header leads with the author's avatar and its presence dot, so the
+          // bubbles take the row's whole width; the reader's own header is the time
+          // alone: the side and colour say whose it is.
+          <View className="mb-0.5 flex-row items-center gap-1.5 px-1">
+            {own ? null : openAuthor ? (
+              <Pressable
+                onPress={openAuthor}
+                accessibilityRole="button"
+                accessibilityLabel={t("chatOpenProfile", { name: author })}
+                hitSlop={8}
+                className="active:opacity-60"
+              >
+                <AuthorAvatar name={author} userId={authorId} />
+              </Pressable>
+            ) : (
+              <AuthorAvatar name={author} userId={authorId} />
             )}
-            {time ? (
-              <Text variant="caption" className="text-muted-foreground">
-                {time}
-              </Text>
-            ) : null}
-            {edited ? (
-              <Text variant="caption" className="italic text-muted-foreground">
-                {`(${t("chatEdited")})`}
-              </Text>
-            ) : null}
+            {/* The name and the time differ in size, so they share a baseline. */}
+            <View className="shrink flex-row items-baseline gap-1.5">
+              {own ? null : (
+                <Text
+                  variant="subhead"
+                  numberOfLines={1}
+                  className="shrink font-sans-semibold"
+                  onPress={openAuthor}
+                  suppressHighlighting
+                >
+                  {author}
+                </Text>
+              )}
+              {time ? (
+                <Text variant="caption" className="text-muted-foreground">
+                  {time}
+                </Text>
+              ) : null}
+              {edited ? (
+                <Text variant="caption" className="italic text-muted-foreground">
+                  {`(${t("chatEdited")})`}
+                </Text>
+              ) : null}
+            </View>
             {message.pinnedAt ? (
               <Icon as={Pin} size={12} className="text-muted-foreground" />
             ) : null}
           </View>
         )}
         <ReplyQuote message={message} onOpenQuote={onOpenQuote} />
+        {message.forwarded && !message.deleted ? (
+          // A copy says only that it was forwarded, never from whom.
+          <View className="mb-0.5 flex-row items-center gap-1 px-1">
+            <Icon as={Forward} size={12} className="text-muted-foreground" />
+            <Text variant="caption" className="italic text-muted-foreground">
+              {t("chatForwarded")}
+            </Text>
+          </View>
+        ) : null}
         {message.deleted ? (
           <MessageBubble own={own} tail={!grouped} jumped={jumped}>
             <Text className="italic text-muted-foreground">{t("chatDeletedMessage")}</Text>
@@ -510,6 +591,12 @@ function ChatMessageRowImpl({
             }
           />
         )}
+        {own && !message.deleted ? (
+          // The ticks sit under the content, as in WhatsApp; the mark reads the conversation's receipts itself.
+          <View className="mt-0.5 px-1">
+            <ChatReadReceiptMark message={message} />
+          </View>
+        ) : null}
         <ChatReactions message={message} onReactionPress={onReactionPress} />
         {hideThreadSummary ? null : (
           <ChatThreadSummary

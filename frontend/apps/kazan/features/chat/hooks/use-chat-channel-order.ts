@@ -5,7 +5,7 @@ import { arrayMove } from "@dnd-kit/sortable";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { useUpdateMe } from "@oba/shared/features/users/hooks/use-update-me";
+import { useUpdateUserPreferences } from "@oba/shared/features/users/hooks/use-update-user-preferences";
 import type { UserPreferences } from "@oba/shared/features/users/schema";
 import { ChatChannelPurpose, type ChatChannelResponse } from "../schemas";
 import { useChatChannels } from "./use-chat-channels";
@@ -87,7 +87,7 @@ export function useChatChannelOrder() {
   const channelsQuery = useChatChannels();
   const meQuery = useGetMe();
   const meResponse = meQuery.data;
-  const updateMe = useUpdateMe();
+  const updatePreferences = useUpdateUserPreferences();
 
   const preferences = meResponse?.data?.userPreferences;
   const savedOrder = useMemo(
@@ -106,30 +106,22 @@ export function useChatChannelOrder() {
     [channels]
   );
 
-  // The latest preferences, so a delayed save merges into what the server holds now.
-  const preferencesRef = useRef(preferences);
-  useEffect(() => {
-    preferencesRef.current = preferences;
-  }, [preferences]);
-
   const saveTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(saveTimerRef.current), []);
 
-  const { mutateAsync: saveMe } = updateMe;
+  const { mutateAsync: savePreferences } = updatePreferences;
   const scheduleSave = useCallback(
     (order: string[]) => {
       if (!orgId) return;
       clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(async () => {
-        const current = (preferencesRef.current ?? {}) as Record<string, unknown>;
-        const byOrganization = current[CHAT_CHANNEL_ORDER_KEY];
-        const orders = byOrganization && typeof byOrganization === "object" ? byOrganization : {};
         try {
-          await saveMe({
-            userPreferences: {
-              ...current,
-              [CHAT_CHANNEL_ORDER_KEY]: { ...orders, [orgId]: order },
-            },
+          // Merged into what the server holds when the save starts.
+          await savePreferences((current) => {
+            const byOrganization = current[CHAT_CHANNEL_ORDER_KEY];
+            const orders =
+              byOrganization && typeof byOrganization === "object" ? byOrganization : {};
+            return { ...current, [CHAT_CHANNEL_ORDER_KEY]: { ...orders, [orgId]: order } };
           });
         } catch (error) {
           console.error("[useChatChannelOrder] channel order save failed:", error);
@@ -137,7 +129,7 @@ export function useChatChannelOrder() {
         }
       }, ORDER_SAVE_DELAY_MS);
     },
-    [orgId, saveMe, t]
+    [orgId, savePreferences, t]
   );
 
   /**

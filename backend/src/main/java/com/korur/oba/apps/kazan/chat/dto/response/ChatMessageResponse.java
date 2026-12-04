@@ -16,6 +16,7 @@ import com.korur.oba.apps.kazan.dailyupdate.dto.response.DailyUpdateResponse;
 import com.korur.oba.apps.kazan.pullrequest.dto.response.PullRequestShareResponse;
 import com.korur.oba.apps.kazan.ticket.dto.response.TicketCreatedByResponse;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentResponse;
+import com.korur.oba.apps.kazan.chat.enums.ChatSystemEvent;
 
 /**
  * One message as one reader sees it. The reader-specific fields (mentionsMe,
@@ -121,6 +122,20 @@ public record ChatMessageResponse(
         @Schema(description = "The pull request share the message stands for, with the reader's linked ticket; "
                 + "null for every other message and when the share was deleted", nullable = true)
         PullRequestShareResponse pullRequestShare,
+
+        @Schema(description = "What a system message of a group chat records: GROUP_CREATED, MEMBERS_ADDED, "
+                + "MEMBER_REMOVED, MEMBER_LEFT, GROUP_RENAMED (the new name is the content) or OWNER_CHANGED; null "
+                + "for every message a person wrote. A system message is read-only", nullable = true,
+                example = "MEMBERS_ADDED")
+        ChatSystemEvent systemEvent,
+
+        @Schema(description = "The users a system message is about (those added, the one removed or who left, "
+                + "the new owner), each also in users; empty for every other message")
+        List<UUID> systemUserIds,
+
+        @Schema(description = "True when the author forwarded the message from another conversation; it names "
+                + "neither the original author nor the original conversation", example = "false")
+        boolean forwarded,
 
         @Schema(description = "Every author, mentioned and quoted user of the response, by user id")
         Map<UUID, ChatUserResponse> users,

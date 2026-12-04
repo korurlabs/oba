@@ -129,6 +129,45 @@ class ChatRealtimeDestinationAuthorizerUnitTest {
     }
 
     @Test
+    void readReceiptTopic_keepsItsWireValue() {
+        assertThat(channelTopic(organizationId, channelId + ChatConstant.CHAT_CHANNEL_READ_RECEIPTS_TOPIC_SUFFIX))
+                .isEqualTo("/topic/organizations/" + organizationId + "/chat/channels/" + channelId
+                        + "/read-receipts");
+    }
+
+    @Test
+    void readReceiptTopic_readableChannel_isAllowed() {
+        // Arrange
+        String topic = channelTopic(organizationId, channelId + ChatConstant.CHAT_CHANNEL_READ_RECEIPTS_TOPIC_SUFFIX);
+        when(chatChannelQueryService.canRead(organizationId, principal.userId(), channelId)).thenReturn(true);
+
+        // Act and Assert
+        assertThat(authorizer.supportsSubscribe(topic)).isTrue();
+        assertThat(authorizer.authorizeSubscribe(principal, topic)).isTrue();
+    }
+
+    @Test
+    void readReceiptTopic_channelTheUserCannotRead_isRefused() {
+        // Arrange
+        String topic = channelTopic(organizationId, channelId + ChatConstant.CHAT_CHANNEL_READ_RECEIPTS_TOPIC_SUFFIX);
+        when(chatChannelQueryService.canRead(organizationId, principal.userId(), channelId)).thenReturn(false);
+
+        // Act and Assert
+        assertThat(authorizer.authorizeSubscribe(principal, topic)).isFalse();
+    }
+
+    /** "{id}" stands for the channel ID in each remainder after "/chat/channels/". */
+    @ParameterizedTest
+    @ValueSource(strings = {"/read-receipts", "not-a-uuid/read-receipts", "{id}/read-receipts/read-receipts",
+            "{id}/read-receipts/x"})
+    void readReceiptTopic_withoutACanonicalChannelId_isRefusedWithoutQuery(String remainder) {
+        String topic = channelTopic(organizationId, remainder.replace("{id}", channelId.toString()));
+
+        assertThat(authorizer.authorizeSubscribe(principal, topic)).isFalse();
+        verifyNoInteractions(chatChannelQueryService);
+    }
+
+    @Test
     void channelTopic_ofAnotherOrganization_isRefusedWithoutQuery() {
         String topic = channelTopic(UUID.randomUUID(), channelId.toString());
 

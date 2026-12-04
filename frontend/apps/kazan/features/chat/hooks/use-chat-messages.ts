@@ -149,17 +149,20 @@ function startsWith(queryKey: readonly unknown[], prefix: readonly unknown[]): b
 /**
  * True when a list narrowed by `filter` shows `message`: the message was
  * created on the filter's day (when it has one), by its author (when it has
- * one), and, with statuses, is a share entry whose share has one of them, as
- * the server filters the list. An unfiltered list shows every message.
+ * one), with statuses, is a share entry whose share has one of them, and,
+ * with reviewers, is a share entry whose share names any of them, as the
+ * server filters the list. An unfiltered list shows every message.
  */
 function acceptsChatMessage(filter: ChatChannelFilter | null, message: ChatMessageResponse): boolean {
   if (!filter) return true;
   if (filter.day !== null && updateDayOf(message.createdAt) !== filter.day) return false;
   if (filter.authorId !== null && filter.authorId !== message.author?.userId) return false;
   const statuses = filter.pullRequestStatuses ?? [];
-  if (statuses.length === 0) return true;
   const status = message.pullRequestShare?.status;
-  return !!status && statuses.includes(status);
+  if (statuses.length > 0 && !(status && statuses.includes(status))) return false;
+  const reviewerIds = filter.reviewerIds ?? [];
+  if (reviewerIds.length === 0) return true;
+  return !!message.pullRequestShare?.reviewers.some((reviewer) => reviewerIds.includes(reviewer.userId));
 }
 
 /**
@@ -597,6 +600,7 @@ export function useChatMessages({ channelId, threadId = null, anchor = null, fil
             day: channelFilter?.day ?? undefined,
             authorId: channelFilter?.authorId ?? undefined,
             pullRequestStatuses: channelFilter?.pullRequestStatuses,
+            reviewerIds: channelFilter?.reviewerIds,
           });
       return requireChatData(response);
     },

@@ -11,9 +11,10 @@ import { useTranslation } from "@/i18n";
 export const unstable_settings = { initialRouteName: "index" };
 
 /**
- * The Chat tab: ChatHome with the channel, daily updates, pull requests,
+ * The Chat tab: ChatHome with the channel, direct messages (inbox and
+ * conversation), daily updates, pull requests,
  * threads list, thread and search screens pushed over it, the channel switcher, message
- * actions, members, pins, new thread, new channel, change channel, manage members,
+ * actions, forward, new message, group info, members, pins, new thread, new channel, change channel, manage members,
  * edit thread, daily update filter, update form and Not posted sheets, the pull request filter sheet, the
  * full-screen Share pull request form with its reviewer picker, and the
  * full-screen file viewer. The realtime session and the
@@ -43,6 +44,15 @@ export default function ChatLayout() {
         name="channel/[channelId]"
         options={{ title: "", fullScreenGestureEnabled: false }}
       />
+      <Stack.Screen name="direct/index" options={{ title: t("chatDirectSectionTitle") }} />
+      <Stack.Screen
+        name="direct/[channelId]"
+        options={{ title: "", fullScreenGestureEnabled: false }}
+      />
+      <Stack.Screen name="new-direct" options={sheetScreenOptions("large")} />
+      <Stack.Screen name="group-info" options={sheetScreenOptions("large")} />
+      <Stack.Screen name="forward" options={sheetScreenOptions("large")} />
+      <Stack.Screen name="user" options={sheetScreenOptions("medium")} />
       <Stack.Screen name="updates" options={{ title: t("chatDailyUpdates") }} />
       <Stack.Screen name="updates-filter" options={sheetScreenOptions("medium")} />
       <Stack.Screen name="new-update" options={sheetScreenOptions("large")} />

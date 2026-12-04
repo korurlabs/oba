@@ -25,6 +25,7 @@ export default async function DailyUpdatesPage({ params, searchParams }: DailyUp
     day: resolveUpdateDay(query.day),
     authorId: typeof query.person === "string" && query.person ? query.person : null,
     pullRequestStatuses: [],
+    reviewerIds: [],
   };
   return <ChatRoutePage channelId={channelId} filter={filter} />;
 }

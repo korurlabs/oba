@@ -38,6 +38,7 @@ import {
   CHAT_TYPING_TIMEOUT_MS,
   chatSignalSchema,
   chatUserSignalSchema,
+  type ChatChannelResponse,
   type ChatConversationUnreadResponse,
   type ChatMemberResponse,
   type ChatMessageResponse,
@@ -56,6 +57,18 @@ export function chatOrganizationDestination(organizationId: string): string {
 /** One channel's signals: messages, reactions, pins, threads and typing. */
 export function chatChannelDestination(organizationId: string, channelId: string): string {
   return realtimeOrganizationTopic(organizationId, `/chat/channels/${channelId}`);
+}
+
+/**
+ * One channel's READ_RECEIPT signals, for the channel and its threads: a topic
+ * of its own with the channel topic's readers, so only screens that draw
+ * read receipts receive them.
+ */
+export function chatChannelReadReceiptsDestination(
+  organizationId: string,
+  channelId: string
+): string {
+  return realtimeOrganizationTopic(organizationId, `/chat/channels/${channelId}/read-receipts`);
 }
 
 /** The reader's own signals: unread state, thread membership, private channel changes. */
@@ -128,12 +141,26 @@ export function useChatChannelListRealtime(): void {
     }
     const signal = parsed.data;
     if (signal.type === "CHANNEL_CHANGED") {
+      // A channel the channel list does not hold is a direct conversation, whose every change
+      // writes a system message into it.
+      const channels = queryClient.getQueryData<ChatChannelResponse[]>(chatKeys.channels(orgId));
+      const direct: boolean =
+        !!channels && !channels.some((channel) => channel.id === signal.channelId);
       runSignalTask(
         Promise.all([
+          direct
+            ? queryClient.invalidateQueries({ queryKey: chatKeys.channel(orgId, signal.channelId) })
+            : undefined,
           queryClient.invalidateQueries({ queryKey: chatKeys.channels(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.membersAll(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.unread(orgId) }),
           queryClient.invalidateQueries({ queryKey: chatKeys.preview(orgId, signal.channelId) }),
+          // A direct conversation's change (created, renamed, members, deleted) reaches its members.
+          queryClient.invalidateQueries({ queryKey: chatKeys.directAll(orgId) }),
+          // A changed member list changes who the read receipts count.
+          queryClient.invalidateQueries({
+            queryKey: chatKeys.channelReadReceipts(orgId, signal.channelId),
+          }),
         ])
       );
     } else if (signal.type === "THREAD_MEMBERSHIP_CHANGED") {
@@ -152,11 +179,15 @@ export function useChatChannelListRealtime(): void {
       queryClient.setQueryData<ChatUnread>(chatKeys.unread(orgId), signal.unread);
       const changed: string[] = changedUnreadChannelIds(previous, signal.unread);
       runSignalTask(
-        Promise.all(
-          changed.map((channelId) =>
+        Promise.all([
+          ...changed.map((channelId) =>
             queryClient.invalidateQueries({ queryKey: chatKeys.preview(orgId, channelId) })
-          )
-        )
+          ),
+          // A new message may lead the direct message inbox now; it refetches only while shown.
+          changed.length > 0
+            ? queryClient.invalidateQueries({ queryKey: chatKeys.directList(orgId) })
+            : undefined,
+        ])
       );
     }
   };

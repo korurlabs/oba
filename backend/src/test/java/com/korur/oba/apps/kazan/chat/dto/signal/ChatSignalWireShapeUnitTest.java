@@ -25,6 +25,7 @@ import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.event.ChatChannelChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatMessageChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatReactionChangedEvent;
+import com.korur.oba.apps.kazan.chat.event.ChatReadStateChangedEvent;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
 
 /**
@@ -133,6 +134,17 @@ class ChatSignalWireShapeUnitTest {
 
         assertThat(objectMapper.writeValueAsString(ChatChannelSignal.of(event))).isEqualTo(
                 "{\"type\":\"CHANNEL_CHANGED\",\"channelId\":\"" + CHANNEL_ID + "\"}");
+    }
+
+    @Test
+    void readReceiptSignal() throws JacksonException {
+        ChatReadStateChangedEvent event = new ChatReadStateChangedEvent(ORGANIZATION_ID, CHANNEL_ID, USER_ID,
+                THREAD_ID, MESSAGE_ID, CREATED_AT);
+
+        assertThat(objectMapper.writeValueAsString(ChatReadReceiptSignal.of(event))).isEqualTo(
+                "{\"type\":\"READ_RECEIPT\",\"channelId\":\"" + CHANNEL_ID + "\",\"threadId\":\"" + THREAD_ID
+                        + "\",\"userId\":\"" + USER_ID + "\",\"lastReadMessageId\":\"" + MESSAGE_ID
+                        + "\",\"lastReadAt\":\"2026-10-20T09:15:30Z\"}");
     }
 
     @Test

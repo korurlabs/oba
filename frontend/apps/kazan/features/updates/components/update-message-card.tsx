@@ -111,6 +111,7 @@ export function UpdateMessageCard({ update, currentUserId, className }: UpdateMe
         side={side}
         grouped={false}
         author={author}
+        authorId={update.author.userId}
         name={getDisplayName(author)}
         createdAt={update.createdAt}
         dates={dates}

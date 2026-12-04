@@ -152,6 +152,8 @@ function isSameDayGroupable(previous: ChatMessageResponse, current: ChatMessageR
   if (previous.deleted || current.deleted) return false;
   if (isChatEntryCard(previous) || isChatEntryCard(current)) return false;
   if (current.replyTo) return false;
+  // A group's system line stands alone, and the message after it starts a new header.
+  if (previous.systemEvent || current.systemEvent) return false;
   if (!previous.author || previous.author.userId !== current.author?.userId) return false;
   return Date.parse(current.createdAt) - Date.parse(previous.createdAt) <= CHAT_GROUP_WINDOW_MS;
 }
@@ -629,9 +631,7 @@ export function ChatMessageList({
       return;
     }
     if (!orgId || !channelId) return;
-    const newestKey = threadId
-      ? CHAT_KEYS.thread(orgId, threadId)
-      : CHAT_KEYS.channel(orgId, channelId, null, filter);
+    const newestKey = threadId ? CHAT_KEYS.thread(orgId, threadId) : CHAT_KEYS.channel(orgId, channelId, null, filter);
     const cached = queryClient.getQueryData<InfiniteData<ChatMessagePage, unknown>>(newestKey);
     const cachedLast = cached?.pages[cached.pages.length - 1];
     // The page cap dropped the newest page while the reader read older ones: start the list over.
@@ -694,14 +694,15 @@ export function ChatMessageList({
       return;
     }
     const oldestLoaded = messages[0];
-    // A read message before the list's day, or with a person or statuses
-    // chosen, is outside the list: loading around it would not show the
-    // divider.
+    // A read message before the list's day, or with a person, statuses or
+    // reviewers chosen, is outside the list: loading around it would not show
+    // the divider.
     const readOutsideFilter =
       !!filter &&
       !!marker.lastReadAt &&
       (!!filter.authorId ||
         (filter.pullRequestStatuses?.length ?? 0) > 0 ||
+        (filter.reviewerIds?.length ?? 0) > 0 ||
         (filter.day !== null && updateDayOf(marker.lastReadAt) < filter.day));
     if (
       marker.lastReadMessageId &&
@@ -931,21 +932,14 @@ export function ChatMessageList({
     body = (
       <div className="flex flex-1 flex-col">
         {emptyState ?? (
-          <EmptyState
-            Icon={MessagesSquare}
-            title={t("list.empty.title")}
-            description={t("list.empty.description")}
-          />
+          <EmptyState Icon={MessagesSquare} title={t("list.empty.title")} description={t("list.empty.description")} />
         )}
       </div>
     );
   } else {
     body = (
       <div ref={setLogElement} role="log" aria-live="polite" aria-label={label} className="w-full py-4">
-        <div
-          ref={olderSentinelRef}
-          className="flex min-h-8 items-center justify-center gap-2 px-4 text-xs"
-        >
+        <div ref={olderSentinelRef} className="flex min-h-8 items-center justify-center gap-2 px-4 text-xs">
           {isFetchPreviousPageError ? (
             <>
               <AlertCircle className="text-destructive h-4 w-4 shrink-0" />
@@ -1052,8 +1046,7 @@ export function ChatMessageList({
             {marker.count >= CHAT_UNREAD_CAP
               ? t("list.unreadBarCapped", { count: CHAT_UNREAD_CAP })
               : t("list.unreadBar", { count: marker.count })}
-            {marker.lastReadAt &&
-              ` ${t("list.unreadSince", { time: dates.formatTime(marker.lastReadAt) })}`}
+            {marker.lastReadAt && ` ${t("list.unreadSince", { time: dates.formatTime(marker.lastReadAt) })}`}
           </span>
           <button
             type="button"

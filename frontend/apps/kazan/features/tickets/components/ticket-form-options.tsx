@@ -25,10 +25,11 @@ export function useTicketTypeOptions(): SelectOption[] {
     () =>
       TicketTypeSchema.options.map((type) => ({
         value: type,
+        // The chip alone, as in the ticket tables; the name stays for screen readers.
         label: (
-          <span className="flex items-center gap-2">
-            <TicketTypeBadge type={type} size="sm" />
-            {t(`ticket.types.${type}`)}
+          <span className="flex items-center">
+            <TicketTypeBadge type={type} />
+            <span className="sr-only">{t(`ticket.types.${type}`)}</span>
           </span>
         ),
       })),

@@ -36,8 +36,10 @@ import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadStatusUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
+import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
+import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
 import com.korur.oba.apps.kazan.chat.event.ChatThreadChangedEvent;
 import com.korur.oba.apps.kazan.chat.helper.ChatThreadStatusResolver;
@@ -111,6 +113,11 @@ class ChatThreadServiceImplUnitTest {
                 .thenReturn(Optional.of(root));
         lenient().when(chatThreadMapperHelper.toResponse(any(ChatThread.class), eq(user), eq(organizationId)))
                 .thenReturn(response);
+        ChatChannel channel = ChatChannel.builder().name("General").organizationId(organizationId)
+                .visibility(ChatChannelVisibility.PUBLIC).build();
+        channel.setId(root.getChannelId());
+        lenient().when(chatChannelQueryService.verifyChannelAccess(eq(organizationId), eq(user.getId()), any()))
+                .thenReturn(channel);
     }
 
     private ChatThread storedThread(UUID createdBy) {

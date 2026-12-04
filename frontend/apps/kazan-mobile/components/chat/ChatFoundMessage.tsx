@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { useThemeColors } from "@/components/ui/use-theme-colors";
-import { useChatThread } from "@/hooks/queries/chat";
+import { useChatPresence, useChatThread } from "@/hooks/queries/chat";
 import { useDates } from "@/hooks/useDates";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -57,6 +57,7 @@ function ChatFoundMessageImpl({
   const { t } = useTranslation();
   const dates = useDates();
   const colors = useThemeColors();
+  const presence = useChatPresence();
   const author: string = chatAuthorName(message, t("chatUnknownMember"));
   const day: string | null = dates.instantShortDate(message.createdAt);
   const time: string | null =
@@ -75,7 +76,7 @@ function ChatFoundMessageImpl({
       android_ripple={{ color: colors.accent }}
       className={cn("flex-row gap-3 px-4 py-3", Platform.select({ ios: "active:opacity-60" }))}
     >
-      <Avatar name={author} size="sm" />
+      <Avatar name={author} size="sm" online={presence(message.author?.userId)} />
       <View className="flex-1 gap-0.5">
         <View className="flex-row items-baseline gap-2">
           <Text variant="subhead" numberOfLines={1} className="shrink font-sans-semibold">

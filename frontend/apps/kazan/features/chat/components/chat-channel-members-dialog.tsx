@@ -172,6 +172,7 @@ function MembersBody({ channel }: { channel: ChatChannelResponse }) {
                   lastName: member.lastName ?? undefined,
                   email: member.email ?? undefined,
                 }}
+                online={member.online}
                 size="sm"
                 name={name}
                 className="w-0 flex-1 gap-2.5"

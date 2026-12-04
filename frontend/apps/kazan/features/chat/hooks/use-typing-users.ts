@@ -31,8 +31,10 @@ const NO_TYPING: readonly string[] = [];
  * they started typing. Members still typing in a channel the reader left are
  * not listed, so a switch never shows them in the new channel.
  */
-export function useTypingUsers() {
-  const openChannelId = useChatOpenChannelId();
+export function useTypingUsers(followedChannelId?: string) {
+  const routeChannelId = useChatOpenChannelId();
+  // The direct message panel names its open conversation, which no route does.
+  const openChannelId = followedChannelId ?? routeChannelId;
   const [entries, setEntries] = useState<Record<string, TypingEntry>>({});
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 

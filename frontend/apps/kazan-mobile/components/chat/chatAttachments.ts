@@ -15,6 +15,8 @@ const PREVIEWABLE_IMAGE_TYPES: ReadonlySet<string> = new Set([
   "image/png",
   "image/jpeg",
   "image/jpg",
+  // Chat images are uploaded as WebP.
+  "image/webp",
 ]);
 
 /** The media type without parameters, lower case; empty when unknown. */
@@ -22,7 +24,7 @@ function baseContentType(contentType: string | null | undefined): string {
   return (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
 }
 
-/** True for an image the app draws itself: PNG and JPEG. */
+/** True for an image the app draws itself: PNG, JPEG and WebP. */
 export function isChatPreviewableImage(contentType: string | null | undefined): boolean {
   return PREVIEWABLE_IMAGE_TYPES.has(baseContentType(contentType));
 }
