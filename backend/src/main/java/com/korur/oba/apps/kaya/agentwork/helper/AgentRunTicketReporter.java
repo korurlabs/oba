@@ -12,9 +12,8 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import static com.korur.oba.apps.kaya.agentwork.constant.helper.AgentRunTicketReporterLogConstant.*;
-
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.helper.AgentRunTicketReporterLogConstant;
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -51,7 +50,8 @@ public class AgentRunTicketReporter {
      */
     public void comment(UUID organizationId, UUID agentUserId, UUID ticketId, String text) {
         if (ticketId == null) {
-            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, COMMENT_SKIPPED_TICKET_GONE, null, agentUserId);
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER,
+                    AgentRunTicketReporterLogConstant.COMMENT_SKIPPED_TICKET_GONE, null, agentUserId);
             return;
         }
         if (!isAgentOf(organizationId, agentUserId, ticketId)) {
@@ -91,7 +91,8 @@ public class AgentRunTicketReporter {
      */
     public void reportEnd(UUID organizationId, UUID agentUserId, UUID ticketId, String text) {
         if (ticketId == null) {
-            loggingService.warn(LOG_PREFIX, LogLayer.HELPER, COMMENT_SKIPPED_TICKET_GONE, null, agentUserId);
+            loggingService.warn(LOG_PREFIX, LogLayer.HELPER,
+                    AgentRunTicketReporterLogConstant.COMMENT_SKIPPED_TICKET_GONE, null, agentUserId);
             return;
         }
         String comment = isAgentOf(organizationId, agentUserId, ticketId) ? text : null;
@@ -118,7 +119,8 @@ public class AgentRunTicketReporter {
         if (userQueryService.findAgent(organizationId, agentUserId).isPresent()) {
             return true;
         }
-        loggingService.warn(LOG_PREFIX, LogLayer.HELPER, COMMENT_SKIPPED_AGENT_GONE, ticketId, agentUserId);
+        loggingService.warn(LOG_PREFIX, LogLayer.HELPER,
+                AgentRunTicketReporterLogConstant.COMMENT_SKIPPED_AGENT_GONE, ticketId, agentUserId);
         return false;
     }
 }

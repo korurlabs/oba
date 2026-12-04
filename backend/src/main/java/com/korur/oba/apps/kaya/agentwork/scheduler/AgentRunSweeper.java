@@ -13,9 +13,8 @@ import lombok.RequiredArgsConstructor;
 import java.util.function.IntSupplier;
 
 // 4. Internal
-import static com.korur.oba.apps.kaya.agentwork.constant.scheduler.AgentRunSweeperLogConstant.*;
-
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.scheduler.AgentRunSweeperLogConstant;
 import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunSweepService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -49,9 +48,10 @@ public class AgentRunSweeper {
     @EventListener(ApplicationReadyEvent.class)
     public void logStateOnApplicationReady() {
         if (agentPullRequestProperties.isSweepEnabled()) {
-            loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, ENABLED, AgentPullRequestConstant.SWEEP_INTERVAL);
+            loggingService.info(LOG_PREFIX, LogLayer.SCHEDULER, AgentRunSweeperLogConstant.ENABLED,
+                    AgentPullRequestConstant.SWEEP_INTERVAL);
         } else {
-            loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER, DISABLED);
+            loggingService.warn(LOG_PREFIX, LogLayer.SCHEDULER, AgentRunSweeperLogConstant.DISABLED);
         }
     }
 
@@ -64,14 +64,17 @@ public class AgentRunSweeper {
         if (!agentPullRequestProperties.isSweepEnabled()) {
             return;
         }
-        int recovered = step(STEP_RECOVER_FIRES, agentRunSweepService::recoverFires);
-        int timedOut = step(STEP_END_OVERDUE_RUNS, agentRunSweepService::endOverdueRuns);
-        int cancelled = step(STEP_CANCEL_ORPHAN_RUNS, agentRunSweepService::cancelOrphanRuns);
-        int builds = step(STEP_QUEUE_APPROVED_BUILDS, agentRunSweepService::queueApprovedBuilds);
-        int fired = step(STEP_FIRE_QUEUED_RUNS, agentRunSweepService::fireQueuedRuns);
-        int pullRequests = step(STEP_RECONCILE_PULL_REQUESTS, agentRunSweepService::reconcilePullRequests);
-        loggingService.debug(LOG_PREFIX, LogLayer.SCHEDULER, SWEPT, recovered, timedOut, cancelled, builds, fired,
-                pullRequests);
+        int recovered = step(AgentRunSweeperLogConstant.STEP_RECOVER_FIRES, agentRunSweepService::recoverFires);
+        int timedOut = step(AgentRunSweeperLogConstant.STEP_END_OVERDUE_RUNS, agentRunSweepService::endOverdueRuns);
+        int cancelled = step(AgentRunSweeperLogConstant.STEP_CANCEL_ORPHAN_RUNS,
+                agentRunSweepService::cancelOrphanRuns);
+        int builds = step(AgentRunSweeperLogConstant.STEP_QUEUE_APPROVED_BUILDS,
+                agentRunSweepService::queueApprovedBuilds);
+        int fired = step(AgentRunSweeperLogConstant.STEP_FIRE_QUEUED_RUNS, agentRunSweepService::fireQueuedRuns);
+        int pullRequests = step(AgentRunSweeperLogConstant.STEP_RECONCILE_PULL_REQUESTS,
+                agentRunSweepService::reconcilePullRequests);
+        loggingService.debug(LOG_PREFIX, LogLayer.SCHEDULER, AgentRunSweeperLogConstant.SWEPT,
+                recovered, timedOut, cancelled, builds, fired, pullRequests);
     }
 
     private int step(String name, IntSupplier step) {
@@ -81,7 +84,7 @@ public class AgentRunSweeper {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; a
             // scheduled job has no caller to rethrow to, the later steps must still run, and the
             // next sweep repeats this one.
-            loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER, STEP_FAILED, e, name);
+            loggingService.error(LOG_PREFIX, LogLayer.SCHEDULER, AgentRunSweeperLogConstant.STEP_FAILED, e, name);
             return 0;
         }
     }

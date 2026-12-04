@@ -59,11 +59,6 @@ public final class AgentRunConstant {
     public static final int MAX_AUTHOR_LOGIN_LENGTH = 100;
 
     /**
-     * Longest workflow name.
-     */
-    public static final int MAX_WORKFLOW_NAME_LENGTH = 64;
-
-    /**
      * A SHA-256 digest as 64 hexadecimal characters.
      */
     public static final int SHA256_LENGTH = 64;
@@ -375,11 +370,7 @@ public final class AgentRunConstant {
      * the ticket and presses Start, so a plan that keeps missing stops spending sessions.
      */
     public static final int MAX_REJECTED_PLAN_VERSIONS = 3;
-    public static final int MAX_DECISION_COMMENT_LENGTH = 10_000;
     public static final String LIST_SEPARATOR = ", ";
-    public static final String FIELD_PLAN_ID = "planId";
-    public static final String FIELD_VERSION_NUMBER = "versionNumber";
-    public static final String FIELD_LATEST_VERSION_NUMBER = "latestVersionNumber";
     public static final String FIELD_WAITING_FOR_TICKET_ID = "waitingForTicketId";
     public static final String COMMENT_BUILD_WAITS = "Build waits for %s: shared files %s";
     public static final String COMMENT_PLAN_REJECTED_TOO_OFTEN = "Plan v%d was rejected. The ticket has %d rejected "

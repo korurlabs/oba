@@ -21,8 +21,6 @@ public final class AgentRunServiceLogConstant {
             "Agent run cancelled: runId={}, ticketId={}, agentUserId={}, reason={}";
     public static final String RUN_FAILED =
             "Agent run failed: runId={}, ticketId={}, agentUserId={}, reason={}";
-    public static final String RUN_FAILURE_NOT_COMMENTED =
-            "Agent run failure not commented, its agent is gone: runId={}, ticketId={}, agentUserId={}";
     public static final String RUN_FINISHED =
             "Agent run finished: runId={}, ticketId={}, agentUserId={}, kind={}";
     public static final String RUN_FAILED_BY_SESSION =
@@ -55,8 +53,6 @@ public final class AgentRunServiceLogConstant {
     public static final String SKIP_AGENT_BUSY = "the agent runs as many runs as it may";
     public static final String SKIP_FIRE_BUDGET_USED = "the routine's fire budget for the hour is used";
 
-    public static final String PLAN_DECIDED =
-            "Agent plan decided: planId={}, ticketId={}, versionNumber={}, state={}, userId={}";
     public static final String DECISION_SKIPPED =
             "Agent plan decision queued no run: planId={}, ticketId={}, reason={}";
     public static final String DECISION_QUEUED =

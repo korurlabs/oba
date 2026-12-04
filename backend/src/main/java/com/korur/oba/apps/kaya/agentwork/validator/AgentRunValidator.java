@@ -65,7 +65,7 @@ public class AgentRunValidator {
      * @param openRunExists whether the ticket has an open run
      * @param ticketId      the ticket
      * @param agentUserId   the agent a run was asked for
-     * @throws ConflictException STA_AGENT_RUN_OPEN naming the ticket
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_OPEN} naming the ticket
      */
     public void ensureNoOpenRun(boolean openRunExists, UUID ticketId, UUID agentUserId) {
         if (!openRunExists) {
@@ -84,7 +84,8 @@ public class AgentRunValidator {
      * @param exception   the failure of the store
      * @param ticketId    the ticket
      * @param agentUserId the agent a run was asked for
-     * @throws ConflictException STA_AGENT_RUN_OPEN naming the ticket when the index refused the run
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_OPEN}
+     *         naming the ticket when the index refused the run
      */
     public void ensureNoParallelRun(DataIntegrityViolationException exception, UUID ticketId, UUID agentUserId) {
         if (!violatesOpenRunConstraint(exception)) {
@@ -123,7 +124,7 @@ public class AgentRunValidator {
      *
      * @param run      the run
      * @param callerId the calling agent
-     * @throws ForbiddenException SEC_AGENT_RUN_OF_ANOTHER_AGENT naming the run
+     * @throws ForbiddenException {@link ExceptionDomainKayaError#AGW_RUN_OF_ANOTHER_AGENT} naming the run
      */
     public void ensureRunOfCaller(AgentRun run, UUID callerId) {
         if (run.getAgentUserId().equals(callerId)) {
@@ -138,7 +139,7 @@ public class AgentRunValidator {
     /**
      * @param runId          the run asked for
      * @param organizationId the organization of the caller
-     * @return NOT_AGENT_RUN_FOUND naming the run, logged
+     * @return {@link ExceptionDomainKayaError#AGW_RUN_NOT_FOUND} naming the run, logged
      */
     public NotFoundException runNotFound(UUID runId, UUID organizationId) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_FOUND,
@@ -154,7 +155,7 @@ public class AgentRunValidator {
      * @param runId          the run asked for
      * @param organizationId the organization of the caller
      * @return the run
-     * @throws NotFoundException NOT_AGENT_RUN_FOUND naming the run
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FOUND} naming the run
      */
     public AgentRun ensureRunFound(Optional<AgentRun> found, UUID runId, UUID organizationId) {
         return found.orElseThrow(() -> runNotFound(runId, organizationId));
@@ -168,7 +169,7 @@ public class AgentRunValidator {
      * @param planId         the plan version asked for
      * @param organizationId the organization of the caller
      * @return the plan version
-     * @throws NotFoundException NOT_AGENT_RUN_FOUND naming the plan version
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FOUND} naming the plan version
      */
     public AgentPlanVersion ensurePlanVersionFound(Optional<AgentPlanVersion> found, UUID planId,
                                                    UUID organizationId) {
@@ -181,7 +182,7 @@ public class AgentRunValidator {
      * @param live     whether the ticket's row was found and locked
      * @param boardId  the board of the request
      * @param ticketId the ticket asked for
-     * @throws NotFoundException AGW_TICKET_NOT_FOUND naming the ticket
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_TICKET_NOT_FOUND} naming the ticket
      */
     public void ensureTicketOnBoard(boolean live, UUID boardId, UUID ticketId) {
         if (live) {
@@ -198,7 +199,7 @@ public class AgentRunValidator {
      * @param boardId  the board of the request
      * @param ticketId the ticket asked for
      * @return the ticket
-     * @throws NotFoundException AGW_TICKET_NOT_FOUND naming the ticket
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_TICKET_NOT_FOUND} naming the ticket
      */
     public AgentTicket ensureTicketOnBoard(Optional<AgentTicket> ticket, UUID boardId, UUID ticketId) {
         return ticket.orElseThrow(() -> ticketNotInBoard(boardId, ticketId));
@@ -207,7 +208,7 @@ public class AgentRunValidator {
     /**
      * @param boardId  the board of the request
      * @param ticketId the ticket asked for
-     * @return AGW_TICKET_NOT_FOUND naming the ticket, logged
+     * @return {@link ExceptionDomainKayaError#AGW_TICKET_NOT_FOUND} naming the ticket, logged
      */
     private NotFoundException ticketNotInBoard(UUID boardId, UUID ticketId) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.TICKET_NOT_IN_BOARD,
@@ -219,7 +220,7 @@ public class AgentRunValidator {
 
     /**
      * @param run the run that is not QUEUED
-     * @return STA_AGENT_RUN_NOT_QUEUED naming the run and its state, logged
+     * @return {@link ExceptionDomainKayaError#AGW_RUN_NOT_QUEUED} naming the run and its state, logged
      */
     public ConflictException notQueued(AgentRun run) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOT_QUEUED,
@@ -231,7 +232,7 @@ public class AgentRunValidator {
 
     /**
      * @param run the run whose ticket is gone, DONE or no longer assigned to its agent
-     * @return STA_AGENT_RUN_TICKET_CLOSED naming the run, logged
+     * @return {@link ExceptionDomainKayaError#AGW_RUN_TICKET_CLOSED} naming the run, logged
      */
     public ConflictException ticketClosed(AgentRun run) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_TICKET_CLOSED,
@@ -245,7 +246,7 @@ public class AgentRunValidator {
      *
      * @param live whether the ticket's row was found and locked
      * @param run  the run
-     * @throws ConflictException STA_AGENT_RUN_TICKET_CLOSED naming the run
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_TICKET_CLOSED} naming the run
      */
     public void ensureTicketOpen(boolean live, AgentRun run) {
         if (live) {
@@ -260,7 +261,7 @@ public class AgentRunValidator {
      * @param ticket the run's live ticket, empty when it is gone
      * @param run    the run
      * @return the ticket
-     * @throws ConflictException STA_AGENT_RUN_TICKET_CLOSED naming the run
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_TICKET_CLOSED} naming the run
      */
     public AgentTicket ensureTicketOpen(Optional<AgentTicket> ticket, AgentRun run) {
         return ticket.orElseThrow(() -> ticketClosed(run));
@@ -297,7 +298,7 @@ public class AgentRunValidator {
      * was cancelled or has not started yet.
      *
      * @param run the run
-     * @throws ConflictException STA_AGENT_RUN_NOT_RUNNING naming the run and its state
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING} naming the run and its state
      */
     public void ensureRunning(AgentRun run) {
         if (run.getState() == AgentRunState.RUNNING) {
@@ -308,7 +309,7 @@ public class AgentRunValidator {
 
     /**
      * @param run the run that is not RUNNING
-     * @return STA_AGENT_RUN_NOT_RUNNING naming the run and its state, logged
+     * @return {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING} naming the run and its state, logged
      */
     private ConflictException notRunning(AgentRun run) {
         return notRunning(run.getId(), run.getState());
@@ -320,8 +321,9 @@ public class AgentRunValidator {
      *
      * @param run         the run as first read
      * @param storedState the run's state as stored now, empty when the run is gone
-     * @throws NotFoundException NOT_AGENT_RUN_FOUND naming the run when it is gone
-     * @throws ConflictException STA_AGENT_RUN_NOT_RUNNING naming the run and its stored state
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_RUN_NOT_FOUND} naming the run when it is gone
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING}
+     *         naming the run and its stored state
      */
     public void ensureStillRunning(AgentRun run, Optional<AgentRunState> storedState) {
         AgentRunState state = storedState.orElseThrow(() -> runNotFound(run.getId(), run.getOrganizationId()));
@@ -337,7 +339,8 @@ public class AgentRunValidator {
      *
      * @param ended the rows the end updated
      * @param run   the run as the caller loaded it
-     * @throws ConflictException STA_AGENT_RUN_NOT_RUNNING naming the run and its stored state
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING}
+     *         naming the run and its stored state
      */
     public void ensureEnded(int ended, AgentRun run) {
         if (ended != 0) {
@@ -354,7 +357,8 @@ public class AgentRunValidator {
      * @param ticket the run's live ticket, empty when it is gone
      * @param run    the run as the caller loaded it
      * @return the ticket
-     * @throws ConflictException STA_AGENT_RUN_NOT_RUNNING naming the run and its stored state
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING}
+     *         naming the run and its stored state
      */
     public AgentTicket ensureTicketOfRunningRun(Optional<AgentTicket> ticket, AgentRun run) {
         return ticket.orElseThrow(() -> notRunning(agentRunRepository.findById(run.getId()).orElse(run)));
@@ -367,7 +371,7 @@ public class AgentRunValidator {
      * @param running        the agent's RUNNING runs, counted under its fire lock
      * @param maxBusyRuns    the most it may run at once
      * @param run            the run that asks to start
-     * @throws ConflictException STA_AGENT_RUN_AGENT_BUSY naming the run and the limit
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_AGENT_BUSY} naming the run and the limit
      */
     public void ensureAgentNotBusy(long running, int maxBusyRuns, AgentRun run) {
         if (running < maxBusyRuns) {
@@ -386,7 +390,7 @@ public class AgentRunValidator {
      *
      * @param planSubmitted whether the run stored a plan version
      * @param run           the plan run
-     * @throws ConflictException STA_AGENT_RUN_PLAN_NOT_SUBMITTED naming the run
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_PLAN_NOT_SUBMITTED} naming the run
      */
     public void ensurePlanSubmitted(boolean planSubmitted, AgentRun run) {
         if (planSubmitted) {
@@ -403,7 +407,7 @@ public class AgentRunValidator {
      * replace the plan a person approved.
      *
      * @param run the run
-     * @throws ConflictException STA_AGENT_RUN_NOT_PLAN_RUN naming the run and its kind
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_PLAN_RUN} naming the run and its kind
      */
     public void ensurePlanRun(AgentRun run) {
         if (run.getKind() == AgentRunKind.PLAN) {
@@ -422,7 +426,7 @@ public class AgentRunValidator {
      * @param newest   the ticket's newest run, empty when it never had one
      * @param ticketId the ticket a person asked to retry a run of
      * @return the newest run
-     * @throws ConflictException STA_AGENT_RUN_NOTHING_TO_RETRY naming the ticket
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
      */
     public AgentRun ensureRunToRetry(Optional<AgentRun> newest, UUID ticketId) {
         return newest.orElseThrow(() -> nothingToRetry(ticketId));
@@ -435,7 +439,7 @@ public class AgentRunValidator {
      * @param stage    the ticket's stage
      * @param last     the ticket's newest run
      * @param ticketId the ticket a person asked to retry a run of
-     * @throws ConflictException STA_AGENT_RUN_NOTHING_TO_RETRY naming the ticket
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
      */
     public void ensureRetryable(AgentTicketStage stage, AgentRun last, UUID ticketId) {
         if (stage != AgentTicketStage.DONE && AgentRunConstant.RETRYABLE_STATES.contains(last.getState())) {
@@ -451,7 +455,7 @@ public class AgentRunValidator {
      * @param last         the ticket's newest run
      * @param approvedPlan the run's plan while it is approved; empty when the run has none or it lost its approval
      * @param ticketId     the ticket a person asked to retry a run of
-     * @throws ConflictException STA_AGENT_RUN_NOTHING_TO_RETRY naming the ticket
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket
      */
     public void ensurePlanStillApproved(AgentRun last, Optional<AgentPlanVersionView> approvedPlan, UUID ticketId) {
         if (last.getKind() == AgentRunKind.PLAN || approvedPlan.isPresent()) {
@@ -462,7 +466,7 @@ public class AgentRunValidator {
 
     /**
      * @param ticketId the ticket a person asked to retry a run of
-     * @return STA_AGENT_RUN_NOTHING_TO_RETRY naming the ticket, logged
+     * @return {@link ExceptionDomainKayaError#AGW_RUN_NOTHING_TO_RETRY} naming the ticket, logged
      */
     private ConflictException nothingToRetry(UUID ticketId) {
         loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, AgentRunExceptionLogConstant.RUN_NOTHING_TO_RETRY,
@@ -480,7 +484,8 @@ public class AgentRunValidator {
      * @param ticketId    the ticket
      * @param agentUserId the agent
      * @return the owner
-     * @throws ValidationException VAL_AGENT_RUN_AGENT_NOT_STARTABLE naming the ticket and the agent
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_AGENT_NOT_STARTABLE}
+     *         naming the ticket and the agent
      */
     public UUID ensureAgentStartable(Optional<UUID> ownerUserId, UUID ticketId, UUID agentUserId) {
         if (ownerUserId.isPresent()) {
@@ -502,7 +507,7 @@ public class AgentRunValidator {
      * @param repository the repository the plan names, as "owner/name"
      * @param listed     the ACTIVE listed repository the plan names; empty when the list has none
      * @return the listed repository
-     * @throws ValidationException VAL_AGENT_RUN_REPOSITORY_NOT_ALLOWED naming the repository
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_REPOSITORY_NOT_ALLOWED} naming the repository
      */
     public RepositoryResponse ensureRepositoryAllowed(AgentRun run, String repository,
             Optional<RepositoryResponse> listed) {
@@ -522,7 +527,8 @@ public class AgentRunValidator {
      *
      * @param run   the plan run
      * @param paths the file scope
-     * @throws ValidationException VAL_AGENT_PLAN_FILE_SCOPE_INVALID naming the first bad entry
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_PLAN_FILE_SCOPE_INVALID}
+     *         naming the first bad entry
      */
     public void ensureFileScope(AgentRun run, List<String> paths) {
         for (String path : paths) {
@@ -542,7 +548,7 @@ public class AgentRunValidator {
      *
      * @param exception the failure of the store
      * @param run       the plan run
-     * @throws ConflictException STA_AGENT_PLAN_STORED_IN_PARALLEL naming the run
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_PLAN_STORED_IN_PARALLEL} naming the run
      */
     public void ensureNoParallelPlan(DataIntegrityViolationException exception, AgentRun run) {
         if (!violates(exception, Set.of(AgentRunConstant.PLAN_VERSION_UNIQUE_CONSTRAINT))) {
@@ -560,7 +566,8 @@ public class AgentRunValidator {
      *
      * @param run            the run that finishes
      * @param pullRequestUrl the pull request it reports, null when none
-     * @throws ValidationException VAL_AGENT_RUN_PULL_REQUEST_REPORT naming the run and its kind
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_REPORT}
+     *         naming the run and its kind
      */
     public void ensurePullRequestReport(AgentRun run, String pullRequestUrl) {
         boolean reported = pullRequestUrl != null && !pullRequestUrl.isBlank();
@@ -580,7 +587,7 @@ public class AgentRunValidator {
      * @param matches        whether the URL matches that form
      * @param run            the build run
      * @param pullRequestUrl the URL it reported
-     * @throws ValidationException VAL_AGENT_RUN_PULL_REQUEST_URL_INVALID naming the URL
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_URL_INVALID} naming the URL
      */
     public void ensurePullRequestUrlValid(boolean matches, AgentRun run, String pullRequestUrl) {
         if (matches) {
@@ -599,7 +606,7 @@ public class AgentRunValidator {
      * @param run        the build run
      * @param repository the pull request's repository, as "owner/name"
      * @param expected   the approved plan's repository
-     * @throws ValidationException VAL_AGENT_RUN_PULL_REQUEST_REPOSITORY_MISMATCH naming both
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_REPOSITORY_MISMATCH} naming both
      */
     public void ensurePullRequestRepository(AgentRun run, String repository, String expected) {
         if (repository.equalsIgnoreCase(expected)) {
@@ -621,7 +628,7 @@ public class AgentRunValidator {
      * @param run            the build run
      * @param headRepository the "owner/name" of the repository of the head branch, null when GitHub has none
      * @param repository     the repository the pull request was read from, which is its base
-     * @throws ForbiddenException SEC_AGENT_RUN_PULL_REQUEST_FROM_FORK naming both
+     * @throws ForbiddenException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_FROM_FORK} naming both
      */
     public void ensurePullRequestNotFromFork(AgentRun run, String headRepository, String repository) {
         if (headRepository != null && headRepository.equalsIgnoreCase(repository)) {
@@ -643,7 +650,8 @@ public class AgentRunValidator {
      * @param state      the pull request's state, as GitHub reports it
      * @param repository the repository, as the GitHub installation spells it
      * @param number     the pull request number
-     * @throws NotFoundException NOT_AGENT_RUN_OPEN_PULL_REQUEST_FOUND naming the repository and the state
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_RUN_OPEN_PULL_REQUEST_NOT_FOUND}
+     *         naming the repository and the state
      */
     public void ensurePullRequestOpen(AgentRun run, GithubPullRequestState state, String repository, int number) {
         if (state == GithubPullRequestState.OPEN || state == GithubPullRequestState.DRAFT) {
@@ -663,7 +671,7 @@ public class AgentRunValidator {
      * @param run      the build run
      * @param branch   the pull request's head branch, as GitHub reports it
      * @param expected the branch of the run's brief
-     * @throws ValidationException VAL_AGENT_RUN_PULL_REQUEST_BRANCH_MISMATCH naming both
+     * @throws ValidationException {@link ExceptionDomainKayaError#AGW_RUN_PULL_REQUEST_BRANCH_MISMATCH} naming both
      */
     public void ensurePullRequestBranch(AgentRun run, String branch, String expected) {
         if (expected.equals(branch)) {
@@ -681,7 +689,7 @@ public class AgentRunValidator {
      *
      * @param configured whether GitHub is enabled for the run's organization
      * @param run        the plan or build run
-     * @throws NotFoundException AGW_GITHUB_NOT_CONFIGURED naming the run
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_GITHUB_NOT_CONFIGURED} naming the run
      */
     public void ensureGithubConfigured(boolean configured, AgentRun run) {
         if (configured) {
@@ -701,7 +709,7 @@ public class AgentRunValidator {
      * @param run        the plan or build run
      * @param repository the repository the plan or the pull request URL names
      * @return the installation's "owner/name"
-     * @throws NotFoundException AGW_GITHUB_REPOSITORY_NOT_FOUND naming the repository
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_GITHUB_REPOSITORY_NOT_FOUND} naming the repository
      */
     public String ensureRepositoryInstalled(Optional<String> installed, AgentRun run, String repository) {
         if (installed.isPresent()) {
@@ -721,7 +729,8 @@ public class AgentRunValidator {
      * @param repository  the repository the URL names
      * @param number      the pull request number the URL names
      * @return the pull request
-     * @throws NotFoundException AGW_GITHUB_PULL_REQUEST_NOT_FOUND naming the repository
+     * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_GITHUB_PULL_REQUEST_NOT_FOUND}
+     *         naming the repository
      */
     public GithubPullRequestPayload ensurePullRequestFound(Optional<GithubPullRequestPayload> pullRequest,
                                                            AgentRun run, String repository, int number) {
@@ -743,7 +752,7 @@ public class AgentRunValidator {
      * @param run        the build run
      * @param repository the pull request's repository
      * @param number     the pull request number
-     * @throws ConflictException STA_AGENT_PULL_REQUEST_ALREADY_LINKED naming the repository
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_PULL_REQUEST_ALREADY_LINKED} naming the repository
      */
     public void ensurePullRequestNotLinked(DataIntegrityViolationException exception, AgentRun run,
                                            String repository, int number) {
@@ -825,7 +834,8 @@ public class AgentRunValidator {
      * @param released     whether the release delivers the workflow
      * @param run          the run to start
      * @param workflowName the name of the run's workflow
-     * @throws ConflictException AGW_WORKFLOW_NOT_PUBLISHED naming the run and the workflow
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_WORKFLOW_NOT_PUBLISHED}
+     *         naming the run and the workflow
      */
     public void ensureWorkflowPublished(boolean released, AgentRun run, String workflowName) {
         if (released) {
@@ -843,7 +853,7 @@ public class AgentRunValidator {
      *
      * @param ticketId the ticket
      * @param status   its status
-     * @throws ConflictException STA_AGENT_RUN_TICKET_NOT_TODO
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_TICKET_NOT_TODO}
      */
     public void ensureTicketInTodo(UUID ticketId, AgentTicketStage status) {
         if (status == AgentTicketStage.TODO) {
@@ -860,7 +870,7 @@ public class AgentRunValidator {
      *
      * @param approved whether the ticket has an approved plan
      * @param ticketId the ticket a person pressed Start on
-     * @throws ConflictException STA_AGENT_RUN_PLAN_APPROVED naming the ticket
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_PLAN_APPROVED} naming the ticket
      */
     public void ensureNoApprovedPlan(boolean approved, UUID ticketId) {
         if (!approved) {
@@ -876,7 +886,7 @@ public class AgentRunValidator {
      * such a run, so only a session that read the run id elsewhere asks.
      *
      * @param run the run to start
-     * @throws ConflictException STA_AGENT_RUN_WAITING
+     * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_WAITING}
      */
     public void ensureNotWaiting(AgentRun run) {
         if (run.getWaitingForTicketId() == null) {

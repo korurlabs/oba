@@ -37,8 +37,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
  * REST controller for a person's control of the agent runs of a ticket: Retry queues the ticket's failed,
- * timed-out or cancelled run again, or releases the fix run held on a pull request that changes agent
- * configuration, and Cancel ends an open run.
+ * timed-out or cancelled run again, and Cancel ends an open run.
  *
  * Every call names the organization in the X-Organization-ID header and needs Kaya access and the MEMBER
  * role. It is open to an ADMIN or OWNER of the organization and to the owner of the agent whose run it
@@ -58,15 +57,13 @@ public class TicketAgentRunController {
     private final LoggingService loggingService;
 
     /**
-     * Queues the ticket's newest run again, or releases the fix run held on the ticket's pull request.
+     * Queues the ticket's newest FAILED, TIMED_OUT or CANCELLED run again, with the same kind, agent and plan.
      */
     @PostMapping("/retry")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Retry agent run",
             description = "Queues the ticket's newest run again when it FAILED, TIMED_OUT or was CANCELLED: the "
-                    + "same kind for the same agent and plan. A CI fix retry gives the pull request its CI rounds "
-                    + "back. When the ticket's open pull request holds a FIX or CI_FIX run because it changes agent "
-                    + "configuration, Retry releases that run instead and queues the held kind")
+                    + "same kind for the same agent and plan")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -76,11 +73,9 @@ public class TicketAgentRunController {
                     + "(GEN_SEC_003)"),
             @ApiResponse(responseCode = "404", description = "The ticket is not on that board of the organization "
                     + "(KAY_AGW_039)"),
-            @ApiResponse(responseCode = "409", description = "The ticket has an open run (KAY_AGW_016), "
-                    + "nothing to retry (KAY_AGW_023), also when the held run's plan is no longer APPROVED, another "
-                    + "release took the held run first (KAY_AGW_027), the held run's agent cannot be fired and the "
-                    + "hold stays (KAY_AGW_028), the pull request's new head holds the run again (KAY_AGW_029), or "
-                    + "a run was held while the retry waited, so it stays held (KAY_AGW_038)"),
+            @ApiResponse(responseCode = "409", description = "The ticket has an open run (KAY_AGW_016), or there "
+                    + "is nothing to retry: no failed, timed-out or cancelled run, the ticket is DONE, or the run's "
+                    + "plan is no longer approved (KAY_AGW_023)"),
             @ApiResponse(responseCode = "422", description = "The agent is no longer assigned or cannot be "
                     + "started (KAY_AGW_011)"),
             @ApiResponse(responseCode = "429", description = "The ticket used its PLAN runs of the day "

@@ -46,14 +46,6 @@ public interface AgentPlanVersionRepository extends JpaRepository<AgentPlanVersi
     List<AgentPlanVersion> findAllByTicketIdOrderByVersionNumberAsc(UUID ticketId);
 
     /**
-     * Finds the newest version of a ticket's plan.
-     *
-     * @param ticketId the ticket
-     * @return the version with the highest number
-     */
-    Optional<AgentPlanVersion> findFirstByTicketIdOrderByVersionNumberDesc(UUID ticketId);
-
-    /**
      * Lists the approved versions whose BUILD run was never queued: each is the latest version of its
      * ticket's plan and that plan is APPROVED, it has no BUILD run of its own, and its ticket has no open
      * run, whose end would queue it.
