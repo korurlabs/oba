@@ -136,7 +136,7 @@ class TicketServiceImplUnitMoveTest {
                 mock(TicketAssigneeRepository.class),
                 mock(TicketReviewerRepository.class),
                 mock(TicketLabelRepository.class),
-                new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class)),
+                new TicketStatusNormalizer(new LoggingService()),
                 new MilestoneValidator(mock(MilestoneRepository.class), mock(MilestoneDependencyRepository.class),
                         new LoggingService()),
                 loggingService);
@@ -163,7 +163,7 @@ class TicketServiceImplUnitMoveTest {
                 ticketMapper,
                 ticketHelper,
                 mock(AgentTicketChangePublisher.class),
-                new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class)),
+                new TicketStatusNormalizer(new LoggingService()),
                 new TicketTypeNormalizer(new LoggingService()),
                 mock(UserQueryService.class),
                 loggingService,

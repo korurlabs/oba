@@ -49,7 +49,6 @@ public class TicketStatusNormalizer {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketStatusNormalizer.class);
 
     private final LoggingService loggingService;
-    private final AgentTicketChangePublisher agentTicketChangePublisher;
 
     /**
      * Resets the ticket status to TODO when the ticket is placed in the backlog.

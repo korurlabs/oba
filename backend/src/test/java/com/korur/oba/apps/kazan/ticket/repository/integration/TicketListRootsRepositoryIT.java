@@ -659,7 +659,7 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     mock(TicketAssigneeRepository.class),
                     mock(TicketReviewerRepository.class),
                     mock(TicketLabelRepository.class),
-                    new TicketStatusNormalizer(loggingService, mock(AgentTicketChangePublisher.class)),
+                    new TicketStatusNormalizer(loggingService),
                     new MilestoneValidator(mock(MilestoneRepository.class), mock(MilestoneDependencyRepository.class),
                             loggingService),
                     loggingService);
@@ -691,7 +691,7 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
                     ticketMapper,
                     ticketHelper,
                     mock(AgentTicketChangePublisher.class),
-                    new TicketStatusNormalizer(loggingService, mock(AgentTicketChangePublisher.class)),
+                    new TicketStatusNormalizer(loggingService),
                     new TicketTypeNormalizer(loggingService),
                     mock(UserQueryService.class),
                     loggingService,

@@ -141,7 +141,7 @@ class TicketServiceImplUnitAgentTest {
                 ticketMapper,
                 mock(TicketHelper.class),
                 agentTicketChangePublisher,
-                new TicketStatusNormalizer(loggingService, mock(AgentTicketChangePublisher.class)),
+                new TicketStatusNormalizer(loggingService),
                 new TicketTypeNormalizer(loggingService),
                 userQueryService,
                 loggingService,

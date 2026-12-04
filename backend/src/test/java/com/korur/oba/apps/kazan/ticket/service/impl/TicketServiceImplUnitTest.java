@@ -29,7 +29,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.mock;
 
 // 2. Third-party
 import jakarta.persistence.EntityManager;
@@ -170,7 +169,7 @@ class TicketServiceImplUnitTest {
 
     // Real instance: the backlog status rule is behaviour under test, not a collaborator to stub.
     @Spy
-    private TicketStatusNormalizer ticketStatusNormalizer = new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class));
+    private TicketStatusNormalizer ticketStatusNormalizer = new TicketStatusNormalizer(new LoggingService());
 
     @Spy
     private TicketTypeNormalizer ticketTypeNormalizer = new TicketTypeNormalizer(new LoggingService());

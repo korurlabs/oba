@@ -80,7 +80,7 @@ class BacklogServiceImplUnitTest {
                 mock(TicketAssigneeRepository.class),
                 mock(TicketReviewerRepository.class),
                 mock(TicketLabelRepository.class),
-                new TicketStatusNormalizer(new LoggingService(), mock(AgentTicketChangePublisher.class)),
+                new TicketStatusNormalizer(new LoggingService()),
                 new MilestoneValidator(mock(MilestoneRepository.class), mock(MilestoneDependencyRepository.class),
                         new LoggingService()),
                 loggingService);
