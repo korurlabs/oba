@@ -765,11 +765,12 @@ func sessionEnd(ctx context.Context, in hookInput) error {
 }
 
 // preToolUse is the guard: in a cloud run it first asks Kaya before every git push (see
-// pushRefusal), in any checkout. In a delivered checkout it then refuses guarded tools without a
-// verified release and edits of delivered paths. It then runs the checkout's dispatcher where
-// neither the project settings nor the user-level launcher do, except in a cloud run in a checkout
-// Kaya did not deliver. Kaya itself refuses nothing else in a checkout that is not cut over; on a
-// laptop the checkout's own guards still can.
+// pushRefusal) and refuses the tools of the Claude Code Remote server that the session does not
+// need (see remoteToolRefused), in any checkout. In a delivered checkout it then refuses guarded
+// tools without a verified release and edits of delivered paths. It then runs the checkout's
+// dispatcher where neither the project settings nor the user-level launcher do, except in a cloud
+// run in a checkout Kaya did not deliver. Kaya itself refuses nothing else in a checkout that is
+// not cut over; on a laptop the checkout's own guards still can.
 func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writer) error {
 	// In an environment whose setup script wrote the cloud marker, every tool call first leaves the
 	// policy sentinel. oba kaya agent-run start refuses a run where it is missing: a session that
@@ -793,6 +794,11 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 			}
 		}
 	}
+	// The control plane's Claude Code Remote server also starts and steers other cloud sessions,
+	// under tool names that are not documented and may grow, so the hook refuses by what it keeps.
+	if machine.Cloud() && remoteToolRefused(in.ToolName) {
+		return refuse(w, stderr, remoteToolRefusal)
+	}
 	checkout, err := hookCheckout(ctx, in)
 	if err != nil {
 		// On a laptop the checkout's own hooks still run when only its recognition failed.
@@ -815,6 +821,30 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 		}
 	}
 	return runDispatcher(checkout, in, raw, w, stderr)
+}
+
+// remoteToolsKept are the tools of the Claude Code Remote server that a cloud session keeps: the
+// session follows its pull request with the two subscribe tools, and the other two only read which
+// repositories the session can reach.
+var remoteToolsKept = map[string]bool{
+	"subscribe_pr_activity": true, "unsubscribe_pr_activity": true, "check_repo_access": true, "list_repos": true,
+}
+
+// remoteToolRefusal is the reason the hook gives for a tool of the Claude Code Remote server that
+// a cloud session does not keep.
+const remoteToolRefusal = "A Kaya agent session may use the Claude Code Remote server only to follow its own pull " +
+	"request (subscribe_pr_activity, unsubscribe_pr_activity) and to read which repositories it can reach " +
+	"(check_repo_access, list_repos), so this tool is refused."
+
+// remoteToolRefused reports whether tool belongs to the Claude Code Remote server, under any of
+// the names install.RemoteServerNames lists, and is not one of remoteToolsKept.
+func remoteToolRefused(tool string) bool {
+	for _, server := range install.RemoteServerNames {
+		if name, ok := strings.CutPrefix(tool, "mcp__"+server+"__"); ok {
+			return !remoteToolsKept[name]
+		}
+	}
+	return false
 }
 
 // gitPushCommand finds git push in a Bash command: git at the start, after a shell separator, a

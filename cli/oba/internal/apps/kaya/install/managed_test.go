@@ -392,8 +392,12 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 		`"Bash(git push --force*)","Bash(git push -f*)","Bash(git push * +*)",` +
 		// The force flags placed after the remote or the refspec.
 		`"Bash(git push * --force*)","Bash(git push * -f *)","Bash(git push * -f)",` +
-		// The attachment of another repository to the session.
-		`"mcp__claude-code-remote__add_repo",` +
+		// The attachment of another repository to the session under each name of the server, and
+		// the tool that changes cloud scheduled tasks.
+		`"mcp__Claude_Code_Remote__add_repo","mcp__claude-code-remote__add_repo",` +
+		`"mcp__bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a__add_repo",` +
+		`"mcp__Claude_Code_Remote__register_repo_root","mcp__claude-code-remote__register_repo_root",` +
+		`"mcp__bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a__register_repo_root","RemoteTrigger",` +
 		// The paths AgentConfigPathMatcher of the API names as agent configuration, one rule each.
 		`"Edit(.github/**)","Edit(**/.agents/**)","Edit(**/.claude/**)","Edit(**/.kaya/**)",` +
 		`"Edit(**/AGENTS.md)","Edit(**/CLAUDE.md)","Edit(**/CLAUDE.local.md)","Edit(**/.mcp.json)",` +
@@ -413,10 +417,12 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 	}
 }
 
-// TestRenderCloudPolicy_deniesAttachingAnotherRepository checks that the printed cloud policy
-// refuses the tool that attaches another repository to a cloud session, which would give the
-// session push access outside its pull request.
-func TestRenderCloudPolicy_deniesAttachingAnotherRepository(t *testing.T) {
+// TestRenderCloudPolicy_deniesAttachingAnotherRepositoryAndChangingScheduledTasks checks that the
+// printed cloud policy refuses both tools that attach another repository to a cloud session, which
+// would give the session push access outside its pull request, under each of the three names of
+// the Claude Code Remote server, and RemoteTrigger, which could rewrite the routine that starts the
+// session.
+func TestRenderCloudPolicy_deniesAttachingAnotherRepositoryAndChangingScheduledTasks(t *testing.T) {
 	var policy struct {
 		Permissions struct {
 			Deny []string `json:"deny"`
@@ -425,8 +431,18 @@ func TestRenderCloudPolicy_deniesAttachingAnotherRepository(t *testing.T) {
 	if err := json.Unmarshal(render(t, RenderCloudPolicy), &policy); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(policy.Permissions.Deny, "mcp__claude-code-remote__add_repo") {
-		t.Fatalf("deny = %v, want it to hold mcp__claude-code-remote__add_repo", policy.Permissions.Deny)
+	for _, rule := range []string{
+		"mcp__Claude_Code_Remote__add_repo",
+		"mcp__claude-code-remote__add_repo",
+		"mcp__bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a__add_repo",
+		"mcp__Claude_Code_Remote__register_repo_root",
+		"mcp__claude-code-remote__register_repo_root",
+		"mcp__bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a__register_repo_root",
+		"RemoteTrigger",
+	} {
+		if !slices.Contains(policy.Permissions.Deny, rule) {
+			t.Errorf("deny = %v, want it to hold %s", policy.Permissions.Deny, rule)
+		}
 	}
 }
 

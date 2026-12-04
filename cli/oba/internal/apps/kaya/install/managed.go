@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonedit"
@@ -111,14 +112,21 @@ var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptS
 // actions. A * matches any text, spaces and slashes included, so a gh api rule holds wherever the
 // flags stand. The Bash rules match command text only, so they add depth to the limits outside
 // the session and are no seal on their own.
-// The add_repo tool of the cloud session's MCP server is refused because it attaches another
-// repository with push access on the routine owner's account, so the session could push outside
-// its pull request, past the push check and outside what Kaya watches.
+// Of the Claude Code Remote server that the control plane attaches to a cloud session, only the
+// repository tools add_repo and register_repo_root are refused here, because another repository
+// attached to the session comes with push access on the routine owner's account, so the session
+// could push outside its pull request, past the push check and outside what Kaya watches. The
+// server as a whole cannot be refused: the session follows its pull request with the server's
+// subscribe_pr_activity and unsubscribe_pr_activity, and no allow rule exempts a tool from a deny.
+// The read-only check_repo_access and list_repos stay, and the pre-tool-use hook refuses the
+// server's other tools, whose names are not documented. RemoteTrigger is refused because it
+// creates, updates and runs cloud scheduled tasks, so it could rewrite the routine that starts the
+// session.
 // The Edit rules refuse the file tools, a Write included, on every turn of the session; a script
 // started from Bash can still write such a file, so a person's approval on GitHub stays the gate.
 // The last rules keep the session away from what switches Kaya off: the managed settings, the
 // marker and the oba the hooks run.
-var cloudDenyRules = []string{
+var cloudDenyRules = slices.Concat([]string{
 	"Bash(gh api *pulls/*/reviews*)",
 	"Bash(gh api *pulls/*/merge*)",
 	"Bash(gh api *rulesets*)",
@@ -166,8 +174,12 @@ var cloudDenyRules = []string{
 	"Bash(git push * -f *)",
 	"Bash(git push * -f)",
 	// Attaching another repository gives the session push access outside its pull request, past
-	// the push check and outside what Kaya watches.
-	"mcp__claude-code-remote__add_repo",
+	// the push check and outside what Kaya watches. Each tool has a rule under every name of the
+	// server, because a rule matches the server name exactly.
+}, remoteToolRules("add_repo", "register_repo_root"), []string{
+	// The built-in tool that creates, updates and runs cloud scheduled tasks could rewrite the
+	// routine that starts the session.
+	"RemoteTrigger",
 	// Agent configuration, the paths AgentConfigPathMatcher lists in the Kazan approval view: an agent
 	// never edits what steers the next agent, so these changes come from a person.
 	"Edit(.github/**)",
@@ -188,6 +200,24 @@ var cloudDenyRules = []string{
 	"Bash(* /etc/claude-code*)",
 	"Bash(* /etc/oba-kaya*)",
 	"Bash(* /usr/local/bin/oba*)",
+})
+
+// RemoteServerNames are the names under which the control plane registers its Claude Code Remote
+// MCP server in a cloud session, one for each way a session is created. Claude Code matches the
+// server name in a rule exactly, case included, so a rule holds for the server only under all
+// three. The pre-tool-use hook of oba kaya hook reads the same names.
+var RemoteServerNames = []string{"Claude_Code_Remote", "claude-code-remote", "bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a"}
+
+// remoteToolRules are the permission rules on each of tools of the Claude Code Remote server, one
+// for each name the server is registered under.
+func remoteToolRules(tools ...string) []string {
+	var rules []string
+	for _, tool := range tools {
+		for _, server := range RemoteServerNames {
+			rules = append(rules, "mcp__"+server+"__"+tool)
+		}
+	}
+	return rules
 }
 
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
