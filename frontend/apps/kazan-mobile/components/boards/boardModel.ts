@@ -30,8 +30,9 @@ function byName(a: { name: string }, b: { name: string }): number {
 }
 
 /**
- * The board order the user arranged in Kazan web's sidebar, kept in
- * `userPreferences.sidebar`: top-level boards, and child boards per parent.
+ * The board order the user arranged in Kazan web's sidebar, kept per
+ * organization in `userPreferences.kazanSidebar`: top-level boards, and child
+ * boards per parent.
  */
 export interface SavedBoardOrder {
   boardOrder: readonly string[];
