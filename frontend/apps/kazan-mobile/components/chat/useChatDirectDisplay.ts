@@ -8,7 +8,7 @@ export interface ChatDirectDisplay {
   /** The other person of a direct message, the group's name, or its first members. */
   title: (conversation: ChatDirectConversation) => string;
   /** The people to show as the conversation's avatar: the other person, or the group's others. */
-  people: (conversation: ChatDirectConversation) => { name: string }[];
+  people: (conversation: ChatDirectConversation) => { userId: string; name: string }[];
 }
 
 /** Titles and avatars of the reader's direct conversations, in the reader's language. */
@@ -25,6 +25,7 @@ export function useChatDirectDisplay(meId: string | undefined): ChatDirectDispla
       title: (conversation: ChatDirectConversation) => chatDirectTitle(conversation, meId, labels),
       people: (conversation: ChatDirectConversation) =>
         chatDirectOthers(conversation, meId).map((id) => ({
+          userId: id,
           name: chatUserName(conversation.users[id]) || unknownMember,
         })),
     };

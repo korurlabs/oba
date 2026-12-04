@@ -698,7 +698,8 @@ export function ChatMessageToolbar({ row }: { row: ChatMessageRowController }) {
   const { message, actions } = row;
   const readBy = useChatReadByMenu(message);
 
-  const quick = (["reply", "thread"] as const).filter((id) => actions.includes(id));
+  // Emoji, reply, thread and copy text, each only where the message offers it.
+  const quick = (["reply", "thread", "copyText"] as const).filter((id) => actions.includes(id));
 
   return (
     <TooltipProvider delayDuration={300}>

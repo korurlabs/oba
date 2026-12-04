@@ -12,6 +12,7 @@ import { useDates } from "@/hooks/useDates";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { ChatThreadStatus, type ChatThreadResponse } from "@/lib/schemas/chat";
+import { useChatPresence } from "@/hooks/queries/chat";
 
 type ChatThreadRowProps = {
   thread: ChatThreadResponse;
@@ -34,12 +35,14 @@ function ChatThreadRowImpl({ thread, unreadCount, mentionCount, onOpen }: ChatTh
   const colors = useThemeColors();
   const unread: boolean = unreadCount > 0;
   const mentionText: string | null = formatBadgeCount(mentionCount);
+  const presence = useChatPresence();
   const people = React.useMemo(
     () =>
       thread.members.map((member) => ({
         name: chatUserDisplayName(member, t("chatUnknownMember")),
+        online: presence(member.userId),
       })),
-    [thread.members, t]
+    [thread.members, t, presence]
   );
   const changedBy: string | null =
     thread.statusChangedBy && thread.status !== ChatThreadStatus.ACTIVE

@@ -270,13 +270,13 @@ describe("chatThreadSummaryPeople", () => {
         users,
         "Unknown"
       )
-    ).toEqual({ names: ["Alice Akın"], total: 5 });
+    ).toEqual({ names: ["Alice Akın"], userIds: [ALICE], total: 5 });
   });
 
   it("never counts fewer members than it names", () => {
     expect(
       chatThreadSummaryPeople({ memberPreviewIds: [ALICE], memberCount: 0 }, users, "Unknown")
-    ).toEqual({ names: ["Alice Akın"], total: 1 });
+    ).toEqual({ names: ["Alice Akın"], userIds: [ALICE], total: 1 });
   });
 });
 

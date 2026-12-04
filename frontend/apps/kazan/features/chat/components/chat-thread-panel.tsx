@@ -85,6 +85,7 @@ import { ChatMessageList, type ChatMessageListHandle } from "./chat-message-list
 import { ChatReactions } from "./chat-reactions";
 import { chatReplyPreviewOf } from "./chat-reply-preview";
 import { ChatThreadStatusChip, chatPastTime } from "./chat-thread-summary";
+import { useChatPresence } from "../hooks/use-chat-presence";
 
 // ── Default title ───────────────────────────────────────────────────
 
@@ -370,11 +371,15 @@ function RootMessage({
 
 type OpenThreadProps = Omit<ChatThreadPanelProps, "threadId" | "draftRoot"> & { threadId: string };
 
-function toAvatarUsers(thread: ChatThreadResponse): UserAvatarUser[] {
+function toAvatarUsers(
+  thread: ChatThreadResponse,
+  presence: (userId: string) => boolean | undefined,
+): UserAvatarUser[] {
   return thread.members.map((member) => ({
     firstName: member.firstName ?? undefined,
     lastName: member.lastName ?? undefined,
     email: member.email ?? undefined,
+    online: presence(member.userId),
   }));
 }
 
@@ -391,6 +396,7 @@ function OpenThread({
   listRef,
   composerRef,
 }: OpenThreadProps) {
+  const presence = useChatPresence();
   const t = useTranslations("chat.thread");
   const canWrite = useChatCanWrite();
   const { data: thread, error, isPending, isFetching, refetch } = useChatThread(threadId);
@@ -471,7 +477,7 @@ function OpenThread({
   }
 
   const membership = join.isPending || leave.isPending;
-  const avatars = toAvatarUsers(thread);
+  const avatars = toAvatarUsers(thread, presence);
   const closed = thread.status === "CLOSED";
 
   return (

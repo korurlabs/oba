@@ -97,16 +97,8 @@ function CardBody({
             name={name}
             size="lg"
             showName={false}
+            online={member?.online}
           />
-          {member && (
-            <span
-              className={cn(
-                "ring-background absolute right-0 bottom-0 h-3 w-3 rounded-full ring-2",
-                member.online ? "bg-emerald-500" : "bg-muted-foreground/50",
-              )}
-              aria-hidden
-            />
-          )}
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-foreground truncate text-sm font-semibold">{me ? t("you", { name }) : name}</p>

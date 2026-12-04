@@ -150,6 +150,7 @@ export function ChatDirectPeoplePicker({ mode, onClose }: { mode: ChatDirectPick
                       lastName: member.lastName ?? undefined,
                       email: member.email ?? undefined,
                     }}
+                    online={member.online}
                     size="sm"
                     showName={false}
                   />
@@ -159,7 +160,6 @@ export function ChatDirectPeoplePicker({ mode, onClose }: { mode: ChatDirectPick
                       <span className="text-muted-foreground block truncate text-xs">{t("cannotMessage")}</span>
                     )}
                   </span>
-                  {member.online && <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden />}
                 </label>
               </li>
             );

@@ -84,10 +84,8 @@ export const ChatMessage = memo(function ChatMessage({
     // The server sends the placeholder without its author, so it cannot take a side.
     return (
       <ChatRowFrame rowId={message.id} grouped={false} highlighted={highlighted}>
-        <div className="flex gap-3">
-          <div className="flex w-8 shrink-0 justify-center pt-0.5">
-            <MessageSquareOff className="text-muted-foreground h-4 w-4" aria-hidden />
-          </div>
+        <div className="flex gap-2">
+          <MessageSquareOff className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div>
               <p className="text-muted-foreground text-sm italic">{t("deleted")}</p>
@@ -115,7 +113,7 @@ export const ChatMessage = memo(function ChatMessage({
   // Only the reader's own messages carry ticks; the mark reads the conversation's receipts itself.
   const receipt = own ? <ChatReadReceiptMark message={message} /> : undefined;
 
-  const toolbar = interaction && <HoverToolbar row={interaction} side={side} />;
+  const toolbar = interaction && <HoverToolbar row={interaction} />;
 
   if (message.dailyUpdateId != null && message.dailyUpdate) {
     const update = message.dailyUpdate;

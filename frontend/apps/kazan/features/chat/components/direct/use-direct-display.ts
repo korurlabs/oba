@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { UserAvatarUser } from "@/components/ui/user-avatar";
 import { chatDirectOthers, chatDirectTitle } from "../../lib/chat-direct";
 import type { ChatDirectConversationResponse } from "../../schemas";
+import { useChatPresence } from "../../hooks/use-chat-presence";
 
 /** Titles and avatars of conversations, for the reader. */
 export function useChatDirectDisplay(meId: string | undefined) {
@@ -18,7 +19,8 @@ export function useChatDirectDisplay(meId: string | undefined) {
       }),
     [meId, t],
   );
-  /** The avatars of the other members, longest-standing first. */
+  const presence = useChatPresence();
+  /** The avatars of the other members, longest-standing first, each with whether they are online. */
   const avatars = useCallback(
     (conversation: ChatDirectConversationResponse): UserAvatarUser[] =>
       chatDirectOthers(conversation, meId).map((id) => {
@@ -27,9 +29,10 @@ export function useChatDirectDisplay(meId: string | undefined) {
           firstName: user?.firstName ?? undefined,
           lastName: user?.lastName ?? undefined,
           email: user?.email ?? undefined,
+          online: presence(id),
         };
       }),
-    [meId],
+    [meId, presence],
   );
   return { title, avatars };
 }

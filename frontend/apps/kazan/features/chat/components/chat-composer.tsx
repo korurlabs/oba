@@ -30,7 +30,7 @@ import { Paperclip, Pencil, SendHorizontal, Smile, Upload, X } from "lucide-reac
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import type { OrganizationRole } from "@oba/shared/features/users/schema";
 import { cn } from "@oba/ui/lib/utils";
-import { getDisplayName, UserAvatar } from "@/components/ui/user-avatar";
+import { getDisplayName } from "@/components/ui/user-avatar";
 import { useRealtimeContext } from "@/features/realtime/realtime-provider";
 import { useEditChatMessage, useSendChatMessage } from "../hooks/use-chat-mutations";
 import { useChatReadableChannelId } from "../hooks/use-chat-channels";
@@ -71,6 +71,7 @@ import {
 } from "./chat-message-link-node";
 import { ChatQuote, chatQuoteImage, chatQuoteText } from "./chat-reply-preview";
 import { ChatTicketSuggestionList, chatTicketChipLabel } from "./chat-ticket-suggestion-list";
+import { ChatUserAvatar } from "./chat-user-avatar";
 
 // ── Access ──────────────────────────────────────────────────────────
 
@@ -1115,7 +1116,8 @@ function ComposerReplyBar({ replyTo, authorName, onCancel }: ComposerReplyBarPro
           {t.rich("composer.replyingTo", {
             name: authorName,
             user: () => (
-              <UserAvatar
+              <ChatUserAvatar
+                userId={replyTo.author?.userId}
                 user={{
                   firstName: replyTo.author?.firstName ?? undefined,
                   lastName: replyTo.author?.lastName ?? undefined,
