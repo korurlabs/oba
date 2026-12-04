@@ -10,6 +10,7 @@ import { chatMessagePlainText, isChatEntryCard } from "../lib/chat-message-text"
 import { chatUserDisplayName } from "../lib/render-chat-markdown";
 import type { ChatMessageResponse, ChatReplyPreviewResponse, ChatUserResponse } from "../schemas";
 import { isChatImageType } from "./chat-attachments";
+import { useChatPresence } from "../hooks/use-chat-presence";
 
 /** The server's snippet length for a quoted message. */
 const SNIPPET_LENGTH = 200;
@@ -127,6 +128,7 @@ const REPLY_ARROW = <CornerUpLeft className="text-muted-foreground h-3.5 w-3.5 s
  */
 export function ChatReplyPreview({ replyTo, users, onJump, className }: ChatReplyPreviewProps) {
   const t = useTranslations("chat");
+  const presence = useChatPresence();
 
   if (replyTo.deleted) {
     return (
@@ -169,6 +171,7 @@ export function ChatReplyPreview({ replyTo, users, onJump, className }: ChatRepl
             firstName: author?.firstName ?? undefined,
             lastName: author?.lastName ?? undefined,
             email: author?.email ?? undefined,
+            online: presence(replyTo.authorId),
           },
           name: authorName,
         }}

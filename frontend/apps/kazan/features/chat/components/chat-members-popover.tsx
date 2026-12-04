@@ -165,16 +165,7 @@ function MemberGroup({ title, members }: { title: string; members: ChatMemberRes
                 side="left"
                 className="hover:bg-muted/60 flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 hover:no-underline"
               >
-                <span className="relative inline-flex shrink-0">
-                  <UserAvatar user={user} size="sm" showName={false} />
-                  <span
-                    className={cn(
-                      "ring-popover absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2",
-                      member.online ? "bg-emerald-500" : "bg-muted-foreground/40"
-                    )}
-                    aria-hidden
-                  />
-                </span>
+                <UserAvatar user={user} size="sm" showName={false} online={member.online} />
                 <span
                   className={cn("flex min-w-0 flex-1 flex-col", !member.online && "opacity-70")}
                 >

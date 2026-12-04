@@ -80,6 +80,7 @@ import {
   type ChatTicketSuggestion,
 } from "@/lib/schemas/chat";
 import { cn } from "@/lib/utils";
+import { useChatPresence } from "@/hooks/queries/chat";
 
 /** What the composer writes besides a new message: a reply, or an edit of an own message. */
 export type ChatComposerMode =
@@ -192,6 +193,7 @@ export function ChatComposer({
   action,
 }: ChatComposerProps) {
   const { t } = useTranslation();
+  const presence = useChatPresence();
   const colors = useThemeColors();
   const inputRef = React.useRef<TextInputInstance>(null);
   const suggestionsRef = React.useRef<ChatSuggestionListHandle>(null);
@@ -469,7 +471,11 @@ export function ChatComposer({
                     {replyingBefore.trim()}
                   </Text>
                 ) : null}
-                <Avatar name={mode.authorName} size="sm" />
+                <Avatar
+                  name={mode.authorName}
+                  size="sm"
+                  online={presence(mode.message.author?.userId)}
+                />
                 <Text
                   variant="footnote"
                   numberOfLines={1}

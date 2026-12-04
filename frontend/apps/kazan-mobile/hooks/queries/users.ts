@@ -45,6 +45,30 @@ export async function saveUserPreferences(
   return readData(userMeSchema, response.data);
 }
 
+let pendingPreferenceWrites: Promise<unknown> = Promise.resolve();
+
+/**
+ * Changes some preferences and keeps the others: reads the user from the
+ * server, applies `update` to the preferences it holds and saves the result.
+ *
+ * `PUT /users/me` replaces every preference, so a save built from the cached
+ * user put back every key changed since that copy was read, on the web or on
+ * this phone by a save still in flight. Building on a fresh read, with the
+ * writes of this app one after another, changes only the keys `update`
+ * changes. Rejects, without writing, when the read fails.
+ */
+export function updateUserPreferences(
+  update: (current: Record<string, unknown>) => Record<string, unknown>
+): Promise<UserMe> {
+  const write = async (): Promise<UserMe> => {
+    const fresh: UserMe = await fetchMe();
+    return saveUserPreferences(update({ ...(fresh.userPreferences ?? {}) }));
+  };
+  const run: Promise<UserMe> = pendingPreferenceWrites.then(write, write);
+  pendingPreferenceWrites = run.catch(() => undefined);
+  return run;
+}
+
 /**
  * `PUT /users/me` with the first and last name.
  *

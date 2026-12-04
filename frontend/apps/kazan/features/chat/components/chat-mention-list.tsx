@@ -203,15 +203,9 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
                       lastName: item.member.lastName ?? undefined,
                       email: item.member.email ?? undefined,
                     }}
+                    online={item.member.online}
                     size="sm"
                     showName={false}
-                  />
-                  <span
-                    className={cn(
-                      "ring-popover absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2",
-                      item.member.online ? "bg-emerald-500" : "bg-muted-foreground/40",
-                    )}
-                    aria-hidden
                   />
                 </span>
                 <span className="text-foreground truncate font-medium">{item.name}</span>

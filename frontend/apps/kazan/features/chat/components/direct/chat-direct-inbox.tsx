@@ -30,6 +30,7 @@ import {
 import { memberDisplayName } from "../chat-channel-dialog";
 import { ChatDirectHeader } from "./chat-direct-header";
 import { useChatDirectDisplay } from "./use-direct-display";
+import { ChatUserAvatar } from "../chat-user-avatar";
 
 /**
  * The reader's direct messages and group chats, most recent first: who, the
@@ -351,6 +352,7 @@ function InboxSearchResults({
                         lastName: member.lastName ?? undefined,
                         email: member.email ?? undefined,
                       }}
+                      online={member.online}
                       size="md"
                       showName={false}
                     />
@@ -460,7 +462,8 @@ function MessageResult({
         aria-label={t("openMessage", { title })}
       >
         <span className="flex w-9 shrink-0 justify-center pt-0.5">
-          <UserAvatar
+          <ChatUserAvatar
+            userId={message.author?.userId}
             user={{
               firstName: message.author?.firstName ?? undefined,
               lastName: message.author?.lastName ?? undefined,

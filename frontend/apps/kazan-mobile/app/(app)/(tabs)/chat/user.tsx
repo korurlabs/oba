@@ -98,7 +98,7 @@ export default function ChatUserSheet() {
     <BottomSheet title={name} cancelLabel={t("chatClose")} scroll>
       <View className="gap-5 pb-6 pt-2">
         <View className="flex-row items-center gap-4 px-4">
-          <Avatar name={name} size="lg" />
+          <Avatar name={name} size="lg" online={member?.online} />
           <View className="flex-1">
             <Text variant="headline" numberOfLines={1}>
               {userId === meId ? t("chatDirectMe", { name }) : name}

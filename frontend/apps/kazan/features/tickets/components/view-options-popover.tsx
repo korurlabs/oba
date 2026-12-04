@@ -22,9 +22,13 @@ import {
 type ViewOptionsTab = "columns" | "filters";
 
 interface ViewOptionsPopoverProps {
-  /** Whether tickets from this board's child boards are included in the list. */
-  includeAllBoards: boolean;
-  onIncludeAllBoardsChange: (checked: boolean) => void;
+  /**
+   * Whether tickets from this board's child boards are included in the list.
+   * Omitted by views that are not of one board, such as a ticket picker,
+   * which drops the switch.
+   */
+  includeAllBoards?: boolean;
+  onIncludeAllBoardsChange?: (checked: boolean) => void;
   /**
    * Column visibility and ordering. Omitted by views that keep a fixed column
    * set, which drops the section rather than showing an inert one.
@@ -35,9 +39,9 @@ interface ViewOptionsPopoverProps {
 }
 
 /**
- * The board list toolbars' single "View" control: one trigger holding the
- * three things that shape what the table shows -- child-board inclusion,
- * which columns are visible, and the ticket filters.
+ * The ticket list toolbars' single "View" control: one trigger holding the
+ * three things that shape what the table shows -- child-board inclusion (on
+ * a board's lists only), which columns are visible, and the ticket filters.
  *
  * Columns and filters sit behind two tabs because stacking both sections
  * made the popover taller than the viewport. The "include all boards" switch
@@ -68,14 +72,14 @@ export function ViewOptionsPopover({
    */
   const [tab, setTab] = useState<ViewOptionsTab>("columns");
 
-  const includeAllBoardsRow = (
+  const includeAllBoardsRow = onIncludeAllBoardsChange && (
     <div className="flex shrink-0 items-center justify-between gap-4 px-4 py-3">
       <Label htmlFor={includeAllBoardsId} className="cursor-pointer text-sm font-normal">
         {t("board.includeAllBoards")}
       </Label>
       <Switch
         id={includeAllBoardsId}
-        checked={includeAllBoards}
+        checked={includeAllBoards ?? false}
         onCheckedChange={onIncludeAllBoardsChange}
         className="h-4 w-8"
       />
@@ -118,8 +122,12 @@ export function ViewOptionsPopover({
         className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(520px,calc(100vw-2rem))] flex-col overflow-hidden p-0"
       >
         {/* Scope -- which boards the list draws from. Governs both tabs. */}
-        {includeAllBoardsRow}
-        <Separator />
+        {includeAllBoardsRow && (
+          <>
+            {includeAllBoardsRow}
+            <Separator />
+          </>
+        )}
 
         {columns ? (
           <Tabs

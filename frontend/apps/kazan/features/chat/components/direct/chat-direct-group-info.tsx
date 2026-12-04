@@ -16,7 +16,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
-import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   useChatDirectConversation,
   useDeleteChatGroup,
@@ -31,6 +30,7 @@ import { chatDirectPanel } from "../../lib/chat-direct-panel";
 import { CHAT_GROUP_MAX_MEMBERS, CHAT_GROUP_NAME_MAX } from "../../schemas";
 import { ChatDirectHeader } from "./chat-direct-header";
 import { useChatDirectDisplay } from "./use-direct-display";
+import { ChatUserAvatar } from "../chat-user-avatar";
 
 type Confirm = { kind: "leave" } | { kind: "delete" } | { kind: "remove"; userId: string; name: string };
 
@@ -187,7 +187,8 @@ export function ChatDirectGroupInfo({ channelId, onClose }: { channelId: string;
                 const isOwner = userId === group.ownerId;
                 return (
                   <li key={userId} className="flex items-center gap-3 px-4 py-2">
-                    <UserAvatar
+                    <ChatUserAvatar
+                      userId={userId}
                       user={{
                         firstName: user?.firstName ?? undefined,
                         lastName: user?.lastName ?? undefined,

@@ -1,6 +1,6 @@
 import { type ColumnDef, type Row } from "@tanstack/react-table";
 import { useMemo } from "react";
-import { type TicketListResponse } from "../schemas";
+import { MissionRankSchema, type TicketListResponse } from "../schemas";
 import { PRIORITY_ORDER } from "../lib/ticket-priority-order";
 import { useTranslations } from "next-intl";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
@@ -17,6 +17,12 @@ import { SubTicketProgressBar } from "../components/sub-ticket-progress-bar";
 import type { SubTicketMoveChoice } from "../components/sub-ticket-choice";
 import { subTicketProgress } from "@/lib/utils/ticket-groups";
 import { Settings } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+
+/** Mission ranks from the smallest to the largest, for sorting. */
+const MISSION_RANK_ORDER: ReadonlyMap<string, number> = new Map(
+  MissionRankSchema.options.map((rank, index) => [rank, index]),
+);
 
 // ── Options ────────────────────────────────────────────────────────
 
@@ -90,6 +96,34 @@ export const useTicketColumns = (options?: UseTicketColumnsOptions) => {
         sortingFn: "alphanumeric",
       },
       {
+        id: "sprint",
+        accessorFn: (row) => row.sprint?.name ?? "",
+        header: t("ticket.table.sprint"),
+        cell: ({ row }) => {
+          const sprint = row.original.sprint;
+          if (!sprint) return <span className="text-muted-foreground text-xs">—</span>;
+          return (
+            <span className="text-muted-foreground text-xs whitespace-nowrap">{sprint.name}</span>
+          );
+        },
+        sortingFn: "alphanumeric",
+      },
+      {
+        // Every ticket is in a sprint or in its board's backlog.
+        id: "backlog",
+        accessorFn: (row) => (row.sprint ? "0" : "1"),
+        header: t("ticket.table.backlog"),
+        cell: ({ row }) => {
+          if (row.original.sprint) return <span className="text-muted-foreground text-xs">—</span>;
+          return (
+            <Badge variant="outline" className="text-xs font-normal whitespace-nowrap">
+              {t("ticket.table.inBacklog")}
+            </Badge>
+          );
+        },
+        sortingFn: "alphanumeric",
+      },
+      {
         id: "project",
         accessorFn: (row) => row.project?.name ?? "",
         header: t("ticket.table.project"),
@@ -126,6 +160,18 @@ export const useTicketColumns = (options?: UseTicketColumnsOptions) => {
           const b = PRIORITY_ORDER[rowB.original.priority] ?? 2;
           return a - b;
         },
+      },
+      {
+        accessorKey: "missionRank",
+        header: t("ticket.fields.missionRank"),
+        cell: ({ row }) => (
+          <Badge variant="outline" className="text-xs font-normal whitespace-nowrap">
+            {t(`ticket.missionRank.${row.original.missionRank}`)}
+          </Badge>
+        ),
+        sortingFn: (rowA, rowB) =>
+          (MISSION_RANK_ORDER.get(rowA.original.missionRank) ?? 0) -
+          (MISSION_RANK_ORDER.get(rowB.original.missionRank) ?? 0),
       },
       {
         id: "assignee",
@@ -171,26 +217,46 @@ export const useTicketColumns = (options?: UseTicketColumnsOptions) => {
         sortingFn: "alphanumeric",
       },
       {
+        // The ticket's own progress, followed for a parent by the bar of its
+        // sub-tickets. Those can be planned in other sprints or the backlog,
+        // so the bar splits the unfinished ones by placement; it counts every
+        // sub-ticket, also those a sprint list does not nest.
         id: "progress",
+        accessorFn: (row) => row.percentage,
         header: t("ticket.table.progress"),
-        // A parent's sub-tickets can be planned in other sprints or the
-        // backlog, so the bar splits the unfinished ones by placement. It
-        // counts every sub-ticket, also those a sprint list does not nest.
         cell: ({ row }) => {
           const subTickets = row.original.subTickets ?? [];
-          if (subTickets.length === 0) return null;
-          const breakdown = subTicketProgress(subTickets, options?.currentSprintId);
+          const breakdown =
+            subTickets.length > 0 ? subTicketProgress(subTickets, options?.currentSprintId) : null;
           return (
-            <div className="w-24">
-              <SubTicketProgressBar
-                completed={breakdown.done}
-                total={breakdown.total}
-                breakdown={breakdown}
-              />
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              <span className="text-muted-foreground w-9 text-xs tabular-nums">
+                {row.original.percentage}%
+              </span>
+              {breakdown && (
+                <div className="w-24">
+                  <SubTicketProgressBar
+                    completed={breakdown.done}
+                    total={breakdown.total}
+                    breakdown={breakdown}
+                  />
+                </div>
+              )}
             </div>
           );
         },
-        enableSorting: false,
+        sortingFn: "basic",
+      },
+      {
+        id: "weight",
+        accessorFn: (row) => row.weight ?? -1,
+        header: t("ticket.table.weight"),
+        cell: ({ row }) => (
+          <span className="text-muted-foreground text-xs tabular-nums whitespace-nowrap">
+            {row.original.weight ?? "—"}
+          </span>
+        ),
+        sortingFn: "basic",
       },
       {
         accessorKey: "dueDate",

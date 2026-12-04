@@ -8,6 +8,7 @@ import { AvatarStack } from "@/components/ui/avatar";
 import { useDates } from "@/hooks/useDates";
 import { useTranslation } from "@/i18n";
 import { ChatDirectKind, type ChatDirectConversation } from "@/lib/schemas/chat";
+import { useChatPresence } from "@/hooks/queries/chat";
 
 /** How long a conversation's preview line gets before it is cut. */
 const PREVIEW_MAX = 120;
@@ -34,7 +35,10 @@ export function ChatDirectRow({
   const dates = useDates();
   const group: boolean = conversation.kind === ChatDirectKind.GROUP;
   const title: string = display.title(conversation);
-  const people = display.people(conversation);
+  const presence = useChatPresence();
+  const people = display
+    .people(conversation)
+    .map((person) => ({ ...person, online: presence(person.userId) }));
   const last = conversation.lastMessage;
   const unknown: string = t("chatUnknownMember");
 
@@ -61,7 +65,7 @@ export function ChatDirectRow({
       leading={
         group ? <AvatarStack people={people} max={2} total={people.length} size="sm" /> : undefined
       }
-      avatar={group ? undefined : { name: people[0]?.name ?? title }}
+      avatar={group ? undefined : { name: people[0]?.name ?? title, online: people[0]?.online }}
       value={dates.timestamp(conversation.lastActivityAt) ?? undefined}
       badge={unread}
       unread={unread > 0}

@@ -32,7 +32,7 @@ import { ListRow, ListSection } from "@/components/kazan/List";
 import { Avatar } from "@/components/ui/avatar";
 import { Text } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
-import { useChatChannels, useChatMeId } from "@/hooks/queries/chat";
+import { useChatChannels, useChatMeId, useChatPresence } from "@/hooks/queries/chat";
 import { chatKeys, findChatMessage } from "@/hooks/queries/chatCache";
 import {
   useDeleteChatMessage,
@@ -95,12 +95,13 @@ function actionRow(
 
 function MessagePreview({ message }: { message: ChatMessageResponse }) {
   const { t } = useTranslation();
+  const presence = useChatPresence();
   const dates = useDates();
   const author: string = chatAuthorName(message, t("chatUnknownMember"));
   const time: string | null = dates.time(message.createdAt);
   return (
     <View className="mx-4 mb-4 flex-row gap-3 rounded-lg bg-card p-3">
-      <Avatar name={author} size="md" />
+      <Avatar name={author} size="md" online={presence(message.author?.userId)} />
       <View className="flex-1 gap-0.5">
         <View className="flex-row items-baseline gap-2">
           <Text variant="subhead" numberOfLines={1} className="shrink font-sans-semibold">
