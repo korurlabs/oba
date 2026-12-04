@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useFormContext, type Path, type UseFormReturn } from "react-hook-form";
+import { useFormContext, useWatch, type Path, type UseFormReturn } from "react-hook-form";
 import { useTranslations } from "next-intl";
 import { Eye } from "lucide-react";
 import { FormGrid, ObaForm, SelectField, TextField } from "@oba/shared/features/form";
@@ -34,6 +34,7 @@ import {
   DocumentTypeSchema,
   emptyDocumentTemplateFormValues,
   HTML_MEDIA_TYPE,
+  isSignatureType,
   PDF_MEDIA_TYPE,
   toDocumentTemplateFiles,
   toDocumentTemplateRequest,
@@ -53,9 +54,10 @@ export interface DocumentTemplateFormDialogProps {
 /**
  * Creates a template or edits one; closes once the server has stored it.
  * A template is an HTML file and the PDF rendered from it, uploaded together
- * after the type, name and language are saved. Without files it is saved but
- * not ready, and an edit keeps the stored files unless both are picked again.
- * The stored PDF of an edited template opens in the preview dialog on top.
+ * after the type, name and language are saved; a SIGNATURE needs only the
+ * HTML. Without files it is saved but not ready, and an edit keeps the stored
+ * files unless new ones are picked. The stored PDF of an edited template opens
+ * in the preview dialog on top.
  */
 export function DocumentTemplateFormDialog({
   templateId,
@@ -208,7 +210,9 @@ function applyDocumentTemplateFieldErrors(
  * The content fields of a template: type, language, name and the legal
  * entity it is bound to (none for every legal entity), then the HTML and PDF
  * file. `filesHint` replaces the hint above the file pickers of new content.
- * `onPreviewPdf` opens the stored PDF; without it no link to the PDF is shown.
+ * For a SIGNATURE the hint says why no PDF is needed and the PDF is marked
+ * optional. `onPreviewPdf` opens the stored PDF; without it no link to the PDF
+ * is shown.
  */
 export function DocumentTemplateFormFields({
   isPending,
@@ -224,6 +228,9 @@ export function DocumentTemplateFormFields({
   const t = useTranslations("documentTemplates");
   const { control } = useFormContext<DocumentTemplateFormValues>();
   const legalEntities = useLegalEntities();
+  // The file rules follow the type picked in the form, not the stored one,
+  // because the type and the files are saved in the same submit.
+  const isSignature = isSignatureType(useWatch({ control, name: "type" }));
 
   const typeOptions = useMemo(
     () => DocumentTypeSchema.options.map((value) => ({ value, label: t(`types.${value}`) })),
@@ -290,7 +297,11 @@ export function DocumentTemplateFormFields({
         />
       </div>
       <p className="text-muted-foreground text-sm md:col-span-2">
-        {stored?.ready ? t("form.filesReplaceHint") : (filesHint ?? t("form.filesHint"))}
+        {isSignature
+          ? t("form.signatureHint")
+          : stored?.ready
+            ? t("form.filesReplaceHint")
+            : (filesHint ?? t("form.filesHint"))}
       </p>
       <DocumentTemplateFileField
         name="htmlFile"
@@ -301,7 +312,7 @@ export function DocumentTemplateFormFields({
       />
       <DocumentTemplateFileField
         name="pdfFile"
-        label={t("form.pdfFile")}
+        label={isSignature ? t("form.pdfFileOptional") : t("form.pdfFile")}
         accept={`.pdf,${PDF_MEDIA_TYPE}`}
         control={control}
         disabled={isPending}

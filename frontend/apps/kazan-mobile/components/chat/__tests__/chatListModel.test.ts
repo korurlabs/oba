@@ -22,6 +22,17 @@ describe("isChatGroupedWith", () => {
     expect(isChatGroupedWith(first, next, dayOf)).toBe(true);
   });
 
+  it("keeps a group's system line apart from the messages around it", () => {
+    const system = chatMessage({
+      id: "m2",
+      createdAt: "2026-11-05T10:01:00.000Z",
+      systemEvent: "MEMBERS_ADDED",
+    });
+    const after = chatMessage({ id: "m3", createdAt: "2026-11-05T10:02:00.000Z" });
+    expect(isChatGroupedWith(first, system, dayOf)).toBe(false);
+    expect(isChatGroupedWith(system, after, dayOf)).toBe(false);
+  });
+
   it("starts a new header after the window, for another author, a reply or a card", () => {
     expect(
       isChatGroupedWith(

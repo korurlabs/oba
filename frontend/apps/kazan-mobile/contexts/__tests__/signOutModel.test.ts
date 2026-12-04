@@ -13,8 +13,8 @@ import { signOutWarningKey } from "@/contexts/signOutModel";
 
 describe("clearSessionStores", () => {
   it("forgets the filters and nudges of the user who signs out", () => {
-    setPullRequestFilter("org-a", { statuses: ["OPEN"], personId: "user-1" });
-    setUpdateFilter("org-a", { day: "2026-11-06", personId: "user-1" });
+    setPullRequestFilter("org-a", { statuses: ["OPEN"], personId: "user-1", reviewerIds: [] });
+    setUpdateFilter("org-a", { day: "2026-11-06", personId: "user-1", reviewerIds: [] });
     markNudged("org-a", "2026-11-09", "user-2");
 
     clearSessionStores();

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { getSession, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import type { Session } from "next-auth";
 
 import { isApiError } from "@oba/shared/api/axios";
@@ -25,6 +25,7 @@ import { useKazanAccess, type KazanAccess } from "@/components/layout/use-kazan-
 import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
 import { useRuntimeConfig } from "@oba/shared/providers";
+import { getClientSession } from "@oba/shared/libs/auth/client-session";
 
 const LOG_PREFIX = "[realtime]";
 
@@ -200,7 +201,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     const getTicket = async (signal: AbortSignal): Promise<RealtimeTicketResult> => {
       // broadcast: false — reading the session for a reconnect must not make
       // every other open tab refetch its session.
-      const fresh: Session | null = await getSession({ broadcast: false });
+      const fresh: Session | null = await getClientSession();
       // The connection stopped while the session was read: no request is due.
       if (signal.aborted) return { ticket: null, errorCode: null };
       if (!fresh?.accessToken || fresh.error === AuthError.REFRESH_TOKEN_ERROR) {

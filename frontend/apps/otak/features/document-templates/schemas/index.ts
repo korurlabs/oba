@@ -7,7 +7,8 @@ import { relationPaginationSchema } from "@/features/relations/schemas";
 
 /**
  * The kind of a document or document template: each is an HTML file with the
- * PDF rendered from it. Reusable mails are mail templates.
+ * PDF rendered from it. Reusable mails are mail templates. SIGNATURE is a
+ * template only: the HTML table placed under a mail, with an optional PDF.
  */
 export const DocumentTypeSchema = z.enum([
   "PROPOSAL",
@@ -18,9 +19,24 @@ export const DocumentTypeSchema = z.enum([
   "PRESENTATION",
   "OTHER",
   "CONTRACT",
+  "SIGNATURE",
 ]);
 export type DocumentType = z.infer<typeof DocumentTypeSchema>;
 export const DocumentType = DocumentTypeSchema.enum;
+
+/**
+ * The types a document can have. The server refuses to make a document from a
+ * SIGNATURE template or to attach one to a mail, so the document pickers and
+ * filters leave it out.
+ */
+export const DOCUMENT_TYPES: readonly DocumentType[] = DocumentTypeSchema.options.filter(
+  (type) => type !== DocumentType.SIGNATURE
+);
+
+/** Whether the type is a mail signature, which needs only its HTML file. */
+export function isSignatureType(type: DocumentType): boolean {
+  return type === DocumentType.SIGNATURE;
+}
 
 /** The language of the content; document templates, mail templates and mails share the same languages. */
 export const DocumentLanguageSchema = z.enum(["NL", "TR", "EN"]);
@@ -93,7 +109,9 @@ export function isPdfFile(file: File): boolean {
  * Builds the template form schema with translated messages. `t` is the
  * `documentTemplates.form` translator. The name is required. The HTML and
  * PDF file go together or not at all, as the server stores them as a pair;
- * without files the template is saved but not ready.
+ * without files the template is saved but not ready. A SIGNATURE is sent
+ * inside the mail as HTML and never as a file, so its PDF is optional, but a
+ * PDF alone still needs the HTML it was made from.
  */
 export const createDocumentTemplateFormSchema = (t: (key: string) => string) =>
   z
@@ -118,7 +136,7 @@ export const createDocumentTemplateFormSchema = (t: (key: string) => string) =>
       if (pdfFile && !isPdfFile(pdfFile)) {
         context.addIssue({ code: "custom", path: ["pdfFile"], message: t("errors.pdfFileType") });
       }
-      if (htmlFile && !pdfFile) {
+      if (htmlFile && !pdfFile && !isSignatureType(values.type)) {
         context.addIssue({
           code: "custom",
           path: ["pdfFile"],
@@ -132,10 +150,10 @@ export const createDocumentTemplateFormSchema = (t: (key: string) => string) =>
           message: t("errors.htmlFileRequired"),
         });
       }
+      // The cap is per request, so it counts the HTML alone when no PDF goes with it.
       if (
         htmlFile &&
-        pdfFile &&
-        htmlFile.size + pdfFile.size > DOCUMENT_TEMPLATE_LIMITS.filesMaxBytes
+        htmlFile.size + (pdfFile?.size ?? 0) > DOCUMENT_TEMPLATE_LIMITS.filesMaxBytes
       ) {
         context.addIssue({ code: "custom", path: ["pdfFile"], message: t("errors.filesTooLarge") });
       }
@@ -154,12 +172,15 @@ export const documentTemplateListItemSchema = z.object({
    */
   legalEntityId: z.string().nullable(),
   legalEntityShortName: z.string().nullable(),
-  /** True once both files are stored. */
+  /** True once both files are stored; for a SIGNATURE, once its HTML is. */
   ready: z.boolean(),
   updatedAt: instantSchema,
 });
 
-/** `htmlUrl` and `pdfUrl` are short-lived signed read URLs, null before upload. */
+/**
+ * `htmlUrl` and `pdfUrl` are short-lived signed read URLs, null before upload;
+ * a SIGNATURE may keep `pdfUrl` null for good.
+ */
 export const documentTemplateDetailSchema = documentTemplateListItemSchema.extend({
   htmlUrl: z.string().nullable(),
   pdfUrl: z.string().nullable(),
@@ -176,10 +197,16 @@ export type DocumentTemplateFormValues = z.infer<
 export type DocumentTemplateListItem = z.infer<typeof documentTemplateListItemSchema>;
 export type DocumentTemplateDetail = z.infer<typeof documentTemplateDetailSchema>;
 
-/** The two files of a template, uploaded together. */
+/** The two files of a document, uploaded together. */
 export interface DocumentTemplateFiles {
   html: File;
   pdf: File;
+}
+
+/** The files of a template upload; only a SIGNATURE goes without a PDF. */
+export interface DocumentTemplateUpload {
+  html: File;
+  pdf: File | null;
 }
 
 /** The list envelope, with the API's own paging block. */
@@ -230,11 +257,17 @@ export function toDocumentTemplateRequest(
   };
 }
 
-/** The files to upload after a save: both when both are picked, else none. */
+/**
+ * The files to upload after a save: both when both are picked, the HTML alone
+ * for a SIGNATURE, else none.
+ */
 export function toDocumentTemplateFiles(
   values: DocumentTemplateFormValues
-): DocumentTemplateFiles | null {
-  if (!values.htmlFile || !values.pdfFile) {
+): DocumentTemplateUpload | null {
+  if (!values.htmlFile) {
+    return null;
+  }
+  if (!values.pdfFile && !isSignatureType(values.type)) {
     return null;
   }
   return { html: values.htmlFile, pdf: values.pdfFile };

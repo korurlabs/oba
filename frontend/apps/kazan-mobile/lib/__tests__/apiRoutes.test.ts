@@ -16,6 +16,9 @@ describe("API_ROUTES", () => {
     expect(API_ROUTES.boards.roadmap("b1")).toBe("/kazan/boards/b1/roadmap");
     expect(API_ROUTES.boards.labels("b1")).toBe("/kazan/boards/b1/labels");
     expect(API_ROUTES.boards.projects("b1")).toBe("/kazan/boards/b1/projects");
+    // The slug goes in the query: in the path, "projects" would match the route above as a board id.
+    expect(API_ROUTES.boards.bySlug("projects")).toBe("/kazan/boards/by-slug?slug=projects");
+    expect(API_ROUTES.boards.bySlug("a&b c")).toBe("/kazan/boards/by-slug?slug=a%26b%20c");
     expect(API_ROUTES.boards.milestones("b?1")).toBe("/kazan/boards/b%3F1/milestones");
     expect(API_ROUTES.storage.attachment("a/1")).toBe("/storage/attachments/a%2F1");
   });

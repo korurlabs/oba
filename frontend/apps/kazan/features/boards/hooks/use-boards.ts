@@ -47,12 +47,23 @@ const BOARDS_STALE_TIME = 5 * 60 * 1000;
  * visit, so these list queries, and the cached readers below that share the
  * tree's key, wait until Kazan is open in the selected organization.
  */
-export function useBoards(params?: BoardFilterParams | Record<string, unknown>) {
+export function useBoards(
+  params?: BoardFilterParams | Record<string, unknown>,
+  options?: {
+    /**
+     * Holds the request back, for a dialog that is mounted while closed.
+     * Kept out of `params`: those are the query string and the cache key, so
+     * an `enabled` there sent `enabled=false` to the server and cached a
+     * second copy of the tree next to the sidebar's.
+     */
+    enabled?: boolean;
+  },
+) {
   const kazanOpen = useKazanOpen();
   return useQuery({
     queryKey: KEYS.list((params ?? {}) as Record<string, unknown>),
     queryFn: () => listBoards(params as Record<string, unknown>),
-    enabled: kazanOpen,
+    enabled: kazanOpen && (options?.enabled ?? true),
     staleTime: BOARDS_STALE_TIME,
   });
 }

@@ -102,6 +102,7 @@ public final class PushConstant {
     public static final String BODY_EVERYONE_HIDDEN_FORMAT = "New message for everyone in %s";
     public static final String BODY_HERE_HIDDEN_FORMAT = "New message for everyone here in %s";
     public static final String BODY_REVIEW_HIDDEN_FORMAT = "Review requested in %s";
+    public static final String BODY_DIRECT_HIDDEN_FORMAT = "New message in %s";
     public static final String TITLE_INCIDENT_FORMAT = "%s incident on %s";
     public static final String BODY_INCIDENT_FORMAT = "%s %s";
     public static final String TITLE_NUDGE = "Daily update";

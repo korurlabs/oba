@@ -124,7 +124,8 @@ function localDay(iso: string): string {
 /**
  * True when `message` continues `previous` under one author header: the same
  * author within `CHAT_GROUP_WINDOW_MS`, on the same day, and neither is a
- * card entry, a deleted placeholder or a reply (a reply shows its quote).
+ * card entry, a group's system line, a deleted placeholder or a reply (a
+ * reply shows its quote).
  */
 export function isChatGroupedWith(
   previous: ChatMessageResponse | null,
@@ -134,6 +135,8 @@ export function isChatGroupedWith(
   if (!previous || !previous.author || !message.author) return false;
   if (previous.author.userId !== message.author.userId) return false;
   if (previous.deleted || message.deleted || message.replyTo) return false;
+  // A group's system line stands alone, and the message after it starts a new header.
+  if (previous.systemEvent || message.systemEvent) return false;
   if (isChatEntryCard(previous) || isChatEntryCard(message)) return false;
   if (dayOf(previous.createdAt) !== dayOf(message.createdAt)) return false;
   const gap: number = Date.parse(message.createdAt) - Date.parse(previous.createdAt);

@@ -67,7 +67,10 @@ mock.module("expo-crypto", () => ({ randomUUID: () => "uuid-1" }));
 
 const {
   DESCRIPTION_IMAGE_MAX_BYTES,
+  chatImagePrepPlan,
   imagePrepPlan,
+  keepsEncodedImage,
+  prepareChatFiles,
   preparedImageName,
   prepareDescriptionImage,
   scaledImageWidth,
@@ -192,3 +195,43 @@ describe("prepareDescriptionImage", () => {
     expect(saves).toEqual([]);
   });
 });
+
+describe("chatImagePrepPlan", () => {
+  it("encodes drawable images and keeps GIF, SVG and other files as they are", () => {
+    expect(chatImagePrepPlan({ mimeType: "image/png" })).toBe("encode");
+    expect(chatImagePrepPlan({ mimeType: "image/heic" })).toBe("encode");
+    expect(chatImagePrepPlan({ mimeType: "image/gif" })).toBe("keep");
+    expect(chatImagePrepPlan({ mimeType: "image/svg+xml" })).toBe("keep");
+    expect(chatImagePrepPlan({ mimeType: "application/pdf" })).toBe("keep");
+    expect(chatImagePrepPlan({ mimeType: null })).toBe("keep");
+  });
+
+  it("sends the WebP only when it is smaller than the original", () => {
+    expect(keepsEncodedImage(4_000_000, 200_000)).toBe(true);
+    expect(keepsEncodedImage(500, 1_200)).toBe(false);
+    expect(keepsEncodedImage(null, 1_200)).toBe(true);
+  });
+});
+
+describe("prepareChatFiles", () => {
+  beforeEach(() => {
+    sizes.clear();
+    resizes.length = 0;
+    saves.length = 0;
+    decoded = { width: 3000, height: 2000 };
+  });
+
+  it("sends a large photo as WebP and keeps a GIF, a PDF and a tiny image, in order", async () => {
+    const photo = localFile({ key: "photo", size: 4_000_000 });
+    const gif = localFile({ key: "gif", name: "loop.gif", mimeType: "image/gif", size: 900_000 });
+    const pdf = localFile({ key: "pdf", name: "spec.pdf", mimeType: "application/pdf", size: 50_000 });
+    const tiny = localFile({ key: "tiny", name: "dot.png", size: 500 });
+
+    const prepared = await prepareChatFiles([photo, gif, pdf, tiny]);
+
+    expect(prepared[0]).toMatchObject({ name: "photo.webp", mimeType: "image/webp", width: 1200 });
+    expect(prepared.slice(1)).toEqual([gif, pdf, tiny]);
+    expect(saves.every((save) => save.format === "webp" && save.compress === 0.8)).toBe(true);
+  });
+});
+

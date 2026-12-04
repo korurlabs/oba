@@ -13,6 +13,19 @@ import { flattenBoardsForSelect } from "@/features/boards/hooks/use-board-select
 import type { BoardFilterOption } from "@/features/tickets/components/ticket-filter-panel";
 import { useAllTickets } from "@/features/all-tickets/hooks/use-all-tickets";
 import type { AllTicketListResponse } from "@/features/all-tickets/schemas";
+import { TICKET_PICKER_COLUMN_LAYOUT } from "./use-ticket-picker-columns";
+import { CROSS_BOARD_TICKET_COLUMNS_HIDDEN_BY_DEFAULT } from "@/features/tickets/lib/ticket-columns";
+
+/**
+ * A picker lists every board of the organization, so its saved filters are
+ * kept per organization. Its columns are not those of the ticket tables, so
+ * it starts from its own layout rather than the user's default for them.
+ */
+const PICKER_PREFERENCES = {
+  filtersPerOrganization: true,
+  columnFallback: TICKET_PICKER_COLUMN_LAYOUT,
+  columnsHiddenByDefault: CROSS_BOARD_TICKET_COLUMNS_HIDDEN_BY_DEFAULT,
+} as const;
 
 /**
  * State of a ticket picker: the all-tickets list with the shared, URL-synced
@@ -20,8 +33,8 @@ import type { AllTicketListResponse } from "@/features/all-tickets/schemas";
  * the reader's filters saved under `preferencesKey`, or on the reader's own
  * tickets (assignee = me) when none are saved; every filter, Board included,
  * stays usable. Each screen that picks tickets passes its own key, so its
- * saved filters do not change another's; the create and edit screens of one
- * kind share one key and so one saved set.
+ * saved filters and its column layout do not change another's; the create
+ * and edit screens of one kind share one key and so one saved set.
  *
  * The starting set is derived, not written into the URL on mount: nuqs drops
  * a URL write queued in the same task as a client navigation's history push,
@@ -32,7 +45,7 @@ import type { AllTicketListResponse } from "@/features/all-tickets/schemas";
 export function useTicketPicker(preferencesKey: string) {
   const { data: meResponse, isFetched: isMeFetched } = useGetMe();
   const meUserId = meResponse?.data?.id;
-  const prefs = useBoardPreferences(preferencesKey);
+  const prefs = useBoardPreferences(preferencesKey, PICKER_PREFERENCES);
 
   const {
     filters: urlFilters,

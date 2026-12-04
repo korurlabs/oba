@@ -5,10 +5,13 @@ import {
   isBoardPinned,
   pinnedBoardRows,
   readSidebarPreferences,
+  setBoardPin,
   toggleBoardPin,
   withSidebarPreferences,
   type SidebarPreferences,
 } from "@/components/boards/boardPins";
+
+const ORG = "org-1";
 
 function row(id: string, parentId: string | null = null): BoardRow {
   return {
@@ -25,7 +28,7 @@ function row(id: string, parentId: string | null = null): BoardRow {
   };
 }
 
-const EMPTY: SidebarPreferences = readSidebarPreferences(null);
+const EMPTY: SidebarPreferences = readSidebarPreferences(null, ORG);
 
 describe("readSidebarPreferences", () => {
   it("gives empty lists without a saved record", () => {
@@ -39,18 +42,32 @@ describe("readSidebarPreferences", () => {
   });
 
   it("keeps only string ids and drops fields of another shape", () => {
-    const sidebar = readSidebarPreferences({
-      sidebar: {
-        pinnedBoardIds: ["a", 3, null],
-        boardOrder: "b",
-        pinnedChildBoardIds: { a: ["c", 4] },
-        childBoardOrder: ["x"],
+    const sidebar = readSidebarPreferences(
+      {
+        kazanSidebar: {
+          [ORG]: {
+            pinnedBoardIds: ["a", 3, null],
+            boardOrder: "b",
+            pinnedChildBoardIds: { a: ["c", 4] },
+            childBoardOrder: ["x"],
+          },
+        },
       },
-    });
+      ORG
+    );
     expect(sidebar.pinnedBoardIds).toEqual(["a"]);
     expect(sidebar.boardOrder).toEqual([]);
     expect(sidebar.pinnedChildBoardIds).toEqual({ a: ["c"] });
     expect(sidebar.childBoardOrder).toEqual({});
+  });
+
+  it("reads the organization's own record over the one older versions shared", () => {
+    const preferences = {
+      sidebar: { pinnedBoardIds: ["shared"] },
+      kazanSidebar: { [ORG]: { pinnedBoardIds: ["own"] } },
+    };
+    expect(readSidebarPreferences(preferences, ORG).pinnedBoardIds).toEqual(["own"]);
+    expect(readSidebarPreferences(preferences, "org-2").pinnedBoardIds).toEqual(["shared"]);
   });
 });
 
@@ -101,10 +118,40 @@ describe("toggleBoardPin", () => {
 
 describe("withSidebarPreferences", () => {
   it("keeps the other preferences and unknown sidebar fields", () => {
-    const preferences = { theme: "dark", sidebar: { collapsed: true, pinnedBoardIds: ["x"] } };
-    const next = withSidebarPreferences(preferences, toggleBoardPin(EMPTY, row("a")));
+    const preferences = {
+      theme: "dark",
+      kazanSidebar: { [ORG]: { collapsed: true, pinnedBoardIds: ["x"] } },
+    };
+    const next = withSidebarPreferences(preferences, ORG, toggleBoardPin(EMPTY, row("a")));
     expect(next.theme).toBe("dark");
-    expect(next.sidebar).toMatchObject({ collapsed: true, pinnedBoardIds: ["a"] });
+    expect((next.kazanSidebar as Record<string, unknown>)[ORG]).toMatchObject({
+      collapsed: true,
+      pinnedBoardIds: ["a"],
+    });
+  });
+
+  it("changes only the organization's record and leaves the shared one alone", () => {
+    const preferences = {
+      sidebar: { pinnedBoardIds: ["shared"] },
+      kazanSidebar: { "org-2": { pinnedBoardIds: ["other"] } },
+    };
+    const next = withSidebarPreferences(preferences, ORG, toggleBoardPin(EMPTY, row("a")));
+    expect(next.sidebar).toEqual({ pinnedBoardIds: ["shared"] });
+    expect((next.kazanSidebar as Record<string, { pinnedBoardIds: string[] }>)["org-2"]).toEqual({
+      pinnedBoardIds: ["other"],
+    });
+    expect(
+      (next.kazanSidebar as Record<string, { pinnedBoardIds: string[] }>)[ORG].pinnedBoardIds
+    ).toEqual(["a"]);
+  });
+});
+
+describe("setBoardPin", () => {
+  it("pins or unpins to the state asked for, whatever the record held", () => {
+    const pinned = setBoardPin(EMPTY, row("a"), true);
+    expect(pinned.pinnedBoardIds).toEqual(["a"]);
+    expect(setBoardPin(pinned, row("a"), true)).toBe(pinned);
+    expect(setBoardPin(pinned, row("a"), false).pinnedBoardIds).toEqual([]);
   });
 });
 

@@ -26,7 +26,7 @@ import {
 import { SelectFieldStandalone } from "@oba/shared/features/form/components";
 import { Loader2, CheckCircle2, AlertCircle, ListTodo } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
-import { useBoards } from "@/features/boards/hooks/use-boards";
+import { BOARD_TREE_PARAMS, useBoards } from "@/features/boards/hooks/use-boards";
 import { useBoardSelect } from "@/features/boards/hooks/use-board-select";
 import { isBoardManageRole } from "@/features/boards/hooks/use-board-role";
 import { useSprint, useSprints } from "@/features/sprints/hooks/use-sprints";
@@ -79,9 +79,7 @@ export function CompleteSprintDialog({
   const targetBoardId = form.watch("targetBoardId");
 
   // ── Data fetching ──────────────────────────────────────────────
-  const { data: boardsResponse, isLoading: isBoardsLoading } = useBoards({
-    includeChildren: true,
-    amount: 100,
+  const { data: boardsResponse, isLoading: isBoardsLoading } = useBoards(BOARD_TREE_PARAMS, {
     enabled: open,
   });
   const allBoards = useMemo(() => boardsResponse?.data ?? [], [boardsResponse?.data]);
@@ -97,7 +95,7 @@ export function CompleteSprintDialog({
     const map = new Map<string, BoardMemberRole>();
     function walk(boards: BoardListWithChildrenResponse[]) {
       for (const b of boards) {
-        if (b.currentUserRole !== undefined && !isBoardManageRole(b.currentUserRole)) {
+        if (b.currentUserRole != null && !isBoardManageRole(b.currentUserRole)) {
           map.set(b.id, b.currentUserRole);
         }
         if (b.childBoards?.length) {

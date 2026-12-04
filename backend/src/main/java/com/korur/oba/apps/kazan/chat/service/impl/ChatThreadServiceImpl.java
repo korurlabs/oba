@@ -25,6 +25,7 @@ import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadCreateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadStatusUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatThreadUpdateRequest;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatThreadResponse;
+import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
 import com.korur.oba.apps.kazan.chat.entity.ChatMessage;
 import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.enums.ChatThreadStatus;
@@ -84,7 +85,11 @@ public class ChatThreadServiceImpl implements ChatThreadService {
     @Transactional
     public ChatThreadResponse createThread(User user, UUID organizationId, ChatThreadCreateRequest request) {
         ChatMessage root = chatValidator.ensureMessageExists(organizationId, request.rootMessageId());
-        chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), root.getChannelId());
+        ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(),
+                root.getChannelId());
+        // Direct messages and group chats have no threads; quote replies answer there.
+        chatValidator.ensureNotDirect(channel.getVisibility(), channel.getId());
+        chatValidator.ensureNotSystemMessage(root);
         chatValidator.ensureThreadRoot(root);
         chatValidator.ensureNoThreadOn(root.getId());
 

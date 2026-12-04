@@ -101,6 +101,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     @Override
     @Transactional
     public ChatChannelResponse createChannel(User user, UUID organizationId, ChatChannelCreateRequest request) {
+        chatValidator.ensureNotDirect(request.visibility(), null);
         chatValidator.ensureAutoPostChannelPublic(null, request.visibility(), request.purpose());
         chatValidator.ensureChannelMembersExpected(null, request.visibility(), request.memberIds());
         ensureMembersActive(organizationId, request.memberIds());
@@ -134,6 +135,7 @@ public class ChatChannelServiceImpl implements ChatChannelService {
     public ChatChannelResponse updateChannel(User user, UUID organizationId, UUID channelId,
                                              ChatChannelUpdateRequest request) {
         ChatChannel channel = requireChannel(organizationId, user.getId(), channelId);
+        chatValidator.ensureNotDirect(request.visibility(), channelId);
         // A full update names the purpose again, so this also refuses making
         // a channel with a purpose other than GENERAL private while it keeps it.
         chatValidator.ensureAutoPostChannelPublic(channelId, request.visibility(), request.purpose());
@@ -217,6 +219,8 @@ public class ChatChannelServiceImpl implements ChatChannelService {
             // of any role may leave, and a private channel the caller is not
             // on stays hidden.
             channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId);
+            // A direct conversation is left through its own endpoint, which hands a group on to a new owner.
+            chatValidator.ensureNotDirect(channel.getVisibility(), channelId);
         } else {
             ensureCanRemoveOthers(organizationId, user, channelId, userId);
             channel = requireChannel(organizationId, user.getId(), channelId);
@@ -264,10 +268,13 @@ public class ChatChannelServiceImpl implements ChatChannelService {
 
     /**
      * Finds a live channel of the organization for an owner or admin, who
-     * manages private channels without being on them.
+     * manages private channels without being on them. A direct message or
+     * group chat is reported as not found: owners and admins neither see nor
+     * manage those, so their existence is not revealed.
      */
     private ChatChannel requireChannel(UUID organizationId, UUID userId, UUID channelId) {
         return chatChannelRepository.findByIdAndOrganizationId(channelId, organizationId)
+                .filter(channel -> channel.getVisibility() != ChatChannelVisibility.DIRECT)
                 .orElseThrow(() -> {
                     loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ChatExceptionLogConstant.CHAT_CHANNEL_NOT_FOUND,
                             channelId, organizationId, userId);

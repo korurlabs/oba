@@ -52,13 +52,7 @@ export function chatThreadDefaultTitle(
 }
 
 export type ChatThreadMenuActionId =
-  | "join"
-  | "leave"
-  | "edit"
-  | "close"
-  | "reopen"
-  | "archive"
-  | "unarchive";
+  "join" | "leave" | "edit" | "close" | "reopen" | "archive" | "unarchive";
 
 /** The status each status action sets. */
 export const CHAT_THREAD_ACTION_STATUS: Record<
@@ -224,9 +218,13 @@ export function chatChannelThreadMarks(
   );
 }
 
-/** The people a thread summary shows: the preview members by name, and the thread's member count. */
+/**
+ * The people a thread summary shows: the preview members by name, their IDs
+ * in the same order (for the presence dots), and the thread's member count.
+ */
 export interface ChatThreadSummaryPeople {
   names: string[];
+  userIds: string[];
   total: number;
 }
 
@@ -244,9 +242,11 @@ export function chatThreadSummaryPeople(
   const byId: Map<string, ChatUserResponse> = new Map(
     Object.entries(users).map(([id, user]) => [id.toLowerCase(), user] as const)
   );
-  const names: string[] = summary.memberPreviewIds.flatMap((id: string) => {
-    const user: ChatUserResponse | undefined = byId.get(id.toLowerCase());
-    return user ? [chatUserDisplayName(user, unknownMember)] : [];
-  });
-  return { names, total: Math.max(summary.memberCount, names.length) };
+  const shown: string[] = summary.memberPreviewIds.filter((id: string) =>
+    byId.has(id.toLowerCase())
+  );
+  const names: string[] = shown.map((id: string) =>
+    chatUserDisplayName(byId.get(id.toLowerCase()), unknownMember)
+  );
+  return { names, userIds: shown, total: Math.max(summary.memberCount, names.length) };
 }

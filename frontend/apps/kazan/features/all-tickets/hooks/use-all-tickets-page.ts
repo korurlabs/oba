@@ -26,6 +26,7 @@ import type {
 } from "@/features/tickets/components/ticket-filter-panel";
 import { useAllTickets } from "./use-all-tickets";
 import type { AllTicketListResponse } from "../schemas";
+import { CROSS_BOARD_TICKET_COLUMNS_HIDDEN_BY_DEFAULT } from "@/features/tickets/lib/ticket-columns";
 
 // ── View Mode Persistence ──────────────────────────────────────────
 
@@ -54,6 +55,12 @@ const PREFERENCES_KEY: Record<AllTicketsVariant, string> = {
   tickets: "main",
   incidents: "incidents",
 };
+
+/** The pages list every board of the organization, so their filters are kept per organization. */
+const ALL_TICKETS_PREFERENCES = {
+  filtersPerOrganization: true,
+  columnsHiddenByDefault: CROSS_BOARD_TICKET_COLUMNS_HIDDEN_BY_DEFAULT,
+} as const;
 
 // ── Hook ────────────────────────────────────────────────────────────
 
@@ -87,7 +94,7 @@ export function useAllTicketsPage(variant: AllTicketsVariant = "tickets") {
   const copyTicketLink = useCopyTicketLink();
 
   // ── Board preferences (persisted via user preferences API) ────────
-  const boardPrefs = useBoardPreferences(PREFERENCES_KEY[variant]);
+  const boardPrefs = useBoardPreferences(PREFERENCES_KEY[variant], ALL_TICKETS_PREFERENCES);
 
   // ── Filters (URL-synced via nuqs, relative to a baseline) ─────────
   // The baseline is the saved set, even one that filters nothing; without a

@@ -19,6 +19,7 @@ describe("chatMessageActions", () => {
       "react",
       "thread",
       "pin",
+      "forward",
       "copyText",
       "copyLink",
       "edit",
@@ -31,6 +32,7 @@ describe("chatMessageActions", () => {
       "reply",
       "react",
       "thread",
+      "forward",
       "copyText",
       "copyLink",
     ]);
@@ -43,6 +45,7 @@ describe("chatMessageActions", () => {
         "react",
         "thread",
         "pin",
+        "forward",
         "copyText",
         "copyLink",
         "delete",
@@ -97,10 +100,28 @@ describe("chatMessageActions", () => {
     expect(chatMessageActions(reply, { meId: ME, role: "MEMBER", closed: true })).toEqual([
       "react",
       "pin",
+      "forward",
       "copyText",
       "copyLink",
       "delete",
     ]);
+  });
+
+  it("starts no thread and has no link in a direct message, but forwards", () => {
+    const actions = chatMessageActions(own, { meId: ME, role: "MEMBER", direct: true });
+    expect(actions).not.toContain("thread");
+    expect(actions).not.toContain("copyLink");
+    expect(actions).toContain("forward");
+  });
+
+  it("offers nothing on a system message of a group", () => {
+    expect(
+      chatMessageActions(chatMessage({ systemEvent: "MEMBERS_ADDED", systemUserIds: [ME] }), {
+        meId: ME,
+        role: "OWNER",
+        direct: true,
+      })
+    ).toEqual([]);
   });
 
   it("offers no copy of text when there is none, and nothing on a deleted message", () => {

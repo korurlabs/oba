@@ -19,14 +19,20 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.dto.projection.ChatUnreadCountProjection;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatConversationUnreadResponse;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatReadReceiptsResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatUnreadResponse;
+import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
+import com.korur.oba.apps.kazan.chat.entity.ChatThread;
 import com.korur.oba.apps.kazan.chat.mapper.ChatReadStateMapper;
 import com.korur.oba.apps.kazan.chat.repository.ChatMessageRepository;
+import com.korur.oba.apps.kazan.chat.repository.ChatReadStateRepository;
+import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatReadStateQueryService;
+import com.korur.oba.apps.kazan.chat.validator.ChatValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Implementation of unread count reads.
+ * Implementation of unread count and read receipt reads.
  *
  * Every count comes from one native query over the channel and thread
  * indexes, also for many users at once, so the realtime fan-out after a
@@ -34,6 +40,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * works out each user's readable channels itself, so a private channel
  * counts only for its members; it already caps each count and drops closed
  * and archived threads and threads without unread messages.
+ *
+ * The read receipts of a conversation are likewise one query: every reader's
+ * position, which the client compares with each message, so a conversation
+ * costs one request when it opens however many messages it shows.
  */
 @Service
 @RequiredArgsConstructor
@@ -41,6 +51,9 @@ import com.korur.oba.shrine.identity.entity.User;
 public class ChatReadStateQueryServiceImpl implements ChatReadStateQueryService {
 
     private final ChatMessageRepository chatMessageRepository;
+    private final ChatReadStateRepository chatReadStateRepository;
+    private final ChatChannelQueryService chatChannelQueryService;
+    private final ChatValidator chatValidator;
     private final ChatReadStateMapper chatReadStateMapper;
 
     @Override
@@ -61,6 +74,19 @@ public class ChatReadStateQueryServiceImpl implements ChatReadStateQueryService 
         Map<UUID, ChatUnreadResponse> unreadByUser = new LinkedHashMap<>();
         rowsByUser.forEach((userId, rows) -> unreadByUser.put(userId, toResponse(rows)));
         return unreadByUser;
+    }
+
+    @Override
+    public ChatReadReceiptsResponse getReadReceipts(User user, UUID organizationId, UUID channelId, UUID threadId) {
+        ChatChannel channel = chatChannelQueryService.verifyChannelAccess(organizationId, user.getId(), channelId);
+        if (threadId == null) {
+            return chatReadStateMapper.toReadReceiptsResponse(channel.getId(), null,
+                    chatReadStateRepository.findChannelReadReceipts(organizationId, channel.getId()));
+        }
+        ChatThread thread = chatValidator.ensureThreadExists(organizationId, threadId);
+        chatValidator.ensureThreadInChannel(thread, channel.getId());
+        return chatReadStateMapper.toReadReceiptsResponse(channel.getId(), thread.getId(),
+                chatReadStateRepository.findThreadReadReceipts(organizationId, thread.getId()));
     }
 
     /**

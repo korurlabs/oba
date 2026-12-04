@@ -29,7 +29,13 @@ import com.korur.oba.dojo.exception.enums.ExceptionNotFoundError;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
+import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
+import com.korur.oba.shrine.document.enums.common.DocumentType;
+import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
+import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class MailValidatorUnitTest {
@@ -38,6 +44,9 @@ class MailValidatorUnitTest {
 
     @Mock
     private MailRepository mailRepository;
+
+    @Mock
+    private DocumentTemplateQueryService documentTemplateQueryService;
 
     @Mock
     private LoggingService loggingService;
@@ -129,6 +138,69 @@ class MailValidatorUnitTest {
             when(mailRepository.findOutreachStatusForUpdate(mail.getId())).thenReturn(Optional.empty());
 
             assertThatCode(() -> validator.ensureMailUnsent(mail)).doesNotThrowAnyException();
+        }
+    }
+
+    @Nested
+    class EnsureSignatureFits {
+
+        private final UUID signatureTemplateId = UUID.randomUUID();
+
+        private void stored(DocumentType type, String htmlBlobUrl, DocumentLanguage language) {
+            DocumentTemplate template = DocumentTemplate.builder().id(signatureTemplateId).organizationId(organizationId)
+                    .type(type).htmlBlobUrl(htmlBlobUrl).language(language).build();
+            when(documentTemplateQueryService.getEntity(organizationId, signatureTemplateId)).thenReturn(template);
+        }
+
+        private void assertRefusedWith(DocumentLanguage mailLanguage, ExceptionDomainOtakError error) {
+            assertThatThrownBy(() -> validator.ensureSignatureFits(organizationId, signatureTemplateId, mailLanguage))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode()).isEqualTo(error.getCode()));
+        }
+
+        @Test
+        void noSignature_passesWithoutALookup() {
+            assertThatCode(() -> validator.ensureSignatureFits(organizationId, null, DocumentLanguage.NL))
+                    .doesNotThrowAnyException();
+            verify(documentTemplateQueryService, never()).getEntity(any(), any());
+        }
+
+        @Test
+        void signatureWithHtmlInTheMailsLanguage_passes() {
+            stored(DocumentType.SIGNATURE, "https://blob/signature.html", DocumentLanguage.NL);
+
+            assertThatCode(() -> validator.ensureSignatureFits(organizationId, signatureTemplateId, DocumentLanguage.NL))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void signatureInAnotherLanguage_throwsLanguageMismatch() {
+            stored(DocumentType.SIGNATURE, "https://blob/signature.html", DocumentLanguage.TR);
+
+            assertRefusedWith(DocumentLanguage.NL, ExceptionDomainOtakError.VAL_SIGNATURE_LANGUAGE_MISMATCH);
+        }
+
+        @Test
+        void templateOfAnotherType_throwsNotUsable() {
+            stored(DocumentType.CONTRACT, "https://blob/contract.html", DocumentLanguage.NL);
+
+            assertRefusedWith(DocumentLanguage.NL, ExceptionDomainOtakError.VAL_SIGNATURE_NOT_USABLE);
+        }
+
+        @Test
+        void signatureWithoutHtml_throwsNotUsable() {
+            stored(DocumentType.SIGNATURE, null, DocumentLanguage.NL);
+
+            assertRefusedWith(DocumentLanguage.NL, ExceptionDomainOtakError.VAL_SIGNATURE_NOT_USABLE);
+        }
+
+        @Test
+        void templateOfAnotherOrganization_propagatesNotFound() {
+            NotFoundException notFound = new NotFoundException(ExceptionDomainDocumentError.NOT_DOCUMENT_TEMPLATE_FOUND);
+            when(documentTemplateQueryService.getEntity(organizationId, signatureTemplateId)).thenThrow(notFound);
+
+            assertThatThrownBy(() -> validator.ensureSignatureFits(organizationId, signatureTemplateId,
+                    DocumentLanguage.NL)).isSameAs(notFound);
         }
     }
 }

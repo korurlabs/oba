@@ -42,7 +42,11 @@ export const DEFAULT_PICKER_STATES: readonly GithubPullRequestState[] = [
 ];
 
 /** The filter that narrows nothing. */
-export const NO_PULL_REQUEST_FILTER: PullRequestChannelFilter = { statuses: [], personId: null };
+export const NO_PULL_REQUEST_FILTER: PullRequestChannelFilter = {
+  statuses: [],
+  personId: null,
+  reviewerIds: [],
+};
 
 /**
  * A pill's label and colours: the tint on the pill and the tone of its dot.
@@ -113,9 +117,46 @@ export function togglePullRequestStatus(
     : orderPullRequestStatuses([...statuses, status]);
 }
 
+/**
+ * Ticks or unticks one reviewer. The result is sorted, so one choice reads
+ * one cache entry however it was ticked.
+ */
+export function togglePullRequestReviewer(
+  reviewerIds: readonly string[],
+  userId: string
+): string[] {
+  return reviewerIds.includes(userId)
+    ? reviewerIds.filter((value) => value !== userId)
+    : [...reviewerIds, userId].sort();
+}
+
 /** The number of chosen filter values, the badge on the filter button. */
 export function pullRequestFilterCount(filter: PullRequestChannelFilter): number {
-  return filter.statuses.length + (filter.personId ? 1 : 0);
+  return filter.statuses.length + (filter.personId ? 1 : 0) + filter.reviewerIds.length;
+}
+
+/**
+ * The people the Reviewer filter offers: the organization's members, after
+ * the chosen reviewers who are no members any more (known by ID only, so
+ * they can be unticked). A search keeps the chosen ones.
+ */
+export function pullRequestReviewerOptions(
+  members: readonly ChatMemberResponse[],
+  chosenIds: readonly string[],
+  search: string
+): (ChatMemberResponse | string)[] {
+  const memberIds = new Set<string>(members.map((member) => member.userId));
+  const formerMembers: string[] = chosenIds.filter((userId) => !memberIds.has(userId));
+  const needle: string = search.trim().toLowerCase();
+  const matching: ChatMemberResponse[] = needle
+    ? members.filter(
+        (member) =>
+          chosenIds.includes(member.userId) ||
+          memberLabel(member).toLowerCase().includes(needle) ||
+          (member.email ?? "").toLowerCase().includes(needle)
+      )
+    : [...members];
+  return [...formerMembers, ...matching];
 }
 
 /** The people the Person filter offers, the chosen one first even when they wrote nothing live any more. */

@@ -4,10 +4,11 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { AlertCircle, Check, Loader2 } from "lucide-react";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
-import { getDisplayName, UserAvatar } from "@/components/ui/user-avatar";
+import { getDisplayName } from "@/components/ui/user-avatar";
 import { cn } from "@/lib/utils";
 import { useChatMembers } from "@/features/chat/hooks/use-chat-messages";
 import type { ChatMemberResponse } from "@/features/chat/schemas";
+import { ChatUserAvatar } from "./chat-user-avatar";
 
 /** A person the Person field offers: a channel author, or the chosen person. */
 type ChatFilterPerson = Pick<ChatMemberResponse, "userId" | "firstName" | "lastName" | "email">;
@@ -124,7 +125,8 @@ function PersonOptionList({
             title={member.email ?? undefined}
             className={cn(OPTION_ROW_CLASS, "hover:bg-muted/50 cursor-pointer", isChosen && "bg-accent")}
           >
-            <UserAvatar
+            <ChatUserAvatar
+              userId={member.userId}
               user={{
                 firstName: member.firstName ?? undefined,
                 lastName: member.lastName ?? undefined,

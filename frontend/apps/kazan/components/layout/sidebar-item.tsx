@@ -1,7 +1,7 @@
 "use client";
 
 import type { LucideIcon } from "lucide-react";
-import { Link } from "@oba/shared/libs/i18n/navigation";
+import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import {
   SidebarMenuBadge,
@@ -79,13 +79,13 @@ export function SidebarItem({ href, label, icon: Icon, activePrefixes, badge, ba
         tooltip={countLabel ? `${label} (${countLabel})` : label}
         className={cn(SIDEBAR_ROW_CLASS, count > 0 && "pr-9")}
       >
-        <Link href={href} onClick={closeMobile}>
+        <HoverPrefetchLink href={href} onClick={closeMobile}>
           <Icon />
           <span>
             {label}
             {countLabel && <span className="sr-only">, {countLabel}</span>}
           </span>
-        </Link>
+        </HoverPrefetchLink>
       </SidebarMenuButton>
       {count > 0 && (
         <>

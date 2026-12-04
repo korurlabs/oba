@@ -50,6 +50,9 @@ import com.korur.oba.apps.otak.outreach.enums.OutreachType;
  *                       onto the new mail as attachments, in this order; null or empty for none,
  *                       a repeated id counts once; null or empty for WHATSAPP and CALL
  * @param campaignId     the campaign of the organization the outreach belongs to, or null for none
+ * @param signatureTemplateId the SIGNATURE document template of the organization the mail is sent
+ *                       with, in the mail's language (the mail template's or the written mail's),
+ *                       or null for none; always null for WHATSAPP and CALL
  * @see com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#create
  */
 @Schema(description = "Outreach create request; a MAIL outreach gives exactly one of mailTemplateId and mail, "
@@ -91,6 +94,11 @@ public record OutreachCreateRequest(
 
         @Schema(description = "Campaign of the organization the outreach belongs to; null for none", nullable = true,
                 example = "3b7c9d1e-4f5a-4b6c-8d7e-9f0a1b2c3d4e")
-        UUID campaignId
+        UUID campaignId,
+
+        @Schema(description = "SIGNATURE document template of the organization placed below the mail's body when "
+                + "it is sent; in the mail's language; null for no signature and for WHATSAPP and CALL", nullable = true,
+                example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
+        UUID signatureTemplateId
 ) {
 }

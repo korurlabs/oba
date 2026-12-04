@@ -42,6 +42,7 @@ import {
 } from "@/components/chat/chatThreadModel";
 import { ConnectionBanner } from "@/components/chat/ConnectionBanner";
 import { useKeyboardOverlap } from "@/components/chat/useKeyboardOverlap";
+import { ChatReadReceiptsProvider } from "@/components/chat/ChatReadReceipts";
 import { ActionSheet, type ActionSheetAction } from "@/components/kazan/ActionSheet";
 import { EmptyState } from "@/components/kazan/EmptyState";
 import { BAR_TITLE_MAX_FONT_SCALE } from "@/components/kazan/stackHeader";
@@ -280,6 +281,12 @@ export default function ThreadScreen() {
     [meId, role, closed, router]
   );
 
+  // Stable, so the memoized rows do not render again on every typing or presence signal.
+  const onOpenAuthor = React.useCallback(
+    (userId: string) => router.push({ pathname: "/chat/user", params: { userId } }),
+    [router]
+  );
+
   const onOpenAttachment = React.useCallback(
     (message: ChatMessageResponse, attachment: ChatAttachmentResponse) => {
       router.push({
@@ -411,22 +418,25 @@ export default function ThreadScreen() {
       {header}
       <ConnectionBanner />
       {channelId ? (
-        <ChatMessageList
-          key={threadId}
-          channelId={channelId}
-          threadId={threadId}
-          root={root}
-          unreadMarker={unreadMarker}
-          newMessageCount={newMessageCount}
-          clearNewMessageCount={clearNewMessageCount}
-          onLongPress={onLongPress}
-          onSwipeReply={canWrite && !closed ? onSwipeReply : undefined}
-          onOpenAttachment={onOpenAttachment}
-          onReactionPress={canWrite ? onReactionPress : undefined}
-          outboxText={outboxText}
-          jumpTo={jumpTarget}
-          onJumpHandled={onJumpHandled}
-        />
+        <ChatReadReceiptsProvider channelId={channelId} threadId={threadId} meId={meId}>
+          <ChatMessageList
+            key={threadId}
+            channelId={channelId}
+            threadId={threadId}
+            root={root}
+            unreadMarker={unreadMarker}
+            newMessageCount={newMessageCount}
+            clearNewMessageCount={clearNewMessageCount}
+            onLongPress={onLongPress}
+            onSwipeReply={canWrite && !closed ? onSwipeReply : undefined}
+            onOpenAttachment={onOpenAttachment}
+            onOpenAuthor={onOpenAuthor}
+            onReactionPress={canWrite ? onReactionPress : undefined}
+            outboxText={outboxText}
+            jumpTo={jumpTarget}
+            onJumpHandled={onJumpHandled}
+          />
+        </ChatReadReceiptsProvider>
       ) : (
         <View className="flex-1" />
       )}

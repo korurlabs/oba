@@ -2,11 +2,17 @@
 
 import { useMemo, useCallback, useState, useEffect } from "react";
 import type { VisibilityState } from "@tanstack/react-table";
+import { useSession } from "next-auth/react";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import { useUpdateMe } from "@oba/shared/features/users/hooks/use-update-me";
+import { useUpdateUserPreferences } from "@oba/shared/features/users/hooks/use-update-user-preferences";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { BOARD_DEFAULT_TAB, boardPath, type BoardTab } from "@/features/boards/lib/board-route";
+import {
+  TICKET_COLUMNS_HIDDEN_BY_DEFAULT,
+  withTicketColumnDefaults,
+  withoutTicketColumnDefaults,
+} from "@/features/tickets/lib/ticket-columns";
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -30,7 +36,17 @@ interface SavedFilters {
 
 /** Board-specific preference entry */
 interface BoardPreference {
+  /**
+   * The saved filters. Under a board id they belong to that board's
+   * organization; under a page key they are what older versions saved for
+   * every organization, still read where `filtersByOrganization` has no entry.
+   */
   filters?: SavedFilters;
+  /**
+   * The saved filters of a page key per organization id. Null records a reset
+   * there, so the shared `filters` above no longer apply.
+   */
+  filtersByOrganization?: Record<string, SavedFilters | null>;
   columnVisibility?: VisibilityState;
   columnOrder?: string[];
 }
@@ -41,7 +57,7 @@ interface KazanBoardPreferences {
 }
 
 /** A column layout: which columns are hidden and in what order they appear. */
-interface ColumnLayout {
+export interface ColumnLayout {
   columnVisibility: VisibilityState;
   columnOrder: string[];
 }
@@ -161,23 +177,19 @@ function useStoredColumnDefault(
 export function useColumnDefault() {
   const t = useTranslations("preferences");
   const { data: meResponse, isFetched: isMeFetched, isRefetching: isMeRefetching } = useGetMe();
-  const updateMeMutation = useUpdateMe();
+  const preferencesMutation = useUpdateUserPreferences();
+  const writeUserPreferences = preferencesMutation.mutateAsync;
 
   const userPreferences = meResponse?.data?.userPreferences as Record<string, unknown> | undefined;
   const columnDefault = useStoredColumnDefault(userPreferences);
 
-  // PUT /users/me replaces the whole map, so every save starts from the cached copy.
-  const writeUserPreferences = useCallback(
-    async (build: (current: Record<string, unknown>) => Record<string, unknown>) => {
-      await updateMeMutation.mutateAsync({ userPreferences: build(userPreferences ?? {}) });
-    },
-    [userPreferences, updateMeMutation]
-  );
-
   /** Stores the layout as the default of every ticket table. */
   const saveColumnDefault = useCallback(
     async (visibility: VisibilityState, order: string[]) => {
-      const layout: ColumnLayout = { columnVisibility: visibility, columnOrder: order };
+      const layout: ColumnLayout = {
+        columnVisibility: withoutTicketColumnDefaults(visibility),
+        columnOrder: order,
+      };
       try {
         await writeUserPreferences((current) => ({ ...current, [COLUMN_DEFAULT_KEY]: layout }));
         toast.success(t("defaultSaved"));
@@ -212,17 +224,57 @@ export function useColumnDefault() {
     saveColumnDefault,
     clearColumnDefault,
     // Saved values are stale until the refetch of the user after a save ends.
-    isSaving: updateMeMutation.isPending || isMeRefetching,
+    isSaving: preferencesMutation.isPending || isMeRefetching,
     isMeFetched,
   };
 }
 
 // ── Hook ──────────────────────────────────────────────────────────────
 
-export function useBoardPreferences(boardId: string) {
+export interface BoardPreferencesOptions {
+  /**
+   * For a key that is not a board id, such as "main" or "updates": saves the
+   * filters once per organization. Saved filters name boards, labels,
+   * projects and people of one organization, so a set shared by every
+   * organization showed nothing in the others, and saving there replaced it.
+   * A board id needs no such split: a board belongs to one organization.
+   */
+  filtersPerOrganization?: boolean;
+  /**
+   * The layout of a table that has none of its own, in place of the user's
+   * default for every table. For a table whose columns differ from the
+   * ticket tables', such as a ticket picker. Pass a constant: a new object on
+   * each render would put the table back to it on each render.
+   */
+  columnFallback?: ColumnLayout;
+  /**
+   * The columns hidden in a layout that does not name them; by default those
+   * of `TICKET_COLUMNS_HIDDEN_BY_DEFAULT`. Pass a constant.
+   */
+  columnsHiddenByDefault?: Readonly<VisibilityState>;
+}
+
+/** Key of the personal workspace's entry in `filtersByOrganization`. */
+const PERSONAL_WORKSPACE_KEY = "personal";
+
+export function useBoardPreferences(boardId: string, options: BoardPreferencesOptions = {}) {
+  const {
+    filtersPerOrganization = false,
+    columnFallback,
+    columnsHiddenByDefault = TICKET_COLUMNS_HIDDEN_BY_DEFAULT,
+  } = options;
   const t = useTranslations("preferences");
   const { data: meResponse, isFetched: isMeFetched, isRefetching: isMeRefetching } = useGetMe();
-  const updateMeMutation = useUpdateMe();
+  const preferencesMutation = useUpdateUserPreferences();
+  const writeUserPreferences = preferencesMutation.mutateAsync;
+  const { data: session, status: sessionStatus } = useSession();
+  // Undefined until the session says which organization is selected, so
+  // per-organization filters are neither read from nor saved to the personal
+  // workspace while it loads.
+  const organizationKey =
+    sessionStatus === "loading"
+      ? undefined
+      : session?.user?.defaultOrganizationId || PERSONAL_WORKSPACE_KEY;
 
   const userPreferences = meResponse?.data?.userPreferences;
 
@@ -234,10 +286,17 @@ export function useBoardPreferences(boardId: string) {
     return kazanPrefs[boardId] ?? null;
   }, [userPreferences, boardId]);
 
-  const savedFilters = useMemo(
-    (): SavedFilters | null => boardPreferences?.filters ?? null,
-    [boardPreferences]
-  );
+  const savedFilters = useMemo((): SavedFilters | null => {
+    if (!boardPreferences) return null;
+    const byOrganization = boardPreferences.filtersByOrganization;
+    if (filtersPerOrganization) {
+      if (!organizationKey) return null;
+      if (byOrganization && organizationKey in byOrganization) {
+        return byOrganization[organizationKey] ?? null;
+      }
+    }
+    return boardPreferences.filters ?? null;
+  }, [boardPreferences, filtersPerOrganization, organizationKey]);
 
   // The layouts are derived from the stored arrays and maps themselves, never
   // from `userPreferences` or `boardPreferences` as a whole. Saving anything
@@ -254,19 +313,39 @@ export function useBoardPreferences(boardId: string) {
 
   const hasColumnOverride = hasOwnColumnLayout(boardPreferences);
 
+  // What a table without a layout of its own shows: the caller's fallback,
+  // else the user's default, else the built-in layout (every column visible
+  // but those hidden by default, in definition order).
+  const fallbackLayout = useMemo((): ColumnLayout => {
+    const layout = columnFallback ?? columnDefault ?? EMPTY_COLUMN_LAYOUT;
+    return {
+      ...layout,
+      columnVisibility: withTicketColumnDefaults(layout.columnVisibility, columnsHiddenByDefault),
+    };
+  }, [columnFallback, columnDefault, columnsHiddenByDefault]);
+
   // The layout the table shows when nothing is changed locally: its own
-  // layout, else the user's default, else the built-in layout (every column
-  // visible, in definition order). Column ids the table does not have are
-  // ignored by the table, and columns missing from the order are appended.
+  // layout, else the fallback above. Column ids the table does not have are
+  // ignored by the table, and columns missing from the order are appended;
+  // a column hidden by default stays hidden until the layout names it.
   const effectiveColumnLayout = useMemo((): ColumnLayout => {
     if (hasColumnOverride) {
       return {
-        columnVisibility: overrideVisibility ?? EMPTY_COLUMN_LAYOUT.columnVisibility,
+        columnVisibility: withTicketColumnDefaults(
+          overrideVisibility ?? EMPTY_COLUMN_LAYOUT.columnVisibility,
+          columnsHiddenByDefault
+        ),
         columnOrder: overrideOrder ?? EMPTY_COLUMN_LAYOUT.columnOrder,
       };
     }
-    return columnDefault ?? EMPTY_COLUMN_LAYOUT;
-  }, [hasColumnOverride, overrideVisibility, overrideOrder, columnDefault]);
+    return fallbackLayout;
+  }, [
+    hasColumnOverride,
+    overrideVisibility,
+    overrideOrder,
+    fallbackLayout,
+    columnsHiddenByDefault,
+  ]);
 
   // ── Column visibility & order state ─────────────────────────────────
   // Initialized from the effective layout when boardId changes or when a
@@ -305,17 +384,6 @@ export function useBoardPreferences(boardId: string) {
 
   // ── Save helpers ───────────────────────────────────────────────────
 
-  // PUT /users/me replaces the whole map, so every save starts from the cached copy.
-  const writeUserPreferences = useCallback(
-    async (build: (current: Record<string, unknown>) => Record<string, unknown>) => {
-      const currentPrefs = (userPreferences ?? {}) as Record<string, unknown>;
-      await updateMeMutation.mutateAsync({
-        userPreferences: build(currentPrefs),
-      });
-    },
-    [userPreferences, updateMeMutation]
-  );
-
   const writeBoardPreference = useCallback(
     async (build: (current: BoardPreference) => BoardPreference) => {
       await writeUserPreferences((currentPrefs) => {
@@ -340,19 +408,43 @@ export function useBoardPreferences(boardId: string) {
   // A saved set lists every field, null when cleared, so a saved "no filters"
   // stays distinct from nothing saved: an empty object is what older versions
   // stored on Reset.
+  /** Stores the filters, or with null records a reset, where this table reads them. */
+  const writeFilters = useCallback(
+    async (filters: SavedFilters | null) => {
+      if (filtersPerOrganization && !organizationKey) {
+        throw new Error("The organization is not known yet; nothing was saved");
+      }
+      await writeBoardPreference((current) => {
+        if (filtersPerOrganization && organizationKey) {
+          return {
+            ...current,
+            filtersByOrganization: {
+              ...current.filtersByOrganization,
+              [organizationKey]: filters,
+            },
+          };
+        }
+        if (filters) return { ...current, filters };
+        const { filters: _filters, ...rest } = current;
+        return rest;
+      });
+    },
+    [writeBoardPreference, filtersPerOrganization, organizationKey]
+  );
+
   const saveFilters = useCallback(
     async (currentFilters: SavedFilters) => {
       const filters = Object.fromEntries(
         FILTER_KEYS.map((key) => [key, currentFilters[key] ?? null])
       ) as SavedFilters;
       try {
-        await saveBoardPreference({ filters });
+        await writeFilters(filters);
         toast.success(t("filtersSaved"));
       } catch {
         toast.error(t("filtersSaveError"));
       }
     },
-    [saveBoardPreference, t]
+    [writeFilters, t]
   );
 
   const saveColumns = useCallback(
@@ -376,7 +468,10 @@ export function useBoardPreferences(boardId: string) {
    */
   const saveColumnsAsDefault = useCallback(
     async (visibility: VisibilityState, order: string[]) => {
-      const layout: ColumnLayout = { columnVisibility: visibility, columnOrder: order };
+      const layout: ColumnLayout = {
+        columnVisibility: withoutTicketColumnDefaults(visibility, columnsHiddenByDefault),
+        columnOrder: order,
+      };
       try {
         await writeUserPreferences((current) => ({ ...current, [COLUMN_DEFAULT_KEY]: layout }));
         toast.success(t("defaultSaved"));
@@ -385,7 +480,7 @@ export function useBoardPreferences(boardId: string) {
         toast.error(t("defaultSaveError"));
       }
     },
-    [writeUserPreferences, t]
+    [writeUserPreferences, columnsHiddenByDefault, t]
   );
 
   // ── Reset ──────────────────────────────────────────────────────────
@@ -407,17 +502,14 @@ export function useBoardPreferences(boardId: string) {
    */
   const resetFilters = useCallback(async (): Promise<boolean> => {
     try {
-      await writeBoardPreference((current) => {
-        const { filters: _filters, ...rest } = current;
-        return rest;
-      });
+      await writeFilters(null);
       toast.success(t("filtersReset"));
       return true;
     } catch {
       toast.error(t("filtersResetError"));
       return false;
     }
-  }, [writeBoardPreference, t]);
+  }, [writeFilters, t]);
 
   /**
    * "Use default": deletes this table's own layout so it follows the user's
@@ -429,20 +521,19 @@ export function useBoardPreferences(boardId: string) {
         const { columnVisibility: _visibility, columnOrder: _order, ...rest } = current;
         return rest;
       });
-      // Show the default at once rather than after the refetch of the user.
-      const fallback = columnDefault ?? EMPTY_COLUMN_LAYOUT;
-      setColumnVisibility(fallback.columnVisibility);
-      setColumnOrder(fallback.columnOrder);
+      // Show the fallback at once rather than after the refetch of the user.
+      setColumnVisibility(fallbackLayout.columnVisibility);
+      setColumnOrder(fallbackLayout.columnOrder);
       toast.success(t("columnsReset"));
     } catch (error) {
       console.error("[useBoardPreferences] column layout reset failed:", error);
       toast.error(t("columnsResetError"));
     }
-  }, [writeBoardPreference, columnDefault, t]);
+  }, [writeBoardPreference, fallbackLayout, t]);
 
   // Include refetch window: after mutation completes, useGetMe refetches.
   // During refetch, saved values are stale — keep isSaving true until fresh data arrives.
-  const isSaving = updateMeMutation.isPending || isMeRefetching;
+  const isSaving = preferencesMutation.isPending || isMeRefetching;
 
   return {
     // Saved state

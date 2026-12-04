@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import {
   activeFilterCount,
+  boardRolesOfTree,
   boardRouteParamPatch,
   boardRouteParams,
   boardTicketParams,
@@ -167,6 +168,41 @@ describe("roles", () => {
     expect(canEditBoardTickets("MEMBER")).toBe(true);
     expect(canEditBoardTickets("VIEWER")).toBe(false);
     expect(canEditBoardTickets(null)).toBe(false);
+  });
+});
+
+describe("boardRolesOfTree", () => {
+  const roleBoard = (
+    id: string,
+    currentUserRole?: string | null,
+    childBoards?: BoardTreeItem[]
+  ): BoardTreeItem => ({
+    id,
+    name: id,
+    slug: id,
+    ...(currentUserRole === undefined ? {} : { currentUserRole }),
+    ...(childBoards ? { childBoards } : {}),
+  });
+
+  it("reads the role of every board, children included", () => {
+    const roles = boardRolesOfTree([
+      roleBoard("parent", "OWNER", [
+        roleBoard("child", "VIEWER", [roleBoard("grandchild", "ADMIN")]),
+      ]),
+      roleBoard("other", "MEMBER"),
+    ]);
+    expect([...roles]).toEqual([
+      ["parent", "OWNER"],
+      ["child", "VIEWER"],
+      ["grandchild", "ADMIN"],
+      ["other", "MEMBER"],
+    ]);
+  });
+
+  it("leaves out a board the list gives no role field for, and keeps a stated null", () => {
+    const roles = boardRolesOfTree([roleBoard("old"), roleBoard("none", null)]);
+    expect(roles.has("old")).toBe(false);
+    expect(roles.get("none")).toBeNull();
   });
 });
 

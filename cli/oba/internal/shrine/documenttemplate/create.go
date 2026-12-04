@@ -60,8 +60,8 @@ func (in CreateInput) Check() error {
 	return err
 }
 
-// Create creates a template from an .html file. The file is read and rendered to PDF before the
-// first call; the create and the files upload are two calls, and when the upload fails the error
+// Create creates a template from an .html file. The file is read and rendered to PDF (a SIGNATURE
+// only read) before the first call; the create and the files upload are two calls, and when the upload fails the error
 // names the new template's id and the upload command that finishes it, so that a retry never
 // creates a second template.
 func Create(ctx context.Context, c *client.Client, in CreateInput) (client.DocumentTemplate, error) {
@@ -69,7 +69,7 @@ func Create(ctx context.Context, c *client.Client, in CreateInput) (client.Docum
 	if err != nil {
 		return client.DocumentTemplate{}, err
 	}
-	files, err := docfile.Load(ctx, in.File, "a document template")
+	files, err := loadFiles(ctx, req.Type, in.File)
 	if err != nil {
 		return client.DocumentTemplate{}, err
 	}

@@ -104,7 +104,8 @@ public class ResourceAccessValidator {
     /**
      * Demands a channel the user can read. A change of the message's files also needs the message to be a
      * plain message of the user in an open thread: a daily update message changes only through its daily
-     * update, a pull request share entry only through its share, and the files of a reply in a closed thread
+     * update, a pull request share entry only through its share, a group's system message never, and the
+     * files of a reply in a closed thread
      * stay as they are, like its text, until the thread is reopened.
      *
      * @param user    the caller
@@ -119,6 +120,7 @@ public class ResourceAccessValidator {
         }
         chatValidator.ensureNotDailyUpdate(message);
         chatValidator.ensureNotPullRequestShare(message);
+        chatValidator.ensureNotSystemMessage(message);
         chatValidator.ensureAuthor(message, user);
         if (message.getThread() != null) {
             chatValidator.ensureThreadOpen(message.getThread());

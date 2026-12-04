@@ -701,7 +701,8 @@
       "SERVICE_SHEET": "Hizmet sayfası",
       "PRESENTATION": "Sunum",
       "OTHER": "Diğer",
-      "CONTRACT": "Sözleşme"
+      "CONTRACT": "Sözleşme",
+      "SIGNATURE": "İmza"
     },
     "languages": {
       "NL": "Felemenkçe",
@@ -766,7 +767,9 @@
         "htmlFileRequired": "HTML dosyasını da seçin; iki dosya birlikte yüklenir",
         "pdfFileRequired": "PDF dosyasını da seçin; iki dosya birlikte yüklenir",
         "filesTooLarge": "İki dosya birlikte en fazla 12 MB olabilir"
-      }
+      },
+      "signatureHint": "İmza, e-postanın altına eklenen HTML tablosudur; PDF gerekmez.",
+      "pdfFileOptional": "PDF dosyası (isteğe bağlı)"
     },
     "toast": {
       "created": "Şablon oluşturuldu",
@@ -785,9 +788,13 @@
       "forbidden": "Bunu yapma yetkiniz yok.",
       "validation": "İşaretli alanları kontrol edin.",
       "loadHint": "Bağlantınızı kontrol edip tekrar deneyin.",
-      "legalEntityNotFound": "Bu tüzel kişi artık mevcut değil."
+      "legalEntityNotFound": "Bu tüzel kişi artık mevcut değil.",
+      "signatureRefused": "HTML'de imza tablosu yok (id'si \"signature\" olan bir tablo).",
+      "signatureTypeLocked": "Dosyalar kayıtlıyken tür İmza'ya veya İmza'dan değiştirilemez. Bunun yerine yeni bir şablon oluşturun."
     },
-    "legalEntityAll": "Tümü"
+    "legalEntityAll": "Tümü",
+    "previewHtmlOnly": "Bu imzanın PDF'i yok. Görmek için HTML'ini indirip bir tarayıcıda açın.",
+    "downloadHtml": "HTML'i indir"
   },
   "mailPage": {
     "title": "Posta",
@@ -974,7 +981,12 @@
       },
       "campaign": "Kampanya",
       "campaignPlaceholder": "Kampanya yok",
-      "campaignsLoadError": "Kampanyalar yüklenemedi."
+      "campaignsLoadError": "Kampanyalar yüklenemedi.",
+      "signature": "İmza",
+      "signaturePlaceholder": "İmza yok",
+      "signatureHint": "E-postanın altına eklenir. Yalnızca e-postanın dilindeki imzalar listelenir.",
+      "signaturesLoadError": "İmzalar yüklenemedi.",
+      "signatureUnavailable": "İmza (kullanılamıyor)"
     },
     "attachments": {
       "filesLegend": "Dosya ekle",
@@ -1010,7 +1022,10 @@
       "actionNotForType": "Bu işlem erişimin kanalına uymuyor.",
       "contactWithoutPhone": "Kişinin telefon numarası yok. Kişiler kartında bir numara ekle.",
       "attachmentDuplicate": "Bu dosya burada zaten ekli.",
-      "campaignNotFound": "Bu kampanya artık yok."
+      "campaignNotFound": "Bu kampanya artık yok.",
+      "signatureNotUsable": "Bu imza kullanılamaz, çünkü kayıtlı HTML'i yok. Başka bir imza seçin.",
+      "signatureLanguageMismatch": "İmza, e-postadan farklı bir dilde. E-postanın dilinde bir imza seçin.",
+      "signatureNotFound": "Bu imza artık yok. Başka bir imza seçin."
     },
     "sendDialog": {
       "title": "{title} gönder",

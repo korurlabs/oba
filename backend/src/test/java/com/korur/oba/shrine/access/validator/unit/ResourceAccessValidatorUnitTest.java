@@ -189,7 +189,7 @@ class ResourceAccessValidatorUnitTest {
         }
 
         @Test
-        void writeInOpenThread_runsAllFourChecks() {
+        void writeInOpenThread_runsAllFiveChecks() {
             // Arrange
             ChatThread thread = mock(ChatThread.class);
             when(message.getThread()).thenReturn(thread);
@@ -201,6 +201,7 @@ class ResourceAccessValidatorUnitTest {
             verify(chatChannelQueryService).verifyChannelAccess(organizationId, userId, channelId);
             verify(chatValidator).ensureNotDailyUpdate(message);
             verify(chatValidator).ensureNotPullRequestShare(message);
+            verify(chatValidator).ensureNotSystemMessage(message);
             verify(chatValidator).ensureAuthor(message, user);
             verify(chatValidator).ensureThreadOpen(thread);
         }

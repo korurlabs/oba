@@ -4,13 +4,17 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { SelectOption } from "@oba/shared/features/form";
 import { useDocumentTemplates } from "@/features/document-templates/hooks/use-document-templates";
-import type { DocumentTemplateListItem } from "@/features/document-templates/schemas";
+import {
+  isSignatureType,
+  type DocumentTemplateListItem,
+} from "@/features/document-templates/schemas";
 import { templatePickerQuery } from "../lib/picker-queries";
 
 /**
  * The options of the template select of a new document, searched by name on
  * the server. A template without its files can be picked, marked as such;
- * the document then starts without files. `picked` stays among the options
+ * the document then starts without files. Signatures are left out.
+ * `picked` stays among the options
  * when a later search no longer finds it, so the select keeps its label.
  */
 export function useTemplateOptions(
@@ -23,7 +27,10 @@ export function useTemplateOptions(
   const templates = useDocumentTemplates(query);
 
   const rows = useMemo((): DocumentTemplateListItem[] => {
-    const found = templates.data?.data ?? [];
+    // The server refuses a document made from a signature, so signatures are no choice here.
+    const found = (templates.data?.data ?? []).filter(
+      (template) => !isSignatureType(template.type)
+    );
     return picked && !found.some((template) => template.id === picked.id)
       ? [picked, ...found]
       : found;

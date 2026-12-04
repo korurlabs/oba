@@ -32,6 +32,13 @@ mail-sender list' lists the senders). Its mail comes from exactly one of:
 or give a comma list. 'oba document template list' lists the ids. Add other files after create
 with 'oba otak attachment add --outreach <outreachId> --file <path>'.
 
+--signature puts a mail signature under the body when the mail is sent. It must be a SIGNATURE
+document template with its HTML uploaded (OTK_VAL_018 otherwise) in the mail's language: the
+--lang of --mail-file (NL without it), or the language of the --template mail template (OTK_VAL_019
+otherwise). List them with 'oba document template list --type signature --language <lang>';
+make one with 'oba document template create --type signature'. The signature is read at send
+time, so a corrected template reaches every later send.
+
 --campaign links the outreach to a campaign ('oba otak campaign list'), on any channel.
 
 A WHATSAPP or CALL happens outside Oba and takes none of these flags; record it as done with
@@ -39,7 +46,8 @@ A WHATSAPP or CALL happens outside Oba and takes none of these flags; record it 
 contacts.
 
   oba otak outreach create --relation <relationId> --contact <contactId> --type mail \
-    --title "First contact" --template <mailTemplateId> --attach <documentTemplateId>
+    --title "First contact" --template <mailTemplateId> --attach <documentTemplateId> \
+    --signature <signatureTemplateId>
   oba otak outreach create --relation <relationId> --contact <contactId> --type call \
     --title "Intro call"`
 	outreachCompleteHelp = `Records a DRAFT WHATSAPP or CALL outreach as done: it becomes SENT, now, to the contact's
@@ -82,6 +90,7 @@ func NewCmd() *cobra.Command {
 			in.ContactID = strings.TrimSpace(in.ContactID)
 			in.TemplateID = strings.TrimSpace(in.TemplateID)
 			in.Type = strings.TrimSpace(in.Type)
+			in.SignatureTemplateID = strings.TrimSpace(in.SignatureTemplateID)
 			return runOutreachCreate(cmd, in)
 		},
 	}
@@ -94,6 +103,8 @@ func NewCmd() *cobra.Command {
 	createCmd.Flags().StringVar(&create.Language, "lang", "", "the language of --mail-file: nl, tr, en or us (English)")
 	createCmd.Flags().StringSliceVar(&create.DocumentTemplateIDs, "attach", nil,
 		"a document template whose PDF to attach; repeat it or give a comma list (MAIL only)")
+	createCmd.Flags().StringVar(&create.SignatureTemplateID, "signature", "",
+		"a SIGNATURE document template in the mail's language to put under the body (MAIL only)")
 	createCmd.Flags().StringVar(&create.CampaignID, "campaign", "", "the campaign to link the outreach to")
 	for _, name := range []string{"relation", "contact", "title", "type"} {
 		_ = createCmd.MarkFlagRequired(name)

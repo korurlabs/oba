@@ -7,7 +7,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Icon } from "@/components/ui/icon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Text } from "@/components/ui/text";
-import { useChatMessage, useChatThread } from "@/hooks/queries/chat";
+import { useChatMessage, useChatThread, useChatPresence } from "@/hooks/queries/chat";
 import { useTranslation } from "@/i18n";
 import type { ChatMessageLink } from "@/lib/kazanLinks";
 import { cn } from "@/lib/utils";
@@ -36,6 +36,7 @@ export function ChatMessageLinkChip({
   onOpenLink: (url: string) => void;
 }) {
   const { t } = useTranslation();
+  const presence = useChatPresence();
   const { data: message, isPending, isError, error } = useChatMessage(link.messageId);
   const threadId: string | null = message?.threadId ?? link.threadId;
   const { data: thread } = useChatThread(message && threadId ? threadId : null);
@@ -97,7 +98,7 @@ export function ChatMessageLinkChip({
         .join(", ")}
       className={cn(CHIP_CLASS, "border-l-[3px] border-l-primary active:opacity-60")}
     >
-      <Avatar name={author} size={AUTHOR_AVATAR_PX} />
+      <Avatar name={author} size={AUTHOR_AVATAR_PX} online={presence(message.author?.userId)} />
       <View className="min-w-0 shrink grow">
         <Text variant="footnote" numberOfLines={1} className="font-sans-semibold text-foreground">
           {author}

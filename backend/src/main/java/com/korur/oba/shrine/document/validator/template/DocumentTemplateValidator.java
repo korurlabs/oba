@@ -22,6 +22,7 @@ import com.korur.oba.shrine.document.constant.template.DocumentTemplateConstant;
 import com.korur.oba.shrine.document.constant.template.DocumentTemplateExceptionLogConstant;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
+import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
@@ -34,7 +35,11 @@ import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
  * - a copy onto an attachment needs the template's PDF ({@link #ensureTemplateReady}) and a
  *   mail or a relation as the parent ({@link #ensureAttachableEntityType});
  * - a template bound to a legal entity seeds only documents of that legal entity
- *   ({@link #ensureUsableByLegalEntity}).
+ *   ({@link #ensureUsableByLegalEntity});
+ * - a template with files never changes into or out of SIGNATURE
+ *   ({@link #ensureTypeChangeAllowed}), a SIGNATURE template is never copied as a file
+ *   ({@link #ensureNotSignature}), and only a SIGNATURE template with its HTML serves as a
+ *   mail signature ({@link #ensureSignatureReady}).
  *
  * The database enforces the name rule too, with a unique index on shrine.document_templates.
  * The check here runs first so the client gets a specific error code and the fields that
@@ -164,6 +169,80 @@ public class DocumentTemplateValidator {
             throw new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_USABLE,
                     Map.of(DocumentTemplateConstant.FIELD_TEMPLATE_ID,
                             DocumentTemplateConstant.TEMPLATE_WITHOUT_PDF_MESSAGE));
+        }
+    }
+
+    /**
+     * Ensures an update does not move a template with files into or out of the type SIGNATURE.
+     * A SIGNATURE template stores a filtered signature table and maybe no PDF; any other type
+     * stores a full HTML page and its PDF. Files of one kind are never valid for the other, so
+     * the change is refused instead of leaving a proposal without a PDF or a signature with
+     * unchecked HTML. A template without files may change freely, since nothing was checked yet.
+     *
+     * Called by
+     * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl#update}
+     * before any field is written.
+     *
+     * @param template the stored template
+     * @param newType  the type of the update request
+     * @throws ConflictException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_TYPE_LOCKED}
+     *         (DOC_STA_002) when the template has files and the change crosses SIGNATURE
+     */
+    public void ensureTypeChangeAllowed(DocumentTemplate template, DocumentType newType) {
+        boolean hasFiles = template.getHtmlBlobUrl() != null || template.getPdfBlobUrl() != null;
+        boolean wasSignature = template.getType() == DocumentType.SIGNATURE;
+        boolean becomesSignature = newType == DocumentType.SIGNATURE;
+        if (hasFiles && wasSignature != becomesSignature) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DocumentTemplateExceptionLogConstant.TEMPLATE_TYPE_LOCKED,
+                    template.getId(), template.getType(), newType);
+            throw new ConflictException(ExceptionDomainDocumentError.STA_DOCUMENT_TEMPLATE_TYPE_LOCKED,
+                    Map.of(DocumentTemplateConstant.FIELD_TYPE, DocumentTemplateConstant.TYPE_LOCKED_MESSAGE));
+        }
+    }
+
+    /**
+     * Ensures a template is not a SIGNATURE template before its files are copied onto an
+     * attachment or into a document. A signature is placed in a mail's body by the send; as a
+     * file it would only confuse the contact, and its PDF may not exist.
+     *
+     * Called by
+     * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl#copyToAttachment}
+     * and {@link com.korur.oba.shrine.document.service.document.impl.DocumentServiceImpl#create}.
+     *
+     * @param template the template of the organization
+     * @throws ValidationException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
+     *         when the template is a SIGNATURE template
+     */
+    public void ensureNotSignature(DocumentTemplate template) {
+        if (template.getType() == DocumentType.SIGNATURE) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    DocumentTemplateExceptionLogConstant.SIGNATURE_NOT_ATTACHABLE, template.getId());
+            throw new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_USABLE,
+                    Map.of(DocumentTemplateConstant.FIELD_TEMPLATE_ID,
+                            DocumentTemplateConstant.SIGNATURE_NOT_ATTACHABLE_MESSAGE));
+        }
+    }
+
+    /**
+     * Ensures a template can serve as a mail signature: it is a SIGNATURE template and its HTML
+     * is stored. Only the HTML of a SIGNATURE template passed the signature filter, so no other
+     * template's HTML may ever be placed in a mail.
+     *
+     * Called by
+     * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateQueryServiceImpl#getSignatureHtml}
+     * before the HTML is read.
+     *
+     * @param template the template of the organization
+     * @throws ValidationException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_DOCUMENT_NOT_USABLE} (DOC_VAL_002)
+     *         when the template is of another type or has no HTML yet
+     */
+    public void ensureSignatureReady(DocumentTemplate template) {
+        if (template.getType() != DocumentType.SIGNATURE || template.getHtmlBlobUrl() == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, DocumentTemplateExceptionLogConstant.TEMPLATE_NOT_USABLE,
+                    template.getId(), DocumentTemplateConstant.NOT_A_READY_SIGNATURE_MESSAGE);
+            throw new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_USABLE,
+                    Map.of(DocumentTemplateConstant.FIELD_TEMPLATE_ID,
+                            DocumentTemplateConstant.NOT_A_READY_SIGNATURE_MESSAGE));
         }
     }
 

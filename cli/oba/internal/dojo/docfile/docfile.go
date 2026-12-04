@@ -54,18 +54,19 @@ func Type(value string) (string, error) {
 }
 
 // CheckDocumentFile refuses a file that is not .html, the only form a document or document
-// template of any type takes. what names the target ("an NDA", "a document"). A .md file gets a
-// pointer to the mail-template command.
+// template of any type takes. what names the target ("an NDA", "a document"). The message does
+// not say the file is rendered to PDF, because a signature template may have no PDF. A .md file
+// gets a pointer to the mail-template command.
 func CheckDocumentFile(path, what string) error {
 	ext := strings.ToLower(filepath.Ext(path))
 	if ext == ExtHTML {
 		return nil
 	}
 	if ext == ExtMail {
-		return fmt.Errorf("%s is an %s file, rendered to PDF on upload, not %s; a %s mail is a mail template: "+
+		return fmt.Errorf("%s is an %s file, not %s; a %s mail is a mail template: "+
 			"use 'oba otak mail-template upload'", what, ExtHTML, filepath.Base(path), ExtMail)
 	}
-	return fmt.Errorf("%s is an %s file, rendered to PDF on upload, not %s", what, ExtHTML, filepath.Base(path))
+	return fmt.Errorf("%s is an %s file, not %s", what, ExtHTML, filepath.Base(path))
 }
 
 // CheckMailFile refuses a mail file that is not .md.

@@ -86,7 +86,7 @@ class BoardOrganizationIsolationIT extends AbstractTenantIT {
         return List.of(
                 "/kazan/boards/" + boardId,
                 "/kazan/boards/" + boardId + "/related",
-                "/kazan/boards/by-slug/" + boardSlug,
+                "/kazan/boards/by-slug?slug=" + boardSlug,
                 "/kazan/boards/" + boardId + "/tickets?sprintId=" + sprintId,
                 "/kazan/boards/" + boardId + "/tickets/" + ticketId,
                 "/kazan/tickets/by-key/" + ticketKey,

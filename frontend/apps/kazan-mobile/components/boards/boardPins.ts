@@ -4,14 +4,25 @@ import type { BoardRow } from "@/components/boards/boardModel";
 
 /*
  * Pinned boards, kept in the signed-in user's `userPreferences` under
- * `sidebar`, the record Kazan web's sidebar reads and writes
- * (`apps/kazan/hooks/use-sidebar-board-preferences.ts`). The phone reads and
- * changes the same record the same way, so a board pinned on one shows
- * pinned on the other. Pure, so `bun test` covers it.
+ * `kazanSidebar`, one record per organization, the records Kazan web's
+ * sidebar reads and writes (`apps/kazan/hooks/use-sidebar-board-preferences.ts`).
+ * The phone reads and changes the same records the same way, so a board
+ * pinned on one shows pinned on the other. Pure, so `bun test` covers it.
  */
 
-/** The key of the sidebar record in `userPreferences`. */
-export const SIDEBAR_PREFERENCES_KEY = "sidebar";
+/** The key of the per-organization sidebar records in `userPreferences`. */
+export const SIDEBAR_BY_ORGANIZATION_KEY = "kazanSidebar";
+
+/**
+ * The key of the record older versions shared by every organization. It is
+ * read for an organization without a record of its own, and never written:
+ * a board list shows one organization's boards, and changing the shared
+ * record from one organization unpinned the boards of the others.
+ */
+export const LEGACY_SIDEBAR_KEY = "sidebar";
+
+/** The record key of the personal workspace, which has no organization id. */
+export const PERSONAL_SIDEBAR_KEY = "personal";
 
 /** The sidebar record as Kazan web stores it. */
 export interface SidebarPreferences {
@@ -43,18 +54,34 @@ function listsById(value: unknown): Record<string, string[]> {
   return lists;
 }
 
-function rawSidebar(preferences: UserPreferences | null | undefined): Record<string, unknown> {
-  const sidebar: unknown = preferences?.[SIDEBAR_PREFERENCES_KEY];
-  return sidebar && typeof sidebar === "object" && !Array.isArray(sidebar)
-    ? (sidebar as Record<string, unknown>)
-    : {};
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
 }
 
-/** The saved sidebar record; empty lists when none is saved or a field has another shape. */
+/** The organization's own record, else the record older versions shared, else an empty one. */
+function rawSidebar(
+  preferences: UserPreferences | null | undefined,
+  organizationKey: string
+): Record<string, unknown> {
+  const byOrganization = asRecord(preferences?.[SIDEBAR_BY_ORGANIZATION_KEY]);
+  return (
+    asRecord(byOrganization?.[organizationKey]) ??
+    asRecord(preferences?.[LEGACY_SIDEBAR_KEY]) ??
+    {}
+  );
+}
+
+/**
+ * The organization's saved sidebar record; empty lists when none is saved or
+ * a field has another shape.
+ */
 export function readSidebarPreferences(
-  preferences: UserPreferences | null | undefined
+  preferences: UserPreferences | null | undefined,
+  organizationKey: string
 ): SidebarPreferences {
-  const sidebar: Record<string, unknown> = rawSidebar(preferences);
+  const sidebar: Record<string, unknown> = rawSidebar(preferences, organizationKey);
   return {
     boardOrder: stringList(sidebar.boardOrder),
     pinnedBoardIds: stringList(sidebar.pinnedBoardIds),
@@ -65,17 +92,22 @@ export function readSidebarPreferences(
 }
 
 /**
- * The whole preferences with the sidebar record replaced. `PUT /users/me`
- * replaces every preference, so the other keys (theme, chat order) are sent
- * back as they are, and so are sidebar fields this app does not know.
+ * The whole preferences with the organization's sidebar record replaced.
+ * `PUT /users/me` replaces every preference, so the other keys (theme, chat
+ * order, the other organizations' records) are sent back as they are, and so
+ * are sidebar fields this app does not know.
  */
 export function withSidebarPreferences(
   preferences: UserPreferences | null | undefined,
+  organizationKey: string,
   sidebar: SidebarPreferences
 ): UserPreferences {
   return {
     ...(preferences ?? {}),
-    [SIDEBAR_PREFERENCES_KEY]: { ...rawSidebar(preferences), ...sidebar },
+    [SIDEBAR_BY_ORGANIZATION_KEY]: {
+      ...(asRecord(preferences?.[SIDEBAR_BY_ORGANIZATION_KEY]) ?? {}),
+      [organizationKey]: { ...rawSidebar(preferences, organizationKey), ...sidebar },
+    },
   };
 }
 
@@ -136,6 +168,15 @@ export function toggleBoardPin(sidebar: SidebarPreferences, target: PinTarget): 
     },
     pinnedDisplayOrder: displayOrder,
   };
+}
+
+/** The record with the board pinned (`pinned` true) or unpinned; unchanged when it already is. */
+export function setBoardPin(
+  sidebar: SidebarPreferences,
+  target: PinTarget,
+  pinned: boolean
+): SidebarPreferences {
+  return isBoardPinned(sidebar, target) === pinned ? sidebar : toggleBoardPin(sidebar, target);
 }
 
 /**

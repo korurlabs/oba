@@ -47,6 +47,7 @@ const CHAT_KINDS: ReadonlySet<PushKind> = new Set<PushKind>([
   PushKind.EVERYONE,
   PushKind.HERE,
   PushKind.REVIEW,
+  PushKind.DIRECT,
 ]);
 
 export function isChatPushKind(kind: PushKind): boolean {
@@ -69,6 +70,10 @@ export type PushHref =
       pathname: "/chat/channel/[channelId]";
       params: { channelId: string; message?: string; thread?: string };
     }
+  | {
+      pathname: "/chat/direct/[channelId]";
+      params: { channelId: string; message?: string };
+    }
   | { pathname: "/ticket/[ticketKey]"; params: { ticketKey: string } }
   | { pathname: "/incidents" }
   | { pathname: "/chat/updates" }
@@ -78,6 +83,7 @@ export type PushHref =
  * The screen a tap opens:
  * - a review request opens the pull requests channel, whose cards carry
  *   Approve; the plain channel shows a share as a one-line entry;
+ * - a direct message opens its conversation at the message;
  * - any other chat push opens its channel at the message; in a thread the
  *   channel screen opens the thread over itself at that reply;
  * - an incident opens its ticket, or the Incidents tab without a key;
@@ -86,6 +92,15 @@ export type PushHref =
  */
 export function pushHref(data: PushData): PushHref | null {
   if (data.type === PushKind.REVIEW) return { pathname: "/chat/pull-requests" };
+  if (data.type === PushKind.DIRECT) {
+    if (!data.channelId) return null;
+    return {
+      pathname: "/chat/direct/[channelId]",
+      params: data.messageId
+        ? { channelId: data.channelId, message: data.messageId }
+        : { channelId: data.channelId },
+    };
+  }
   if (isChatPushKind(data.type)) {
     if (!data.channelId) return null;
     const params: { channelId: string; message?: string; thread?: string } = {
@@ -137,6 +152,8 @@ export interface OpenConversation {
 }
 
 const CHANNEL_PATH = /^\/chat\/channel\/([^/?#]+)$/;
+/** A direct message or group chat, so its own pushes stay quiet while it is open. */
+const DIRECT_PATH: RegExp = /^\/chat\/direct\/([^/]+)$/;
 const THREAD_PATH = /^\/chat\/thread\/([^/?#]+)$/;
 const UPDATES_PATH = "/chat/updates";
 const PULL_REQUESTS_PATH = "/chat/pull-requests";
@@ -195,7 +212,8 @@ export function openConversationFromRoute(
       threadId: decodeSegment(thread[1]),
     };
   }
-  const channel: RegExpMatchArray | null = pathname.match(CHANNEL_PATH);
+  const channel: RegExpMatchArray | null =
+    pathname.match(CHANNEL_PATH) ?? pathname.match(DIRECT_PATH);
   if (channel?.[1]) {
     return { organizationId, channelId: decodeSegment(channel[1]), threadId: null };
   }

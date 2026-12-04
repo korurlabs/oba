@@ -59,11 +59,12 @@ class OutreachValidatorUnitTest {
     }
 
     private OutreachCreateRequest request(UUID mailTemplateId, MailRequest mail) {
-        return new OutreachCreateRequest(relationId, UUID.randomUUID(), "Title", OutreachType.MAIL, mailTemplateId, mail, List.of(), null);
+        return new OutreachCreateRequest(relationId, UUID.randomUUID(), "Title", OutreachType.MAIL, mailTemplateId, mail, List.of(), null, null);
     }
 
     private void mailFitsType(OutreachCreateRequest request) {
-        validator.ensureMailFitsType(request.type(), request.mailTemplateId(), request.mail(), request.documentTemplateIds());
+        validator.ensureMailFitsType(request.type(), request.mailTemplateId(), request.mail(), request.documentTemplateIds(),
+                request.signatureTemplateId());
     }
 
     @Nested
@@ -245,15 +246,15 @@ class OutreachValidatorUnitTest {
         @ParameterizedTest
         @EnumSource(value = OutreachType.class, names = {"WHATSAPP", "CALL"})
         void noMailFields_passes(OutreachType type) {
-            assertThatCode(() -> validator.ensureMailFitsType(type, null, null, null)).doesNotThrowAnyException();
-            assertThatCode(() -> validator.ensureMailFitsType(type, null, null, List.of()))
+            assertThatCode(() -> validator.ensureMailFitsType(type, null, null, null, null)).doesNotThrowAnyException();
+            assertThatCode(() -> validator.ensureMailFitsType(type, null, null, List.of(), null))
                     .doesNotThrowAnyException();
         }
 
         @ParameterizedTest
         @EnumSource(value = OutreachType.class, names = {"WHATSAPP", "CALL"})
         void mailTemplateId_isRefusedOnThatField(OutreachType type) {
-            assertThatThrownBy(() -> validator.ensureMailFitsType(type, UUID.randomUUID(), null, null))
+            assertThatThrownBy(() -> validator.ensureMailFitsType(type, UUID.randomUUID(), null, null, null))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                             assertThat(refusedFields(exception)).containsOnlyKeys(OutreachConstant.FIELD_MAIL_TEMPLATE_ID));
         }
@@ -261,7 +262,7 @@ class OutreachValidatorUnitTest {
         @ParameterizedTest
         @EnumSource(value = OutreachType.class, names = {"WHATSAPP", "CALL"})
         void mail_isRefusedOnThatField(OutreachType type) {
-            assertThatThrownBy(() -> validator.ensureMailFitsType(type, null, new MailRequest("S", "B", null), null))
+            assertThatThrownBy(() -> validator.ensureMailFitsType(type, null, new MailRequest("S", "B", null), null, null))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                             assertThat(refusedFields(exception)).containsOnlyKeys(OutreachConstant.FIELD_MAIL));
         }
@@ -269,15 +270,23 @@ class OutreachValidatorUnitTest {
         @ParameterizedTest
         @EnumSource(value = OutreachType.class, names = {"WHATSAPP", "CALL"})
         void documentTemplateIds_areRefusedOnThatField(OutreachType type) {
-            assertThatThrownBy(() -> validator.ensureMailFitsType(type, null, null, List.of(UUID.randomUUID())))
+            assertThatThrownBy(() -> validator.ensureMailFitsType(type, null, null, List.of(UUID.randomUUID()), null))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                             assertThat(refusedFields(exception)).containsOnlyKeys(OutreachConstant.FIELD_DOCUMENT_TEMPLATE_IDS));
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = OutreachType.class, names = {"WHATSAPP", "CALL"})
+        void signatureTemplateId_isRefusedOnThatField(OutreachType type) {
+            assertThatThrownBy(() -> validator.ensureMailFitsType(type, null, null, null, UUID.randomUUID()))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(refusedFields(exception)).containsOnlyKeys(OutreachConstant.FIELD_SIGNATURE_TEMPLATE_ID));
         }
 
         @Test
         void everyRefusedField_isNamedAtOnce() {
             assertThatThrownBy(() -> validator.ensureMailFitsType(OutreachType.CALL, UUID.randomUUID(),
-                    new MailRequest("S", "B", null), List.of(UUID.randomUUID())))
+                    new MailRequest("S", "B", null), List.of(UUID.randomUUID()), null))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                             assertThat(refusedFields(exception)).containsOnlyKeys(OutreachConstant.FIELD_MAIL_TEMPLATE_ID,
                                     OutreachConstant.FIELD_MAIL, OutreachConstant.FIELD_DOCUMENT_TEMPLATE_IDS));
@@ -289,13 +298,13 @@ class OutreachValidatorUnitTest {
 
         @Test
         void mailOutreachWithMail_passes() {
-            assertThatCode(() -> validator.ensureUpdateMailFitsType(OutreachType.MAIL, new MailRequest("S", "B", null)))
+            assertThatCode(() -> validator.ensureUpdateMailFitsType(OutreachType.MAIL, new MailRequest("S", "B", null), null))
                     .doesNotThrowAnyException();
         }
 
         @Test
         void mailOutreachWithoutMail_throwsGenericValidation() {
-            assertThatThrownBy(() -> validator.ensureUpdateMailFitsType(OutreachType.MAIL, null))
+            assertThatThrownBy(() -> validator.ensureUpdateMailFitsType(OutreachType.MAIL, null, null))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                             assertThat(exception.getErrorCode())
                                     .isEqualTo(ExceptionValidationError.VALIDATION.getCode()));
@@ -304,13 +313,22 @@ class OutreachValidatorUnitTest {
         @ParameterizedTest
         @EnumSource(value = OutreachType.class, names = {"WHATSAPP", "CALL"})
         void channelWithoutMail_passes(OutreachType type) {
-            assertThatCode(() -> validator.ensureUpdateMailFitsType(type, null)).doesNotThrowAnyException();
+            assertThatCode(() -> validator.ensureUpdateMailFitsType(type, null, null)).doesNotThrowAnyException();
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = OutreachType.class, names = {"WHATSAPP", "CALL"})
+        void channelWithSignature_throwsGenericValidation(OutreachType type) {
+            assertThatThrownBy(() -> validator.ensureUpdateMailFitsType(type, null, UUID.randomUUID()))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionValidationError.VALIDATION.getCode()));
         }
 
         @ParameterizedTest
         @EnumSource(value = OutreachType.class, names = {"WHATSAPP", "CALL"})
         void channelWithMail_throwsGenericValidation(OutreachType type) {
-            assertThatThrownBy(() -> validator.ensureUpdateMailFitsType(type, new MailRequest("S", "B", null)))
+            assertThatThrownBy(() -> validator.ensureUpdateMailFitsType(type, new MailRequest("S", "B", null), null))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                             assertThat(exception.getErrorCode())
                                     .isEqualTo(ExceptionValidationError.VALIDATION.getCode()));

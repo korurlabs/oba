@@ -9,14 +9,17 @@ import { ProfileDropdown } from "@oba/shared/components/app-header/profile-dropd
 import { LanguageSwitcherSubMenu } from "@oba/shared/components/language-switcher";
 import { ACCOUNT_LINKS } from "@oba/shared/constants/apps";
 import { GrantedApp } from "@oba/shared/features/users/schema";
-import { Link, usePathname } from "@oba/shared/libs/i18n/navigation";
+import { usePathname } from "@oba/shared/libs/i18n/navigation";
 import { SkyAppShell, type SkyLinkProps, type SkyNavItem } from "@oba/ui/sky/app-shell";
+import { ChatDirectBubble } from "@/features/chat/components/direct/chat-direct-bubble";
+import { ChatDirectToolbarButton } from "@/features/chat/components/direct/chat-direct-toolbar-button";
 import { IncidentAlertWatcher } from "@/features/incidents/components/incident-alert-watcher";
 import { SUPPORTED_LOCALES } from "@/lib/i18n/supported-locales";
 import { useDarkMode } from "@/hooks/use-dark-mode";
 import { AccountSessionSync } from "./account-session-sync";
 import { AppAccessGate } from "./app-access-gate";
 import { ChatUnreadTitle } from "./chat-unread-title";
+import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { KazanLogo } from "./kazan-logo";
 import { KazanMenu } from "./kazan-menu";
 import { SidebarWidthProvider, useSidebarWidthContext } from "./sidebar-context";
@@ -30,7 +33,7 @@ const LocaleLink = forwardRef<HTMLAnchorElement, SkyLinkProps>(function LocaleLi
   { href, ...props },
   ref
 ) {
-  return <Link ref={ref} href={href} {...props} />;
+  return <HoverPrefetchLink ref={ref} href={href} {...props} />;
 });
 
 /**
@@ -95,6 +98,8 @@ function KazanFrame({ children }: { children: ReactNode }) {
       actions={
         <>
           <OrganizationSelector app={GrantedApp.KAZAN} />
+          {/* Shown only while the direct messages are pinned to the top bar. */}
+          <ChatDirectToolbarButton />
           <AppSwitcher currentAppId="kazan" />
           <ProfileDropdown
             profileHref={profileHref}
@@ -122,7 +127,11 @@ function KazanFrame({ children }: { children: ReactNode }) {
         {/* One gate holds the page and the ticket dialog, so an organization
             without Kazan shows one panel and no dialog over it. The dialog
             renders through a portal, so the scroll area does not clip it. */}
-        <AppAccessGate>{children}</AppAccessGate>
+        <AppAccessGate>
+          {children}
+          {/* Floats over every page through a portal; inside the gate, so only a reader of Kazan has it. */}
+          <ChatDirectBubble />
+        </AppAccessGate>
       </div>
     </SkyAppShell>
   );

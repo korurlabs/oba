@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
+import com.korur.oba.apps.kazan.sprint.dto.response.BoardActiveSprintResponse;
 import com.korur.oba.apps.kazan.sprint.dto.response.SprintChildBoardResponse;
 import com.korur.oba.apps.kazan.sprint.dto.response.SprintDetailResponse;
 import com.korur.oba.apps.kazan.sprint.dto.response.SprintListResponse;
@@ -25,6 +26,17 @@ public interface SprintQueryService {
      * Lists sprints for a board.
      */
     List<SprintListResponse> listSprints(User user, UUID organizationId, UUID boardId);
+
+    /**
+     * Lists the ACTIVE sprint of every board of the organization the user is a member of, in
+     * one read, for a list of boards that shows each board's running sprint. A board without
+     * one is not listed; a sprint linked to several of the boards is listed once per board.
+     *
+     * @param user           the caller
+     * @param organizationId the organization of the request
+     * @return the running sprints by board
+     */
+    List<BoardActiveSprintResponse> listActiveSprints(User user, UUID organizationId);
 
     /**
      * Lists the descendant boards, at every depth, that a sprint created on the given board can

@@ -99,7 +99,7 @@ public class ChatReadStateServiceImpl implements ChatReadStateService {
         if (moved > 0 || touched) {
             applicationEventPublisher.publishEvent(
                     new ChatReadStateChangedEvent(organizationId, message.getChannelId(), user.getId(),
-                            request.threadId(), message.getId()));
+                            request.threadId(), message.getId(), moved > 0 ? message.getCreatedAt() : null));
         }
         if (moved > 0) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_READ_STATE_ADVANCED,

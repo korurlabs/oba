@@ -1,11 +1,38 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { useTranslations } from "next-intl";
 import type { TicketListResponse } from "@/features/tickets/schemas";
 import { useTicketColumns } from "@/features/tickets/hooks/use-ticket-columns";
+import type { ColumnLayout } from "@/hooks/use-board-preferences";
 
-/** Columns of the base ticket table that help to recognise a ticket. */
-const PICKER_BASE_COLUMN_IDS = ["key", "title", "board", "status", "assignee"];
+/**
+ * What a picker shows until the reader saves a layout for it: the columns
+ * that identify a ticket and say where it is planned, its priority and
+ * mission rank, and the progress in percent a daily update line starts
+ * from. Every other column can be turned on in the Columns tab. A
+ * constant, as `useBoardPreferences` requires.
+ */
+export const TICKET_PICKER_COLUMN_LAYOUT: ColumnLayout = {
+  columnVisibility: {
+    type: false,
+    project: false,
+    labels: false,
+    reviewer: false,
+    dueDate: false,
+    createdAt: false,
+  },
+  columnOrder: [
+    "key",
+    "title",
+    "board",
+    "sprint",
+    "backlog",
+    "status",
+    "priority",
+    "missionRank",
+    "assignee",
+    "progress",
+  ],
+};
 
 function columnId(column: ColumnDef<TicketListResponse, unknown>): string {
   return (
@@ -16,35 +43,21 @@ function columnId(column: ColumnDef<TicketListResponse, unknown>): string {
 }
 
 /**
- * Columns of a ticket picker: the base ticket columns that identify a
- * ticket, the title taking the free width, and the ticket's progress, which
- * a daily update line starts from.
+ * Columns of a ticket picker: the columns of every ticket table, the title
+ * taking the free width. Which of them show, and in what order, is the
+ * reader's layout for that picker.
  */
 export const useTicketPickerColumns = () => {
-  const t = useTranslations();
-  const baseColumns = useTicketColumns();
+  const ticketColumns = useTicketColumns();
 
-  return useMemo<ColumnDef<TicketListResponse, unknown>[]>(() => {
-    const picked = PICKER_BASE_COLUMN_IDS.flatMap((id) => {
-      const column = baseColumns.find((candidate) => columnId(candidate) === id);
-      if (!column) return [];
-      if (id === "title") return [{ ...column, meta: { flex: true } }];
-      if (id === "board") return [{ ...column, meta: undefined }];
-      return [column];
-    });
-
-    const progressColumn: ColumnDef<TicketListResponse, unknown> = {
-      id: "progress",
-      accessorFn: (row) => row.percentage,
-      header: t("updates.form.progressColumn"),
-      cell: ({ row }) => (
-        <span className="text-muted-foreground text-xs tabular-nums whitespace-nowrap">
-          {row.original.percentage}%
-        </span>
-      ),
-      sortingFn: "basic",
-    };
-
-    return [...picked, progressColumn];
-  }, [baseColumns, t]);
+  return useMemo<ColumnDef<TicketListResponse, unknown>[]>(
+    () =>
+      ticketColumns.map((column) => {
+        const id = columnId(column);
+        if (id === "title") return { ...column, meta: { ...column.meta, flex: true } };
+        if (id === "board") return { ...column, meta: undefined };
+        return column;
+      }),
+    [ticketColumns],
+  );
 };

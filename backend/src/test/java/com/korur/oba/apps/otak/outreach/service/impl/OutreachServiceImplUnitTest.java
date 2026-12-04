@@ -46,6 +46,7 @@ import com.korur.oba.apps.otak.mail.service.MailService;
 import com.korur.oba.apps.otak.mailsender.entity.MailSender;
 import com.korur.oba.apps.otak.mailsender.enums.EmailType;
 import com.korur.oba.apps.otak.mailsender.validator.MailSenderValidator;
+import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachCreateRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachUpdateRequest;
@@ -53,6 +54,7 @@ import com.korur.oba.apps.otak.outreach.dto.response.OutreachDetailResponse;
 import com.korur.oba.apps.otak.outreach.entity.Outreach;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
+import com.korur.oba.apps.otak.outreach.helper.MailHtmlRenderer;
 import com.korur.oba.apps.otak.outreach.mapper.OutreachMapperImpl;
 import com.korur.oba.apps.otak.outreach.repository.OutreachRepository;
 import com.korur.oba.apps.otak.outreach.service.OutreachQueryService;
@@ -72,6 +74,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorExce
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
+import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 import com.korur.oba.shrine.document.service.template.DocumentTemplateService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
@@ -123,6 +126,9 @@ class OutreachServiceImplUnitTest {
     private MsGraphClient msGraphClient;
 
     @Mock
+    private DocumentTemplateQueryService documentTemplateQueryService;
+
+    @Mock
     private PlatformTransactionManager transactionManager;
 
     @Mock
@@ -139,7 +145,8 @@ class OutreachServiceImplUnitTest {
         service = new OutreachServiceImpl(outreachRepository, new OutreachMapperImpl(),
                 new OutreachValidator(outreachRepository, loggingService), outreachQueryService,
                 relationQueryService, contactValidator, campaignQueryService, mailService, mailQueryService,
-                documentTemplateService, attachmentQueryService, mailSenderValidator, msGraphClient,
+                documentTemplateService, documentTemplateQueryService, new MailHtmlRenderer(), attachmentQueryService,
+                mailSenderValidator, msGraphClient,
                 new TransactionTemplate(transactionManager), Clock.fixed(NOW, ZoneOffset.UTC), loggingService);
         user = User.builder().build();
         user.setId(UUID.randomUUID());
@@ -169,7 +176,7 @@ class OutreachServiceImplUnitTest {
 
         private OutreachCreateRequest withMail(List<UUID> documentTemplateIds) {
             return new OutreachCreateRequest(relationId, contactId, "  Title  ", OutreachType.MAIL, null,
-                    new MailRequest("Subject", "Body", DocumentLanguage.NL), documentTemplateIds, null);
+                    new MailRequest("Subject", "Body", DocumentLanguage.NL), documentTemplateIds, null, null);
         }
 
         private void savesWithAnId() {
@@ -192,7 +199,7 @@ class OutreachServiceImplUnitTest {
             // Arrange
             savesWithAnId();
             OutreachCreateRequest request = withMail(null);
-            when(mailService.create(organizationId, relationId, request.mail())).thenReturn(mail());
+            when(mailService.create(organizationId, relationId, request.mail(), null)).thenReturn(mail());
 
             // Act
             OutreachDetailResponse result = service.create(organizationId, user, request);
@@ -204,7 +211,7 @@ class OutreachServiceImplUnitTest {
             assertThat(saved.getType()).isEqualTo(OutreachType.MAIL);
             assertThat(saved.getStatus()).isEqualTo(OutreachStatus.DRAFT);
             assertThat(saved.getOrganizationId()).isEqualTo(organizationId);
-            verify(mailService, never()).createFromTemplate(any(), any(), any());
+            verify(mailService, never()).createFromTemplate(any(), any(), any(), any());
             assertThat(result).isSameAs(detail);
         }
 
@@ -214,15 +221,15 @@ class OutreachServiceImplUnitTest {
             savesWithAnId();
             UUID mailTemplateId = UUID.randomUUID();
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, "Title", OutreachType.MAIL,
-                    mailTemplateId, null, null, null);
-            when(mailService.createFromTemplate(organizationId, relationId, mailTemplateId)).thenReturn(mail());
+                    mailTemplateId, null, null, null, null);
+            when(mailService.createFromTemplate(organizationId, relationId, mailTemplateId, null)).thenReturn(mail());
 
             // Act
             service.create(organizationId, user, request);
 
             // Assert
             assertThat(savedOutreach().getMailId()).isEqualTo(mailId);
-            verify(mailService, never()).create(any(), any(), any());
+            verify(mailService, never()).create(any(), any(), any(), any());
         }
 
         @Test
@@ -232,14 +239,14 @@ class OutreachServiceImplUnitTest {
             UUID first = UUID.randomUUID();
             UUID second = UUID.randomUUID();
             OutreachCreateRequest request = withMail(List.of(first, second, first));
-            when(mailService.create(organizationId, relationId, request.mail())).thenReturn(mail());
+            when(mailService.create(organizationId, relationId, request.mail(), null)).thenReturn(mail());
 
             // Act
             service.create(organizationId, user, request);
 
             // Assert
             InOrder order = inOrder(mailService, outreachRepository, documentTemplateService);
-            order.verify(mailService).create(organizationId, relationId, request.mail());
+            order.verify(mailService).create(organizationId, relationId, request.mail(), null);
             order.verify(outreachRepository).saveAndFlush(any(Outreach.class));
             order.verify(documentTemplateService).copyToAttachment(user, organizationId, first,
                     StorageEntityType.MAIL, mailId);
@@ -252,7 +259,7 @@ class OutreachServiceImplUnitTest {
         void bothMailSources_throwsBeforeCreatingAnything() {
             // Arrange
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, "Title", OutreachType.MAIL, UUID.randomUUID(),
-                    new MailRequest("S", "B", null), null, null);
+                    new MailRequest("S", "B", null), null, null, null);
 
             // Act and assert
             assertThatThrownBy(() -> service.create(organizationId, user, request))
@@ -279,7 +286,7 @@ class OutreachServiceImplUnitTest {
             savesWithAnId();
             UUID campaignId = UUID.randomUUID();
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, "Title", OutreachType.CALL,
-                    null, null, null, campaignId);
+                    null, null, null, campaignId, null);
 
             // Act
             service.create(organizationId, user, request);
@@ -294,7 +301,7 @@ class OutreachServiceImplUnitTest {
             // Arrange
             savesWithAnId();
             OutreachCreateRequest request = withMail(null);
-            when(mailService.create(organizationId, relationId, request.mail())).thenReturn(mail());
+            when(mailService.create(organizationId, relationId, request.mail(), null)).thenReturn(mail());
 
             // Act
             service.create(organizationId, user, request);
@@ -311,7 +318,7 @@ class OutreachServiceImplUnitTest {
             NotFoundException notFound = new NotFoundException(ExceptionDomainOtakError.NOT_CAMPAIGN_FOUND, Map.of());
             doThrow(notFound).when(campaignQueryService).ensureExists(organizationId, campaignId);
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, "Title", OutreachType.MAIL,
-                    null, new MailRequest("S", "B", DocumentLanguage.NL), null, campaignId);
+                    null, new MailRequest("S", "B", DocumentLanguage.NL), null, campaignId, null);
 
             // Act and assert
             assertThatThrownBy(() -> service.create(organizationId, user, request)).isSameAs(notFound);
@@ -325,7 +332,7 @@ class OutreachServiceImplUnitTest {
             when(outreachRepository.saveAndFlush(any(Outreach.class))).thenAnswer(invocation -> invocation.getArgument(0));
             UUID templateId = UUID.randomUUID();
             OutreachCreateRequest request = withMail(List.of(templateId));
-            when(mailService.create(organizationId, relationId, request.mail())).thenReturn(mail());
+            when(mailService.create(organizationId, relationId, request.mail(), null)).thenReturn(mail());
             ValidationException notUsable = new ValidationException(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_USABLE,
                     Map.of());
             doThrow(notUsable).when(documentTemplateService).copyToAttachment(user, organizationId, templateId,
@@ -341,7 +348,7 @@ class OutreachServiceImplUnitTest {
     class Update {
 
         private OutreachUpdateRequest request() {
-            return new OutreachUpdateRequest(contactId, "  Renamed  ", new MailRequest("S2", "B2", DocumentLanguage.EN), null);
+            return new OutreachUpdateRequest(contactId, "  Renamed  ", new MailRequest("S2", "B2", DocumentLanguage.EN), null, null);
         }
 
         @Test
@@ -356,7 +363,7 @@ class OutreachServiceImplUnitTest {
             OutreachDetailResponse result = service.update(organizationId, outreachId, request);
 
             // Assert
-            verify(mailService).update(organizationId, mailId, request.mail());
+            verify(mailService).update(organizationId, mailId, request.mail(), null);
             assertThat(outreach.getTitle()).isEqualTo("Renamed");
             assertThat(outreach.getMailId()).isEqualTo(mailId);
             verify(outreachRepository).saveAndFlush(outreach);
@@ -373,7 +380,7 @@ class OutreachServiceImplUnitTest {
 
             // Act
             service.update(organizationId, outreachId, new OutreachUpdateRequest(contactId, "Title",
-                    new MailRequest("S2", "B2", DocumentLanguage.EN), campaignId));
+                    new MailRequest("S2", "B2", DocumentLanguage.EN), campaignId, null));
 
             // Assert
             verify(campaignQueryService).ensureExists(organizationId, campaignId);
@@ -409,7 +416,7 @@ class OutreachServiceImplUnitTest {
 
             // Act and assert
             assertThatThrownBy(() -> service.update(organizationId, outreachId, new OutreachUpdateRequest(contactId,
-                    "Title", new MailRequest("S2", "B2", DocumentLanguage.EN), campaignId))).isSameAs(notFound);
+                    "Title", new MailRequest("S2", "B2", DocumentLanguage.EN), campaignId, null))).isSameAs(notFound);
             verifyNoInteractions(mailService);
             verify(outreachRepository, never()).saveAndFlush(any());
             assertThat(outreach.getCampaignId()).isEqualTo(currentCampaignId);
@@ -558,7 +565,9 @@ class OutreachServiceImplUnitTest {
             assertThat(mail.sender()).isEqualTo("sales@example.com");
             assertThat(mail.recipients()).containsExactly("jan@fabrikam.example");
             assertThat(mail.subject()).isEqualTo("Hello");
-            assertThat(mail.content()).isEqualTo("Line &lt;1&gt;<br>Line 2<br>Line 3");
+            assertThat(mail.content()).isEqualTo(OutreachConstant.BODY_OPEN + OutreachConstant.PARAGRAPH_OPEN
+                    + "Line &lt;1&gt;<br>Line 2<br>Line 3" + OutreachConstant.PARAGRAPH_CLOSE + OutreachConstant.DIV_CLOSE);
+            verifyNoInteractions(documentTemplateQueryService);
             assertThat(mail.attachments()).isEmpty();
             verify(outreachRepository, never()).markSendFailed(any(), any(), any());
             assertThat(result).isSameAs(detail);
@@ -761,6 +770,61 @@ class OutreachServiceImplUnitTest {
         }
 
         @Test
+        void signature_isReadAtSendTimeAndItsPicturesGoInlineAfterTheAttachments() {
+            // Arrange
+            readyToSend();
+            claimSucceeds();
+            UUID signatureTemplateId = UUID.randomUUID();
+            com.korur.oba.apps.otak.mail.entity.Mail stored = mail();
+            stored.setSignatureTemplateId(signatureTemplateId);
+            when(mailQueryService.getEntity(organizationId, mailId)).thenReturn(stored);
+            when(documentTemplateQueryService.getSignatureHtml(organizationId, signatureTemplateId))
+                    .thenReturn("<table id=\"signature\"><tr><td><img src=\"data:image/png;base64,AQID\"></td></tr></table>");
+            when(attachmentQueryService.getEntityAttachmentContents(organizationId, StorageEntityType.MAIL, mailId))
+                    .thenReturn(List.of(new AttachmentContent("Offer.pdf", "application/pdf", new byte[] {9})));
+            when(outreachQueryService.get(organizationId, outreachId)).thenReturn(detail);
+
+            // Act
+            service.send(organizationId, outreachId, request);
+
+            // Assert
+            Mail mail = sentMail();
+            List<AttachmentEmail> attachments = mail.attachments();
+            assertThat(attachments).extracting(AttachmentEmail::filename).containsExactly("Offer.pdf", "signature-1.png");
+            assertThat(attachments.get(0).contentId()).isNull();
+            String contentId = attachments.get(1).contentId();
+            assertThat(contentId).isNotBlank();
+            assertThat(attachments.get(1).content()).containsExactly(1, 2, 3);
+            assertThat(mail.content()).contains("<img src=\"cid:" + contentId + "\">")
+                    .doesNotContain("data:image");
+        }
+
+        @Test
+        void signaturePicturesPushTheTotalOverThreeMebibytes_marksFailedWithTooLarge() {
+            // Arrange
+            readyToSend();
+            claimSucceeds();
+            UUID signatureTemplateId = UUID.randomUUID();
+            com.korur.oba.apps.otak.mail.entity.Mail stored = mail();
+            stored.setSignatureTemplateId(signatureTemplateId);
+            when(mailQueryService.getEntity(organizationId, mailId)).thenReturn(stored);
+            // Three bytes of picture on top of attachments that alone fit exactly.
+            when(documentTemplateQueryService.getSignatureHtml(organizationId, signatureTemplateId))
+                    .thenReturn("<table id=\"signature\"><tr><td><img src=\"data:image/gif;base64,AQID\"></td></tr></table>");
+            when(attachmentQueryService.getEntityAttachmentContents(organizationId, StorageEntityType.MAIL, mailId))
+                    .thenReturn(List.of(new AttachmentContent("Big.pdf", "application/pdf",
+                            new byte[(int) OutreachConstant.ATTACHMENTS_MAX_BYTES])));
+
+            // Act and assert
+            assertThatThrownBy(() -> service.send(organizationId, outreachId, request))
+                    .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                            assertThat(exception.getErrorCode())
+                                    .isEqualTo(ExceptionDomainOtakError.VAL_ATTACHMENTS_TOO_LARGE.getCode()));
+            verify(outreachRepository).markSendFailed(outreachId, organizationId, NOW);
+            verifyNoInteractions(msGraphClient);
+        }
+
+        @Test
         void attachmentsOverThreeMebibytes_marksFailedWithTooLargeAndSendsNothing() {
             // Arrange
             readyToSend();
@@ -798,7 +862,7 @@ class OutreachServiceImplUnitTest {
             });
             when(outreachQueryService.get(organizationId, outreachId)).thenReturn(detail);
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, " Call Jan ", type,
-                    null, null, null, null);
+                    null, null, null, null, null);
 
             // Act
             OutreachDetailResponse result = service.create(organizationId, user, request);
@@ -818,7 +882,7 @@ class OutreachServiceImplUnitTest {
         void create_channelWithMail_throwsBeforeCreatingAnything() {
             // Arrange
             OutreachCreateRequest request = new OutreachCreateRequest(relationId, contactId, "Title",
-                    OutreachType.WHATSAPP, null, new MailRequest("S", "B", DocumentLanguage.NL), null, null);
+                    OutreachType.WHATSAPP, null, new MailRequest("S", "B", DocumentLanguage.NL), null, null, null);
 
             // Act and assert
             assertThatThrownBy(() -> service.create(organizationId, user, request))
@@ -832,7 +896,7 @@ class OutreachServiceImplUnitTest {
             // Arrange
             lockedFinds(channelOutreach(OutreachType.CALL, OutreachStatus.DRAFT));
             OutreachUpdateRequest request = new OutreachUpdateRequest(contactId, "T",
-                    new MailRequest("S", "B", DocumentLanguage.NL), null);
+                    new MailRequest("S", "B", DocumentLanguage.NL), null, null);
 
             // Act and assert
             assertThatThrownBy(() -> service.update(organizationId, outreachId, request))
@@ -849,7 +913,7 @@ class OutreachServiceImplUnitTest {
             when(outreachQueryService.get(organizationId, outreachId)).thenReturn(detail);
 
             // Act
-            service.update(organizationId, outreachId, new OutreachUpdateRequest(contactId, " New ", null, null));
+            service.update(organizationId, outreachId, new OutreachUpdateRequest(contactId, " New ", null, null, null));
 
             // Assert
             assertThat(outreach.getTitle()).isEqualTo("New");

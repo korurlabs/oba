@@ -92,6 +92,8 @@ public class DocumentServiceImpl implements DocumentService {
                 ? null
                 : documentTemplateQueryService.getEntity(organizationId, request.templateId());
         if (template != null) {
+            // A signature belongs in a mail's body, never in a document of a relation.
+            documentTemplateValidator.ensureNotSignature(template);
             documentTemplateValidator.ensureUsableByLegalEntity(template, request.legalEntityId());
         }
 
