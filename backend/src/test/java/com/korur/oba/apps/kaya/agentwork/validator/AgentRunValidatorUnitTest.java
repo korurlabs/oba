@@ -11,6 +11,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.when;
 
 // 2. Third-party
 import org.hibernate.exception.ConstraintViolationException;
@@ -25,6 +26,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.repository.dto.response.RepositoryResponse;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
@@ -39,6 +42,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 class AgentRunValidatorUnitTest {
 
     @Mock
+    private AgentRunRepository agentRunRepository;
+    @Mock
     private LoggingService loggingService;
 
     private AgentRunValidator validator;
@@ -48,7 +53,7 @@ class AgentRunValidatorUnitTest {
 
     @BeforeEach
     void setUp() {
-        validator = new AgentRunValidator(loggingService);
+        validator = new AgentRunValidator(agentRunRepository, loggingService);
     }
 
     /**
@@ -199,6 +204,39 @@ class AgentRunValidatorUnitTest {
                     assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_009");
                     assertThat(exception.getErrorValues())
                             .containsEntry(AgentRunConstant.FIELD_REPOSITORY, "korurlabs/Other");
+                });
+    }
+
+    // A caller holding the ticket row must see a run that is gone since it was loaded, not the loaded copy.
+    /**
+     * A run whose stored row is gone when it is read again under its ticket's lock is refused as not found (error
+     * code KAY_AGW_012), naming the run.
+     */
+    @Test
+    void ensureStillRunning_runGone_throwsNotFound() {
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).state(AgentRunState.RUNNING).build();
+
+        assertThatThrownBy(() -> validator.ensureStillRunning(run, Optional.empty()))
+                .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
+                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
+    }
+
+    // The refusal names the state another call stored, not the state the caller loaded.
+    /**
+     * An end that updated no row is refused as not running (error code KAY_AGW_019) with the run's state as stored
+     * now, read again because the loaded run still says RUNNING.
+     */
+    @Test
+    void ensureEnded_noRowUpdated_throwsNamingTheStoredState() {
+        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).state(AgentRunState.RUNNING).build();
+        AgentRun stored = AgentRun.builder().id(run.getId()).state(AgentRunState.CANCELLED).build();
+        when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(stored));
+
+        assertThatThrownBy(() -> validator.ensureEnded(0, run))
+                .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) -> {
+                    assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_019");
+                    assertThat(exception.getErrorValues())
+                            .containsEntry(AgentRunConstant.FIELD_STATE, AgentRunState.CANCELLED.name());
                 });
     }
 }

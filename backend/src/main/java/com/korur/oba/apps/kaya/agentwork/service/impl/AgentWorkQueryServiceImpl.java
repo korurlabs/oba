@@ -26,9 +26,8 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServiceLogConstant.*;
-
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
 import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunQueryRequest;
@@ -91,8 +90,8 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
 
     @Override
     public AgentWorkResponse getAgentWork(User user, UUID organizationId, UUID boardId, UUID ticketId) {
-        agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId)
-                .orElseThrow(() -> agentRunValidator.ticketNotInBoard(boardId, ticketId));
+        agentRunValidator.ensureTicketOnBoard(
+                agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId), boardId, ticketId);
         List<AgentRun> runs = agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId);
         List<UUID> assignedAgentIds = agentTicketQueryService.findAssignedAgentIds(ticketId);
         userAccessHelper.requireAdminOrAgentOwner(user, organizationId, agentsOf(assignedAgentIds, runs));
@@ -112,7 +111,8 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
 
     @Override
     public Page<AgentRunListResponse> listRuns(User user, UUID organizationId, AgentRunQueryRequest request) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LISTING_RUNS, organizationId, request);
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentWorkServiceLogConstant.LISTING_RUNS,
+                organizationId, request);
         // The same ADMIN or OWNER check that lets a person decide on any agent's plan.
         boolean readsEveryRun = canDecide(user, organizationId);
         Set<UUID> ownedAgentIds = readsEveryRun ? Set.of() : userAccessHelper.findOwnedAgentIds(user, organizationId);

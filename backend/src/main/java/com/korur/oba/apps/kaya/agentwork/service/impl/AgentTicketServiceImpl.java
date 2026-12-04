@@ -15,8 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentTicketServiceLogConstant.*;
-
+import com.korur.oba.apps.kaya.agentwork.constant.service.AgentTicketServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentTicketAssignee;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentTicketAssigneeRepository;
@@ -67,7 +66,8 @@ public class AgentTicketServiceImpl implements AgentTicketService {
         ticket.setDescription(description);
         ticket.setStage(stage);
         ticket.setDeletedAt(null);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TICKET_RECORDED, ticketId, key, stage, inserted);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentTicketServiceLogConstant.TICKET_RECORDED,
+                ticketId, key, stage, inserted);
     }
 
     @Override
@@ -85,7 +85,8 @@ public class AgentTicketServiceImpl implements AgentTicketService {
                     .agentUserId(assigneeUserId)
                     .build());
         }
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AGENT_ASSIGNED_RECORDED, ticketId, assigneeUserId);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentTicketServiceLogConstant.AGENT_ASSIGNED_RECORDED,
+                ticketId, assigneeUserId);
         return true;
     }
 
@@ -94,7 +95,8 @@ public class AgentTicketServiceImpl implements AgentTicketService {
     public void recordUnassigned(UUID ticketId, List<UUID> userIds) {
         long removed = agentTicketAssigneeRepository.deleteByTicketIdAndAgentUserIdIn(ticketId, userIds);
         if (removed > 0) {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ASSIGNEES_REMOVED, ticketId, removed);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentTicketServiceLogConstant.ASSIGNEES_REMOVED,
+                    ticketId, removed);
         }
     }
 
@@ -113,6 +115,7 @@ public class AgentTicketServiceImpl implements AgentTicketService {
                 ticket.setDeletedAt(now);
             }
         }
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TICKETS_CLOSED, ticketIds, closure);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentTicketServiceLogConstant.TICKETS_CLOSED,
+                ticketIds, closure);
     }
 }

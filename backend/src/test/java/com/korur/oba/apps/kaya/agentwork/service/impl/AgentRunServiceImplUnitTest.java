@@ -130,7 +130,6 @@ import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.enums.UserKind;
-import com.korur.oba.shrine.identity.service.UserQueryService;
 
 @ExtendWith(MockitoExtension.class)
 class AgentRunServiceImplUnitTest {
@@ -163,8 +162,6 @@ class AgentRunServiceImplUnitTest {
     private AgentTicketLock agentTicketLock;
     @Mock
     private AgentTicketQueryService agentTicketQueryService;
-    @Mock
-    private UserQueryService userQueryService;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
     @Mock
@@ -211,9 +208,9 @@ class AgentRunServiceImplUnitTest {
                         .filter((AgentTicket ticket) -> invocation.<UUID>getArgument(0).equals(ticket.getOrganizationId())
                                 && invocation.<UUID>getArgument(1).equals(ticket.getBoardId())));
         service = new AgentRunServiceImpl(agentRunRepository, agentTicketQueryService, agentPlanVersionRepository, agentPlanReader,
-                new AgentRunValidator(loggingService), planService, planQueryService, releaseQueryService,
+                new AgentRunValidator(agentRunRepository, loggingService), planService, planQueryService, releaseQueryService,
                 repositoryQueryService, new AgentRunProperties(), agentRoutineService, agentTicketLock,
-                userQueryService, applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
+                applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
                 agentPullRequestRepository, agentRunMapper, userAccessHelper, agentValidator, userAuditRecorder,
                 githubClient, fileScopeOverlap, agentRunTicketReporter, agentRunSessionLinker, runAgentReader,
                 agentRunQueryService);

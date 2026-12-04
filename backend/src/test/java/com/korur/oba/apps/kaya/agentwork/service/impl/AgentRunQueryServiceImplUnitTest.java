@@ -103,7 +103,7 @@ class AgentRunQueryServiceImplUnitTest {
     void setUp() {
         service = new AgentRunQueryServiceImpl(agentRunRepository, agentTicketQueryService,
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
-                userQueryService, new AgentRunValidator(loggingService), agentRunSessionLinker,
+                userQueryService, new AgentRunValidator(agentRunRepository, loggingService), agentRunSessionLinker,
                 agentPullRequestRepository, agentPullRequestProperties, githubApprovalsClient, githubClient,
                 loggingService);
         agentPullRequestProperties.setMaxFixRuns(MAX_PUSHES);
@@ -170,34 +170,6 @@ class AgentRunQueryServiceImplUnitTest {
 
         assertThatThrownBy(() -> service.isTicketChangedSincePlan(organizationId, planId))
                 .isInstanceOf(NotFoundException.class);
-    }
-
-    // A caller that loaded the run earlier in its transaction must see an end committed since.
-    /**
-     * A run loaded as RUNNING whose stored state is now CANCELLED reports CANCELLED, the stored state rather than the
-     * loaded one.
-     */
-    @Test
-    void getStoredState_runEndedSinceItWasLoaded_returnsTheStoredState() {
-        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
-                .state(AgentRunState.RUNNING).build();
-        when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.CANCELLED));
-
-        assertThat(service.getStoredState(run)).isEqualTo(AgentRunState.CANCELLED);
-    }
-
-    /**
-     * A run whose stored row is gone throws a not found exception with code KAY_AGW_012.
-     */
-    @Test
-    void getStoredState_runGone_throwsNotFound() {
-        AgentRun run = AgentRun.builder().id(UUID.randomUUID()).organizationId(organizationId)
-                .state(AgentRunState.RUNNING).build();
-        when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.getStoredState(run))
-                .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
-                        assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_012"));
     }
 
     // The next run is read among the caller's own runs, so the caller is the run's agent and is not looked up.

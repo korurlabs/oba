@@ -484,7 +484,7 @@ class AgentWorkQueryServiceImplUnitTest {
         NotFoundException missing = new NotFoundException(ExceptionDomainKayaError.AGW_TICKET_NOT_FOUND, Map.of());
         when(agentTicketQueryService.findLiveOnBoard(organizationId, otherBoardId, ticketId))
                 .thenReturn(Optional.empty());
-        when(agentRunValidator.ticketNotInBoard(otherBoardId, ticketId)).thenReturn(missing);
+        when(agentRunValidator.ensureTicketOnBoard(Optional.empty(), otherBoardId, ticketId)).thenThrow(missing);
 
         assertThatThrownBy(() -> service.getAgentWork(caller, organizationId, otherBoardId, ticketId))
                 .isSameAs(missing);

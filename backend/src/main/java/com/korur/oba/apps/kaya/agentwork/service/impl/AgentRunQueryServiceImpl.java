@@ -14,10 +14,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant.*;
-
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
@@ -84,9 +83,9 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
 
     @Override
     public boolean isTicketChangedSincePlan(UUID organizationId, UUID planId) {
-        AgentPlanVersion plan = agentPlanVersionRepository.findById(planId)
-                .filter((AgentPlanVersion found) -> organizationId.equals(found.getOrganizationId()))
-                .orElseThrow(() -> agentRunValidator.runNotFound(planId, organizationId));
+        AgentPlanVersion plan = agentRunValidator.ensurePlanVersionFound(agentPlanVersionRepository.findById(planId)
+                .filter((AgentPlanVersion found) -> organizationId.equals(found.getOrganizationId())),
+                planId, organizationId);
         Optional<AgentTicket> ticket = plan.getTicketId() == null ? Optional.empty()
                 : agentTicketQueryService.findLive(plan.getTicketId());
         if (ticket.isEmpty()) {
@@ -97,17 +96,11 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     }
 
     @Override
-    public AgentRunState getStoredState(AgentRun run) {
-        return agentRunRepository.findStateById(run.getId())
-                .orElseThrow(() -> agentRunValidator.runNotFound(run.getId(), run.getOrganizationId()));
-    }
-
-    @Override
     public AgentRun getRunOfAgent(User agent, UUID runId) {
         UUID organizationId = organizationOf(agent);
         Optional<AgentRun> found = organizationId == null ? Optional.empty()
                 : agentRunRepository.findByIdAndOrganizationId(runId, organizationId);
-        AgentRun run = found.orElseThrow(() -> agentRunValidator.runNotFound(runId, organizationId));
+        AgentRun run = agentRunValidator.ensureRunFound(found, runId, organizationId);
         agentRunValidator.ensureRunOfCaller(run, agent.getId());
         return run;
     }
@@ -137,14 +130,13 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     @Override
     public AgentRunBriefResponse getBrief(User agent, UUID runId) {
         AgentRun run = getRunOfAgent(agent, runId);
-        AgentTicket ticket = agentTicketQueryService.findLive(run.getTicketId())
-                .orElseThrow(() -> agentRunValidator.ticketClosed(run));
+        AgentTicket ticket = agentRunValidator.ensureTicketOpen(agentTicketQueryService.findLive(run.getTicketId()),
+                run);
         User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
         boolean planRun = run.getKind() == AgentRunKind.PLAN;
 
-        AgentPlanVersionView approvedPlan = planRun ? null : Optional.ofNullable(run.getPlanId())
-                .flatMap(agentPlanReader::find)
-                .orElseThrow(() -> agentRunValidator.planTextMissing(run));
+        AgentPlanVersionView approvedPlan = planRun ? null : agentRunValidator.ensurePlanOfRun(
+                Optional.ofNullable(run.getPlanId()).flatMap(agentPlanReader::find), run);
         List<AgentPlanVersionRef> earlierPlans = planRun
                 ? agentRunMapper.toPlanVersionRefs(agentPlanReader.listOfTicket(run.getTicketId()))
                 : List.of();
@@ -171,11 +163,11 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         // Every refusal is kept at info level, so an agent that tries branches that are not its own leaves a
         // trace in Kaya; an allowance is the normal case before each push and shows at debug level only.
         if (answer.allowed()) {
-            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PUSH_ALLOWED, organizationId, agent.getId(),
-                    repository, branch, answer.reason());
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.PUSH_ALLOWED,
+                    organizationId, agent.getId(), repository, branch, answer.reason());
         } else {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PUSH_REFUSED, organizationId, agent.getId(),
-                    repository, branch, answer.reason());
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.PUSH_REFUSED,
+                    organizationId, agent.getId(), repository, branch, answer.reason());
         }
         return answer;
     }

@@ -20,10 +20,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullRequestServiceLogConstant.*;
-
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.service.AgentPullRequestServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
@@ -178,7 +177,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // GitHub has no pull request with this number in the repository any more. The row is left open and
         // the warning tells a person to look; the next sweep reads it again.
         if (onGithub.isEmpty()) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PULL_REQUEST_GONE_ON_GITHUB, pullRequestId,
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.PULL_REQUEST_GONE_ON_GITHUB, pullRequestId,
                     snapshot.getRepositoryFullName(), snapshot.getNumber());
             return;
         }
@@ -283,8 +283,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // "diverged" (a force-push) move it, and so does a comparison GitHub cannot make, because the
         // recorded commit is gone and only GitHub's head is left to check.
         if (direction.isPresent() && isNotNewer(direction.get().status())) {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_NOT_NEWER, snapshot.getId(),
-                    snapshot.getNumber(), recordedHeadSha, headSha, direction.get().status());
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.HEAD_NOT_NEWER,
+                    snapshot.getId(), snapshot.getNumber(), recordedHeadSha, headSha, direction.get().status());
             return false;
         }
         return true;
@@ -317,8 +317,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             // the tip or count a push twice. It is left to the next sweep, which reads the head from GitHub.
             boolean readAgainstRecordedHead = before != null && before.equalsIgnoreCase(pullRequest.getHeadSha());
             if ((deliveryId != null || before != null) && !readAgainstRecordedHead) {
-                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PUSH_OUT_OF_ORDER, id, deliveryId, before, headSha,
-                        pullRequest.getHeadSha());
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.PUSH_OUT_OF_ORDER,
+                        id, deliveryId, before, headSha, pullRequest.getHeadSha());
                 // A delivery dropped here still reports a head that was on GitHub, and CI may have run on it whether
                 // it stays or not. What its files showed is kept: agent configuration on it is recorded for good, as
                 // on a moved head. Its push is not counted, so the agent's pushes are refused until a sweep has read
@@ -344,7 +344,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             pullRequest.setHeadSha(headSha);
             pullRequest.setHeadPushedAt(clock.instant());
             pullRequest.setCiState(AgentPullRequestCiState.PENDING);
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, HEAD_MOVED, id, pullRequest.getNumber(), headSha);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.HEAD_MOVED,
+                    id, pullRequest.getNumber(), headSha);
             recordAgentConfiguration(pullRequest, headSha, files);
             recordUncheckedPush(pullRequest, headSha, previousMoveAt);
             clearNotCheckedHead(pullRequest, headSha, notCheckedBeforeRead);
@@ -354,8 +355,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             // The ticket moves back to TODO only on the push that reaches the cap, so a push after it does
             // not move the ticket or comment again; a ticket a person moved on meanwhile stays where it is.
             if (pullRequest.getFixRunsUsed() == agentPullRequestProperties.getMaxFixRuns()) {
-                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, FIX_CAP_REACHED, id, pullRequest.getNumber(),
-                        pullRequest.getFixRunsUsed());
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.FIX_CAP_REACHED,
+                        id, pullRequest.getNumber(), pullRequest.getFixRunsUsed());
                 // The ticket is moved and commented in the agent's name; when the run that opened the pull
                 // request is gone, there is no name to write in and only the log above records the cap.
                 agentOf(pullRequest).ifPresent((UUID agentUserId) -> {
@@ -371,9 +372,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             // refuses such pushes can be bypassed. Each push past it warns, so a person sees which pull request
             // keeps getting pushes after its cap.
             if (pullRequest.getFixRunsUsed() > agentPullRequestProperties.getMaxFixRuns()) {
-                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, FIX_CAP_EXCEEDED, id, pullRequest.getNumber(),
-                        pullRequest.getFixRunsUsed(), agentPullRequestProperties.getMaxFixRuns(),
-                        pullRequest.getTicketId());
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.FIX_CAP_EXCEEDED,
+                        id, pullRequest.getNumber(), pullRequest.getFixRunsUsed(),
+                        agentPullRequestProperties.getMaxFixRuns(), pullRequest.getTicketId());
             }
             // Both records stay once set, so their checks go on this head whether it set them or an earlier
             // head did: the person who approves sees them on whatever head is current.
@@ -395,8 +396,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
      */
     private void recordHeadNotChecked(UUID id, String repositoryFullName, int number, String headSha,
                                       RuntimeException cause) {
-        loggingService.error(LOG_PREFIX, LogLayer.SERVICE, HEAD_NOT_CHECKED, cause, id, number, repositoryFullName,
-                headSha);
+        loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.HEAD_NOT_CHECKED,
+                cause, id, number, repositoryFullName, headSha);
         transactionTemplate.executeWithoutResult((TransactionStatus status) -> {
             AgentPullRequest pullRequest = lockOpen(id);
             // An ended pull request takes no more pushes, and the recorded head is no new head: it was checked
@@ -420,8 +421,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
                 return false;
             }
             pullRequest.setState(merged ? AgentPullRequestState.MERGED : AgentPullRequestState.CLOSED);
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PULL_REQUEST_ENDED, id, pullRequest.getNumber(),
-                    pullRequest.getState(), pullRequest.getTicketId());
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.PULL_REQUEST_ENDED,
+                    id, pullRequest.getNumber(), pullRequest.getState(), pullRequest.getTicketId());
 
             Optional<UUID> agentUserId = agentOf(pullRequest);
             // Closed without a merge: a run still queued or running on the ticket is cancelled, also when the
@@ -472,7 +473,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
             // Recorded even when the agent is gone and no comment can be written, so the sweep does not
             // report the same head again on every pass.
             pullRequest.setConflictHeadSha(headSha);
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, MERGE_CONFLICT_REPORTED, pullRequest.getId(),
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.MERGE_CONFLICT_REPORTED, pullRequest.getId(),
                     pullRequest.getNumber(), headSha);
             agentOf(pullRequest).ifPresent((UUID agentUserId) -> agentRunTicketReporter.comment(
                     pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
@@ -485,8 +487,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // Without the approvals App, the only App oba posts check runs as, the ticket comment is the whole
         // report.
         if (!githubApprovalsClient.isConfigured()) {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONFLICT_CHECK_RUN_NOT_CONFIGURED, snapshot.getId(),
-                    headSha);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.CONFLICT_CHECK_RUN_NOT_CONFIGURED, snapshot.getId(), headSha);
             return;
         }
         githubApprovalsClient.createConflictCheckRun(snapshot.getRepositoryFullName(), headSha,
@@ -533,11 +535,12 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // are the whole report.
         if (!githubApprovalsClient.isConfigured()) {
             if (agentConfiguration) {
-                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AGENT_CONFIGURATION_CHECK_RUN_NOT_CONFIGURED, id,
-                        headSha);
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                        AgentPullRequestServiceLogConstant.AGENT_CONFIGURATION_CHECK_RUN_NOT_CONFIGURED, id, headSha);
             }
             if (uncheckedPush) {
-                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PUSH_CHECK_RUN_NOT_CONFIGURED, id, headSha);
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                        AgentPullRequestServiceLogConstant.PUSH_CHECK_RUN_NOT_CONFIGURED, id, headSha);
             }
             return;
         }
@@ -567,7 +570,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // While a run is open on the ticket, its agent may still push to this branch, and a verdict now could
         // move the ticket to review in the middle of the run. The sweeper judges the head once the run ended.
         if (hasOpenRun(snapshot.getTicketId())) {
-            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, CI_DEFERRED_RUN_OPEN, id, snapshot.getTicketId());
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.CI_DEFERRED_RUN_OPEN,
+                    id, snapshot.getTicketId());
             return;
         }
         // Only a head that still waits for its verdict is read: GREEN, NONE and RED were reported on this
@@ -620,8 +624,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // Recorded even when the agent is gone and no comment can be written, because the refusal of the
         // agent's pushes rests on this record and not on the comment.
         pullRequest.setAgentConfigHeadSha(headSha);
-        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AGENT_CONFIGURATION_FOUND, pullRequest.getId(),
-                pullRequest.getNumber(), headSha, files.complete(), files.paths());
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.AGENT_CONFIGURATION_FOUND,
+                pullRequest.getId(), pullRequest.getNumber(), headSha, files.complete(), files.paths());
         agentOf(pullRequest).ifPresent((UUID agentUserId) -> agentRunTicketReporter.comment(
                 pullRequest.getOrganizationId(), agentUserId, pullRequest.getTicketId(),
                 String.format(AgentPullRequestConstant.COMMENT_AGENT_CONFIGURATION, pullRequest.getNumber(),
@@ -642,8 +646,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         if (pushAllowedAt != null && !pushAllowedAt.isBefore(previousMoveAt)) {
             return;
         }
-        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, UNCHECKED_PUSH, pullRequest.getId(), pullRequest.getNumber(),
-                headSha, previousMoveAt, pushAllowedAt);
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.UNCHECKED_PUSH,
+                pullRequest.getId(), pullRequest.getNumber(), headSha, previousMoveAt, pushAllowedAt);
         // Only the first such head is recorded and commented; a later one keeps the record and only warns.
         if (pullRequest.getUncheckedPushHeadSha() != null) {
             return;
@@ -674,8 +678,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         // Every verdict is stored, RED included, so this head is not judged again until a push moves it back
         // to PENDING.
         pullRequest.setCiState(verdict);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CI_VERDICT, pullRequest.getId(), pullRequest.getNumber(),
-                pullRequest.getHeadSha(), verdict);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.CI_VERDICT,
+                pullRequest.getId(), pullRequest.getNumber(), pullRequest.getHeadSha(), verdict);
         String comment;
         if (verdict == AgentPullRequestCiState.GREEN) {
             // CI passed on the head: the pull request is ready for a person's review.
@@ -706,7 +710,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         Instant now = clock.instant();
         for (AgentRun run : agentRunRepository.findAllByWaitingForTicketIdAndState(ticketId, AgentRunState.QUEUED)) {
             if (agentRunRepository.endWait(run.getId(), ticketId, AgentRunState.QUEUED, now) == 1) {
-                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, WAIT_ENDED, run.getId(), ticketId);
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentPullRequestServiceLogConstant.WAIT_ENDED,
+                        run.getId(), ticketId);
                 applicationEventPublisher.publishEvent(
                         new AgentRunFireRequestedEvent(run.getOrganizationId(), run.getAgentUserId()));
             }
@@ -720,8 +725,9 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         boolean first = agentPullRequestDeliveryRepository.insertIfAbsent(deliveryId, event, clock.instant(),
                 pullRequest.getOrganizationId(), pullRequest.getId()) == 1;
         if (!first) {
-            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, DELIVERY_ALREADY_APPLIED, pullRequest.getId(),
-                    deliveryId, event);
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.DELIVERY_ALREADY_APPLIED, pullRequest.getId(), deliveryId,
+                    event);
         }
         return first;
     }
@@ -749,7 +755,8 @@ public class AgentPullRequestServiceImpl implements AgentPullRequestService {
         Optional<UUID> agentUserId = agentRunRepository.findById(pullRequest.getAgentRunId())
                 .map(AgentRun::getAgentUserId);
         if (agentUserId.isEmpty()) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_OF_PULL_REQUEST_MISSING, pullRequest.getId(),
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE,
+                    AgentPullRequestServiceLogConstant.RUN_OF_PULL_REQUEST_MISSING, pullRequest.getId(),
                     pullRequest.getAgentRunId());
         }
         return agentUserId;

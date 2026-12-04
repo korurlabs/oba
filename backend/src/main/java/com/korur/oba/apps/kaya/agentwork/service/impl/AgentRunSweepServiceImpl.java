@@ -18,13 +18,11 @@ import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
-import java.util.UUID;
 
 // 4. Internal
-import static com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant.*;
-
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunSweepServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
@@ -96,7 +94,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
             } catch (RuntimeException e) {
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the
                 // other runs must still be swept, and the next sweep reads this run again.
-                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, RUN_FAILED, e, run.getId());
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.RUN_FAILED,
+                        e, run.getId());
             }
         }
         return recovered;
@@ -115,7 +114,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
             } catch (RuntimeException e) {
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the
                 // other runs must still be swept, and the next sweep reads this run again.
-                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, RUN_FAILED, e, run.getId());
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.RUN_FAILED,
+                        e, run.getId());
             }
         }
         return ended;
@@ -133,7 +133,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
             } catch (RuntimeException e) {
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the
                 // other runs must still be swept, and the next sweep reads this run again.
-                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, RUN_FAILED, e, run.getId());
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.RUN_FAILED,
+                        e, run.getId());
             }
         }
         return cancelled;
@@ -152,8 +153,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
             } catch (RuntimeException e) {
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the
                 // other plans must still be queued, and the next sweep tries this one again.
-                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, APPROVED_BUILD_FAILED, e, plan.getId(),
-                        plan.getTicketId());
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
+                        AgentRunSweepServiceLogConstant.APPROVED_BUILD_FAILED, e, plan.getId(), plan.getTicketId());
             }
         }
         return queued;
@@ -183,8 +184,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
             } catch (RuntimeException e) {
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the
                 // other agents must still be fired, and the next sweep asks for this one again.
-                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AGENT_FAILED, e, agent.organizationId(),
-                        agent.agentUserId());
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.AGENT_FAILED,
+                        e, agent.organizationId(), agent.agentUserId());
             }
         }
         return fired;
@@ -205,7 +206,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
             } catch (RuntimeException e) {
                 // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the
                 // other pull requests must still be read, and the next sweep reads this one again.
-                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, PULL_REQUEST_FAILED, e, pullRequest.getId());
+                loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.PULL_REQUEST_FAILED,
+                        e, pullRequest.getId());
             }
         }
         return read;
@@ -223,15 +225,16 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
                             && agentRunRepository.endWait(run.getId(), run.getWaitingForTicketId(),
                             AgentRunState.QUEUED, Instant.now(clock)) == 1);
             if (Boolean.TRUE.equals(released)) {
-                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, WAIT_RELEASED, run.getId(),
-                        run.getWaitingForTicketId());
+                loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.WAIT_RELEASED,
+                        run.getId(), run.getWaitingForTicketId());
                 return true;
             }
             return false;
         } catch (RuntimeException e) {
             // rule-10-no-op -- reason: logged as an error for the alerting on error logs; the other waits
             // must still be checked, and the next sweep checks this one again.
-            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, WAIT_RELEASE_FAILED, e, run.getId());
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.WAIT_RELEASE_FAILED,
+                    e, run.getId());
             return false;
         }
     }
@@ -263,8 +266,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
         if (agentRunRepository.unfire(run.getId(), AgentRunState.QUEUED, run.getFiredAt(), uncount, now) == 0) {
             return false;
         }
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RUN_REFIRED, run.getId(), run.getTicketId(),
-                run.getFireStatus(), run.getFireCount());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.RUN_REFIRED,
+                run.getId(), run.getTicketId(), run.getFireStatus(), run.getFireCount());
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(run.getOrganizationId(),
                 run.getAgentUserId()));
         return true;
@@ -280,8 +283,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
                 AgentRunConstant.QUEUED_STATES, now) == 0) {
             return false;
         }
-        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_FIRE_LOST, run.getId(), run.getTicketId(),
-                run.getFireCount());
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.RUN_FIRE_LOST,
+                run.getId(), run.getTicketId(), run.getFireCount());
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(run.getOrganizationId(),
                 run.getAgentUserId()));
         agentRunTicketReporter.reportEnd(run.getOrganizationId(), run.getAgentUserId(), run.getTicketId(),
@@ -296,8 +299,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
                 null, AgentRunConstant.OPEN_STATES, clock.instant()) == 0) {
             return false;
         }
-        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, RUN_TIMED_OUT, run.getId(), run.getTicketId(),
-                run.getKind(), run.getDeadlineAt());
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.RUN_TIMED_OUT,
+                run.getId(), run.getTicketId(), run.getKind(), run.getDeadlineAt());
         applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(run.getOrganizationId(),
                 run.getAgentUserId()));
         agentRunTicketReporter.reportEnd(run.getOrganizationId(), run.getAgentUserId(), run.getTicketId(),
@@ -315,7 +318,8 @@ public class AgentRunSweepServiceImpl implements AgentRunSweepService {
                 AgentRunConstant.OPEN_STATES, clock.instant()) == 0) {
             return false;
         }
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RUN_ORPHAN_CANCELLED, run.getId(), run.getTicketId(), reason);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunSweepServiceLogConstant.RUN_ORPHAN_CANCELLED,
+                run.getId(), run.getTicketId(), reason);
         if (run.getState() == AgentRunState.RUNNING || run.getFiredAt() != null) {
             applicationEventPublisher.publishEvent(new AgentRunFireRequestedEvent(run.getOrganizationId(),
                     run.getAgentUserId()));

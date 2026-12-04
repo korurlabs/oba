@@ -15,7 +15,6 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -65,17 +64,6 @@ public interface AgentRunQueryService {
      *         when the run belongs to another agent
      */
     AgentRun getRunOfAgent(User agent, UUID runId);
-
-    /**
-     * Reads a run's state as stored now, not as the caller's transaction loaded it, so a caller that holds
-     * the run's ticket row sees an end another call committed before it took that row.
-     *
-     * @param run the run as the caller loaded it
-     * @return the run's stored state
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AGENT_RUN_FOUND when the
-     *         run is gone
-     */
-    AgentRunState getStoredState(AgentRun run);
 
     /**
      * Finds the calling agent's oldest run a session may start: QUEUED and not waiting for another
