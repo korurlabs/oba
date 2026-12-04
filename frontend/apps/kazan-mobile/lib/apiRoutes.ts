@@ -111,6 +111,8 @@ export const API_ROUTES = {
       `/kazan/boards/${encode(boardId)}/tickets/${encode(ticketId)}/comments/${encode(commentId)}`,
   },
   sprints: {
+    /** GET the ACTIVE sprint of every board the reader is a member of. */
+    active: "/kazan/sprints/active",
     /** GET a board's sprints; POST creates one. */
     list: (boardId: string): string => `/kazan/boards/${encode(boardId)}/sprints`,
     childBoards: (boardId: string): string =>
@@ -156,6 +158,8 @@ export const API_ROUTES = {
     forward: (messageId: string): string => `/kazan/chat/messages/${encode(messageId)}/forward`,
     readReceipts: "/kazan/chat/read-receipts",
     channels: "/kazan/chat/channels",
+    /** GET the newest message of every channel the reader can read, for the channel list previews. */
+    channelLatestMessages: "/kazan/chat/channels/latest-messages",
     channel: (channelId: string): string => `/kazan/chat/channels/${encode(channelId)}`,
     channelMembers: (channelId: string): string =>
       `/kazan/chat/channels/${encode(channelId)}/members`,

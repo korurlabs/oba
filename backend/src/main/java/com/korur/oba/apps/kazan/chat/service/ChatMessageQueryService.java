@@ -6,12 +6,14 @@ package com.korur.oba.apps.kazan.chat.service;
 
 // 3. Java SDK
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageQueryRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatSearchRequest;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelLatestMessageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessagePageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.shrine.identity.entity.User;
@@ -45,6 +47,17 @@ public interface ChatMessageQueryService {
      * @return the page, oldest first, with hasOlder and hasNewer
      */
     ChatMessagePageResponse listChannelMessages(User user, UUID organizationId, ChatMessageQueryRequest request);
+
+    /**
+     * The newest live top-level message of every channel the user can read (the listed channels
+     * with member true), in one request, for the preview lines of a channel list. A channel without
+     * a message is listed with a null message.
+     *
+     * @param user           the reader
+     * @param organizationId the organization of the request
+     * @return one entry per readable channel, in the order of the channel list
+     */
+    List<ChatChannelLatestMessageResponse> listChannelLatestMessages(User user, UUID organizationId);
 
     /**
      * Lists a page of a thread's messages, with the same cursors as the channel.

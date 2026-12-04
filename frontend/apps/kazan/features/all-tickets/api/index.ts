@@ -30,6 +30,14 @@ export async function listAllTickets(params?: Record<string, unknown>) {
  * links to sub-tickets resolve. Returns 404 when no accessible ticket has
  * that key.
  */
+/** The tickets with the given keys, in their order; a key the reader cannot read is left out. */
+export async function getTicketsByKeys(keys: readonly string[]) {
+  const res = await api.get<ApiResponse<AllTicketListResponse[]>>(
+    API_ROUTES.allTickets.byKeys(keys),
+  );
+  return res.data;
+}
+
 export async function getTicketByKey(key: string) {
   const res = await api.get<ApiResponse<AllTicketListResponse>>(
     API_ROUTES.allTickets.byKey(key),

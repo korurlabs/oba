@@ -85,6 +85,10 @@ public final class ChatControllerLogConstant {
 
     public static final String CHAT_CHANNELS_LIST_REQUEST = "Received request to list chat channels";
     public static final String CHAT_CHANNELS_LIST_COMPLETED = "List chat channels request completed";
+    public static final String CHAT_CHANNEL_LATEST_MESSAGES_REQUEST =
+            "Received request to list the newest message of each chat channel";
+    public static final String CHAT_CHANNEL_LATEST_MESSAGES_COMPLETED =
+            "List the newest message of each chat channel request completed";
     public static final String CHAT_CHANNEL_CREATE_REQUEST = "Received request to create chat channel";
     public static final String CHAT_CHANNEL_CREATE_COMPLETED = "Create chat channel request completed";
     public static final String CHAT_CHANNEL_UPDATE_REQUEST = "Received request to update chat channel";

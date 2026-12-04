@@ -110,6 +110,9 @@ export const API_ROUTES = {
   allTickets: {
     list: "/kazan/tickets",
     byKey: (key: string) => `/kazan/tickets/by-key/${encodeURIComponent(key)}`,
+    /** At most 100 keys per request; a key the reader cannot read is left out of the answer. */
+    byKeys: (keys: readonly string[]) =>
+      `/kazan/tickets/by-keys?keys=${encodeURIComponent(keys.join(","))}`,
   },
   updates: {
     list: "/kazan/updates",

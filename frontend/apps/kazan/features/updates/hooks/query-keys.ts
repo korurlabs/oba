@@ -11,7 +11,8 @@ import type { UpdateCreateRequest, UpdateEditRequest } from "../schemas";
 export const UPDATE_KEYS = {
   all: ["updates"] as const,
   detail: (updateId: string) => [...UPDATE_KEYS.all, "detail", updateId] as const,
-  seedTicket: (ticketKey: string) => [...UPDATE_KEYS.all, "seed-ticket", ticketKey] as const,
+  seedTickets: (ticketKeys: readonly string[]) =>
+    [...UPDATE_KEYS.all, "seed-tickets", [...ticketKeys]] as const,
   preview: (request: UpdateCreateRequest | null) =>
     [...UPDATE_KEYS.all, "preview", request] as const,
   previewEdit: (updateId: string, request: UpdateEditRequest | null) =>

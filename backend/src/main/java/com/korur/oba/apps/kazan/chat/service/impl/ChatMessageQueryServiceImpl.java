@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,8 +20,11 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.constant.ChatExceptionLogConstant;
+import com.korur.oba.apps.kazan.chat.dto.projection.ChatChannelLatestMessageProjection;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatMessageQueryRequest;
 import com.korur.oba.apps.kazan.chat.dto.request.ChatSearchRequest;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelLatestMessageResponse;
+import com.korur.oba.apps.kazan.chat.dto.response.ChatChannelResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessagePageResponse;
 import com.korur.oba.apps.kazan.chat.dto.response.ChatMessageResponse;
 import com.korur.oba.apps.kazan.chat.entity.ChatChannel;
@@ -82,6 +86,37 @@ public class ChatMessageQueryServiceImpl implements ChatMessageQueryService {
     private final ChatMessageMapperHelper chatMessageMapperHelper;
     private final LoggingService loggingService;
     private final BusinessCalendar businessCalendar;
+
+    @Override
+    public List<ChatChannelLatestMessageResponse> listChannelLatestMessages(User user, UUID organizationId) {
+        // The channels the reader can read are the listed ones with member true.
+        List<UUID> channelIds = chatChannelQueryService.listChannels(user, organizationId).stream()
+                .filter(ChatChannelResponse::member)
+                .map(ChatChannelResponse::id)
+                .toList();
+        if (channelIds.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, UUID> lastMessageIdByChannel = new HashMap<>();
+        for (ChatChannelLatestMessageProjection row
+                : chatMessageRepository.findLatestMessageIdsOfChannels(channelIds)) {
+            if (row.getLastMessageId() != null) {
+                lastMessageIdByChannel.put(row.getChannelId(), row.getLastMessageId());
+            }
+        }
+        // The messages are built for the reader together, as a page of messages is.
+        Map<UUID, ChatMessageResponse> messagesById = new HashMap<>();
+        if (!lastMessageIdByChannel.isEmpty()) {
+            List<ChatMessage> messages = chatMessageRepository.findAllById(lastMessageIdByChannel.values());
+            for (ChatMessageResponse response : chatMessageMapperHelper.toResponses(messages, user, organizationId)) {
+                messagesById.put(response.id(), response);
+            }
+        }
+        return channelIds.stream()
+                .map(channelId -> new ChatChannelLatestMessageResponse(channelId,
+                        messagesById.get(lastMessageIdByChannel.get(channelId))))
+                .toList();
+    }
 
     @Override
     public ChatMessagePageResponse listChannelMessages(User user, UUID organizationId,

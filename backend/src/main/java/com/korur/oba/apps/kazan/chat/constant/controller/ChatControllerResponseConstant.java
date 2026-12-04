@@ -34,6 +34,8 @@ public final class ChatControllerResponseConstant {
     public static final String RESPONSE_CHAT_THREAD_LEFT = "Chat thread left successfully";
 
     public static final String RESPONSE_CHAT_CHANNELS_RETRIEVED = "Chat channels retrieved successfully";
+    public static final String RESPONSE_CHAT_CHANNEL_LATEST_MESSAGES_RETRIEVED =
+            "Newest chat channel messages retrieved successfully";
     public static final String RESPONSE_CHAT_CHANNEL_CREATED = "Chat channel created successfully";
     public static final String RESPONSE_CHAT_CHANNEL_UPDATED = "Chat channel updated successfully";
     public static final String RESPONSE_CHAT_CHANNEL_DELETED = "Chat channel deleted successfully";

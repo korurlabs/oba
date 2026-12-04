@@ -45,6 +45,8 @@ mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
   usePathname: () => pathname,
+  // The menu links prefetch on hover through the router, which a test renders without.
+  useRouter: () => ({ prefetch: () => undefined, push: () => undefined, replace: () => undefined }),
   Link: ({ href, children, ...rest }: { href: string; children?: ReactNode }) => (
     <a href={href} {...rest}>
       {children}

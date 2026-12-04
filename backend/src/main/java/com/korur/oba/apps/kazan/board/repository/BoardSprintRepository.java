@@ -16,6 +16,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.board.entity.BoardSprint;
+import com.korur.oba.apps.kazan.sprint.enums.SprintStatus;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
@@ -55,6 +56,24 @@ public interface BoardSprintRepository extends SoftDeleteRepository<BoardSprint,
             ORDER BY s.startDate ASC NULLS LAST, s.createdAt ASC
             """)
     List<BoardSprint> findByBoardIdWithLiveSprint(@Param("boardId") UUID boardId);
+
+    /**
+     * Finds the live links of the given boards whose live sprint has the given status, with
+     * the sprint loaded in the same query, so the running sprint of many boards takes one read.
+     *
+     * @param boardIds IDs of the boards
+     * @param status   the sprint status to keep
+     * @return the boards' links to live sprints of that status, by sprint start date ascending
+     *         with sprints without a start date last, then by creation time
+     */
+    @Query("""
+            SELECT bs FROM BoardSprint bs
+            JOIN FETCH bs.sprint s
+            WHERE bs.board.id IN :boardIds AND s.deleted = false AND s.status = :status
+            ORDER BY s.startDate ASC NULLS LAST, s.createdAt ASC
+            """)
+    List<BoardSprint> findByBoardIdsWithLiveSprintOfStatus(
+            @Param("boardIds") Collection<UUID> boardIds, @Param("status") SprintStatus status);
 
     /**
      * Checks whether a live link of the board already uses the given slug.
