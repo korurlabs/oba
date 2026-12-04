@@ -9,6 +9,7 @@ import {
   type DocumentTemplateListApiResponse,
   type DocumentTemplateQueryRequest,
   type DocumentTemplateRequest,
+  type DocumentTemplateUpload,
 } from "../schemas";
 
 /** One page of the organization's templates, ordered by name, then language. */
@@ -50,24 +51,31 @@ export async function updateDocumentTemplate(templateId: string, data: DocumentT
 }
 
 /**
- * The multipart body of a template's files upload: the parts `html` and `pdf`, each sent with its media type set, because the
- * server checks the declared type and a browser may give a picked file none.
+ * The multipart body of a files upload: the parts `html` and `pdf`, each sent with its media type set, because the
+ * server checks the declared type and a browser may give a picked file none. Without a PDF the `pdf` part is left
+ * out, which the server takes only for a SIGNATURE template.
  */
-export function documentFilesFormData(files: DocumentTemplateFiles): FormData {
+export function documentFilesFormData(
+  files: DocumentTemplateFiles | DocumentTemplateUpload
+): FormData {
   const formData = new FormData();
   formData.append("html", new Blob([files.html], { type: HTML_MEDIA_TYPE }), files.html.name);
-  formData.append("pdf", new Blob([files.pdf], { type: PDF_MEDIA_TYPE }), files.pdf.name);
+  if (files.pdf) {
+    formData.append("pdf", new Blob([files.pdf], { type: PDF_MEDIA_TYPE }), files.pdf.name);
+  }
   return formData;
 }
 
 /**
- * Replaces both files of a template in one multipart request with the parts
- * `html` and `pdf`. A part that is not HTML or PDF answers `DOC_VAL_001` with
- * the part in `errorValues`. ADMIN or OWNER only.
+ * Replaces the files of a template in one multipart request with the parts
+ * `html` and `pdf`. A part that is not HTML or PDF, or a missing PDF for a
+ * type other than SIGNATURE, answers `DOC_VAL_001`; a SIGNATURE HTML without
+ * its signature table or with content a mail may not carry answers
+ * `DOC_VAL_005` with the reason under `html`. ADMIN or OWNER only.
  */
 export async function replaceDocumentTemplateFiles(
   templateId: string,
-  files: DocumentTemplateFiles
+  files: DocumentTemplateUpload
 ) {
   const res = await api.put<ApiResponse<DocumentTemplateDetail>>(
     API_ROUTES.documentTemplates.files(templateId),

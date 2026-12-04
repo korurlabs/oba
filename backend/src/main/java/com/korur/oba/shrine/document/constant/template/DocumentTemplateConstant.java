@@ -39,6 +39,12 @@ public final class DocumentTemplateConstant {
     public static final String SEARCH_BLANK_MESSAGE = "Search can not be empty; leave it out to list every template";
     public static final String ENTITY_TYPE_NOT_ATTACHABLE_MESSAGE = "A template can only be attached to a MAIL or a RELATION";
     public static final String TEMPLATE_WITHOUT_PDF_MESSAGE = "The template has no PDF file yet";
+    public static final String TYPE_LOCKED_MESSAGE =
+            "A template with files can not change into or out of SIGNATURE; create a new template instead";
+    public static final String NOT_A_READY_SIGNATURE_MESSAGE =
+            "The template is not a SIGNATURE template with a stored HTML file";
+    public static final String SIGNATURE_NOT_ATTACHABLE_MESSAGE =
+            "A signature template can not be attached or copied into a document";
     public static final String TEMPLATE_OF_OTHER_LEGAL_ENTITY_MESSAGE =
             "The template belongs to another legal entity than the document";
 }

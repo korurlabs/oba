@@ -28,13 +28,18 @@ public enum ExceptionDomainDocumentError implements ExceptionDomainError {
     // ── State (DOC_STA) ─────────────────────────────────────────────────────
     STA_DOCUMENT_TEMPLATE_NAME_TAKEN("DOC_STA_001",
             "The organization already has a template with this name in this language.", ExceptionCategory.STA),
+    // A SIGNATURE template holds other content than the rest, so its files would no longer fit the new type.
+    STA_DOCUMENT_TEMPLATE_TYPE_LOCKED("DOC_STA_002",
+            "A template with files can not change into or out of the type SIGNATURE.", ExceptionCategory.STA),
 
     // ── Validation (DOC_VAL) ────────────────────────────────────────────────
     VAL_FILE_NOT_HTML_OR_PDF("DOC_VAL_001", "The file is not the HTML or PDF file it should be.", ExceptionCategory.VAL),
     VAL_DOCUMENT_NOT_USABLE("DOC_VAL_002", "The document template can not be used here.", ExceptionCategory.VAL),
     VAL_DOCUMENT_WITHOUT_PDF("DOC_VAL_003", "The document has no PDF yet.", ExceptionCategory.VAL),
     VAL_DOCUMENT_OTHER_RELATION("DOC_VAL_004", "The mail belongs to another relation than the document.",
-            ExceptionCategory.VAL);
+            ExceptionCategory.VAL),
+    VAL_SIGNATURE_HTML_REFUSED("DOC_VAL_005",
+            "The signature HTML has no signature table.", ExceptionCategory.VAL);
 
     private final String code;
     private final String message;

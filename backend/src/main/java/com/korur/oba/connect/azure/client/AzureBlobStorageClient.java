@@ -52,8 +52,10 @@ public class AzureBlobStorageClient {
     /**
      * Uploads a file to Azure Blob Storage, replacing a blob of the same name.
      *
-     * The blob is stored with the content type that its name implies, so storage serves a PDF as
-     * application/pdf and a browser can show it instead of saving an untyped octet stream.
+     * A blob stored without a content type is served as application/octet-stream, so a browser
+     * saves a PDF instead of showing it. The content type is therefore resolved from the file name
+     * ({@link #resolveContentType}) and stored on the blob, and storage serves a PDF as
+     * application/pdf.
      *
      * @param fileName The name of the file to be uploaded
      * @param fileData An InputStream containing the file data
@@ -68,7 +70,9 @@ public class AzureBlobStorageClient {
         BlobHttpHeaders headers = new BlobHttpHeaders().setContentType(resolveContentType(fileName));
         BlobParallelUploadOptions uploadOptions = new BlobParallelUploadOptions(fileData, fileSize)
                 .setHeaders(headers);
-        // No request conditions, so an existing blob of the same name is overwritten.
+        // The short upload(data, size, true) cannot take headers, so the content type needs the
+        // longer form with upload options. It sets no request conditions, so it still overwrites
+        // a blob of the same name, as the short form's overwrite flag did.
         blobClient.uploadWithResponse(uploadOptions, null, Context.NONE);
         return blobClient.getBlobUrl();
     }

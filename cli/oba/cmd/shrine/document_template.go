@@ -9,6 +9,11 @@ legal entity serves that legal entity only; one without serves every legal entit
 made from a template keep their own copy when the template changes. A mail is no document
 template: use 'oba otak mail-template'.
 
+A SIGNATURE template is the HTML signature of a mail ('oba otak outreach create --signature'):
+an .html file with a <table id="signature">, uploaded without a PDF. The API keeps only that
+table and refuses scripts, forms, style blocks and outside pictures (DOC_VAL_005); pictures go
+in as data URIs, and local <img> files are inlined before the upload.
+
 Reading needs the MEMBER role; create and upload need ADMIN. Details other than the content
 (name, type, language, legal entity) are edited in the Otak web app.`
 
