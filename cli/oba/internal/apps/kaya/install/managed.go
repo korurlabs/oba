@@ -173,6 +173,12 @@ var cloudDenyRules = slices.Concat([]string{
 	"Bash(git push * --force*)",
 	"Bash(git push * -f *)",
 	"Bash(git push * -f)",
+	// A session must not start another cloud session outside Kaya, which would run without Kaya's
+	// watch and possibly in an environment without this policy; --remote is the older name of
+	// --cloud. Like the other Bash rules these match command text only, so they add depth and are
+	// no seal.
+	"Bash(*claude *--cloud*)",
+	"Bash(*claude *--remote*)",
 	// Attaching another repository gives the session push access outside its pull request, past
 	// the push check and outside what Kaya watches. Each tool has a rule under every name of the
 	// server, because a rule matches the server name exactly.

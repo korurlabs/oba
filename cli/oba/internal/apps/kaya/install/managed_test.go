@@ -355,8 +355,8 @@ func TestRenderServerManaged_holdsMergeNoAttributionAndTheHooksOnly(t *testing.T
 // keys of the cloud policy and their values: bypass mode disabled, a denial instead of every
 // permission prompt, every deny rule (the GitHub calls an agent may not make, REST writes of refs,
 // tags, files, releases and merges, a branch rename, a gh alias, any call to the GitHub API host, a
-// forced push with the flag before or after the refspec, the attachment of another repository,
-// every edit of agent configuration and every change of the policy, the marker and the hooks'
+// forced push with the flag before or after the refspec, the start of another cloud session, the
+// attachment of another repository, every edit of agent configuration and every change of the policy, the marker and the hooks'
 // oba), managed permission rules and hooks only, and empty attribution.
 func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionAndTheHooks(t *testing.T) {
 	content := render(t, RenderCloudPolicy)
@@ -392,6 +392,8 @@ func TestRenderCloudPolicy_holdsThePermissionLocksManagedHooksOnlyNoAttributionA
 		`"Bash(git push --force*)","Bash(git push -f*)","Bash(git push * +*)",` +
 		// The force flags placed after the remote or the refspec.
 		`"Bash(git push * --force*)","Bash(git push * -f *)","Bash(git push * -f)",` +
+		// The start of another cloud session, under the flag's current and older name.
+		`"Bash(*claude *--cloud*)","Bash(*claude *--remote*)",` +
 		// The attachment of another repository to the session under each name of the server, and
 		// the tool that changes cloud scheduled tasks.
 		`"mcp__Claude_Code_Remote__add_repo","mcp__claude-code-remote__add_repo",` +
