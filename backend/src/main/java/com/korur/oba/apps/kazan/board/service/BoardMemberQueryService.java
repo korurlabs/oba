@@ -2,11 +2,13 @@ package com.korur.oba.apps.kazan.board.service;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import com.korur.oba.apps.kazan.board.dto.response.BoardMemberCandidateResponse;
 import com.korur.oba.apps.kazan.board.dto.response.BoardMemberResponse;
 import com.korur.oba.apps.kazan.board.entity.BoardMember;
+import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.enums.BoardMemberSpecialtyType;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -100,4 +102,15 @@ public interface BoardMemberQueryService {
      * @return list of board IDs where the user is OWNER or ADMIN
      */
     List<UUID> getAdminBoardIds(UUID userId, UUID organizationId);
+
+    /**
+     * Returns the given user's role on each board of one organization they are a member of,
+     * read in one query, so a board list can say what the reader may do on each board.
+     * Never throws and checks no organization membership; the caller has checked it.
+     *
+     * @param userId         the user identifier
+     * @param organizationId the organization whose boards count
+     * @return the user's role by board ID; a board the user is no member of is absent
+     */
+    Map<UUID, BoardMemberRole> getMemberRolesByBoardId(UUID userId, UUID organizationId);
 }

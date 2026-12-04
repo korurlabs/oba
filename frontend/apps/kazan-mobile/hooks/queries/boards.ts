@@ -181,7 +181,7 @@ const BOARD_SLUG_STALE_MS = 5 * 60_000;
 /**
  * Resolves a board slug to its id, for links that carry slugs (Home's sprint
  * and deadline rows). The board tree answers when it is cached; otherwise
- * `GET /kazan/boards/by-slug/{slug}` does. A failed read rejects, and the
+ * `GET /kazan/boards/by-slug?slug=` does. A failed read rejects, and the
  * caller surfaces it.
  */
 export function useResolveBoardSlug(): (slug: string) => Promise<string> {

@@ -84,7 +84,8 @@ export function SidebarBoardTreeItem({
   const params = useParams();
   const { closeMobile, state } = useSidebarContext();
   const collapsed = state === "collapsed";
-  const { canManage } = useBoardRole(board.id);
+  // The board list says the reader's role, so the row reads no member list.
+  const { canManage } = useBoardRole(board.id, board.currentUserRole);
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);

@@ -51,7 +51,8 @@ export const API_ROUTES = {
   boards: {
     list: "/kazan/boards",
     byId: (boardId: string): string => `/kazan/boards/${encode(boardId)}`,
-    bySlug: (slug: string): string => `/kazan/boards/by-slug/${encode(slug)}`,
+    // A query parameter: in the path, a slug such as "projects" matches a board sub-resource route.
+    bySlug: (slug: string): string => `/kazan/boards/by-slug?slug=${encode(slug)}`,
     related: (boardId: string): string => `/kazan/boards/${encode(boardId)}/related`,
     /** GET the board's members with their board role; POST adds one. */
     members: (boardId: string): string => `/kazan/boards/${encode(boardId)}/members`,

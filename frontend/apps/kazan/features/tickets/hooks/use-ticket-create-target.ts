@@ -7,7 +7,7 @@
  * the sprint's slug on that board, a backlog flag and the parent's key. The
  * form submits ids, so this hook resolves each named part to its id:
  *
- *   board    by slug (`GET /kazan/boards/by-slug/{slug}`)
+ *   board    by slug (`GET /kazan/boards/by-slug?slug=`)
  *   sprint   by slug in the board's sprint list
  *   backlog  the board's one backlog
  *   parent   by key (`GET /kazan/tickets/by-key/{key}`)

@@ -2,7 +2,8 @@ export const API_ROUTES = {
   boards: {
     list: "/kazan/boards",
     detail: (id: string) => `/kazan/boards/${id}`,
-    bySlug: (slug: string) => `/kazan/boards/by-slug/${encodeURIComponent(slug)}`,
+    // A query parameter: in the path, a slug such as "projects" matches a board sub-resource route.
+    bySlug: (slug: string) => `/kazan/boards/by-slug?slug=${encodeURIComponent(slug)}`,
     related: (boardId: string) => `/kazan/boards/${boardId}/related`,
     addChildren: (boardId: string) => `/kazan/boards/${boardId}/children`,
   },

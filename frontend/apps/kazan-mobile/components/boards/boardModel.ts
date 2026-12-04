@@ -89,6 +89,24 @@ export function flattenBoardTree(
   return rows;
 }
 
+/**
+ * The reader's role on each board of the tree, children included, as the
+ * board list states it. A board the list gives no role field for (a server
+ * from before the field) is missing, so its role is read elsewhere; null is a
+ * board the server says the reader holds no role on.
+ */
+export function boardRolesOfTree(tree: readonly BoardTreeItem[]): Map<string, string | null> {
+  const roles: Map<string, string | null> = new Map();
+  const visit = (boards: readonly BoardTreeItem[]): void => {
+    for (const board of boards) {
+      if (board.currentUserRole !== undefined) roles.set(board.id, board.currentUserRole);
+      visit(board.childBoards ?? []);
+    }
+  };
+  visit(tree);
+  return roles;
+}
+
 /** Rows whose name or key contains the query, ignoring case; every row for a blank query. */
 export function searchBoardRows(rows: readonly BoardRow[], query: string): BoardRow[] {
   const needle: string = query.trim().toLocaleLowerCase();

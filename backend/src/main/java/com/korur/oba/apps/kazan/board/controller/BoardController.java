@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -152,7 +153,36 @@ public class BoardController {
     }
 
     /**
-     * Resolves a board by its URL slug among the boards the current user is a member of.
+     * Resolves a board by its URL slug among the boards the current user is a member of, the
+     * slug given as a query parameter. Clients use this form: a slug in the path is matched
+     * against the board sub-resources too, so a board named after one ("projects", "members")
+     * read as an invalid board id there.
+     */
+    @GetMapping(value = "/by-slug", params = "slug")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Get board by slug",
+            description = "Resolves a live board by its exact URL slug, given as the slug query parameter. "
+                    + "A board the caller is not a member of reads as not found.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not a member of the organization, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "No live board of the organization has the slug, or the "
+                    + "caller is not a member of it (KAZ_NOT_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<BoardListResponse>> getBoardBySlugParameter(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @RequestParam String slug) {
+        return getBoardBySlug(user, organizationId, slug);
+    }
+
+    /**
+     * Resolves a board by its URL slug among the boards the current user is a member of. Kept
+     * for clients of earlier versions: a slug that names a board sub-resource ("projects",
+     * "members") matches that route instead, so new clients use {@code /by-slug?slug=}.
      */
     @GetMapping("/by-slug/{slug}")
     @RequiredUserAccess(OrganizationMemberRole.GUEST)

@@ -13,7 +13,11 @@ import {
  * stay ISO strings until display; milestone dates are date-only `YYYY-MM-DD`.
  */
 
-/** `BoardListWithChildrenResponse` of `GET /kazan/boards`, without the child boards. */
+/**
+ * `BoardListWithChildrenResponse` of `GET /kazan/boards`, without the child
+ * boards. `currentUserRole` is the reader's role on the board (OWNER, ADMIN,
+ * MEMBER or VIEWER); a server from before the field leaves it out.
+ */
 export const boardListItemSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -22,6 +26,7 @@ export const boardListItemSchema = z.object({
   slug: z.string(),
   color: z.string().nullable().optional(),
   icon: z.string().nullable().optional(),
+  currentUserRole: z.string().nullable().optional(),
 });
 
 export type BoardListItem = z.infer<typeof boardListItemSchema>;
