@@ -38,6 +38,8 @@ describe("Statement of Applicability responses", () => {
     frameworkKey: "ISO27001:2022",
     code: "A.8.13",
     title: "Information backup",
+    description: "Keep copies of data and systems you can restore.",
+    guidance: "Daily immutable backups with a tested restore.",
     theme: "TECHNOLOGICAL",
     sortOrder: 72,
     applicable: true,

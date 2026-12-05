@@ -1805,6 +1805,10 @@
       "emptyFiltered": "Bu filtrelere uyan gereksinim yok",
       "noControls": "Bağlı kontrol yok",
       "decidedBy": "{name} tarafından belirlendi",
+      "details": {
+        "description": "Ne istiyor",
+        "guidance": "Uygulamada"
+      },
       "editApplicability": "{code} uygulanabilirliğini değiştir",
       "columns": {
         "code": "Kod",

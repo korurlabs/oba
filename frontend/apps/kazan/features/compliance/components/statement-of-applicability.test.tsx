@@ -24,6 +24,8 @@ function makeRequirement(
     frameworkKey: "ISO27001:2022",
     code,
     title,
+    description: `What ${code} asks`,
+    guidance: `How ${code} looks in practice`,
     theme: "TECHNOLOGICAL",
     sortOrder: 1,
     applicable: true,
@@ -120,6 +122,7 @@ afterAll(() => {
 
 const { StatementOfApplicability } = await import("./statement-of-applicability");
 const { RequirementStatusChip } = await import("./requirement-status-chip");
+const { RequirementTitle } = await import("../hooks/use-requirement-columns");
 
 function render(node: React.ReactNode): string {
   return renderToStaticMarkup(
@@ -262,6 +265,37 @@ describe("StatementOfApplicability states", () => {
     const html = markup();
     expect(html).toContain(en.errors.somethingWentWrong);
     expect(html).toContain(en.errors.tryAgain);
+  });
+});
+
+describe("requirement details", () => {
+  test("the table stays compact: rows start closed, without description or guidance", () => {
+    const html = markup();
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('aria-expanded="true"');
+    expect(html).not.toContain("What A.8.13 asks");
+    expect(html).not.toContain(soa.details.description);
+  });
+
+  test("an opened row shows what it asks and how it looks in practice", () => {
+    const requirement = makeRequirement("A.8.13", "Information backup");
+    const html = render(
+      <RequirementTitle requirement={requirement} isExpanded onToggle={() => undefined} />
+    );
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain(soa.details.description);
+    expect(html).toContain("What A.8.13 asks");
+    expect(html).toContain(soa.details.guidance);
+    expect(html).toContain("How A.8.13 looks in practice");
+  });
+
+  test("the labels exist in EN, TR and NL", async () => {
+    expect(soa.details).toEqual({ description: "What it asks", guidance: "In practice" });
+    for (const locale of ["tr", "nl"]) {
+      const messages = (await import(`@/locales/${locale}.json`)).default as typeof en;
+      expect(messages.compliance.soa.details.description.length).toBeGreaterThan(0);
+      expect(messages.compliance.soa.details.guidance.length).toBeGreaterThan(0);
+    }
   });
 });
 

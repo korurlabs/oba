@@ -1805,6 +1805,10 @@
       "emptyFiltered": "No requirements match these filters",
       "noControls": "No linked control",
       "decidedBy": "Set by {name}",
+      "details": {
+        "description": "What it asks",
+        "guidance": "In practice"
+      },
       "editApplicability": "Change applicability of {code}",
       "columns": {
         "code": "Code",

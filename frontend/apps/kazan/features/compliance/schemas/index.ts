@@ -338,6 +338,10 @@ export const complianceRequirementSchema = z.object({
   frameworkKey: z.string(),
   code: z.string(),
   title: z.string(),
+  /** What the requirement asks, in our own words, never ISO's text. */
+  description: z.string(),
+  /** What meeting it looks like in practice, in our own words. */
+  guidance: z.string(),
   theme: ComplianceRequirementThemeSchema.nullable(),
   sortOrder: z.number().int(),
   applicable: z.boolean(),

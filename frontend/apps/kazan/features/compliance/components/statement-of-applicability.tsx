@@ -92,7 +92,23 @@ export function StatementOfApplicability() {
     setEditing(requirement);
     setIsDialogOpen(true);
   }, []);
-  const columns = useRequirementColumns({ canManage, onEditApplicability: handleEdit });
+  // Which rows are open is view state of this visit, not a filter, so it
+  // stays out of the URL.
+  const [expandedIds, setExpandedIds] = useState<ReadonlySet<string>>(() => new Set());
+  const handleToggleExpanded = useCallback((requirementId: string) => {
+    setExpandedIds((current) => {
+      const next = new Set(current);
+      if (next.has(requirementId)) next.delete(requirementId);
+      else next.add(requirementId);
+      return next;
+    });
+  }, []);
+  const columns = useRequirementColumns({
+    canManage,
+    onEditApplicability: handleEdit,
+    expandedIds,
+    onToggleExpanded: handleToggleExpanded,
+  });
 
   const sorting = useMemo(
     (): SortingState => [{ id: filters.sortBy, desc: filters.sortDirection === "desc" }],

@@ -1805,6 +1805,10 @@
       "emptyFiltered": "Geen eisen voldoen aan deze filters",
       "noControls": "Geen gekoppelde control",
       "decidedBy": "Ingesteld door {name}",
+      "details": {
+        "description": "Wat het vraagt",
+        "guidance": "In de praktijk"
+      },
       "editApplicability": "Toepasselijkheid van {code} wijzigen",
       "columns": {
         "code": "Code",
