@@ -18,16 +18,17 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.listener.AgentRunListenerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.event.SessionUpdatedEvent;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
@@ -51,7 +52,7 @@ class AgentRunSessionListenerUnitTest {
     @Mock
     private AgentRunRepository agentRunRepository;
     @Mock
-    private AgentTicketQueryService agentTicketQueryService;
+    private AgentTicketReader agentTicketReader;
     @Mock
     private LoggingService loggingService;
 
@@ -65,7 +66,7 @@ class AgentRunSessionListenerUnitTest {
     @BeforeEach
     void setUp() {
         listener = new AgentRunSessionListener(sessionQueryService, sessionService, agentRunRepository,
-                agentTicketQueryService, loggingService);
+                agentTicketReader, loggingService);
     }
 
     private void givenSessionOnTheWeb() {
@@ -90,8 +91,8 @@ class AgentRunSessionListenerUnitTest {
         UUID ticketId = UUID.randomUUID();
         when(agentRunRepository.findAllByOrganizationIdAndAgentUserIdAndSessionIdAndState(organizationId,
                 agentUserId, REMOTE_SESSION_ID, AgentRunState.RUNNING)).thenReturn(List.of(runningRun(ticketId)));
-        when(agentTicketQueryService.findLive(ticketId))
-                .thenReturn(Optional.of(AgentTicket.builder().id(ticketId).key("KZN-311").build()));
+        when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(new AgentTicketView(ticketId,
+                "KZN-311", "Title", null, AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), organizationId)));
 
         listener.onSessionUpdated(event);
 
@@ -109,7 +110,7 @@ class AgentRunSessionListenerUnitTest {
         when(agentRunRepository.findAllByOrganizationIdAndAgentUserIdAndSessionIdAndState(organizationId,
                 agentUserId, REMOTE_SESSION_ID, AgentRunState.RUNNING))
                 .thenReturn(List.of(runningRun(deletedTicketId), runningRun(null)));
-        when(agentTicketQueryService.findLive(deletedTicketId)).thenReturn(Optional.empty());
+        when(agentTicketReader.findLive(organizationId, deletedTicketId)).thenReturn(Optional.empty());
 
         listener.onSessionUpdated(event);
 
@@ -149,7 +150,7 @@ class AgentRunSessionListenerUnitTest {
         when(agentRunRepository.findAllByOrganizationIdAndAgentUserIdAndSessionIdAndState(organizationId,
                 agentUserId, REMOTE_SESSION_ID, AgentRunState.RUNNING)).thenReturn(List.of(runningRun(ticketId)));
         IllegalStateException failure = new IllegalStateException("database down");
-        when(agentTicketQueryService.findLive(ticketId)).thenThrow(failure);
+        when(agentTicketReader.findLive(organizationId, ticketId)).thenThrow(failure);
 
         assertDoesNotThrow(() -> listener.onSessionUpdated(event));
 

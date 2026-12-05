@@ -31,7 +31,6 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
@@ -45,7 +44,6 @@ import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -53,6 +51,9 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -77,7 +78,7 @@ class AgentRunQueryServiceImplUnitTest {
     @Mock
     private AgentRunMapper agentRunMapper;
     @Mock
-    private AgentTicketQueryService agentTicketQueryService;
+    private AgentTicketReader agentTicketReader;
     @Mock
     private UserQueryService userQueryService;
     @Mock
@@ -101,7 +102,7 @@ class AgentRunQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new AgentRunQueryServiceImpl(agentRunRepository, agentTicketQueryService,
+        service = new AgentRunQueryServiceImpl(agentRunRepository, agentTicketReader,
                 agentPlanVersionRepository, agentPlanReader, agentRunMapper,
                 userQueryService, new AgentRunValidator(agentRunRepository, loggingService), agentRunSessionLinker,
                 agentPullRequestRepository, agentPullRequestProperties, githubApprovalsClient, githubClient,
@@ -119,9 +120,14 @@ class AgentRunQueryServiceImplUnitTest {
         when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(plan));
     }
 
+    private AgentTicketView ticket(String key, String title, String description) {
+        return new AgentTicketView(ticketId, key, title, description, AgentTicketStage.IN_PROGRESS, false,
+                UUID.randomUUID(), organizationId);
+    }
+
     private void ticketReads(String title, String description) {
-        when(agentTicketQueryService.findLive(ticketId))
-                .thenReturn(Optional.of(AgentTicket.builder().id(ticketId).title(title).description(description).build()));
+        when(agentTicketReader.findLive(organizationId, ticketId))
+                .thenReturn(Optional.of(ticket("KZN-311", title, description)));
     }
 
     /**
@@ -154,7 +160,7 @@ class AgentRunQueryServiceImplUnitTest {
     @Test
     void isTicketChangedSincePlan_ticketDeleted_returnsTrue() {
         planMadeFrom(TITLE, DESCRIPTION);
-        when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.empty());
+        when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
 
         assertThat(service.isTicketChangedSincePlan(organizationId, planId)).isTrue();
     }
@@ -244,8 +250,7 @@ class AgentRunQueryServiceImplUnitTest {
 
     /** The running run's ticket, still live, with the key its branch is made from. */
     private void ticketHasKey(String key) {
-        when(agentTicketQueryService.findLive(ticketId))
-                .thenReturn(Optional.of(AgentTicket.builder().id(ticketId).key(key).title(TITLE).build()));
+        when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket(key, TITLE, null)));
     }
 
     /**
@@ -291,7 +296,7 @@ class AgentRunQueryServiceImplUnitTest {
         assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.NOT_OWN_BRANCH));
-        verifyNoInteractions(agentTicketQueryService);
+        verifyNoInteractions(agentTicketReader);
     }
 
     /**
@@ -325,7 +330,7 @@ class AgentRunQueryServiceImplUnitTest {
         assertThat(service.findPushAllowance(agent, REPOSITORY, BRANCH))
                 .isEqualTo(new AgentPushAllowanceResponse(false, 0, MAX_PUSHES,
                         AgentPushAllowanceReason.NOT_OWN_BRANCH));
-        verifyNoInteractions(agentPlanVersionRepository, agentTicketQueryService);
+        verifyNoInteractions(agentPlanVersionRepository, agentTicketReader);
     }
 
     /**

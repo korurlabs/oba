@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kaya Move Agent Work Tables
--- V1_2_159__Kaya_Move_Agent_Work_Tables.sql
+-- V1_2_158__Kaya_Move_Agent_Work_Tables.sql
 --
 -- The work an agent does on a ticket belongs to Kaya, which manages agents,
 -- while Kazan keeps the tickets, pull requests and chat the work refers to.
@@ -67,17 +67,11 @@
 -- delivers, so the table is read by nothing but the previous release and is
 -- kept untouched.
 --
--- Triggers keep the two releases consistent while both can run:
---   ensure_agent_ticket (before an insert into a moved table, and from the
---       plan import) copies the ticket and its agent assignees into
---       kaya.agent_tickets when the previous release writes a row for a
---       ticket Kaya has no copy of, because it publishes no ticket events.
---   a trigger on kazan.tickets copies a changed key, title, description,
---       status, board or delete to the copy, for the same reason.
---   kazan.ticket_agent_plans imports as described above.
+-- A trigger on kazan.ticket_agent_plans keeps the two releases consistent
+-- while both can run: it imports every plan row as described above.
 --
 -- Left for a later release, once no release before this one is run or rolled
--- back to: drop the triggers, the functions, the two views, the column
+-- back to: drop that trigger, its functions, the two views, the column
 -- kaya.agent_runs.workflow_version_id, kazan.ticket_agent_plans with its enum type, and
 -- kazan.agent_workflow_versions; rename the index
 -- ticket_agent_runs_ticket_id_active_uk to agent_runs_ticket_id_active_uk and
@@ -144,26 +138,22 @@
 --       posts its CI verdict twice. A delivery whose change fails rolls its
 --       row back with it, so a redelivery applies it then.
 --
--- Every reference to a ticket goes through kaya.agent_tickets, Kaya's own
--- copy, instead of kazan.tickets; the previous migration copied every ticket
--- a moved row refers to. agent_runs.waiting_for_ticket_id gets no foreign
--- key: the ticket a run waits for may have no agent and so no copy, and Kaya
--- never joins on it. Its index stays.
+-- Every ticket_id column (agent_runs, agent_pull_requests, plans,
+-- agent_plan_versions) and agent_runs.waiting_for_ticket_id holds the ID of a
+-- kazan.tickets row as a plain UUID, without a foreign key, like every other
+-- ID one app keeps of another app's row: a Kaya table keeps no foreign key
+-- into Kazan's schema, and Kaya reads a ticket through Kazan's code when it
+-- needs one. The indexes on these columns stay.
 --
 -- Delete rules:
 --   organization_id foreign keys ON DELETE CASCADE: deleting an organization
 --       deletes all of its agent work.
---   agent_runs.ticket_id ON DELETE SET NULL: a run outlives the copy of its
---       ticket as a record of what the agent did, and only loses the link.
 --   agent_runs.plan_id ON DELETE SET NULL: a run keeps its history when its
 --       plan version is deleted.
---   agent_pull_requests.ticket_id, plans.ticket_id and
---       agent_plan_versions.ticket_id have no delete rule: a plan with its
---       decision and a pull request link are the audit trail of what an agent
---       was allowed to build and what it opened, so a copy that has them
---       cannot be deleted. Copies are deleted only with their organization,
---       whose own cascade deletes the rows that refer to them in the same
---       statement.
+--   The ticket IDs have no foreign key and so no delete rule: Kazan only
+--       marks a deleted ticket, and a run, a plan with its decision and a pull
+--       request link keep naming it as the audit trail of what an agent was
+--       allowed to build and what it did.
 --   agent_pull_requests.plan_id and agent_pull_requests.agent_run_id have no
 --       delete rule: a pull request link keeps the plan version it was built
 --       from and the run that opened it.
@@ -209,7 +199,7 @@ ALTER TYPE kazan_ticket_agent_pull_request_state_enum     RENAME TO kaya_agent_p
 ALTER TYPE kazan_ticket_agent_pull_request_ci_state_enum  RENAME TO kaya_agent_pull_request_ci_state_enum;
 
 -- =====================================================
--- 3. Point the moved tables at Kaya's ticket copy and plan versions
+-- 3. Drop the moved tables' foreign keys into Kazan
 -- =====================================================
 
 ALTER TABLE kaya.agent_runs DROP CONSTRAINT ticket_agent_runs_ticket_id_fk;
@@ -218,8 +208,10 @@ ALTER TABLE kaya.agent_runs DROP CONSTRAINT ticket_agent_runs_plan_id_fk;
 ALTER TABLE kaya.agent_pull_requests DROP CONSTRAINT ticket_agent_pull_requests_ticket_id_fk;
 ALTER TABLE kaya.agent_pull_requests DROP CONSTRAINT ticket_agent_pull_requests_plan_id_fk;
 
--- A Kaya table keeps no foreign key into Kazan's schema. The column workflow_version_id stays for the previous
--- release, which writes the ID of a workflow text into it; with the key gone the column only holds that ID.
+-- A Kaya table keeps no foreign key into Kazan's schema; the ticket IDs stay as plain UUIDs with their indexes.
+-- The plan keys are added again after the import below, pointing at Kaya's plan versions. The column
+-- workflow_version_id stays for the previous release, which writes the ID of a workflow text into it; with the
+-- key gone the column only holds that ID.
 ALTER TABLE kaya.agent_runs DROP CONSTRAINT ticket_agent_runs_workflow_version_id_fk;
 DROP INDEX kaya.ticket_agent_runs_workflow_version_id_idx;
 
@@ -262,13 +254,8 @@ ALTER INDEX kaya.ticket_agent_pull_requests_organization_id_idx RENAME TO agent_
 ALTER INDEX kaya.ticket_agent_pull_requests_plan_id_idx RENAME TO agent_pull_requests_plan_id_idx;
 ALTER INDEX kaya.ticket_agent_pull_requests_pending_sent_by_user_id_idx RENAME TO agent_pull_requests_pending_sent_by_user_id_idx;
 
-ALTER TABLE kaya.agent_runs
-    ADD CONSTRAINT agent_runs_ticket_id_fk FOREIGN KEY (ticket_id) REFERENCES kaya.agent_tickets(ticket_id) ON DELETE SET NULL;
-ALTER TABLE kaya.agent_pull_requests
-    ADD CONSTRAINT agent_pull_requests_ticket_id_fk FOREIGN KEY (ticket_id) REFERENCES kaya.agent_tickets(ticket_id);
-
 -- =====================================================
--- 8. Add columns
+-- 6. Add columns
 -- =====================================================
 
 ALTER TABLE kaya.agent_runs
@@ -283,7 +270,7 @@ ALTER TABLE kaya.agent_pull_requests
     ADD COLUMN not_checked_head_sha CHAR(40);
 
 -- =====================================================
--- 9. Identify AGENT plans by their ticket
+-- 7. Identify AGENT plans by their ticket
 -- =====================================================
 
 ALTER TABLE kaya.plans
@@ -295,13 +282,12 @@ ALTER TABLE kaya.plans
     ADD CONSTRAINT plans_kind_ck CHECK (
         ((kind = 'SPEC'::plan_plan_kind_enum) AND (path IS NOT NULL) AND (session_id IS NULL) AND (ticket_id IS NULL))
         OR ((kind = 'SESSION'::plan_plan_kind_enum) AND (path IS NULL) AND (session_id IS NOT NULL) AND (ticket_id IS NULL))
-        OR ((kind = 'AGENT'::plan_plan_kind_enum) AND (path IS NULL) AND (session_id IS NULL) AND (ticket_id IS NOT NULL))),
-    ADD CONSTRAINT plans_ticket_id_fk FOREIGN KEY (ticket_id) REFERENCES kaya.agent_tickets(ticket_id);
+        OR ((kind = 'AGENT'::plan_plan_kind_enum) AND (path IS NULL) AND (session_id IS NULL) AND (ticket_id IS NOT NULL)));
 
 CREATE UNIQUE INDEX plans_ticket_id_uk ON kaya.plans USING btree (ticket_id);
 
 -- =====================================================
--- 10. Create tables
+-- 8. Create tables
 -- =====================================================
 
 CREATE TABLE kaya.agent_plan_versions (
@@ -323,7 +309,6 @@ CREATE TABLE kaya.agent_plan_versions (
     CONSTRAINT agent_plan_versions_ticket_id_version_number_uk UNIQUE (ticket_id, version_number),
     CONSTRAINT agent_plan_versions_version_number_ck CHECK (version_number >= 1),
     CONSTRAINT agent_plan_versions_organization_id_fk FOREIGN KEY (organization_id) REFERENCES shrine.organizations(id) ON DELETE CASCADE,
-    CONSTRAINT agent_plan_versions_ticket_id_fk FOREIGN KEY (ticket_id) REFERENCES kaya.agent_tickets(ticket_id),
     CONSTRAINT agent_plan_versions_agent_user_id_fk FOREIGN KEY (agent_user_id) REFERENCES shrine.users(id),
     CONSTRAINT agent_plan_versions_run_id_fk FOREIGN KEY (run_id) REFERENCES kaya.agent_runs(id) ON DELETE CASCADE,
     CONSTRAINT agent_plan_versions_plan_id_fk FOREIGN KEY (plan_id) REFERENCES kaya.plans(id) ON DELETE CASCADE,
@@ -346,7 +331,7 @@ CREATE TABLE kaya.agent_pull_request_deliveries (
 );
 
 -- =====================================================
--- 11. Create indexes
+-- 9. Create indexes
 -- =====================================================
 
 CREATE INDEX agent_plan_versions_organization_id_idx ON kaya.agent_plan_versions USING btree (organization_id);
@@ -358,76 +343,7 @@ CREATE INDEX agent_pull_request_deliveries_organization_id_idx ON kaya.agent_pul
 CREATE INDEX agent_pull_request_deliveries_agent_pull_request_id_idx ON kaya.agent_pull_request_deliveries USING btree (agent_pull_request_id);
 
 -- =====================================================
--- 12. Copy tickets the previous release writes for
--- =====================================================
-
-CREATE FUNCTION kaya.ensure_agent_ticket(ensured_ticket_id UUID) RETURNS VOID
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    IF ensured_ticket_id IS NULL THEN
-        RETURN;
-    END IF;
-
-    INSERT INTO kaya.agent_tickets
-        (ticket_id, ticket_key, title, description, stage, deleted_at, organization_id, board_id, created_at, updated_at)
-    SELECT t.id, t.key, t.title, t.description, t.status::text::kaya_agent_ticket_stage_enum,
-           CASE WHEN t.deleted THEN t.updated_at END, b.organization_id, t.board_id, now(), now()
-    FROM kazan.tickets t
-    JOIN kazan.boards b ON b.id = t.board_id
-    WHERE t.id = ensured_ticket_id
-    ON CONFLICT ON CONSTRAINT agent_tickets_pk DO NOTHING;
-
-    INSERT INTO kaya.agent_ticket_assignees (id, ticket_id, agent_user_id, created_at, updated_at)
-    SELECT gen_random_uuid(), a.ticket_id, a.user_id, now(), now()
-    FROM kazan.ticket_assignees a
-    JOIN shrine.users u ON u.id = a.user_id
-    JOIN kaya.agent_tickets c ON c.ticket_id = a.ticket_id
-    WHERE a.ticket_id = ensured_ticket_id AND a.deleted = FALSE AND u.kind = 'AGENT'
-    ON CONFLICT ON CONSTRAINT agent_ticket_assignees_ticket_id_agent_user_id_uk DO NOTHING;
-END
-$$;
-
-CREATE FUNCTION kaya.ensure_agent_ticket_of_row() RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    PERFORM kaya.ensure_agent_ticket(NEW.ticket_id);
-    RETURN NEW;
-END
-$$;
-
-CREATE TRIGGER agent_runs_ensure_ticket_trg
-    BEFORE INSERT ON kaya.agent_runs
-    FOR EACH ROW EXECUTE FUNCTION kaya.ensure_agent_ticket_of_row();
-
-CREATE TRIGGER agent_pull_requests_ensure_ticket_trg
-    BEFORE INSERT ON kaya.agent_pull_requests
-    FOR EACH ROW EXECUTE FUNCTION kaya.ensure_agent_ticket_of_row();
-
-CREATE FUNCTION kaya.copy_changed_ticket() RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-BEGIN
-    UPDATE kaya.agent_tickets
-    SET ticket_key = NEW.key,
-        title = NEW.title,
-        description = NEW.description,
-        stage = NEW.status::text::kaya_agent_ticket_stage_enum,
-        deleted_at = CASE WHEN NEW.deleted THEN COALESCE(deleted_at, now()) END,
-        board_id = NEW.board_id,
-        updated_at = now()
-    WHERE ticket_id = NEW.id;
-    RETURN NEW;
-END
-$$;
-
-CREATE TRIGGER tickets_copy_to_agent_tickets_trg
-    AFTER UPDATE OF key, title, description, status, board_id, deleted ON kazan.tickets
-    FOR EACH ROW EXECUTE FUNCTION kaya.copy_changed_ticket();
-
--- =====================================================
--- 13. Import the plans of the previous release
+-- 10. Import the plans of the previous release
 -- =====================================================
 
 -- Imports one row of kazan.ticket_agent_plans into the plan of its ticket, and can run again for the same
@@ -450,8 +366,7 @@ BEGIN
         RETURN;
     END IF;
 
-    PERFORM kaya.ensure_agent_ticket(old_plan.ticket_id);
-    SELECT left(title, 300) INTO ticket_title FROM kaya.agent_tickets WHERE ticket_id = old_plan.ticket_id;
+    SELECT left(title, 300) INTO ticket_title FROM kazan.tickets WHERE id = old_plan.ticket_id;
 
     plan_remote_url := lower('github.com/' || old_plan.repository_full_name);
     INSERT INTO kaya.repositories (organization_id, name, remote_url)
@@ -549,7 +464,7 @@ ALTER TABLE kaya.agent_pull_requests
     ADD CONSTRAINT agent_pull_requests_plan_id_fk FOREIGN KEY (plan_id) REFERENCES kaya.agent_plan_versions(id);
 
 -- =====================================================
--- 14. The old names, for the previous release
+-- 11. The old names, for the previous release
 -- =====================================================
 
 CREATE VIEW kazan.ticket_agent_runs AS

@@ -19,7 +19,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentPullRequestConstant;
 import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
-import com.korur.oba.apps.kaya.agentwork.support.AgentTicketFixture;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubComparisonPayload;
@@ -375,7 +374,6 @@ class AgentRunGithubWebhookIT extends ObaIntegrationTest {
                 INSERT INTO kazan.tickets (id, title, key, type, mission_rank, board_id, created_by_id)
                 VALUES (?, 'ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'M'::kazan_mission_rank_enum, ?, ?)
                 """, ticket, "KEY-" + ticket, boardId, owner);
-        AgentTicketFixture.copyOf(jdbcTemplate, ticket);
         UUID planRun = insertRun(organization, ticket, agent, owner, "PLAN", null);
         UUID plan = AgentPlanFixture.insertApproved(jdbcTemplate, organization, ticket, agent, planRun, repository,
                 "b".repeat(64), owner);

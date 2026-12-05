@@ -47,7 +47,6 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
@@ -60,7 +59,6 @@ import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
-import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
@@ -72,6 +70,9 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
@@ -97,7 +98,7 @@ class AgentWorkQueryServiceImplUnitTest {
     @Mock
     private AgentRunQueryService agentRunQueryService;
     @Mock
-    private AgentTicketQueryService agentTicketQueryService;
+    private AgentTicketReader agentTicketReader;
     @Mock
     private AgentRunValidator agentRunValidator;
     @Mock
@@ -125,12 +126,16 @@ class AgentWorkQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
-                agentRunQueryService, new AgentRunMapperImpl(), agentTicketQueryService, agentRunValidator,
+                agentRunQueryService, new AgentRunMapperImpl(), agentTicketReader, agentRunValidator,
                 userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
                 agentRunSessionLinker, runAgentReader);
-        lenient().when(agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId))
-                .thenReturn(Optional.of(AgentTicket.builder().id(ticketId).organizationId(organizationId)
-                        .boardId(boardId).build()));
+        lenient().when(agentTicketReader.findLiveOnBoard(organizationId, boardId, ticketId))
+                .thenReturn(Optional.of(ticket()));
+    }
+
+    private AgentTicketView ticket() {
+        return new AgentTicketView(ticketId, "KZN-311", "Title", null, AgentTicketStage.IN_PROGRESS, false, boardId,
+                organizationId);
     }
 
     private AgentRun run(AgentRunKind kind, AgentRunState state, Instant createdAt) {
@@ -378,7 +383,7 @@ class AgentWorkQueryServiceImplUnitTest {
     void getAgentWork_organizationAdmin_mayStartEveryAssignedAgentOrderedByName() {
         UUID ownAgentId = agentOwnedBy("reviewer", callerId);
         UUID otherAgentId = agentOwnedBy("Builder", UUID.randomUUID());
-        when(agentTicketQueryService.findAssignedAgentIds(ticketId)).thenReturn(List.of(ownAgentId, otherAgentId));
+        when(agentTicketReader.findAssignedAgentIds(organizationId, ticketId)).thenReturn(List.of(ownAgentId, otherAgentId));
         callerHasRole(OrganizationMemberRole.ADMIN);
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
@@ -394,7 +399,7 @@ class AgentWorkQueryServiceImplUnitTest {
     void getAgentWork_organizationMember_mayStartOnlyTheAssignedAgentsTheyOwn() {
         UUID ownAgentId = agentOwnedBy("Builder", callerId);
         UUID otherAgentId = agentOwnedBy("Reviewer", UUID.randomUUID());
-        when(agentTicketQueryService.findAssignedAgentIds(ticketId)).thenReturn(List.of(otherAgentId, ownAgentId));
+        when(agentTicketReader.findAssignedAgentIds(organizationId, ticketId)).thenReturn(List.of(otherAgentId, ownAgentId));
         callerHasRole(OrganizationMemberRole.MEMBER);
 
         AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
@@ -449,7 +454,7 @@ class AgentWorkQueryServiceImplUnitTest {
     @Test
     void getAgentWork_assignedIdThatIsNoAgentOfTheOrganization_isNotStartable() {
         UUID unknownId = UUID.randomUUID();
-        when(agentTicketQueryService.findAssignedAgentIds(ticketId)).thenReturn(List.of(unknownId));
+        when(agentTicketReader.findAssignedAgentIds(organizationId, ticketId)).thenReturn(List.of(unknownId));
         when(userQueryService.findAgent(organizationId, unknownId)).thenReturn(Optional.empty());
         callerHasRole(OrganizationMemberRole.ADMIN);
 
@@ -466,7 +471,7 @@ class AgentWorkQueryServiceImplUnitTest {
     void getAgentWork_agentCaller_mayStartNoAgentEvenItsOwn() {
         User agentCaller = User.builder().id(callerId).kind(UserKind.AGENT).build();
         UUID assignedAgentId = agentOwnedBy("Builder", callerId);
-        when(agentTicketQueryService.findAssignedAgentIds(ticketId)).thenReturn(List.of(assignedAgentId));
+        when(agentTicketReader.findAssignedAgentIds(organizationId, ticketId)).thenReturn(List.of(assignedAgentId));
 
         AgentWorkResponse response = service.getAgentWork(agentCaller, organizationId, boardId, ticketId);
 
@@ -482,7 +487,7 @@ class AgentWorkQueryServiceImplUnitTest {
     void getAgentWork_ticketNotOnTheBoard_throwsBeforeReadingAnything() {
         UUID otherBoardId = UUID.randomUUID();
         NotFoundException missing = new NotFoundException(ExceptionDomainKayaError.AGW_TICKET_NOT_FOUND, Map.of());
-        when(agentTicketQueryService.findLiveOnBoard(organizationId, otherBoardId, ticketId))
+        when(agentTicketReader.findLiveOnBoard(organizationId, otherBoardId, ticketId))
                 .thenReturn(Optional.empty());
         when(agentRunValidator.ensureTicketOnBoard(Optional.empty(), otherBoardId, ticketId)).thenThrow(missing);
 
@@ -502,7 +507,7 @@ class AgentWorkQueryServiceImplUnitTest {
         UUID assignedAgentId = UUID.randomUUID();
         AgentRun run = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, Instant.parse("2026-04-01T10:00:00Z"));
         when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
-        when(agentTicketQueryService.findAssignedAgentIds(ticketId)).thenReturn(List.of(assignedAgentId));
+        when(agentTicketReader.findAssignedAgentIds(organizationId, ticketId)).thenReturn(List.of(assignedAgentId));
         ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
         doThrow(refused).when(userAccessHelper).requireAdminOrAgentOwner(caller, organizationId,
                 Set.of(assignedAgentId, run.getAgentUserId()));
@@ -528,8 +533,7 @@ class AgentWorkQueryServiceImplUnitTest {
         callerHasRole(OrganizationMemberRole.ADMIN);
         AgentRun run = run(AgentRunKind.BUILD, AgentRunState.RUNNING, AT);
         givenRunsPage(List.of(run));
-        when(agentTicketQueryService.findAllByIds(Set.of(ticketId))).thenReturn(Map.of(ticketId,
-                AgentTicket.builder().id(ticketId).key("KZN-311").boardId(boardId).build()));
+        when(agentTicketReader.findAllByIds(organizationId, Set.of(ticketId))).thenReturn(Map.of(ticketId, ticket()));
         when(agentRunSessionLinker.sessionsOf(organizationId, List.of(run)))
                 .thenReturn(Map.of(run.getId(), new AgentRunSession("sess-1", true)));
         AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId, run.getId());

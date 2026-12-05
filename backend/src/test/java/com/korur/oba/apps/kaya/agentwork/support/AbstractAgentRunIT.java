@@ -187,7 +187,6 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
      */
     protected BuildRun queuedBuildRun(String agentId) throws Exception {
         String ticketId = createTicket(new String[] {personId()});
-        AgentTicketFixture.copyOf(jdbcTemplate, UUID.fromString(ticketId));
         String servedSha256 = AgentRunTicketText.sha256(TITLE, null);
         String planRunId = jdbcTemplate.queryForObject("""
                 INSERT INTO kaya.agent_runs (organization_id, ticket_id, agent_user_id, agent_owner_user_id,
@@ -260,25 +259,12 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     }
 
     /**
-     * Stores Kaya's copy of the ticket with the agent among its assignees, as an assignment through the ticket
-     * routes would, for a test that stores the agent's run without assigning the agent, so no routine fires.
+     * Puts the agent among the ticket's assignees straight into the ticket app's table, without the assignment event
+     * the ticket routes publish, for a test that stores the agent's run itself, so no routine fires.
      */
-    protected void recordAgentTicket(String ticketId, String agentId) {
-        jdbcTemplate.update("""
-                INSERT INTO kaya.agent_tickets (ticket_id, ticket_key, title, description, stage, organization_id,
-                                                board_id)
-                SELECT t.id, t.key, t.title, t.description, t.status::text::kaya_agent_ticket_stage_enum,
-                       b.organization_id, t.board_id
-                FROM kazan.tickets t
-                JOIN kazan.boards b ON b.id = t.board_id
-                WHERE t.id = ?::uuid
-                ON CONFLICT (ticket_id) DO NOTHING
-                """, ticketId);
-        jdbcTemplate.update("""
-                INSERT INTO kaya.agent_ticket_assignees (ticket_id, agent_user_id)
-                VALUES (?::uuid, ?::uuid)
-                ON CONFLICT (ticket_id, agent_user_id) DO NOTHING
-                """, ticketId, agentId);
+    protected void assignAgentWithoutEvent(String ticketId, String agentId) {
+        jdbcTemplate.update("INSERT INTO kazan.ticket_assignees (id, ticket_id, user_id) VALUES (?, ?::uuid, ?::uuid)",
+                UUID.randomUUID(), ticketId, agentId);
     }
 
     /** The id of the ticket's only run of the agent. */
@@ -312,13 +298,6 @@ public abstract class AbstractAgentRunIT extends AbstractAgentIT {
     protected String ticketStatus(String ticketId) {
         return jdbcTemplate.queryForObject("SELECT status::text FROM kazan.tickets WHERE id = ?::uuid",
                 String.class, ticketId);
-    }
-
-    /** Whether Kaya's copy of the ticket reads as deleted; fails when agent work keeps no copy of the ticket. */
-    protected boolean agentTicketDeleted(String ticketId) {
-        return Boolean.TRUE.equals(jdbcTemplate.queryForObject(
-                "SELECT deleted_at IS NOT NULL FROM kaya.agent_tickets WHERE ticket_id = ?::uuid", Boolean.class,
-                ticketId));
     }
 
     /** Waits until the vendor's answer to the run's fire is stored, which the routine executor does. */

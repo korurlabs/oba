@@ -13,7 +13,6 @@ import lombok.RequiredArgsConstructor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -68,7 +67,6 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
@@ -128,7 +126,6 @@ public class TicketServiceImpl implements TicketService {
 
     private final TicketMapper ticketMapper;
     private final TicketHelper ticketHelper;
-    private final AgentTicketChangePublisher agentTicketChangePublisher;
     private final TicketStatusNormalizer ticketStatusNormalizer;
     private final TicketTypeNormalizer ticketTypeNormalizer;
 
@@ -305,8 +302,6 @@ public class TicketServiceImpl implements TicketService {
                 ticket.getType(), ticket.getStatus(), ticket.getPriority());
         TicketPriority previousPriority = ticket.getPriority();
         TicketStatus previousStatus = ticket.getStatus();
-        String previousTitle = ticket.getTitle();
-        String previousDescription = ticket.getDescription();
 
         // DONE stays a person's decision. A ticket already DONE can still be edited by an agent.
         if (request.status() == TicketStatus.DONE && previousStatus != TicketStatus.DONE) {
@@ -459,13 +454,6 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
 
-        // Agent work keeps its own copy of an agent's ticket, so a new title, description or status
-        // reaches that copy before the run events below read it.
-        if (ticket.getStatus() != previousStatus || !Objects.equals(ticket.getTitle(), previousTitle)
-                || !Objects.equals(ticket.getDescription(), previousDescription)) {
-            agentTicketChangePublisher.publishIfAgentAssigned(ticket);
-        }
-
         // Removals and a move to DONE end an agent's run before an added agent queues one, so
         // replacing one agent by another in a single update does not meet the first agent's run.
         if (!removedAssigneeIds.isEmpty()) {
@@ -529,7 +517,6 @@ public class TicketServiceImpl implements TicketService {
             return false;
         }
         ticketRepository.save(ticket);
-        agentTicketChangePublisher.publishIfAgentAssigned(ticket);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_MOVED_FOR_AGENT_RUN,
                 ticketId, agentUserId, previousStatus, ticket.getStatus());
         return true;
@@ -932,9 +919,7 @@ public class TicketServiceImpl implements TicketService {
         }
 
         // Restore the ticket and all its cascade-deleted children recursively.
-        List<UUID> restoredTicketIds = new ArrayList<>();
-        restoreTicketWithChildren(ticketId, restoredTicketIds);
-        agentTicketChangePublisher.publishRestored(restoredTicketIds);
+        restoreTicketWithChildren(ticketId);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_RESTORED, ticketId);
@@ -943,13 +928,10 @@ public class TicketServiceImpl implements TicketService {
     /**
      * Restores a ticket and all its cascade-deleted children:
      * comments, assignees, reviewers, ticket-labels, and sub-tickets recursively.
-     * Every restored ticket is added to restoredTicketIds, so agent work can serve
-     * the agents' tickets among them again.
      */
-    private void restoreTicketWithChildren(UUID ticketId, List<UUID> restoredTicketIds) {
+    private void restoreTicketWithChildren(UUID ticketId) {
         // Restore the ticket itself.
         ticketRepository.restoreById(ticketId);
-        restoredTicketIds.add(ticketId);
 
         // Restore all cascade-deleted children.
         int restoredComments = commentRepository.restoreAllByTicketId(ticketId);
@@ -969,7 +951,7 @@ public class TicketServiceImpl implements TicketService {
                     deletedSubTickets.size(), ticketId);
 
             for (Ticket subTicket : deletedSubTickets) {
-                restoreTicketWithChildren(subTicket.getId(), restoredTicketIds);
+                restoreTicketWithChildren(subTicket.getId());
             }
         }
     }

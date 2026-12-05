@@ -33,11 +33,6 @@ public interface AgentRunOfPullRequestProjection {
     UUID getTicketId();
 
     /**
-     * @return the ticket's key, also when the ticket was deleted since
-     */
-    String getTicketKey();
-
-    /**
      * @return the person who owned the run's agent when the run was created; never null
      */
     UUID getRunAgentOwnerUserId();

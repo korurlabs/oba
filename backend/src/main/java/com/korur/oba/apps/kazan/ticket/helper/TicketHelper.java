@@ -520,8 +520,6 @@ public class TicketHelper {
         ticket.setProject(null);
         long nextNumber = boardRepository.incrementAndGetTicketCounter(targetBoard.getId());
         ticket.setKey(targetBoard.getPrefix() + "-" + nextNumber);
-        // Agent work names its branches after the key, so a ticket that changes board tells it the new one.
-        agentTicketChangePublisher.publishIfAgentAssigned(ticket);
         int nextOrder = ticketRepository.maxDisplayOrderByBoard_Id(targetBoard.getId()) + 1;
         ticket.setDisplayOrder(nextOrder);
         if (ticket.getMilestone() != null

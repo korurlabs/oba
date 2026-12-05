@@ -26,7 +26,6 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
@@ -40,7 +39,6 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
-import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
@@ -48,6 +46,8 @@ import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
@@ -62,7 +62,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentRunQueryServiceImpl.class);
 
     private final AgentRunRepository agentRunRepository;
-    private final AgentTicketQueryService agentTicketQueryService;
+    private final AgentTicketReader agentTicketReader;
     private final AgentPlanVersionRepository agentPlanVersionRepository;
     private final AgentPlanReader agentPlanReader;
     private final AgentRunMapper agentRunMapper;
@@ -86,12 +86,11 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
         AgentPlanVersion plan = agentRunValidator.ensurePlanVersionFound(agentPlanVersionRepository.findById(planId)
                 .filter((AgentPlanVersion found) -> organizationId.equals(found.getOrganizationId())),
                 planId, organizationId);
-        Optional<AgentTicket> ticket = plan.getTicketId() == null ? Optional.empty()
-                : agentTicketQueryService.findLive(plan.getTicketId());
+        Optional<AgentTicketView> ticket = agentTicketReader.findLive(organizationId, plan.getTicketId());
         if (ticket.isEmpty()) {
             return true;
         }
-        String now = AgentRunTicketText.sha256(ticket.get().getTitle(), ticket.get().getDescription());
+        String now = AgentRunTicketText.sha256(ticket.get().title(), ticket.get().description());
         return !now.equals(plan.getTicketSha256());
     }
 
@@ -130,8 +129,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
     @Override
     public AgentRunBriefResponse getBrief(User agent, UUID runId) {
         AgentRun run = getRunOfAgent(agent, runId);
-        AgentTicket ticket = agentRunValidator.ensureTicketOpen(agentTicketQueryService.findLive(run.getTicketId()),
-                run);
+        AgentTicketView ticket = agentRunValidator.ensureTicketOpen(
+                agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId()), run);
         User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
         boolean planRun = run.getKind() == AgentRunKind.PLAN;
 
@@ -265,7 +264,7 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
                     .map(AgentPlanVersion::getRepositoryFullName)
                     .filter(repository::equalsIgnoreCase)
                     .isPresent();
-            boolean sameBranch = sameRepository && agentTicketQueryService.findLive(run.getTicketId())
+            boolean sameBranch = sameRepository && agentTicketReader.findLive(organizationId, run.getTicketId())
                     .map(AgentRunQueryServiceImpl::branchOf)
                     .filter(branch::equals)
                     .isPresent();
@@ -282,8 +281,8 @@ public class AgentRunQueryServiceImpl implements AgentRunQueryService {
      * @param ticket the run's ticket
      * @return the prefix and the ticket key in lower case
      */
-    static String branchOf(AgentTicket ticket) {
-        return AgentRunConstant.BRANCH_PREFIX + ticket.getKey().toLowerCase(Locale.ROOT);
+    static String branchOf(AgentTicketView ticket) {
+        return AgentRunConstant.BRANCH_PREFIX + ticket.key().toLowerCase(Locale.ROOT);
     }
 
     private static UUID organizationOf(User agent) {

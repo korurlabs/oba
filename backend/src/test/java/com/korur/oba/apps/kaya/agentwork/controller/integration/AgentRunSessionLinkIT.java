@@ -93,7 +93,7 @@ class AgentRunSessionLinkIT extends AbstractAgentRunIT {
     }
 
     private String ticketKey(String ticketId) {
-        return jdbcTemplate.queryForObject("SELECT ticket_key FROM kaya.agent_tickets WHERE ticket_id = ?::uuid",
+        return jdbcTemplate.queryForObject("SELECT key FROM kazan.tickets WHERE id = ?::uuid",
                 String.class, ticketId);
     }
 

@@ -66,7 +66,6 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
@@ -85,7 +84,6 @@ import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
-import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.entity.UserAuditEntry;
 import com.korur.oba.apps.kaya.identity.enums.UserAuditAction;
@@ -123,9 +121,11 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
@@ -161,7 +161,7 @@ class AgentRunServiceImplUnitTest {
     @Mock
     private AgentTicketLock agentTicketLock;
     @Mock
-    private AgentTicketQueryService agentTicketQueryService;
+    private AgentTicketReader agentTicketReader;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
     @Mock
@@ -200,14 +200,14 @@ class AgentRunServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(agentTicketQueryService.isAgentAssigned(any(), any()))
-                .thenAnswer((InvocationOnMock invocation) -> assignees.contains(invocation.<UUID>getArgument(1)));
-        lenient().when(agentTicketQueryService.findLiveOnBoard(any(), any(), any()))
-                .thenAnswer((InvocationOnMock invocation) -> agentTicketQueryService
-                        .findLive(invocation.<UUID>getArgument(2))
-                        .filter((AgentTicket ticket) -> invocation.<UUID>getArgument(0).equals(ticket.getOrganizationId())
-                                && invocation.<UUID>getArgument(1).equals(ticket.getBoardId())));
-        service = new AgentRunServiceImpl(agentRunRepository, agentTicketQueryService, agentPlanVersionRepository, agentPlanReader,
+        lenient().when(agentTicketReader.isAgentAssigned(any(), any(), any()))
+                .thenAnswer((InvocationOnMock invocation) -> assignees.contains(invocation.<UUID>getArgument(2)));
+        lenient().when(agentTicketReader.findLiveOnBoard(any(), any(), any()))
+                .thenAnswer((InvocationOnMock invocation) -> agentTicketReader
+                        .findLive(invocation.<UUID>getArgument(0), invocation.<UUID>getArgument(2))
+                        .filter((AgentTicketView ticket) -> invocation.<UUID>getArgument(0).equals(ticket.organizationId())
+                                && invocation.<UUID>getArgument(1).equals(ticket.boardId())));
+        service = new AgentRunServiceImpl(agentRunRepository, agentTicketReader, agentPlanVersionRepository, agentPlanReader,
                 new AgentRunValidator(agentRunRepository, loggingService), planService, planQueryService, releaseQueryService,
                 repositoryQueryService, new AgentRunProperties(), agentRoutineService, agentTicketLock,
                 applicationEventPublisher, Clock.fixed(NOW, ZoneOffset.UTC), loggingService,
@@ -218,17 +218,10 @@ class AgentRunServiceImplUnitTest {
 
     // ---------- fixtures ----------
 
-    private AgentTicket ticket(AgentTicketStage status, UUID ticketOrganizationId, UUID... assigneeIds) {
+    private AgentTicketView ticket(AgentTicketStage status, UUID ticketOrganizationId, UUID... assigneeIds) {
         assignees.addAll(Arrays.asList(assigneeIds));
-        return AgentTicket.builder()
-                .id(ticketId)
-                .key(TICKET_KEY)
-                .title(TITLE)
-                .description(DESCRIPTION)
-                .stage(status)
-                .organizationId(ticketOrganizationId)
-                .boardId(UUID.randomUUID())
-                .build();
+        return new AgentTicketView(ticketId, TICKET_KEY, TITLE, DESCRIPTION, status, false, UUID.randomUUID(),
+                ticketOrganizationId);
     }
 
     private AgentRun run(AgentRunKind kind, AgentRunState state) {
@@ -324,7 +317,7 @@ class AgentRunServiceImplUnitTest {
 
         private void fireableAgentOnTodoTicket() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
             when(agentPlanReader.hasApproved(ticketId)).thenReturn(false);
             when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
@@ -399,7 +392,7 @@ class AgentRunServiceImplUnitTest {
         @EnumSource(value = AgentTicketStage.class, names = "TODO", mode = EnumSource.Mode.EXCLUDE)
         void ticketNotInTodo_queuesNothing(AgentTicketStage status) {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket(status, organizationId)));
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket(status, organizationId)));
 
             Optional<AgentRun> result = service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN);
 
@@ -408,27 +401,13 @@ class AgentRunServiceImplUnitTest {
         }
 
         /**
-         * A ticket of another organization than the assignment's gets no plan run: nothing is returned, no run is read
-         * or stored and no fire is requested.
+         * A ticket that is deleted or of another organization than the assignment's reads as unknown and gets no plan
+         * run: nothing is returned, no run is read or stored and no fire is requested.
          */
         @Test
-        void ticketOfAnotherOrganization_queuesNothing() {
+        void ticketUnknown_queuesNothing() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
-            when(agentTicketQueryService.findLive(ticketId))
-                    .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, UUID.randomUUID())));
-
-            assertThat(service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN)).isEmpty();
-            verifyNoInteractions(agentRunRepository, applicationEventPublisher);
-        }
-
-        /**
-         * A ticket that is no longer live gets no plan run: nothing is returned, no run is read or stored and no fire
-         * is requested.
-         */
-        @Test
-        void ticketGone_queuesNothing() {
-            when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.empty());
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
 
             assertThat(service.enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN)).isEmpty();
             verifyNoInteractions(agentRunRepository, applicationEventPublisher);
@@ -441,7 +420,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void ticketWithApprovedPlan_queuesNoNewPlanRun() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
             when(agentPlanReader.hasApproved(ticketId)).thenReturn(true);
 
@@ -456,7 +435,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void ticketWithOpenRun_throws409AndQueuesNothing() {
             when(agentRoutineService.findFiringOwner(organizationId, agentId)).thenReturn(Optional.of(ownerId));
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
             when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
                     .thenReturn(true);
@@ -636,7 +615,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun ciFix = run(AgentRunKind.CI_FIX, AgentRunState.QUEUED);
             queued(plan, build, fix, ciFix);
             workflowsPublished();
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_REVIEW, organizationId)));
             // A claim that updates no row lost its run to a parallel change, so the service moves on to the
             // next run; only the last one in the fire order is still QUEUED.
@@ -666,7 +645,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun newer = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             queued(older, newer);
             workflowsPublished();
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
             when(agentRunRepository.claimForFire(older.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
 
@@ -684,7 +663,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun plan = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             queued(plan);
             workflowsPublished();
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
             when(agentRunRepository.claimForFire(plan.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
 
@@ -708,7 +687,8 @@ class AgentRunServiceImplUnitTest {
             queued(orphan, plan);
             workflowsPublished();
             endsNow(orphan.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_TICKET_DELETED, 1);
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, null)).thenReturn(Optional.empty());
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
             when(agentRunRepository.claimForFire(plan.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
 
@@ -730,7 +710,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun second = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             queued(first, second);
             workflowsPublished();
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId)));
             when(agentRunRepository.claimForFire(first.getId(), AgentRunState.QUEUED, NOW)).thenReturn(0);
             when(agentRunRepository.claimForFire(second.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
@@ -752,8 +732,8 @@ class AgentRunServiceImplUnitTest {
             AgentRun build = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
             AgentRun plan = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             queued(plan, build);
-            AgentTicket ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
+            AgentTicketView ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
             released(AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(AgentRunKind.PLAN));
             endsNow(build.getId(), AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, 1);
             when(agentRunRepository.claimForFire(plan.getId(), AgentRunState.QUEUED, NOW)).thenReturn(1);
@@ -816,10 +796,10 @@ class AgentRunServiceImplUnitTest {
         @Test
         void unauthorized_failsTheRunMovesTheTicketToTodoAndCommentsInTheAgentsName() {
             AgentRun run = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
-            AgentTicket ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
+            AgentTicketView ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 1);
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
 
             service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
 
@@ -846,7 +826,7 @@ class AgentRunServiceImplUnitTest {
             service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
 
             // The ticket row is locked before the end is tried, but the ticket is neither read nor written.
-            verify(agentTicketQueryService, never()).findLive(any());
+            verify(agentTicketReader, never()).findLive(any(), any());
             verifyNoInteractions(agentRunTicketReporter);
         }
 
@@ -859,7 +839,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun run = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 1);
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.empty());
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
 
             service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
 
@@ -876,7 +856,7 @@ class AgentRunServiceImplUnitTest {
             AgentRun run = run(AgentRunKind.PLAN, AgentRunState.QUEUED);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_UNAUTHORIZED, 1);
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId)));
 
             service.recordFire(run.getId(), new RoutineFireResult(RoutineFireStatus.UNAUTHORIZED, 401, null));
@@ -897,10 +877,10 @@ class AgentRunServiceImplUnitTest {
         @Test
         void agentOrOwnerNoLongerQualifies_failsTheRunMovesTheTicketAndComments() {
             AgentRun run = run(AgentRunKind.BUILD, AgentRunState.QUEUED);
-            AgentTicket ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
+            AgentTicketView ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             endsNow(run.getId(), AgentRunState.FAILED, AgentRunConstant.REASON_FIRE_SKIPPED, 1);
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
 
             service.failUnfireable(run.getId());
 
@@ -961,7 +941,7 @@ class AgentRunServiceImplUnitTest {
             run.setPlanId(planId);
             when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(
                     AgentPlanVersion.builder().id(planId).repositoryFullName("korurlabs/unlisted").build()));
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
             endsNow(run.getId(), AgentRunState.FAILED, AgentWorkflowConstant.REASON_WORKFLOW_NOT_PUBLISHED, 1);
 
@@ -982,9 +962,9 @@ class AgentRunServiceImplUnitTest {
         void workflowNotPublished_failsTheRunReportsItAndThrows409() {
             AgentRun run = queuedRun(AgentRunKind.FIX);
             run.setFiredAt(NOW.minus(Duration.ofMinutes(1)));
-            AgentTicket ticket = ticket(AgentTicketStage.IN_REVIEW, organizationId, agentId);
+            AgentTicketView ticket = ticket(AgentTicketStage.IN_REVIEW, organizationId, agentId);
             User agent = agent();
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
             released(AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(AgentRunKind.PLAN),
                     AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(AgentRunKind.BUILD));
             UUID planId = UUID.randomUUID();
@@ -1015,7 +995,7 @@ class AgentRunServiceImplUnitTest {
         void queuedPlanRun_startsWithTheCurrentTicketTextAndMovesTheTicketToInProgress() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
             workflowsPublished();
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId, agentId)));
             startsAndReloads(run, Duration.ofHours(2), TITLE, DESCRIPTION, AgentRunTicketText.sha256(TITLE, DESCRIPTION));
 
@@ -1036,7 +1016,7 @@ class AgentRunServiceImplUnitTest {
         void queuedRun_locksTheAgentThenTheTicketThenStartsTheRun() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
             workflowsPublished();
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId, agentId)));
             startsAndReloads(run, Duration.ofHours(2), TITLE, DESCRIPTION, AgentRunTicketText.sha256(TITLE, DESCRIPTION));
 
@@ -1061,7 +1041,7 @@ class AgentRunServiceImplUnitTest {
         void acceptedStart_writesTheStartOnTheAgentsAuditTrail() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
             workflowsPublished();
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId, agentId)));
             startsAndReloads(run, Duration.ofHours(2), TITLE, DESCRIPTION, AgentRunTicketText.sha256(TITLE, DESCRIPTION));
             AgentRun running = agentRunRepository.findById(run.getId()).orElseThrow();
@@ -1091,7 +1071,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void agentRunningAsManyRunsAsItMay_throws409AndLeavesTheRunQueued() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId, agentId)));
             when(agentRunRepository.countByAgentUserIdAndState(agentId, AgentRunState.RUNNING))
                     .thenReturn((long) new AgentRunProperties().getMaxBusyRunsPerAgent());
@@ -1119,7 +1099,7 @@ class AgentRunServiceImplUnitTest {
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_018"));
-            verify(agentTicketQueryService, never()).findLive(ticketId);
+            verify(agentTicketReader, never()).findLive(organizationId, ticketId);
             verifyNoInteractions(agentRunTicketReporter, userAuditRecorder);
         }
 
@@ -1142,7 +1122,7 @@ class AgentRunServiceImplUnitTest {
                     .thenReturn(Optional.of(AgentPlanVersion.builder().id(planId).runId(planRun.getId())
                             .repositoryFullName(RELEASED_REPOSITORY).build()));
             when(agentRunRepository.findById(planRun.getId())).thenReturn(Optional.of(planRun));
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
             startsAndReloads(run, Duration.ofHours(8), "Old title", "Old description", planRun.getServedSha256());
 
@@ -1166,7 +1146,7 @@ class AgentRunServiceImplUnitTest {
             when(agentPlanVersionRepository.findById(planId)).thenReturn(Optional.of(AgentPlanVersion.builder()
                     .id(planId).runId(goneRunId).repositoryFullName(RELEASED_REPOSITORY).build()));
             when(agentRunRepository.findById(goneRunId)).thenReturn(Optional.empty());
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
 
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
@@ -1246,7 +1226,7 @@ class AgentRunServiceImplUnitTest {
         void secondStartLosesTheRace_throws409AndMovesNoTicket() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
             workflowsPublished();
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId, agentId)));
             when(agentRunRepository.start(eq(run.getId()), eq(AgentRunState.QUEUED), eq(AgentRunState.RUNNING), eq(NOW),
                     any(), anyString(), anyString(), anyString(), anyString(), anyString(), any())).thenReturn(0);
@@ -1270,7 +1250,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void ticketMovedToDone_cancelsTheRunAndThrows409() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.DONE, organizationId, agentId)));
             endsNow(run.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_TICKET_CLOSED, 1);
 
@@ -1289,7 +1269,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void agentNoLongerAssigned_cancelsTheRunAndThrows409() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.TODO, organizationId, UUID.randomUUID())));
             endsNow(run.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_TICKET_CLOSED, 1);
 
@@ -1307,7 +1287,7 @@ class AgentRunServiceImplUnitTest {
         void ticketDeletedAfterTheFire_cancelsTheRunAndAsksForTheAgentsNextFire() {
             AgentRun run = queuedRun(AgentRunKind.PLAN);
             run.setFiredAt(NOW.minus(Duration.ofMinutes(1)));
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.empty());
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
             endsNow(run.getId(), AgentRunState.CANCELLED, AgentRunConstant.REASON_TICKET_CLOSED, 1);
 
             assertThatThrownBy(() -> service.start(agent(), run.getId(), SESSION_ID, SESSION_URL, null))
@@ -1365,7 +1345,7 @@ class AgentRunServiceImplUnitTest {
 
         private void githubHasThePullRequestFrom(String headBranch) {
             githubHasThePullRequest(headBranch, GITHUB_REPOSITORY);
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
         }
 
@@ -1599,7 +1579,7 @@ class AgentRunServiceImplUnitTest {
         void finish_draftPullRequest_linksItAsOpen() {
             AgentRun run = runningBuild();
             githubHasThePullRequestIn(GithubPullRequestState.DRAFT);
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
             when(agentRunRepository.endAndClear(run.getId(), AgentRunState.SUCCEEDED, null, null,
                     AgentRunConstant.RUNNING_STATES, NOW)).thenReturn(1);
@@ -1708,8 +1688,8 @@ class AgentRunServiceImplUnitTest {
             User agent = agent();
             AgentRun run = runningRunOf(agentId);
             endsAsFailed(run, 1);
-            AgentTicket ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
+            AgentTicketView ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             AgentRunResponse response = new AgentRunResponse(run.getId(), ticketId, agentId, null, AgentRunKind.BUILD,
                     AgentRunState.FAILED, null, SESSION_URL, null, false, REASON, run.getCreatedAt(), null, null, NOW, null, null);
@@ -1799,7 +1779,7 @@ class AgentRunServiceImplUnitTest {
             User agent = agent();
             AgentRun run = runningRunOf(agentId);
             endsAsFailed(run, 1);
-            when(agentTicketQueryService.findLive(ticketId))
+            when(agentTicketReader.findLive(organizationId, ticketId))
                     .thenReturn(Optional.of(ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId)));
             when(agentRunRepository.findById(run.getId())).thenReturn(Optional.of(run));
             when(agentRunMapper.toResponse(run, null, null)).thenReturn(new AgentRunResponse(run.getId(), ticketId,
@@ -1821,9 +1801,9 @@ class AgentRunServiceImplUnitTest {
 
         private final UUID planId = UUID.randomUUID();
 
-        private AgentTicket ticketWith(AgentTicketStage status, UUID... assigneeIds) {
-            AgentTicket ticket = ticket(status, organizationId, assigneeIds);
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
+        private AgentTicketView ticketWith(AgentTicketStage status, UUID... assigneeIds) {
+            AgentTicketView ticket = ticket(status, organizationId, assigneeIds);
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
             return ticket;
         }
 
@@ -1865,14 +1845,14 @@ class AgentRunServiceImplUnitTest {
         @Test
         void retry_failedBuildRun_queuesABuildOnTheSameApprovedPlanAndAsksForAFire() {
             User person = person();
-            AgentTicket ticket = ticketWith(AgentTicketStage.TODO, agentId);
+            AgentTicketView ticket = ticketWith(AgentTicketStage.TODO, agentId);
             lastRun(AgentRunKind.BUILD, AgentRunState.FAILED);
             noOpenRun();
             planApproved();
             ownerFires();
             storesTheRun();
 
-            service.retry(person, organizationId, ticket.getBoardId(), ticketId);
+            service.retry(person, organizationId, ticket.boardId(), ticketId);
 
             AgentRun queued = queuedRun();
             assertThat(queued.getKind()).isEqualTo(AgentRunKind.BUILD);
@@ -1896,28 +1876,29 @@ class AgentRunServiceImplUnitTest {
         @Test
         void retry_neitherAdminNorOwnerOfTheRunsAgent_throwsForbiddenAndQueuesNothing() {
             User person = person();
-            AgentTicket ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
+            AgentTicketView ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
             lastRun(AgentRunKind.BUILD, AgentRunState.FAILED);
             ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
             doThrow(refused).when(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
 
-            assertThatThrownBy(() -> service.retry(person, organizationId, ticket.getBoardId(), ticketId))
+            assertThatThrownBy(() -> service.retry(person, organizationId, ticket.boardId(), ticketId))
                     .isSameAs(refused);
             verify(agentRunRepository, never()).saveAndFlush(any());
             verifyNoInteractions(agentTicketLock, applicationEventPublisher);
         }
 
         /**
-         * A retry for a ticket of another organization is refused with a NotFoundException of code KAY_AGW_039 before
-         * the access check runs. No ticket row is locked and no fire is requested.
+         * A retry for a ticket of another organization, which the ticket app reads as unknown in the caller's
+         * organization, is refused with a NotFoundException of code KAY_AGW_039 before the access check runs. No ticket
+         * row is locked and no fire is requested.
          */
         @Test
         void retry_ticketOfAnotherOrganization_throwsNotFoundBeforeTheAccessCheck() {
             User person = person();
-            AgentTicket foreign = ticket(AgentTicketStage.IN_REVIEW, UUID.randomUUID(), agentId);
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(foreign));
+            AgentTicketView foreign = ticket(AgentTicketStage.IN_REVIEW, UUID.randomUUID(), agentId);
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.retry(person, organizationId, foreign.getBoardId(), ticketId))
+            assertThatThrownBy(() -> service.retry(person, organizationId, foreign.boardId(), ticketId))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_039"));
             verifyNoInteractions(userAccessHelper, agentTicketLock, applicationEventPublisher);
@@ -1945,7 +1926,7 @@ class AgentRunServiceImplUnitTest {
          */
         @Test
         void retry_planRunOverTheDailyCap_throwsTooManyRequestsAndQueuesNothing() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.TODO, agentId);
+            AgentTicketView ticket = ticketWith(AgentTicketStage.TODO, agentId);
             lastRun(AgentRunKind.PLAN, AgentRunState.FAILED);
             noOpenRun();
             ownerFires();
@@ -1955,7 +1936,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.findFirstByTicketIdAndKindAndCreatedAtAfterOrderByCreatedAtAsc(ticketId,
                     AgentRunKind.PLAN, since)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoardId(), ticketId))
+            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.boardId(), ticketId))
                     .isInstanceOf(TooManyRequestsException.class);
             verify(agentRunRepository, never()).saveAndFlush(any());
             verifyNoInteractions(applicationEventPublisher);
@@ -1968,12 +1949,12 @@ class AgentRunServiceImplUnitTest {
          */
         @Test
         void retry_buildRunWhosePlanLostItsApproval_throwsConflictAndQueuesNothing() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.TODO, agentId);
+            AgentTicketView ticket = ticketWith(AgentTicketStage.TODO, agentId);
             lastRun(AgentRunKind.BUILD, AgentRunState.FAILED);
             noOpenRun();
             when(agentPlanReader.findApproved(planId)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoardId(), ticketId))
+            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.boardId(), ticketId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_023"));
             verify(agentRunRepository, never()).saveAndFlush(any());
@@ -1986,12 +1967,12 @@ class AgentRunServiceImplUnitTest {
          */
         @Test
         void retry_openRunOnTheTicket_throwsConflictAndQueuesNothing() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.TODO, agentId);
+            AgentTicketView ticket = ticketWith(AgentTicketStage.TODO, agentId);
             lastRun(AgentRunKind.BUILD, AgentRunState.FAILED);
             when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES))
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoardId(), ticketId))
+            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.boardId(), ticketId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_016"));
             verify(agentRunRepository, never()).saveAndFlush(any());
@@ -2003,11 +1984,11 @@ class AgentRunServiceImplUnitTest {
          */
         @Test
         void retry_lastRunSucceeded_throwsConflictAndQueuesNothing() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
+            AgentTicketView ticket = ticketWith(AgentTicketStage.IN_REVIEW, agentId);
             lastRun(AgentRunKind.BUILD, AgentRunState.SUCCEEDED);
             noOpenRun();
 
-            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoardId(), ticketId))
+            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.boardId(), ticketId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_023"));
             verify(agentRunRepository, never()).saveAndFlush(any());
@@ -2020,12 +2001,12 @@ class AgentRunServiceImplUnitTest {
          */
         @Test
         void retry_agentNoLongerAssigned_throwsValidationAndQueuesNothing() {
-            AgentTicket ticket = ticketWith(AgentTicketStage.TODO);
+            AgentTicketView ticket = ticketWith(AgentTicketStage.TODO);
             lastRun(AgentRunKind.BUILD, AgentRunState.FAILED);
             noOpenRun();
             planApproved();
 
-            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.getBoardId(), ticketId))
+            assertThatThrownBy(() -> service.retry(person(), organizationId, ticket.boardId(), ticketId))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_011"));
             verifyNoInteractions(agentRoutineService);
@@ -2051,9 +2032,9 @@ class AgentRunServiceImplUnitTest {
     class CancelByUser {
 
         private UUID boardOfTheTicket() {
-            AgentTicket ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
-            return ticket.getBoardId();
+            AgentTicketView ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
+            return ticket.boardId();
         }
 
         private AgentRun storedRun(AgentRunState state) {
@@ -2318,11 +2299,11 @@ class AgentRunServiceImplUnitTest {
             return plan;
         }
 
-        private AgentPlanVersionView planOnLockedTicket(PlanReviewState state, int versionNumber, AgentTicket ticket) {
+        private AgentPlanVersionView planOnLockedTicket(PlanReviewState state, int versionNumber, AgentTicketView ticket) {
             AgentPlanVersionView plan = version(planId, state, versionNumber);
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
             when(agentPlanReader.find(planId)).thenReturn(Optional.of(plan));
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
             return plan;
         }
 
@@ -2405,8 +2386,9 @@ class AgentRunServiceImplUnitTest {
             ownerFiresAndRunIsStored();
             when(fileScopeOverlap.findOverlap(any(AgentPlanVersion.class)))
                     .thenReturn(Optional.of(new FileScopeOverlap.Overlap(otherTicketId, List.of(SHARED_PATH))));
-            when(agentTicketQueryService.findLive(otherTicketId))
-                    .thenReturn(Optional.of(AgentTicket.builder().id(otherTicketId).key("KZN-3").build()));
+            when(agentTicketReader.findLive(organizationId, otherTicketId)).thenReturn(Optional.of(
+                    new AgentTicketView(otherTicketId, "KZN-3", TITLE, null, AgentTicketStage.IN_PROGRESS, false,
+                            UUID.randomUUID(), organizationId)));
 
             service.queueAfterDecision(organizationId, ticketId, planId);
 
@@ -2586,7 +2568,7 @@ class AgentRunServiceImplUnitTest {
         private final UUID planId = UUID.randomUUID();
         private AgentPlanVersionView plan;
 
-        private void planOnLockedTicket(PlanReviewState state, AgentTicket ticket) {
+        private void planOnLockedTicket(PlanReviewState state, AgentTicketView ticket) {
             AgentPlanVersion row = AgentPlanVersion.builder()
                     .id(planId)
                     .organizationId(organizationId)
@@ -2601,7 +2583,7 @@ class AgentRunServiceImplUnitTest {
                     List.of(decision));
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
             when(agentPlanReader.find(planId)).thenReturn(Optional.of(plan));
-            lenient().when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
+            lenient().when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
         }
 
         private void newestWithoutBuildOrOpenRun() {
@@ -2756,10 +2738,10 @@ class AgentRunServiceImplUnitTest {
             AgentRun run = runningPlan();
             kayaLists("github.com/korurlabs/sandbox", RepositoryStatus.ACTIVE);
             githubInstallationLists("KorurLabs/Other", "KorurLabs/Sandbox");
-            AgentTicket ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
+            AgentTicketView ticket = ticket(AgentTicketStage.IN_PROGRESS, organizationId, agentId);
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
             when(agentRunRepository.findStateById(run.getId())).thenReturn(Optional.of(AgentRunState.RUNNING));
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
             when(agentPlanReader.findLatest(ticketId)).thenReturn(Optional.empty());
             PlanVersion planVersion = PlanVersion.builder().id(UUID.randomUUID()).planId(UUID.randomUUID())
                     .number(1).content(CONTENT).build();
@@ -2907,10 +2889,10 @@ class AgentRunServiceImplUnitTest {
     @Nested
     class StartPlan {
 
-        private AgentTicket lockedTicket(AgentTicketStage status, UUID... assigneeIds) {
-            AgentTicket ticket = ticket(status, organizationId, assigneeIds);
+        private AgentTicketView lockedTicket(AgentTicketStage status, UUID... assigneeIds) {
+            AgentTicketView ticket = ticket(status, organizationId, assigneeIds);
             when(agentTicketLock.lock(any(), eq(ticketId))).thenReturn(true);
-            when(agentTicketQueryService.findLive(ticketId)).thenReturn(Optional.of(ticket));
+            when(agentTicketReader.findLive(organizationId, ticketId)).thenReturn(Optional.of(ticket));
             return ticket;
         }
 
@@ -2925,11 +2907,11 @@ class AgentRunServiceImplUnitTest {
         @Test
         void startPlan_neitherAdminNorOwnerOfTheAgent_throwsForbiddenAndQueuesNothing() {
             User person = person();
-            AgentTicket ticket = lockedTicket(AgentTicketStage.TODO, agentId);
+            AgentTicketView ticket = lockedTicket(AgentTicketStage.TODO, agentId);
             ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
             doThrow(refused).when(userAccessHelper).requireAdminOrAgentOwner(person, organizationId, List.of(agentId));
 
-            assertThatThrownBy(() -> service.startPlan(person, organizationId, ticket.getBoardId(), ticketId, agentId))
+            assertThatThrownBy(() -> service.startPlan(person, organizationId, ticket.boardId(), ticketId, agentId))
                     .isSameAs(refused);
             verify(agentRunRepository, never()).saveAndFlush(any());
             verifyNoInteractions(agentRoutineService, applicationEventPublisher);
@@ -2943,7 +2925,7 @@ class AgentRunServiceImplUnitTest {
         @Test
         void startPlan_assignedAgentOnTodoTicket_queuesAPlanRunAndAsksForAFire() {
             User person = person();
-            AgentTicket ticket = lockedTicket(AgentTicketStage.TODO, agentId);
+            AgentTicketView ticket = lockedTicket(AgentTicketStage.TODO, agentId);
             ownerFires();
             when(agentPlanReader.hasApproved(ticketId)).thenReturn(false);
             when(agentRunRepository.existsByTicketIdAndStateIn(ticketId, AgentRunConstant.OPEN_STATES)).thenReturn(false);
@@ -2952,7 +2934,7 @@ class AgentRunServiceImplUnitTest {
             when(agentRunRepository.saveAndFlush(any(AgentRun.class)))
                     .thenAnswer((InvocationOnMock invocation) -> invocation.getArgument(0));
 
-            service.startPlan(person, organizationId, ticket.getBoardId(), ticketId, agentId);
+            service.startPlan(person, organizationId, ticket.boardId(), ticketId, agentId);
 
             ArgumentCaptor<AgentRun> stored = ArgumentCaptor.forClass(AgentRun.class);
             verify(agentRunRepository).saveAndFlush(stored.capture());
@@ -2969,10 +2951,10 @@ class AgentRunServiceImplUnitTest {
          */
         @Test
         void startPlan_ticketNotInTodo_answersConflictAndQueuesNothing() {
-            AgentTicket ticket = lockedTicket(AgentTicketStage.IN_REVIEW, agentId);
+            AgentTicketView ticket = lockedTicket(AgentTicketStage.IN_REVIEW, agentId);
             ownerFires();
 
-            assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.getBoardId(), ticketId,
+            assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.boardId(), ticketId,
                     agentId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_031"));
@@ -2985,11 +2967,11 @@ class AgentRunServiceImplUnitTest {
          */
         @Test
         void startPlan_ticketHasAnApprovedPlan_answersConflictAndQueuesNothing() {
-            AgentTicket ticket = lockedTicket(AgentTicketStage.TODO, agentId);
+            AgentTicketView ticket = lockedTicket(AgentTicketStage.TODO, agentId);
             ownerFires();
             when(agentPlanReader.hasApproved(ticketId)).thenReturn(true);
 
-            assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.getBoardId(), ticketId,
+            assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.boardId(), ticketId,
                     agentId))
                     .isInstanceOfSatisfying(ConflictException.class, (ConflictException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_032"));
@@ -3002,9 +2984,9 @@ class AgentRunServiceImplUnitTest {
          */
         @Test
         void startPlan_userIsNotAnAssignedAgent_answersUnprocessableAndQueuesNothing() {
-            AgentTicket ticket = lockedTicket(AgentTicketStage.TODO);
+            AgentTicketView ticket = lockedTicket(AgentTicketStage.TODO);
 
-            assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.getBoardId(), ticketId,
+            assertThatThrownBy(() -> service.startPlan(person(), organizationId, ticket.boardId(), ticketId,
                     agentId))
                     .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo("KAY_AGW_011"));

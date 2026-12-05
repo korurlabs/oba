@@ -14,10 +14,8 @@ import lombok.RequiredArgsConstructor;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.listener.AgentRunListenerLogConstant;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.event.SessionUpdatedEvent;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
@@ -25,6 +23,8 @@ import com.korur.oba.apps.kaya.session.service.SessionService;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 
 /**
  * Links the ticket of a running agent run to the session that records it, once a batch of that session has
@@ -49,7 +49,7 @@ public class AgentRunSessionListener {
     private final SessionQueryService sessionQueryService;
     private final SessionService sessionService;
     private final AgentRunRepository agentRunRepository;
-    private final AgentTicketQueryService agentTicketQueryService;
+    private final AgentTicketReader agentTicketReader;
     private final LoggingService loggingService;
 
     /**
@@ -78,12 +78,9 @@ public class AgentRunSessionListener {
     private void linkTickets(SessionUpdatedEvent event, SessionRemoteLinkProjection link) {
         for (AgentRun run : agentRunRepository.findAllByOrganizationIdAndAgentUserIdAndSessionIdAndState(
                 event.organizationId(), link.getUserId(), link.getRemoteSessionId(), AgentRunState.RUNNING)) {
-            if (run.getTicketId() == null) {
-                continue;
-            }
-            agentTicketQueryService.findLive(run.getTicketId())
-                    .ifPresent((AgentTicket ticket) -> sessionService.linkAgentRunTicket(event.organizationId(),
-                            event.sessionId(), ticket.getKey()));
+            agentTicketReader.findLive(event.organizationId(), run.getTicketId())
+                    .ifPresent((AgentTicketView ticket) -> sessionService.linkAgentRunTicket(event.organizationId(),
+                            event.sessionId(), ticket.key()));
         }
     }
 }

@@ -1,7 +1,6 @@
 package com.korur.oba.apps.kazan.ticket.listener;
 
 // 1. Framework-level
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
@@ -18,7 +17,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -28,17 +26,12 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.board.entity.Board;
-import com.korur.oba.apps.kazan.ticket.entity.Ticket;
-import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
-import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
-import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentTicketAssignedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
 import com.korur.oba.shrine.identity.enums.UserKind;
@@ -47,11 +40,6 @@ import com.korur.oba.shrine.identity.enums.UserKind;
 class TicketAgentRoutineListenerUnitTest {
 
     private static final String TICKET_KEY = "KZN-311";
-    private static final String TICKET_TITLE = "Export the invoices";
-    private static final String TICKET_DESCRIPTION = "Every invoice of the month as one file.";
-
-    @Mock
-    private TicketQueryService ticketQueryService;
 
     @Mock
     private AgentTicketChangePublisher agentTicketChangePublisher;
@@ -64,23 +52,11 @@ class TicketAgentRoutineListenerUnitTest {
 
     private final UUID organizationId = UUID.randomUUID();
     private final UUID ticketId = UUID.randomUUID();
-    private final UUID boardId = UUID.randomUUID();
-    private Ticket ticket;
-
-    @BeforeEach
-    void setUp() {
-        Board board = Board.builder().build();
-        board.setId(boardId);
-        ticket = Ticket.builder().key(TICKET_KEY).title(TICKET_TITLE).description(TICKET_DESCRIPTION)
-                .status(TicketStatus.TODO).board(board).build();
-        ticket.setId(ticketId);
-        lenient().when(ticketQueryService.getEntityById(ticketId)).thenReturn(ticket);
-    }
 
     /**
      * Every agent among the added assignees is published, in the order added, as one agent ticket assigned event with
-     * the ticket's board, key, title and description, the TODO stage and the HUMAN actor kind, and the person among
-     * them gets no event.
+     * the ticket and the HUMAN actor kind, and the person among them gets no event. Agent work reads the ticket
+     * itself, so the event carries no ticket fields.
      */
     @Test
     void onTicketAssigneesAdded_everyAddedAgent_isPublishedInOrderWithTheTicketAndTheActorKind() {
@@ -92,22 +68,21 @@ class TicketAgentRoutineListenerUnitTest {
                 List.of(agentId, otherAgentId), UserKind.HUMAN));
 
         InOrder order = inOrder(applicationEventPublisher);
-        order.verify(applicationEventPublisher).publishEvent(assigned(agentId, AgentTicketStage.TODO, UserKind.HUMAN));
-        order.verify(applicationEventPublisher)
-                .publishEvent(assigned(otherAgentId, AgentTicketStage.TODO, UserKind.HUMAN));
+        order.verify(applicationEventPublisher).publishEvent(assigned(agentId, UserKind.HUMAN));
+        order.verify(applicationEventPublisher).publishEvent(assigned(otherAgentId, UserKind.HUMAN));
         order.verifyNoMoreInteractions();
     }
 
     // People are the usual assignees, so assigning only people must cost the ticket change nothing.
     /**
-     * When only people are added, the listener neither reads the ticket nor publishes an event.
+     * When only people are added, the listener publishes no event.
      */
     @Test
-    void onTicketAssigneesAdded_onlyPeopleAdded_readsAndPublishesNothing() {
+    void onTicketAssigneesAdded_onlyPeopleAdded_publishesNothing() {
         listener.onTicketAssigneesAdded(added(List.of(UUID.randomUUID(), UUID.randomUUID()), List.of(),
                 UserKind.HUMAN));
 
-        verifyNoInteractions(ticketQueryService, applicationEventPublisher);
+        verifyNoInteractions(applicationEventPublisher);
     }
 
     /**
@@ -119,21 +94,7 @@ class TicketAgentRoutineListenerUnitTest {
 
         listener.onTicketAssigneesAdded(added(List.of(agentId), List.of(agentId), UserKind.AGENT));
 
-        verify(applicationEventPublisher).publishEvent(assigned(agentId, AgentTicketStage.TODO, UserKind.AGENT));
-    }
-
-    /**
-     * An agent added to a ticket in IN_PROGRESS is published with the IN_PROGRESS stage, not TODO, so agent work sees
-     * that the ticket is no longer in TODO.
-     */
-    @Test
-    void onTicketAssigneesAdded_ticketOutOfTodo_publishesItAsNotInTodo() {
-        UUID agentId = UUID.randomUUID();
-        ticket.setStatus(TicketStatus.IN_PROGRESS);
-
-        listener.onTicketAssigneesAdded(added(List.of(agentId), List.of(agentId), UserKind.HUMAN));
-
-        verify(applicationEventPublisher).publishEvent(assigned(agentId, AgentTicketStage.IN_PROGRESS, UserKind.HUMAN));
+        verify(applicationEventPublisher).publishEvent(assigned(agentId, UserKind.AGENT));
     }
 
     // Refused agent work must refuse the ticket change, so the refusal reaches the ticket service unchanged.
@@ -152,8 +113,7 @@ class TicketAgentRoutineListenerUnitTest {
     }
 
     /**
-     * Removed assignees are published as one agent ticket unassigned event that lists every removed user, without
-     * reading the ticket.
+     * Removed assignees are published as one agent ticket unassigned event that lists every removed user.
      */
     @Test
     void onTicketAssigneesRemoved_publishesEveryRemovedUser() {
@@ -164,7 +124,6 @@ class TicketAgentRoutineListenerUnitTest {
 
         verify(applicationEventPublisher).publishEvent(new AgentTicketUnassignedEvent(organizationId, ticketId,
                 removed));
-        verifyNoInteractions(ticketQueryService);
     }
 
     /**
@@ -219,8 +178,7 @@ class TicketAgentRoutineListenerUnitTest {
                 UUID.randomUUID(), actorKind);
     }
 
-    private AgentTicketAssignedEvent assigned(UUID assigneeUserId, AgentTicketStage stage, UserKind actorKind) {
-        return new AgentTicketAssignedEvent(organizationId, boardId, ticketId, TICKET_KEY, TICKET_TITLE,
-                TICKET_DESCRIPTION, stage, assigneeUserId, actorKind);
+    private AgentTicketAssignedEvent assigned(UUID assigneeUserId, UserKind actorKind) {
+        return new AgentTicketAssignedEvent(organizationId, ticketId, assigneeUserId, actorKind);
     }
 }

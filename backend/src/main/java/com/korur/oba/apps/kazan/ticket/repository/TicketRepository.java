@@ -18,6 +18,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.milestone.dto.projection.MilestoneTicketCountProjection;
+import com.korur.oba.apps.kazan.ticket.dto.projection.AgentTicketProjection;
 import com.korur.oba.apps.kazan.ticket.dto.projection.LeaderboardTicketProjection;
 import com.korur.oba.apps.kazan.ticket.dto.projection.SprintListRootProjection;
 import com.korur.oba.apps.kazan.ticket.dto.projection.StaleBacklogTicketProjection;
@@ -467,17 +468,45 @@ public interface TicketRepository extends SoftDeleteRepository<Ticket, UUID>,
                                                        @Param("boardIds") Collection<UUID> boardIds);
 
     /**
-     * Locks the row of a ticket that is not deleted until the transaction ends. A writer that changes a
-     * ticket together with rows that hang off it, such as its agent runs, takes this lock before it
-     * touches those rows, the order a ticket update keeps, so the two never wait on each other.
+     * Locks the row of a ticket that is not deleted until the transaction ends. Agent work takes this
+     * lock before it touches the rows that hang off a ticket, such as its agent runs, the order a ticket
+     * update keeps, so the two never wait on each other. Only the ticket's row is locked, not its board's.
      *
-     * @param ticketId the ticket to lock
-     * @return the ticket ID, or empty when the ticket does not exist or is deleted
+     * @param ticketId       the ticket to lock
+     * @param organizationId the organization the ticket's board must belong to
+     * @return the ticket ID, or empty when the ticket does not exist in the organization or is deleted
      */
     @Query(value = """
-            SELECT id FROM kazan.tickets
-            WHERE id = :ticketId AND deleted = FALSE
-            FOR UPDATE
+            SELECT t.id FROM kazan.tickets t
+            JOIN kazan.boards b ON b.id = t.board_id
+            WHERE t.id = :ticketId AND t.deleted = FALSE AND b.organization_id = :organizationId
+            FOR UPDATE OF t
             """, nativeQuery = true)
-    Optional<UUID> lockById(@Param("ticketId") UUID ticketId);
+    Optional<UUID> lockByIdAndOrganizationId(@Param("ticketId") UUID ticketId,
+                                             @Param("organizationId") UUID organizationId);
+
+    /**
+     * Finds tickets of one organization with the fields agent work reads, deleted ones included, so the
+     * runs of a deleted ticket still name it. Uses a native query to bypass the Hibernate @SoftDelete
+     * filter, and reads the rows as they are now, not as an entity loaded earlier holds them.
+     *
+     * @param ticketIds      IDs of the tickets; must not be empty
+     * @param organizationId the organization the tickets' boards must belong to
+     * @return the tickets found; a ticket of another organization is left out
+     */
+    @Query(value = """
+            SELECT t.id AS id,
+                   t.key AS key,
+                   t.title AS title,
+                   t.description AS description,
+                   CAST(t.status AS text) AS status,
+                   t.deleted AS deleted,
+                   t.board_id AS boardId,
+                   b.organization_id AS organizationId
+            FROM kazan.tickets t
+            JOIN kazan.boards b ON b.id = t.board_id
+            WHERE t.id IN (:ticketIds) AND b.organization_id = :organizationId
+            """, nativeQuery = true)
+    List<AgentTicketProjection> findAgentTickets(@Param("ticketIds") Collection<UUID> ticketIds,
+                                                 @Param("organizationId") UUID organizationId);
 }

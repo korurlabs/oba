@@ -51,7 +51,6 @@ import com.korur.oba.apps.kazan.project.repository.ProjectRepository;
 import com.korur.oba.apps.kazan.sprint.helper.SprintLifecycleHelper;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -89,9 +88,6 @@ class BoardHelperUnitTest {
 
     @Mock
     private TicketHelper ticketHelper;
-
-    @Mock
-    private AgentTicketChangePublisher agentTicketChangePublisher;
 
     @Mock
     private BoardMemberQueryService boardMemberQueryService;
@@ -134,10 +130,6 @@ class BoardHelperUnitTest {
             verify(ticketRepository).restoreAllByBoardId(boardId);
         }
 
-        /**
-         * Restoring a board with a deleted ticket restores the ticket's children through the ticket helper and only
-         * then publishes the ticket as restored, so agent work hears of it with its assignees back.
-         */
         @Test
         void withDeletedTickets_delegatesRestoreTicketChildrenToTicketHelper() {
             // Arrange
@@ -165,10 +157,7 @@ class BoardHelperUnitTest {
             boardHelper.restoreBoardChildren(boardId);
 
             // Assert
-            // The ticket's assignees come back with its children, so agent work hears of it only after them.
-            InOrder order = inOrder(ticketHelper, agentTicketChangePublisher);
-            order.verify(ticketHelper).restoreTicketChildren(ticketId);
-            order.verify(agentTicketChangePublisher).publishRestored(List.of(ticketId));
+            verify(ticketHelper).restoreTicketChildren(ticketId);
         }
     }
 

@@ -6,7 +6,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
@@ -256,16 +255,6 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     @Override
     public Optional<Ticket> findEntityById(UUID ticketId) {
         return ticketRepository.findById(ticketId);
-    }
-
-    /**
-     * Runs in the caller's read-write transaction because PostgreSQL refuses FOR UPDATE inside the
-     * read-only transaction of this class.
-     */
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean lockForUpdate(UUID ticketId) {
-        return ticketRepository.lockById(ticketId).isPresent();
     }
 
     @Override

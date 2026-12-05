@@ -60,7 +60,6 @@ import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
-import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -103,8 +102,6 @@ class TicketServiceImplUnitAgentTest {
     private UserQueryService agentUserQueryService;
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
-    @Mock
-    private AgentTicketChangePublisher agentTicketChangePublisher;
 
     private TicketServiceImpl ticketService;
 
@@ -140,7 +137,6 @@ class TicketServiceImplUnitAgentTest {
                 mock(MilestoneValidator.class),
                 ticketMapper,
                 mock(TicketHelper.class),
-                agentTicketChangePublisher,
                 new TicketStatusNormalizer(loggingService),
                 new TicketTypeNormalizer(loggingService),
                 userQueryService,
@@ -441,61 +437,6 @@ class TicketServiceImplUnitAgentTest {
         verifyNoInteractions(agentUserQueryService, applicationEventPublisher);
     }
 
-    // Agent work keeps a copy of the ticket's title, description and status, so a change to any of them
-    // has to reach it.
-    /**
-     * A person's update that changes the ticket's title hands the ticket to the agent ticket change publisher, so the
-     * copy kept by agent work gets the new title.
-     */
-    @Test
-    void updateTicket_personChangesTheTitle_publishesTheAgentTicketChange() {
-        Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
-        TicketUpdateRequest request = textRequest("Sharper title", null);
-        doAnswer((InvocationOnMock invocation) -> {
-            ticket.setTitle("Sharper title");
-            return null;
-        }).when(ticketMapper).updateEntity(ticket, request);
-
-        ticketService.updateTicket(person, organizationId, boardId, ticket.getId(), request);
-
-        verify(agentTicketChangePublisher).publishIfAgentAssigned(ticket);
-    }
-
-    /**
-     * A person's update that moves the ticket from IN_PROGRESS to IN_REVIEW hands the ticket to the agent ticket change
-     * publisher, so the copy kept by agent work gets the new status.
-     */
-    @Test
-    void updateTicket_personChangesTheStatus_publishesTheAgentTicketChange() {
-        Ticket ticket = storedTicket(TicketStatus.IN_PROGRESS);
-        TicketUpdateRequest request = updateRequest(TicketStatus.IN_REVIEW, null, null);
-        doAnswer((InvocationOnMock invocation) -> {
-            ticket.setStatus(TicketStatus.IN_REVIEW);
-            return null;
-        }).when(ticketMapper).updateEntity(ticket, request);
-
-        ticketService.updateTicket(person, organizationId, boardId, ticket.getId(), request);
-
-        verify(agentTicketChangePublisher).publishIfAgentAssigned(ticket);
-    }
-
-    /**
-     * An update that only resends the existing assignee, with the title, description and status unchanged, never calls
-     * the agent ticket change publisher.
-     */
-    @Test
-    void updateTicket_titleDescriptionAndStatusUnchanged_publishesNoAgentTicketChange() {
-        Ticket ticket = storedTicket(TicketStatus.TODO);
-        User kept = user(UserKind.HUMAN);
-        ticket.getAssignees().add(TicketAssignee.builder()
-                .ticket(ticket).user(kept).build());
-
-        ticketService.updateTicket(person, organizationId, boardId, ticket.getId(),
-                updateRequest(null, List.of(kept.getId()), null));
-
-        verifyNoInteractions(agentTicketChangePublisher);
-    }
-
     @Test
     void updateTicket_assigneesUnchanged_publishesNothing() {
         Ticket ticket = storedTicket(TicketStatus.TODO);
@@ -591,8 +532,8 @@ class TicketServiceImplUnitAgentTest {
     // ---------- move for an agent run ----------
 
     /**
-     * A sprint ticket in TODO, a status the run may move it from, moves to IN_PROGRESS: the call returns true, and the
-     * ticket is saved before the agent ticket change is published.
+     * A sprint ticket in TODO, a status the run may move it from, moves to IN_PROGRESS: the call returns true and the
+     * ticket is saved.
      */
     @Test
     void moveForAgentRun_sprintTicketInALeftStatus_movesAndSaves() {
@@ -603,15 +544,13 @@ class TicketServiceImplUnitAgentTest {
 
         assertThat(moved).isTrue();
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
-        InOrder order = inOrder(ticketRepository, agentTicketChangePublisher);
-        order.verify(ticketRepository).save(ticket);
-        order.verify(agentTicketChangePublisher).publishIfAgentAssigned(ticket);
+        verify(ticketRepository).save(ticket);
     }
 
     // A person moved the ticket meanwhile; the run does not undo that.
     /**
      * A sprint ticket in WAITING_FOR_THIRD_PARTY, which is not among the statuses the run may move it from, keeps its
-     * status: the call returns false, nothing is saved and no agent ticket change is published.
+     * status: the call returns false and nothing is saved.
      */
     @Test
     void moveForAgentRun_statusNotAmongTheLeftOnes_keepsItAndSavesNothing() {
@@ -623,7 +562,6 @@ class TicketServiceImplUnitAgentTest {
         assertThat(moved).isFalse();
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.WAITING_FOR_THIRD_PARTY);
         verify(ticketRepository, never()).save(any(Ticket.class));
-        verifyNoInteractions(agentTicketChangePublisher);
     }
 
     /**

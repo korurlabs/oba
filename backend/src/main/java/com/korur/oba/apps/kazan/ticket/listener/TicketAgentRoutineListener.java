@@ -13,23 +13,21 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
 import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
-import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
-import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
-import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentTicketAssignedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
 
 /**
  * Tells agent work how a ticket changes, so an agent starts and stops on the ticket while Kazan knows
  * nothing of agent runs: an added assignee, a removed assignee, a move to DONE and a delete are each
- * published again as an agent ticket event that names what agent work needs, the ticket's text included.
+ * published again as an agent ticket event that names the ticket and the agents. Agent work reads the
+ * ticket itself through {@link com.korur.oba.shrine.agent.service.AgentTicketReader}, which
+ * {@link com.korur.oba.apps.kazan.ticket.helper.KazanAgentTicketReader} answers in the same transaction.
  *
  * Each handler runs inside the transaction of the ticket change and publishes synchronously, and agent work
  * listens synchronously as well, so its work and the change commit or roll back together: refused work (an
@@ -38,34 +36,26 @@ import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
  * before an added agent's work starts.
  *
  * Only the agents among the added assignees are passed on, as the ticket change told them, so an assignment
- * of people, the usual one, reads and publishes nothing. Agent work still decides whether an agent may start.
+ * of people, the usual one, publishes nothing. Agent work still decides whether an agent may start.
  * Every removed assignee is passed on without a lookup: agent work ignores the ones it does not know.
  */
 @Component
 @RequiredArgsConstructor
 public class TicketAgentRoutineListener {
 
-    private final TicketQueryService ticketQueryService;
     private final AgentTicketChangePublisher agentTicketChangePublisher;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
-     * Publishes one assignment for every added agent, in the order the change named them, with the ticket's
-     * board, key, text and stage. The ticket is read only when an agent was added.
+     * Publishes one assignment for every added agent, in the order the change named them.
      *
      * @param event the assignment, before its commit
      */
     @EventListener
     public void onTicketAssigneesAdded(TicketAssigneesAddedEvent event) {
-        if (event.addedAgentUserIds().isEmpty()) {
-            return;
-        }
-        Ticket ticket = ticketQueryService.getEntityById(event.ticketId());
-        AgentTicketStage stage = AgentTicketStageMapper.toStage(ticket.getStatus());
         for (UUID userId : event.addedAgentUserIds()) {
             applicationEventPublisher.publishEvent(new AgentTicketAssignedEvent(event.organizationId(),
-                    ticket.getBoard().getId(), ticket.getId(), ticket.getKey(), ticket.getTitle(),
-                    ticket.getDescription(), stage, userId, event.actorKind()));
+                    event.ticketId(), userId, event.actorKind()));
         }
     }
 

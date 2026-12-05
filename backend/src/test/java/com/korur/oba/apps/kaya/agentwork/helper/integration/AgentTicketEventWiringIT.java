@@ -18,8 +18,8 @@ import java.util.concurrent.ExecutorService;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
-import com.korur.oba.shrine.agent.event.AgentTicketLockRequestedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUpdateRequestedEvent;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.AgentProvider;
 
@@ -30,14 +30,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Agent work changes a ticket's runs, plans and pull requests without touching the ticket app's tables: it
- * asks the ticket app for the ticket's row lock and for moves and comments through events, and relies on the
- * ticket app handling them at once, in the caller's thread and transaction. The lock has to hold until the run
- * change ends, or a person's change of the ticket and the run change lock in opposite orders; a report has to
- * commit or roll back with the run change, or a refused run change still leaves its comment on the ticket.
+ * asks the ticket app for the ticket's row lock through
+ * {@link com.korur.oba.shrine.agent.service.AgentTicketReader#lockLive} and for moves and comments through
+ * events, and relies on the ticket app handling both at once, in the caller's thread and transaction. The lock
+ * has to hold until the run change ends, or a person's change of the ticket and the run change lock in opposite
+ * orders; a report has to commit or roll back with the run change, or a refused run change still leaves its
+ * comment on the ticket.
  *
- * These tests publish the events the way agent work does, on the real application and database, and read the
- * outcome from the database. A handler that is missing, runs on another thread or opens a transaction of its
- * own fails them.
+ * These tests take the lock and publish the events the way agent work does, on the real application and
+ * database, and read the outcome from the database. A handler that is missing, runs on another thread or opens
+ * a transaction of its own fails them.
  */
 class AgentTicketEventWiringIT extends AbstractAgentRunIT {
 
@@ -46,6 +48,9 @@ class AgentTicketEventWiringIT extends AbstractAgentRunIT {
 
     @Autowired
     private ApplicationEventPublisher applicationEventPublisher;
+
+    @Autowired
+    private AgentTicketReader agentTicketReader;
 
     private UUID organizationId;
     private String agentId;
@@ -59,16 +64,16 @@ class AgentTicketEventWiringIT extends AbstractAgentRunIT {
     }
 
     /**
-     * A lock request published inside a transaction that stays open locks the ticket row: another session's NOWAIT lock
-     * fails with 55P03 while that transaction is open and succeeds once it has ended, so a person's change of the
+     * The ticket app's lock taken inside a transaction that stays open locks the ticket row: another session's NOWAIT
+     * lock fails with 55P03 while that transaction is open and succeeds once it has ended, so a person's change of the
      * ticket and the run change never lock in opposite orders.
      */
     @Test
-    void lockRequested_insideTheCallersTransaction_holdsTheTicketRowUntilThatTransactionEnds() throws Exception {
+    void lockLive_insideTheCallersTransaction_holdsTheTicketRowUntilThatTransactionEnds() throws Exception {
         ExecutorService executor = pool(0);
         try {
-            Holder caller = hold(executor, () -> applicationEventPublisher.publishEvent(
-                    new AgentTicketLockRequestedEvent(organizationId, UUID.fromString(ticketId))), true);
+            Holder caller = hold(executor,
+                    () -> agentTicketReader.lockLive(organizationId, UUID.fromString(ticketId)), true);
             try {
                 DataAccessException refused = assertThrows(DataAccessException.class, this::lockTicketRowNowait,
                         "another session finds the ticket row locked while the caller's transaction is open");

@@ -162,7 +162,6 @@ class TicketServiceImplUnitMoveTest {
                 mock(MilestoneValidator.class),
                 ticketMapper,
                 ticketHelper,
-                mock(AgentTicketChangePublisher.class),
                 new TicketStatusNormalizer(new LoggingService()),
                 new TicketTypeNormalizer(new LoggingService()),
                 mock(UserQueryService.class),

@@ -1,9 +1,11 @@
 package com.korur.oba.shrine.agent.enums;
 
 /**
- * Where a ticket stands in its workflow, as agent work sees it. Agent work keeps its own copy of the
- * tickets its agents are assigned to and never reads the ticket app, so the stage travels on the agent
- * ticket events. The names match the ticket app's statuses one to one; the ticket app maps them by name.
+ * Where a ticket stands in its workflow, as agent work sees it. Agent work never imports the ticket app, so
+ * it reads the stage on {@link com.korur.oba.shrine.agent.dto.AgentTicketView} through
+ * {@link com.korur.oba.shrine.agent.service.AgentTicketReader} and names it when it asks the ticket app to
+ * move a ticket. The names match the ticket app's statuses one to one; the ticket app maps them by name in
+ * {@link com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper}.
  */
 public enum AgentTicketStage {
 

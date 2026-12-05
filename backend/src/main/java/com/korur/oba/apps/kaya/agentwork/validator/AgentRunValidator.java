@@ -24,7 +24,6 @@ import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowExceptionLogConst
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
@@ -41,6 +40,7 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 
 /**
@@ -201,7 +201,7 @@ public class AgentRunValidator {
      * @return the ticket
      * @throws NotFoundException {@link ExceptionDomainKayaError#AGW_TICKET_NOT_FOUND} naming the ticket
      */
-    public AgentTicket ensureTicketOnBoard(Optional<AgentTicket> ticket, UUID boardId, UUID ticketId) {
+    public AgentTicketView ensureTicketOnBoard(Optional<AgentTicketView> ticket, UUID boardId, UUID ticketId) {
         return ticket.orElseThrow(() -> ticketNotInBoard(boardId, ticketId));
     }
 
@@ -263,7 +263,7 @@ public class AgentRunValidator {
      * @return the ticket
      * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_TICKET_CLOSED} naming the run
      */
-    public AgentTicket ensureTicketOpen(Optional<AgentTicket> ticket, AgentRun run) {
+    public AgentTicketView ensureTicketOpen(Optional<AgentTicketView> ticket, AgentRun run) {
         return ticket.orElseThrow(() -> ticketClosed(run));
     }
 
@@ -360,7 +360,7 @@ public class AgentRunValidator {
      * @throws ConflictException {@link ExceptionDomainKayaError#AGW_RUN_NOT_RUNNING}
      *         naming the run and its stored state
      */
-    public AgentTicket ensureTicketOfRunningRun(Optional<AgentTicket> ticket, AgentRun run) {
+    public AgentTicketView ensureTicketOfRunningRun(Optional<AgentTicketView> ticket, AgentRun run) {
         return ticket.orElseThrow(() -> notRunning(agentRunRepository.findById(run.getId()).orElse(run)));
     }
 

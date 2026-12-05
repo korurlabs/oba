@@ -38,7 +38,6 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
 import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
@@ -47,7 +46,6 @@ import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
-import com.korur.oba.apps.kaya.agentwork.service.AgentTicketQueryService;
 import com.korur.oba.apps.kaya.agentwork.service.AgentWorkQueryService;
 import com.korur.oba.apps.kaya.agentwork.specification.AgentRunSpecification;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
@@ -57,6 +55,8 @@ import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -79,7 +79,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     private final AgentPullRequestRepository agentPullRequestRepository;
     private final AgentRunQueryService agentRunQueryService;
     private final AgentRunMapper agentRunMapper;
-    private final AgentTicketQueryService agentTicketQueryService;
+    private final AgentTicketReader agentTicketReader;
     private final AgentRunValidator agentRunValidator;
     private final UserAccessHelper userAccessHelper;
     private final OrganizationMemberQueryService organizationMemberQueryService;
@@ -91,9 +91,9 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     @Override
     public AgentWorkResponse getAgentWork(User user, UUID organizationId, UUID boardId, UUID ticketId) {
         agentRunValidator.ensureTicketOnBoard(
-                agentTicketQueryService.findLiveOnBoard(organizationId, boardId, ticketId), boardId, ticketId);
+                agentTicketReader.findLiveOnBoard(organizationId, boardId, ticketId), boardId, ticketId);
         List<AgentRun> runs = agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId);
-        List<UUID> assignedAgentIds = agentTicketQueryService.findAssignedAgentIds(ticketId);
+        List<UUID> assignedAgentIds = agentTicketReader.findAssignedAgentIds(organizationId, ticketId);
         userAccessHelper.requireAdminOrAgentOwner(user, organizationId, agentsOf(assignedAgentIds, runs));
         Map<UUID, AgentRunSession> sessions = agentRunSessionLinker.sessionsOf(organizationId, runs);
         Map<UUID, String> agentNames = runAgentReader.agentNamesOf(organizationId, runs);
@@ -135,7 +135,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         Set<UUID> ticketIds = content.stream().map(AgentRun::getTicketId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         Map<UUID, String> agentNames = runAgentReader.agentNamesOf(organizationId, content);
-        Map<UUID, AgentTicket> ticketsById = agentTicketQueryService.findAllByIds(ticketIds);
+        Map<UUID, AgentTicketView> ticketsById = agentTicketReader.findAllByIds(organizationId, ticketIds);
         Map<UUID, AgentRunSession> sessions = agentRunSessionLinker.sessionsOf(organizationId, content);
         Map<UUID, List<AgentPullRequest>> pullRequestsByTicket = ticketIds.isEmpty() ? Map.of()
                 : agentPullRequestRepository.findAllByTicketIdIn(ticketIds).stream()
@@ -143,7 +143,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
         return runs.map((AgentRun run) -> {
             // A run whose ticket row was removed has no ticket id; the immutable maps refuse a null key.
             UUID ticketId = run.getTicketId();
-            AgentTicket ticket = ticketId == null ? null : ticketsById.get(ticketId);
+            AgentTicketView ticket = ticketId == null ? null : ticketsById.get(ticketId);
             List<AgentPullRequest> ticketPullRequests = ticketId == null ? List.of()
                     : pullRequestsByTicket.getOrDefault(ticketId, List.of());
             return agentRunMapper.toListResponse(run, agentNames.get(run.getAgentUserId()), ticket,

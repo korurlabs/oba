@@ -18,7 +18,6 @@ import com.korur.oba.apps.kaya.agentwork.support.AbstractAgentRunIT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.times;
@@ -95,11 +94,10 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
 
     // Deleting a sprint with its tickets ends the agents' work on them as a single ticket delete does.
     /**
-     * Deleting a sprint together with its tickets cancels the fired run of its ticket with the reason TICKET_DELETED
-     * and soft-deletes Kaya's copy of the ticket: the row stays and its deleted_at is set.
+     * Deleting a sprint together with its tickets cancels the fired run of its ticket with the reason TICKET_DELETED.
      */
     @Test
-    void deleteSprint_withItsTickets_cancelsTheRunAsTicketDeletedAndSoftDeletesKayasCopy() throws Exception {
+    void deleteSprint_withItsTickets_cancelsTheRunAsTicketDeleted() throws Exception {
         String ticketId = createTicket(agentId);
         String runId = runIdOf(ticketId, agentId);
         awaitFired(runId);
@@ -109,12 +107,11 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
                 .andExpect(status().is2xxSuccessful());
 
         assertCancelled(runId, "TICKET_DELETED");
-        assertTrue(agentTicketDeleted(ticketId));
     }
 
     /**
      * Deleting a board together with its tickets cancels the fired runs of a parent ticket and of its sub-ticket, each
-     * assigned to its own agent, with the reason TICKET_DELETED, and marks Kaya's copies of both tickets deleted.
+     * assigned to its own agent, with the reason TICKET_DELETED.
      */
     @Test
     void deleteBoard_withItsTicketsAndSubTickets_cancelsEveryRunAsTicketDeleted() throws Exception {
@@ -132,8 +129,6 @@ class AgentRunCancelIT extends AbstractAgentRunIT {
 
         assertCancelled(parentRunId, "TICKET_DELETED");
         assertCancelled(subTicketRunId, "TICKET_DELETED");
-        assertTrue(agentTicketDeleted(parentId));
-        assertTrue(agentTicketDeleted(subTicketId));
     }
 
     /**

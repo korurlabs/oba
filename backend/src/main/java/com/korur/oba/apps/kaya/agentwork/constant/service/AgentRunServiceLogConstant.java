@@ -48,7 +48,7 @@ public final class AgentRunServiceLogConstant {
     public static final String SKIP_NOT_FIREABLE = "not an agent that can be started";
     public static final String SKIP_TICKET_NOT_TODO = "the ticket is not in TODO";
     public static final String SKIP_PLAN_APPROVED = "the ticket has an approved plan";
-    public static final String SKIP_TICKET_OF_OTHER_ORGANIZATION = "the ticket belongs to another organization";
+    public static final String SKIP_TICKET_UNKNOWN = "the ticket is deleted or belongs to another organization";
     public static final String SKIP_NOTHING_QUEUED = "nothing queued";
     public static final String SKIP_AGENT_BUSY = "the agent runs as many runs as it may";
     public static final String SKIP_FIRE_BUDGET_USED = "the routine's fire budget for the hour is used";

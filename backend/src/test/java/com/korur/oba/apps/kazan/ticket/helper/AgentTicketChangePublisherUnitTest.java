@@ -14,8 +14,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
-import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.LinkedHashMap;
@@ -30,8 +28,6 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
-import com.korur.oba.shrine.agent.enums.AgentTicketStage;
-import com.korur.oba.shrine.agent.event.AgentTicketChangedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketClosedEvent;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
@@ -62,84 +58,6 @@ class AgentTicketChangePublisherUnitTest {
         ticket.setId(ticketId);
     }
 
-    // The ticket's change holds its row before the copy is written, the order every agent work path takes,
-    // so two writers never wait on each other's rows.
-    /**
-     * A ticket assigned to a person and an agent is flushed to its row first and then published as it is now: its
-     * organization, board, key, title, description and IN_REVIEW stage.
-     */
-    @Test
-    void publishIfAgentAssigned_agentAmongAssignees_writesTheTicketThenPublishesItAsItIsNow() {
-        assign(UserKind.HUMAN);
-        assign(UserKind.AGENT);
-
-        publisher.publishIfAgentAssigned(ticket);
-
-        InOrder order = inOrder(ticketRepository, applicationEventPublisher);
-        order.verify(ticketRepository).flush();
-        order.verify(applicationEventPublisher).publishEvent(new AgentTicketChangedEvent(organizationId, boardId,
-                ticketId, "KZN-311", "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW));
-    }
-
-    /**
-     * A ticket assigned only to a person writes and publishes nothing, because agent work keeps no copy of it.
-     */
-    @Test
-    void publishIfAgentAssigned_onlyPeopleAssigned_publishesNothing() {
-        assign(UserKind.HUMAN);
-
-        publisher.publishIfAgentAssigned(ticket);
-
-        verifyNoInteractions(ticketRepository, applicationEventPublisher);
-    }
-
-    /**
-     * An agent's ticket that is not stored yet (it has no id) writes and publishes nothing, because its assignment
-     * event carries it.
-     */
-    @Test
-    void publishIfAgentAssigned_ticketNotStoredYet_publishesNothing() {
-        assign(UserKind.AGENT);
-        ticket.setId(null);
-
-        publisher.publishIfAgentAssigned(ticket);
-
-        verifyNoInteractions(ticketRepository);
-        verifyNoInteractions(applicationEventPublisher);
-    }
-
-    // A restored ticket is read again after the restore, so the event carries the assignees that came back.
-    /**
-     * Of two restored tickets, only the one assigned to an agent is published; the one assigned only to a person is
-     * not.
-     */
-    @Test
-    void publishRestored_agentsTicketAmongRestored_publishesOnlyIt() {
-        assign(UserKind.AGENT);
-        Ticket peoplesTicket = ticketOn(ticket.getBoard());
-        assign(peoplesTicket, UserKind.HUMAN);
-        when(ticketRepository.findAllById(List.of(ticketId, peoplesTicket.getId())))
-                .thenReturn(List.of(ticket, peoplesTicket));
-
-        publisher.publishRestored(List.of(ticketId, peoplesTicket.getId()));
-
-        verify(applicationEventPublisher).publishEvent(new AgentTicketChangedEvent(organizationId, boardId,
-                ticketId, "KZN-311", "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW));
-        verifyNoMoreInteractions(applicationEventPublisher);
-    }
-
-    /**
-     * An empty list of restored tickets reads no ticket and publishes nothing.
-     */
-    @Test
-    void publishRestored_nothingRestored_readsAndPublishesNothing() {
-        publisher.publishRestored(List.of());
-
-        verifyNoInteractions(ticketRepository, applicationEventPublisher);
-    }
-
-    // Agent work cancels the closed tickets' runs, which locks each ticket row first. The close is written
-    // before, so it holds the ticket rows ahead of the run rows, the order of a run call on the same ticket.
     /**
      * Closing two tickets as DELETED flushes the change to their rows first and then publishes one closed event with
      * both tickets.

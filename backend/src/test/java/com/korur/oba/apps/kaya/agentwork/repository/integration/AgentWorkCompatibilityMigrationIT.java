@@ -36,7 +36,7 @@ import com.korur.oba.support.ScratchDatabases;
 class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
 
     private static final String BEFORE = "1.2.153";
-    private static final String AFTER = "1.2.160";
+    private static final String AFTER = "1.2.159";
     private static final String REPOSITORY = "KorurLabs/Oba-It";
 
     private static ScratchDatabases databases;
@@ -139,11 +139,6 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
                 VALUES (?, ?, ?, 'FEATURE'::kazan_ticket_type_enum, 'M'::kazan_mission_rank_enum, ?, ?)
                 """, ticketId, title, "KEY-" + ticketId, boardId, owner);
         return ticketId;
-    }
-
-    private void assignAgent(UUID ticketId) {
-        jdbc.update("INSERT INTO kazan.ticket_assignees (id, ticket_id, user_id) VALUES (?, ?, ?)",
-                UUID.randomUUID(), ticketId, agent);
     }
 
     /** A run the way the previous release stores it, through the old name, which is a table before the migration. */
@@ -259,15 +254,14 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
 
     /**
      * The previous release's statements through the old names reach the new tables: a run it inserts is a new run with
-     * its ticket copy, agent assignee and owner row and no release number; a second open run of the ticket is refused
-     * by the index it matches by name; its locking read, conditional cancel and state read work; its proposed and then
-     * rejected plan becomes an open and then changes-requested plan with feedback; its linked pull request reaches the
-     * new pull requests with its owner row; and its ticket change reaches the ticket copy.
+     * its owner row and no release number; a second open run of the ticket is refused by the index it matches by name;
+     * its locking read, conditional cancel and state read work; its proposed and then rejected plan becomes an open and
+     * then changes-requested plan with feedback; and its linked pull request reaches the new pull requests with its
+     * owner row.
      */
     @Test
     void previousRelease_writingThroughTheOldNames_reachesTheNewCode() {
         UUID ticketC = ticket("ticket c");
-        assignAgent(ticketC);
 
         UUID runId = UUID.randomUUID();
         UUID returned = jdbc.queryForObject("""
@@ -278,9 +272,6 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
                 """, UUID.class, runId, organization, ticketC, agent, owner);
         assertEquals(runId, returned);
         assertEquals(1L, rowCount("SELECT count(*) FROM kaya.agent_runs WHERE id = ?", runId));
-        assertEquals(1L, rowCount("SELECT count(*) FROM kaya.agent_tickets WHERE ticket_id = ?", ticketC));
-        assertEquals(1L, rowCount("SELECT count(*) FROM kaya.agent_ticket_assignees WHERE ticket_id = ? "
-                + "AND agent_user_id = ?", ticketC, agent));
         assertEquals(1L, rowCount("SELECT count(*) FROM kazan.agent_run_owners WHERE agent_run_id = ?", runId));
         assertNull(jdbc.queryForObject("SELECT release_number FROM kaya.agent_runs WHERE id = ?", Integer.class, runId));
 
@@ -338,14 +329,6 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
         assertEquals(1L, rowCount("SELECT count(*) FROM kaya.agent_pull_requests WHERE id = ?", prId));
         assertEquals(1L, rowCount("SELECT count(*) FROM kazan.agent_run_owners WHERE agent_run_id = ? "
                 + "AND pr_number = 77", buildId));
-
-        // A change to the ticket on the previous release reaches the copy.
-        jdbc.update("UPDATE kazan.tickets SET title = 'renamed', status = 'DONE'::kazan_ticket_status_enum "
-                + "WHERE id = ?", ticketC);
-        assertEquals("renamed", jdbc.queryForObject(
-                "SELECT title FROM kaya.agent_tickets WHERE ticket_id = ?", String.class, ticketC));
-        assertEquals("DONE", jdbc.queryForObject(
-                "SELECT stage::text FROM kaya.agent_tickets WHERE ticket_id = ?", String.class, ticketC));
     }
 
     /**
@@ -355,10 +338,6 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
     @Test
     void newCode_writingTheNewTables_isVisibleThroughTheOldNames() {
         UUID ticketC = ticket("ticket c");
-        jdbc.update("""
-                INSERT INTO kaya.agent_tickets (ticket_id, ticket_key, title, stage, organization_id, board_id)
-                VALUES (?, 'K-9', 't', 'TODO'::kaya_agent_ticket_stage_enum, ?, ?)
-                """, ticketC, organization, boardId);
         UUID runId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO kaya.agent_runs (id, kind, organization_id, ticket_id, agent_user_id, agent_owner_user_id,

@@ -3,7 +3,6 @@ package com.korur.oba.apps.kaya.agentwork.listener;
 // 1. Framework-level
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -13,7 +12,6 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,13 +24,10 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.service.AgentRunService;
-import com.korur.oba.apps.kaya.agentwork.service.AgentTicketService;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
-import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.event.AgentTicketAssignedEvent;
-import com.korur.oba.shrine.agent.event.AgentTicketChangedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketClosedEvent;
 import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
 import com.korur.oba.shrine.identity.enums.UserKind;
@@ -43,45 +38,11 @@ class AgentTicketListenerUnitTest {
     @Mock
     private AgentRunService agentRunService;
 
-    @Mock
-    private AgentTicketService agentTicketService;
-
     @InjectMocks
     private AgentTicketListener listener;
 
     private final UUID organizationId = UUID.randomUUID();
-    private final UUID boardId = UUID.randomUUID();
     private final UUID ticketId = UUID.randomUUID();
-
-    /**
-     * A ticket change passes the ticket's organization, board, key, title, description and stage to the ticket service,
-     * which records them in Kaya's copy.
-     */
-    @Test
-    void onAgentTicketChanged_recordsTheTicketInItsCopy() {
-        listener.onAgentTicketChanged(new AgentTicketChangedEvent(organizationId, boardId, ticketId, "KZN-311",
-                "Export the invoices", "As CSV", AgentTicketStage.IN_REVIEW));
-
-        verify(agentTicketService).recordTicket(organizationId, boardId, ticketId, "KZN-311", "Export the invoices",
-                "As CSV", AgentTicketStage.IN_REVIEW);
-    }
-
-    // The PLAN run reads the ticket from the copy, so the copy has to hold the ticket before the run is queued.
-    /**
-     * An assignment records the ticket and its new agent in the copy first and only then asks the run service to queue
-     * a PLAN run.
-     */
-    @Test
-    void onAgentTicketAssigned_recordsTheTicketAndTheAgentBeforeQueueing() {
-        UUID agentId = UUID.randomUUID();
-
-        listener.onAgentTicketAssigned(assigned(agentId, UserKind.HUMAN));
-
-        InOrder order = inOrder(agentTicketService, agentRunService);
-        order.verify(agentTicketService).recordAssigned(organizationId, boardId, ticketId, "KZN-311",
-                "Export the invoices", null, AgentTicketStage.TODO, agentId);
-        order.verify(agentRunService).enqueuePlan(organizationId, ticketId, agentId, UserKind.HUMAN);
-    }
 
     /**
      * An assignment made by a person passes the assigned user and the HUMAN actor kind to the enqueue of the PLAN run.
@@ -125,8 +86,8 @@ class AgentTicketListenerUnitTest {
     }
 
     /**
-     * Removing assignees first deletes their assignee rows from the copy and then cancels the open runs of exactly
-     * those users on the ticket with the reason AGENT_UNASSIGNED.
+     * Removing assignees cancels the open runs of exactly those users on the ticket with the reason
+     * AGENT_UNASSIGNED.
      */
     @Test
     void onAgentTicketUnassigned_cancelsTheRemovedUsersRunsAsUnassigned() {
@@ -134,28 +95,23 @@ class AgentTicketListenerUnitTest {
 
         listener.onAgentTicketUnassigned(new AgentTicketUnassignedEvent(organizationId, ticketId, removed));
 
-        InOrder order = inOrder(agentTicketService, agentRunService);
-        order.verify(agentTicketService).recordUnassigned(ticketId, removed);
-        order.verify(agentRunService).cancelOpenRunsOf(organizationId, ticketId, removed, AgentRunConstant.REASON_AGENT_UNASSIGNED);
+        verify(agentRunService).cancelOpenRunsOf(organizationId, ticketId, removed, AgentRunConstant.REASON_AGENT_UNASSIGNED);
     }
 
     /**
-     * Moving a ticket to DONE first records the closure in the copy and then cancels the ticket's open run with the
-     * reason TICKET_DONE.
+     * Moving a ticket to DONE cancels the ticket's open run with the reason TICKET_DONE.
      */
     @Test
     void onAgentTicketClosed_done_cancelsTheTicketsOpenRun() {
         listener.onAgentTicketClosed(new AgentTicketClosedEvent(organizationId, List.of(ticketId),
                 AgentTicketClosure.DONE));
 
-        InOrder order = inOrder(agentTicketService, agentRunService);
-        order.verify(agentTicketService).recordClosed(List.of(ticketId), AgentTicketClosure.DONE);
-        order.verify(agentRunService).cancelOpenRuns(organizationId, ticketId, AgentRunConstant.REASON_TICKET_DONE);
+        verify(agentRunService).cancelOpenRuns(organizationId, ticketId, AgentRunConstant.REASON_TICKET_DONE);
     }
 
     /**
-     * Deleting a ticket together with its sub-ticket records both as deleted in their copies and cancels the open run
-     * of each of them with the reason TICKET_DELETED.
+     * Deleting a ticket together with its sub-ticket cancels the open run of each of them with the reason
+     * TICKET_DELETED.
      */
     @Test
     void onAgentTicketClosed_deleted_cancelsTheOpenRunOfEveryDeletedTicket() {
@@ -164,7 +120,6 @@ class AgentTicketListenerUnitTest {
         listener.onAgentTicketClosed(new AgentTicketClosedEvent(organizationId, List.of(ticketId, subTicketId),
                 AgentTicketClosure.DELETED));
 
-        verify(agentTicketService).recordClosed(List.of(ticketId, subTicketId), AgentTicketClosure.DELETED);
         verify(agentRunService).cancelOpenRuns(organizationId, ticketId, AgentRunConstant.REASON_TICKET_DELETED);
         verify(agentRunService).cancelOpenRuns(organizationId, subTicketId, AgentRunConstant.REASON_TICKET_DELETED);
     }
@@ -178,7 +133,6 @@ class AgentTicketListenerUnitTest {
     @Test
     void handlers_runSynchronouslyInsideTheTicketTransaction() throws NoSuchMethodException {
         for (Method method : List.of(
-                AgentTicketListener.class.getMethod("onAgentTicketChanged", AgentTicketChangedEvent.class),
                 AgentTicketListener.class.getMethod("onAgentTicketAssigned", AgentTicketAssignedEvent.class),
                 AgentTicketListener.class.getMethod("onAgentTicketUnassigned", AgentTicketUnassignedEvent.class),
                 AgentTicketListener.class.getMethod("onAgentTicketClosed", AgentTicketClosedEvent.class))) {
@@ -189,7 +143,6 @@ class AgentTicketListenerUnitTest {
     }
 
     private AgentTicketAssignedEvent assigned(UUID assigneeUserId, UserKind actorKind) {
-        return new AgentTicketAssignedEvent(organizationId, boardId, ticketId, "KZN-311", "Export the invoices",
-                null, AgentTicketStage.TODO, assigneeUserId, actorKind);
+        return new AgentTicketAssignedEvent(organizationId, ticketId, assigneeUserId, actorKind);
     }
 }

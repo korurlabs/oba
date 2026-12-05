@@ -20,13 +20,14 @@ import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
 import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
 import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
-import com.korur.oba.apps.kaya.agentwork.entity.AgentTicket;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
 import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
 import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 
@@ -155,8 +156,8 @@ class AgentRunMapperUnitTest {
     void toListResponse_runWithTicketSessionAndPullRequest_carriesThemAll() {
         User agent = userNamed("Builder", null);
         AgentRun run = run(agent.getId());
-        AgentTicket ticket = AgentTicket.builder().id(run.getTicketId()).key("KZN-311").boardId(UUID.randomUUID())
-                .build();
+        AgentTicketView ticket = new AgentTicketView(run.getTicketId(), "KZN-311", "Title", null,
+                AgentTicketStage.IN_PROGRESS, false, UUID.randomUUID(), run.getOrganizationId());
 
         AgentRunListResponse response = agentRunMapper.toListResponse(run, "Builder", ticket,
                 new AgentRunSession("kaya-session", true), "https://github.com/acme/app/pull/7");
@@ -165,7 +166,7 @@ class AgentRunMapperUnitTest {
         assertThat(response.agentName()).isEqualTo("Builder");
         assertThat(response.ticketId()).isEqualTo(run.getTicketId());
         assertThat(response.ticketKey()).isEqualTo("KZN-311");
-        assertThat(response.boardId()).isEqualTo(ticket.getBoardId());
+        assertThat(response.boardId()).isEqualTo(ticket.boardId());
         assertThat(response.kayaSessionId()).isEqualTo("kaya-session");
         assertThat(response.waiting()).isTrue();
         assertThat(response.pullRequestUrl()).isEqualTo("https://github.com/acme/app/pull/7");

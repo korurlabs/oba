@@ -28,7 +28,6 @@ import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
 import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
-import com.korur.oba.apps.kaya.agentwork.support.AgentTicketFixture;
 import com.korur.oba.connect.routine.core.enums.RoutineFireStatus;
 import com.korur.oba.support.ObaIntegrationTest;
 
@@ -72,9 +71,6 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
             jdbc.update("DELETE FROM kaya.agent_plan_versions WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.agent_runs WHERE organization_id = ?", id);
             jdbc.update("DELETE FROM kaya.plans WHERE organization_id = ?", id);
-        }
-        for (UUID id : organizationIds) {
-            jdbc.update("DELETE FROM kaya.agent_tickets WHERE organization_id = ?", id);
         }
         for (UUID id : boardIds) {
             jdbc.update("DELETE FROM kazan.tickets WHERE board_id = ?", id);
@@ -127,7 +123,6 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
                 INSERT INTO kazan.tickets (id, title, key, type, mission_rank, board_id, created_by_id)
                 VALUES (?, 'ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'M'::kazan_mission_rank_enum, ?, ?)
                 """, ticketId, key, boardId, creator);
-        AgentTicketFixture.copyOf(jdbc, ticketId);
         return ticketId;
     }
 
@@ -452,8 +447,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
     /**
      * When one agent planned the ticket and another agent's build run opened the pull request, the lookup returns the
      * plan run and the build run, each with its own agent, the ticket and the owner its agent had at the run, and the
-     * build run also with the ticket key and its agent's current owner, so the approval check can refuse the owners of
-     * both agents.
+     * build run also with its agent's current owner, so the approval check can refuse the owners of both agents.
      */
     @Test
     void findRunsOfPullRequest_buildRunOfAnotherAgentThanPlan_returnsThePlanAndBuildRunsWithTheirTicketAndOwners() {
@@ -463,8 +457,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         UUID builderOwner = human();
         UUID planner = agent(organization, plannerOwner);
         UUID builder = agent(organization, builderOwner);
-        String key = key();
-        UUID ticket = ticket(organization, plannerOwner, key);
+        UUID ticket = ticket(organization, plannerOwner, key());
         String repository = repository();
         AgentRun buildRun = openedByBuildRun(organization, ticket, planner, builder, repository);
         AgentRun planRun = planRunOf(buildRun);
@@ -478,7 +471,6 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
         AgentRunOfPullRequestProjection build = rowOf(rows, buildRun);
         assertThat(build.getAgentUserId()).isEqualTo(builder);
         assertThat(build.getTicketId()).isEqualTo(ticket);
-        assertThat(build.getTicketKey()).isEqualTo(key);
         assertThat(build.getRunAgentOwnerUserId()).isEqualTo(builderOwner);
         assertThat(build.getCurrentAgentOwnerUserId()).isEqualTo(builderOwner);
         AgentRunOfPullRequestProjection plan = rowOf(rows, planRun);
@@ -649,17 +641,16 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
     }
 
     /**
-     * After the ticket and the agent were marked deleted, the build run's row still carries the ticket key, the owner
-     * at the run and the current owner, so a deletion never hides an owner from the approval check.
+     * After the ticket and the agent were marked deleted, the build run's row still carries the ticket, the owner at
+     * the run and the current owner, so a deletion never hides an owner from the approval check.
      */
     @Test
-    void findRunsOfPullRequest_ticketAndAgentDeletedSince_stillReturnsTheKeyAndTheOwner() {
+    void findRunsOfPullRequest_ticketAndAgentDeletedSince_stillReturnsTheTicketAndTheOwner() {
         // Arrange
         UUID organization = organization();
         UUID owner = human();
         UUID agent = agent(organization, owner);
-        String key = key();
-        UUID ticket = ticket(organization, owner, key);
+        UUID ticket = ticket(organization, owner, key());
         String repository = repository();
         AgentRun buildRun = openedByBuildRun(organization, ticket, agent, agent, repository);
         jdbc.update("UPDATE kazan.tickets SET deleted = TRUE WHERE id = ?", ticket);
@@ -671,7 +662,7 @@ class AgentRunRepositoryIT extends ObaIntegrationTest {
 
         // Assert
         AgentRunOfPullRequestProjection build = rowOf(rows, buildRun);
-        assertThat(build.getTicketKey()).isEqualTo(key);
+        assertThat(build.getTicketId()).isEqualTo(ticket);
         assertThat(build.getRunAgentOwnerUserId()).isEqualTo(owner);
         assertThat(build.getCurrentAgentOwnerUserId()).isEqualTo(owner);
     }

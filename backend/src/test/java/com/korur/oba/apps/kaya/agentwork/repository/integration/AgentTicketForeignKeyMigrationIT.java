@@ -8,13 +8,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 // 3. Java SDK
 import java.sql.SQLException;
@@ -26,18 +23,18 @@ import com.korur.oba.support.ObaIntegrationTest;
 import com.korur.oba.support.ScratchDatabases;
 
 /**
- * Proves the migrations that copy the tickets of agent work into Kaya and move the agent run tables into schema
- * kaya, on a scratch database migrated to 1.2.153, the schema in production, and seeded with runs on tickets.
+ * Proves the migration that moves the agent run tables into schema kaya, on a scratch database migrated to 1.2.153,
+ * the schema in production, and seeded with runs on tickets.
  *
- * The moved runs keep their rows, ticket and waited-for ticket; every ticket a run refers to gets a copy without
- * assignees, no Kaya table keeps a foreign key into the ticket app, and a ticket that is neither assigned to an agent
- * nor referenced stays out of the copy. Of the old tables only the plans stay in Kazan, because the previous release
- * still writes them.
+ * The moved runs keep their rows, ticket and waited-for ticket, a deleted ticket included. A ticket id in schema kaya
+ * is a plain UUID: no Kaya table keeps a foreign key into the ticket app or a copy of its tickets, because agent work
+ * reads a ticket through the ticket app's code. Of the old tables only the plans stay in Kazan, because the previous
+ * release still writes them.
  */
 class AgentTicketForeignKeyMigrationIT extends ObaIntegrationTest {
 
     private static final String BEFORE = "1.2.153";
-    private static final String AFTER = "1.2.159";
+    private static final String AFTER = "1.2.158";
 
     private static ScratchDatabases databases;
 
@@ -111,41 +108,20 @@ class AgentTicketForeignKeyMigrationIT extends ObaIntegrationTest {
         return id;
     }
 
-    private long copies(UUID ticketId) {
-        return jdbc.queryForObject("SELECT count(*) FROM kaya.agent_tickets WHERE ticket_id = ?", Long.class, ticketId);
-    }
-
     /**
-     * After the migrations, the live and the deleted ticket that the two runs are on each have one copy in Kaya: the
-     * live ticket's copy carries its organization and board and no deletion time, and the deleted ticket's copy has
-     * one. The waited-for ticket and an unrelated ticket get no copy, and no assignee is copied. Both runs move to
-     * schema kaya with their ticket and waited-for ticket, and of the old agent tables only the plans stay in Kazan.
+     * After the migration, both runs, one on a live and one on a deleted ticket, are in schema kaya with their ticket
+     * and waited-for ticket, Kaya has no table of tickets, and of the old agent tables only the plans stay in Kazan.
      */
     @Test
-    void migrate_runsOnTicketsWithoutAgent_movesTheRowsAndCopiesTheirTicketsWithoutAssignees() {
+    void migrate_runsOnTickets_movesTheRowsWithTheirTickets() {
         UUID runTicket = ticket(false);
         UUID deletedTicket = ticket(true);
         UUID waitingTicket = ticket(false);
-        UUID unrelatedTicket = ticket(false);
         UUID runId = productionRun(runTicket, waitingTicket);
         UUID deletedRunId = productionRun(deletedTicket, null);
 
         databases.migrate(scratchName, AFTER);
 
-        assertEquals(1L, copies(runTicket));
-        assertEquals(1L, copies(deletedTicket));
-        assertEquals(0L, copies(waitingTicket));
-        assertEquals(0L, copies(unrelatedTicket));
-        assertEquals(0L, jdbc.queryForObject("SELECT count(*) FROM kaya.agent_ticket_assignees", Long.class));
-        assertEquals(organization, jdbc.queryForObject(
-                "SELECT organization_id FROM kaya.agent_tickets WHERE ticket_id = ?", UUID.class, runTicket));
-        assertEquals(boardId, jdbc.queryForObject(
-                "SELECT board_id FROM kaya.agent_tickets WHERE ticket_id = ?", UUID.class, runTicket));
-        assertNull(jdbc.queryForObject(
-                "SELECT deleted_at FROM kaya.agent_tickets WHERE ticket_id = ?", Object.class, runTicket));
-        assertEquals(1L, jdbc.queryForObject(
-                "SELECT count(*) FROM kaya.agent_tickets WHERE ticket_id = ? AND deleted_at IS NOT NULL",
-                Long.class, deletedTicket));
         assertEquals(2L, jdbc.queryForObject("SELECT count(*) FROM kaya.agent_runs", Long.class));
         assertEquals(runTicket, jdbc.queryForObject(
                 "SELECT ticket_id FROM kaya.agent_runs WHERE id = ?", UUID.class, runId));
@@ -153,17 +129,21 @@ class AgentTicketForeignKeyMigrationIT extends ObaIntegrationTest {
                 "SELECT waiting_for_ticket_id FROM kaya.agent_runs WHERE id = ?", UUID.class, runId));
         assertEquals(deletedTicket, jdbc.queryForObject(
                 "SELECT ticket_id FROM kaya.agent_runs WHERE id = ?", UUID.class, deletedRunId));
+        assertEquals(List.of(), jdbc.queryForList(
+                "SELECT tablename FROM pg_tables WHERE schemaname = 'kaya' AND tablename LIKE 'agent_ticket%'",
+                String.class));
         assertEquals(List.of("ticket_agent_plans"), jdbc.queryForList(
                 "SELECT tablename FROM pg_tables WHERE schemaname = 'kazan' AND tablename LIKE 'ticket_agent_%'",
                 String.class));
     }
 
     /**
-     * After the migrations, no foreign key of schema kaya refers to a Kazan table, a run on a ticket without a copy is
-     * refused by the database, and a run on a copied ticket is stored even when its waited-for ticket is unknown.
+     * After the migration, no foreign key of schema kaya refers to a Kazan table or to a ticket, so a run whose ticket
+     * and waited-for ticket the database does not know is stored as it is; the ticket app's code decides whether a
+     * ticket is live.
      */
     @Test
-    void migrate_afterwards_noKayaTableRefersToKazanAndRunsRefuseUnknownTickets() {
+    void migrate_afterwards_noKayaTableRefersToKazanAndTicketIdsArePlain() {
         databases.migrate(scratchName, AFTER);
 
         List<String> kazanReferences = jdbc.queryForList("""
@@ -174,15 +154,11 @@ class AgentTicketForeignKeyMigrationIT extends ObaIntegrationTest {
                 """, String.class);
         assertEquals(List.of(), kazanReferences);
 
-        assertThrows(DataIntegrityViolationException.class, () -> run(UUID.randomUUID(), null));
+        UUID unknownTicket = UUID.randomUUID();
         UUID waiting = UUID.randomUUID();
-        UUID copiedTicket = ticket(false);
-        jdbc.update("""
-                INSERT INTO kaya.agent_tickets (ticket_id, ticket_key, title, stage, organization_id, board_id)
-                VALUES (?, 'K-1', 't', 'TODO'::kaya_agent_ticket_stage_enum, ?, ?)
-                """, copiedTicket, organization, boardId);
-        run(copiedTicket, waiting);
-        assertEquals(1L, jdbc.queryForObject("SELECT count(*) FROM kaya.agent_runs WHERE waiting_for_ticket_id = ?",
-                Long.class, waiting));
+        run(unknownTicket, waiting);
+        assertEquals(1L, jdbc.queryForObject(
+                "SELECT count(*) FROM kaya.agent_runs WHERE ticket_id = ? AND waiting_for_ticket_id = ?",
+                Long.class, unknownTicket, waiting));
     }
 }

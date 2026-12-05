@@ -76,7 +76,6 @@ import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
-import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -173,11 +172,6 @@ class TicketServiceImplUnitIncidentPushTest {
 
     @Mock
     private AgentValidator agentValidator;
-
-    @Mock
-
-    private AgentTicketChangePublisher agentTicketChangePublisher;
-
 
     @InjectMocks
     private TicketServiceImpl ticketServiceImpl;
