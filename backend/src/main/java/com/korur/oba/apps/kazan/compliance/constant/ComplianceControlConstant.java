@@ -39,9 +39,10 @@ public final class ComplianceControlConstant {
 
     /**
      * Format of a key: the prefix in force at creation, a hyphen and the number
-     * without padding, so the first key is KCTL-1 and the hundredth KCTL-100.
+     * with at least two digits, as in vulnerability keys, so the first key is
+     * KCTL-01 and the hundredth KCTL-100.
      */
-    public static final String KEY_FORMAT = "%s-%d";
+    public static final String KEY_FORMAT = "%s-%02d";
 
     /**
      * Unique constraint on organization and name, which backs the name check

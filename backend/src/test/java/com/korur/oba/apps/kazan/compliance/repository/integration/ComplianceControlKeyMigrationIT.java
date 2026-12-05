@@ -153,7 +153,7 @@ class ComplianceControlKeyMigrationIT extends ObaIntegrationTest {
         assertEquals(88, byCode.size());
         Map<String, Object> firstRow = row(byCode.get("ID-01"));
         assertEquals(1, firstRow.get("number"));
-        assertEquals("KCTL-1", firstRow.get("key"));
+        assertEquals("KCTL-01", firstRow.get("key"));
         assertEquals("Control ID-01", firstRow.get("name"));
         assertEquals("KCTL-12", row(byCode.get("NE-01")).get("key"));
         assertEquals("KCTL-23", row(byCode.get("CP-01")).get("key"));
@@ -175,11 +175,11 @@ class ComplianceControlKeyMigrationIT extends ObaIntegrationTest {
 
         migrate();
 
-        assertEquals("KCTL-1", row(first).get("key"));
-        assertEquals("KCTL-2", row(secondCreatedLater).get("key"));
-        assertEquals("KCTL-3", row(third).get("key"));
+        assertEquals("KCTL-01", row(first).get("key"));
+        assertEquals("KCTL-02", row(secondCreatedLater).get("key"));
+        assertEquals("KCTL-03", row(third).get("key"));
         assertEquals(3, row(third).get("number"));
-        assertEquals("KCTL-1", row(onlyOfB).get("key"));
+        assertEquals("KCTL-01", row(onlyOfB).get("key"));
         assertEquals(3, counterOf(organizationA));
         assertEquals(1, counterOf(organizationB));
     }
@@ -220,24 +220,24 @@ class ComplianceControlKeyMigrationIT extends ObaIntegrationTest {
 
         migrate();
 
-        assertEquals("See KCTL-1, not DA-070, XDA-07 or ZZ-99.\nAlso (KCTL-2).", row(referrer).get("description"));
-        assertEquals("KCTL-1 passes when KCTL-2 passes", row(referrer).get("expected"));
+        assertEquals("See KCTL-01, not DA-070, XDA-07 or ZZ-99.\nAlso (KCTL-02).", row(referrer).get("description"));
+        assertEquals("KCTL-01 passes when KCTL-02 passes", row(referrer).get("expected"));
         assertNull(row(withoutDescription).get("description"));
         assertEquals("Nothing to see", row(withoutDescription).get("expected"));
-        assertEquals("Unlike DA-07, see KCTL-1", row(foreignReferrer).get("description"));
+        assertEquals("Unlike DA-07, see KCTL-01", row(foreignReferrer).get("description"));
     }
 
     @Test
     void references_areReplacedOnceAndNeverChained() {
         UUID organization = organization();
-        // KCTL-1 is written for AB-01; the text it lands in must not be scanned again.
+        // KCTL-01 is written for AB-01; the text it lands in must not be scanned again.
         control(organization, "AB-01 One", 1);
         control(organization, "AB-02 Two", 2);
         UUID referrer = control(organization, "AB-03 Three", 3, "AB-02 AB-01 AB-02", "AB-01AB-02");
 
         migrate();
 
-        assertEquals("KCTL-2 KCTL-1 KCTL-2", row(referrer).get("description"));
+        assertEquals("KCTL-02 KCTL-01 KCTL-02", row(referrer).get("description"));
         assertEquals("AB-01AB-02", row(referrer).get("expected"), "not whole words, so not codes");
     }
 
@@ -263,9 +263,9 @@ class ComplianceControlKeyMigrationIT extends ObaIntegrationTest {
         assertThrows(DataIntegrityViolationException.class,
                 () -> jdbc.update(insert, UUID.randomUUID(), organization, 1, "KCTL-99", "dup number"));
         assertThrows(DataIntegrityViolationException.class,
-                () -> jdbc.update(insert, UUID.randomUUID(), organization, 99, "KCTL-1", "dup key"));
+                () -> jdbc.update(insert, UUID.randomUUID(), organization, 99, "KCTL-01", "dup key"));
         assertThrows(DataIntegrityViolationException.class,
-                () -> jdbc.update(insert, UUID.randomUUID(), organization, null, "KCTL-2", "no number"));
+                () -> jdbc.update(insert, UUID.randomUUID(), organization, null, "KCTL-02", "no number"));
         assertThrows(DataIntegrityViolationException.class,
                 () -> jdbc.update(insert, UUID.randomUUID(), organization, 2, null, "no key"));
         assertThrows(DataIntegrityViolationException.class,

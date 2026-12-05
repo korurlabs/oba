@@ -66,7 +66,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         return com.jayway.jsonpath.JsonPath.read(result.getResponse().getContentAsString(), "$.data[*].key");
     }
 
-    /** Controls KCTL-1, KCTL-2 and KCTL-20 to KCTL-22, so a partial key match differs from an exact one. */
+    /** Controls KCTL-01, KCTL-02 and KCTL-20 to KCTL-22, so a partial key match differs from an exact one. */
     private void seedKeys(Tenant tenant) throws Exception {
         createKey(tenant, "Multi-factor sign-in");
         createKey(tenant, "Disk encryption");
@@ -78,12 +78,12 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     }
 
     @Test
-    void createControl_firstCreateWithoutASettingsRow_getsKctl1AndCreatesTheRow() throws Exception {
+    void createControl_firstCreateWithoutASettingsRow_getsKctl01AndCreatesTheRow() throws Exception {
         Tenant tenant = newTenant();
 
         mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(tenant.admin().getUser()), body("First")))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.key").value("KCTL-1"))
+                .andExpect(jsonPath("$.data.key").value("KCTL-01"))
                 .andExpect(jsonPath("$.data.number").value(1))
                 .andExpect(jsonPath("$.data.name").value("First"));
 
@@ -124,8 +124,8 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
 
         setPrefix(tenant, "ISMS");
 
-        assertThat(createKey(tenant, "three")).isEqualTo("ISMS-3");
-        assertThat(listKeys(tenant)).containsExactlyInAnyOrder("KCTL-1", "KCTL-2", "ISMS-3");
+        assertThat(createKey(tenant, "three")).isEqualTo("ISMS-03");
+        assertThat(listKeys(tenant)).containsExactlyInAnyOrder("KCTL-01", "KCTL-02", "ISMS-03");
         assertThat(count("SELECT control_key_counter FROM kazan.compliance_settings WHERE organization_id = ?",
                 tenant.organization().getId())).isEqualTo(3);
     }
@@ -172,7 +172,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(tenant.admin().getUser()), body("taken")))
                 .andExpect(status().isConflict());
 
-        assertThat(createKey(tenant, "next")).isEqualTo("KCTL-2");
+        assertThat(createKey(tenant, "next")).isEqualTo("KCTL-02");
     }
 
     @Test
@@ -182,7 +182,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
 
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(tenant.admin().getUser()), body("after")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.key").value("KCTL-1"))
+                .andExpect(jsonPath("$.data.key").value("KCTL-01"))
                 .andExpect(jsonPath("$.data.number").value(1))
                 .andExpect(jsonPath("$.data.name").value("after"));
     }
@@ -193,11 +193,11 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         createKey(tenant, "one");
         String id = read(create(tenant, "two"), "$.data.id");
 
-        mockMvc.perform(in(tenant, get(CONTROLS).param("key", " kctl-2 "), jwtOf(tenant.member().getUser()), null))
+        mockMvc.perform(in(tenant, get(CONTROLS).param("key", " kctl-02 "), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].id").value(id))
-                .andExpect(jsonPath("$.data[0].key").value("KCTL-2"))
+                .andExpect(jsonPath("$.data[0].key").value("KCTL-02"))
                 .andExpect(jsonPath("$.data[0].name").value("two"));
     }
 
@@ -206,10 +206,10 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         Tenant tenant = newTenant();
         createKey(tenant, "one");
 
-        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-1").param("status", "DONE"),
+        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-01").param("status", "DONE"),
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
-        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-1").param("status", "NOT_STARTED"),
+        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-01").param("status", "NOT_STARTED"),
                         jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1));
     }
@@ -227,7 +227,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         Tenant tenant = newTenant();
         createKey(tenant, "one");
 
-        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-2"), jwtOf(tenant.member().getUser()), null))
+        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-02"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
     }
 
@@ -237,7 +237,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         Tenant tenantB = newTenant();
         createKey(tenantA, "private");
 
-        mockMvc.perform(in(tenantB, get(CONTROLS).param("key", "KCTL-1"), jwtOf(tenantB.member().getUser()), null))
+        mockMvc.perform(in(tenantB, get(CONTROLS).param("key", "KCTL-01"), jwtOf(tenantB.member().getUser()), null))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
     }
 
@@ -246,9 +246,10 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         Tenant tenant = newTenant();
         seedKeys(tenant);
 
-        assertThat(listKeys(tenant, "?key=KCTL-2")).containsExactly("KCTL-2");
+        assertThat(listKeys(tenant, "?key=KCTL-02")).containsExactly("KCTL-02");
         assertThat(listKeys(tenant, "?key=kctl-20")).containsExactly("KCTL-20");
         assertThat(listKeys(tenant, "?key=KCTL")).isEmpty();
+        assertThat(listKeys(tenant, "?key=KCTL-2")).as("keys are stored padded").isEmpty();
         assertThat(listKeys(tenant, "?key=KCTL-2%")).as("a wildcard is no wildcard").isEmpty();
         assertThat(listKeys(tenant, "?key=  ")).as("a blank key is no filter").hasSize(5);
     }
@@ -258,12 +259,13 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         Tenant tenant = newTenant();
         seedKeys(tenant);
 
-        assertThat(listKeys(tenant, "?search=KCTL-1")).containsExactly("KCTL-1");
-        assertThat(listKeys(tenant, "?search=KCTL-2")).containsExactlyInAnyOrder("KCTL-2", "KCTL-20", "KCTL-21",
-                "KCTL-22");
+        assertThat(listKeys(tenant, "?search=KCTL-01")).containsExactly("KCTL-01");
+        assertThat(listKeys(tenant, "?search=KCTL-0")).containsExactlyInAnyOrder("KCTL-01", "KCTL-02");
+        assertThat(listKeys(tenant, "?search=KCTL-2")).as("the padded KCTL-02 does not contain KCTL-2")
+                .containsExactlyInAnyOrder("KCTL-20", "KCTL-21", "KCTL-22");
         assertThat(listKeys(tenant, "?search=kctl-21")).as("case ignored").containsExactly("KCTL-21");
         assertThat(listKeys(tenant, "?search=  ")).as("a blank search is no search").hasSize(5);
-        assertThat(listKeys(tenant, "?search=KCTL-9")).isEmpty();
+        assertThat(listKeys(tenant, "?search=KCTL-09")).isEmpty();
     }
 
     @Test
@@ -271,8 +273,8 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         Tenant tenant = newTenant();
         seedKeys(tenant);
 
-        assertThat(listKeys(tenant, "?search=encrypt")).containsExactlyInAnyOrder("KCTL-2", "KCTL-22");
-        assertThat(listKeys(tenant, "?search=SIGN-IN")).containsExactly("KCTL-1");
+        assertThat(listKeys(tenant, "?search=encrypt")).containsExactlyInAnyOrder("KCTL-02", "KCTL-22");
+        assertThat(listKeys(tenant, "?search=SIGN-IN")).containsExactly("KCTL-01");
         assertThat(listKeys(tenant, "?search=nothing-matches")).isEmpty();
     }
 
@@ -300,8 +302,8 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
                 "{\"status\":\"IN_PROGRESS\"}")).andExpect(status().isOk());
 
         assertThat(listKeys(tenant, "?search=KCTL-2&status=IN_PROGRESS")).containsExactly("KCTL-20");
-        assertThat(listKeys(tenant, "?search=KCTL-2&status=NOT_STARTED")).containsExactlyInAnyOrder("KCTL-2",
-                "KCTL-21", "KCTL-22");
+        assertThat(listKeys(tenant, "?search=KCTL-2&status=NOT_STARTED")).containsExactlyInAnyOrder("KCTL-21",
+                "KCTL-22");
         assertThat(listKeys(tenant, "?key=KCTL-20&search=patched")).containsExactly("KCTL-20");
         assertThat(listKeys(tenant, "?key=KCTL-20&search=mail")).isEmpty();
         assertThat(listKeys(tenant, "?key=KCTL-20&search=KCTL-2&status=NOT_STARTED")).isEmpty();
@@ -346,7 +348,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         Tenant tenantB = newTenant();
         createKey(tenantA, "private");
 
-        assertThat(listKeys(tenantB, "?search=KCTL-1")).isEmpty();
+        assertThat(listKeys(tenantB, "?search=KCTL-01")).isEmpty();
         assertThat(listKeys(tenantB, "?search=private")).isEmpty();
     }
 
@@ -357,8 +359,8 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         createKey(tenantA, "a1");
         createKey(tenantA, "a2");
 
-        assertThat(createKey(tenantB, "b1")).isEqualTo("KCTL-1");
-        mockMvc.perform(in(tenantB, get(CONTROLS).param("key", "KCTL-1"), jwtOf(tenantB.member().getUser()), null))
+        assertThat(createKey(tenantB, "b1")).isEqualTo("KCTL-01");
+        mockMvc.perform(in(tenantB, get(CONTROLS).param("key", "KCTL-01"), jwtOf(tenantB.member().getUser()), null))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].name").value("b1"));
     }
 }

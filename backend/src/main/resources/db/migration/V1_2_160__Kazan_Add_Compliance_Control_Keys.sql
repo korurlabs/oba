@@ -11,8 +11,8 @@
 -- control key counter. No row reads as prefix KCTL and counter 0; the application
 -- creates the row on the first save of the prefix or the first control. The key of
 -- a control is the prefix in force at its creation, so a later prefix change affects
--- new controls only, and the counter keeps counting across prefixes. A key has no
--- zero padding: KCTL-1, KCTL-88.
+-- new controls only, and the counter keeps counting across prefixes. The number in a
+-- key has at least two digits, as in vulnerability keys: KCTL-01, KCTL-88, KCTL-100.
 --
 -- Existing controls are converted in this order:
 --   1. The controls of each organization are numbered 1 to N by sort_order, then
@@ -104,7 +104,7 @@ WHERE (organization_id, old_code) IN (
 
 UPDATE kazan.compliance_controls c
 SET number = k.number,
-    key = 'KCTL-' || k.number,
+    key = 'KCTL-' || lpad(k.number::TEXT, GREATEST(2, length(k.number::TEXT)), '0'),
     name = regexp_replace(c.name, '^[A-Z]{2,3}-[0-9]{2} +', '')
 FROM compliance_control_keys k
 WHERE k.id = c.id;
@@ -136,7 +136,7 @@ BEGIN
         parts := regexp_match(remaining, '^(.*?)\m([A-Z]{2,3}-[0-9]{2})\M');
         EXIT WHEN parts IS NULL;
         new_key := NULL;
-        SELECT 'KCTL-' || k.number INTO new_key
+        SELECT 'KCTL-' || lpad(k.number::TEXT, GREATEST(2, length(k.number::TEXT)), '0') INTO new_key
         FROM compliance_control_keys k
         WHERE k.organization_id = organization AND k.old_code = parts[2];
         rewritten := rewritten || parts[1] || COALESCE(new_key, parts[2]);

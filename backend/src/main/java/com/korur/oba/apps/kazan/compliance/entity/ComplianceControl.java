@@ -67,7 +67,7 @@ public class ComplianceControl extends BaseEntity {
     private int number;
 
     /**
-     * Key as prefix, hyphen and number without padding, fixed at creation.
+     * Key as prefix, hyphen and number with at least two digits (KCTL-01), fixed at creation.
      */
     @Column(name = "key", length = 32, nullable = false, updatable = false)
     private String key;

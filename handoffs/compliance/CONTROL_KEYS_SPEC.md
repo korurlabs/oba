@@ -23,7 +23,7 @@ We follow Drata (`DCF-1`, `DCF-2` …) and our own vulnerabilities (`KVE-15`): o
 
 Rules, the same as for KVE:
 
-- The key is `<prefix>-<number>`, without zero padding: `KCTL-1`, `KCTL-88`.
+- The key is `<prefix>-<number>`, the number with at least two digits, as vulnerability keys are (`KVE-07`): `KCTL-01`, `KCTL-88`, `KCTL-100`.
 - Oba hands out the key on create. It can't be typed in or edited.
 - A number is never reused, also not after a delete. The counter only goes up.
 - A prefix change applies to new controls only. Existing keys keep the prefix they were created with, and the counter keeps counting across prefixes.
@@ -61,7 +61,7 @@ One migration, in this order:
 2. Add `number` and `key` as nullable.
 3. Number the controls of each organization 1 to N, ordered by `sort_order`, then `created_at`, then `id`. Key = `KCTL-` + number (the default prefix).
 4. Strip a leading code from the name: `^[A-Z]{2,3}-[0-9]{2} +`. A name without a code keeps its name.
-5. Replace old codes in `description` and `expected` with the new keys, within the same organization (whole-word match, so `DA-07` never touches `DA-070`). Each text is scanned once from left to right, so a written key is never replaced again. A code that two controls of one organization shared is left as it is (none does in production). Today 6 controls refer to others this way: KCTL-3, KCTL-11, KCTL-15, KCTL-18, KCTL-24 and KCTL-31.
+5. Replace old codes in `description` and `expected` with the new keys, within the same organization (whole-word match, so `DA-07` never touches `DA-070`). Each text is scanned once from left to right, so a written key is never replaced again. A code that two controls of one organization shared is left as it is (none does in production). Today 6 controls refer to others this way: KCTL-03, KCTL-11, KCTL-15, KCTL-18, KCTL-24 and KCTL-31.
 6. Insert a `compliance_settings` row per organization that has controls, with counter = its highest number.
 7. Set `number` and `key` to NOT NULL and add the unique keys.
 
@@ -87,8 +87,8 @@ Controls and vulnerabilities look up by key the same way: through the query requ
 
 | Filter | Matches | Use |
 |---|---|---|
-| `key` | the key, exact, case ignored (stripped and upper-cased) | a lookup: at most one result, an empty list when the organization has no such key. `KCTL-2` never finds `KCTL-20` |
-| `search` | the key or the name (title for vulnerabilities), partial, case ignored, LIKE wildcards taken literally | a search box: `KCTL-2` finds `KCTL-2`, `KCTL-20` … |
+| `key` | the key, exact, case ignored (stripped and upper-cased) | a lookup: at most one result, an empty list when the organization has no such key. `KCTL-20` never finds `KCTL-200`, and `KCTL-2` finds nothing because keys are stored padded |
+| `search` | the key or the name (title for vulnerabilities), partial, case ignored, LIKE wildcards taken literally | a search box: `KCTL-2` finds `KCTL-20` … `KCTL-29` and `KCTL-200` |
 
 Both exist because `search` cannot serve a lookup: it is partial, so a short key also finds the longer ones, and the vulnerability list is paginated, so the one wanted may not even be on the first page. The filters combine with AND, also with `status` (and with `statuses` and `severities` for vulnerabilities). Both lists run as a JPA Specification (organization, then each filter); the control list stays unpaginated, in the same order.
 
@@ -100,8 +100,8 @@ Error codes: a bad prefix returns a validation error with the same message style
 - Create hands out `KCTL-89`, then a delete and a create hand out `KCTL-90`, not `KCTL-89` again.
 - A prefix change: new controls get the new prefix, old ones keep theirs.
 - Concurrent creates get distinct numbers.
-- For controls and vulnerabilities alike: the `key` filter is exact (`KCTL-2` does not find `KCTL-20`, `KVE-7` does not find `KVE-70`), ignores case, combines with `status` and `search`, and answers an empty list for a key of another organization.
-- `search` finds a full key, a partial key (`KCTL-2` finds `KCTL-2` and `KCTL-20` …) and part of a name, ignores case, takes `%` and `_` literally, combines with `status`, and never lists another organization's controls.
+- For controls and vulnerabilities alike: the `key` filter is exact (`KCTL-20` does not find `KCTL-200`, `KVE-07` does not find `KVE-070`), ignores case, combines with `status` and `search`, and answers an empty list for a key of another organization.
+- `search` finds a full key, a partial key (`KCTL-2` finds `KCTL-20` …) and part of a name, ignores case, takes `%` and `_` literally, combines with `status`, and never lists another organization's controls.
 
 ## 4. Later PRs
 
@@ -125,15 +125,15 @@ Numbered in `sort_order`, as step 3 of the migration does.
 
 | New key | Old code | Name after the migration | Category |
 |---|---|---|---|
-| KCTL-1 | ID-01 | MFA enforced by security defaults, not phishing-resistant | IDENTITY |
-| KCTL-2 | ID-02 | Shared accounts hold administrator rights | IDENTITY |
-| KCTL-3 | ID-03 | Shared mailbox accounts blocked from sign-in | IDENTITY |
-| KCTL-4 | ID-04 | Long-lived app secrets and user consent | IDENTITY |
-| KCTL-5 | ID-05 | Offboarding does not cover Entra ID | IDENTITY |
-| KCTL-6 | ID-06 | Standing admin roles and overdue access review | IDENTITY |
-| KCTL-7 | ID-07 | Keycloak admin console exposed to the internet | IDENTITY |
-| KCTL-8 | ID-08 | Fepatex staff realm accepts short passwords | IDENTITY |
-| KCTL-9 | ID-09 | MFA is not enforced in Keycloak | IDENTITY |
+| KCTL-01 | ID-01 | MFA enforced by security defaults, not phishing-resistant | IDENTITY |
+| KCTL-02 | ID-02 | Shared accounts hold administrator rights | IDENTITY |
+| KCTL-03 | ID-03 | Shared mailbox accounts blocked from sign-in | IDENTITY |
+| KCTL-04 | ID-04 | Long-lived app secrets and user consent | IDENTITY |
+| KCTL-05 | ID-05 | Offboarding does not cover Entra ID | IDENTITY |
+| KCTL-06 | ID-06 | Standing admin roles and overdue access review | IDENTITY |
+| KCTL-07 | ID-07 | Keycloak admin console exposed to the internet | IDENTITY |
+| KCTL-08 | ID-08 | Fepatex staff realm accepts short passwords | IDENTITY |
+| KCTL-09 | ID-09 | MFA is not enforced in Keycloak | IDENTITY |
 | KCTL-10 | ID-10 | Client settings and long-lived sessions | IDENTITY |
 | KCTL-11 | ID-11 | GitHub shared owner account and Terraform gaps | IDENTITY |
 | KCTL-12 | NE-01 | Cloudflare address list is updated by hand | NETWORK_EDGE |
