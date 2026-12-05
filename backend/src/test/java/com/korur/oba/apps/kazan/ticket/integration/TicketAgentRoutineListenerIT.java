@@ -111,8 +111,8 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
 
     /**
      * A ticket created with an agent as assignee fires the agent's routine with JSON input that names only the input
-     * version, the run, the PLAN kind and the ticket key, so the ticket's text cannot steer it. Pull request approval
-     * keeps its own copy of the run with the agent's owner, and the routine records the FIRED status, the session URL
+     * version, the run, the PLAN kind and the ticket key, so the ticket's text cannot steer it. The run records its
+     * agent's owner, whom pull request approval refuses, and the routine records the FIRED status, the session URL
      * and HTTP status 200.
      */
     @Test
@@ -128,11 +128,9 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         Map<String, Object> input = JsonPath.read(text.getValue(), "$");
         assertEquals(Map.of("v", 1, "runId", runId, "kind", "PLAN", "ticket", key), input,
                 "The routine input is JSON naming the run and the ticket: " + text.getValue());
-        assertEquals(1L, count("SELECT count(*) FROM kazan.agent_run_owners o JOIN kaya.agent_runs r "
-                        + "ON r.id = o.agent_run_id AND r.ticket_id = o.ticket_id AND r.agent_user_id = o.agent_user_id "
-                        + "AND r.agent_owner_user_id = o.agent_owner_user_id "
-                        + "WHERE r.id = ?::uuid AND o.repository_full_name IS NULL", runId),
-                "Pull request approval keeps its own copy of the run with its agent's owner at the run");
+        assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs r JOIN shrine.users u ON u.id = r.agent_user_id "
+                        + "WHERE r.id = ?::uuid AND r.agent_owner_user_id = u.agent_owner_user_id", runId),
+                "The run records its agent's owner at the run, whom pull request approval refuses");
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals("FIRED", lastFireStatus()));
         assertEquals(SESSION_URL, jdbcTemplate.queryForObject(
                 "SELECT last_session_url FROM shrine.agent_routines WHERE user_id = ?::uuid", String.class, agentId));

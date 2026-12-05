@@ -26,7 +26,9 @@ public interface AgentRunQueryService {
      * Finds every agent run of a pull request of the organization: the run that opened it and
      * every other run of its ticket, each with the pull request's ticket, the person who owned the
      * run's agent when the run was created and the agent's current owner. The repository is
-     * compared ignoring case, and a ticket or agent deleted since still counts.
+     * compared ignoring case, and a ticket or agent deleted since still counts. The four-eyes check
+     * of pull request approval reads it through
+     * {@link com.korur.oba.apps.kaya.agentwork.helper.KayaAgentPullRequestRunReader}.
      *
      * @param organizationId     ID of the organization that owns the GitHub integration
      * @param repositoryFullName repository as "owner/name"

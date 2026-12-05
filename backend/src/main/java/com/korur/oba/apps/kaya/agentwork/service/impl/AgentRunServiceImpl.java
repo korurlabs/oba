@@ -91,8 +91,6 @@ import com.korur.oba.dojo.util.JsonUtil;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.dto.AgentTicketView;
 import com.korur.oba.shrine.agent.enums.AgentTicketStage;
-import com.korur.oba.shrine.agent.event.AgentPullRequestLinkedEvent;
-import com.korur.oba.shrine.agent.event.AgentRunCreatedEvent;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
 import com.korur.oba.shrine.agent.service.AgentTicketReader;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
@@ -725,10 +723,6 @@ public class AgentRunServiceImpl implements AgentRunService {
             agentRunValidator.ensurePullRequestNotLinked(exception, run, repository, coordinates.number());
             throw exception;
         }
-        // Announced inside the transaction, so pull request approval knows the run's agent owners before
-        // the link commits.
-        applicationEventPublisher.publishEvent(new AgentPullRequestLinkedEvent(organizationId, repository,
-                coordinates.number(), ticket.id(), run.getId(), run.getAgentUserId(), run.getAgentOwnerUserId()));
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunServiceLogConstant.PULL_REQUEST_LINKED,
                 run.getId(), ticket.id(), repository, coordinates.number());
     }
@@ -807,20 +801,14 @@ public class AgentRunServiceImpl implements AgentRunService {
     /**
      * Stores a new QUEUED run at once, so a run another transaction queued on the same ticket meanwhile is
      * refused here by the one-open-run index, as the same 409 as the check before it, and not at the commit.
-     * The stored run is announced inside the transaction, so the ticket app's copy for pull request approval
-     * commits with it.
      */
     private AgentRun storeQueued(AgentRun run) {
-        AgentRun stored;
         try {
-            stored = agentRunRepository.saveAndFlush(run);
+            return agentRunRepository.saveAndFlush(run);
         } catch (DataIntegrityViolationException exception) {
             agentRunValidator.ensureNoParallelRun(exception, run.getTicketId(), run.getAgentUserId());
             throw exception;
         }
-        applicationEventPublisher.publishEvent(new AgentRunCreatedEvent(stored.getOrganizationId(),
-                stored.getTicketId(), stored.getId(), stored.getAgentUserId(), stored.getAgentOwnerUserId()));
-        return stored;
     }
 
     /**

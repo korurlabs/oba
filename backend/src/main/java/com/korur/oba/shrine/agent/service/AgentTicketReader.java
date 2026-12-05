@@ -33,7 +33,10 @@ import com.korur.oba.shrine.agent.dto.AgentTicketView;
  * ({@link com.korur.oba.apps.kaya.agentwork.service.impl.AgentWorkQueryServiceImpl}), names the ticket of a
  * recorded session ({@link com.korur.oba.apps.kaya.agentwork.listener.AgentRunSessionListener}) and locks
  * the ticket before it changes a run
- * ({@link com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock}).
+ * ({@link com.korur.oba.apps.kaya.agentwork.helper.AgentTicketLock}). Kazan's pull request approval reads the
+ * key of an agent pull request's ticket through {@link #findAllByIds} as well
+ * ({@link com.korur.oba.apps.kazan.pullrequestapproval.service.impl.PullRequestRunLinkQueryServiceImpl}), since
+ * that read still names a ticket deleted since.
  *
  * Every method is scoped by organization, so a ticket of another organization reads as unknown. Reads that
  * gate new work leave deleted tickets out; only {@link #findAllByIds} includes them, so a run of a deleted

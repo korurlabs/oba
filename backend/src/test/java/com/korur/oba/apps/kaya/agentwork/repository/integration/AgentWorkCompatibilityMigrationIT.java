@@ -28,15 +28,15 @@ import com.korur.oba.support.ScratchDatabases;
 
 /**
  * Proves that the migrations which move agent work into Kaya leave the previous release working. A scratch database
- * is migrated to 1.2.153, the schema in production, and seeded with a row in every table the previous release wrote:
+ * is migrated to 1.2.156, the schema in production, and seeded with a row in every table the previous release wrote:
  * runs, plans of two versions, a pull request and a workflow text. After the migration, every row is reachable through
  * the new tables and through the old names, and the statements the previous release issues, through the old names,
  * still read and write the same rows the new code reads and writes.
  */
 class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
 
-    private static final String BEFORE = "1.2.153";
-    private static final String AFTER = "1.2.159";
+    private static final String BEFORE = "1.2.156";
+    private static final String AFTER = "1.2.158";
     private static final String REPOSITORY = "KorurLabs/Oba-It";
 
     private static ScratchDatabases databases;
@@ -176,7 +176,8 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
      * are reachable through the new tables and the old names. Ticket A's two plan versions become one approved plan
      * with both versions under their old ids and the approval as feedback, with the build run and the pull request on
      * the approved version; ticket B's proposed plan becomes an open plan without feedback. The plans' repository is
-     * listed in Kaya, and every run has its four-eyes owner row, the build run with its pull request.
+     * listed in Kaya, and every run keeps the owner its agent had at the run, which the four-eyes check of pull request
+     * approval reads, with the pull request on the build run that opened it.
      */
     @Test
     void migrate_productionRows_stayReachableThroughTheNewTablesAndTheOldNames() {
@@ -223,11 +224,11 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
         assertEquals(1L, rowCount("SELECT count(*) FROM kaya.repositories WHERE organization_id = ? "
                 + "AND remote_url = 'github.com/korurlabs/oba-it'", organization));
 
-        // Four-eyes: every run has its row, and the pull request sits on the run that opened it.
-        assertEquals(3L, rowCount("SELECT count(*) FROM kazan.agent_run_owners WHERE organization_id = ?", organization));
-        assertEquals(1L, rowCount("SELECT count(*) FROM kazan.agent_run_owners WHERE agent_run_id = ? "
-                + "AND agent_owner_user_id = ? AND repository_full_name = ? AND pr_number = 41",
-                buildRun, owner, REPOSITORY));
+        // Four-eyes: every run keeps its agent's owner at the run, and the pull request names the run that opened it.
+        assertEquals(3L, rowCount("SELECT count(*) FROM kaya.agent_runs WHERE organization_id = ? "
+                + "AND agent_owner_user_id = ?", organization, owner));
+        assertEquals(1L, rowCount("SELECT count(*) FROM kaya.agent_pull_requests WHERE id = ? AND agent_run_id = ? "
+                + "AND repository_full_name = ? AND number = 41", pullRequest, buildRun, REPOSITORY));
     }
 
     /**
@@ -254,10 +255,10 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
 
     /**
      * The previous release's statements through the old names reach the new tables: a run it inserts is a new run with
-     * its owner row and no release number; a second open run of the ticket is refused by the index it matches by name;
+     * its agent's owner and no release number; a second open run of the ticket is refused by the index it matches by name;
      * its locking read, conditional cancel and state read work; its proposed and then rejected plan becomes an open and
-     * then changes-requested plan with feedback; and its linked pull request reaches the new pull requests with its
-     * owner row.
+     * then changes-requested plan with feedback; and its linked pull request reaches the new pull requests on the
+     * run that opened it.
      */
     @Test
     void previousRelease_writingThroughTheOldNames_reachesTheNewCode() {
@@ -272,7 +273,8 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
                 """, UUID.class, runId, organization, ticketC, agent, owner);
         assertEquals(runId, returned);
         assertEquals(1L, rowCount("SELECT count(*) FROM kaya.agent_runs WHERE id = ?", runId));
-        assertEquals(1L, rowCount("SELECT count(*) FROM kazan.agent_run_owners WHERE agent_run_id = ?", runId));
+        assertEquals(1L, rowCount("SELECT count(*) FROM kaya.agent_runs WHERE id = ? AND agent_owner_user_id = ?",
+                runId, owner));
         assertNull(jdbc.queryForObject("SELECT release_number FROM kaya.agent_runs WHERE id = ?", Integer.class, runId));
 
         // A second open run of the ticket is refused by the index the previous release matches by name.
@@ -311,7 +313,7 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
         assertEquals(1L, rowCount("SELECT count(*) FROM kaya.plan_feedback f JOIN kaya.plans p ON p.id = f.plan_id "
                 + "WHERE p.ticket_id = ? AND f.decision = 'REQUEST_CHANGES' AND f.comment IS NOT NULL", ticketC));
 
-        // A pull request it links, on the plan it imported, reaches the pull request of the new code and its owner row.
+        // A pull request it links, on the plan it imported, reaches the pull request of the new code on its run.
         jdbc.update("UPDATE kazan.ticket_agent_runs SET state = 'SUCCEEDED'::kaya_agent_run_state_enum WHERE id = ?",
                 run2);
         UUID buildId = UUID.randomUUID();
@@ -326,14 +328,13 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
                                                               organization_id, ticket_id, plan_id, agent_run_id)
                 VALUES (?, ?, 77, 'https://github.com/korurlabs/oba-it/pull/77', 'claude/c', ?, ?, ?, ?)
                 """, prId, REPOSITORY, organization, ticketC, plan, buildId);
-        assertEquals(1L, rowCount("SELECT count(*) FROM kaya.agent_pull_requests WHERE id = ?", prId));
-        assertEquals(1L, rowCount("SELECT count(*) FROM kazan.agent_run_owners WHERE agent_run_id = ? "
-                + "AND pr_number = 77", buildId));
+        assertEquals(1L, rowCount("SELECT count(*) FROM kaya.agent_pull_requests WHERE id = ? AND agent_run_id = ? "
+                + "AND number = 77", prId, buildId));
     }
 
     /**
      * A build run the new code inserts into the new table without a state reads as QUEUED through the old name of the
-     * runs and gets its four-eyes owner row, so the previous release sees the new code's runs.
+     * runs, so the previous release sees the new code's runs.
      */
     @Test
     void newCode_writingTheNewTables_isVisibleThroughTheOldNames() {
@@ -346,6 +347,5 @@ class AgentWorkCompatibilityMigrationIT extends ObaIntegrationTest {
                 """, runId, organization, ticketC, agent, owner);
         assertEquals("QUEUED", jdbc.queryForObject(
                 "SELECT state::text FROM kazan.ticket_agent_runs WHERE id = ?", String.class, runId));
-        assertEquals(1L, rowCount("SELECT count(*) FROM kazan.agent_run_owners WHERE agent_run_id = ?", runId));
     }
 }

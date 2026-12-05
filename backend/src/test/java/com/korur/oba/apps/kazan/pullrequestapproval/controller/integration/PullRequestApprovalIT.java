@@ -54,6 +54,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.agentwork.support.AgentPlanFixture;
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestPusherRepository;
 import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
@@ -192,8 +193,8 @@ class PullRequestApprovalIT extends AbstractAgentIT {
      * the tenant's owner one of the people the approval check refuses as well. Returns the ticket, whose key
      * is {@link #ticketKey}.
      *
-     * The runs are written to Kazan's own copy, as the agent work events write it when a run is stored and
-     * when a run links the pull request it opened.
+     * The runs, the approved plan and the pull request are written to agent work's own tables, as agent work
+     * stores them, so the approval reads the owners through the reader agent work implements.
      */
     private UUID openedByAgentRun(UUID ownerAtTheRun, UUID ownerNow) {
         UUID organizationId = tenant.organization().getId();
@@ -211,17 +212,27 @@ class PullRequestApprovalIT extends AbstractAgentIT {
                 INSERT INTO kazan.tickets (id, title, key, type, mission_rank, board_id, created_by_id)
                 VALUES (?, 'ticket', ?, 'FEATURE'::kazan_ticket_type_enum, 'M'::kazan_mission_rank_enum, ?, ?)
                 """, ticketId, ticketKey(ticketId), boardId, tenant.owner().getUser().getId());
+        UUID planRun = insertRun(ticketId, planner, plannerOwner, null, "PLAN");
+        UUID plan = AgentPlanFixture.insertApproved(jdbcTemplate, organizationId, ticketId, planner, planRun,
+                APPROVAL_REPOSITORY, "d".repeat(64), plannerOwner);
+        UUID buildRun = insertRun(ticketId, builder, ownerAtTheRun, plan, "BUILD");
         jdbcTemplate.update("""
-                INSERT INTO kazan.agent_run_owners (agent_run_id, organization_id, ticket_id, agent_user_id,
-                                                    agent_owner_user_id)
-                VALUES (?, ?, ?, ?, ?)
-                """, UUID.randomUUID(), organizationId, ticketId, planner, plannerOwner);
-        jdbcTemplate.update("""
-                INSERT INTO kazan.agent_run_owners (agent_run_id, repository_full_name, pr_number, organization_id,
-                                                    ticket_id, agent_user_id, agent_owner_user_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, UUID.randomUUID(), APPROVAL_REPOSITORY, number, organizationId, ticketId, builder, ownerAtTheRun);
+                INSERT INTO kaya.agent_pull_requests (repository_full_name, number, url, head_branch, organization_id,
+                                                      ticket_id, plan_id, agent_run_id)
+                VALUES (?, ?, ?, 'claude/agent', ?, ?, ?, ?)
+                """, APPROVAL_REPOSITORY, number, "https://github.com/" + APPROVAL_REPOSITORY + "/pull/" + number,
+                organizationId, ticketId, plan, buildRun);
         return ticketId;
+    }
+
+    /** Stores a finished run of the agent on the ticket that records the given person as its agent's owner. */
+    private UUID insertRun(UUID ticketId, UUID agentUserId, UUID ownerAtTheRun, UUID planId, String kind) {
+        return jdbcTemplate.queryForObject("""
+                INSERT INTO kaya.agent_runs (kind, state, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                             plan_id)
+                VALUES (?::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum, ?, ?, ?, ?, ?)
+                RETURNING id
+                """, UUID.class, kind, tenant.organization().getId(), ticketId, agentUserId, ownerAtTheRun, planId);
     }
 
     /**
@@ -231,11 +242,13 @@ class PullRequestApprovalIT extends AbstractAgentIT {
      */
     private void pushedToByFixRun(UUID ticketId, UUID ownerAtTheRun) {
         jdbcTemplate.update("""
-                INSERT INTO kazan.agent_run_owners (agent_run_id, organization_id, ticket_id, agent_user_id,
-                                                    agent_owner_user_id)
-                SELECT gen_random_uuid(), organization_id, ticket_id, agent_user_id, ?
-                FROM kazan.agent_run_owners
-                WHERE ticket_id = ? AND pr_number IS NOT NULL
+                INSERT INTO kaya.agent_runs (kind, state, organization_id, ticket_id, agent_user_id, agent_owner_user_id,
+                                             plan_id)
+                SELECT 'FIX'::kaya_agent_run_kind_enum, 'SUCCEEDED'::kaya_agent_run_state_enum, r.organization_id,
+                       r.ticket_id, r.agent_user_id, ?, r.plan_id
+                FROM kaya.agent_runs r
+                JOIN kaya.agent_pull_requests p ON p.agent_run_id = r.id
+                WHERE r.ticket_id = ?
                 """, ownerAtTheRun, ticketId);
     }
 
@@ -521,6 +534,30 @@ class PullRequestApprovalIT extends AbstractAgentIT {
 
         expectRefusedAsAgentOwner(approver, ticketId);
         expectRefusedAsAgentOwner(openerOwner, ticketId);
+
+        assertEquals(0L, approvals());
+        verifyNoCheckRunPosted();
+    }
+
+    @Test
+    void approve_byOwnerOfAnAgentDeletedSinceItsRunOpenedThePullRequest_answers403AgentOwner() throws Exception {
+        UUID ticketId = openedByAgentRun(approver.getId());
+        jdbcTemplate.update("UPDATE shrine.users SET deleted = TRUE WHERE id IN "
+                + "(SELECT agent_user_id FROM kaya.agent_runs WHERE ticket_id = ?)", ticketId);
+
+        expectRefusedAsAgentOwner(approver, ticketId);
+
+        assertEquals(0L, approvals());
+        verifyNoCheckRunPosted();
+    }
+
+    @Test
+    void approve_byThePersonWhoOwnsBothAgentsOfThePullRequest_answers403AgentOwner() throws Exception {
+        User ownerOfBoth = tenant.owner().getUser();
+        setGithubLogin(tenant.owner(), "owner-" + uniqueSuffix());
+        UUID ticketId = openedByAgentRun(ownerOfBoth.getId());
+
+        expectRefusedAsAgentOwner(ownerOfBoth, ticketId);
 
         assertEquals(0L, approvals());
         verifyNoCheckRunPosted();
