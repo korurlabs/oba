@@ -75,6 +75,8 @@ func TestMemberRole(t *testing.T) {
 	}{
 		{"by user id", anaID, "ADMIN"},
 		{"by e-mail in another case", "ANA@Example.com", "guest"},
+		{"to owner", anaID, "OWNER"},
+		{"to owner in lower case by e-mail", "ana@example.com", "owner"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,11 +99,11 @@ func TestMemberRole(t *testing.T) {
 }
 
 func TestMemberRoleRefusedBeforeAnyCall(t *testing.T) {
-	for _, given := range []string{"OWNER", "owner", "boss"} {
+	for _, given := range []string{"owners", "boss", ""} {
 		t.Run(given, func(t *testing.T) {
 			api := newMemberAPI(t)
 			_, _, err := runCLI(t, "", "ulak", "member", "role", anaID, given)
-			want := `unknown role "` + given + `"; allowed: ADMIN, MEMBER, GUEST`
+			want := `unknown role "` + given + `"; allowed: OWNER, ADMIN, MEMBER, GUEST`
 			if err == nil || err.Error() != want {
 				t.Fatalf("err = %v", err)
 			}
@@ -141,6 +143,7 @@ func TestMemberRoleForbidden(t *testing.T) {
 	tests := []struct{ code, message string }{
 		{"ORG_SEC_004", "You cannot change your own role"},
 		{"ORG_SEC_006", "Admins cannot modify owners"},
+		{"ORG_SEC_007", "Only an owner can grant the OWNER role."},
 		{"ORG_SEC_003", "Insufficient role"},
 	}
 	for _, tt := range tests {
@@ -148,11 +151,22 @@ func TestMemberRoleForbidden(t *testing.T) {
 			api := newMemberAPI(t)
 			api.Respond("PATCH "+anaPath+"/role", http.StatusForbidden,
 				`{"error":{"code":"`+tt.code+`","message":"`+tt.message+`"}}`)
-			_, _, err := runCLI(t, "", "ulak", "member", "role", anaID, "ADMIN")
+			_, _, err := runCLI(t, "", "ulak", "member", "role", anaID, "OWNER")
 			if err == nil || err.Error() != tt.code+": "+tt.message || client.ExitCode(err) != 3 {
 				t.Fatalf("err = %v, exit = %d", err, client.ExitCode(err))
 			}
 		})
+	}
+}
+
+func TestMemberRoleLastOwner(t *testing.T) {
+	api := newMemberAPI(t)
+	const message = "The last owner of the organization cannot be demoted or removed. Make another member an owner first."
+	api.Respond("PATCH "+anaPath+"/role", http.StatusConflict,
+		`{"error":{"code":"ORG_STA_008","message":"`+message+`"}}`)
+	_, _, err := runCLI(t, "", "ulak", "member", "role", anaID, "ADMIN")
+	if err == nil || err.Error() != "ORG_STA_008: "+message || client.ExitCode(err) != 1 {
+		t.Fatalf("err = %v, exit = %d", err, client.ExitCode(err))
 	}
 }
 

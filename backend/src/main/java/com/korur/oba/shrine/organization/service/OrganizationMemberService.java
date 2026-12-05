@@ -23,7 +23,7 @@ public interface OrganizationMemberService {
     /**
      * Removes a member from an organization (soft delete).
      * The membership record becomes invisible to all queries.
-     * Requires ADMIN or OWNER role.
+     * Requires ADMIN or OWNER role; only an OWNER removes an OWNER, and the last active OWNER is never removed.
      */
     void removeMember(User actor, UUID organizationId, UUID userId);
 
@@ -57,7 +57,8 @@ public interface OrganizationMemberService {
 
     /**
      * Changes a member's role in an organization.
-     * Requires ADMIN or OWNER role.
+     * Requires ADMIN or OWNER role. Only an OWNER grants OWNER or changes another OWNER's role, the last
+     * active OWNER is never demoted, nobody changes their own role, and an agent is never a target.
      */
     OrganizationMemberResponse changeMemberRole(User user, UUID organizationId, UUID userId,
             OrganizationMemberRoleUpdateRequest request);

@@ -17,7 +17,6 @@ import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -114,20 +113,27 @@ public class OrganizationValidator {
     }
 
     /**
-     * Ensures the requested role is not OWNER.
-     * The OWNER role cannot be assigned through the role update endpoint.
+     * Ensures only an OWNER grants the OWNER role. An ADMIN still changes the other roles, so the
+     * endpoint admits an ADMIN and this check refuses the OWNER role to anyone below OWNER.
+     *
+     * @param actorRole     the role of the requesting actor in this organization
+     * @param requestedRole the role being granted
+     * @throws ForbiddenException ORG_SEC_007 if the role is OWNER and the actor is not an OWNER
      */
-    public void ensureRoleIsNotOwner(OrganizationMemberRole role) {
-        if (role == OrganizationMemberRole.OWNER) {
-            // Log the rejected OWNER assignment attempt.
-            loggingService.error(
+    public void ensureOnlyOwnerGrantsOwner(OrganizationMemberRole actorRole, OrganizationMemberRole requestedRole) {
+        if (requestedRole == OrganizationMemberRole.OWNER && actorRole != OrganizationMemberRole.OWNER) {
+            // Log the rejected OWNER grant.
+            loggingService.warn(
                     LOG_PREFIX,
                     LogLayer.VALIDATOR,
-                    OrganizationExceptionLogConstant.ORG_OWNER_ROLE_NOT_ASSIGNABLE);
-            // Propagate a ValidationException with field context.
-            throw new ValidationException(
-                    ExceptionDomainOrganizationError.VAL_OWNER_ROLE_NOT_ASSIGNABLE,
-                    Map.of(OrganizationConstant.FIELD_ORGANIZATION_ROLE, role));
+                    OrganizationExceptionLogConstant.ORG_OWNER_ROLE_GRANT_REFUSED,
+                    actorRole);
+            // Propagate a ForbiddenException with field context.
+            throw new ForbiddenException(
+                    ExceptionDomainOrganizationError.SEC_ONLY_OWNER_CAN_GRANT_OWNER,
+                    Map.of(
+                            OrganizationConstant.FIELD_REQUIRED_ROLE, OrganizationMemberRole.OWNER.name(),
+                            OrganizationConstant.FIELD_ACTUAL_ROLE, actorRole.name()));
         }
     }
 
@@ -285,6 +291,32 @@ public class OrganizationValidator {
                         ExceptionDomainOrganizationError.STA_SOLE_OWNER_CANNOT_LEAVE,
                         Map.of(OrganizationConstant.FIELD_ORGANIZATION_ID, organizationId));
             }
+        }
+    }
+
+    /**
+     * Ensures an action that takes an active OWNER out of that role (a demotion or a removal) leaves the
+     * organization at least one other active OWNER. It locks the organization row first, so two owners
+     * demoting or removing each other at the same moment are serialized and the second one is refused.
+     * A target that is not an active OWNER does not change the count and passes.
+     *
+     * @param organizationId the organization ID
+     * @param member         the membership being demoted or removed
+     * @throws ConflictException ORG_STA_008 if the member is the last active owner
+     */
+    public void ensureNotLastOwner(UUID organizationId, OrganizationMember member) {
+        if (member.getRole() != OrganizationMemberRole.OWNER || member.getStatus() != OrganizationMemberStatus.ACTIVE) {
+            return;
+        }
+        organizationRepository.lockById(organizationId);
+        long ownerCount = organizationMemberRepository.countActiveOwners(organizationId);
+        if (ownerCount <= 1) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    OrganizationExceptionLogConstant.MEMBER_LAST_OWNER,
+                    organizationId, member.getId());
+            throw new ConflictException(
+                    ExceptionDomainOrganizationError.STA_LAST_OWNER_CANNOT_BE_DEMOTED,
+                    Map.of(OrganizationConstant.FIELD_ORGANIZATION_ID, organizationId));
         }
     }
 

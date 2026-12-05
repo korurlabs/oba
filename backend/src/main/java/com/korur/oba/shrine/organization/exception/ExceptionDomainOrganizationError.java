@@ -17,9 +17,9 @@ public enum ExceptionDomainOrganizationError implements ExceptionDomainError {
     SEC_CANNOT_UPDATE_OWN_ROLE("ORG_SEC_004", "Users cannot update their own role.", ExceptionCategory.SEC),
     SEC_ORGANIZATION_DISABLED("ORG_SEC_005", "This organization is currently disabled.", ExceptionCategory.SEC),
     SEC_ADMIN_CANNOT_MODIFY_OWNER("ORG_SEC_006", "Admins cannot modify an owner's membership.", ExceptionCategory.SEC),
+    SEC_ONLY_OWNER_CAN_GRANT_OWNER("ORG_SEC_007", "Only an owner can grant the OWNER role.", ExceptionCategory.SEC),
 
     // ── Validation (ORG_VAL) ────────────────────────────────────────────────
-    VAL_OWNER_ROLE_NOT_ASSIGNABLE("ORG_VAL_001", "The OWNER role cannot be assigned.", ExceptionCategory.VAL),
     VAL_INVALID_ORGANIZATION_STATUS("ORG_VAL_002", "Invalid target organization status. Allowed values: ACTIVE, DISABLED.", ExceptionCategory.VAL),
     VAL_INVALID_MEMBER_STATUS("ORG_VAL_003", "Invalid target member status. Allowed values: ACTIVE, DISABLED.", ExceptionCategory.VAL),
 
@@ -35,6 +35,7 @@ public enum ExceptionDomainOrganizationError implements ExceptionDomainError {
     STA_ORG_ALREADY_DISABLED("ORG_STA_005", "Organization is already disabled.", ExceptionCategory.STA),
     STA_ORG_NOT_DISABLED("ORG_STA_006", "Organization is not disabled.", ExceptionCategory.STA),
     STA_GITHUB_LOGIN_TAKEN("ORG_STA_007", "Another member of this organization already has this GitHub login.", ExceptionCategory.STA),
+    STA_LAST_OWNER_CANNOT_BE_DEMOTED("ORG_STA_008", "The last owner of the organization cannot be demoted or removed. Make another member an owner first.", ExceptionCategory.STA),
     // ── Not Found (ORG_NOT) ──────────────────────────────────────────────────
     NOT_ORGANIZATION_FOUND("ORG_NOT_001", "Organization not found.", ExceptionCategory.NOT),
     NOT_ORGANIZATION_MEMBER_FOUND("ORG_NOT_002", "Organization member not found.", ExceptionCategory.NOT),

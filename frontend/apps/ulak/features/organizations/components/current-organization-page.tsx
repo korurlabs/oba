@@ -5,10 +5,7 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import type {
-  OrganizationDetail,
-  OrganizationRole,
-} from "@oba/shared/features/organizations/schemas";
+import type { OrganizationDetail } from "@oba/shared/features/organizations/schemas";
 import { useGetOrganization } from "@/features/organizations/hooks/use-organizations";
 import { OrganizationDetailForm } from "@/features/organizations/components/organization-detail-form";
 import { MembersTab } from "@/features/organizations/components/organization-members-tab";
@@ -189,7 +186,6 @@ export function CurrentOrganizationPage({ section }: { section: OrganizationSect
           section={section}
           organizationId={organizationId}
           canEdit={canEdit}
-          currentRole={currentRole}
           organization={organization}
         />
       )}
@@ -201,13 +197,11 @@ function SectionBody({
   section,
   organizationId,
   canEdit,
-  currentRole,
   organization,
 }: {
   section: OrganizationSection;
   organizationId: string;
   canEdit: boolean;
-  currentRole: OrganizationRole | undefined;
   organization: OrganizationDetail;
 }) {
   switch (section) {
@@ -223,11 +217,7 @@ function SectionBody({
       return <AccessTab organizationId={organizationId} />;
     case "invitations":
       return (
-        <InvitationsTab
-          organizationId={organizationId}
-          canEdit={canEdit}
-          currentUserRole={currentRole}
-        />
+        <InvitationsTab organizationId={organizationId} canEdit={canEdit} />
       );
     case "integrations":
       return <IntegrationsTab organizationId={organizationId} />;

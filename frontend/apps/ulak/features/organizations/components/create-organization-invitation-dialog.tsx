@@ -22,21 +22,18 @@ import { UserPlus, type LucideIcon } from "lucide-react";
 import {
   createInvitationFormSchema,
   type CreateInvitationForm,
-  type OrganizationRole,
 } from "@oba/shared/features/organizations/schemas";
 import { useCreateInvitation } from "../hooks/use-invitations";
-import { ROLE_OPTIONS } from "@oba/shared/features/organizations/lib/organization-options";
+import { INVITABLE_ROLE_OPTIONS } from "../lib/member-roles";
 
 interface CreateInvitationDialogProps {
   organizationId: string;
-  currentUserRole: OrganizationRole | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 export function CreateInvitationDialog({
   organizationId,
-  currentUserRole,
   open,
   onOpenChange,
 }: CreateInvitationDialogProps) {
@@ -61,18 +58,16 @@ export function CreateInvitationDialog({
     });
   };
 
-  // OWNER is offered only to an OWNER. The role icon travels in `meta` and is
-  // drawn by `renderRoleOption`.
+  // OWNER is never offered: an owner is made by promotion only. The role icon
+  // travels in `meta` and is drawn by `renderRoleOption`.
   const roleOptions = useMemo<SelectOption[]>(
     () =>
-      ROLE_OPTIONS
-        .filter((opt) => currentUserRole === "OWNER" || opt.value !== "OWNER")
-        .map(({ value, icon }) => ({
-          value,
-          label: t(`members.roles.${value}`),
-          meta: { icon },
-        })),
-    [t, currentUserRole],
+      INVITABLE_ROLE_OPTIONS.map(({ value, icon }) => ({
+        value,
+        label: t(`members.roles.${value}`),
+        meta: { icon },
+      })),
+    [t],
   );
 
   const renderRoleOption = useCallback((option: SelectOption) => {

@@ -17,9 +17,9 @@ public final class OrganizationExceptionLogConstant {
     public static final String ORG_MEMBER_NOT_FOUND =
             "Organization member not found: organizationId={}, userId={}";
 
-    // Log message when OWNER role assignment is attempted.
-    public static final String ORG_OWNER_ROLE_NOT_ASSIGNABLE =
-            "Attempted to assign OWNER role";
+    // Log message when a member below OWNER attempts to grant the OWNER role.
+    public static final String ORG_OWNER_ROLE_GRANT_REFUSED =
+            "Only an owner grants the OWNER role: actorRole={}";
 
     // Log message when a user tries to update their own role.
     public static final String ORG_CANNOT_UPDATE_OWN_ROLE =
@@ -48,6 +48,10 @@ public final class OrganizationExceptionLogConstant {
     // Log message when sole owner tries to leave organization.
     public static final String MEMBER_SOLE_OWNER =
             "User is sole owner and cannot leave organization";
+
+    // Log message when the last active owner would be demoted or removed.
+    public static final String MEMBER_LAST_OWNER =
+            "Member is the last active owner and cannot be demoted or removed: organizationId={}, memberId={}";
 
     // Log message when an admin attempts to modify an owner-role member.
     public static final String ADMIN_CANNOT_MODIFY_OWNER =

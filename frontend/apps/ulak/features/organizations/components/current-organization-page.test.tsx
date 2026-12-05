@@ -256,9 +256,11 @@ describe("CurrentOrganizationPage sections", () => {
     expect(render("humans")).toContain('data-can-edit="true"');
   });
 
-  test("the invitations body learns the user's role", () => {
-    me = asRole("ADMIN");
-    expect(render("invitations")).toContain('data-role="ADMIN"');
+  test("the invitations body needs no role: an invitation never offers OWNER, whoever invites", () => {
+    me = asRole("OWNER");
+    const html = render("invitations");
+    expect(html).toContain('data-can-edit="true"');
+    expect(html).not.toContain("data-role=");
   });
 
   test("a user without a role in the organization sees hidden sections as not found", () => {
