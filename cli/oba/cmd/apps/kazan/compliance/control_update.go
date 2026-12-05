@@ -18,7 +18,7 @@ status included; 'control outcome' and 'control status' change those. --descript
 
 func newControlUpdateCmd() *cobra.Command {
 	var name, expected, description, category string
-	var weight, sortOrder int
+	var weight int
 	cmd := &cobra.Command{
 		Use:   "update <control>",
 		Short: "Change the given fields of a control",
@@ -29,7 +29,6 @@ func newControlUpdateCmd() *cobra.Command {
 				Expected:    changed(cmd, "expected", expected),
 				Weight:      changedInt(cmd, "weight", weight),
 				Description: changed(cmd, "description", description),
-				SortOrder:   changedInt(cmd, "sort-order", sortOrder),
 				Category:    changed(cmd, "category", category),
 			}
 			if err := in.CheckUpdate(); err != nil {
@@ -52,7 +51,6 @@ func newControlUpdateCmd() *cobra.Command {
 	f.StringVar(&expected, "expected", "", "new expected result")
 	f.IntVar(&weight, "weight", 0, "new weight, 1 to 100")
 	f.StringVar(&description, "description", "", `new description ("" clears it)`)
-	f.IntVar(&sortOrder, "sort-order", 0, "new position within its category, 0 to 9999")
 	f.StringVar(&category, "category", "", `new category ("" clears it): `+strings.Join(compliance.Categories, ", "))
 	return cmd
 }

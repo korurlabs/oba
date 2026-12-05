@@ -92,12 +92,12 @@ class ComplianceControlServiceImplUnitTest {
 
     private static ComplianceControlRequest request(String name, int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome,
                                         ComplianceControlStatus status) {
-        return new ComplianceControlRequest(name, "description", "expected", weight, null, category, outcome, status);
+        return new ComplianceControlRequest(name, "description", "expected", weight, category, outcome, status);
     }
 
     private ComplianceControl stored(int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome, ComplianceControlStatus status) {
         return ComplianceControl.builder().id(controlId).organizationId(organizationId).name("name").description("d")
-                .expected("e").weight(weight).sortOrder(3).category(category).outcome(outcome).status(status).build();
+                .expected("e").weight(weight).category(category).outcome(outcome).status(status).build();
     }
 
     private void givenStored(ComplianceControl control) {
@@ -114,7 +114,6 @@ class ComplianceControlServiceImplUnitTest {
 
             assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.TODO);
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.NOT_STARTED);
-            assertThat(response.sortOrder()).isZero();
             InOrder order = inOrder(complianceScoreService, controlRepository);
             order.verify(complianceScoreService).lockScore(organizationId);
             order.verify(controlRepository).saveAndFlush(any(ComplianceControl.class));
@@ -234,16 +233,6 @@ class ComplianceControlServiceImplUnitTest {
                     request("name", 5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.IN_PROGRESS));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
-            verify(complianceScoreService, never()).recalculate(any(), any(), any());
-        }
-
-        @Test
-        void sortOrderOnlyEdit_doesNotRecalculate() {
-            givenStored(stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
-
-            service.updateControl(user, organizationId, controlId,
-                    new ComplianceControlRequest("name", "d", "e", 5, 9, null, null, null));
-
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
         }
 

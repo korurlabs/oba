@@ -43,8 +43,6 @@ public record ComplianceControlResponse(
         @Schema(description = "Weight in the score, 1 to 100", example = "10")
         int weight,
 
-        @Schema(description = "Position within the category, 0 to 9999", example = "1")
-        int sortOrder,
 
         // Null for an uncategorized control.
         @Schema(description = "Category; null for an uncategorized control", nullable = true, example = "IDENTITY")

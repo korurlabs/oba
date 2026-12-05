@@ -10,8 +10,8 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
-// ListControls reads the controls of the organization in the API's order (category, sort order,
-// name), only those of status when it is given.
+// ListControls reads the controls of the organization in the API's order (category, then number),
+// only those of status when it is given.
 func ListControls(c *client.Client, status string) ([]client.ComplianceControl, error) {
 	if strings.TrimSpace(status) != "" {
 		parsed, err := ParseStatus(status)

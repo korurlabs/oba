@@ -67,7 +67,7 @@ class ComplianceScoreQueryServiceImplUnitTest {
         ComplianceScoreResponse response = service.getCurrent(organizationId);
 
         assertThat(response).isEqualTo(new ComplianceScoreResponse(0, ComplianceScoreLevel.UNKNOWN, Map.of(), 0, null));
-        verify(controlRepository, never()).findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId);
+        verify(controlRepository, never()).findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId);
     }
 
     @Test
@@ -75,7 +75,7 @@ class ComplianceScoreQueryServiceImplUnitTest {
         ComplianceScore row = ComplianceScore.builder().organizationId(organizationId).scorePercentage(67)
                 .scoreLevel(ComplianceScoreLevel.LOW).lastCalculatedAt(CALCULATED_AT).build();
         when(complianceScoreRepository.findByOrganizationId(organizationId)).thenReturn(Optional.of(row));
-        when(controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId))
+        when(controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId))
                 .thenReturn(List.of(
                         control(1, ComplianceControlOutcome.PASS, ComplianceControlCategory.IDENTITY),
                         control(1, ComplianceControlOutcome.PARTIAL, ComplianceControlCategory.DEVICES),

@@ -31,7 +31,6 @@ type ComplianceControl struct {
 	Description *string         `json:"description"`
 	Expected    string          `json:"expected"`
 	Weight      int             `json:"weight"`
-	SortOrder   int             `json:"sortOrder"`
 	Category    *string         `json:"category"`
 	Outcome     string          `json:"outcome"`
 	Status      string          `json:"status"`
@@ -53,14 +52,13 @@ func (ct *ComplianceControl) UnmarshalJSON(data []byte) error {
 
 // ComplianceControlRequest is the body of POST /kazan/compliance/controls and of PUT
 // /kazan/compliance/controls/{id}. The PUT replaces every field: a nil Description or Category
-// clears it and a nil SortOrder becomes 0. A nil Outcome is TODO on create and keeps the stored
-// outcome on change; a nil Status is derived from the outcome.
+// clears it. A nil Outcome is TODO on create and keeps the stored outcome on change; a nil Status
+// is derived from the outcome.
 type ComplianceControlRequest struct {
 	Name        string  `json:"name"`
 	Description *string `json:"description,omitempty"`
 	Expected    string  `json:"expected"`
 	Weight      int     `json:"weight"`
-	SortOrder   *int    `json:"sortOrder,omitempty"`
 	Category    *string `json:"category,omitempty"`
 	Outcome     *string `json:"outcome,omitempty"`
 	Status      *string `json:"status,omitempty"`

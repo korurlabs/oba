@@ -59,7 +59,7 @@ public class ComplianceScoreQueryServiceImpl implements ComplianceScoreQueryServ
         // The percentage per category is computed from the controls on every read
         // instead of being stored, so it always matches them.
         List<ComplianceControl> controls =
-                controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId);
+                controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId);
         ComplianceScoreCalculation calculation = complianceScoreCalculateService.calculate(controls);
 
         return complianceScoreMapper.toResponse(row.get(), calculation, countScorableControls(controls));

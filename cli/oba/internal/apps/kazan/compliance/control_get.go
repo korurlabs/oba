@@ -18,7 +18,6 @@ func PrintControl(out io.Writer, ch client.ComplianceControl) {
 	line("ID:", ch.ID)
 	line("Category:", orDash(ch.Category))
 	line("Weight:", fmt.Sprint(ch.Weight))
-	line("Sort Order:", fmt.Sprint(ch.SortOrder))
 	line("Outcome:", guardrail.OneLine(ch.Outcome))
 	line("Status:", guardrail.OneLine(ch.Status))
 	line("Expected:", guardrail.OneLine(ch.Expected))

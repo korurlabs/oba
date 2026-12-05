@@ -84,12 +84,7 @@ public class ComplianceControl extends BaseEntity {
 
     // Share of the control in the score, from 1 to 100; the database checks the range.
     @Column(name = "weight", nullable = false)
-    private Integer weight;
-
-    // Position within the category, from 0 to 9999; the database checks the range.
-    @Builder.Default
-    @Column(name = "sort_order", nullable = false)
-    private Integer sortOrder = 0;
+    private int weight;
 
     // -------------Enums-----------//
 

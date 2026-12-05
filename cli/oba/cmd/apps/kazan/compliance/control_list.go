@@ -14,7 +14,7 @@ func newControlListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the controls of the organization",
-		Long:  "Lists the controls by category, sort order and name.\n\n  oba kazan compliance control list --status in-progress",
+		Long:  "Lists the controls by category, then number.\n\n  oba kazan compliance control list --status in-progress",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if strings.TrimSpace(status) != "" {

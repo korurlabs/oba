@@ -56,13 +56,6 @@ public record ComplianceControlRequest(
         @Max(value = ComplianceControlConstant.MAX_WEIGHT, message = ComplianceControlConstant.WEIGHT_RANGE_MESSAGE)
         Integer weight,
 
-        // Position within the category; null means 0.
-        @Schema(description = "Position within the category, 0 to 9999; null means 0", nullable = true,
-                example = "1")
-        @Min(value = ComplianceControlConstant.MIN_SORT_ORDER, message = ComplianceControlConstant.SORT_ORDER_RANGE_MESSAGE)
-        @Max(value = ComplianceControlConstant.MAX_SORT_ORDER, message = ComplianceControlConstant.SORT_ORDER_RANGE_MESSAGE)
-        Integer sortOrder,
-
         // Null for an uncategorized control, which counts only towards the overall score.
         @Schema(description = "Category; null for an uncategorized control", nullable = true,
                 example = "IDENTITY")

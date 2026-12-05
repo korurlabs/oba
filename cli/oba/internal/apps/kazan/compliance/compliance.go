@@ -32,8 +32,6 @@ const (
 	maxTextLength = 5000
 	minWeight     = 1
 	maxWeight     = 100
-	minSortOrder  = 0
-	maxSortOrder  = 9999
 	minTrendDays  = 1
 	maxTrendDays  = 365
 )

@@ -17,7 +17,6 @@ function makeControl(
     description: null,
     expected: "holds",
     weight: 5,
-    sortOrder: 0,
     category,
     outcome: "TODO",
     status,

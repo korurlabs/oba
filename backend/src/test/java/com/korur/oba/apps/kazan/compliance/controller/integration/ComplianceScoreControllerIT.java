@@ -66,7 +66,7 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
     }
 
     private ComplianceScoreCalculation formulaOverCommittedControls(Tenant tenant) {
-        List<ComplianceControl> controls = controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(
+        List<ComplianceControl> controls = controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(
                 tenant.organization().getId());
         return new ComplianceScoreCalculateServiceImpl().calculate(controls);
     }

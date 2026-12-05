@@ -13,7 +13,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 
 // 4. Internal
@@ -79,7 +78,7 @@ public class ComplianceScoreServiceImpl implements ComplianceScoreService {
 
         // The query flushes the pending control change first, so the calculation sees it.
         List<ComplianceControl> controls =
-                controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId);
+                controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId);
         ComplianceScoreCalculation calculation = complianceScoreCalculateService.calculate(controls);
 
         boolean moved = hasMoved(complianceScore, calculation);
@@ -129,7 +128,7 @@ public class ComplianceScoreServiceImpl implements ComplianceScoreService {
      * the same score writes none.
      */
     private static boolean hasMoved(ComplianceScore complianceScore, ComplianceScoreCalculation calculation) {
-        return !Objects.equals(complianceScore.getScorePercentage(), calculation.scorePercentage())
+        return complianceScore.getScorePercentage() != calculation.scorePercentage()
                 || complianceScore.getScoreLevel() != calculation.scoreLevel();
     }
 }
