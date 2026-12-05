@@ -1032,7 +1032,10 @@
     "disasterDrills": "Disaster Drills",
     "backupRuns": "Backup Runs",
     "chaosEngineering": "Chaos Engineering",
-    "compliance": "Compliance Score",
+    "compliance": "Compliance",
+    "complianceScore": "Score",
+    "complianceControls": "Controls",
+    "complianceIso27001": "ISO 27001",
     "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
@@ -1653,7 +1656,6 @@
       "description": "You are a guest in {organization}, and guests do not see the compliance score. An owner or admin of the organization can make you a member in Ulak."
     },
     "viewControls": "View all controls",
-    "viewSoa": "Statement of Applicability",
     "gauge": {
       "title": "Current score",
       "description": "Weighted over every control with a scorable outcome.",

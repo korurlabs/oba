@@ -1032,7 +1032,10 @@
     "disasterDrills": "Rampoefeningen",
     "backupRuns": "Back-upruns",
     "chaosEngineering": "Chaos Engineering",
-    "compliance": "Compliancescore",
+    "compliance": "Compliance",
+    "complianceScore": "Score",
+    "complianceControls": "Controls",
+    "complianceIso27001": "ISO 27001",
     "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
@@ -1653,7 +1656,6 @@
       "description": "Je bent gast in {organization}, en gasten zien de compliancescore niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
     },
     "viewControls": "Alle beheersmaatregelen bekijken",
-    "viewSoa": "Verklaring van toepasselijkheid",
     "gauge": {
       "title": "Huidige score",
       "description": "Gewogen over elke beheersmaatregel met een uitkomst die meetelt.",
