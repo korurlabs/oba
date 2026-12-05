@@ -76,6 +76,7 @@ let filters: {
 
 const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const actualSoa = { ...(await import("../hooks/use-statement-of-applicability")) };
+const actualFilterParams = { ...(await import("../hooks/use-soa-filter-params")) };
 const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
 
 mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
@@ -89,9 +90,12 @@ mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
     },
   }),
 }));
+mock.module("../hooks/use-soa-filter-params", () => ({
+  ...actualFilterParams,
+  useSoaFilterParams: () => [filters, () => Promise.resolve(new URLSearchParams())],
+}));
 mock.module("../hooks/use-statement-of-applicability", () => ({
   ...actualSoa,
-  useSoaFilterParams: () => [filters, () => Promise.resolve(new URLSearchParams())],
   useFramework: () => ({
     data: frameworkState.isPending || frameworkState.isError ? undefined : { data: frameworks },
     ...frameworkState,
@@ -117,6 +121,7 @@ mock.module("@oba/shared/libs/i18n/navigation", () => ({
 afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualGetMe);
   mock.module("../hooks/use-statement-of-applicability", () => actualSoa);
+  mock.module("../hooks/use-soa-filter-params", () => actualFilterParams);
   mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  COMPLIANCE_REQUIREMENT_STATUSES,
+  ComplianceRequirementStatusSchema,
   JUSTIFICATION_MAX_LENGTH,
   complianceFrameworkSchema,
   complianceRequirementSchema,
@@ -98,7 +98,7 @@ describe("Statement of Applicability responses", () => {
   });
 
   test("statuses are the four ISO SoA values", () => {
-    expect([...COMPLIANCE_REQUIREMENT_STATUSES]).toEqual([
+    expect([...ComplianceRequirementStatusSchema.options]).toEqual([
       "IMPLEMENTED",
       "PARTIALLY_IMPLEMENTED",
       "NOT_IMPLEMENTED",

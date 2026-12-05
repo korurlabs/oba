@@ -4,3 +4,8 @@ export const COMPLIANCE_ROUTES = {
   requirements: "/compliance/requirements",
   controls: "/compliance/controls",
 } as const;
+
+/** The control list narrowed to one control by its key, which a linked control opens. */
+export function controlSearchHref(controlKey: string): string {
+  return `${COMPLIANCE_ROUTES.controls}?search=${encodeURIComponent(controlKey)}`;
+}

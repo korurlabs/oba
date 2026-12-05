@@ -15,16 +15,14 @@ import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useRequirementColumns } from "../hooks/use-requirement-columns";
-import {
-  useFramework,
-  useRequirements,
-  useSoaFilterParams,
-} from "../hooks/use-statement-of-applicability";
+import { useFramework, useRequirements } from "../hooks/use-statement-of-applicability";
 import {
   APPLICABLE_FILTERS,
   toRequirementListParams,
+  useSoaFilterParams,
   type ApplicableFilter,
-} from "../hooks/soa-filter-params";
+} from "../hooks/use-soa-filter-params";
+import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import {
   ISO27001_FRAMEWORK_KEY,
   RequirementSortBySchema,
@@ -156,7 +154,7 @@ export function StatementOfApplicability() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 self-start" asChild>
-        <Link href="/compliance">
+        <Link href={COMPLIANCE_ROUTES.field}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {t("back")}
         </Link>

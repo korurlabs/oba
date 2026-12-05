@@ -26,9 +26,8 @@ import { SIDEBAR_ROW_CLASS } from "./sidebar-item";
 const COMPLIANCE_PATH = COMPLIANCE_ROUTES.field;
 
 /**
- * The built pages of the Compliance group, in the order of the audit chain:
- * asset, risk, requirement, control, evidence. Assets, Risks and Evidence take
- * their places in this list once they exist. Each page has a one-line hint,
+ * The pages of the Compliance group, in the order of the audit chain:
+ * asset, risk, requirement, control, evidence. Each page has a one-line hint,
  * shown as its tooltip here and as its page's subtitle.
  */
 const COMPLIANCE_CHILDREN = [

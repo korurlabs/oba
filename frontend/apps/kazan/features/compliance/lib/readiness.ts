@@ -1,15 +1,11 @@
-import { isApiError } from "@oba/shared/api/axios";
 import {
-  APPLICABILITY_ERROR_CODES,
   ComplianceRequirementStatus,
   type ApplicabilityFormValues,
   type ApplicabilityRequest,
   type ComplianceReadiness,
   type ComplianceRequirement,
 } from "../schemas";
-
-/** Shown in place of a percentage when no requirement is applicable. */
-export const NO_READINESS = "–";
+import { NO_VALUE } from "./display";
 
 /**
  * The readiness as the page prints it: the server's whole percentage with a
@@ -17,7 +13,7 @@ export const NO_READINESS = "–";
  * the worst possible readiness.
  */
 export function formatReadiness(readiness: ComplianceReadiness): string {
-  if (readiness.applicableCount === 0) return NO_READINESS;
+  if (readiness.applicableCount === 0) return NO_VALUE;
   return `${Math.max(0, Math.min(100, readiness.readinessPercentage))}%`;
 }
 
@@ -53,18 +49,4 @@ export function applicabilityFormToRequest(values: ApplicabilityFormValues): App
     applicable: values.applicable === "yes",
     justification: justification === "" ? null : justification,
   };
-}
-
-type ApplicabilityErrorKey = keyof typeof APPLICABILITY_ERROR_CODES;
-
-/**
- * The `compliance.soa.errors` key of a refused applicability write, or null
- * for any other failure, which the caller reports with the server's message.
- */
-export function applicabilityErrorKey(error: unknown): ApplicabilityErrorKey | null {
-  if (!isApiError(error) || !error.code) return null;
-  const entry = (
-    Object.entries(APPLICABILITY_ERROR_CODES) as [ApplicabilityErrorKey, string][]
-  ).find(([, code]) => code === error.code);
-  return entry ? entry[0] : null;
 }

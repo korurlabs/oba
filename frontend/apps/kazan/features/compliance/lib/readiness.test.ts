@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { ApiError } from "@oba/shared/api/axios";
 import type { ComplianceReadiness, ComplianceRequirement } from "../schemas";
+import { NO_VALUE } from "./display";
 import {
-  NO_READINESS,
-  applicabilityErrorKey,
   applicabilityFormDefaults,
   applicabilityFormToRequest,
   formatReadiness,
@@ -34,7 +32,7 @@ describe("formatReadiness", () => {
       formatReadiness(
         readiness({ applicableCount: 0, notApplicableCount: 10, readinessPercentage: 0 })
       )
-    ).toBe(NO_READINESS);
+    ).toBe(NO_VALUE);
   });
 
   test("keeps an out-of-range value within 0 to 100", () => {
@@ -65,21 +63,5 @@ describe("applicability form", () => {
         justification: "No offices",
       }
     );
-  });
-});
-
-describe("applicabilityErrorKey", () => {
-  test.each([
-    ["KAZ_NOT_024", "notFound"],
-    ["KAZ_VAL_067", "justificationRequired"],
-    ["ORG_SEC_003", "notAllowed"],
-    ["GEN_VAL_001", "invalid"],
-  ])("%s maps to %s", (code, key) => {
-    expect(applicabilityErrorKey(new ApiError("refused", { code }))).toBe(key as "notFound");
-  });
-
-  test("an unknown code and a plain error give null", () => {
-    expect(applicabilityErrorKey(new ApiError("refused", { code: "OTHER_001" }))).toBeNull();
-    expect(applicabilityErrorKey(new Error("boom"))).toBeNull();
   });
 });

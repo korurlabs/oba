@@ -8,15 +8,9 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { RequirementStatusChip } from "../components/requirement-status-chip";
+import { controlSearchHref } from "../lib/compliance-routes";
+import { NO_VALUE } from "../lib/display";
 import type { ComplianceRequirement } from "../schemas";
-
-/** The control list narrowed to one control by its key, which a linked control opens. */
-export function controlSearchHref(controlKey: string): string {
-  return `/compliance/controls?search=${encodeURIComponent(controlKey)}`;
-}
-
-/** Shown for a missing value, such as the theme of a framework without themes. */
-const NO_VALUE = "–";
 
 /**
  * The name of whoever last set the requirement's applicability, or null

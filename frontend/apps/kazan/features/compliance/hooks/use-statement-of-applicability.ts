@@ -1,21 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useQueryStates } from "nuqs";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { listFrameworks, listRequirements, setRequirementApplicability } from "../api";
-import { applicabilityErrorKey } from "../lib/readiness";
+import { applicabilityErrorKey } from "../lib/applicability-errors";
 import type { ApplicabilityRequest, RequirementListParams } from "../schemas";
 import { FRAMEWORK_KEYS, REQUIREMENT_KEYS } from "./query-keys";
-import { soaFilterParams } from "./soa-filter-params";
 
 export { FRAMEWORK_KEYS, REQUIREMENT_KEYS };
-
-/** The search, applicable filter and sort of the Statement of Applicability, from the URL. */
-export function useSoaFilterParams() {
-  return useQueryStates(soaFilterParams);
-}
 
 /** One framework by its exact key, with the organization's readiness; 0 or 1 rows. */
 export function useFramework(key: string) {

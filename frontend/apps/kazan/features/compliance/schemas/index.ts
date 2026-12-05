@@ -113,6 +113,7 @@ export const ComplianceRequirementThemeSchema = z.enum([
   "TECHNOLOGICAL",
 ]);
 export type ComplianceRequirementTheme = z.infer<typeof ComplianceRequirementThemeSchema>;
+export const ComplianceRequirementTheme = ComplianceRequirementThemeSchema.enum;
 
 /**
  * Implementation status of a requirement, the four values of an ISO
@@ -128,9 +129,6 @@ export const ComplianceRequirementStatusSchema = z.enum([
 ]);
 export type ComplianceRequirementStatus = z.infer<typeof ComplianceRequirementStatusSchema>;
 export const ComplianceRequirementStatus = ComplianceRequirementStatusSchema.enum;
-
-export const COMPLIANCE_REQUIREMENT_STATUSES: readonly ComplianceRequirementStatus[] =
-  ComplianceRequirementStatusSchema.options;
 
 /** Server sort keys of the requirement list; `sortOrder` is the standard's order. */
 export const RequirementSortBySchema = z.enum(["sortOrder", "title"]);
@@ -369,7 +367,6 @@ export type ComplianceScore = z.infer<typeof complianceScoreSchema>;
 export type ComplianceScoreTrendPoint = z.infer<typeof complianceScoreTrendPointSchema>;
 export type ComplianceReadiness = z.infer<typeof complianceReadinessSchema>;
 export type ComplianceFramework = z.infer<typeof complianceFrameworkSchema>;
-export type RequirementControl = z.infer<typeof requirementControlSchema>;
 export type ComplianceRequirement = z.infer<typeof complianceRequirementSchema>;
 export type FrameworkListParams = z.infer<typeof frameworkListParamsSchema>;
 export type RequirementListParams = z.infer<typeof requirementListParamsSchema>;
