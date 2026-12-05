@@ -93,13 +93,13 @@ export const API_ROUTES = {
     list: "/kazan/alert-routes",
     detail: (routeId: string) => `/kazan/alert-routes/${routeId}`,
   },
-  cyberscore: {
-    current: "/kazan/cyberscore",
-    trend: "/kazan/cyberscore/trend",
-    checks: "/kazan/cyberscore/checks",
-    checkDetail: (checkId: string) => `/kazan/cyberscore/checks/${checkId}`,
-    checkOutcome: (checkId: string) => `/kazan/cyberscore/checks/${checkId}/outcome`,
-    checkStatus: (checkId: string) => `/kazan/cyberscore/checks/${checkId}/status`,
+  compliance: {
+    current: "/kazan/compliance",
+    trend: "/kazan/compliance/trend",
+    controls: "/kazan/compliance/controls",
+    controlDetail: (controlId: string) => `/kazan/compliance/controls/${controlId}`,
+    controlOutcome: (controlId: string) => `/kazan/compliance/controls/${controlId}/outcome`,
+    controlStatus: (controlId: string) => `/kazan/compliance/controls/${controlId}/status`,
   },
   vulnerabilities: {
     list: "/kazan/vulnerabilities",

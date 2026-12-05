@@ -1032,7 +1032,7 @@
     "disasterDrills": "Disaster Drills",
     "backupRuns": "Backup Runs",
     "chaosEngineering": "Chaos Engineering",
-    "cyberscore": "Cyberscore",
+    "compliance": "Compliance Score",
     "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
@@ -1545,36 +1545,36 @@
     "emptyTitle": "No chaos experiments yet",
     "emptyDescription": "Chaos experiments and their results will appear here."
   },
-  "cyberscore": {
-    "title": "Cyberscore",
+  "compliance": {
+    "title": "Compliance Score",
     "description": "The rating of your security posture, built from the state of your systems and practices.",
-    "emptyTitle": "No cyberscore yet",
-    "emptyDescription": "Add checks and record their outcomes, and your cyberscore and how it changes appear here.",
-    "loadError": "Could not load the cyberscore.",
+    "emptyTitle": "No compliance score yet",
+    "emptyDescription": "Add controls and record their outcomes, and your compliance score and how it changes appear here.",
+    "loadError": "Could not load the compliance score.",
     "noAccess": {
-      "title": "The cyberscore is for organization members",
-      "description": "You are a guest in {organization}, and guests do not see the cyberscore. An owner or admin of the organization can make you a member in Ulak."
+      "title": "The compliance score is for organization members",
+      "description": "You are a guest in {organization}, and guests do not see the compliance score. An owner or admin of the organization can make you a member in Ulak."
     },
-    "viewChecks": "View all checks",
+    "viewControls": "View all controls",
     "gauge": {
       "title": "Current score",
-      "description": "Weighted over every check with a scorable outcome.",
-      "ariaLabel": "Current cyberscore is {score} percent, {level}",
+      "description": "Weighted over every control with a scorable outcome.",
+      "ariaLabel": "Current compliance score is {score} percent, {level}",
       "lastCalculated": "Last calculated {date}",
       "notCalculated": "Not calculated yet",
-      "scorableChecks": "{count, plural, one {# scorable check} other {# scorable checks}}"
+      "scorableControls": "{count, plural, one {# scorable control} other {# scorable controls}}"
     },
     "breakdown": {
       "title": "Score by category",
-      "description": "The score of each category with at least one scorable check.",
-      "empty": "No category has a scorable check yet.",
-      "rowLink": "{category}: {score} percent, {level}. Show its checks."
+      "description": "The score of each category with at least one scorable control.",
+      "empty": "No category has a scorable control yet.",
+      "rowLink": "{category}: {score} percent, {level}. Show its controls."
     },
     "trend": {
       "title": "30-day trend",
-      "description": "How your cyberscore changed over the last 30 days.",
-      "seriesLabel": "Cyberscore",
-      "tableCaption": "Cyberscore per day",
+      "description": "How your compliance score changed over the last 30 days.",
+      "seriesLabel": "Compliance Score",
+      "tableCaption": "Compliance score per day",
       "date": "Date",
       "score": "Score",
       "level": "Risk level",
@@ -1615,22 +1615,22 @@
       "DONE": "Done",
       "NOT_APPLICABLE": "Not applicable"
     },
-    "checks": {
-      "title": "Checks",
-      "description": "The controls your cyberscore is built from, with their weight and current outcome.",
-      "back": "Back to cyberscore",
-      "empty": "No checks yet",
-      "emptyFiltered": "No checks match these filters",
-      "emptyDescription": "Add a check to start building your cyberscore.",
-      "readOnly": "Only organization admins can change checks.",
-      "add": "Add check",
-      "edit": "Edit check",
+    "controls": {
+      "title": "Controls",
+      "description": "The controls your compliance score is built from, with their weight and current outcome.",
+      "back": "Back to Compliance Score",
+      "empty": "No controls yet",
+      "emptyFiltered": "No controls match these filters",
+      "emptyDescription": "Add a control to start building your compliance score.",
+      "readOnly": "Only organization admins can change controls.",
+      "add": "Add control",
+      "edit": "Edit control",
       "delete": "Delete",
       "showText": "Show full text",
-      "deleteTitle": "Delete check?",
-      "deleteConfirm": "{name} is deleted and the cyberscore is recalculated.",
+      "deleteTitle": "Delete control?",
+      "deleteConfirm": "{name} is deleted and the compliance score is recalculated.",
       "columns": {
-        "name": "Check",
+        "name": "Control",
         "category": "Category",
         "weight": "Weight",
         "outcome": "Outcome",
@@ -1641,19 +1641,19 @@
       "filter": {
         "status": "Status",
         "category": "Category",
-        "search": "Search checks",
+        "search": "Search controls",
         "clear": "Clear filters"
       },
       "kanban": {
-        "emptyColumn": "No checks"
+        "emptyColumn": "No controls"
       },
       "fields": {
         "name": "Name",
         "description": "Description",
         "expected": "Expected state",
-        "expectedHint": "What a passing check looks like.",
+        "expectedHint": "What a passing control looks like.",
         "weight": "Weight",
-        "weightHint": "1 to 100. A heavier check counts more toward the score.",
+        "weightHint": "1 to 100. A heavier control counts more toward the score.",
         "sortOrder": "Sort order",
         "sortOrderHint": "0 to 9999. Lower numbers come first within a category.",
         "category": "Category",
@@ -1672,19 +1672,19 @@
       "expectedTooLong": "Use at most 5000 characters.",
       "weightRange": "Enter a whole number from 1 to 100.",
       "sortOrderRange": "Enter a whole number from 0 to 9999.",
-      "duplicateName": "This organization already has a check with this name.",
-      "notFound": "This check no longer exists.",
-      "notAllowed": "Only organization admins can change checks.",
+      "duplicateName": "This organization already has a control with this name.",
+      "notFound": "This control no longer exists.",
+      "notAllowed": "Only organization admins can change controls.",
       "invalid": "Some fields are not valid. Check them and try again."
     },
     "toast": {
-      "created": "Check added",
-      "updated": "Check saved",
+      "created": "Control added",
+      "updated": "Control saved",
       "outcomeUpdated": "Outcome saved",
       "statusUpdated": "Status saved",
-      "deleted": "Check deleted",
-      "saveError": "Could not save the check.",
-      "deleteError": "Could not delete the check."
+      "deleted": "Control deleted",
+      "saveError": "Could not save the control.",
+      "deleteError": "Could not delete the control."
     }
   },
   "metadata": {

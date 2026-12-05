@@ -17,7 +17,7 @@ import {
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useChatChannelListRealtime } from "@/features/chat/hooks/use-chat-realtime";
 import { ChatChannelPurpose } from "@/features/chat/schemas";
-import { isCyberscoreClosed } from "@/features/cyberscore/lib/cyberscore-access";
+import { isComplianceClosed } from "@/features/compliance/lib/compliance-access";
 import { isVulnerabilitiesClosed } from "@/features/vulnerabilities/lib/vulnerability-access";
 import { BoardsNavItem } from "./sidebar-boards-nav";
 import { ChatChannelNavItem, ChatNavItem } from "./sidebar-chat-nav";
@@ -38,7 +38,7 @@ export interface KazanNavGroups {
 
 /**
  * The rows of Kazan's navigation, in the two labelled sections of the menu. The
- * Vulnerabilities and Cyberscore rows are left out for a guest of the
+ * Vulnerabilities and Compliance Score rows are left out for a guest of the
  * organization, whom the API refuses both; each channel row shows only once its channel
  * exists. The chat rows follow channel changes on every page, not only in
  * the chat view.
@@ -48,7 +48,7 @@ export function useKazanNavGroups(): KazanNavGroups {
   const { data: meResponse } = useGetMe();
   const me = meResponse?.data;
   const currentUserId = me?.id;
-  const cyberscoreClosed = isCyberscoreClosed(me, me?.defaultOrganizationId);
+  const complianceClosed = isComplianceClosed(me, me?.defaultOrganizationId);
   const vulnerabilitiesClosed = isVulnerabilitiesClosed(me, me?.defaultOrganizationId);
   useChatChannelListRealtime();
 
@@ -85,10 +85,10 @@ export function useKazanNavGroups(): KazanNavGroups {
       node: <SidebarItem href="/chaos-engineering" label={t("chaosEngineering")} icon={Tornado} />,
     },
   ];
-  if (!cyberscoreClosed) {
+  if (!complianceClosed) {
     operations.push({
-      id: "cyberscore",
-      node: <SidebarItem href="/cyberscore" label={t("cyberscore")} icon={Gauge} />,
+      id: "compliance",
+      node: <SidebarItem href="/compliance" label={t("compliance")} icon={Gauge} />,
     });
   }
 
