@@ -78,7 +78,7 @@ public class ComplianceScoreServiceImpl implements ComplianceScoreService {
 
         // The query flushes the pending control change first, so the calculation sees it.
         List<ComplianceControl> controls =
-                controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId);
+                controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId);
         ComplianceScoreCalculation calculation = complianceScoreCalculateService.calculate(controls);
 
         boolean moved = hasMoved(complianceScore, calculation);

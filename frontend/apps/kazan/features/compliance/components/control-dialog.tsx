@@ -31,8 +31,6 @@ import {
   CONTROL_CATEGORIES,
   CONTROL_NAME_MAX_LENGTH,
   CONTROL_OUTCOMES,
-  CONTROL_SORT_ORDER_MAX,
-  CONTROL_SORT_ORDER_MIN,
   CONTROL_STATUSES,
   CONTROL_TEXT_MAX_LENGTH,
   CONTROL_WEIGHT_MAX,
@@ -157,31 +155,18 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
               disabled={isPending}
             />
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextField
-                name="weight"
-                type="number"
-                label={t("controls.fields.weight")}
-                description={t("controls.fields.weightHint")}
-                control={form.control}
-                required
-                min={CONTROL_WEIGHT_MIN}
-                max={CONTROL_WEIGHT_MAX}
-                step={1}
-                disabled={isPending}
-              />
-              <TextField
-                name="sortOrder"
-                type="number"
-                label={t("controls.fields.sortOrder")}
-                description={t("controls.fields.sortOrderHint")}
-                control={form.control}
-                min={CONTROL_SORT_ORDER_MIN}
-                max={CONTROL_SORT_ORDER_MAX}
-                step={1}
-                disabled={isPending}
-              />
-            </div>
+            <TextField
+              name="weight"
+              type="number"
+              label={t("controls.fields.weight")}
+              description={t("controls.fields.weightHint")}
+              control={form.control}
+              required
+              min={CONTROL_WEIGHT_MIN}
+              max={CONTROL_WEIGHT_MAX}
+              step={1}
+              disabled={isPending}
+            />
 
             {/* The select holds "" for no choice, the form holds null for no category. */}
             <FormField

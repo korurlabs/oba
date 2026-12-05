@@ -14,7 +14,7 @@ func newControlListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the controls of the organization",
-		Long: "Lists the controls by category, sort order and name, with their keys. The filters combine: --status " +
+		Long: "Lists the controls by category, then number, with their keys. The filters combine: --status " +
 			"takes a status, --search is the API's search box (part of the key or the name, case ignored, so " +
 			"KCTL-2 lists KCTL-20 to KCTL-29 and KCTL-200) and --key lists the one control with exactly that key, " +
 			"case ignored, or none.\n\n" +

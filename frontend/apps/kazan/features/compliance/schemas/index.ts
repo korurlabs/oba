@@ -7,8 +7,6 @@ export const CONTROL_NAME_MAX_LENGTH = 255;
 export const CONTROL_TEXT_MAX_LENGTH = 5000;
 export const CONTROL_WEIGHT_MIN = 1;
 export const CONTROL_WEIGHT_MAX = 100;
-export const CONTROL_SORT_ORDER_MIN = 0;
-export const CONTROL_SORT_ORDER_MAX = 9999;
 
 /** Days of history the overview's trend shows; the server accepts 1 to 365. */
 export const COMPLIANCE_SCORE_TREND_DAYS = 30;
@@ -99,13 +97,6 @@ export const controlRequestSchema = z.object({
   description: z.string().max(CONTROL_TEXT_MAX_LENGTH).nullable().optional(),
   expected: z.string().min(1).max(CONTROL_TEXT_MAX_LENGTH),
   weight: z.number().int().min(CONTROL_WEIGHT_MIN).max(CONTROL_WEIGHT_MAX),
-  sortOrder: z
-    .number()
-    .int()
-    .min(CONTROL_SORT_ORDER_MIN)
-    .max(CONTROL_SORT_ORDER_MAX)
-    .nullable()
-    .optional(),
   category: ControlCategorySchema.nullable().optional(),
   outcome: ControlOutcomeSchema.nullable().optional(),
   status: ControlStatusSchema.nullable().optional(),
@@ -128,8 +119,8 @@ export const controlListParamsSchema = z.object({
 
 /**
  * Builds the create and edit form schema with translated messages. `t` is the
- * `compliance` translator. Weight and sort order come from number inputs as
- * strings, so they are coerced; an empty category is `null`.
+ * `compliance` translator. Weight comes from a number input as a string, so
+ * it is coerced; an empty category is `null`.
  */
 export const createControlFormSchema = (t: (key: string) => string) =>
   z.object({
@@ -149,11 +140,6 @@ export const createControlFormSchema = (t: (key: string) => string) =>
       .int(t("errors.weightRange"))
       .min(CONTROL_WEIGHT_MIN, t("errors.weightRange"))
       .max(CONTROL_WEIGHT_MAX, t("errors.weightRange")),
-    sortOrder: z.coerce
-      .number<string | number>(t("errors.sortOrderRange"))
-      .int(t("errors.sortOrderRange"))
-      .min(CONTROL_SORT_ORDER_MIN, t("errors.sortOrderRange"))
-      .max(CONTROL_SORT_ORDER_MAX, t("errors.sortOrderRange")),
     category: ControlCategorySchema.nullable(),
     outcome: ControlOutcomeSchema,
     status: ControlStatusSchema,
@@ -174,7 +160,6 @@ export const controlSchema = z.object({
   description: z.string().nullable(),
   expected: z.string(),
   weight: z.number(),
-  sortOrder: z.number(),
   category: ControlCategorySchema.nullable(),
   outcome: ControlOutcomeSchema,
   status: ControlStatusSchema,

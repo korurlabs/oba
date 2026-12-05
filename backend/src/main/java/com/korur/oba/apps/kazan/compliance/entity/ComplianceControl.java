@@ -86,11 +86,6 @@ public class ComplianceControl extends BaseEntity {
     @Column(name = "weight", nullable = false)
     private int weight;
 
-    // Position within the category, from 0 to 9999; the database checks the range.
-    @Builder.Default
-    @Column(name = "sort_order", nullable = false)
-    private int sortOrder = 0;
-
     // -------------Enums-----------//
 
     // Null for an uncategorized control, which counts only towards the overall score.

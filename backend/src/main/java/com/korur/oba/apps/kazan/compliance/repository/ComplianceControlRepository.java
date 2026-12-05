@@ -39,13 +39,13 @@ public interface ComplianceControlRepository
     Optional<ComplianceControl> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     /**
-     * Finds all controls of the organization in display order: category, sort
-     * order, then name.
+     * Finds all controls of the organization in display order: category, then
+     * number. The number is unique within the organization, so the order is total.
      *
      * @param organizationId ID of the organization
      * @return the organization's controls
      */
-    List<ComplianceControl> findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(UUID organizationId);
+    List<ComplianceControl> findByOrganizationIdOrderByCategoryAscNumberAsc(UUID organizationId);
 
     /**
      * Checks whether the organization already has a control with this name.

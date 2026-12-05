@@ -43,8 +43,8 @@ func (f ControlFilter) Query() (client.ComplianceControlQuery, error) {
 	return q, nil
 }
 
-// ListControls reads the controls of the organization in the API's order (category, sort order,
-// name), only those that match every field of q.
+// ListControls reads the controls of the organization in the API's order (category, then number),
+// only those that match every field of q.
 func ListControls(c *client.Client, q client.ComplianceControlQuery) ([]client.ComplianceControl, error) {
 	return c.ListComplianceControls(q)
 }

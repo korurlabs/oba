@@ -25,14 +25,14 @@ func TestCreateRequestOmitsUnsetOptionals(t *testing.T) {
 
 func TestCreateRequestParsesEnums(t *testing.T) {
 	in := validCreate()
-	in.Category, in.Outcome, in.Status, in.SortOrder, in.Description = "network-edge", "partial", "in progress", intPtr(0), "Why"
+	in.Category, in.Outcome, in.Status, in.Description = "network-edge", "partial", "in progress", "Why"
 	req, err := in.request()
 	if err != nil {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(req)
 	want := `{"name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA","weight":10,` +
-		`"sortOrder":0,"category":"NETWORK_EDGE","outcome":"PARTIAL","status":"IN_PROGRESS"}`
+		`"category":"NETWORK_EDGE","outcome":"PARTIAL","status":"IN_PROGRESS"}`
 	if string(body) != want {
 		t.Errorf("body = %s", body)
 	}
@@ -69,10 +69,6 @@ func TestCreateLimits(t *testing.T) {
 		{"weight 0", func(in *CreateInput) { in.Weight = intPtr(0) }, false},
 		{"weight 100", func(in *CreateInput) { in.Weight = intPtr(100) }, true},
 		{"weight 101", func(in *CreateInput) { in.Weight = intPtr(101) }, false},
-		{"sort order 0", func(in *CreateInput) { in.SortOrder = intPtr(0) }, true},
-		{"sort order -1", func(in *CreateInput) { in.SortOrder = intPtr(-1) }, false},
-		{"sort order 9999", func(in *CreateInput) { in.SortOrder = intPtr(9999) }, true},
-		{"sort order 10000", func(in *CreateInput) { in.SortOrder = intPtr(10000) }, false},
 		{"unknown category", func(in *CreateInput) { in.Category = "GDPR" }, false},
 		{"unknown outcome", func(in *CreateInput) { in.Outcome = "OK" }, false},
 		{"unknown status", func(in *CreateInput) { in.Status = "OPEN" }, false},

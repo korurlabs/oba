@@ -19,7 +19,6 @@ function makeControl(id: string, name: string, category: Control["category"]): C
     description: null,
     expected: `${name} holds`,
     weight: 20,
-    sortOrder: 0,
     category,
     outcome: "FAIL",
     status: "DONE",

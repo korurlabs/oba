@@ -54,7 +54,7 @@ type ComplianceControlQuery struct {
 }
 
 // ListComplianceControls reads the controls of the organization in the API's order (category,
-// sort order, name), only those that match every field of q that is not empty.
+// then number), only those that match every field of q that is not empty.
 func (c *Client) ListComplianceControls(q ComplianceControlQuery) ([]ComplianceControl, error) {
 	query := url.Values{}
 	if q.Status != "" {

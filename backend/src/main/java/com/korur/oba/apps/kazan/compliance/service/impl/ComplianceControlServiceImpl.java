@@ -54,7 +54,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * recalculation. Holding the lock first makes each write see the committed
  * control, which keeps the stored score equal to the formula over the committed
  * controls. Only creates, deletes and changes of weight, category or outcome
- * recalculate and may write a snapshot; text, sort order and status changes do
+ * recalculate and may write a snapshot; text and status changes do
  * not.
  *
  * A create takes the next number from the organization's counter after the name
