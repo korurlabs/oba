@@ -13,7 +13,7 @@ function makeControl(id: string, name: string, category: Control["category"]): C
   const number = Number(id.slice(1));
   return {
     id,
-    key: `KCTL-${number}`,
+    key: `KCTL-${String(number).padStart(2, "0")}`,
     number,
     name,
     description: null,
@@ -326,12 +326,12 @@ describe("ControlList filters", () => {
 
   test("filterControls matches the key, ignoring case", () => {
     const names = (list: Control[]) => list.map((control) => control.name);
-    expect(names(filterControls(mixed(), { search: "kctl-3" }))).toEqual([
+    expect(names(filterControls(mixed(), { search: "kctl-03" }))).toEqual([
       "Admin MFA for break-glass",
     ]);
-    expect(names(filterControls(mixed(), { search: " KCTL-2 " }))).toEqual(["Backups restore"]);
+    expect(names(filterControls(mixed(), { search: " KCTL-02 " }))).toEqual(["Backups restore"]);
     expect(filterControls(mixed(), { search: "kctl-" })).toHaveLength(4);
-    expect(filterControls(mixed(), { category: "DATA", search: "KCTL-1" })).toHaveLength(0);
+    expect(filterControls(mixed(), { category: "DATA", search: "KCTL-01" })).toHaveLength(0);
   });
 
   test("filterControls matches the name, ignoring case and surrounding spaces", () => {
@@ -386,8 +386,8 @@ describe("ControlList views", () => {
     expect(pressed(html)).toEqual([en.views.switchToCards]);
     expect(html.match(/<article/g)).toHaveLength(3);
     // Each card leads with its key, above the name.
-    expect(html.indexOf(">KCTL-1</span>")).toBeGreaterThan(-1);
-    expect(html.indexOf(">KCTL-1</span>")).toBeLessThan(
+    expect(html.indexOf(">KCTL-01</span>")).toBeGreaterThan(-1);
+    expect(html.indexOf(">KCTL-01</span>")).toBeLessThan(
       html.indexOf(">MFA on admin accounts</h3>")
     );
   });
@@ -401,14 +401,14 @@ describe("ControlList views", () => {
     expect(html).not.toContain("<article");
     expect(html).toContain("<table");
     expect(html).toContain(`>${en.compliance.controls.columns.key}<`);
-    expect(html).toContain(`>KCTL-1</span>`);
+    expect(html).toContain(`>KCTL-01</span>`);
     expect(html).toContain(`>MFA on admin accounts</span>`);
     expect(html).toContain(
       `aria-label="${en.compliance.controls.showText}: MFA on admin accounts"`
     );
     const positions = [
       en.compliance.categories.IDENTITY,
-      "KCTL-1",
+      "KCTL-01",
       "MFA on admin accounts",
       en.compliance.categories.DATA,
       "Backups restore",
@@ -443,7 +443,7 @@ describe("ControlList views", () => {
     const column = (status: string) =>
       html.split(`<section aria-label="${status}"`)[1]?.split("</section>")[0] ?? "";
     expect(column(en.compliance.statuses.IN_PROGRESS)).toContain("Backups restore");
-    expect(column(en.compliance.statuses.IN_PROGRESS)).toContain(">KCTL-2</span>");
+    expect(column(en.compliance.statuses.IN_PROGRESS)).toContain(">KCTL-02</span>");
     expect(column(en.compliance.statuses.DONE)).toContain("MFA on admin accounts");
     expect(column(en.compliance.statuses.DONE)).toContain("No category control");
     expect(column(en.compliance.statuses.NOT_STARTED)).toContain(

@@ -45,7 +45,7 @@ describe("controlFormDefaults", () => {
   test("an edit prefills from the control and turns a null description into empty", () => {
     const control: Control = {
       id: "c1",
-      key: "KCTL-1",
+      key: "KCTL-01",
       number: 1,
       name: "MFA",
       description: null,

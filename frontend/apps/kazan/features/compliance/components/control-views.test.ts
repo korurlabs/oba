@@ -11,7 +11,7 @@ function makeControl(
   const number = Number(id.slice(1));
   return {
     id,
-    key: `KCTL-${number}`,
+    key: `KCTL-${String(number).padStart(2, "0")}`,
     number,
     name: id,
     description: null,

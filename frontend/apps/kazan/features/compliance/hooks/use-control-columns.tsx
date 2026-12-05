@@ -76,7 +76,7 @@ function ControlTextPopover({ control }: { control: Control }) {
 
 /**
  * Columns of the control list view. The key column leads and sorts by the
- * control's number, so KCTL-9 comes before KCTL-10. The name column takes
+ * control's number, so KCTL-09 comes before KCTL-10. The name column takes
  * the free width and cuts the name and description to one line each, with
  * the full text one click away; every other column has a fixed width so the
  * rows line up.

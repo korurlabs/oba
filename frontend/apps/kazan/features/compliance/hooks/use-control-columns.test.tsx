@@ -16,7 +16,7 @@ import { useControlColumns, type ControlTableRow } from "./use-control-columns";
 function makeControl(number: number, name: string): Control {
   return {
     id: `c${number}`,
-    key: `KCTL-${number}`,
+    key: `KCTL-${String(number).padStart(2, "0")}`,
     number,
     name,
     description: null,
@@ -103,16 +103,16 @@ describe("useControlColumns", () => {
 
   test("the key column sorts by number, not by text", () => {
     const data = [makeControl(10, "Ten"), makeControl(9, "Nine"), makeControl(100, "Hundred")];
-    expect(sortedKeys(data, [])).toEqual(["KCTL-10", "KCTL-9", "KCTL-100"]);
+    expect(sortedKeys(data, [])).toEqual(["KCTL-10", "KCTL-09", "KCTL-100"]);
     expect(sortedKeys(data, [{ id: "key", desc: false }])).toEqual([
-      "KCTL-9",
+      "KCTL-09",
       "KCTL-10",
       "KCTL-100",
     ]);
     expect(sortedKeys(data, [{ id: "key", desc: true }])).toEqual([
       "KCTL-100",
       "KCTL-10",
-      "KCTL-9",
+      "KCTL-09",
     ]);
   });
 });
