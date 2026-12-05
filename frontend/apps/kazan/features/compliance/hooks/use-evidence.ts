@@ -1,9 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useQueryStates } from "nuqs";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { evidenceErrorKey } from "../lib/register-errors";
 import {
   ATTACHMENT_KEYS,
   StorageEntityType,
@@ -12,14 +12,8 @@ import {
 import { createEvidence, deleteEvidence, listEvidence, updateEvidence } from "../api";
 import type { EvidenceListParams, EvidenceRequest } from "../schemas";
 import { EVIDENCE_KEYS } from "./query-keys";
-import { evidenceFilterParams } from "./register-filter-params";
 
 export { EVIDENCE_KEYS };
-
-/** The search, type filter and sort of the Evidence page, from the URL. */
-export function useEvidenceFilterParams() {
-  return useQueryStates(evidenceFilterParams);
-}
 
 /** The organization's evidence, filtered and sorted on the server. */
 export function useEvidenceList(params: EvidenceListParams) {
@@ -38,6 +32,18 @@ interface SaveEvidenceVariables {
 }
 
 /**
+ * The toast text of a failed evidence write: a known refusal in the app's
+ * words, else the server's message, else the fallback.
+ */
+function useEvidenceErrorMessage() {
+  const t = useTranslations("compliance.evidence");
+  return (error: Error, fallbackKey: "toast.saveError" | "toast.deleteError") => {
+    const key = evidenceErrorKey(error);
+    return key ? t(`errors.${key}`) : error.message || t(fallbackKey);
+  };
+}
+
+/**
  * Creates or updates an evidence item. A new file evidence uploads its staged
  * files right after the create, so the user sees one save. A failure is
  * reported with the server's own message.
@@ -45,6 +51,7 @@ interface SaveEvidenceVariables {
 export function useSaveEvidence() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.evidence");
+  const errorMessage = useEvidenceErrorMessage();
 
   return useMutation({
     mutationFn: async ({ evidenceId, data, stagedFiles }: SaveEvidenceVariables) => {
@@ -65,7 +72,7 @@ export function useSaveEvidence() {
       return queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
     },
     onError: (error: Error) => {
-      toast.error(error.message || t("toast.saveError"));
+      toast.error(errorMessage(error, "toast.saveError"));
       // A create may have gone through before the upload failed.
       void queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
     },
@@ -75,6 +82,7 @@ export function useSaveEvidence() {
 export function useDeleteEvidence() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.evidence");
+  const errorMessage = useEvidenceErrorMessage();
 
   return useMutation({
     mutationFn: (evidenceId: string) => deleteEvidence(evidenceId),
@@ -82,6 +90,6 @@ export function useDeleteEvidence() {
       toast.success(t("toast.deleted"));
       return queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
     },
-    onError: (error: Error) => toast.error(error.message || t("toast.deleteError")),
+    onError: (error: Error) => toast.error(errorMessage(error, "toast.deleteError")),
   });
 }

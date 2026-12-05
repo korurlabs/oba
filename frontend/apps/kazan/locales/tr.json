@@ -1963,7 +1963,9 @@
         "nameRequired": "Bir ad girin.",
         "ownerRoleRequired": "Sahip rolünü girin.",
         "retirementReasonRequired": "Varlığın neden kaldırıldığını yazın.",
-        "tooLong": "Bu metin çok uzun."
+        "tooLong": "Bu metin çok uzun.",
+        "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin."
       },
       "toast": {
         "created": "Varlık eklendi",
@@ -2096,7 +2098,11 @@
         "approvedOnFuture": "Onay tarihi gelecekte olamaz.",
         "approvedByRequired": "Riski kimin onayladığını girin.",
         "justificationRequired": "Riskin neden kabul edildiğini açıklayın.",
-        "tooLong": "Bu metin çok uzun."
+        "tooLong": "Bu metin çok uzun.",
+        "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
+        "notFound": "Bu risk artık yok.",
+        "approvalInconsistent": "Onay tarihi ve onaylayanlar yalnızca onaylı bir riske aittir."
       },
       "toast": {
         "created": "Risk eklendi",
@@ -2173,7 +2179,9 @@
         "backupRunRequired": "Bir yedekleme çalışması seçin.",
         "fileRequired": "En az bir dosya ekleyin.",
         "tooManyControls": "Çok fazla kontrol bağlı.",
-        "tooLong": "Bu metin çok uzun."
+        "tooLong": "Bu metin çok uzun.",
+        "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin."
       },
       "toast": {
         "created": "Kanıt eklendi",

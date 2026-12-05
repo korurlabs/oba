@@ -50,6 +50,9 @@ import {
 } from "../schemas";
 import { RiskLevelChip } from "./register-chips";
 
+/** Vulnerabilities offered at once by the picker; the search narrows them on the server. */
+const VULNERABILITY_PICKER_AMOUNT = 50;
+
 interface RiskDialogProps {
   /** The risk to edit; absent when one is added. */
   risk?: Risk;
@@ -162,7 +165,7 @@ export function RiskDialog({ risk, open, onOpenChange }: RiskDialogProps) {
   const [vulnerabilitySearch, setVulnerabilitySearch] = useState("");
   const vulnerabilitiesQuery = useVulnerabilities({
     page: 1,
-    amount: 50,
+    amount: VULNERABILITY_PICKER_AMOUNT,
     sortBy: "key",
     sortDirection: "asc",
     search: vulnerabilitySearch.trim() || undefined,

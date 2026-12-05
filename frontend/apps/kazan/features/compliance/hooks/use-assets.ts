@@ -1,20 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useQueryStates } from "nuqs";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { assetErrorKey } from "../lib/register-errors";
 import { createAsset, deleteAsset, listAssets, updateAsset } from "../api";
 import type { AssetListParams, AssetRequest } from "../schemas";
 import { ASSET_KEYS, RISK_KEYS } from "./query-keys";
-import { assetFilterParams } from "./register-filter-params";
 
 export { ASSET_KEYS };
-
-/** The search, filters, sort and open detail of the Assets page, from the URL. */
-export function useAssetFilterParams() {
-  return useQueryStates(assetFilterParams);
-}
 
 /** The organization's assets, filtered and sorted on the server. */
 export function useAssets(params: AssetListParams) {
@@ -42,9 +36,22 @@ function invalidateAssetsAndRisks(queryClient: QueryClient) {
   ]);
 }
 
+/**
+ * The toast text of a failed asset write: a known refusal in the app's
+ * words, else the server's message, else the fallback.
+ */
+function useAssetErrorMessage() {
+  const t = useTranslations("compliance.assets");
+  return (error: Error, fallbackKey: "toast.saveError" | "toast.deleteError") => {
+    const key = assetErrorKey(error);
+    return key ? t(`errors.${key}`) : error.message || t(fallbackKey);
+  };
+}
+
 export function useSaveAsset() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.assets");
+  const errorMessage = useAssetErrorMessage();
 
   return useMutation({
     mutationFn: ({ assetId, data }: { assetId?: string; data: AssetRequest }) =>
@@ -53,13 +60,14 @@ export function useSaveAsset() {
       toast.success(assetId ? t("toast.updated") : t("toast.created"));
       return invalidateAssetsAndRisks(queryClient);
     },
-    onError: (error: Error) => toast.error(error.message || t("toast.saveError")),
+    onError: (error: Error) => toast.error(errorMessage(error, "toast.saveError")),
   });
 }
 
 export function useDeleteAsset() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.assets");
+  const errorMessage = useAssetErrorMessage();
 
   return useMutation({
     mutationFn: (assetId: string) => deleteAsset(assetId),
@@ -67,6 +75,6 @@ export function useDeleteAsset() {
       toast.success(t("toast.deleted"));
       return invalidateAssetsAndRisks(queryClient);
     },
-    onError: (error: Error) => toast.error(error.message || t("toast.deleteError")),
+    onError: (error: Error) => toast.error(errorMessage(error, "toast.deleteError")),
   });
 }

@@ -1,3 +1,4 @@
+import { todayDateOnly } from "@oba/shared/lib/date-only";
 import {
   AssetCategory,
   AssetStatus,
@@ -7,7 +8,6 @@ import {
   RiskStatus,
   RiskTreatment,
   pullRequestIdFromInput,
-  todayDateOnly,
   type Asset,
   type AssetFormInput,
   type AssetFormValues,
@@ -83,7 +83,10 @@ export function assetFormToRequest(values: AssetFormValues): AssetRequest {
 
 // ── Risk ────────────────────────────────────────────────────────────
 
-/** Owner role a new risk starts with: Kalkan's register gives every risk to the CISO. */
+/**
+ * Owner role a new risk starts with: the CISO answers for information
+ * security risk unless the risk is handed to another role.
+ */
 export const RISK_DEFAULT_OWNER_ROLE = "CISO";
 
 /**

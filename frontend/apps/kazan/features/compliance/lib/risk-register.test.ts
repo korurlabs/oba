@@ -33,7 +33,7 @@ describe("assetCriticality", () => {
   });
 });
 
-/** Risks rated as Kalkan's register: 2×4: 2 · 3×4: 6 · 3×5: 10 · 4×3: 1 · 4×4: 6 · 5×5: 1. */
+/** A register of 26 risks: 2×4: 2 · 3×4: 6 · 3×5: 10 · 4×3: 1 · 4×4: 6 · 5×5: 1. */
 function kalkanRisks() {
   const cells: [number, number, number][] = [
     [2, 4, 2],

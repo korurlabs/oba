@@ -1963,7 +1963,9 @@
         "nameRequired": "Enter a name.",
         "ownerRoleRequired": "Enter the owner role.",
         "retirementReasonRequired": "Say why the asset was retired.",
-        "tooLong": "This text is too long."
+        "tooLong": "This text is too long.",
+        "notAllowed": "Only organization admins can change this.",
+        "invalid": "Some fields are not valid. Check them and try again."
       },
       "toast": {
         "created": "Asset added",
@@ -2096,7 +2098,11 @@
         "approvedOnFuture": "The approval date cannot be in the future.",
         "approvedByRequired": "Enter who approved the risk.",
         "justificationRequired": "Explain why the risk is accepted.",
-        "tooLong": "This text is too long."
+        "tooLong": "This text is too long.",
+        "notAllowed": "Only organization admins can change this.",
+        "invalid": "Some fields are not valid. Check them and try again.",
+        "notFound": "This risk no longer exists.",
+        "approvalInconsistent": "Approval date and approvers belong to an approved risk only."
       },
       "toast": {
         "created": "Risk added",
@@ -2173,7 +2179,9 @@
         "backupRunRequired": "Choose a backup run.",
         "fileRequired": "Add at least one file.",
         "tooManyControls": "Too many controls are linked.",
-        "tooLong": "This text is too long."
+        "tooLong": "This text is too long.",
+        "notAllowed": "Only organization admins can change this.",
+        "invalid": "Some fields are not valid. Check them and try again."
       },
       "toast": {
         "created": "Evidence added",

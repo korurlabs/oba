@@ -1,20 +1,14 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useQueryStates } from "nuqs";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { riskErrorKey } from "../lib/register-errors";
 import { createRisk, deleteRisk, listRisks, setRiskRequirements, updateRisk } from "../api";
 import { ISO27001_FRAMEWORK_KEY, type RiskListParams, type RiskRequest } from "../schemas";
 import { ASSET_KEYS, RISK_KEYS } from "./query-keys";
-import { riskFilterParams } from "./register-filter-params";
 
 export { RISK_KEYS };
-
-/** The search, filters, heat map cell, sort and open detail of the Risks page, from the URL. */
-export function useRiskFilterParams() {
-  return useQueryStates(riskFilterParams);
-}
 
 /** The organization's risks, filtered and sorted on the server. */
 export function useRisks(params: RiskListParams, options?: { enabled?: boolean }) {
@@ -59,6 +53,18 @@ interface SaveRiskVariables {
 }
 
 /**
+ * The toast text of a failed risk write: a known refusal in the app's
+ * words, else the server's message, else the fallback.
+ */
+function useRiskErrorMessage() {
+  const t = useTranslations("compliance.risks");
+  return (error: Error, fallbackKey: "toast.saveError" | "toast.deleteError") => {
+    const key = riskErrorKey(error);
+    return key ? t(`errors.${key}`) : error.message || t(fallbackKey);
+  };
+}
+
+/**
  * Creates or updates a risk with its asset and vulnerability links, then
  * replaces its ISO 27001 requirement links when they changed, which the
  * server stores through its own endpoint.
@@ -66,6 +72,7 @@ interface SaveRiskVariables {
 export function useSaveRisk() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.risks");
+  const errorMessage = useRiskErrorMessage();
 
   return useMutation({
     mutationFn: async ({ riskId, data, requirementIds }: SaveRiskVariables) => {
@@ -84,7 +91,7 @@ export function useSaveRisk() {
       return invalidateRisksAndAssets(queryClient);
     },
     onError: (error: Error) => {
-      toast.error(error.message || t("toast.saveError"));
+      toast.error(errorMessage(error, "toast.saveError"));
       // A create may have gone through before the requirement links failed.
       void invalidateRisksAndAssets(queryClient);
     },
@@ -94,6 +101,7 @@ export function useSaveRisk() {
 export function useDeleteRisk() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.risks");
+  const errorMessage = useRiskErrorMessage();
 
   return useMutation({
     mutationFn: (riskId: string) => deleteRisk(riskId),
@@ -101,6 +109,6 @@ export function useDeleteRisk() {
       toast.success(t("toast.deleted"));
       return invalidateRisksAndAssets(queryClient);
     },
-    onError: (error: Error) => toast.error(error.message || t("toast.deleteError")),
+    onError: (error: Error) => toast.error(errorMessage(error, "toast.deleteError")),
   });
 }

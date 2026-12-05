@@ -2,8 +2,8 @@
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Info, Pencil, Plus, Trash2 } from "lucide-react";
-import type { ColumnDef, SortingState } from "@tanstack/react-table";
+import { ArrowLeft, Info, Plus } from "lucide-react";
+import type { SortingState } from "@tanstack/react-table";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { SenseyTable } from "@oba/shared/components/sensey-table";
 import { SelectFieldStandalone, type SelectOption } from "@oba/shared/features/form";
@@ -13,8 +13,9 @@ import { Button } from "@/components/ui/button";
 import { InlineAlert } from "@/components/ui/inline-alert";
 import { PageHeader } from "@/components/ui/page-header";
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
-import { cn } from "@/lib/utils";
-import { useAssetFilterParams, useAssets, useDeleteAsset } from "../hooks/use-assets";
+import { useAssets, useDeleteAsset } from "../hooks/use-assets";
+import { useAssetColumns } from "../hooks/use-asset-columns";
+import { useAssetFilterParams } from "../hooks/use-asset-filter-params";
 import { toAssetListParams } from "../hooks/register-filter-params";
 import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import {
@@ -22,140 +23,13 @@ import {
   ASSET_STATUSES,
   AssetCategorySchema,
   AssetSortBySchema,
-  AssetStatus,
   AssetStatusSchema,
   type Asset,
 } from "../schemas";
 import { AssetDetailSheet } from "./asset-detail-sheet";
 import { AssetDialog } from "./asset-dialog";
-import { CiaTriple, CriticalityChip } from "./register-chips";
 import { RegisterDeleteDialog } from "./register-delete-dialog";
 import { RegisterLoadError } from "./register-load-error";
-
-interface AssetColumnsOptions {
-  canManage: boolean;
-  onEdit: (asset: Asset) => void;
-  onDelete: (asset: Asset) => void;
-}
-
-/** Columns of the asset table; a sortable column's id is the server's `sortBy` value. */
-function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOptions) {
-  const t = useTranslations("compliance.assets");
-
-  return useMemo<ColumnDef<Asset, unknown>[]>(() => {
-    const columns: ColumnDef<Asset, unknown>[] = [
-      {
-        id: "key",
-        accessorKey: "key",
-        header: t("columns.key"),
-        size: 90,
-        cell: ({ row }) => (
-          <span className="font-mono text-xs font-semibold whitespace-nowrap">
-            {row.original.key}
-          </span>
-        ),
-      },
-      {
-        id: "name",
-        accessorKey: "name",
-        header: t("columns.name"),
-        meta: { flex: true },
-        cell: ({ row }) => (
-          <span className="text-foreground text-sm font-medium">{row.original.name}</span>
-        ),
-      },
-      {
-        id: "category",
-        accessorKey: "category",
-        header: t("columns.category"),
-        size: 170,
-        cell: ({ row }) => (
-          <span className="text-muted-foreground text-sm">
-            {t(`categories.${row.original.category}`)}
-          </span>
-        ),
-      },
-      {
-        id: "ownerRole",
-        accessorKey: "ownerRole",
-        header: t("columns.owner"),
-        size: 160,
-        cell: ({ row }) => <span className="text-sm">{row.original.ownerRole}</span>,
-      },
-      {
-        id: "cia",
-        header: t("columns.cia"),
-        size: 110,
-        enableSorting: false,
-        cell: ({ row }) => (
-          <CiaTriple
-            confidentiality={row.original.confidentiality}
-            integrity={row.original.integrity}
-            availability={row.original.availability}
-          />
-        ),
-      },
-      {
-        id: "criticality",
-        header: t("columns.criticality"),
-        size: 110,
-        enableSorting: false,
-        cell: ({ row }) => <CriticalityChip criticality={row.original.criticality} />,
-      },
-      {
-        id: "status",
-        accessorKey: "status",
-        header: t("columns.status"),
-        size: 110,
-        cell: ({ row }) => (
-          <span
-            className={cn(
-              "kazan-grid-chip",
-              row.original.status === AssetStatus.RETIRED && "text-muted-foreground border-dashed"
-            )}
-          >
-            {t(`statuses.${row.original.status}`)}
-          </span>
-        ),
-      },
-    ];
-    if (canManage) {
-      columns.push({
-        id: "actions",
-        header: () => <span className="sr-only">{t("columns.actions")}</span>,
-        size: 90,
-        enableSorting: false,
-        cell: ({ row }) => (
-          <div className="flex justify-end gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("editTitle", { key: row.original.key })}
-              onClick={(event) => {
-                event.stopPropagation();
-                onEdit(row.original);
-              }}
-            >
-              <Pencil className="size-4" aria-hidden />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("deleteTitle", { key: row.original.key })}
-              onClick={(event) => {
-                event.stopPropagation();
-                onDelete(row.original);
-              }}
-            >
-              <Trash2 className="size-4" aria-hidden />
-            </Button>
-          </div>
-        ),
-      });
-    }
-    return columns;
-  }, [t, canManage, onEdit, onDelete]);
-}
 
 /**
  * The asset inventory: what the organization protects, each with its owner

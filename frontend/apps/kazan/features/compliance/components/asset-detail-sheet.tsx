@@ -13,6 +13,7 @@ import {
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { NO_VALUE } from "../lib/display";
 import { useRisksOfAsset } from "../hooks/use-risks";
 import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import type { Asset } from "../schemas";
@@ -122,7 +123,7 @@ export function AssetDetailSheet({
               )}
               <dl className="flex flex-col gap-2">
                 <DetailRow label={t("columns.owner")}>{asset.ownerRole}</DetailRow>
-                <DetailRow label={t("fields.location")}>{asset.location ?? "–"}</DetailRow>
+                <DetailRow label={t("fields.location")}>{asset.location ?? NO_VALUE}</DetailRow>
                 <DetailRow label={t("columns.cia")}>
                   <CiaTriple
                     confidentiality={asset.confidentiality}

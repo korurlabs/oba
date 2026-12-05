@@ -22,7 +22,7 @@ import {
   type SelectOption,
 } from "@oba/shared/features/form";
 import { AttachmentSection, StorageEntityType } from "@oba/shared/features/attachments";
-import type { AllTicketListResponse } from "@/features/all-tickets/schemas";
+import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { useAllTickets } from "@/features/all-tickets/hooks/use-all-tickets";
 import { useBackupRuns } from "@/features/backups/hooks/use-backups";
 import { useControls } from "../hooks/use-controls";
@@ -68,7 +68,7 @@ function TicketSourceField({ evidence, disabled }: { evidence?: Evidence; disabl
         label: `${evidence.ticket.key} · ${evidence.ticket.title}`,
       });
     }
-    for (const ticket of (query.data?.data ?? []) as AllTicketListResponse[]) {
+    for (const ticket of query.data?.data ?? []) {
       byId.set(ticket.id, { value: ticket.id, label: `${ticket.key} · ${ticket.title}` });
     }
     return [...byId.values()];
@@ -105,6 +105,7 @@ function TicketSourceField({ evidence, disabled }: { evidence?: Evidence; disabl
 /** The backup run picker: the latest runs of the organization's backup sources. */
 function BackupRunSourceField({ disabled }: { disabled: boolean }) {
   const t = useTranslations("compliance.evidence");
+  const { formatDate } = useDateFormat();
   const query = useBackupRuns({
     page: 1,
     amount: BACKUP_RUN_PICKER_AMOUNT,
@@ -115,9 +116,9 @@ function BackupRunSourceField({ disabled }: { disabled: boolean }) {
     (): SelectOption[] =>
       (query.data?.data ?? []).map((run) => ({
         value: run.id,
-        label: `${run.externalName} · ${run.completedAt.slice(0, 10)}`,
+        label: `${run.externalName} · ${formatDate(run.completedAt)}`,
       })),
-    [query.data?.data]
+    [query.data?.data, formatDate]
   );
   return (
     <FormField<EvidenceFormInput, "backupRunId">

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
 import {
   Sheet,
@@ -10,6 +10,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@oba/ui/components/sheet";
+import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -18,8 +19,7 @@ import {
   VulnerabilitySeveritySchema,
   VulnerabilityStatusSchema,
 } from "@/features/vulnerabilities/schemas";
-import { controlSearchHref } from "../hooks/use-requirement-columns";
-import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
+import { COMPLIANCE_ROUTES, controlSearchHref } from "../lib/compliance-routes";
 import { ControlOutcomeSchema, type Risk } from "../schemas";
 import { DetailRow } from "./asset-detail-sheet";
 import { ControlOutcomeChip } from "./control-outcome-chip";
@@ -106,6 +106,7 @@ export function RiskDetailSheet({
   onEdit,
 }: RiskDetailSheetProps) {
   const t = useTranslations("compliance.risks");
+  const locale = useLocale();
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -158,7 +159,10 @@ export function RiskDetailSheet({
                 <DetailRow label={t("columns.status")}>{t(`statuses.${risk.status}`)}</DetailRow>
                 <DetailRow label={t("fields.approval")}>
                   {risk.approvedOn && risk.approvedBy
-                    ? t("approvedOnBy", { date: risk.approvedOn, by: risk.approvedBy })
+                    ? t("approvedOnBy", {
+                        date: formatDateOnly(risk.approvedOn, locale),
+                        by: risk.approvedBy,
+                      })
                     : t(`approvals.${risk.approval}`)}
                 </DetailRow>
               </dl>

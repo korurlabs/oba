@@ -1963,7 +1963,9 @@
         "nameRequired": "Vul een naam in.",
         "ownerRoleRequired": "Vul de eigenaarsrol in.",
         "retirementReasonRequired": "Geef aan waarom de asset is uitgefaseerd.",
-        "tooLong": "Deze tekst is te lang."
+        "tooLong": "Deze tekst is te lang.",
+        "notAllowed": "Alleen organisatiebeheerders kunnen dit wijzigen.",
+        "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw."
       },
       "toast": {
         "created": "Asset toegevoegd",
@@ -2096,7 +2098,11 @@
         "approvedOnFuture": "De goedkeuringsdatum kan niet in de toekomst liggen.",
         "approvedByRequired": "Vul in wie het risico heeft goedgekeurd.",
         "justificationRequired": "Leg uit waarom het risico wordt geaccepteerd.",
-        "tooLong": "Deze tekst is te lang."
+        "tooLong": "Deze tekst is te lang.",
+        "notAllowed": "Alleen organisatiebeheerders kunnen dit wijzigen.",
+        "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw.",
+        "notFound": "Dit risico bestaat niet meer.",
+        "approvalInconsistent": "Goedkeuringsdatum en goedkeurders horen alleen bij een goedgekeurd risico."
       },
       "toast": {
         "created": "Risico toegevoegd",
@@ -2173,7 +2179,9 @@
         "backupRunRequired": "Kies een back-uprun.",
         "fileRequired": "Voeg minstens één bestand toe.",
         "tooManyControls": "Er zijn te veel maatregelen gekoppeld.",
-        "tooLong": "Deze tekst is te lang."
+        "tooLong": "Deze tekst is te lang.",
+        "notAllowed": "Alleen organisatiebeheerders kunnen dit wijzigen.",
+        "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw."
       },
       "toast": {
         "created": "Bewijs toegevoegd",
