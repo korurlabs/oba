@@ -1032,7 +1032,7 @@
     "disasterDrills": "Rampoefeningen",
     "backupRuns": "Back-upruns",
     "chaosEngineering": "Chaos Engineering",
-    "cyberscore": "Cyberscore",
+    "compliance": "Compliancescore",
     "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
@@ -1545,36 +1545,36 @@
     "emptyTitle": "Nog geen chaosexperimenten",
     "emptyDescription": "Chaosexperimenten en hun resultaten verschijnen hier."
   },
-  "cyberscore": {
-    "title": "Cyberscore",
+  "compliance": {
+    "title": "Compliancescore",
     "description": "De beoordeling van je beveiliging, opgebouwd uit de staat van je systemen en werkwijzen.",
-    "emptyTitle": "Nog geen cyberscore",
-    "emptyDescription": "Voeg controles toe en leg hun uitkomst vast, dan verschijnen je cyberscore en hoe die verandert hier.",
-    "loadError": "De cyberscore kon niet worden geladen.",
+    "emptyTitle": "Nog geen compliancescore",
+    "emptyDescription": "Voeg beheersmaatregelen toe en leg hun uitkomst vast, dan verschijnen je compliancescore en hoe die verandert hier.",
+    "loadError": "De compliancescore kon niet worden geladen.",
     "noAccess": {
-      "title": "De cyberscore is voor leden van de organisatie",
-      "description": "Je bent gast in {organization}, en gasten zien de cyberscore niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+      "title": "De compliancescore is voor leden van de organisatie",
+      "description": "Je bent gast in {organization}, en gasten zien de compliancescore niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
     },
-    "viewChecks": "Alle controles bekijken",
+    "viewControls": "Alle beheersmaatregelen bekijken",
     "gauge": {
       "title": "Huidige score",
-      "description": "Gewogen over elke controle met een uitkomst die meetelt.",
-      "ariaLabel": "De huidige cyberscore is {score} procent, {level}",
+      "description": "Gewogen over elke beheersmaatregel met een uitkomst die meetelt.",
+      "ariaLabel": "De huidige compliancescore is {score} procent, {level}",
       "lastCalculated": "Laatst berekend {date}",
       "notCalculated": "Nog niet berekend",
-      "scorableChecks": "{count, plural, one {# controle telt mee} other {# controles tellen mee}}"
+      "scorableControls": "{count, plural, one {# beheersmaatregel telt mee} other {# beheersmaatregelen tellen mee}}"
     },
     "breakdown": {
       "title": "Score per categorie",
-      "description": "De score van elke categorie met minstens één controle die meetelt.",
-      "empty": "Nog geen categorie heeft een controle die meetelt.",
-      "rowLink": "{category}: {score} procent, {level}. Toon de controles."
+      "description": "De score van elke categorie met minstens één beheersmaatregel die meetelt.",
+      "empty": "Nog geen categorie heeft een beheersmaatregel die meetelt.",
+      "rowLink": "{category}: {score} procent, {level}. Toon de beheersmaatregelen."
     },
     "trend": {
       "title": "Trend over 30 dagen",
-      "description": "Hoe je cyberscore de afgelopen 30 dagen is veranderd.",
-      "seriesLabel": "Cyberscore",
-      "tableCaption": "Cyberscore per dag",
+      "description": "Hoe je compliancescore de afgelopen 30 dagen is veranderd.",
+      "seriesLabel": "Compliancescore",
+      "tableCaption": "Compliancescore per dag",
       "date": "Datum",
       "score": "Score",
       "level": "Risiconiveau",
@@ -1615,22 +1615,22 @@
       "DONE": "Klaar",
       "NOT_APPLICABLE": "Niet van toepassing"
     },
-    "checks": {
-      "title": "Controles",
-      "description": "De controles waaruit je cyberscore bestaat, met hun gewicht en huidige uitkomst.",
-      "back": "Terug naar cyberscore",
-      "empty": "Nog geen controles",
-      "emptyFiltered": "Geen controles voldoen aan deze filters",
-      "emptyDescription": "Voeg een controle toe om je cyberscore op te bouwen.",
-      "readOnly": "Alleen organisatiebeheerders kunnen controles wijzigen.",
-      "add": "Controle toevoegen",
-      "edit": "Controle bewerken",
+    "controls": {
+      "title": "Beheersmaatregelen",
+      "description": "De beheersmaatregelen waaruit je compliancescore bestaat, met hun gewicht en huidige uitkomst.",
+      "back": "Terug naar compliancescore",
+      "empty": "Nog geen beheersmaatregelen",
+      "emptyFiltered": "Geen beheersmaatregelen voldoen aan deze filters",
+      "emptyDescription": "Voeg een beheersmaatregel toe om je compliancescore op te bouwen.",
+      "readOnly": "Alleen organisatiebeheerders kunnen beheersmaatregelen wijzigen.",
+      "add": "Beheersmaatregel toevoegen",
+      "edit": "Beheersmaatregel bewerken",
       "delete": "Verwijderen",
       "showText": "Volledige tekst tonen",
-      "deleteTitle": "Controle verwijderen?",
-      "deleteConfirm": "{name} wordt verwijderd en de cyberscore wordt opnieuw berekend.",
+      "deleteTitle": "Beheersmaatregel verwijderen?",
+      "deleteConfirm": "{name} wordt verwijderd en de compliancescore wordt opnieuw berekend.",
       "columns": {
-        "name": "Controle",
+        "name": "Beheersmaatregel",
         "category": "Categorie",
         "weight": "Gewicht",
         "outcome": "Uitkomst",
@@ -1641,19 +1641,19 @@
       "filter": {
         "status": "Status",
         "category": "Categorie",
-        "search": "Controles zoeken",
+        "search": "Beheersmaatregelen zoeken",
         "clear": "Filters wissen"
       },
       "kanban": {
-        "emptyColumn": "Geen controles"
+        "emptyColumn": "Geen beheersmaatregelen"
       },
       "fields": {
         "name": "Naam",
         "description": "Beschrijving",
         "expected": "Verwachte situatie",
-        "expectedHint": "Hoe een geslaagde controle eruitziet.",
+        "expectedHint": "Hoe een geslaagde beheersmaatregel eruitziet.",
         "weight": "Gewicht",
-        "weightHint": "1 tot 100. Een zwaardere controle telt meer mee in de score.",
+        "weightHint": "1 tot 100. Een zwaardere beheersmaatregel telt meer mee in de score.",
         "sortOrder": "Volgorde",
         "sortOrderHint": "0 tot 9999. Lagere nummers staan eerst binnen een categorie.",
         "category": "Categorie",
@@ -1672,19 +1672,19 @@
       "expectedTooLong": "Gebruik maximaal 5000 tekens.",
       "weightRange": "Vul een heel getal van 1 tot 100 in.",
       "sortOrderRange": "Vul een heel getal van 0 tot 9999 in.",
-      "duplicateName": "Deze organisatie heeft al een controle met deze naam.",
-      "notFound": "Deze controle bestaat niet meer.",
-      "notAllowed": "Alleen organisatiebeheerders kunnen controles wijzigen.",
+      "duplicateName": "Deze organisatie heeft al een beheersmaatregel met deze naam.",
+      "notFound": "Deze beheersmaatregel bestaat niet meer.",
+      "notAllowed": "Alleen organisatiebeheerders kunnen beheersmaatregelen wijzigen.",
       "invalid": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw."
     },
     "toast": {
-      "created": "Controle toegevoegd",
-      "updated": "Controle opgeslagen",
+      "created": "Beheersmaatregel toegevoegd",
+      "updated": "Beheersmaatregel opgeslagen",
       "outcomeUpdated": "Uitkomst opgeslagen",
       "statusUpdated": "Status opgeslagen",
-      "deleted": "Controle verwijderd",
-      "saveError": "De controle kon niet worden opgeslagen.",
-      "deleteError": "De controle kon niet worden verwijderd."
+      "deleted": "Beheersmaatregel verwijderd",
+      "saveError": "De beheersmaatregel kon niet worden opgeslagen.",
+      "deleteError": "De beheersmaatregel kon niet worden verwijderd."
     }
   },
   "metadata": {

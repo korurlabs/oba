@@ -1,0 +1,214 @@
+import { z } from "zod";
+import { dateOnlySchema, instantSchema } from "@oba/shared/lib/date-schemas";
+
+// ── Limits (mirror the control request on the server) ─────────────────
+
+export const CONTROL_NAME_MAX_LENGTH = 255;
+export const CONTROL_TEXT_MAX_LENGTH = 5000;
+export const CONTROL_WEIGHT_MIN = 1;
+export const CONTROL_WEIGHT_MAX = 100;
+export const CONTROL_SORT_ORDER_MIN = 0;
+export const CONTROL_SORT_ORDER_MAX = 9999;
+
+/** Days of history the overview's trend shows; the server accepts 1 to 365. */
+export const COMPLIANCE_SCORE_TREND_DAYS = 30;
+
+// ── Error Codes ─────────────────────────────────────────────────────
+
+/** Refusals of a control write that the client names in its own words. */
+export const CONTROL_ERROR_CODES = {
+  /** Another control of the organization has this name (409). */
+  duplicateName: "KAZ_STA_020",
+  /** The control is gone, or belongs to another organization (404). */
+  notFound: "KAZ_NOT_020",
+  /** The member is not an organization admin (403). */
+  notAllowed: "ORG_SEC_003",
+  /** A field broke a limit the form did not catch (422). */
+  invalid: "GEN_VAL_001",
+} as const;
+
+// ── Enum Schemas ────────────────────────────────────────────────────
+
+/** Declaration order is display order, as on the server. */
+export const ControlCategorySchema = z.enum([
+  "IDENTITY",
+  "OFFICE",
+  "NETWORK_EDGE",
+  "CLOUD_PLATFORM",
+  "APPLICATIONS",
+  "DATA",
+  "DEVICES",
+  "DEVELOPMENT_SUPPLY_CHAIN",
+  "DETECTION_RESPONSE",
+  "COMPLIANCE",
+]);
+export type ControlCategory = z.infer<typeof ControlCategorySchema>;
+export const ControlCategory = ControlCategorySchema.enum;
+
+/** The categories in display order. */
+export const CONTROL_CATEGORIES: readonly ControlCategory[] = ControlCategorySchema.options;
+
+/**
+ * Result of a control. `NO_LICENSE` and `NOT_APPLICABLE` carry no score factor,
+ * so they neither raise nor lower the score.
+ */
+export const ControlOutcomeSchema = z.enum([
+  "TODO",
+  "PASS",
+  "PARTIAL",
+  "FAIL",
+  "NO_LICENSE",
+  "NOT_APPLICABLE",
+]);
+export type ControlOutcome = z.infer<typeof ControlOutcomeSchema>;
+export const ControlOutcome = ControlOutcomeSchema.enum;
+
+export const CONTROL_OUTCOMES: readonly ControlOutcome[] = ControlOutcomeSchema.options;
+
+/** Workflow state of a control; it never affects the score. */
+export const ControlStatusSchema = z.enum(["NOT_STARTED", "IN_PROGRESS", "DONE", "NOT_APPLICABLE"]);
+export type ControlStatus = z.infer<typeof ControlStatusSchema>;
+export const ControlStatus = ControlStatusSchema.enum;
+
+export const CONTROL_STATUSES: readonly ControlStatus[] = ControlStatusSchema.options;
+
+/**
+ * Risk level of a score: a higher percentage is a lower risk. `UNKNOWN` means
+ * no control counts toward the score yet.
+ */
+export const ComplianceScoreLevelSchema = z.enum([
+  "UNKNOWN",
+  "CRITICAL",
+  "HIGH",
+  "MEDIUM",
+  "LOW",
+  "MINIMAL",
+]);
+export type ComplianceScoreLevel = z.infer<typeof ComplianceScoreLevelSchema>;
+export const ComplianceScoreLevel = ComplianceScoreLevelSchema.enum;
+
+// ── Request Schemas ─────────────────────────────────────────────────
+
+/**
+ * Body of create and of the full edit. On create a missing outcome is `TODO`;
+ * on edit a missing outcome keeps the stored one. A missing status is derived
+ * from the outcome, or kept on an edit that does not change the outcome.
+ */
+export const controlRequestSchema = z.object({
+  name: z.string().min(1).max(CONTROL_NAME_MAX_LENGTH),
+  description: z.string().max(CONTROL_TEXT_MAX_LENGTH).nullable().optional(),
+  expected: z.string().min(1).max(CONTROL_TEXT_MAX_LENGTH),
+  weight: z.number().int().min(CONTROL_WEIGHT_MIN).max(CONTROL_WEIGHT_MAX),
+  sortOrder: z
+    .number()
+    .int()
+    .min(CONTROL_SORT_ORDER_MIN)
+    .max(CONTROL_SORT_ORDER_MAX)
+    .nullable()
+    .optional(),
+  category: ControlCategorySchema.nullable().optional(),
+  outcome: ControlOutcomeSchema.nullable().optional(),
+  status: ControlStatusSchema.nullable().optional(),
+});
+
+export const controlOutcomeRequestSchema = z.object({
+  outcome: ControlOutcomeSchema,
+});
+
+export const controlStatusRequestSchema = z.object({
+  status: ControlStatusSchema,
+});
+
+/** Query of the control list; no status lists every control. */
+export const controlListParamsSchema = z.object({
+  status: ControlStatusSchema.optional(),
+});
+
+// ── Form Schema ─────────────────────────────────────────────────────
+
+/**
+ * Builds the create and edit form schema with translated messages. `t` is the
+ * `compliance` translator. Weight and sort order come from number inputs as
+ * strings, so they are coerced; an empty category is `null`.
+ */
+export const createControlFormSchema = (t: (key: string) => string) =>
+  z.object({
+    name: z
+      .string()
+      .trim()
+      .min(1, t("errors.nameRequired"))
+      .max(CONTROL_NAME_MAX_LENGTH, t("errors.nameTooLong")),
+    description: z.string().trim().max(CONTROL_TEXT_MAX_LENGTH, t("errors.descriptionTooLong")),
+    expected: z
+      .string()
+      .trim()
+      .min(1, t("errors.expectedRequired"))
+      .max(CONTROL_TEXT_MAX_LENGTH, t("errors.expectedTooLong")),
+    weight: z.coerce
+      .number<string | number>(t("errors.weightRange"))
+      .int(t("errors.weightRange"))
+      .min(CONTROL_WEIGHT_MIN, t("errors.weightRange"))
+      .max(CONTROL_WEIGHT_MAX, t("errors.weightRange")),
+    sortOrder: z.coerce
+      .number<string | number>(t("errors.sortOrderRange"))
+      .int(t("errors.sortOrderRange"))
+      .min(CONTROL_SORT_ORDER_MIN, t("errors.sortOrderRange"))
+      .max(CONTROL_SORT_ORDER_MAX, t("errors.sortOrderRange")),
+    category: ControlCategorySchema.nullable(),
+    outcome: ControlOutcomeSchema,
+    status: ControlStatusSchema,
+  });
+
+// ── Response Schemas ────────────────────────────────────────────────
+
+export const controlSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string().nullable(),
+  expected: z.string(),
+  weight: z.number(),
+  sortOrder: z.number(),
+  category: ControlCategorySchema.nullable(),
+  outcome: ControlOutcomeSchema,
+  status: ControlStatusSchema,
+  updatedAt: instantSchema,
+});
+
+/**
+ * The organization's current score. Before the first scoring change it is
+ * `0`, `UNKNOWN`, an empty breakdown, no scorable control and a null
+ * `lastCalculatedAt`. The breakdown is keyed by category name and holds only
+ * categories with at least one scorable control.
+ */
+export const complianceScoreSchema = z.object({
+  scorePercentage: z.number(),
+  scoreLevel: ComplianceScoreLevelSchema,
+  breakdownByCategory: z.partialRecord(ControlCategorySchema, z.number()),
+  scorableControlCount: z.number(),
+  lastCalculatedAt: instantSchema.nullable(),
+});
+
+/**
+ * One business day of the trend, oldest first. The first point carries the
+ * score held before the window, the last one is today; `UNKNOWN` days are
+ * left out, so the list can be shorter than the window or empty.
+ */
+export const complianceScoreTrendPointSchema = z.object({
+  date: dateOnlySchema,
+  scorePercentage: z.number(),
+  scoreLevel: ComplianceScoreLevelSchema,
+});
+
+// ── Inferred Types ──────────────────────────────────────────────────
+
+export type ControlRequest = z.infer<typeof controlRequestSchema>;
+export type ControlOutcomeRequest = z.infer<typeof controlOutcomeRequestSchema>;
+export type ControlStatusRequest = z.infer<typeof controlStatusRequestSchema>;
+export type ControlListParams = z.infer<typeof controlListParamsSchema>;
+/** What the form fields hold: number inputs may still be strings. */
+export type ControlFormInput = z.input<ReturnType<typeof createControlFormSchema>>;
+/** What the form submits after validation. */
+export type ControlFormValues = z.output<ReturnType<typeof createControlFormSchema>>;
+export type Control = z.infer<typeof controlSchema>;
+export type ComplianceScore = z.infer<typeof complianceScoreSchema>;
+export type ComplianceScoreTrendPoint = z.infer<typeof complianceScoreTrendPointSchema>;

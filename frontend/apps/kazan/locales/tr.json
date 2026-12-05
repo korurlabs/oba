@@ -1032,7 +1032,7 @@
     "disasterDrills": "Afet Tatbikatları",
     "backupRuns": "Yedekleme Çalıştırmaları",
     "chaosEngineering": "Kaos Mühendisliği",
-    "cyberscore": "Cyberscore",
+    "compliance": "Uyum Puanı",
     "chats": "Sohbetler",
     "dailyUpdates": "Güncellemeler",
     "pullRequests": "Pull Requests",
@@ -1545,24 +1545,24 @@
     "emptyTitle": "Henüz kaos deneyi yok",
     "emptyDescription": "Kaos deneyleri ve sonuçları burada görünecek."
   },
-  "cyberscore": {
-    "title": "Cyberscore",
+  "compliance": {
+    "title": "Uyum Puanı",
     "description": "Sistemlerinizin ve uygulamalarınızın durumundan oluşan güvenlik duruşu puanınız.",
-    "emptyTitle": "Henüz cyberscore yok",
-    "emptyDescription": "Kontroller ekleyip sonuçlarını kaydettiğinizde cyberscore'unuz ve değişimi burada görünecek.",
-    "loadError": "Cyberscore yüklenemedi.",
+    "emptyTitle": "Henüz uyum puanı yok",
+    "emptyDescription": "Kontroller ekleyip sonuçlarını kaydettiğinizde uyum puanınız ve değişimi burada görünecek.",
+    "loadError": "Uyum puanı yüklenemedi.",
     "noAccess": {
-      "title": "Cyberscore kuruluş üyeleri içindir",
-      "description": "{organization} kuruluşunda misafirsiniz ve misafirler cyberscore'u göremez. Kuruluşun sahibi veya yöneticisi sizi Ulak'tan üye yapabilir."
+      "title": "Uyum puanı kuruluş üyeleri içindir",
+      "description": "{organization} kuruluşunda misafirsiniz ve misafirler uyum puanını göremez. Kuruluşun sahibi veya yöneticisi sizi Ulak'tan üye yapabilir."
     },
-    "viewChecks": "Tüm kontrolleri görüntüle",
+    "viewControls": "Tüm kontrolleri görüntüle",
     "gauge": {
       "title": "Güncel puan",
       "description": "Puana sayılan sonucu olan tüm kontroller üzerinden ağırlıklı olarak hesaplanır.",
-      "ariaLabel": "Güncel cyberscore yüzde {score}, {level}",
+      "ariaLabel": "Güncel uyum puanı yüzde {score}, {level}",
       "lastCalculated": "Son hesaplama {date}",
       "notCalculated": "Henüz hesaplanmadı",
-      "scorableChecks": "{count, plural, other {Puana sayılan # kontrol}}"
+      "scorableControls": "{count, plural, other {Puana sayılan # kontrol}}"
     },
     "breakdown": {
       "title": "Kategoriye göre puan",
@@ -1572,9 +1572,9 @@
     },
     "trend": {
       "title": "30 günlük eğilim",
-      "description": "Cyberscore'unuzun son 30 gündeki değişimi.",
-      "seriesLabel": "Cyberscore",
-      "tableCaption": "Günlük cyberscore",
+      "description": "Uyum puanınızın son 30 gündeki değişimi.",
+      "seriesLabel": "Uyum Puanı",
+      "tableCaption": "Günlük uyum puanı",
       "date": "Tarih",
       "score": "Puan",
       "level": "Risk düzeyi",
@@ -1615,20 +1615,20 @@
       "DONE": "Tamamlandı",
       "NOT_APPLICABLE": "Uygulanamaz"
     },
-    "checks": {
+    "controls": {
       "title": "Kontroller",
-      "description": "Cyberscore'unuzu oluşturan kontroller, ağırlıkları ve güncel sonuçlarıyla.",
-      "back": "Cyberscore'a dön",
+      "description": "Uyum puanınızı oluşturan kontroller, ağırlıkları ve güncel sonuçlarıyla.",
+      "back": "Uyum Puanı'na dön",
       "empty": "Henüz kontrol yok",
       "emptyFiltered": "Bu filtrelere uyan kontrol yok",
-      "emptyDescription": "Cyberscore'unuzu oluşturmaya başlamak için bir kontrol ekleyin.",
+      "emptyDescription": "Uyum puanınızı oluşturmaya başlamak için bir kontrol ekleyin.",
       "readOnly": "Kontrolleri yalnızca organizasyon yöneticileri değiştirebilir.",
       "add": "Kontrol ekle",
       "edit": "Kontrolü düzenle",
       "delete": "Sil",
       "showText": "Tam metni göster",
       "deleteTitle": "Kontrol silinsin mi?",
-      "deleteConfirm": "{name} silinecek ve cyberscore yeniden hesaplanacak.",
+      "deleteConfirm": "{name} silinecek ve uyum puanı yeniden hesaplanacak.",
       "columns": {
         "name": "Kontrol",
         "category": "Kategori",
