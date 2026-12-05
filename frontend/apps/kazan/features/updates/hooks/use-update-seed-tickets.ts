@@ -55,11 +55,14 @@ export function useUpdateSeedTickets(ticketKeys: readonly string[]): UpdateSeedT
       };
     }
     if (isPending) return { isLoading: true, tickets: [], unresolved: [] };
-    const byKey = new Map((data?.data ?? []).map((ticket) => [ticket.key, ticket]));
+    // The keys filter ignores case, so the tickets are matched to the keys asked the same way.
+    const byKey = new Map(
+      (data?.data ?? []).map((ticket) => [ticket.key.toUpperCase(), ticket]),
+    );
     const tickets: AllTicketListResponse[] = [];
     const unresolved: UnresolvedSeedTicket[] = [];
     for (const ticketKey of ticketKeys) {
-      const ticket = byKey.get(ticketKey);
+      const ticket = byKey.get(ticketKey.toUpperCase());
       if (ticket) tickets.push(ticket);
       else unresolved.push({ ticketKey, message: null });
     }
