@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import com.korur.oba.apps.kazan.backup.exception.ExceptionDomainBackupError;
 import com.korur.oba.apps.kazan.dailyupdate.exception.ExceptionDomainDailyUpdateError;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kalkan.core.exception.enums.ExceptionDomainKalkanError;
@@ -62,7 +61,6 @@ class ExceptionErrorConsistencyUnitTest {
         addAll(all, ExceptionUpstreamError.values());
         addAll(all, ExceptionValidationError.values());
         addAll(all, ExceptionDomainKazanError.values());
-        addAll(all, ExceptionDomainBackupError.values());
         addAll(all, ExceptionDomainKalkanError.values());
         addAll(all, ExceptionDomainOtakError.values());
         addAll(all, ExceptionDomainAzureError.values());

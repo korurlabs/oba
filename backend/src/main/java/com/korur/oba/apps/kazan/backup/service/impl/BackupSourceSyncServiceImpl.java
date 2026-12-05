@@ -7,7 +7,6 @@ import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,9 +22,9 @@ import com.korur.oba.apps.kazan.backup.service.BackupSourceQueryService;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceService;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceSyncService;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
-import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
-import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
+import com.korur.oba.connect.azure.dto.AzurePostgresServerBackupsPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
+import com.korur.oba.connect.azure.helper.AzureResourceManagerErrorTranslator;
 import com.korur.oba.connect.azure.service.AzureResourceManagerQueryService;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -40,7 +39,12 @@ import com.korur.oba.shrine.identity.entity.User;
  * and the outcome is recorded through {@link BackupSourceService}, whose methods each run in one
  * short transaction. Every refusal of the connect/azure services, whether the connection is not
  * connected, the server is missing or Azure failed, is an {@link ApplicationException} and is
- * recorded as FAILING with its error code; Azure's own text is never stored.
+ * recorded as FAILING with the error {@link AzureResourceManagerErrorTranslator#toLastError} builds,
+ * Oba's code with Entra's AADSTS code for a refused token exchange; Azure's own text is never
+ * stored. The server and its backups come from one read, which loads and checks the connection once.
+ *
+ * The first sync after a create runs once the source has committed, so an unexpected failure there
+ * is logged and the saved source is still returned, PENDING, instead of a 500.
  */
 @Service
 @RequiredArgsConstructor
@@ -61,7 +65,15 @@ public class BackupSourceSyncServiceImpl implements BackupSourceSyncService {
         // createSource commits when it returns, so the sync below reads and locks a committed row.
         UUID sourceId = sourceService.createSource(user, organizationId, request);
 
-        syncSource(sourceId);
+        try {
+            syncSource(sourceId);
+        } catch (RuntimeException exception) {
+            // The source is saved; an unexpected failure of its first sync, such as a database
+            // error, must not answer the create with a 500. The source stays PENDING and the
+            // hourly sync tries again.
+            loggingService.error(LOG_PREFIX, LogLayer.SERVICE, FIRST_SYNC_FAILED, exception, sourceId,
+                    organizationId);
+        }
 
         return sourceQueryService.getSource(organizationId, sourceId);
     }
@@ -89,18 +101,18 @@ public class BackupSourceSyncServiceImpl implements BackupSourceSyncService {
         UUID connectionId = source.getConnectionId();
         AzureResourceId server = sourceMapper.toResourceId(source);
 
-        AzurePostgresServerPayload serverPayload;
-        List<AzurePostgresBackupPayload> backups;
+        AzurePostgresServerBackupsPayload read;
         try {
-            serverPayload = resourceManagerQueryService.getPostgresFlexibleServer(organizationId, connectionId, server);
-            backups = resourceManagerQueryService.listPostgresFlexibleBackups(organizationId, connectionId, server);
+            read = resourceManagerQueryService.getPostgresFlexibleServerWithBackups(organizationId, connectionId,
+                    server);
         } catch (ApplicationException exception) {
-            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SYNC_FAILED, sourceId, exception.getErrorCode());
-            sourceService.recordSyncFailed(sourceId, exception.getErrorCode());
+            String lastError = AzureResourceManagerErrorTranslator.toLastError(exception);
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SYNC_FAILED, sourceId, lastError);
+            sourceService.recordSyncFailed(sourceId, lastError);
             return;
         }
 
-        sourceService.recordSyncSucceeded(sourceId, serverPayload, backups);
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SYNC_SUCCEEDED, sourceId, backups.size());
+        sourceService.recordSyncSucceeded(sourceId, read.server(), read.backups());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, SYNC_SUCCEEDED, sourceId, read.backups().size());
     }
 }

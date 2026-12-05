@@ -1560,7 +1560,7 @@
         "earliestRestore": "Earliest restore point",
         "retention": "Retention",
         "geoRedundant": "Geo-redundant",
-        "lastChecked": "Last checked",
+        "lastSynced": "Last synced",
         "actions": "Actions"
       },
       "never": "Never",
@@ -1585,7 +1585,7 @@
       },
       "unknownSource": "Removed source",
       "emptyTitle": "No backup runs yet",
-      "emptyDescription": "Backups appear here after a source is checked.",
+      "emptyDescription": "Backups appear here after a source is synced.",
       "emptyFiltered": "No backup runs match these filters",
       "clearFilters": "Clear filters",
       "filterSource": "Filter by source",
@@ -1629,8 +1629,8 @@
     },
     "toast": {
       "created": "\"{name}\" added",
-      "synced": "\"{name}\" checked: {status}",
-      "syncError": "Could not check the backup source",
+      "synced": "\"{name}\" synced: {status}",
+      "syncError": "Could not sync the backup source",
       "deleted": "Backup source deleted",
       "deleteError": "Could not delete the backup source",
       "saveError": "Could not add the backup source"

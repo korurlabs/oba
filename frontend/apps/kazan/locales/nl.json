@@ -1560,7 +1560,7 @@
         "earliestRestore": "Vroegste herstelpunt",
         "retention": "Bewaartermijn",
         "geoRedundant": "Geo-redundant",
-        "lastChecked": "Laatst gecontroleerd",
+        "lastSynced": "Laatst gesynchroniseerd",
         "actions": "Acties"
       },
       "never": "Nooit",
@@ -1585,7 +1585,7 @@
       },
       "unknownSource": "Verwijderde bron",
       "emptyTitle": "Nog geen back-upruns",
-      "emptyDescription": "Back-ups verschijnen hier nadat een bron is gecontroleerd.",
+      "emptyDescription": "Back-ups verschijnen hier nadat een bron is gesynchroniseerd.",
       "emptyFiltered": "Geen back-upruns die aan deze filters voldoen",
       "clearFilters": "Filters wissen",
       "filterSource": "Filteren op bron",
@@ -1615,7 +1615,7 @@
       "nameTooLong": "De naam is te lang.",
       "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan back-upbronnen wijzigen.",
       "connectionNotFound": "Deze Azure-verbinding bestaat niet meer.",
-      "connectionNotConnected": "Deze Azure-verbinding is niet verbonden. Controleer haar eerst in Ulak.",
+      "connectionNotConnected": "Deze Azure-verbinding is niet verbonden. Controleer deze eerst in Ulak.",
       "azureRefused": "Azure weigerde de identiteit van de verbinding. Controleer of die de rol Lezer op het abonnement heeft.",
       "tokenRefused": "Entra ID weigerde de aanmelding van de verbinding. Controleer de federatieve referentie.",
       "azureUnreachable": "Azure was niet bereikbaar of gaf een onleesbaar antwoord. Probeer het later opnieuw.",
@@ -1629,8 +1629,8 @@
     },
     "toast": {
       "created": "\"{name}\" toegevoegd",
-      "synced": "\"{name}\" gecontroleerd: {status}",
-      "syncError": "Kon de back-upbron niet controleren",
+      "synced": "\"{name}\" gesynchroniseerd: {status}",
+      "syncError": "Kon de back-upbron niet synchroniseren",
       "deleted": "Back-upbron verwijderd",
       "deleteError": "Kon de back-upbron niet verwijderen",
       "saveError": "Kon de back-upbron niet toevoegen"

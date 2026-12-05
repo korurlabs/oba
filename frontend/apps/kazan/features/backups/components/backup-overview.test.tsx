@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
+import { createLoader } from "nuqs/server";
 import en from "@/locales/en.json";
 import type {
   BackupRun,
@@ -16,6 +17,8 @@ let sources: BackupSource[];
 let runs: BackupRun[];
 let sourceParams: BackupSourceListParams | undefined;
 let runParams: BackupRunListParams | undefined;
+/** The URL's search params; each hook reads them through its own parsers. */
+let query: Record<string, string>;
 
 const ORGANIZATION_ID = "org-1";
 
@@ -56,6 +59,7 @@ const run: BackupRun = {
 
 const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
 const actualBackups = { ...(await import("../hooks/use-backups")) };
+const actualNuqs = { ...(await import("nuqs")) };
 
 const idleQuery = {
   isPending: false,
@@ -82,7 +86,6 @@ mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
 }));
 mock.module("../hooks/use-backups", () => ({
   ...actualBackups,
-  useBackupOrganizationId: () => ORGANIZATION_ID,
   useBackupSources: (params: BackupSourceListParams) => {
     sourceParams = params;
     return { ...idleQuery, data: { data: sources } };
@@ -111,9 +114,18 @@ mock.module("../hooks/use-backups", () => ({
   useDeleteBackupSource: () => idleMutation,
 }));
 
+mock.module("nuqs", () => ({
+  ...actualNuqs,
+  useQueryStates: (parsers: Parameters<typeof createLoader>[0]) => [
+    createLoader(parsers)(query),
+    () => Promise.resolve(new URLSearchParams()),
+  ],
+}));
+
 afterAll(() => {
   mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualGetMe);
   mock.module("../hooks/use-backups", () => actualBackups);
+  mock.module("nuqs", () => actualNuqs);
 });
 
 const { BackupOverview } = await import("./backup-overview");
@@ -132,6 +144,7 @@ function markup(): string {
 }
 
 beforeEach(() => {
+  query = {};
   role = "MEMBER";
   sources = [makeSource()];
   runs = [run];
@@ -230,6 +243,30 @@ describe("BackupOverview sorting", () => {
     });
   });
 
+  test("both lists ask the server for the filters, sort and page the URL names", () => {
+    query = {
+      sourcesSortBy: "lastBackupAt",
+      sourcesSortDirection: "desc",
+      sourceId: "s1",
+      kind: "FULL",
+      sortBy: "externalName",
+      sortDirection: "asc",
+      page: "2",
+    };
+    const html = markup();
+    expect(sourceParams).toEqual({ sortBy: "lastBackupAt", sortDirection: "desc" });
+    expect(runParams).toEqual({
+      page: 2,
+      amount: 25,
+      sortBy: "externalName",
+      sortDirection: "asc",
+      sourceId: "s1",
+      kind: "FULL",
+    });
+    // The source the runs are filtered to is highlighted.
+    expect(html).toContain("bg-primary/5");
+  });
+
   test("the columns the server sorts by have sortable headers, the default one marked", () => {
     const sortable = headers(markup())
       .filter((cell) => cell.includes("group/sortable"))
@@ -241,7 +278,7 @@ describe("BackupOverview sorting", () => {
       columns.status,
       columns.lastBackup,
       columns.retention,
-      columns.lastChecked,
+      columns.lastSynced,
       runColumns.completedAt,
       runColumns.kind,
       runColumns.name,

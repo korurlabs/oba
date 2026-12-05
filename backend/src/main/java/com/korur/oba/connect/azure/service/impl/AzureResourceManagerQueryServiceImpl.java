@@ -9,13 +9,13 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.azure.client.AzureResourceManagerClient;
 import com.korur.oba.connect.azure.constant.AzureConnectionConstant;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
+import com.korur.oba.connect.azure.dto.AzurePostgresServerBackupsPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
@@ -61,23 +61,19 @@ public class AzureResourceManagerQueryServiceImpl implements AzureResourceManage
     }
 
     @Override
-    public AzurePostgresServerPayload getPostgresFlexibleServer(UUID organizationId, UUID connectionId,
-                                                                AzureResourceId server) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, READING_POSTGRES_SERVER, connectionId, organizationId);
+    public AzurePostgresServerBackupsPayload getPostgresFlexibleServerWithBackups(UUID organizationId,
+                                                                                  UUID connectionId,
+                                                                                  AzureResourceId server) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, READING_POSTGRES_SERVER_WITH_BACKUPS, connectionId,
+                organizationId);
         AzureConnection connection = loadReadableConnection(organizationId, connectionId, server);
-        Optional<AzurePostgresServerPayload> payload =
-                azureResourceManagerClient.getPostgresFlexibleServer(connection, server);
-        return payload.orElseThrow(() -> postgresServerNotFound(connectionId));
-    }
-
-    @Override
-    public List<AzurePostgresBackupPayload> listPostgresFlexibleBackups(UUID organizationId, UUID connectionId,
-                                                                        AzureResourceId server) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LISTING_POSTGRES_BACKUPS, connectionId, organizationId);
-        AzureConnection connection = loadReadableConnection(organizationId, connectionId, server);
-        Optional<List<AzurePostgresBackupPayload>> backups =
-                azureResourceManagerClient.listPostgresFlexibleBackups(connection, server);
-        return backups.orElseThrow(() -> postgresServerNotFound(connectionId));
+        AzurePostgresServerPayload serverPayload = azureResourceManagerClient
+                .getPostgresFlexibleServer(connection, server)
+                .orElseThrow(() -> postgresServerNotFound(connectionId));
+        List<AzurePostgresBackupPayload> backups = azureResourceManagerClient
+                .listPostgresFlexibleBackups(connection, server)
+                .orElseThrow(() -> postgresServerNotFound(connectionId));
+        return new AzurePostgresServerBackupsPayload(serverPayload, backups);
     }
 
     /**

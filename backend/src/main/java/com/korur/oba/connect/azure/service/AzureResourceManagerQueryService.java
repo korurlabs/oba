@@ -9,8 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
-import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
+import com.korur.oba.connect.azure.dto.AzurePostgresServerBackupsPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
 
@@ -33,36 +32,20 @@ public interface AzureResourceManagerQueryService {
     List<AzureSubscriptionPayload> listSubscriptions(UUID connectionId);
 
     /**
-     * Reads the backup settings of a PostgreSQL flexible server through the organization's
-     * connection.
+     * Reads the backup settings of a PostgreSQL flexible server and lists its backups, automatic
+     * and on-demand, through the organization's connection. The connection is loaded and checked
+     * once for both reads.
      *
      * @param organizationId organization of the request
      * @param connectionId   ID of the connection, which must belong to the organization and be
      *                       CONNECTED
      * @param server         the server; it must be a Microsoft.DBforPostgreSQL/flexibleServers
      *                       resource in a subscription the connection lists
-     * @return the server's backup settings
+     * @return the server's backup settings and its backups in Azure's order
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AZURE_CONNECTION_FOUND
      *         for a connection the organization does not have, NOT_AZURE_POSTGRES_SERVER_FOUND when
      *         Azure has no such server
      */
-    AzurePostgresServerPayload getPostgresFlexibleServer(UUID organizationId, UUID connectionId,
-                                                         AzureResourceId server);
-
-    /**
-     * Lists the backups of a PostgreSQL flexible server, automatic and on-demand, through the
-     * organization's connection.
-     *
-     * @param organizationId organization of the request
-     * @param connectionId   ID of the connection, which must belong to the organization and be
-     *                       CONNECTED
-     * @param server         the server; it must be a Microsoft.DBforPostgreSQL/flexibleServers
-     *                       resource in a subscription the connection lists
-     * @return the backups in Azure's order, empty when the server has none
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AZURE_CONNECTION_FOUND
-     *         for a connection the organization does not have, NOT_AZURE_POSTGRES_SERVER_FOUND when
-     *         Azure has no such server
-     */
-    List<AzurePostgresBackupPayload> listPostgresFlexibleBackups(UUID organizationId, UUID connectionId,
-                                                                 AzureResourceId server);
+    AzurePostgresServerBackupsPayload getPostgresFlexibleServerWithBackups(UUID organizationId, UUID connectionId,
+                                                                           AzureResourceId server);
 }

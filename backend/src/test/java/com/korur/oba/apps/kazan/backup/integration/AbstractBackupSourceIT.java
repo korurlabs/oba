@@ -10,16 +10,19 @@ import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
-import com.korur.oba.connect.azure.service.AzureResourceManagerQueryService;
+import com.korur.oba.connect.azure.client.AzureResourceManagerClient;
 import com.korur.oba.support.AbstractTenantIT;
 
 /**
- * Base of the backup source integration tests: the application with the two connect/azure services
- * the backup sources call replaced by mocks, so no test reaches Azure and each test decides what the
- * connection and Resource Manager answer. Connections, sources and runs are inserted straight into
- * the database where a test does not exercise their create path. The hourly sync is switched off,
- * so it never calls the mocks while a test runs.
+ * Base of the backup source integration tests: the application with only the Resource Manager
+ * client replaced by a mock, as in the Azure connection integration tests, so no test reaches Azure
+ * and each test decides what Azure answers. The token exchange sits behind that client, so a refused
+ * exchange is stubbed as the error the client would throw. The connect/azure services run for real:
+ * connections and their subscriptions are rows in the database, so a create or sync passes their
+ * organization, state and subscription checks only when the rows allow it. Connections,
+ * subscriptions, sources and runs are inserted straight into the database where a test does not
+ * exercise their create path. The hourly sync is switched off, so it never calls the mock while a
+ * test runs.
  */
 @TestPropertySource(properties = "scheduling.backup-source-sync.cron=-")
 abstract class AbstractBackupSourceIT extends AbstractTenantIT {
@@ -28,10 +31,7 @@ abstract class AbstractBackupSourceIT extends AbstractTenantIT {
     protected static final String RUNS_PATH = "/kazan/backup-runs";
 
     @MockitoBean
-    protected AzureConnectionQueryService connectionQueryService;
-
-    @MockitoBean
-    protected AzureResourceManagerQueryService resourceManagerQueryService;
+    protected AzureResourceManagerClient azureResourceManagerClient;
 
     protected static String resourceId(UUID subscriptionId, String server) {
         return "/subscriptions/" + subscriptionId + "/resourceGroups/prod/providers/Microsoft.DBforPostgreSQL/"
@@ -46,19 +46,36 @@ abstract class AbstractBackupSourceIT extends AbstractTenantIT {
 
     /** Inserts a CONNECTED Azure connection of the organization and returns its id. */
     protected UUID insertConnection(UUID organizationId) {
+        return insertConnection(organizationId, "Connection " + uniqueSuffix(), "CONNECTED");
+    }
+
+    /** Inserts an Azure connection of the organization with the name and status and returns its id. */
+    protected UUID insertConnection(UUID organizationId, String name, String status) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO shrine.azure_connections (id, name, tenant_id, client_id, subject, status, organization_id)
-                VALUES (?, ?, ?, ?, ?, 'CONNECTED'::shrine_azure_connection_status_enum, ?)
-                """, id, "Connection " + uniqueSuffix(), UUID.randomUUID(), UUID.randomUUID(),
-                "subject-" + UUID.randomUUID(), organizationId);
+                VALUES (?, ?, ?, ?, ?, ?::shrine_azure_connection_status_enum, ?)
+                """, id, name, UUID.randomUUID(), UUID.randomUUID(), "subject-" + UUID.randomUUID(), status,
+                organizationId);
         return id;
     }
 
-    /** Inserts a PENDING source of the organization on the connection and returns its id. */
+    /** Lists the subscription on the connection, as a successful check of the connection does. */
+    protected void insertSubscription(UUID connectionId, UUID subscriptionId) {
+        jdbcTemplate.update("""
+                INSERT INTO shrine.azure_connection_subscriptions (subscription_id, display_name, state, connection_id)
+                VALUES (?, 'Production', 'Enabled', ?)
+                """, subscriptionId, connectionId);
+    }
+
+    /**
+     * Inserts a PENDING source of the organization on the connection and returns its id. Its
+     * subscription is listed on the connection, as it was when the source was created.
+     */
     protected UUID insertSource(UUID organizationId, UUID connectionId, String name) {
         UUID id = UUID.randomUUID();
         UUID subscriptionId = UUID.randomUUID();
+        insertSubscription(connectionId, subscriptionId);
         String server = "srv-" + uniqueSuffix().substring(0, 8);
         jdbcTemplate.update("""
                 INSERT INTO kazan.backup_sources (id, organization_id, connection_id, system, resource_id,

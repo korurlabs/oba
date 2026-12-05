@@ -30,26 +30,27 @@ export function subscriptionIdOf(resourceId: string): string | null {
 
 /**
  * Refusals of a backup call that the client names in its own words, by the
- * server's error code. Several codes can share a key: the backup module and
- * the Azure connection module each check some of the same things.
+ * server's error code. The backup module answers for its own sources (KAZ_*);
+ * the checks of the Azure connection and the resource come from the Azure
+ * module (AZR_*). Several codes can share a key.
  */
 export const BACKUP_ERROR_CODES = {
   /** The member's role is too low: a guest for any call, a member for a write (403). */
   notAllowed: ["ORG_SEC_003"],
   /** The source is gone, or belongs to another organization (404). */
-  sourceNotFound: ["BKP_NOT_001"],
+  sourceNotFound: ["KAZ_NOT_023"],
   /** The chosen Azure connection is gone (404). */
   connectionNotFound: ["AZR_NOT_001"],
   /** The chosen Azure connection is not CONNECTED (409). */
-  connectionNotConnected: ["BKP_STA_001", "AZR_STA_001"],
+  connectionNotConnected: ["AZR_STA_001"],
   /** The connection could not read the resource's subscription at its last check (409). */
-  subscriptionNotListed: ["BKP_STA_002", "AZR_STA_006"],
+  subscriptionNotListed: ["AZR_STA_006"],
   /** The organization already follows this server (409). */
-  duplicate: ["BKP_STA_003"],
+  duplicate: ["KAZ_STA_024"],
   /** The organization already has a source with this name (409). */
-  nameDuplicate: ["BKP_STA_004"],
-  /** Not the resource id of a PostgreSQL flexible server (422). */
-  invalidResourceId: ["BKP_VAL_001", "AZR_VAL_002", "AZR_VAL_003"],
+  nameDuplicate: ["KAZ_STA_025"],
+  /** Not a valid resource id, or not that of a PostgreSQL flexible server (422). */
+  invalidResourceId: ["AZR_VAL_002", "AZR_VAL_003"],
   /** Azure has no such server, or the connection cannot see it (404). */
   serverNotFound: ["AZR_NOT_003"],
   /** Azure refused the identity of the connection (502). */

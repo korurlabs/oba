@@ -8,7 +8,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -20,19 +20,22 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
-import com.korur.oba.connect.azure.dto.response.AzureConnectionResponse;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 /**
- * Proves create, sync, delete and the two lists end to end with the Azure reads stubbed: the first
- * sync after create, the status rules, runs that are only ever added, a refusal stored as FAILING
- * with its code, the create checks and the list filters.
+ * Proves create, sync, delete and the two lists end to end with only the Resource Manager client
+ * stubbed: the first sync after create, the status rules, runs that are only ever added, a refusal
+ * stored as FAILING with its code, the create checks of connect/azure and Kazan against real
+ * connection and subscription rows, and the list filters.
  */
 class BackupSourceSyncIT extends AbstractBackupSourceIT {
 
@@ -48,21 +51,19 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
         tenant = newTenant();
         admin = jwtOf(tenant.admin().getUser());
         organizationId = tenant.organization().getId();
-        connectionId = insertConnection(organizationId);
+        connectionId = insertConnection(organizationId, "Production", "CONNECTED");
         subscriptionId = UUID.randomUUID();
+        insertSubscription(connectionId, subscriptionId);
         now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        when(connectionQueryService.isConnected(organizationId, connectionId)).thenReturn(true);
-        when(connectionQueryService.isSubscriptionListed(organizationId, connectionId, subscriptionId))
-                .thenReturn(true);
-        when(connectionQueryService.listConnections(organizationId)).thenReturn(List.of(new AzureConnectionResponse(
-                connectionId, "Production", null, null, null, null, null, null, List.of(), null)));
     }
 
     private void azureAnswers(AzurePostgresServerPayload server, List<AzurePostgresBackupPayload> backups) {
-        when(resourceManagerQueryService.getPostgresFlexibleServer(eq(organizationId), eq(connectionId), any()))
-                .thenReturn(server);
-        when(resourceManagerQueryService.listPostgresFlexibleBackups(eq(organizationId), eq(connectionId), any()))
-                .thenReturn(backups);
+        when(azureResourceManagerClient.getPostgresFlexibleServer(any(), any())).thenReturn(Optional.of(server));
+        when(azureResourceManagerClient.listPostgresFlexibleBackups(any(), any())).thenReturn(Optional.of(backups));
+    }
+
+    private void azureRefuses(RuntimeException refusal) {
+        when(azureResourceManagerClient.getPostgresFlexibleServer(any(), any())).thenThrow(refusal);
     }
 
     private MvcResult create(String resourceId, String name, int expectedStatus) throws Exception {
@@ -121,8 +122,7 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
 
     @Test
     void create_azureRefuses_stillCreatesAndAnswersFailingWithTheCode() throws Exception {
-        when(resourceManagerQueryService.getPostgresFlexibleServer(eq(organizationId), eq(connectionId), any()))
-                .thenThrow(new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_ARM_CREDENTIALS_REFUSED));
+        azureRefuses(new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_ARM_CREDENTIALS_REFUSED));
 
         MvcResult result = create(resourceId(subscriptionId, "refused-db"), null, 201);
 
@@ -130,6 +130,29 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
         assertThat(read(result, "$.data.lastError")).isEqualTo("AZR_UPS_006");
         assertThat(read(result, "$.data.retentionDays")).isEqualTo("null");
         assertThat(read(result, "$.data.lastSyncedAt")).isNotEqualTo("null");
+    }
+
+    @Test
+    void create_tokenExchangeRefused_storesTheCodeWithEntrasAadstsCode() throws Exception {
+        azureRefuses(new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_TOKEN_EXCHANGE_REFUSED,
+                Map.of(AzureResourceManagerConstant.FIELD_AADSTS_CODE, "AADSTS700213")));
+
+        MvcResult result = create(resourceId(subscriptionId, "entra-db"), null, 201);
+
+        assertThat(read(result, "$.data.status")).isEqualTo("FAILING");
+        assertThat(read(result, "$.data.lastError")).isEqualTo("AZR_UPS_009:AADSTS700213");
+    }
+
+    @Test
+    void sync_connectionNoLongerConnected_storesFailingWithTheCode() throws Exception {
+        UUID sourceId = insertSource(organizationId, connectionId, "Lost");
+        jdbcTemplate.update("UPDATE shrine.azure_connections SET status = 'FAILING' WHERE id = ?", connectionId);
+
+        MvcResult result = sync(sourceId);
+
+        assertThat(read(result, "$.data.status")).isEqualTo("FAILING");
+        assertThat(read(result, "$.data.lastError")).isEqualTo("AZR_STA_001");
+        verifyNoInteractions(azureResourceManagerClient);
     }
 
     @Test
@@ -147,8 +170,7 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
         assertThat(Instant.parse(read(first, "$.data.lastBackupAt"))).isEqualTo(newest);
         assertThat(count("SELECT count(*) FROM kazan.backup_runs WHERE source_id = ?", sourceId)).isEqualTo(2L);
 
-        when(resourceManagerQueryService.getPostgresFlexibleServer(eq(organizationId), eq(connectionId), any()))
-                .thenThrow(new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_ARM_UNREACHABLE));
+        azureRefuses(new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_ARM_UNREACHABLE));
         MvcResult refused = sync(sourceId);
 
         assertThat(read(refused, "$.data.status")).isEqualTo("FAILING");
@@ -163,14 +185,33 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
         MvcResult result = create("/subscriptions/" + subscriptionId
                 + "/resourceGroups/prod/providers/Microsoft.Sql/servers/db", null, 422);
 
-        assertThat(result.getResponse().getContentAsString()).contains("BKP_VAL_001");
+        assertThat(result.getResponse().getContentAsString()).contains("AZR_VAL_003");
+    }
+
+    @Test
+    void create_malformedResourceId_answers422() throws Exception {
+        MvcResult result = create("not-a-resource-id", null, 422);
+
+        assertThat(result.getResponse().getContentAsString()).contains("AZR_VAL_002");
     }
 
     @Test
     void create_subscriptionNotListed_answers409() throws Exception {
         MvcResult result = create(resourceId(UUID.randomUUID(), "elsewhere"), null, 409);
 
-        assertThat(result.getResponse().getContentAsString()).contains("BKP_STA_002");
+        assertThat(result.getResponse().getContentAsString()).contains("AZR_STA_006");
+    }
+
+    @Test
+    void create_connectionNotConnected_answers409AndSavesNothing() throws Exception {
+        jdbcTemplate.update("UPDATE shrine.azure_connections SET status = 'FAILING' WHERE id = ?", connectionId);
+
+        MvcResult result = create(resourceId(subscriptionId, "failing-db"), null, 409);
+
+        assertThat(result.getResponse().getContentAsString()).contains("AZR_STA_001");
+        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE organization_id = ?", organizationId))
+                .isZero();
+        verifyNoInteractions(azureResourceManagerClient);
     }
 
     @Test
@@ -182,8 +223,8 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
                 .replace(subscriptionId.toString().toUpperCase(), subscriptionId.toString()), "Other", 409);
         MvcResult sameName = create(resourceId(subscriptionId, "other-db"), "Dup", 409);
 
-        assertThat(sameResource.getResponse().getContentAsString()).contains("BKP_STA_003");
-        assertThat(sameName.getResponse().getContentAsString()).contains("BKP_STA_004");
+        assertThat(sameResource.getResponse().getContentAsString()).contains("KAZ_STA_024");
+        assertThat(sameName.getResponse().getContentAsString()).contains("KAZ_STA_025");
         assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE organization_id = ?", organizationId))
                 .isEqualTo(1L);
     }

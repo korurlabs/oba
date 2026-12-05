@@ -19,11 +19,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 // 4. Internal
+import com.korur.oba.connect.azure.constant.AzureConnectionConstant;
 import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.connect.oidc.exception.ExceptionDomainOidcError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
+import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 
 class AzureResourceManagerErrorTranslatorUnitTest {
 
@@ -130,5 +133,39 @@ class AzureResourceManagerErrorTranslatorUnitTest {
     @Test
     void findAadstsCode_noCode_isEmpty() {
         assertThat(AzureResourceManagerErrorTranslator.findAadstsCode(new RuntimeException("timeout"))).isEmpty();
+    }
+
+    @Test
+    void toLastError_withoutAadstsCode_isTheCodeAlone() {
+        ApplicationException refused = new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_ARM_UNREACHABLE);
+
+        assertThat(AzureResourceManagerErrorTranslator.toLastError(refused)).isEqualTo("AZR_UPS_005");
+    }
+
+    @Test
+    void toLastError_otherErrorValues_isTheCodeAlone() {
+        ApplicationException refused = new ConflictException(ExceptionDomainAzureError.STA_AZURE_CONNECTION_NOT_CONNECTED,
+                Map.of(AzureConnectionConstant.FIELD_CONNECTION_ID, "c1"));
+
+        assertThat(AzureResourceManagerErrorTranslator.toLastError(refused)).isEqualTo("AZR_STA_001");
+    }
+
+    @Test
+    void toLastError_withAadstsCode_keepsItAfterTheCode() {
+        ApplicationException refused = new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_TOKEN_EXCHANGE_REFUSED,
+                Map.of(AzureResourceManagerConstant.FIELD_AADSTS_CODE, "AADSTS700213"));
+
+        assertThat(AzureResourceManagerErrorTranslator.toLastError(refused)).isEqualTo("AZR_UPS_009:AADSTS700213");
+    }
+
+    @Test
+    void toLastError_overlongDetail_isCutToTheStoredMaximum() {
+        ApplicationException refused = new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_TOKEN_EXCHANGE_REFUSED,
+                Map.of(AzureResourceManagerConstant.FIELD_AADSTS_CODE, "AADSTS" + "7".repeat(300)));
+
+        String lastError = AzureResourceManagerErrorTranslator.toLastError(refused);
+
+        assertThat(lastError).hasSize(AzureConnectionConstant.LAST_ERROR_STORED_MAX_LENGTH)
+                .startsWith("AZR_UPS_009:AADSTS7");
     }
 }

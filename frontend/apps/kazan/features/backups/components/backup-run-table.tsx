@@ -1,11 +1,9 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
-import { useTranslations } from "next-intl";
-import type { ColumnDef } from "@tanstack/react-table";
+import { useCallback, useMemo, type ReactNode } from "react";
+import type { SortingState } from "@tanstack/react-table";
 import { SenseyTable, type SenseyTablePaginationConfig } from "@oba/shared/components/sensey-table";
-import { useDateFormat } from "@oba/shared/i18n/use-date-format";
-import { useServerSorting, type BackupSortChangeHandler } from "../hooks/use-server-sorting";
+import { useBackupRunColumns } from "../hooks/use-backup-run-columns";
 import type { BackupRun, BackupSortDirection } from "../schemas";
 
 interface BackupRunTableProps {
@@ -17,14 +15,13 @@ interface BackupRunTableProps {
   sortBy: string;
   sortDirection: BackupSortDirection;
   /** A null column restores the default order, newest first. */
-  onSortChange: BackupSortChangeHandler;
+  onSortChange: (sortBy: string | null, sortDirection: BackupSortDirection | null) => void;
   emptyMessage: ReactNode;
 }
 
 /**
- * One page of backup runs with the pager below. A column's id is the
- * server's `sortBy` value, so a header click sorts the whole list on the
- * server, not only the page in view; the source column has no server sort.
+ * One page of backup runs with the pager below. The sort is the URL's and
+ * runs on the server; the table only reflects it.
  */
 export function BackupRunTable({
   runs,
@@ -36,59 +33,21 @@ export function BackupRunTable({
   onSortChange,
   emptyMessage,
 }: BackupRunTableProps) {
-  const t = useTranslations("backupRuns");
-  const dates = useDateFormat();
-  const { sorting, onSortingChange } = useServerSorting(sortBy, sortDirection, onSortChange);
-
-  const columns = useMemo<ColumnDef<BackupRun, unknown>[]>(
-    () => [
-      {
-        id: "completedAt",
-        accessorKey: "completedAt",
-        header: t("runs.columns.completedAt"),
-        size: 170,
-        cell: ({ row }) => (
-          <span className="text-foreground font-mono text-xs whitespace-nowrap tabular-nums">
-            {dates.formatDateTime(row.original.completedAt)}
-          </span>
-        ),
-      },
-      {
-        id: "source",
-        header: t("runs.columns.source"),
-        size: 200,
-        enableSorting: false,
-        cell: ({ row }) => (
-          <span className="text-foreground block truncate text-sm">
-            {sourceNames.get(row.original.sourceId) ?? t("runs.unknownSource")}
-          </span>
-        ),
-      },
-      {
-        id: "kind",
-        accessorKey: "kind",
-        header: t("runs.columns.kind"),
-        size: 120,
-        cell: ({ row }) => (
-          <span className="kazan-grid-chip">{t(`kinds.${row.original.kind}`)}</span>
-        ),
-      },
-      {
-        id: "externalName",
-        accessorKey: "externalName",
-        header: t("runs.columns.name"),
-        meta: { flex: true },
-        cell: ({ row }) => (
-          <span
-            className="text-muted-foreground block truncate font-mono text-xs"
-            title={row.original.externalName}
-          >
-            {row.original.externalName}
-          </span>
-        ),
-      },
-    ],
-    [t, dates, sourceNames]
+  const columns = useBackupRunColumns({ sourceNames });
+  const sorting = useMemo(
+    (): SortingState => [{ id: sortBy, desc: sortDirection === "desc" }],
+    [sortBy, sortDirection]
+  );
+  const handleSortingChange = useCallback(
+    (next: SortingState) => {
+      const [first] = next;
+      if (!first) {
+        onSortChange(null, null);
+        return;
+      }
+      onSortChange(first.id, first.desc ? "desc" : "asc");
+    },
+    [onSortChange]
   );
 
   return (
@@ -97,7 +56,7 @@ export function BackupRunTable({
       data={runs}
       pagination={pagination}
       sorting={sorting}
-      onSortingChange={onSortingChange}
+      onSortingChange={handleSortingChange}
       isLoading={isLoading}
       emptyMessage={emptyMessage}
       virtualized={false}

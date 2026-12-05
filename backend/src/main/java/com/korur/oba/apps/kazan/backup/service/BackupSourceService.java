@@ -59,7 +59,8 @@ public interface BackupSourceService {
      * Does nothing when the source was deleted meanwhile.
      *
      * @param sourceId  the source identifier
-     * @param errorCode the Oba error code of the refusal, never Azure's text
+     * @param errorCode the error of the refusal: Oba's error code, with Entra's AADSTS code for a
+     *                  refused token exchange; never Azure's text
      */
     void recordSyncFailed(UUID sourceId, String errorCode);
 }

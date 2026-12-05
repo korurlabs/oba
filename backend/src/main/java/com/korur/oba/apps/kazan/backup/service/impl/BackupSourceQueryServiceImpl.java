@@ -9,10 +9,11 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.constant.BackupSourceConstant;
@@ -24,15 +25,14 @@ import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceQueryService;
 import com.korur.oba.apps.kazan.backup.specification.BackupSourceSpecification;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
-import com.korur.oba.connect.azure.dto.response.AzureConnectionResponse;
 import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
 
 /**
  * Implementation of backup source read operations.
  *
  * All methods run within a read-only transaction and read only the sources of the request's
- * organization, except the ID list of the hourly sync. The connection names come from one read of
- * the organization's connections per call.
+ * organization, except the ID list of the hourly sync. The names of the connections the sources
+ * read through come from one query per call.
  *
  * The list sorts only by the fields a client may name, so a sortBy cannot reach an attribute the
  * list does not offer, such as the organization or the resource id. Every sort but the one by name
@@ -55,13 +55,20 @@ public class BackupSourceQueryServiceImpl implements BackupSourceQueryService {
         if (sources.isEmpty()) {
             return List.of();
         }
-        return sourceMapper.toResponses(sources, connectionNames(organizationId));
+        Set<UUID> connectionIds = new HashSet<>();
+        for (BackupSource source : sources) {
+            connectionIds.add(source.getConnectionId());
+        }
+        return sourceMapper.toResponses(sources,
+                connectionQueryService.getConnectionNames(organizationId, connectionIds));
     }
 
     @Override
     public BackupSourceResponse getSource(UUID organizationId, UUID sourceId) {
         BackupSource source = sourceValidator.ensureSourceExists(organizationId, sourceId);
-        return sourceMapper.toResponse(source, connectionNames(organizationId).get(source.getConnectionId()));
+        Map<UUID, String> connectionNames =
+                connectionQueryService.getConnectionNames(organizationId, List.of(source.getConnectionId()));
+        return sourceMapper.toResponse(source, connectionNames.get(source.getConnectionId()));
     }
 
     @Override
@@ -106,13 +113,5 @@ public class BackupSourceQueryServiceImpl implements BackupSourceQueryService {
             return sortBy;
         }
         return null;
-    }
-
-    /**
-     * The names of the organization's connections by ID.
-     */
-    private Map<UUID, String> connectionNames(UUID organizationId) {
-        return connectionQueryService.listConnections(organizationId).stream()
-                .collect(Collectors.toMap(AzureConnectionResponse::id, AzureConnectionResponse::name));
     }
 }

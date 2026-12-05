@@ -14,22 +14,19 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.backup.constant.BackupSourceConstant;
 import com.korur.oba.apps.kazan.backup.constant.BackupSourceExceptionLogConstant;
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
-import com.korur.oba.apps.kazan.backup.exception.ExceptionDomainBackupError;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
-import com.korur.oba.connect.azure.dto.AzureResourceId;
-import com.korur.oba.connect.azure.helper.AzureResourceIdParser;
-import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
-import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Validator for backup source lookups by ID and the rules of a new source: a CONNECTED connection
- * of the organization, the resource id of a PostgreSQL flexible server in a subscription the
- * connection can read, and one source per resource and per name in the organization.
+ * Validator for backup source lookups by ID and the rules of a new source that belong to Kazan:
+ * one source per resource and per name in the organization. The connection, the resource id and
+ * the subscription are checked by connect/azure through
+ * {@link com.korur.oba.connect.azure.service.AzureConnectionQueryService#getReadablePostgresFlexibleServer}.
  */
 @Component
 @RequiredArgsConstructor
@@ -38,7 +35,6 @@ public class BackupSourceValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(BackupSourceValidator.class);
 
     private final BackupSourceRepository sourceRepository;
-    private final AzureConnectionQueryService connectionQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -55,64 +51,9 @@ public class BackupSourceValidator {
                 .orElseThrow(() -> {
                     loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                             BackupSourceExceptionLogConstant.SOURCE_NOT_FOUND, sourceId, organizationId);
-                    return new NotFoundException(ExceptionDomainBackupError.NOT_BACKUP_SOURCE_FOUND,
+                    return new NotFoundException(ExceptionDomainKazanError.NOT_BACKUP_SOURCE_FOUND,
                             Map.of(BackupSourceConstant.FIELD_SOURCE_ID, sourceId));
                 });
-    }
-
-    /**
-     * Ensures the connection belongs to the organization and is CONNECTED. A connection of another
-     * organization reads as not connected, so its existence does not leak.
-     *
-     * @param organizationId organization of the request
-     * @param connectionId   ID of the connection
-     * @throws ConflictException if the organization has no CONNECTED connection with the ID
-     */
-    public void ensureConnectionConnected(UUID organizationId, UUID connectionId) {
-        if (!connectionQueryService.isConnected(organizationId, connectionId)) {
-            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                    BackupSourceExceptionLogConstant.CONNECTION_NOT_CONNECTED, connectionId, organizationId);
-            throw new ConflictException(ExceptionDomainBackupError.STA_BACKUP_CONNECTION_NOT_CONNECTED,
-                    Map.of(BackupSourceConstant.FIELD_CONNECTION_ID, connectionId));
-        }
-    }
-
-    /**
-     * Parses the resource id and ensures it names a PostgreSQL flexible server, provider and type
-     * compared case ignored as Azure does.
-     *
-     * @param organizationId organization of the request
-     * @param resourceId     the resource id, trimmed
-     * @return the parts of the resource id
-     * @throws ValidationException if the id is malformed or names another kind of resource
-     */
-    public AzureResourceId ensurePostgresFlexibleServer(UUID organizationId, String resourceId) {
-        return AzureResourceIdParser.parse(resourceId)
-                .filter(BackupSourceValidator::isPostgresFlexibleServer)
-                .orElseThrow(() -> {
-                    loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                            BackupSourceExceptionLogConstant.RESOURCE_ID_INVALID, organizationId);
-                    return new ValidationException(ExceptionDomainBackupError.VAL_BACKUP_SOURCE_RESOURCE_ID_INVALID,
-                            Map.of(BackupSourceConstant.FIELD_RESOURCE_ID, resourceId));
-                });
-    }
-
-    /**
-     * Ensures the identity of the connection could read the subscription at its last check.
-     *
-     * @param organizationId organization of the request
-     * @param connectionId   ID of the connection
-     * @param subscriptionId the subscription of the resource
-     * @throws ConflictException if the subscription is not listed on the connection
-     */
-    public void ensureSubscriptionListed(UUID organizationId, UUID connectionId, UUID subscriptionId) {
-        if (!connectionQueryService.isSubscriptionListed(organizationId, connectionId, subscriptionId)) {
-            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                    BackupSourceExceptionLogConstant.SUBSCRIPTION_NOT_LISTED, subscriptionId, connectionId,
-                    organizationId);
-            throw new ConflictException(ExceptionDomainBackupError.STA_BACKUP_SUBSCRIPTION_NOT_LISTED,
-                    Map.of(BackupSourceConstant.FIELD_SUBSCRIPTION_ID, subscriptionId));
-        }
     }
 
     /**
@@ -153,7 +94,7 @@ public class BackupSourceValidator {
     public ConflictException resourceTaken(UUID organizationId, String resourceId) {
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, BackupSourceExceptionLogConstant.RESOURCE_DUPLICATE,
                 organizationId);
-        return new ConflictException(ExceptionDomainBackupError.STA_BACKUP_SOURCE_RESOURCE_DUPLICATE,
+        return new ConflictException(ExceptionDomainKazanError.STA_BACKUP_SOURCE_RESOURCE_DUPLICATE,
                 Map.of(BackupSourceConstant.FIELD_RESOURCE_ID, resourceId));
     }
 
@@ -167,16 +108,7 @@ public class BackupSourceValidator {
     public ConflictException nameTaken(UUID organizationId, String name) {
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, BackupSourceExceptionLogConstant.NAME_DUPLICATE,
                 name, organizationId);
-        return new ConflictException(ExceptionDomainBackupError.STA_BACKUP_SOURCE_NAME_DUPLICATE,
+        return new ConflictException(ExceptionDomainKazanError.STA_BACKUP_SOURCE_NAME_DUPLICATE,
                 Map.of(BackupSourceConstant.FIELD_NAME, name));
-    }
-
-    /**
-     * Tells whether the parts name a top-level PostgreSQL flexible server.
-     */
-    private static boolean isPostgresFlexibleServer(AzureResourceId resource) {
-        return resource.parentName() == null
-                && BackupSourceConstant.AZURE_POSTGRES_PROVIDER.equalsIgnoreCase(resource.provider())
-                && BackupSourceConstant.AZURE_POSTGRES_FLEXIBLE_SERVER_TYPE.equalsIgnoreCase(resource.resourceType());
     }
 }

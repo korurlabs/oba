@@ -5,10 +5,13 @@ package com.korur.oba.connect.azure.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.response.AzureConnectionResponse;
 
 /**
@@ -43,6 +46,37 @@ public interface AzureConnectionQueryService {
      * @return the connection
      */
     AzureConnectionResponse getConnectedConnection(UUID organizationId, UUID connectionId);
+
+    /**
+     * Ensures a PostgreSQL flexible server can be read through the organization's connection, for a
+     * caller about to bind the server to it: the organization has the connection, it is CONNECTED,
+     * the resource id names a top-level PostgreSQL flexible server and its subscription is listed
+     * for the connection. Azure is not called.
+     *
+     * @param organizationId organization of the request
+     * @param connectionId   ID of the connection
+     * @param resourceId     the resource id as entered, trimmed
+     * @return the parts of the resource id
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException NOT_AZURE_CONNECTION_FOUND
+     *         for a connection the organization does not have
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException STA_AZURE_CONNECTION_NOT_CONNECTED
+     *         for a connection that is not CONNECTED, STA_AZURE_SUBSCRIPTION_NOT_LISTED for a subscription
+     *         the connection does not list
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException VAL_AZURE_RESOURCE_ID_INVALID
+     *         for a malformed resource id, VAL_AZURE_RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER for another
+     *         type of resource
+     */
+    AzureResourceId getReadablePostgresFlexibleServer(UUID organizationId, UUID connectionId, String resourceId);
+
+    /**
+     * Resolves the names of connections of the organization, for lists of another domain that show
+     * which connection a row reads through.
+     *
+     * @param organizationId the organization of the connections
+     * @param connectionIds  the connections; may be empty
+     * @return the name per connection id; an id of another organization or an unknown id has no entry
+     */
+    Map<UUID, String> getConnectionNames(UUID organizationId, Collection<UUID> connectionIds);
 
     /**
      * Tells whether the organization has the connection and it is CONNECTED, for a background job

@@ -18,6 +18,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.azure.client.AzureResourceManagerClient;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
+import com.korur.oba.connect.azure.dto.AzurePostgresServerBackupsPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
@@ -36,7 +37,9 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AzureResourceManagerQueryServiceImplUnitTest {
@@ -82,104 +85,104 @@ class AzureResourceManagerQueryServiceImplUnitTest {
     }
 
     @Test
-    void getPostgresFlexibleServer_allChecksPass_checksThenReadsAsThatConnection() {
+    void getPostgresFlexibleServerWithBackups_allChecksPass_checksOnceThenReadsServerAndBackups() {
         AzureConnection connection = knownConnection();
         AzurePostgresServerPayload payload = new AzurePostgresServerPayload(7, true, Instant.now());
+        List<AzurePostgresBackupPayload> backups =
+                List.of(new AzurePostgresBackupPayload("backup_1", "Full", Instant.now()));
         when(client.getPostgresFlexibleServer(connection, server)).thenReturn(Optional.of(payload));
+        when(client.listPostgresFlexibleBackups(connection, server)).thenReturn(Optional.of(backups));
 
-        AzurePostgresServerPayload result = service.getPostgresFlexibleServer(organizationId, connection.getId(), server);
+        AzurePostgresServerBackupsPayload result =
+                service.getPostgresFlexibleServerWithBackups(organizationId, connection.getId(), server);
 
-        assertThat(result).isEqualTo(payload);
+        assertThat(result.server()).isEqualTo(payload);
+        assertThat(result.backups()).isEqualTo(backups);
         InOrder order = inOrder(validator, client);
         order.verify(validator).ensureConnectionExists(organizationId, connection.getId());
         order.verify(validator).ensureConnected(connection);
         order.verify(validator).ensurePostgresFlexibleServer(connection, server);
         order.verify(validator).ensureSubscriptionListed(connection, server.subscriptionId());
         order.verify(client).getPostgresFlexibleServer(connection, server);
+        order.verify(client).listPostgresFlexibleBackups(connection, server);
+        verify(validator, times(1)).ensureConnectionExists(any(), any());
     }
 
     @Test
-    void getPostgresFlexibleServer_absentInAzure_isNotFound() {
+    void getPostgresFlexibleServerWithBackups_serverAbsentInAzure_isNotFoundWithoutBackupRead() {
         AzureConnection connection = knownConnection();
         when(client.getPostgresFlexibleServer(connection, server)).thenReturn(Optional.empty());
 
         NotFoundException exception = assertThrows(NotFoundException.class,
-                () -> service.getPostgresFlexibleServer(organizationId, connection.getId(), server));
+                () -> service.getPostgresFlexibleServerWithBackups(organizationId, connection.getId(), server));
+
+        assertThat(exception.getErrorCode())
+                .isEqualTo(ExceptionDomainAzureError.NOT_AZURE_POSTGRES_SERVER_FOUND.getCode());
+        verify(client, never()).listPostgresFlexibleBackups(any(), any());
+    }
+
+    @Test
+    void getPostgresFlexibleServerWithBackups_serverGoneBeforeTheBackupRead_isNotFound() {
+        AzureConnection connection = knownConnection();
+        when(client.getPostgresFlexibleServer(connection, server))
+                .thenReturn(Optional.of(new AzurePostgresServerPayload(7, false, null)));
+        when(client.listPostgresFlexibleBackups(connection, server)).thenReturn(Optional.empty());
+
+        NotFoundException exception = assertThrows(NotFoundException.class,
+                () -> service.getPostgresFlexibleServerWithBackups(organizationId, connection.getId(), server));
 
         assertThat(exception.getErrorCode())
                 .isEqualTo(ExceptionDomainAzureError.NOT_AZURE_POSTGRES_SERVER_FOUND.getCode());
     }
 
     @Test
-    void getPostgresFlexibleServer_connectionOfAnotherOrganization_isNotFoundWithoutAzureCall() {
+    void getPostgresFlexibleServerWithBackups_connectionOfAnotherOrganization_isNotFoundWithoutAzureCall() {
         UUID connectionId = UUID.randomUUID();
         when(validator.ensureConnectionExists(organizationId, connectionId))
                 .thenThrow(new NotFoundException(ExceptionDomainAzureError.NOT_AZURE_CONNECTION_FOUND));
 
         NotFoundException exception = assertThrows(NotFoundException.class,
-                () -> service.getPostgresFlexibleServer(organizationId, connectionId, server));
+                () -> service.getPostgresFlexibleServerWithBackups(organizationId, connectionId, server));
 
         assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainAzureError.NOT_AZURE_CONNECTION_FOUND.getCode());
-        verify(client, never()).getPostgresFlexibleServer(any(), any());
+        verifyNoInteractions(client);
     }
 
     @Test
-    void listPostgresFlexibleBackups_notConnected_isConflictWithoutAzureCall() {
+    void getPostgresFlexibleServerWithBackups_notConnected_isConflictWithoutAzureCall() {
         AzureConnection connection = knownConnection();
         doThrow(new ConflictException(ExceptionDomainAzureError.STA_AZURE_CONNECTION_NOT_CONNECTED))
                 .when(validator).ensureConnected(connection);
 
         assertThrows(ConflictException.class,
-                () -> service.listPostgresFlexibleBackups(organizationId, connection.getId(), server));
+                () -> service.getPostgresFlexibleServerWithBackups(organizationId, connection.getId(), server));
 
-        verify(client, never()).listPostgresFlexibleBackups(any(), any());
+        verifyNoInteractions(client);
     }
 
     @Test
-    void listPostgresFlexibleBackups_subscriptionNotListed_isConflictWithoutAzureCall() {
+    void getPostgresFlexibleServerWithBackups_subscriptionNotListed_isConflictWithoutAzureCall() {
         AzureConnection connection = knownConnection();
         doThrow(new ConflictException(ExceptionDomainAzureError.STA_AZURE_SUBSCRIPTION_NOT_LISTED))
                 .when(validator).ensureSubscriptionListed(connection, server.subscriptionId());
 
         ConflictException exception = assertThrows(ConflictException.class,
-                () -> service.listPostgresFlexibleBackups(organizationId, connection.getId(), server));
+                () -> service.getPostgresFlexibleServerWithBackups(organizationId, connection.getId(), server));
 
         assertThat(exception.getErrorCode())
                 .isEqualTo(ExceptionDomainAzureError.STA_AZURE_SUBSCRIPTION_NOT_LISTED.getCode());
-        verify(client, never()).listPostgresFlexibleBackups(any(), any());
+        verifyNoInteractions(client);
     }
 
     @Test
-    void listPostgresFlexibleBackups_otherResourceType_isValidationWithoutAzureCall() {
+    void getPostgresFlexibleServerWithBackups_otherResourceType_isValidationWithoutAzureCall() {
         AzureConnection connection = knownConnection();
         doThrow(new ValidationException(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER))
                 .when(validator).ensurePostgresFlexibleServer(connection, server);
 
         assertThrows(ValidationException.class,
-                () -> service.listPostgresFlexibleBackups(organizationId, connection.getId(), server));
+                () -> service.getPostgresFlexibleServerWithBackups(organizationId, connection.getId(), server));
 
-        verify(client, never()).listPostgresFlexibleBackups(any(), any());
-    }
-
-    @Test
-    void listPostgresFlexibleBackups_allChecksPass_returnsTheBackups() {
-        AzureConnection connection = knownConnection();
-        List<AzurePostgresBackupPayload> backups =
-                List.of(new AzurePostgresBackupPayload("backup_1", "Full", Instant.now()));
-        when(client.listPostgresFlexibleBackups(connection, server)).thenReturn(Optional.of(backups));
-
-        assertThat(service.listPostgresFlexibleBackups(organizationId, connection.getId(), server)).isEqualTo(backups);
-    }
-
-    @Test
-    void listPostgresFlexibleBackups_absentInAzure_isNotFound() {
-        AzureConnection connection = knownConnection();
-        when(client.listPostgresFlexibleBackups(connection, server)).thenReturn(Optional.empty());
-
-        NotFoundException exception = assertThrows(NotFoundException.class,
-                () -> service.listPostgresFlexibleBackups(organizationId, connection.getId(), server));
-
-        assertThat(exception.getErrorCode())
-                .isEqualTo(ExceptionDomainAzureError.NOT_AZURE_POSTGRES_SERVER_FOUND.getCode());
+        verifyNoInteractions(client);
     }
 }

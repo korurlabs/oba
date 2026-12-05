@@ -2,6 +2,7 @@ package com.korur.oba.connect.azure.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -10,11 +11,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.azure.constant.AzureConnectionConstant;
+import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.response.AzureConnectionResponse;
 import com.korur.oba.connect.azure.entity.AzureConnection;
 import com.korur.oba.connect.azure.entity.AzureConnectionSubscription;
@@ -28,9 +32,14 @@ import com.korur.oba.connect.azure.validator.AzureConnectionValidator;
 import com.korur.oba.connect.oidc.dto.response.OidcDiscoveryResponse;
 import com.korur.oba.connect.oidc.service.OidcAssertionService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -39,6 +48,8 @@ import static org.mockito.Mockito.when;
 class AzureConnectionQueryServiceImplUnitTest {
 
     private static final String ISSUER = "https://api.example.com";
+    private static final String POSTGRES_RESOURCE_ID = "/subscriptions/" + AzureConnectionMocks.POSTGRES_SUBSCRIPTION_ID
+            + "/resourceGroups/rg-data/providers/Microsoft.DBforPostgreSQL/flexibleServers/pg-main";
 
     private final AzureConnectionRepository connectionRepository = mock(AzureConnectionRepository.class);
     private final AzureConnectionSubscriptionRepository subscriptionRepository =
@@ -116,6 +127,69 @@ class AzureConnectionQueryServiceImplUnitTest {
 
         assertThatThrownBy(() -> service.getConnectedConnection(organizationId, connection.getId()))
                 .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void getReadablePostgresFlexibleServer_allChecksPass_checksInOrderAndReturnsTheParts() {
+        AzureConnection connection = AzureConnectionMocks.connection();
+        AzureResourceId server = AzureConnectionMocks.postgresServer();
+        when(validator.ensureConnectionExists(organizationId, connection.getId())).thenReturn(connection);
+
+        AzureResourceId result = service.getReadablePostgresFlexibleServer(organizationId, connection.getId(),
+                POSTGRES_RESOURCE_ID);
+
+        assertThat(result).isEqualTo(server);
+        InOrder order = inOrder(validator);
+        order.verify(validator).ensureConnectionExists(organizationId, connection.getId());
+        order.verify(validator).ensureConnected(connection);
+        order.verify(validator).ensurePostgresFlexibleServer(connection, server);
+        order.verify(validator).ensureSubscriptionListed(connection, server.subscriptionId());
+    }
+
+    @Test
+    void getReadablePostgresFlexibleServer_malformedId_isRefusedByTheValidatorBeforeTheSubscriptionCheck() {
+        AzureConnection connection = AzureConnectionMocks.connection();
+        when(validator.ensureConnectionExists(organizationId, connection.getId())).thenReturn(connection);
+        doThrow(new ValidationException(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_ID_INVALID))
+                .when(validator).ensurePostgresFlexibleServer(eq(connection), isNull());
+
+        assertThatThrownBy(() -> service.getReadablePostgresFlexibleServer(organizationId, connection.getId(),
+                "not-a-resource-id")).isInstanceOf(ValidationException.class);
+        verify(validator, never()).ensureSubscriptionListed(any(), any());
+    }
+
+    @Test
+    void getReadablePostgresFlexibleServer_notConnected_checksNothingElse() {
+        AzureConnection connection = AzureConnectionMocks.connection();
+        when(validator.ensureConnectionExists(organizationId, connection.getId())).thenReturn(connection);
+        doThrow(new ConflictException(ExceptionDomainAzureError.STA_AZURE_CONNECTION_NOT_CONNECTED))
+                .when(validator).ensureConnected(connection);
+
+        assertThatThrownBy(() -> service.getReadablePostgresFlexibleServer(organizationId, connection.getId(),
+                POSTGRES_RESOURCE_ID)).isInstanceOf(ConflictException.class);
+        verify(validator, never()).ensurePostgresFlexibleServer(any(), any());
+        verify(validator, never()).ensureSubscriptionListed(any(), any());
+    }
+
+    @Test
+    void getConnectionNames_readsTheOrganizationsConnectionsInOneQuery() {
+        AzureConnection first = AzureConnectionMocks.connection();
+        AzureConnection second = AzureConnectionMocks.connection();
+        second.setName("Staging");
+        Set<UUID> ids = Set.of(first.getId(), second.getId(), UUID.randomUUID());
+        when(connectionRepository.findAllByOrganizationIdAndIdIn(organizationId, ids))
+                .thenReturn(List.of(first, second));
+
+        assertThat(service.getConnectionNames(organizationId, ids))
+                .isEqualTo(Map.of(first.getId(), "Production", second.getId(), "Staging"));
+        verify(connectionRepository, never()).findAllByOrganizationIdOrderByNameAsc(any());
+    }
+
+    @Test
+    void getConnectionNames_noId_answersEmptyWithoutQuery() {
+        assertThat(service.getConnectionNames(organizationId, List.of())).isEmpty();
+
+        verify(connectionRepository, never()).findAllByOrganizationIdAndIdIn(any(), any());
     }
 
     @Test

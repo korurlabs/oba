@@ -6,7 +6,8 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 /**
  * Domain-specific error codes for the Kazan domain (KAI).
  *
- * <p>Covers Agile Project Management: boards, sprints, tickets, backlogs, and labels.</p>
+ * <p>Covers Agile Project Management: boards, sprints, tickets, backlogs, and labels, and the
+ * backup sources an organization follows.</p>
  */
 public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
@@ -114,6 +115,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_CONTROL_FOUND("KAZ_NOT_020", "Compliance control not found.", ExceptionCategory.NOT),
     NOT_VULNERABILITY_FOUND("KAZ_NOT_021", "Vulnerability not found.", ExceptionCategory.NOT),
     // KAZ_NOT_022 is retired: refusals of agent work carry KAY_AGW codes.
+    NOT_BACKUP_SOURCE_FOUND("KAZ_NOT_023", "Backup source not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -137,6 +139,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_BOARD_MEMBER_NOT_IN_ORGANIZATION("KAZ_STA_019", "This user is not a member of the board's organization.", ExceptionCategory.STA),
     STA_CONTROL_NAME_DUPLICATE("KAZ_STA_020", "This organization already has a compliance control with this name.", ExceptionCategory.STA),
     // KAZ_STA_021 to KAZ_STA_023 are retired: refusals of agent work carry KAY_AGW codes.
+    STA_BACKUP_SOURCE_RESOURCE_DUPLICATE("KAZ_STA_024", "This organization already follows the backups of this resource.", ExceptionCategory.STA),
+    STA_BACKUP_SOURCE_NAME_DUPLICATE("KAZ_STA_025", "This organization already has a backup source with this name.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

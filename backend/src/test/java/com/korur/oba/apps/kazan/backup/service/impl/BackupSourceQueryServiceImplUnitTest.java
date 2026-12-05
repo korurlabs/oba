@@ -16,6 +16,7 @@ import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,10 +24,13 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.dto.request.BackupSourceQueryRequest;
+import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.mapper.BackupSourceMapper;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
@@ -34,7 +38,8 @@ import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
 
 /**
  * The sort whitelist of the backup source query service: only the offered fields reach the database sort, the
- * default is by name, and every sort ends with name then id so the order stays stable.
+ * default is by name, and every sort ends with name then id so the order stays stable. The connection names come
+ * from one lookup of the connections the sources read through.
  */
 @ExtendWith(MockitoExtension.class)
 class BackupSourceQueryServiceImplUnitTest {
@@ -108,5 +113,49 @@ class BackupSourceQueryServiceImplUnitTest {
     @Test
     void listSources_sortByWithoutDirection_isAscending() {
         assertThat(sortOf(query("status", null)).toString()).isEqualTo("status: ASC,name: ASC,id: ASC");
+    }
+
+    private static BackupSource sourceOn(UUID connectionId) {
+        return BackupSource.builder().connectionId(connectionId).build();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listSources_resolvesTheNamesOfTheSourcesConnectionsInOneLookup() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        List<BackupSource> sources = List.of(sourceOn(first), sourceOn(second), sourceOn(first));
+        Map<UUID, String> names = Map.of(first, "Production", second, "Staging");
+        when(sourceRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(sources);
+        when(connectionQueryService.getConnectionNames(organizationId, Set.of(first, second))).thenReturn(names);
+
+        service.listSources(organizationId, new BackupSourceQueryRequest());
+
+        verify(connectionQueryService).getConnectionNames(organizationId, Set.of(first, second));
+        verify(connectionQueryService, never()).listConnections(any());
+        verify(sourceMapper).toResponses(sources, names);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listSources_noSource_looksUpNoName() {
+        when(sourceRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of());
+
+        assertThat(service.listSources(organizationId, new BackupSourceQueryRequest())).isEmpty();
+        verify(connectionQueryService, never()).getConnectionNames(any(), any());
+    }
+
+    @Test
+    void getSource_resolvesTheNameOfItsConnectionOnly() {
+        UUID connectionId = UUID.randomUUID();
+        UUID sourceId = UUID.randomUUID();
+        BackupSource source = sourceOn(connectionId);
+        when(sourceValidator.ensureSourceExists(organizationId, sourceId)).thenReturn(source);
+        when(connectionQueryService.getConnectionNames(organizationId, List.of(connectionId)))
+                .thenReturn(Map.of(connectionId, "Production"));
+
+        service.getSource(organizationId, sourceId);
+
+        verify(sourceMapper).toResponse(source, "Production");
     }
 }

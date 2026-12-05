@@ -19,17 +19,11 @@ import { ComplianceLoadError } from "@/features/compliance/components/compliance
 import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useBackupRuns, useBackupSources, useSyncBackupSource } from "../hooks/use-backups";
 import {
-  DEFAULT_BACKUP_RUN_FILTERS,
-  DEFAULT_BACKUP_RUN_SORT_BY,
-  DEFAULT_BACKUP_RUN_SORT_DIRECTION,
   toBackupRunListParams,
-  type BackupRunFilters,
-} from "../lib/backup-run-params";
-import {
-  DEFAULT_BACKUP_SOURCE_SORT,
   toBackupSourceListParams,
-  type BackupSourceSort,
-} from "../lib/backup-source-params";
+  useBackupRunFilterParams,
+  useBackupSourceFilterParams,
+} from "../hooks/use-backup-filter-params";
 import {
   BACKUP_RUN_KINDS,
   BACKUP_RUN_PAGE_SIZE_OPTIONS,
@@ -49,8 +43,8 @@ const ALL = "__all__";
 /**
  * Backup Runs: the organization's backup sources with their health, and the
  * backups Azure took of them, newest first unless the reader sorts
- * otherwise. Both lists are sorted by the server, from the sort the page
- * holds. Every member reads it; only an OWNER or ADMIN of the default
+ * otherwise. Both lists are sorted by the server; the filters, sort and
+ * page live in the URL, so a link or a reload shows the same view. Every member reads it; only an OWNER or ADMIN of the default
  * organization adds, syncs and deletes sources, which the server enforces as
  * well. Clicking a source filters the runs to it.
  */
@@ -61,25 +55,26 @@ export function BackupOverview() {
   const me = meResponse?.data;
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
 
-  const [sourceSort, setSourceSort] = useState<BackupSourceSort>(DEFAULT_BACKUP_SOURCE_SORT);
+  const [sourceFilters, setSourceFilters] = useBackupSourceFilterParams();
   const handleSourceSortChange = useCallback(
-    (sortBy: string | null, sortDirection: BackupSortDirection | null) =>
-      setSourceSort(
-        sortBy && sortDirection ? { sortBy, sortDirection } : DEFAULT_BACKUP_SOURCE_SORT
-      ),
-    []
+    (sortBy: string | null, sortDirection: BackupSortDirection | null) => {
+      void setSourceFilters({ sourcesSortBy: sortBy, sourcesSortDirection: sortDirection });
+    },
+    [setSourceFilters]
   );
-  const sourcesQuery = useBackupSources(toBackupSourceListParams(sourceSort));
+  const sourcesQuery = useBackupSources(toBackupSourceListParams(sourceFilters));
   const sources = useMemo((): BackupSource[] => sourcesQuery.data?.data ?? [], [sourcesQuery.data]);
   const sourceNames = useMemo(
     () => new Map(sources.map((source) => [source.id, source.name])),
     [sources]
   );
 
-  const [filters, setFilters] = useState<BackupRunFilters>(DEFAULT_BACKUP_RUN_FILTERS);
+  const [filters, setFilters] = useBackupRunFilterParams();
   const updateFilters = useCallback(
-    (patch: Partial<BackupRunFilters>) => setFilters((current) => ({ ...current, ...patch })),
-    []
+    (patch: Parameters<typeof setFilters>[0]) => {
+      void setFilters(patch);
+    },
+    [setFilters]
   );
   // Query keys hash by value, so a new object with the same values reads the same page.
   const runsQuery = useBackupRuns(toBackupRunListParams(filters));
@@ -94,15 +89,7 @@ export function BackupOverview() {
 
   const handleRunSortChange = useCallback(
     (sortBy: string | null, sortDirection: BackupSortDirection | null) =>
-      updateFilters(
-        sortBy && sortDirection
-          ? { sortBy, sortDirection, page: 1 }
-          : {
-              sortBy: DEFAULT_BACKUP_RUN_SORT_BY,
-              sortDirection: DEFAULT_BACKUP_RUN_SORT_DIRECTION,
-              page: 1,
-            }
-      ),
+      updateFilters({ sortBy, sortDirection, page: 1 }),
     [updateFilters]
   );
 
@@ -221,8 +208,8 @@ export function BackupOverview() {
         canManage={canManage}
         syncingIds={syncingIds}
         selectedSourceId={filters.sourceId}
-        sortBy={sourceSort.sortBy}
-        sortDirection={sourceSort.sortDirection}
+        sortBy={sourceFilters.sourcesSortBy}
+        sortDirection={sourceFilters.sourcesSortDirection}
         onSortChange={handleSourceSortChange}
         emptyMessage={sourcesEmpty}
         onSelect={handleSelectSource}

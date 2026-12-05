@@ -7,10 +7,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -24,13 +21,15 @@ import java.util.UUID;
 
 /**
  * Proves that an admin of organization A can neither list, sync nor delete the sources and runs of
- * organization B, nor create a source on B's connection.
+ * organization B, nor create a source on B's connection. The connection checks run for real against
+ * the rows of B's CONNECTED connection and its listed subscription; only Azure is mocked.
  */
 class BackupSourceOrganizationIsolationIT extends AbstractBackupSourceIT {
 
     private Tenant tenantA;
     private RequestPostProcessor adminA;
     private UUID connectionB;
+    private UUID subscriptionB;
     private UUID sourceB;
 
     @BeforeEach
@@ -41,6 +40,8 @@ class BackupSourceOrganizationIsolationIT extends AbstractBackupSourceIT {
 
         Tenant tenantB = newTenant();
         connectionB = insertConnection(tenantB.organization().getId());
+        subscriptionB = UUID.randomUUID();
+        insertSubscription(connectionB, subscriptionB);
         sourceB = insertSource(tenantB.organization().getId(), connectionB, "B source");
         insertRun(tenantB.organization().getId(), sourceB, "b_backup", Instant.now());
     }
@@ -75,28 +76,24 @@ class BackupSourceOrganizationIsolationIT extends AbstractBackupSourceIT {
         MvcResult remove = mockMvc.perform(in(tenantA, delete(SOURCES_PATH + "/" + sourceB), adminA, null))
                 .andExpect(status().isNotFound()).andReturn();
 
-        assertThat(sync.getResponse().getContentAsString()).contains("BKP_NOT_001");
-        assertThat(remove.getResponse().getContentAsString()).contains("BKP_NOT_001");
+        assertThat(sync.getResponse().getContentAsString()).contains("KAZ_NOT_023");
+        assertThat(remove.getResponse().getContentAsString()).contains("KAZ_NOT_023");
         assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ? AND last_synced_at IS NULL",
                 sourceB)).isEqualTo(1L);
         assertThat(count("SELECT count(*) FROM kazan.backup_runs WHERE source_id = ?", sourceB)).isEqualTo(1L);
-        verifyNoInteractions(resourceManagerQueryService);
+        verifyNoInteractions(azureResourceManagerClient);
     }
 
     @Test
-    void create_onTheOtherOrganizationsConnection_answers409AndSavesNothing() throws Exception {
-        // The connection service scopes by organization: B's connection is not connected in A.
-        when(connectionQueryService.isConnected(eq(tenantA.organization().getId()), eq(connectionB)))
-                .thenReturn(false);
-        when(connectionQueryService.isSubscriptionListed(any(), any(), any())).thenReturn(true);
-
+    void create_onTheOtherOrganizationsConnection_answers404AndSavesNothing() throws Exception {
+        // B's connection is CONNECTED and lists the subscription, yet in A it does not exist.
         MvcResult result = mockMvc.perform(in(tenantA, post(SOURCES_PATH), adminA,
-                        sourceBody(connectionB, resourceId(UUID.randomUUID(), "stolen"), null)))
-                .andExpect(status().isConflict()).andReturn();
+                        sourceBody(connectionB, resourceId(subscriptionB, "stolen"), null)))
+                .andExpect(status().isNotFound()).andReturn();
 
-        assertThat(result.getResponse().getContentAsString()).contains("BKP_STA_001");
+        assertThat(result.getResponse().getContentAsString()).contains("AZR_NOT_001");
         assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE connection_id = ?", connectionB))
                 .isEqualTo(1L);
-        verifyNoInteractions(resourceManagerQueryService);
+        verifyNoInteractions(azureResourceManagerClient);
     }
 }

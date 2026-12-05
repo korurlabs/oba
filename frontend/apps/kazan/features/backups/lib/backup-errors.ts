@@ -10,10 +10,18 @@ const KEY_BY_CODE: ReadonlyMap<string, BackupErrorKey> = new Map(
   )
 );
 
-/** The `backupRuns.errors` key of an error code, or null for a code the client does not know. */
+/** Separates a stored error code from its detail, as in `AZR_UPS_009:AADSTS700213`. */
+const ERROR_DETAIL_SEPARATOR = ":";
+
+/**
+ * The `backupRuns.errors` key of an error code, or null for a code the client
+ * does not know. A stored `lastError` may carry Entra's detail after the code;
+ * only the code before the separator decides the key.
+ */
 export function backupErrorKeyOfCode(code: string | null | undefined): BackupErrorKey | null {
   if (!code) return null;
-  return KEY_BY_CODE.get(code) ?? null;
+  const [errorCode = code] = code.split(ERROR_DETAIL_SEPARATOR);
+  return KEY_BY_CODE.get(errorCode) ?? null;
 }
 
 /**

@@ -38,6 +38,7 @@ import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
+import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -70,6 +71,7 @@ public class BackupSourceServiceImpl implements BackupSourceService {
     private final BackupSourceMapper sourceMapper;
     private final BackupRunMapper runMapper;
     private final BackupSourceValidator sourceValidator;
+    private final AzureConnectionQueryService connectionQueryService;
     private final LoggingService loggingService;
     private final Clock clock;
 
@@ -79,9 +81,8 @@ public class BackupSourceServiceImpl implements BackupSourceService {
         UUID connectionId = request.connectionId();
         String resourceId = request.resourceId().strip();
 
-        sourceValidator.ensureConnectionConnected(organizationId, connectionId);
-        AzureResourceId server = sourceValidator.ensurePostgresFlexibleServer(organizationId, resourceId);
-        sourceValidator.ensureSubscriptionListed(organizationId, connectionId, server.subscriptionId());
+        AzureResourceId server =
+                connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, resourceId);
         sourceValidator.ensureResourceIsNew(organizationId, resourceId);
         String name = request.name() == null || request.name().isBlank() ? server.name() : request.name().strip();
         sourceValidator.ensureNameIsUnique(organizationId, name);

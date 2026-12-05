@@ -9,7 +9,6 @@ import {
 } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import {
   createBackupSource,
   deleteBackupSource,
@@ -25,22 +24,14 @@ import { BACKUP_KEYS } from "./query-keys";
 
 export { BACKUP_KEYS };
 
-/** The organization the backup keys are scoped to: the reader's default one. */
-export function useBackupOrganizationId(): string | undefined {
-  const { data: meResponse } = useGetMe();
-  return meResponse?.data?.defaultOrganizationId ?? undefined;
-}
-
 /**
  * The organization's backup sources in the order the server sorted them.
  * While another sort loads, the previous list stays on screen.
  */
 export function useBackupSources(params: BackupSourceListParams) {
-  const orgId = useBackupOrganizationId();
   return useQuery({
-    queryKey: BACKUP_KEYS.sources(orgId ?? "", params),
+    queryKey: BACKUP_KEYS.sources(params),
     queryFn: () => listBackupSources(params),
-    enabled: !!orgId,
     placeholderData: keepPreviousData,
   });
 }
@@ -50,35 +41,44 @@ export function useBackupSources(params: BackupSourceListParams) {
  * previous page stays on screen instead of a blank table.
  */
 export function useBackupRuns(params: BackupRunListParams) {
-  const orgId = useBackupOrganizationId();
   return useQuery({
-    queryKey: BACKUP_KEYS.runs(orgId ?? "", params),
+    queryKey: BACKUP_KEYS.runs(params),
     queryFn: () => listBackupRuns(params),
-    enabled: !!orgId,
     placeholderData: keepPreviousData,
   });
 }
 
 /** The Azure connections the add dialog offers; fetched only while it is open. */
 export function useAzureConnections(enabled: boolean) {
-  const orgId = useBackupOrganizationId();
   return useQuery({
-    queryKey: BACKUP_KEYS.azureConnections(orgId ?? ""),
+    queryKey: BACKUP_KEYS.azureConnections,
     queryFn: () => listAzureConnections(),
-    enabled: enabled && !!orgId,
+    enabled,
   });
 }
 
 /*
  * Every write changes the sources and can change the runs, so each one
- * refreshes the organization's whole backup root. Error toasts name a known
- * refusal in the app's words and fall back to the server's message for
- * anything else. A source that is gone also leaves the list.
+ * refreshes the whole backup root. Error toasts name a known refusal in the
+ * app's words and fall back to the server's message for anything else. A
+ * source that is gone also leaves the list.
  */
 
-function invalidateBackups(queryClient: QueryClient, orgId: string | undefined) {
-  if (!orgId) return Promise.resolve();
-  return queryClient.invalidateQueries({ queryKey: BACKUP_KEYS.all(orgId) });
+function invalidateBackups(queryClient: QueryClient) {
+  return queryClient.invalidateQueries({ queryKey: BACKUP_KEYS.all });
+}
+
+function useBackupErrorToast() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("backupRuns");
+
+  return (error: Error, fallbackKey: "toast.syncError" | "toast.deleteError") => {
+    const key = backupErrorKey(error);
+    toast.error(key ? t(`errors.${key}`) : error.message || t(fallbackKey));
+    if (isBackupSourceNotFound(error)) {
+      void invalidateBackups(queryClient);
+    }
+  };
 }
 
 /**
@@ -87,22 +87,21 @@ function invalidateBackups(queryClient: QueryClient, orgId: string | undefined) 
  */
 export function useCreateBackupSource() {
   const queryClient = useQueryClient();
-  const orgId = useBackupOrganizationId();
   const t = useTranslations("backupRuns");
 
   return useMutation({
     mutationFn: (data: BackupSourceRequest) => createBackupSource(data),
     onSuccess: (response) => {
       toast.success(t("toast.created", { name: response.data?.name ?? "" }));
-      void invalidateBackups(queryClient, orgId);
+      void invalidateBackups(queryClient);
     },
   });
 }
 
 export function useSyncBackupSource() {
   const queryClient = useQueryClient();
-  const orgId = useBackupOrganizationId();
   const t = useTranslations("backupRuns");
+  const showError = useBackupErrorToast();
 
   return useMutation({
     mutationFn: (sourceId: string) => syncBackupSource(sourceId),
@@ -119,31 +118,23 @@ export function useSyncBackupSource() {
         else if (tone === "success") toast.success(message);
         else toast.info(message);
       }
-      return invalidateBackups(queryClient, orgId);
+      return invalidateBackups(queryClient);
     },
-    onError: (error: Error) => {
-      const key = backupErrorKey(error);
-      toast.error(key ? t(`errors.${key}`) : error.message || t("toast.syncError"));
-      if (isBackupSourceNotFound(error)) void invalidateBackups(queryClient, orgId);
-    },
+    onError: (error: Error) => showError(error, "toast.syncError"),
   });
 }
 
 export function useDeleteBackupSource() {
   const queryClient = useQueryClient();
-  const orgId = useBackupOrganizationId();
   const t = useTranslations("backupRuns");
+  const showError = useBackupErrorToast();
 
   return useMutation({
     mutationFn: (sourceId: string) => deleteBackupSource(sourceId),
     onSuccess: () => {
       toast.success(t("toast.deleted"));
-      void invalidateBackups(queryClient, orgId);
+      void invalidateBackups(queryClient);
     },
-    onError: (error: Error) => {
-      const key = backupErrorKey(error);
-      toast.error(key ? t(`errors.${key}`) : error.message || t("toast.deleteError"));
-      if (isBackupSourceNotFound(error)) void invalidateBackups(queryClient, orgId);
-    },
+    onError: (error: Error) => showError(error, "toast.deleteError"),
   });
 }

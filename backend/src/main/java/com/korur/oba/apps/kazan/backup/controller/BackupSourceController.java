@@ -111,11 +111,13 @@ public class BackupSourceController {
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), no "
                     + "access to Kazan (APP_SEC_001), not a member, or membership or organization disabled "
                     + "(ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "409", description = "The connection is not CONNECTED in the organization "
-                    + "(BKP_STA_001), cannot read the resource's subscription (BKP_STA_002), or the organization "
-                    + "already follows the resource (BKP_STA_003) or has a source with this name (BKP_STA_004)"),
-            @ApiResponse(responseCode = "422", description = "Not the resource id of a PostgreSQL flexible server "
-                    + "(BKP_VAL_001), or invalid request (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "404", description = "Azure connection not found or of another "
+                    + "organization (AZR_NOT_001)"),
+            @ApiResponse(responseCode = "409", description = "The connection is not CONNECTED (AZR_STA_001), did "
+                    + "not list the resource's subscription at its last check (AZR_STA_006), or the organization "
+                    + "already follows the resource (KAZ_STA_024) or has a source with this name (KAZ_STA_025)"),
+            @ApiResponse(responseCode = "422", description = "Malformed resource id (AZR_VAL_002), not a "
+                    + "PostgreSQL flexible server (AZR_VAL_003), or invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<BackupSourceResponse>> createSource(
@@ -148,7 +150,7 @@ public class BackupSourceController {
                     + "access to Kazan (APP_SEC_001), not a member, or membership or organization disabled "
                     + "(ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Backup source not found or of another organization "
-                    + "(BKP_NOT_001)"),
+                    + "(KAZ_NOT_023)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<BackupSourceResponse>> syncSource(
@@ -178,7 +180,7 @@ public class BackupSourceController {
                     + "access to Kazan (APP_SEC_001), not a member, or membership or organization disabled "
                     + "(ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Backup source not found or of another organization "
-                    + "(BKP_NOT_001)"),
+                    + "(KAZ_NOT_023)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteSource(

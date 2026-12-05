@@ -17,6 +17,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.backup.constant.BackupSourceConstant;
 import com.korur.oba.apps.kazan.backup.dto.response.BackupSourceResponse;
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
+import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
 
@@ -99,8 +100,8 @@ public interface BackupSourceMapper {
      */
     @Mapping(target = "subscriptionId", source = "subscriptionId")
     @Mapping(target = "resourceGroup", source = "resourceGroup")
-    @Mapping(target = "provider", constant = BackupSourceConstant.AZURE_POSTGRES_PROVIDER)
-    @Mapping(target = "resourceType", constant = BackupSourceConstant.AZURE_POSTGRES_FLEXIBLE_SERVER_TYPE)
+    @Mapping(target = "provider", constant = AzureResourceManagerConstant.POSTGRES_PROVIDER)
+    @Mapping(target = "resourceType", constant = AzureResourceManagerConstant.POSTGRES_FLEXIBLE_SERVERS_TYPE)
     @Mapping(target = "name", source = "serverName")
     @Mapping(target = "parentName", ignore = true)
     AzureResourceId toResourceId(BackupSource source);

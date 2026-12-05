@@ -41,15 +41,17 @@ import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.enums.BackupRunKind;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
-import com.korur.oba.apps.kazan.backup.exception.ExceptionDomainBackupError;
 import com.korur.oba.apps.kazan.backup.mapper.BackupRunMapperImpl;
 import com.korur.oba.apps.kazan.backup.mapper.BackupSourceMapperImpl;
 import com.korur.oba.apps.kazan.backup.repository.BackupRunRepository;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
+import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
+import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -76,6 +78,9 @@ class BackupSourceServiceImplUnitTest {
     private BackupSourceValidator sourceValidator;
 
     @Mock
+    private AzureConnectionQueryService connectionQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     private BackupSourceServiceImpl service;
@@ -83,7 +88,7 @@ class BackupSourceServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new BackupSourceServiceImpl(sourceRepository, runRepository, new BackupSourceMapperImpl(),
-                new BackupRunMapperImpl(), sourceValidator, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
+                new BackupRunMapperImpl(), sourceValidator, connectionQueryService, loggingService, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private BackupSource source() {
@@ -267,7 +272,8 @@ class BackupSourceServiceImplUnitTest {
         @Test
         void blankName_defaultsToServerName_andSavesPendingSource() {
             user.setId(UUID.randomUUID());
-            when(sourceValidator.ensurePostgresFlexibleServer(organizationId, RESOURCE_ID)).thenReturn(server());
+            when(connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, RESOURCE_ID))
+                    .thenReturn(server());
             when(sourceRepository.saveAndFlush(any(BackupSource.class))).thenAnswer(invocation -> {
                 BackupSource saved = invocation.getArgument(0);
                 saved.setId(sourceId);
@@ -291,20 +297,32 @@ class BackupSourceServiceImplUnitTest {
             assertThat(source.getCreatedById()).isEqualTo(user.getId());
             assertThat(source.getRetentionDays()).isNull();
             assertThat(source.getGeoRedundant()).isNull();
-            verify(sourceValidator).ensureConnectionConnected(organizationId, connectionId);
-            verify(sourceValidator).ensureSubscriptionListed(organizationId, connectionId, SUBSCRIPTION_ID);
             verify(sourceValidator).ensureResourceIsNew(organizationId, RESOURCE_ID);
             verify(sourceValidator).ensureNameIsUnique(organizationId, "prod-db");
         }
 
         @Test
+        void connectionRefused_goesUpAndSavesNothing() {
+            ConflictException notConnected =
+                    new ConflictException(ExceptionDomainAzureError.STA_AZURE_CONNECTION_NOT_CONNECTED);
+            when(connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, RESOURCE_ID))
+                    .thenThrow(notConnected);
+
+            assertThatThrownBy(() -> service.createSource(user, organizationId,
+                    new BackupSourceRequest(connectionId, RESOURCE_ID, null))).isSameAs(notConnected);
+            verify(sourceValidator, never()).ensureResourceIsNew(any(), any());
+            verify(sourceRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
         void nameConstraintRaceLost_answersNameConflict() {
             user.setId(UUID.randomUUID());
-            when(sourceValidator.ensurePostgresFlexibleServer(organizationId, RESOURCE_ID)).thenReturn(server());
+            when(connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, RESOURCE_ID))
+                    .thenReturn(server());
             when(sourceRepository.saveAndFlush(any(BackupSource.class))).thenThrow(new DataIntegrityViolationException(
                     "duplicate", new ConstraintViolationException("duplicate", new SQLException(),
                             BackupSourceConstant.NAME_UNIQUE_CONSTRAINT)));
-            ConflictException conflict = new ConflictException(ExceptionDomainBackupError.STA_BACKUP_SOURCE_NAME_DUPLICATE,
+            ConflictException conflict = new ConflictException(ExceptionDomainKazanError.STA_BACKUP_SOURCE_NAME_DUPLICATE,
                     Map.of(BackupSourceConstant.FIELD_NAME, "Prod"));
             when(sourceValidator.nameTaken(organizationId, "Prod")).thenReturn(conflict);
 
@@ -315,12 +333,13 @@ class BackupSourceServiceImplUnitTest {
         @Test
         void resourceConstraintRaceLost_answersResourceConflict() {
             user.setId(UUID.randomUUID());
-            when(sourceValidator.ensurePostgresFlexibleServer(organizationId, RESOURCE_ID)).thenReturn(server());
+            when(connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, RESOURCE_ID))
+                    .thenReturn(server());
             when(sourceRepository.saveAndFlush(any(BackupSource.class))).thenThrow(new DataIntegrityViolationException(
                     "duplicate", new ConstraintViolationException("duplicate", new SQLException(),
                             BackupSourceConstant.RESOURCE_UNIQUE_CONSTRAINT)));
             ConflictException conflict = new ConflictException(
-                    ExceptionDomainBackupError.STA_BACKUP_SOURCE_RESOURCE_DUPLICATE);
+                    ExceptionDomainKazanError.STA_BACKUP_SOURCE_RESOURCE_DUPLICATE);
             when(sourceValidator.resourceTaken(organizationId, RESOURCE_ID)).thenReturn(conflict);
 
             assertThatThrownBy(() -> service.createSource(user, organizationId,
@@ -330,7 +349,8 @@ class BackupSourceServiceImplUnitTest {
         @Test
         void otherIntegrityFailure_goesUpAsItIs() {
             user.setId(UUID.randomUUID());
-            when(sourceValidator.ensurePostgresFlexibleServer(organizationId, RESOURCE_ID)).thenReturn(server());
+            when(connectionQueryService.getReadablePostgresFlexibleServer(organizationId, connectionId, RESOURCE_ID))
+                    .thenReturn(server());
             DataIntegrityViolationException failure = new DataIntegrityViolationException("fk",
                     new ConstraintViolationException("fk", new SQLException(), "backup_sources_connection_id_fk"));
             when(sourceRepository.saveAndFlush(any(BackupSource.class))).thenThrow(failure);

@@ -48,18 +48,6 @@ public final class BackupSourceConstant {
      */
     public static final int SEARCH_MAX_LENGTH = 255;
 
-    // --- Azure resource ---
-
-    /**
-     * Provider namespace of a PostgreSQL flexible server, compared case ignored.
-     */
-    public static final String AZURE_POSTGRES_PROVIDER = "Microsoft.DBforPostgreSQL";
-
-    /**
-     * Resource type of a PostgreSQL flexible server below its namespace, compared case ignored.
-     */
-    public static final String AZURE_POSTGRES_FLEXIBLE_SERVER_TYPE = "flexibleServers";
-
     // --- Mapping defaults ---
 
     /**

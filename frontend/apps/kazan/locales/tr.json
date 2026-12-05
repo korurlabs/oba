@@ -1560,7 +1560,7 @@
         "earliestRestore": "En erken geri yükleme noktası",
         "retention": "Saklama süresi",
         "geoRedundant": "Coğrafi yedekli",
-        "lastChecked": "Son kontrol",
+        "lastSynced": "Son eşitleme",
         "actions": "İşlemler"
       },
       "never": "Hiç",
@@ -1585,7 +1585,7 @@
       },
       "unknownSource": "Kaldırılmış kaynak",
       "emptyTitle": "Henüz yedekleme çalıştırması yok",
-      "emptyDescription": "Bir kaynak kontrol edildikten sonra yedekler burada görünür.",
+      "emptyDescription": "Bir kaynak eşitlendikten sonra yedekler burada görünür.",
       "emptyFiltered": "Bu filtrelere uyan yedekleme çalıştırması yok",
       "clearFilters": "Filtreleri temizle",
       "filterSource": "Kaynağa göre filtrele",
@@ -1629,8 +1629,8 @@
     },
     "toast": {
       "created": "\"{name}\" eklendi",
-      "synced": "\"{name}\" kontrol edildi: {status}",
-      "syncError": "Yedekleme kaynağı kontrol edilemedi",
+      "synced": "\"{name}\" eşitlendi: {status}",
+      "syncError": "Yedekleme kaynağı eşitlenemedi",
       "deleted": "Yedekleme kaynağı silindi",
       "deleteError": "Yedekleme kaynağı silinemedi",
       "saveError": "Yedekleme kaynağı eklenemedi"

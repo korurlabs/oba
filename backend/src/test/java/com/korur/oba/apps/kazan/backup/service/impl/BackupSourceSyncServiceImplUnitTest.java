@@ -6,12 +6,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,21 +26,25 @@ import org.mockito.InOrder;
 // 3. Java SDK
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.backup.constant.service.BackupSourceSyncServiceLogConstant;
 import com.korur.oba.apps.kazan.backup.dto.request.BackupSourceRequest;
 import com.korur.oba.apps.kazan.backup.dto.response.BackupSourceResponse;
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
-import com.korur.oba.apps.kazan.backup.exception.ExceptionDomainBackupError;
 import com.korur.oba.apps.kazan.backup.mapper.BackupSourceMapperImpl;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceQueryService;
 import com.korur.oba.apps.kazan.backup.service.BackupSourceService;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
+import com.korur.oba.connect.azure.dto.AzurePostgresServerBackupsPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
@@ -106,13 +112,12 @@ class BackupSourceSyncServiceImplUnitTest {
         AzurePostgresServerPayload serverPayload = new AzurePostgresServerPayload(7, false, null);
         List<AzurePostgresBackupPayload> backups = List.of(
                 new AzurePostgresBackupPayload("b1", "Full", Instant.parse("2026-12-05T03:00:00Z")));
-        when(resourceManagerQueryService.getPostgresFlexibleServer(organizationId, connectionId, server))
-                .thenReturn(serverPayload);
-        when(resourceManagerQueryService.listPostgresFlexibleBackups(organizationId, connectionId, server))
-                .thenReturn(backups);
+        when(resourceManagerQueryService.getPostgresFlexibleServerWithBackups(organizationId, connectionId, server))
+                .thenReturn(new AzurePostgresServerBackupsPayload(serverPayload, backups));
 
         service.syncSource(sourceId);
 
+        verify(resourceManagerQueryService).getPostgresFlexibleServerWithBackups(organizationId, connectionId, server);
         verify(sourceService).recordSyncSucceeded(sourceId, serverPayload, backups);
         verify(sourceService, never()).recordSyncFailed(any(), anyString());
     }
@@ -120,7 +125,7 @@ class BackupSourceSyncServiceImplUnitTest {
     @Test
     void syncSource_azureRefusesServer_recordsFailingWithItsCode() {
         sourceExists();
-        when(resourceManagerQueryService.getPostgresFlexibleServer(organizationId, connectionId, server))
+        when(resourceManagerQueryService.getPostgresFlexibleServerWithBackups(organizationId, connectionId, server))
                 .thenThrow(new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_ARM_CREDENTIALS_REFUSED));
 
         service.syncSource(sourceId);
@@ -131,11 +136,21 @@ class BackupSourceSyncServiceImplUnitTest {
     }
 
     @Test
+    void syncSource_tokenExchangeRefusedWithAadstsCode_recordsCodeWithTheDetail() {
+        sourceExists();
+        when(resourceManagerQueryService.getPostgresFlexibleServerWithBackups(organizationId, connectionId, server))
+                .thenThrow(new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_TOKEN_EXCHANGE_REFUSED,
+                        Map.of(AzureResourceManagerConstant.FIELD_AADSTS_CODE, "AADSTS700213")));
+
+        service.syncSource(sourceId);
+
+        verify(sourceService).recordSyncFailed(sourceId, "AZR_UPS_009:AADSTS700213");
+    }
+
+    @Test
     void syncSource_connectionNoLongerConnected_recordsFailingWithItsCode() {
         sourceExists();
-        when(resourceManagerQueryService.getPostgresFlexibleServer(organizationId, connectionId, server))
-                .thenReturn(new AzurePostgresServerPayload(7, false, null));
-        when(resourceManagerQueryService.listPostgresFlexibleBackups(organizationId, connectionId, server))
+        when(resourceManagerQueryService.getPostgresFlexibleServerWithBackups(organizationId, connectionId, server))
                 .thenThrow(new ConflictException(ExceptionDomainAzureError.STA_AZURE_CONNECTION_NOT_CONNECTED));
 
         service.syncSource(sourceId);
@@ -157,7 +172,7 @@ class BackupSourceSyncServiceImplUnitTest {
     @Test
     void syncSourceNow_sourceOfAnotherOrganization_throwsNotFoundAndCallsNoAzure() {
         when(sourceValidator.ensureSourceExists(organizationId, sourceId))
-                .thenThrow(new NotFoundException(ExceptionDomainBackupError.NOT_BACKUP_SOURCE_FOUND));
+                .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_BACKUP_SOURCE_FOUND));
 
         assertThatThrownBy(() -> service.syncSourceNow(organizationId, sourceId))
                 .isInstanceOf(NotFoundException.class);
@@ -167,7 +182,7 @@ class BackupSourceSyncServiceImplUnitTest {
     @Test
     void syncSourceNow_azureRefuses_stillReturnsTheStoredSource() {
         sourceExists();
-        when(resourceManagerQueryService.getPostgresFlexibleServer(organizationId, connectionId, server))
+        when(resourceManagerQueryService.getPostgresFlexibleServerWithBackups(organizationId, connectionId, server))
                 .thenThrow(new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_ARM_UNREACHABLE));
         BackupSourceResponse stored = new BackupSourceMapperImpl().toResponse(BackupSource.builder().build(), null);
         when(sourceQueryService.getSource(organizationId, sourceId)).thenReturn(stored);
@@ -182,17 +197,36 @@ class BackupSourceSyncServiceImplUnitTest {
         BackupSourceRequest request = new BackupSourceRequest(connectionId, "/subscriptions/x", null);
         when(sourceService.createSource(user, organizationId, request)).thenReturn(sourceId);
         sourceExists();
-        when(resourceManagerQueryService.getPostgresFlexibleServer(organizationId, connectionId, server))
-                .thenReturn(new AzurePostgresServerPayload(7, false, null));
-        when(resourceManagerQueryService.listPostgresFlexibleBackups(organizationId, connectionId, server))
-                .thenReturn(List.of());
+        when(resourceManagerQueryService.getPostgresFlexibleServerWithBackups(organizationId, connectionId, server))
+                .thenReturn(new AzurePostgresServerBackupsPayload(new AzurePostgresServerPayload(7, false, null),
+                        List.of()));
 
         service.createAndSyncSource(user, organizationId, request);
 
         InOrder order = inOrder(sourceService, resourceManagerQueryService, sourceQueryService);
         order.verify(sourceService).createSource(user, organizationId, request);
-        order.verify(resourceManagerQueryService).getPostgresFlexibleServer(organizationId, connectionId, server);
+        order.verify(resourceManagerQueryService)
+                .getPostgresFlexibleServerWithBackups(organizationId, connectionId, server);
         order.verify(sourceService).recordSyncSucceeded(eq(sourceId), any(), eq(List.of()));
         order.verify(sourceQueryService).getSource(organizationId, sourceId);
+    }
+
+    @Test
+    void createAndSyncSource_firstSyncFailsUnexpectedly_stillReturnsTheSavedSource() {
+        User user = User.builder().build();
+        BackupSourceRequest request = new BackupSourceRequest(connectionId, "/subscriptions/x", null);
+        when(sourceService.createSource(user, organizationId, request)).thenReturn(sourceId);
+        sourceExists();
+        AzurePostgresServerPayload serverPayload = new AzurePostgresServerPayload(7, false, null);
+        when(resourceManagerQueryService.getPostgresFlexibleServerWithBackups(organizationId, connectionId, server))
+                .thenReturn(new AzurePostgresServerBackupsPayload(serverPayload, List.of()));
+        DataAccessResourceFailureException failure = new DataAccessResourceFailureException("database down");
+        doThrow(failure).when(sourceService).recordSyncSucceeded(sourceId, serverPayload, List.of());
+        BackupSourceResponse pending = new BackupSourceMapperImpl().toResponse(BackupSource.builder().build(), null);
+        when(sourceQueryService.getSource(organizationId, sourceId)).thenReturn(pending);
+
+        assertThat(service.createAndSyncSource(user, organizationId, request)).isSameAs(pending);
+        verify(loggingService).error(any(), any(), eq(BackupSourceSyncServiceLogConstant.FIRST_SYNC_FAILED),
+                eq(failure), eq(sourceId), eq(organizationId));
     }
 }

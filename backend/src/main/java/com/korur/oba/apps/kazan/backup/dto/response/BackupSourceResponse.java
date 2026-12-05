@@ -74,8 +74,8 @@ public record BackupSourceResponse(
                 example = "2026-12-05T09:15:00Z")
         Instant lastSyncedAt,
 
-        @Schema(description = "Error code of the last failed sync; null after a success", nullable = true,
-                example = "AZR_UPS_006")
+        @Schema(description = "Error code of the last failed sync, with Entra's AADSTS code after a colon for "
+                + "AZR_UPS_009; null after a success", nullable = true, example = "AZR_UPS_009:AADSTS700213")
         String lastError,
 
         @Schema(description = "User who created the source; null when that user was deleted", nullable = true,

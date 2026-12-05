@@ -14,12 +14,11 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.connect.azure.constant.service.AzureConnectionCheckServiceLogConstant.*;
 
-import com.korur.oba.connect.azure.constant.AzureConnectionConstant;
-import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
 import com.korur.oba.connect.azure.dto.response.AzureConnectionResponse;
 import com.korur.oba.connect.azure.entity.AzureConnection;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
+import com.korur.oba.connect.azure.helper.AzureResourceManagerErrorTranslator;
 import com.korur.oba.connect.azure.repository.AzureConnectionRepository;
 import com.korur.oba.connect.azure.service.AzureConnectionCheckService;
 import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
@@ -84,7 +83,7 @@ public class AzureConnectionCheckServiceImpl implements AzureConnectionCheckServ
         try {
             subscriptions = resourceManagerQueryService.listSubscriptions(connectionId);
         } catch (ApplicationException exception) {
-            String errorCode = toLastError(exception);
+            String errorCode = AzureResourceManagerErrorTranslator.toLastError(exception);
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, CHECK_FAILED, connectionId, errorCode);
             connectionService.recordCheckFailed(connectionId, checkedTenantId, checkedClientId, errorCode);
             return;
@@ -99,21 +98,5 @@ public class AzureConnectionCheckServiceImpl implements AzureConnectionCheckServ
 
         connectionService.recordCheckSucceeded(connectionId, checkedTenantId, checkedClientId, subscriptions);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CHECK_SUCCEEDED, connectionId, subscriptions.size());
-    }
-
-    /**
-     * The error code stored for a failed read: Oba's code, followed by Entra's AADSTS code when
-     * Entra refused the token exchange and named one, so the admin can look up which part of the
-     * federated credential does not match. Entra's message itself is never kept.
-     */
-    private static String toLastError(ApplicationException exception) {
-        Object aadstsCode = exception.getErrorValues() == null
-                ? null
-                : exception.getErrorValues().get(AzureResourceManagerConstant.FIELD_AADSTS_CODE);
-        if (aadstsCode == null) {
-            return exception.getErrorCode();
-        }
-        return String.format(AzureConnectionConstant.LAST_ERROR_WITH_DETAIL_FORMAT, exception.getErrorCode(),
-                aadstsCode);
     }
 }

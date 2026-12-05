@@ -9,7 +9,6 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -20,6 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -42,6 +42,7 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
     private RequestPostProcessor admin;
     private RequestPostProcessor owner;
     private UUID connectionId;
+    private UUID subscriptionId;
     private UUID sourceId;
 
     @BeforeEach
@@ -54,12 +55,12 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
         admin = jwtOf(tenant.admin().getUser());
         owner = jwtOf(tenant.owner().getUser());
         connectionId = insertConnection(tenant.organization().getId());
+        subscriptionId = UUID.randomUUID();
+        insertSubscription(connectionId, subscriptionId);
         sourceId = insertSource(tenant.organization().getId(), connectionId, "Prod");
-        when(connectionQueryService.isConnected(any(), any())).thenReturn(true);
-        when(connectionQueryService.isSubscriptionListed(any(), any(), any())).thenReturn(true);
-        when(resourceManagerQueryService.getPostgresFlexibleServer(any(), any(), any()))
-                .thenReturn(new AzurePostgresServerPayload(7, false, null));
-        when(resourceManagerQueryService.listPostgresFlexibleBackups(any(), any(), any())).thenReturn(List.of());
+        when(azureResourceManagerClient.getPostgresFlexibleServer(any(), any()))
+                .thenReturn(Optional.of(new AzurePostgresServerPayload(7, false, null)));
+        when(azureResourceManagerClient.listPostgresFlexibleBackups(any(), any())).thenReturn(Optional.of(List.of()));
     }
 
     private MockHttpServletRequestBuilder[] readsAs(RequestPostProcessor jwt) {
@@ -70,7 +71,7 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
     }
 
     private MockHttpServletRequestBuilder[] writesAs(RequestPostProcessor jwt) {
-        String body = sourceBody(connectionId, resourceId(UUID.randomUUID(), "new-" + uniqueSuffix().substring(0, 6)),
+        String body = sourceBody(connectionId, resourceId(subscriptionId, "new-" + uniqueSuffix().substring(0, 6)),
                 null);
         return new MockHttpServletRequestBuilder[] {
                 in(tenant, post(SOURCES_PATH), jwt, body),
@@ -136,7 +137,6 @@ class BackupSourceAccessIT extends AbstractBackupSourceIT {
         assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ? AND last_synced_at IS NULL",
                 sourceId)).isEqualTo(1L);
         // The organization check runs before any Azure read.
-        verify(resourceManagerQueryService, never())
-                .getPostgresFlexibleServer(eq(tenant.organization().getId()), any(), any());
+        verify(azureResourceManagerClient, never()).getPostgresFlexibleServer(any(), any());
     }
 }

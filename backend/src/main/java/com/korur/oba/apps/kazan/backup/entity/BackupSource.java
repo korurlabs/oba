@@ -94,7 +94,8 @@ public class BackupSource extends BaseEntity {
     @Column(name = "last_synced_at", nullable = true)
     private Instant lastSyncedAt;
 
-    // Error code of the last failed sync, never Azure's text; null after a success.
+    // Error code of the last failed sync, with Entra's AADSTS code for a refused token exchange, never
+    // Azure's text; null after a success.
     @Column(name = "last_error", length = 255, nullable = true)
     private String lastError;
 
