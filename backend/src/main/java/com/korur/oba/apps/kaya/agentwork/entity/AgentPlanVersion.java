@@ -87,7 +87,7 @@ public class AgentPlanVersion extends BaseEntity {
      * Version number within the ticket, starting at 1, the number of the Kaya plan version.
      */
     @Column(name = "version_number", nullable = false, updatable = false)
-    private Integer versionNumber;
+    private int versionNumber;
 
     /**
      * Repository the plan builds in, as "owner/name".

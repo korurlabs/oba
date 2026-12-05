@@ -93,7 +93,7 @@ public class AgentPullRequest extends BaseEntity {
      * Pull request number within the repository.
      */
     @Column(name = "number", nullable = false, updatable = false)
-    private Integer number;
+    private int number;
 
     /**
      * Link to the pull request on GitHub.

@@ -23,7 +23,7 @@ public record AgentPlanVersionResponse(
                 + "requests changes", example = "3e2d1c0b-9a8f-4e7d-8c6b-5a4f3e2d1c0b")
         UUID planId,
         @Schema(description = "Version number within the ticket, from 1", example = "2")
-        Integer versionNumber,
+        int versionNumber,
         @Schema(description = "SHA-256 of the plan text, 64 lower-case hexadecimal characters",
                 example = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08")
         String sha256,

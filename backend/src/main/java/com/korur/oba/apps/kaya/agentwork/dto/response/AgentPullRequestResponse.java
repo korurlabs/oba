@@ -20,7 +20,7 @@ public record AgentPullRequestResponse(
         @Schema(description = "Repository as owner/name", example = "korurlabs/sandbox")
         String repositoryFullName,
         @Schema(description = "Pull request number", example = "42")
-        Integer number,
+        int number,
         @Schema(description = "URL of the pull request", example = "https://github.com/korurlabs/sandbox/pull/42")
         String url,
         @Schema(description = "Head branch", example = "claude/kzn-311")

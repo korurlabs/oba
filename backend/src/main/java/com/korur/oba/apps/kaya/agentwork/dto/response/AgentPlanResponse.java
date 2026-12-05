@@ -26,7 +26,7 @@ public record AgentPlanResponse(
                 + "requests changes", example = "3e2d1c0b-9a8f-4e7d-8c6b-5a4f3e2d1c0b")
         UUID planId,
         @Schema(description = "Version number within the ticket, from 1", example = "2")
-        Integer versionNumber,
+        int versionNumber,
         @Schema(description = "Repository as owner/name", example = "korurlabs/sandbox")
         String repositoryFullName,
         @Schema(description = "Plan text as the agent wrote it; a client shows it as plain text",

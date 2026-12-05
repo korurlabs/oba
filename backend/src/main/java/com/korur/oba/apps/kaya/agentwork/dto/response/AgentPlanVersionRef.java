@@ -19,7 +19,7 @@ import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 @Schema(description = "Plan version served to a run")
 public record AgentPlanVersionRef(
         @Schema(description = "Version number within the ticket, from 1", example = "2")
-        Integer versionNumber,
+        int versionNumber,
         @Schema(description = "Repository as owner/name", example = "korurlabs/sandbox")
         String repository,
         @Schema(description = "Plan text", example = "1. Add the lookup that ignores case.")
