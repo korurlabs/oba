@@ -604,14 +604,18 @@ public class VersionServiceImpl implements VersionService {
      */
     private Owner lockOwner(UUID organizationId, UUID packId) {
         versionRepository.lockOwner(packId.toString());
-        Pack pack = packQueryService.getEntityById(organizationId, packId);
+        // A deleted pack is kept only as history, so no draft, proposal, seed or approval writes to it.
+        Pack pack = packQueryService.getLiveEntityById(organizationId, packId);
         entityManager.refresh(pack);
         return Owner.of(pack);
     }
 
-    /** The owner of a version, read without its lock, for a write that does not move the owner. */
+    /**
+     * The owner of a version, read without its lock, for a write that does not move the owner; a
+     * draft of a deleted pack is history and answers 404.
+     */
     private Owner ownerOf(UUID organizationId, Version version) {
-        return Owner.of(packQueryService.getEntityById(organizationId, version.getPackId()));
+        return Owner.of(packQueryService.getLiveEntityById(organizationId, version.getPackId()));
     }
 
     private Version currentOf(UUID organizationId, Owner owner) {

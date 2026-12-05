@@ -48,7 +48,11 @@ public record PackResponse(
         Instant createdAt,
 
         @Schema(description = "When the pack was last changed", example = "2026-10-23T09:15:00Z")
-        Instant updatedAt
+        Instant updatedAt,
+
+        @Schema(description = "When the pack was deleted; null while it is in use. A deleted pack is kept as history and "
+                + "is not listed", nullable = true, example = "2026-12-05T10:00:00Z")
+        Instant deletedAt
 ) {
 
     /**
@@ -58,6 +62,7 @@ public record PackResponse(
      * @return the pack with those folders
      */
     public PackResponse withMountPaths(List<String> folders) {
-        return new PackResponse(id, name, description, parentPackId, currentVersionId, required, List.copyOf(folders), createdAt, updatedAt);
+        return new PackResponse(id, name, description, parentPackId, currentVersionId, required, List.copyOf(folders), createdAt, updatedAt,
+                deletedAt);
     }
 }

@@ -247,7 +247,7 @@ class VersionServiceImplUnitTest {
     private void givenPack(UUID currentVersionId) {
         Pack pack = Pack.builder().id(packId).organizationId(organizationId).name("org-pack")
                 .currentVersionId(currentVersionId).build();
-        when(packQueryService.getEntityById(organizationId, packId)).thenReturn(pack);
+        when(packQueryService.getLiveEntityById(organizationId, packId)).thenReturn(pack);
     }
 
     private Version givenOwnDraft() {

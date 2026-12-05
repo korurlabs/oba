@@ -31,6 +31,12 @@ public final class ReleaseServiceLogConstant {
 
     // --- Composition ---
     public static final String COMPOSING = "Composing repository {} of organization {} with {} replaced versions";
+    public static final String SETTING_PACK_PARENT = "User {} moving pack {} of organization {} under parent {}";
+    public static final String PACK_PARENT_UNCHANGED = "Pack {} of organization {} already has parent {}; no release";
+    public static final String PACK_PARENT_CYCLE = "Refused move of pack {} of organization {} under {}: the parent is the pack or below it";
+    public static final String PACK_PARENT_RELEASED =
+            "Audit: pack {} of organization {} moved from parent {} to {}; {} of {} composing repositories released";
+    public static final String CHAIN_VIOLATIONS = "Pack {} of organization {} and its descendants break {} override or lock rules on their chains";
     public static final String ITEMS_LOCKED = "Pack {} of organization {} stores {} items its ancestors lock";
     public static final String MOUNT_RULE_UNSCOPED = "Rule {} of pack {} of organization {} is not scoped to {} of its mount folders";
     public static final String PACK_REQUIRED_OVERRIDDEN =

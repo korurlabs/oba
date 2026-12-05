@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -28,6 +29,7 @@ import com.korur.oba.apps.kaya.pack.constant.PackConstant;
 import com.korur.oba.apps.kaya.pack.constant.service.PackServiceLogConstant;
 import com.korur.oba.apps.kaya.pack.dto.request.PackCreateRequest;
 import com.korur.oba.apps.kaya.pack.dto.request.PackUpdateRequest;
+import com.korur.oba.apps.kaya.pack.dto.response.PackRepositoryResponse;
 import com.korur.oba.apps.kaya.pack.dto.response.PackResponse;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 import com.korur.oba.apps.kaya.pack.mapper.PackMapper;
@@ -35,6 +37,7 @@ import com.korur.oba.apps.kaya.pack.repository.PackRepository;
 import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.pack.service.PackService;
 import com.korur.oba.apps.kaya.plan.service.PlanQueryService;
+import com.korur.oba.apps.kaya.release.service.ReleaseService;
 import com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.version.entity.Version;
@@ -55,7 +58,9 @@ public class PackServiceImpl implements PackService {
     private final RepositoryPackQueryService repositoryPackQueryService;
     private final VersionQueryService versionQueryService;
     private final PlanQueryService planQueryService;
+    private final ReleaseService releaseService;
     private final PackMapper packMapper;
+    private final Clock clock;
     private final LoggingService loggingService;
 
     @Override
@@ -64,11 +69,13 @@ public class PackServiceImpl implements PackService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.CREATING_PACK,
                 actor.getId(), request.name(), request.parentPackId(), organizationId);
         if (request.parentPackId() != null) {
-            // Loaded within the organization, so a parent of another organization answers the same
-            // 404 as an unknown id.
-            packQueryService.getEntityById(organizationId, request.parentPackId());
+            // The lock a delete of the parent takes, so the parent is not deleted while it gains
+            // this child. Loaded within the organization, so a parent of another organization, or
+            // a deleted one, answers the same 404 as an unknown id.
+            releaseService.lockOwner(request.parentPackId());
+            packQueryService.getLiveEntityById(organizationId, request.parentPackId());
         }
-        if (packRepository.existsByOrganizationIdAndName(organizationId, request.name())) {
+        if (packRepository.existsByOrganizationIdAndNameAndDeletedAtIsNull(organizationId, request.name())) {
             throw nameTaken(organizationId, request.name());
         }
 
@@ -95,7 +102,7 @@ public class PackServiceImpl implements PackService {
     public PackResponse updatePack(User actor, UUID organizationId, UUID packId, PackUpdateRequest request) {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.UPDATING_PACK,
                 actor.getId(), packId, request.name(), organizationId);
-        Pack pack = packQueryService.getEntityById(organizationId, packId);
+        Pack pack = packQueryService.getLiveEntityById(organizationId, packId);
         String previousName = pack.getName();
         boolean nameChanged = !previousName.equals(request.name());
         boolean descriptionChanged = !Objects.equals(pack.getDescription(), request.description());
@@ -114,7 +121,7 @@ public class PackServiceImpl implements PackService {
                 throw new ConflictException(ExceptionDomainKayaError.PACK_IN_USE, Map.of(
                         PackConstant.FIELD_PACK_ID, packId.toString(), PackConstant.FIELD_CONDITION, condition.get()));
             }
-            if (packRepository.existsByOrganizationIdAndName(organizationId, request.name())) {
+            if (packRepository.existsByOrganizationIdAndNameAndDeletedAtIsNull(organizationId, request.name())) {
                 throw nameTaken(organizationId, request.name());
             }
         }
@@ -146,12 +153,73 @@ public class PackServiceImpl implements PackService {
     @Override
     @Transactional
     public Pack setRequired(UUID organizationId, UUID packId, boolean required) {
-        Pack pack = packQueryService.getEntityById(organizationId, packId);
+        Pack pack = packQueryService.getLiveEntityById(organizationId, packId);
         pack.setRequired(required);
         Pack saved = packRepository.save(pack);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_REQUIRED_SET,
                 packId, organizationId, required);
         return saved;
+    }
+
+    @Override
+    @Transactional
+    public Pack setParent(UUID organizationId, UUID packId, UUID parentPackId) {
+        Pack pack = packQueryService.getLiveEntityById(organizationId, packId);
+        UUID previousParentId = pack.getParentPackId();
+        pack.setParentPackId(parentPackId);
+        // Flushed, so the compositions the caller reads next walk the new chain.
+        Pack saved = packRepository.saveAndFlush(pack);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_PARENT_SET,
+                packId, organizationId, previousParentId, parentPackId);
+        return saved;
+    }
+
+    @Override
+    @Transactional
+    public void deletePack(User actor, UUID organizationId, UUID packId) {
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.DELETING_PACK,
+                actor.getId(), packId, organizationId);
+        // The lock an approval, a composition change, a required flag change, a reparent and a
+        // child's creation take for this pack, so none of them reads it as alive after this delete.
+        releaseService.lockOwner(packId);
+        Pack pack = packQueryService.getLiveEntityById(organizationId, packId);
+        if (Boolean.TRUE.equals(pack.getRequired())) {
+            throw deleteBlocked(organizationId, pack, PackConstant.CONDITION_REQUIRED, List.of(pack.getName()));
+        }
+        List<String> children = packQueryService.getChildren(organizationId, packId).stream()
+                .map(Pack::getName)
+                .sorted()
+                .toList();
+        if (!children.isEmpty()) {
+            throw deleteBlocked(organizationId, pack, PackConstant.CONDITION_CHILD_PACKS, children);
+        }
+        // Without children only the repositories that list the pack itself compose it.
+        List<String> repositories = repositoryPackQueryService.getPackWithRepositories(organizationId, packId).repositories()
+                .stream()
+                .map(PackRepositoryResponse::name)
+                .sorted()
+                .toList();
+        if (!repositories.isEmpty()) {
+            throw deleteBlocked(organizationId, pack, PackConstant.CONDITION_COMPOSED, repositories);
+        }
+
+        pack.setDeletedAt(clock.instant());
+        packRepository.saveAndFlush(pack);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_DELETED,
+                actor.getId(), packId, pack.getName(), organizationId);
+    }
+
+    /**
+     * The refusal of a delete, naming the condition and what blocks it: the pack itself when it is
+     * required, its child packs, or the repositories that compose it, by name.
+     */
+    private ConflictException deleteBlocked(UUID organizationId, Pack pack, String condition, List<String> blockers) {
+        loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_DELETE_REFUSED,
+                pack.getId(), organizationId, condition, blockers);
+        return new ConflictException(ExceptionDomainKayaError.PACK_DELETE_BLOCKED, Map.of(
+                PackConstant.FIELD_PACK_ID, pack.getId().toString(),
+                PackConstant.FIELD_CONDITION, condition,
+                PackConstant.FIELD_BLOCKERS, blockers));
     }
 
     /**

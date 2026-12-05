@@ -59,7 +59,7 @@ public final class AgentWorkflowFixture {
         // current version, so no composition of the tests picks it up.
         UUID packId = jdbc.queryForObject("""
                 INSERT INTO kaya.packs (organization_id, name) VALUES (?, ?)
-                ON CONFLICT (organization_id, name) DO UPDATE SET name = EXCLUDED.name
+                ON CONFLICT (organization_id, name) WHERE deleted_at IS NULL DO UPDATE SET name = EXCLUDED.name
                 RETURNING id
                 """, UUID.class, organization, PACK_NAME);
         UUID versionId = jdbc.queryForObject("""

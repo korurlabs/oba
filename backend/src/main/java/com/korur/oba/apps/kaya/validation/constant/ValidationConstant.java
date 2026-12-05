@@ -85,6 +85,8 @@ public final class ValidationConstant {
     public static final String FRONTMATTER_KEY_UNKNOWN_MESSAGE = "The frontmatter key %s is not a skill key";
     public static final String GUARDRAIL_SETTINGS_MISSING_MESSAGE =
             "The guardrail has deny rules, but the repository delivers no .claude/settings.json to merge them into";
+    public static final String DISPATCHER_SETTINGS_MISSING_MESSAGE =
+            "The repository delivers .agents/hooks/dispatch.sh, but no .claude/settings.json registers it, so no hook would run";
     public static final String GUARDRAIL_SCOPE_MESSAGE =
             "A guardrail applies to the whole repository, so it belongs to a pack composed at the root, not to pack %s mounted in a folder";
     public static final String HOOK_SYMLINK_MESSAGE =

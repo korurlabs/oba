@@ -73,6 +73,8 @@ public enum ExceptionDomainKayaError implements ExceptionDomainError {
     // pack tree and mounts
     PACK_NAME_TAKEN("KAY_CFG_008", "A pack with this name already exists in the organization.", ExceptionCategory.STA),
     PACK_IN_USE("KAY_CFG_035", "This pack is already used, so its name can no longer change.", ExceptionCategory.STA),
+    PACK_DELETE_BLOCKED("KAY_CFG_036", "The pack is still used: it is required, it has child packs, or a repository composes it.", ExceptionCategory.STA),
+    PACK_PARENT_CYCLE("KAY_CFG_037", "The new parent is the pack itself or a pack below it, so the pack would become its own ancestor.", ExceptionCategory.STA),
     PACK_MOUNT_INVALID("KAY_CFG_026", "The mount folder is not a valid repository path, or it lies inside or around another mount's folder.", ExceptionCategory.VAL),
     ITEM_LOCKED("KAY_CFG_031", "The item is locked by a required pack or is a guardrail; a child pack cannot override it.", ExceptionCategory.VAL),
     OVERRIDE_BASE_STALE("KAY_CFG_032", "The parent changed again; review its current version first.", ExceptionCategory.STA),

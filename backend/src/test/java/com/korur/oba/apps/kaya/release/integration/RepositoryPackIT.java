@@ -369,6 +369,21 @@ class RepositoryPackIT extends AbstractVersionIT {
     }
 
     @Test
+    void replacePacks_dispatcherWithoutAnySettings_answers422UntilAPackDeliversThem() throws Exception {
+        Repository repository = saveRepository(tenant.organization());
+        UUID hooks = packWith("hooks-only", ".agents/hooks/dispatch.sh", "#!/bin/sh\n", "AGENTS.md", "# Hooks\n");
+
+        MvcResult result = refusedPut(repository, hooks);
+
+        assertEquals("KAY_CFG_001", read(result, "$.error.code"));
+        assertEquals(List.of("DISPATCHER_SETTINGS_MISSING@.agents/hooks/dispatch.sh"), violations(result));
+        UUID settings = packWith("settings", ".claude/settings.json", SETTINGS);
+        mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(hooks, settings)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.release.number").value(1));
+    }
+
+    @Test
     void replacePacks_refusalLeavesTheEarlierReleaseAndPacksAlone() throws Exception {
         Repository repository = saveRepository(tenant.organization());
         UUID good = packWith("good", "AGENTS.md", "# A\n");

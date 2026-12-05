@@ -22,6 +22,7 @@ public final class PackConstant {
     public static final String FIELD_NAME = "name";
     public static final String FIELD_PARENT_PACK_ID = "parentPackId";
     public static final String FIELD_CONDITION = "condition";
+    public static final String FIELD_BLOCKERS = "blockers";
 
     // The conditions under which a pack is in use and keeps its name, named in a rename refusal.
     public static final String CONDITION_REQUIRED = "REQUIRED";
@@ -29,6 +30,10 @@ public final class PackConstant {
     public static final String CONDITION_VERSIONED = "VERSIONED";
     public static final String CONDITION_DRAFT_NAMESPACE_FILES = "DRAFT_NAMESPACE_FILES";
     public static final String CONDITION_PLANS = "PLANS";
+
+    // The conditions under which a pack cannot be deleted, named in a delete refusal with the
+    // names of what blocks it.
+    public static final String CONDITION_CHILD_PACKS = "CHILD_PACKS";
     public static final String NAMESPACE_NAME_SEPARATOR = "-";
     public static final String PATH_SEPARATOR = "/";
 

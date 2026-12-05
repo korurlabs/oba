@@ -154,6 +154,22 @@ class CompositionRulesUnitTest {
     }
 
     @Test
+    void validate_dispatcherDeliveredWithoutSettings_isDispatcherSettingsMissing() {
+        PathCandidate dispatcher = file(".agents/hooks/dispatch.sh", 10, false);
+        PathCandidate blocking = new PathCandidate(".agents/rules/guardrails/no-secrets.md", false, null, 100, true, SET,
+                List.of("Read(./.env)"));
+
+        List<Violation> violations = rules.validate(composition(List.of(dispatcher), null));
+
+        assertEquals(List.of(ViolationRule.DISPATCHER_SETTINGS_MISSING), violations.stream().map(Violation::rule).toList());
+        assertEquals(".agents/hooks/dispatch.sh", violations.get(0).path());
+        assertEquals(REPOSITORY, violations.get(0).repositoryId());
+        assertEquals(List.of(ViolationRule.DISPATCHER_SETTINGS_MISSING, ViolationRule.GUARDRAIL_SETTINGS_MISSING),
+                rulesOf(List.of(dispatcher, blocking), null));
+        assertEquals(List.of(), rulesOf(List.of(file(".agents/hooks/session-start.sh", 10, false)), null));
+    }
+
+    @Test
     void validate_fileBelowALinkOutOfTheAllowList_isRefused() {
         List<PathCandidate> hooks = List.of(link(".agents/skills/x", "../../.git/hooks"),
                 file(".agents/skills/x/pre-commit", 10, false));

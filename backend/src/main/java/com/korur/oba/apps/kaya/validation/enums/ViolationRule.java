@@ -40,6 +40,8 @@ public enum ViolationRule {
     SETTINGS_DISPATCHER_MISSING,
     // A guardrail's deny rules are merged into .claude/settings.json, so the composition must deliver one.
     GUARDRAIL_SETTINGS_MISSING,
+    // Only .claude/settings.json registers the hook dispatcher, so a composition that delivers it must deliver one.
+    DISPATCHER_SETTINGS_MISSING,
 
     // --- A pack mounted in a folder of a repository ---
     MOUNT_PATH_OUTSIDE_NAMESPACE,
@@ -53,6 +55,8 @@ public enum ViolationRule {
     PACK_MOUNT_INHERITED,
     // A pack gives an item a required ancestor, or an ancestor's guardrail, already gives; no descendant may replace it.
     OVERRIDE_LOCKED,
+    // A pack records an override of an item that no pack of its ancestor chain gives, such as after a move to another parent.
+    OVERRIDE_BASE_MISSING,
 
     // --- A pack list ---
     NOT_A_PACK,

@@ -17,6 +17,7 @@ import com.korur.oba.apps.kaya.pack.mapper.PackMapper;
 import com.korur.oba.apps.kaya.release.dto.embedded.ReleaseEntry;
 import com.korur.oba.apps.kaya.release.dto.response.EffectiveItemResponse;
 import com.korur.oba.apps.kaya.release.dto.response.EffectiveOverrideResponse;
+import com.korur.oba.apps.kaya.release.dto.response.PackParentResponse;
 import com.korur.oba.apps.kaya.release.dto.response.PackRequiredResponse;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseDetailResponse;
 import com.korur.oba.apps.kaya.release.dto.response.ReleaseResponse;
@@ -59,6 +60,11 @@ public interface ReleaseMapper {
     @Mapping(target = "required", source = "required")
     @Mapping(target = "releaseCount", source = "releaseCount")
     PackRequiredResponse toPackRequiredResponse(UUID packId, boolean required, int releaseCount);
+
+    @Mapping(target = "packId", source = "packId")
+    @Mapping(target = "parentPackId", source = "parentPackId")
+    @Mapping(target = "releaseCount", source = "releaseCount")
+    PackParentResponse toPackParentResponse(UUID packId, UUID parentPackId, int releaseCount);
 
     @Mapping(target = "path", source = "path")
     @Mapping(target = "kind", source = "kind")

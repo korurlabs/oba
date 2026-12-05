@@ -22,4 +22,5 @@ public final class PackControllerResponseConstant {
     public static final String RESPONSE_PACK_RETRIEVED = "Pack retrieved successfully";
     public static final String RESPONSE_PACK_CREATED = "Pack created successfully";
     public static final String RESPONSE_PACK_UPDATED = "Pack updated successfully";
+    public static final String RESPONSE_PACK_DELETED = "Pack deleted successfully";
 }
