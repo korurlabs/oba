@@ -18,9 +18,6 @@ public final class BoardControllerLogConstant {
     public static final String BOARD_GET_REQUEST = "Received request to get board";
     public static final String BOARD_GET_COMPLETED = "Get board request completed";
 
-    public static final String BOARD_GET_BY_SLUG_REQUEST = "Received request to get board by slug";
-    public static final String BOARD_GET_BY_SLUG_COMPLETED = "Get board by slug request completed";
-
     public static final String BOARD_LIST_REQUEST = "Received request to list boards";
     public static final String BOARD_LIST_COMPLETED = "List boards request completed";
 

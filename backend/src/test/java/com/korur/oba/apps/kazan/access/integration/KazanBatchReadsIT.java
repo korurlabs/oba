@@ -75,27 +75,27 @@ class KazanBatchReadsIT extends AbstractTenantIT {
     }
 
     @Test
-    void ticketsByKeys_returnTheReadableTicketsInTheOrderAsked() throws Exception {
+    void ticketListKeysFilter_returnsOnlyTheReadableTicketsOfTheKeys() throws Exception {
         String first = createTicket(boardWithSprintId, sprintId, "First");
         String second = createTicket(boardWithoutSprintId, plannedSprintId, "Second");
 
         MvcResult result = mockMvc.perform(in(tenant,
-                        get("/kazan/tickets/by-keys").param("keys", second + ",NOPE-1," + first + "," + second),
+                        get("/kazan/tickets").param("keys", second + ",NOPE-1," + first + "," + second),
                         owner.jwt(), null))
                 .andExpect(status().isOk()).andReturn();
-        assertThat(ids(result, "$.data[*].key")).containsExactly(second, first);
+        assertThat(ids(result, "$.data[*].key")).containsExactlyInAnyOrder(second, first);
 
         // Not on the boards: the keys resolve to nothing instead of failing.
         MvcResult asReader = mockMvc.perform(in(tenant,
-                        get("/kazan/tickets/by-keys").param("keys", first + "," + second), reader.jwt(), null))
+                        get("/kazan/tickets").param("keys", first + "," + second), reader.jwt(), null))
                 .andExpect(status().isOk()).andReturn();
         assertThat(ids(asReader, "$.data[*].key")).isEmpty();
     }
 
     @Test
-    void ticketsByKeys_refusesMoreThanAHundredKeys() throws Exception {
+    void ticketListKeysFilter_refusesMoreThanAHundredKeys() throws Exception {
         String keys = IntStream.rangeClosed(1, 101).mapToObj(n -> "K-" + n).collect(Collectors.joining(","));
-        mockMvc.perform(in(tenant, get("/kazan/tickets/by-keys").param("keys", keys), owner.jwt(), null))
+        mockMvc.perform(in(tenant, get("/kazan/tickets").param("keys", keys), owner.jwt(), null))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
     }

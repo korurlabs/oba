@@ -18,11 +18,6 @@ public final class TicketExceptionLogConstant {
     public static final String TICKET_NOT_FOUND = "Ticket not found: {}";
 
     /**
-     * Log message for when a ticket is not found by its key.
-     */
-    public static final String TICKET_NOT_FOUND_BY_KEY = "Ticket not found by key: {}";
-
-    /**
      * Log message for when a ticket assignee is not found.
      */
     public static final String TICKET_ASSIGNEE_NOT_FOUND = "Ticket assignee not found: ticketId={}, userId={}";

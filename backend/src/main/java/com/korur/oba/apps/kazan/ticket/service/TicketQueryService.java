@@ -82,29 +82,6 @@ public interface TicketQueryService {
     List<AllTicketListResponse> listAllTickets(UUID userId, UUID organizationId, AllTicketQueryRequest queryRequest);
 
     /**
-     * Resolves a single ticket by its exact key, for any ticket including
-     * sub-tickets, scoped to the boards where the user is a member.
-     *
-     * @param userId         the authenticated user's identifier
-     * @param organizationId the organization of the request; only its boards are searched
-     * @param key            the exact ticket key to resolve
-     * @return the resolved ticket
-     */
-    AllTicketListResponse getTicketByKey(UUID userId, UUID organizationId, String key);
-
-    /**
-     * Resolves several tickets by their exact keys in one read, sub-tickets included, scoped to
-     * the boards where the user is a member, as {@link #getTicketByKey} does for one key. A key
-     * that matches no ticket the user can read is left out instead of failing the request.
-     *
-     * @param userId         the authenticated user's identifier
-     * @param organizationId the organization of the request; only its boards are searched
-     * @param keys           the exact ticket keys to resolve
-     * @return the resolved tickets in the order of the first occurrence of their keys
-     */
-    List<AllTicketListResponse> listTicketsByKeys(UUID userId, UUID organizationId, List<String> keys);
-
-    /**
      * Counts active (non-DONE) tickets assigned to a specific user on a board.
      * Used by the assignment algorithm for workload balancing.
      *

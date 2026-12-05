@@ -6,9 +6,11 @@ package clitest
 import (
 	"bytes"
 	"encoding/csv"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -43,8 +45,8 @@ type RecordedRequest struct {
 	Auth   string
 }
 
-// MockAPI is an httptest server that routes by "METHOD /path", records every request and
-// fails the test on a request no route handles.
+// MockAPI is an httptest server that routes by "METHOD /path", or by "METHOD /path?query" for one
+// exact query, records every request and fails the test on a request no route handles.
 type MockAPI struct {
 	t      *testing.T
 	srv    *httptest.Server
@@ -66,7 +68,12 @@ func NewMockAPI(t *testing.T) *MockAPI {
 			Method: r.Method, Path: r.URL.Path, Body: string(body),
 			Org: r.Header.Get("X-Organization-ID"), Auth: r.Header.Get("Authorization"),
 		})
-		h, ok := m.routes[r.Method+" "+r.URL.Path]
+		// A route with a query, such as "GET /kazan/tickets?key=OPS-42", answers that exact read
+		// before the route of the bare path does.
+		h, ok := m.routes[r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery]
+		if !ok {
+			h, ok = m.routes[r.Method+" "+r.URL.Path]
+		}
 		m.mu.Unlock()
 		if !ok {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
@@ -84,7 +91,8 @@ func (m *MockAPI) URL() string {
 	return m.srv.URL
 }
 
-// Handle routes "METHOD /path" to h.
+// Handle routes "METHOD /path" to h; "METHOD /path?query" routes only the read with exactly that
+// encoded query, ahead of the bare path.
 func (m *MockAPI) Handle(route string, h http.HandlerFunc) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -98,6 +106,29 @@ func (m *MockAPI) Respond(route string, status int, body string) {
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, body)
 	})
+}
+
+// TicketKeyRoute is the route of the key lookup of the ticket list, GET /kazan/tickets?key=KEY,
+// which the CLI reads to resolve a ticket key.
+func TicketKeyRoute(key string) string {
+	return "GET /kazan/tickets?" + url.Values{"key": {key}}.Encode()
+}
+
+// RespondTicketKey answers the key lookup of key with the ticket of ticketBody, a {"data":TICKET}
+// envelope, in a list of one; an empty ticketBody answers an empty list, the API's answer for a key
+// that matches no ticket the user can read.
+func (m *MockAPI) RespondTicketKey(key, ticketBody string) {
+	list := `{"data":[]}`
+	if ticketBody != "" {
+		var envelope struct {
+			Data json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(ticketBody), &envelope); err != nil {
+			m.t.Fatalf("ticket body of %s: %v", key, err)
+		}
+		list = `{"data":[` + string(envelope.Data) + `]}`
+	}
+	m.Respond(TicketKeyRoute(key), http.StatusOK, list)
 }
 
 // ServeDocs serves the file at path as the API document.

@@ -27,12 +27,9 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backlog.entity.Backlog;
@@ -209,47 +206,6 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         final Specification<Ticket> spec = TicketSpecification.filterByBoards(effectiveBoardIds, queryRequest);
         List<Ticket> tickets = ticketRepository.findAll(spec, queryRequest.toSort());
         return tickets.stream().map(ticketMapper::toAllTicketListResponse).toList();
-    }
-
-    @Override
-    public AllTicketListResponse getTicketByKey(UUID userId, UUID organizationId, String key) {
-        // Resolve all board IDs where the user is a member (identical scoping to listAllTickets).
-        List<UUID> memberBoardIds = boardMemberQueryService.getMemberBoardIds(userId, organizationId);
-
-        // Build a board-scoped, exact-key specification. byOnlyParentTickets() is
-        // intentionally omitted so sub-tickets resolve by key as well. An empty board
-        // list yields a match-nothing predicate, so an inaccessible ticket is treated
-        // as not found.
-        final Specification<Ticket> spec = TicketSpecification.filterByBoardsAndKey(memberBoardIds, key);
-        Ticket ticket = ticketRepository.findAll(spec).stream()
-                .findFirst()
-                .orElseThrow(() -> {
-                    // Log for observability before propagating the not-found error.
-                    loggingService.error(
-                            LOG_PREFIX,
-                            LogLayer.SERVICE,
-                            TicketExceptionLogConstant.TICKET_NOT_FOUND_BY_KEY,
-                            key);
-                    return new NotFoundException(
-                            ExceptionDomainKazanError.NOT_TICKET_FOUND,
-                            Map.of(TicketConstant.FIELD_TICKET_KEY, key));
-                });
-
-        return ticketMapper.toAllTicketListResponse(ticket);
-    }
-
-    @Override
-    public List<AllTicketListResponse> listTicketsByKeys(UUID userId, UUID organizationId, List<String> keys) {
-        // Same scoping as the single key lookup; a key the user cannot read is simply absent.
-        Map<String, Ticket> ticketsByKey = getAccessibleTicketsByKeys(userId, organizationId, keys).stream()
-                .collect(Collectors.toMap(Ticket::getKey, Function.identity(), (first, second) -> first));
-        // The caller lists the tickets in its own order, so they come back in the order asked.
-        return keys.stream()
-                .distinct()
-                .map(ticketsByKey::get)
-                .filter(Objects::nonNull)
-                .map(ticketMapper::toAllTicketListResponse)
-                .toList();
     }
 
     @Override

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commentsReadable } from "@/components/ticket/ticketModel";
 import { shouldRetryBoardRead } from "@/hooks/queries/boards";
 import { ticketKeys } from "@/hooks/queries/tickets";
-import { api, readData } from "@/lib/api";
+import { api, readData, readExactMatch } from "@/lib/api";
 import { API_ROUTES } from "@/lib/apiRoutes";
 import { TICKET_COMMENTS_ENABLED } from "@/lib/features";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
@@ -11,7 +11,7 @@ import {
   commentListSchema,
   commentSchema,
   ticketDetailSchema,
-  ticketListItemSchema,
+  ticketListSchema,
   type Comment,
   type TicketDetail,
 } from "@/lib/schemas/tickets";
@@ -26,17 +26,24 @@ export interface TicketRef {
 const TICKET_KEY_STALE_MS = 5 * 60_000;
 
 /**
- * `GET /kazan/tickets/by-key/{key}`: the board and id of a ticket key, for
- * links that carry only the key (deep links, Copy link, ticket cards). A 403
- * or 404 fails at once, so the screen says "no access" without retries.
+ * `GET /kazan/tickets?key=`: the board and id of a ticket key, for links that
+ * carry only the key (deep links, Copy link, ticket cards). The exact key
+ * filter lists sub-tickets too. A 403, or no ticket (a not-found ApiError),
+ * fails at once, so the screen says "no access" without retries.
  */
 export function useTicketRef(ticketKey: string | null) {
   const orgId: string | null = useActiveOrganizationId();
   return useQuery<TicketRef>({
     queryKey: ticketKeys.byKey(orgId ?? "", ticketKey ?? ""),
     queryFn: async () => {
-      const response = await api.get(API_ROUTES.tickets.byKey(ticketKey as string));
-      const ticket = readData(ticketListItemSchema, response.data);
+      const key: string = ticketKey as string;
+      const response = await api.get(API_ROUTES.tickets.withKey(key));
+      const ticket = readExactMatch(
+        readData(ticketListSchema, response.data),
+        key,
+        (item) => item.key,
+        `Ticket ${key}`
+      );
       if (!ticket.board) {
         throw new Error(`Ticket ${ticket.key} came without its board`);
       }

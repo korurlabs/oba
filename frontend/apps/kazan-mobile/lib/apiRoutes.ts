@@ -51,8 +51,8 @@ export const API_ROUTES = {
   boards: {
     list: "/kazan/boards",
     byId: (boardId: string): string => `/kazan/boards/${encode(boardId)}`,
-    // A query parameter: in the path, a slug such as "projects" matches a board sub-resource route.
-    bySlug: (slug: string): string => `/kazan/boards/by-slug?slug=${encode(slug)}`,
+    /** GET the board list through the exact slug filter. */
+    withSlug: (slug: string): string => `/kazan/boards?slug=${encode(slug)}`,
     related: (boardId: string): string => `/kazan/boards/${encode(boardId)}/related`,
     /** GET the board's members with their board role; POST adds one. */
     members: (boardId: string): string => `/kazan/boards/${encode(boardId)}/members`,
@@ -91,7 +91,8 @@ export const API_ROUTES = {
   tickets: {
     /** GET across boards (`assigneeIds`, `createdByIds`, `dueDateStart`, `dueDateEnd`). */
     all: "/kazan/tickets",
-    byKey: (ticketKey: string): string => `/kazan/tickets/by-key/${encode(ticketKey)}`,
+    /** GET across boards through the exact key filter; sub-tickets are listed too. */
+    withKey: (ticketKey: string): string => `/kazan/tickets?key=${encode(ticketKey)}`,
     /** GET a board's tickets; POST creates one. */
     list: (boardId: string): string => `/kazan/boards/${encode(boardId)}/tickets`,
     byId: (boardId: string, ticketId: string): string =>

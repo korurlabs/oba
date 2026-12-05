@@ -25,7 +25,7 @@ func newCloudAPI(t *testing.T) *clitest.MockAPI {
 	api := clitest.NewMockAPI(t)
 	api.Respond("GET /users/me", http.StatusOK, clitest.UserMeJSON)
 	api.Respond("GET /kazan/boards", http.StatusOK, treeJSON)
-	api.Respond("GET /kazan/tickets/by-key/OPS-12", http.StatusOK, ticketJSON)
+	api.RespondTicketKey("OPS-12", ticketJSON)
 	api.Respond("GET "+commentsPath, http.StatusOK, commentsJSON)
 	clitest.LoginTo(t, api.URL(), clitest.OrgIDBeta)
 	t.Setenv("OBA_API_URL", api.URL())
@@ -63,7 +63,7 @@ func TestCloudCommentAddSendsNoCredential(t *testing.T) {
 	if body := api.Request("POST " + commentsPath).Body; body != `{"content":"Done"}` {
 		t.Errorf("body %s", body)
 	}
-	want := "GET /users/me,GET /kazan/boards,GET /kazan/tickets/by-key/OPS-12,POST " + commentsPath
+	want := "GET /users/me,GET /kazan/boards,GET /kazan/tickets,POST " + commentsPath
 	if got := strings.Join(api.Calls(), ","); got != want {
 		t.Errorf("calls = %s", got)
 	}
@@ -100,7 +100,7 @@ func TestLaptopCommentAddSignsWithTheStoredSession(t *testing.T) {
 	if out != "Added comment new1\n" {
 		t.Errorf("stdout %q", out)
 	}
-	want := "GET /kazan/boards,GET /kazan/tickets/by-key/OPS-12,POST " + commentsPath
+	want := "GET /kazan/boards,GET /kazan/tickets,POST " + commentsPath
 	if got := strings.Join(api.Calls(), ","); got != want {
 		t.Errorf("calls = %s", got)
 	}

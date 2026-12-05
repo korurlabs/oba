@@ -173,7 +173,7 @@ func TestGetByKey(t *testing.T) {
 
 func TestGetUnknownKeyExitsTwo(t *testing.T) {
 	api := newTicketAPI(t)
-	api.Respond("GET /kazan/tickets/by-key/OPS-99", http.StatusNotFound, `{"message":"not found"}`)
+	api.RespondTicketKey("OPS-99", "")
 	_, _, err := runCLI(t, "", "kazan", "ticket", "get", "OPS-99")
 	if err == nil || err.Error() != `ticket "OPS-99" not found` || client.ExitCode(err) != 2 {
 		t.Fatalf("err = %v, exit = %d", err, client.ExitCode(err))

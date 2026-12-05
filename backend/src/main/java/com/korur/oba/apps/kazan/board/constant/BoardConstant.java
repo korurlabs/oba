@@ -82,4 +82,34 @@ public final class BoardConstant {
      * race for a slug that was free when it was chosen.
      */
     public static final String SLUG_UNIQUE_INDEX = "boards_slug_uk";
+
+    /**
+     * The longest slug the slug filter of the board list accepts; a stored slug is at most 80 characters.
+     */
+    public static final int SLUG_FILTER_MAX_LENGTH = 80;
+
+    /**
+     * Validation message of a slug filter longer than {@link #SLUG_FILTER_MAX_LENGTH}.
+     */
+    public static final String SLUG_FILTER_SIZE_MESSAGE = "Slug filter must be at most 80 characters";
+
+    /**
+     * The wildcard of a LIKE pattern, put around the escaped search text.
+     */
+    public static final String LIKE_WILDCARD = "%";
+
+    /**
+     * The escape character of the LIKE patterns of the board search.
+     */
+    public static final char LIKE_ESCAPE = '\\';
+
+    /**
+     * The characters LIKE reads as wildcards, and the escape character itself.
+     */
+    public static final String LIKE_SPECIAL_CHARACTERS_PATTERN = "([\\\\%_])";
+
+    /**
+     * Prefixes each matched special character with the escape character.
+     */
+    public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
 }

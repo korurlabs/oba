@@ -62,9 +62,9 @@ func newTicketAPI(t *testing.T) *clitest.MockAPI {
 	clitest.FakeTerminal(t, &stdinIsTerminal, false)
 	api := clitest.NewMockAPI(t)
 	api.Respond("GET /kazan/boards", http.StatusOK, treeJSON)
-	api.Respond("GET /kazan/tickets/by-key/OPS-42", http.StatusOK, `{"data":`+ticketJSON(idT42, "OPS-42", "Login crash", idOps, "OPS")+`}`)
-	api.Respond("GET /kazan/tickets/by-key/OPS-43", http.StatusOK, `{"data":`+ticketJSON(idT43, "OPS-43", "Logout", idOps, "OPS")+`}`)
-	api.Respond("GET /kazan/tickets/by-key/KAGI-7", http.StatusOK, `{"data":`+ticketJSON(idK7, "KAGI-7", "Vault", idKagi, "KAGI")+`}`)
+	api.RespondTicketKey("OPS-42", `{"data":`+ticketJSON(idT42, "OPS-42", "Login crash", idOps, "OPS")+`}`)
+	api.RespondTicketKey("OPS-43", `{"data":`+ticketJSON(idT43, "OPS-43", "Logout", idOps, "OPS")+`}`)
+	api.RespondTicketKey("KAGI-7", `{"data":`+ticketJSON(idK7, "KAGI-7", "Vault", idKagi, "KAGI")+`}`)
 	api.Respond("GET /kazan/boards/"+idOps+"/sprints", http.StatusOK, sprintsJSON)
 	api.Respond("GET /kazan/boards/"+idKagi+"/sprints", http.StatusOK,
 		`{"data":[{"id":"`+idSprintK+`","name":"Sprint 3","status":"PLANNED","createdAt":"2026-11-02T00:00:00Z"}]}`)
