@@ -71,17 +71,26 @@ Checked against production on 2026-12-05: all 88 names start with a code, no cod
 
 | Method | Path | Change |
 |---|---|---|
-| GET | `/kazan/compliance/controls` | each control gets `key` and `number`; new optional `key` filter (exact, case ignored); the list keeps its order (category, sort order, name) |
+| GET | `/kazan/compliance/controls` | each control gets `key` and `number`; new optional `key` filter (exact, case ignored) and `search` (key or name, partial, case ignored); the list keeps its order (category, sort order, name) |
 | POST | `/kazan/compliance/controls` | hands out the next key; the request has no key field |
 | PUT | `/kazan/compliance/controls/{id}`, `/{id}/outcome`, `/{id}/status` | key unchanged; the requests have no key field |
 | GET | `/kazan/compliance/settings` | **new**, `{ controlKeyPrefix }`, members |
 | PUT | `/kazan/compliance/settings` | **new**, sets the prefix, organization admins only |
+| GET | `/kazan/vulnerabilities` | new optional `key` filter (exact, case ignored), beside the existing `search` |
+| GET | `/kazan/vulnerabilities/by-key/{key}` | **removed**; the CLI reads a key through `?key=` instead |
 
-Key allocation works as for KVE: an atomic upsert raises the counter and holds the settings row lock until the transaction ends, so two creates at the same moment never get the same number. The number is taken after the name check, so a create refused for a taken name hands out no number.
+Key allocation works as for KVE: the counter stays in the settings row for both (`compliance_settings.control_key_counter`, `vulnerability_settings.key_counter`), and an atomic upsert raises it and holds the settings row lock until the transaction ends, so two creates at the same moment never get the same number. The number is taken after the name check, so a create refused for a taken name hands out no number.
 
 The settings code sits beside the control and score code in the layers of `apps/kazan/compliance` (`ComplianceSetting`, `ComplianceSettingRepository`, `ComplianceSettingService`, `ComplianceSettingController` …), as `VulnerabilitySetting` does in `apps/kazan/vulnerability`.
 
-Lookup by key goes through the query request of the list, as every other filter does: `GET /kazan/compliance/controls?key=KCTL-23` (exact, case ignored, combinable with `status`) answers a list with at most one control, and an empty list when the organization has no such key. There is no dedicated by-key endpoint.
+Controls and vulnerabilities look up by key the same way: through the query request of the list, as every other filter does. There are no by-key endpoints; the vulnerability one is removed in this PR, and the CLI's `vulnerability get` and `update` read the key through the list instead (an empty list exits 2 with the same `KAZ_NOT_021` error the 404 gave).
+
+| Filter | Matches | Use |
+|---|---|---|
+| `key` | the key, exact, case ignored (stripped and upper-cased) | a lookup: at most one result, an empty list when the organization has no such key. `KCTL-2` never finds `KCTL-20` |
+| `search` | the key or the name (title for vulnerabilities), partial, case ignored, LIKE wildcards taken literally | a search box: `KCTL-2` finds `KCTL-2`, `KCTL-20` … |
+
+Both exist because `search` cannot serve a lookup: it is partial, so a short key also finds the longer ones, and the vulnerability list is paginated, so the one wanted may not even be on the first page. The filters combine with AND, also with `status` (and with `statuses` and `severities` for vulnerabilities). Both lists run as a JPA Specification (organization, then each filter); the control list stays unpaginated, in the same order.
 
 Error codes: a bad prefix returns a validation error with the same message style as the KVE prefix. Both new settings handlers join `RequiredUserAccessMatrixIT`.
 
@@ -91,7 +100,8 @@ Error codes: a bad prefix returns a validation error with the same message style
 - Create hands out `KCTL-89`, then a delete and a create hand out `KCTL-90`, not `KCTL-89` again.
 - A prefix change: new controls get the new prefix, old ones keep theirs.
 - Concurrent creates get distinct numbers.
-- The key filter ignores case, combines with `status`, and answers an empty list for a key of another organization.
+- For controls and vulnerabilities alike: the `key` filter is exact (`KCTL-2` does not find `KCTL-20`, `KVE-7` does not find `KVE-70`), ignores case, combines with `status` and `search`, and answers an empty list for a key of another organization.
+- `search` finds a full key, a partial key (`KCTL-2` finds `KCTL-2` and `KCTL-20` …) and part of a name, ignores case, takes `%` and `_` literally, combines with `status`, and never lists another organization's controls.
 
 ## 4. Later PRs
 

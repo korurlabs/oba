@@ -14,13 +14,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 
 /**
  * Repository interface for {@link ComplianceControl} entity database operations.
  *
  * Every lookup takes the organization of the request, so a control of another
- * organization reads as absent. The list queries sort in the database:
+ * organization reads as absent. The list of the controls API goes through
+ * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecification}
+ * with the same order. The list queries sort in the database:
  * category is a PostgreSQL enum, which sorts in declaration order, and an
  * ascending sort puts null, the uncategorized controls, last.
  */
@@ -38,16 +39,6 @@ public interface ComplianceControlRepository
     Optional<ComplianceControl> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     /**
-     * Finds a control of the organization by key. Keys are stored in upper case, so
-     * the caller upper-cases the key it was given.
-     *
-     * @param key            the key, upper case, such as KCTL-23
-     * @param organizationId ID of the organization of the request
-     * @return the control, or empty when the organization has no control with the key
-     */
-    Optional<ComplianceControl> findByKeyAndOrganizationId(String key, UUID organizationId);
-
-    /**
      * Finds all controls of the organization in display order: category, sort
      * order, then name.
      *
@@ -55,16 +46,6 @@ public interface ComplianceControlRepository
      * @return the organization's controls
      */
     List<ComplianceControl> findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(UUID organizationId);
-
-    /**
-     * Finds the controls of the organization with the given status, in display order.
-     *
-     * @param organizationId ID of the organization
-     * @param status         workflow status to filter by
-     * @return the matching controls
-     */
-    List<ComplianceControl> findByOrganizationIdAndStatusOrderByCategoryAscSortOrderAscNameAsc(
-            UUID organizationId, ComplianceControlStatus status);
 
     /**
      * Checks whether the organization already has a control with this name.

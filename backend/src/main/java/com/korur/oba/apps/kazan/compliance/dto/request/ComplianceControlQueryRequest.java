@@ -24,16 +24,24 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 public class ComplianceControlQueryRequest {
 
     /**
-     * Filter by workflow status. Null means all statuses.
+     * Matches the key or the name, partial and case ignored. Null or blank means
+     * no search.
      */
-    @Schema(description = "Filter by workflow status", nullable = true, example = "IN_PROGRESS")
-    private ComplianceControlStatus status;
+    @Schema(description = "Matches the key or the name, partial and case ignored", nullable = true, example = "KCTL-2")
+    @Size(max = ComplianceControlConstant.SEARCH_MAX_LENGTH, message = ComplianceControlConstant.SEARCH_SIZE_MESSAGE)
+    private String search;
 
     /**
      * Filter by key, exact and case ignored, so the list holds at most one
      * control. Null or blank means all keys.
      */
-    @Size(max = ComplianceControlConstant.KEY_MAX_LENGTH, message = ComplianceControlConstant.KEY_FILTER_SIZE_MESSAGE)
     @Schema(description = "Filter by key, exact and case ignored", nullable = true, example = "KCTL-23")
+    @Size(max = ComplianceControlConstant.KEY_MAX_LENGTH, message = ComplianceControlConstant.KEY_FILTER_SIZE_MESSAGE)
     private String key;
+
+    /**
+     * Filter by workflow status. Null means all statuses.
+     */
+    @Schema(description = "Filter by workflow status", nullable = true, example = "IN_PROGRESS")
+    private ComplianceControlStatus status;
 }

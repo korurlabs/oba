@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceScore;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceScoreSnapshot;
@@ -34,6 +35,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventTyp
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceScoreRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceScoreSnapshotRepository;
+import com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecification;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
@@ -153,8 +155,10 @@ class ComplianceScoreRepositoryIT extends ObaIntegrationTest {
         saveControl("one", ComplianceControlCategory.DEVICES, 0, ComplianceControlStatus.IN_PROGRESS);
         saveControl("two", ComplianceControlCategory.DEVICES, 1, ComplianceControlStatus.DONE);
 
+        ComplianceControlQueryRequest query = new ComplianceControlQueryRequest();
+        query.setStatus(ComplianceControlStatus.IN_PROGRESS);
         List<ComplianceControl> inProgress = controlRepository
-                .findByOrganizationIdAndStatusOrderByCategoryAscSortOrderAscNameAsc(organizationId, ComplianceControlStatus.IN_PROGRESS);
+                .findAll(ComplianceControlSpecification.filterBy(organizationId, query));
 
         assertEquals(List.of("one"), inProgress.stream().map(ComplianceControl::getName).toList());
     }

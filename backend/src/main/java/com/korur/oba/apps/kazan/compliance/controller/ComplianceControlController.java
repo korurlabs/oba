@@ -67,18 +67,21 @@ public class ComplianceControlController {
     private final LoggingService loggingService;
 
     /**
-     * Lists the controls in display order, optionally of one status.
+     * Lists the controls in display order, optionally narrowed by status, key and
+     * search.
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List controls", description = "Every control of the organization, by category (uncategorized "
-            + "last), sort order and name; optionally of one status, or the one control with a key, case ignored")
+            + "last), sort order and name. Optional filters, combined: status; key keeps the one control with "
+            + "exactly that key, case ignored; search matches the key or the name, partial and case ignored")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), not a "
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "422", description = "Unknown status (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "Unknown status, or key or search too long "
+                    + "(GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceControlResponse>>> listControls(

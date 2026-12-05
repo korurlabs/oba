@@ -29,8 +29,9 @@ import com.korur.oba.support.AbstractTenantIT;
 /**
  * The keys of compliance controls against the Flyway-migrated database: a create hands out the next number
  * with the prefix in force, a deleted number is never handed out again, a prefix change affects new controls
- * only, concurrent creates get distinct numbers, an edit keeps the key, and the key filter of the list ignores case
- * and never finds a control of another organization.
+ * only, concurrent creates get distinct numbers, and an edit keeps the key. The list filters by an exact key
+ * (case ignored, no partial match) and searches key and name (partial, case ignored, LIKE wildcards taken
+ * literally); neither ever finds a control of another organization.
  */
 class ComplianceControlKeyIT extends AbstractTenantIT {
 
@@ -56,9 +57,24 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     }
 
     private List<String> listKeys(Tenant tenant) throws Exception {
-        MvcResult result = mockMvc.perform(in(tenant, get(CONTROLS), jwtOf(tenant.member().getUser()), null))
+        return listKeys(tenant, "");
+    }
+
+    private List<String> listKeys(Tenant tenant, String query) throws Exception {
+        MvcResult result = mockMvc.perform(in(tenant, get(CONTROLS + query), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk()).andReturn();
         return com.jayway.jsonpath.JsonPath.read(result.getResponse().getContentAsString(), "$.data[*].key");
+    }
+
+    /** Controls KCTL-1, KCTL-2 and KCTL-20 to KCTL-22, so a partial key match differs from an exact one. */
+    private void seedKeys(Tenant tenant) throws Exception {
+        createKey(tenant, "Multi-factor sign-in");
+        createKey(tenant, "Disk encryption");
+        jdbcTemplate.update("UPDATE kazan.compliance_settings SET control_key_counter = 19 WHERE organization_id = ?",
+                tenant.organization().getId());
+        createKey(tenant, "100% patched servers");
+        createKey(tenant, "Backup_restore drill");
+        createKey(tenant, "Encrypted mail");
     }
 
     @Test
@@ -223,6 +239,115 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
 
         mockMvc.perform(in(tenantB, get(CONTROLS).param("key", "KCTL-1"), jwtOf(tenantB.member().getUser()), null))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    @Test
+    void listControls_keyFilter_isExactSoAShortKeyNeverFindsALongerOne() throws Exception {
+        Tenant tenant = newTenant();
+        seedKeys(tenant);
+
+        assertThat(listKeys(tenant, "?key=KCTL-2")).containsExactly("KCTL-2");
+        assertThat(listKeys(tenant, "?key=kctl-20")).containsExactly("KCTL-20");
+        assertThat(listKeys(tenant, "?key=KCTL")).isEmpty();
+        assertThat(listKeys(tenant, "?key=KCTL-2%")).as("a wildcard is no wildcard").isEmpty();
+        assertThat(listKeys(tenant, "?key=  ")).as("a blank key is no filter").hasSize(5);
+    }
+
+    @Test
+    void listControls_searchByFullOrPartialKey_matchesEveryKeyThatContainsIt() throws Exception {
+        Tenant tenant = newTenant();
+        seedKeys(tenant);
+
+        assertThat(listKeys(tenant, "?search=KCTL-1")).containsExactly("KCTL-1");
+        assertThat(listKeys(tenant, "?search=KCTL-2")).containsExactlyInAnyOrder("KCTL-2", "KCTL-20", "KCTL-21",
+                "KCTL-22");
+        assertThat(listKeys(tenant, "?search=kctl-21")).as("case ignored").containsExactly("KCTL-21");
+        assertThat(listKeys(tenant, "?search=  ")).as("a blank search is no search").hasSize(5);
+        assertThat(listKeys(tenant, "?search=KCTL-9")).isEmpty();
+    }
+
+    @Test
+    void listControls_searchByNamePart_ignoresCaseAndMatchesKeyOrName() throws Exception {
+        Tenant tenant = newTenant();
+        seedKeys(tenant);
+
+        assertThat(listKeys(tenant, "?search=encrypt")).containsExactlyInAnyOrder("KCTL-2", "KCTL-22");
+        assertThat(listKeys(tenant, "?search=SIGN-IN")).containsExactly("KCTL-1");
+        assertThat(listKeys(tenant, "?search=nothing-matches")).isEmpty();
+    }
+
+    @Test
+    void listControls_searchWithLikeWildcards_matchesThemLiterally() throws Exception {
+        Tenant tenant = newTenant();
+        seedKeys(tenant);
+
+        assertThat(listKeys(tenant, "?search=100%")).containsExactly("KCTL-20");
+        assertThat(listKeys(tenant, "?search=%")).as("a lone percent sign matches only a literal one")
+                .containsExactly("KCTL-20");
+        assertThat(listKeys(tenant, "?search=_")).as("an underscore matches only a literal one")
+                .containsExactly("KCTL-21");
+        assertThat(listKeys(tenant, "?search=KCTL_2")).as("an underscore is not a single-character wildcard")
+                .isEmpty();
+    }
+
+    @Test
+    void listControls_searchKeyAndStatus_combineWithAnd() throws Exception {
+        Tenant tenant = newTenant();
+        seedKeys(tenant);
+        String id = read(mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-20"),
+                jwtOf(tenant.member().getUser()), null)).andReturn(), "$.data[0].id");
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id + "/status"), jwtOf(tenant.admin().getUser()),
+                "{\"status\":\"IN_PROGRESS\"}")).andExpect(status().isOk());
+
+        assertThat(listKeys(tenant, "?search=KCTL-2&status=IN_PROGRESS")).containsExactly("KCTL-20");
+        assertThat(listKeys(tenant, "?search=KCTL-2&status=NOT_STARTED")).containsExactlyInAnyOrder("KCTL-2",
+                "KCTL-21", "KCTL-22");
+        assertThat(listKeys(tenant, "?key=KCTL-20&search=patched")).containsExactly("KCTL-20");
+        assertThat(listKeys(tenant, "?key=KCTL-20&search=mail")).isEmpty();
+        assertThat(listKeys(tenant, "?key=KCTL-20&search=KCTL-2&status=NOT_STARTED")).isEmpty();
+    }
+
+    @Test
+    void listControls_search_keepsTheDisplayOrderWithUncategorizedLast() throws Exception {
+        Tenant tenant = newTenant();
+        for (String json : List.of(
+                "{\"name\":\"box none\",\"expected\":\"e\",\"weight\":5}",
+                "{\"name\":\"box compliance\",\"expected\":\"e\",\"weight\":5,\"category\":\"COMPLIANCE\"}",
+                "{\"name\":\"box identity b\",\"expected\":\"e\",\"weight\":5,\"category\":\"IDENTITY\"}",
+                "{\"name\":\"box identity a\",\"expected\":\"e\",\"weight\":5,\"category\":\"IDENTITY\","
+                        + "\"sortOrder\":1}",
+                "{\"name\":\"other\",\"expected\":\"e\",\"weight\":5,\"category\":\"IDENTITY\"}")) {
+            mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(tenant.admin().getUser()), json))
+                    .andExpect(status().isCreated());
+        }
+
+        MvcResult result = mockMvc.perform(in(tenant, get(CONTROLS).param("search", " BOX "),
+                jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
+        List<String> names = com.jayway.jsonpath.JsonPath.read(result.getResponse().getContentAsString(),
+                "$.data[*].name");
+        assertThat(names).containsExactly("box identity b", "box identity a", "box compliance", "box none");
+    }
+
+    @Test
+    void listControls_searchLongerThan255_answers422() throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, get(CONTROLS).param("search", "s".repeat(256)),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(in(tenant, get(CONTROLS).param("search", "s".repeat(255)),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void listControls_searchOfAnotherOrganization_answersAnEmptyList() throws Exception {
+        Tenant tenantA = newTenant();
+        Tenant tenantB = newTenant();
+        createKey(tenantA, "private");
+
+        assertThat(listKeys(tenantB, "?search=KCTL-1")).isEmpty();
+        assertThat(listKeys(tenantB, "?search=private")).isEmpty();
     }
 
     @Test
