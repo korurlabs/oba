@@ -22,12 +22,12 @@ const (
 		`"description":null,"readiness":{"requirementCount":93,"applicableCount":90,"notApplicableCount":3,"metCount":40,` +
 		`"partialCount":10,"notMetCount":5,"unknownCount":5,"gapCount":30,"readinessPercentage":50}}]}`
 	a516JSON = `{"id":"` + idA516 + `","key":"ISO27001:2022/A.5.16","frameworkKey":"ISO27001:2022","code":"A.5.16",` +
-		`"title":"Identity management","theme":"Organizational","applicable":true,"justification":null,"status":"GAP","controls":[]}`
+		`"title":"Identity management","theme":"ORGANIZATIONAL","applicable":true,"justification":null,"status":"GAP","controls":[]}`
 	a813JSON = `{"id":"` + idA813 + `","key":"ISO27001:2022/A.8.13","frameworkKey":"ISO27001:2022","code":"A.8.13",` +
-		`"title":"Information backup","theme":"Technological","applicable":true,"justification":null,"status":"UNKNOWN",` +
+		`"title":"Information backup","theme":"TECHNOLOGICAL","applicable":true,"justification":null,"status":"UNKNOWN",` +
 		`"controls":[{"id":"` + idBackup + `","key":"KCTL-02","name":"Backups tested","outcome":"TODO"}]}`
 	a8130JSON = `{"id":"` + idA8130 + `","key":"ISO27001:2022/A.8.130","frameworkKey":"ISO27001:2022","code":"A.8.130",` +
-		`"title":"Not a real one","theme":"Technological","applicable":false,"justification":"No","status":"NOT_APPLICABLE","controls":[]}`
+		`"title":"Not a real one","theme":"TECHNOLOGICAL","applicable":false,"justification":"No","status":"NOT_APPLICABLE","controls":[]}`
 	requirementsJSON = `{"data":[` + a516JSON + `,` + a813JSON + `,` + a8130JSON + `]}`
 )
 
@@ -63,7 +63,7 @@ func TestRequirementListSendsFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "CODE     TITLE           THEME          APPLICABLE  STATUS          CONTROLS  JUSTIFICATION\n" +
-		"A.8.130  Not a real one  Technological  no          NOT_APPLICABLE  -         No\n"
+		"A.8.130  Not a real one  TECHNOLOGICAL  no          NOT_APPLICABLE  -         No\n"
 	if out != want {
 		t.Errorf("out =\n%s", out)
 	}
@@ -237,7 +237,7 @@ func TestMappingImportUnknownFramework(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+requirementsURL+"?frameworkKey=NIS2", http.StatusOK, `{"data":[]}`)
 	_, _, err := runCLI(t, "", "kazan", "compliance", "mapping", "import", writeCSV(t, mappingCSV), "--framework", "NIS2")
-	if err == nil || !strings.Contains(err.Error(), "framework NIS2 has no requirements") {
+	if err == nil || !strings.Contains(err.Error(), "KAZ_NOT_025: framework NIS2 not found") {
 		t.Errorf("err = %v", err)
 	}
 	if calls := api.Calls(); len(calls) != 1 {

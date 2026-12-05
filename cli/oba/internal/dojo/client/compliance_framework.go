@@ -56,7 +56,9 @@ type ComplianceRequirementControl struct {
 // ComplianceRequirement is one row of the Statement of Applicability (ComplianceRequirementResponse):
 // a requirement of a framework with the organization's applicability, the status derived from its
 // linked controls, and those controls. Key is the framework key, a slash and the code, such as
-// ISO27001:2022/A.8.13. Justification and Status are nil when there is none.
+// ISO27001:2022/A.8.13. Theme is ORGANIZATIONAL, PEOPLE, PHYSICAL or TECHNOLOGICAL, nil for a
+// framework without themes. Status is MET, PARTIAL, NOT_MET, UNKNOWN, GAP or NOT_APPLICABLE, never
+// empty. Justification is nil when there is none.
 type ComplianceRequirement struct {
 	ID            string                         `json:"id"`
 	Key           string                         `json:"key"`
@@ -64,11 +66,15 @@ type ComplianceRequirement struct {
 	Code          string                         `json:"code"`
 	Title         string                         `json:"title"`
 	Theme         *string                        `json:"theme"`
+	SortOrder     int                            `json:"sortOrder"`
 	Applicable    bool                           `json:"applicable"`
 	Justification *string                        `json:"justification"`
-	Status        *string                        `json:"status"`
+	Status        string                         `json:"status"`
 	Controls      []ComplianceRequirementControl `json:"controls"`
 }
+
+// CodeComplianceFrameworkNotFound is the API's code for a framework that is not in the catalogue.
+const CodeComplianceFrameworkNotFound = "KAZ_NOT_025"
 
 // ComplianceFrameworkQuery is the query of the framework list; an empty field is not sent. Key
 // matches the key exactly, case ignored.

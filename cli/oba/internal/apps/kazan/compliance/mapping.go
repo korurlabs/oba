@@ -298,7 +298,8 @@ func (p MappingPlan) Report(dryRun bool, applied int) MappingReport {
 }
 
 // LoadMapping reads the organization's controls and the framework's requirements once each, out of
-// --json, and validates rows against them. A framework with no requirements is refused as unknown.
+// --json, and validates rows against them. A framework with no requirements is refused as not found
+// (exit 2), as the replace endpoint would refuse it.
 func LoadMapping(c *client.Client, rows []MappingRow, frameworkKey string) (MappingPlan, error) {
 	frameworkKey = strings.TrimSpace(frameworkKey)
 	if frameworkKey == "" {
@@ -310,7 +311,8 @@ func LoadMapping(c *client.Client, rows []MappingRow, frameworkKey string) (Mapp
 		return MappingPlan{}, err
 	}
 	if len(requirements) == 0 {
-		return MappingPlan{}, &client.APIError{Status: http.StatusNotFound, Message: fmt.Sprintf("framework %s has no requirements", frameworkKey)}
+		return MappingPlan{}, &client.APIError{Status: http.StatusNotFound, Code: client.CodeComplianceFrameworkNotFound,
+			Message: fmt.Sprintf("framework %s not found", frameworkKey)}
 	}
 	controls, err := lookup.ListComplianceControls(client.ComplianceControlQuery{})
 	if err != nil {

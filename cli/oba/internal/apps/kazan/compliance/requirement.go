@@ -56,7 +56,7 @@ func PrintRequirements(out io.Writer, requirements []client.ComplianceRequiremen
 	_, _ = fmt.Fprintln(w, "CODE\tTITLE\tTHEME\tAPPLICABLE\tSTATUS\tCONTROLS\tJUSTIFICATION")
 	for _, r := range requirements {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", guardrail.OneLine(r.Code), guardrail.OneLine(r.Title),
-			orDash(r.Theme), yesNo(r.Applicable), orDash(r.Status), controlKeys(r.Controls), orDash(r.Justification))
+			orDash(r.Theme), yesNo(r.Applicable), orDash(&r.Status), controlKeys(r.Controls), orDash(r.Justification))
 	}
 	return w.Flush()
 }
