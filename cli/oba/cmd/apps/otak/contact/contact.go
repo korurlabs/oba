@@ -161,7 +161,7 @@ func runContactCreate(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	fields, err := contact.LoadFields(c.BaseURL, contact.CreateFields)
+	fields, err := contact.LoadFields(c, contact.CreateFields)
 	if err != nil {
 		return err
 	}
@@ -251,15 +251,15 @@ func contactStdin(cmd *cobra.Command) (io.Reader, error) {
 }
 
 // contactFieldHelp returns a help function that appends the live request fields to the
-// command's help. Help works without a session: the API URL then comes from the environment or
-// the default. Without the API it prints the usage and the reason, and still succeeds.
+// command's help. The API serves its document only to a signed-in caller, so without a session,
+// as without the API, it prints the usage and the reason, and still succeeds.
 func contactFieldHelp(intro string, source contact.FieldSource, markRequired bool) func(*cobra.Command, []string) {
 	return func(cmd *cobra.Command, args []string) {
 		section := "Fields unavailable: "
-		if apiURL, err := session.APIURL(); err != nil {
+		if c, err := session.UserClient(); err != nil {
 			section += err.Error() + "."
 		} else {
-			section = contact.FieldSection(apiURL, source, markRequired)
+			section = contact.FieldSection(c, source, markRequired)
 		}
 		cmd.Long = intro + "\n\n" + section
 		cmd.Root().HelpFunc()(cmd, args)

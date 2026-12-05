@@ -68,7 +68,7 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
     public List<ChatChannelResponse> listChannels(User user, UUID organizationId) {
         boolean admin = isOwnerOrAdmin(organizationId, user.getId());
 
-        List<ChatChannel> channels = chatChannelRepository.findByOrganizationIdOrderByCreatedAtAscIdAsc(organizationId);
+        List<ChatChannel> channels = chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT);
         List<UUID> privateIds = channels.stream()
                 .filter(channel -> channel.getVisibility() == ChatChannelVisibility.PRIVATE)
                 .map(ChatChannel::getId)

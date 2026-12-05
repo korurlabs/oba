@@ -1,8 +1,8 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { UserMe, UserPreferences } from "@oba/shared/features/users/schema";
 
-import { saveUserPreferences, userKeys, useMe } from "@/hooks/queries/users";
+import { updateUserPreferences, userKeys, useMe } from "@/hooks/queries/users";
 import { moveChatChannel } from "@/components/chat/chatChannelReorder";
 import { toast } from "@/components/ui/toast";
 import { useChatChannels } from "@/hooks/queries/chat";
@@ -83,21 +83,15 @@ export function useChatChannelOrder() {
     [channelsQuery.data, activeLocalOrder, savedOrder]
   );
 
-  const preferencesRef = useRef<UserPreferences | null | undefined>(preferences);
-  useEffect(() => {
-    preferencesRef.current = preferences;
-  }, [preferences]);
-
-  // Reads only refs and the query client, so it may still run once the switcher is gone.
+  // Reads only the query client, so it may still run once the switcher is gone.
   const saveOrder = useCallback(
     ({ organizationId, order }: PendingChatOrder) => {
-      const current: Record<string, unknown> = preferencesRef.current ?? {};
-      const byOrganization: unknown = current[CHAT_CHANNEL_ORDER_KEY];
-      const orders: object =
-        byOrganization && typeof byOrganization === "object" ? byOrganization : {};
-      saveUserPreferences({
-        ...current,
-        [CHAT_CHANNEL_ORDER_KEY]: { ...orders, [organizationId]: order },
+      // Merged into what the server holds when the save starts.
+      updateUserPreferences((current) => {
+        const byOrganization: unknown = current[CHAT_CHANNEL_ORDER_KEY];
+        const orders: object =
+          byOrganization && typeof byOrganization === "object" ? byOrganization : {};
+        return { ...current, [CHAT_CHANNEL_ORDER_KEY]: { ...orders, [organizationId]: order } };
       })
         .then((me: UserMe) => {
           queryClient.setQueryData(userKeys.me, me);

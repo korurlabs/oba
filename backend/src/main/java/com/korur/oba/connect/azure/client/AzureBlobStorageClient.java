@@ -1,11 +1,16 @@
 package com.korur.oba.connect.azure.client;
 
 // 1. Framework-level
+import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 
 // 2. Third-party
 import com.azure.storage.blob.BlobClient;
+import com.azure.core.util.Context;
 import com.azure.storage.blob.BlobContainerClient;
+import com.azure.storage.blob.models.BlobHttpHeaders;
 import com.azure.storage.blob.models.BlobItem;
+import com.azure.storage.blob.options.BlobParallelUploadOptions;
 import com.azure.storage.blob.sas.BlobSasPermission;
 import com.azure.storage.blob.sas.BlobServiceSasSignatureValues;
 import com.azure.storage.common.sas.SasProtocol;
@@ -45,7 +50,12 @@ public class AzureBlobStorageClient {
     }
 
     /**
-     * Uploads a file to Azure Blob Storage.
+     * Uploads a file to Azure Blob Storage, replacing a blob of the same name.
+     *
+     * A blob stored without a content type is served as application/octet-stream, so a browser
+     * saves a PDF instead of showing it. The content type is therefore resolved from the file name
+     * ({@link #resolveContentType}) and stored on the blob, and storage serves a PDF as
+     * application/pdf.
      *
      * @param fileName The name of the file to be uploaded
      * @param fileData An InputStream containing the file data
@@ -57,7 +67,13 @@ public class AzureBlobStorageClient {
         Objects.requireNonNull(fileData, "File data cannot be null");
 
         BlobClient blobClient = containerClient.getBlobClient(fileName);
-        blobClient.upload(fileData, fileSize, true);
+        BlobHttpHeaders headers = new BlobHttpHeaders().setContentType(resolveContentType(fileName));
+        BlobParallelUploadOptions uploadOptions = new BlobParallelUploadOptions(fileData, fileSize)
+                .setHeaders(headers);
+        // The short upload(data, size, true) cannot take headers, so the content type needs the
+        // longer form with upload options. It sets no request conditions, so it still overwrites
+        // a blob of the same name, as the short form's overwrite flag did.
+        blobClient.uploadWithResponse(uploadOptions, null, Context.NONE);
         return blobClient.getBlobUrl();
     }
 
@@ -114,6 +130,12 @@ public class AzureBlobStorageClient {
      * The token is restricted to HTTPS when the container is served over HTTPS. A plain-HTTP endpoint,
      * such as the local Azurite emulator, rejects an HTTPS-only token, so there the token allows both.
      *
+     * The token also overrides the response headers: the content type comes from the blob name, and
+     * only a PDF or a raster image is served inline. Blobs stored before uploads carried a content type
+     * are served as an octet stream otherwise, which a browser saves instead of showing in a preview.
+     * Every other type is served as an attachment, so a signed link never renders markup such as HTML
+     * or SVG on the storage origin.
+     *
      * Example return format:
      * https://<account>.blob.core.windows.net/<container>/<blob>?sv=...&sig=...
      *
@@ -129,9 +151,12 @@ public class AzureBlobStorageClient {
         OffsetDateTime expiryTime = OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(sasTtlMinutes);
 
         // Build the SAS values - with time zone scew
+        String contentType = resolveContentType(fileName);
         BlobServiceSasSignatureValues sasValues = new BlobServiceSasSignatureValues(expiryTime, permissions)
                 .setStartTime(OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(1))
-                .setProtocol(sasProtocol);
+                .setProtocol(sasProtocol)
+                .setContentType(contentType)
+                .setContentDisposition(resolveContentDisposition(contentType));
 
         BlobClient blobClient = containerClient.getBlobClient(fileName);
 
@@ -144,6 +169,41 @@ public class AzureBlobStorageClient {
 
     public BlobContainerClient getContainerClient() {
         return containerClient;
+    }
+
+    /**
+     * Resolves the content type of a blob from the extension of its name.
+     *
+     * @param fileName The blob name, such as a UUID followed by the original file extension
+     * @return The matching content type, or application/octet-stream for an unknown or missing extension
+     */
+    public static String resolveContentType(String fileName) {
+        Objects.requireNonNull(fileName, "File name cannot be null");
+
+        MediaType mediaType = MediaTypeFactory.getMediaType(fileName)
+                .orElse(MediaType.APPLICATION_OCTET_STREAM);
+        return mediaType.toString();
+    }
+
+    /**
+     * Resolves the Content-Disposition a signed URL serves a blob with.
+     *
+     * A PDF or a raster image is shown inline, so a preview frame or a new tab displays it. SVG is
+     * excluded because it can carry script, and every other type is served as an attachment.
+     *
+     * @param contentType The content type of the blob, as returned by {@link #resolveContentType}
+     * @return {@link AzureBlobStorageClientConstant#CONTENT_DISPOSITION_INLINE} for a PDF or a raster
+     *         image, otherwise {@link AzureBlobStorageClientConstant#CONTENT_DISPOSITION_ATTACHMENT}
+     */
+    public static String resolveContentDisposition(String contentType) {
+        MediaType mediaType = MediaType.parseMediaType(contentType);
+        boolean isPdf = MediaType.APPLICATION_PDF.equalsTypeAndSubtype(mediaType);
+        boolean isRasterImage = AzureBlobStorageClientConstant.IMAGE_TYPE.equals(mediaType.getType())
+                && !MediaType.parseMediaType(AzureBlobStorageClientConstant.IMAGE_SVG_XML_VALUE)
+                        .equalsTypeAndSubtype(mediaType);
+        return isPdf || isRasterImage
+                ? AzureBlobStorageClientConstant.CONTENT_DISPOSITION_INLINE
+                : AzureBlobStorageClientConstant.CONTENT_DISPOSITION_ATTACHMENT;
     }
 
     /**

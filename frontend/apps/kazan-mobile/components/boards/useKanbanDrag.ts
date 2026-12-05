@@ -1,5 +1,5 @@
 import * as React from "react";
-import type { View } from "react-native";
+import type { ViewInstance } from "react-native";
 import type {
   GestureStateChangeEvent,
   GestureUpdateEvent,
@@ -131,9 +131,9 @@ export function useKanbanDrag({
   const translateY: SharedValue<number> = useSharedValue(0);
   const scale: SharedValue<number> = useSharedValue(1);
 
-  const rootRef = React.useRef<View>(null);
-  const pagerRef = React.useRef<View>(null);
-  const columnRefs = React.useRef<Map<TicketStatus, View>>(new Map());
+  const rootRef = React.useRef<ViewInstance>(null);
+  const pagerRef = React.useRef<ViewInstance>(null);
+  const columnRefs = React.useRef<Map<TicketStatus, ViewInstance>>(new Map());
   const geometry = React.useRef<Geometry>({
     root: null,
     pager: null,
@@ -358,7 +358,7 @@ export function useKanbanDrag({
     geometry.current.strip.set(status, rect);
   }, []);
 
-  const setColumnRef = React.useCallback((status: TicketStatus, view: View | null) => {
+  const setColumnRef = React.useCallback((status: TicketStatus, view: ViewInstance | null) => {
     if (view) columnRefs.current.set(status, view);
     else columnRefs.current.delete(status);
   }, []);

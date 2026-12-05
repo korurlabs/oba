@@ -15,7 +15,7 @@ import (
 // every request field with PUT, since the API replaces them all. The PUT goes to the id as the
 // API spells it, since the given one is matched case ignored.
 func Update(c *client.Client, campaignID, contentID string, given map[string]json.RawMessage) (client.CampaignContent, error) {
-	fields, err := LoadFields(c.BaseURL)
+	fields, err := LoadFields(c)
 	if err != nil {
 		return client.CampaignContent{}, err
 	}

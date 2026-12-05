@@ -1,8 +1,9 @@
 package com.korur.oba.support;
 
 // 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,6 +24,9 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.settings.service.SettingsService;
 import com.korur.oba.apps.kaya.signing.helper.SigningKeyProvider;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.connect.github.mock_data.GithubWebhookMocks;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.repository.UserRepository;
@@ -56,6 +60,13 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  *   reset after every test;
  * - signing keys generated for the run, the current one and the one it replaced, so the key rotation
  *   is tested without committed key material. Production also signs with a configured key.
+ * - a GitHub webhook secret generated for the run, with an installation and an organization, so the
+ *   webhook chain is tested end to end. The App's id and key stay unset, so pull request sharing and
+ *   every call to GitHub stay off.
+ * - {@link GithubClient} and {@link GithubApprovalsClient} spies, which delegate to the real beans, and
+ *   so call no GitHub, until a test stubs them, and are reset after every test; the pull request
+ *   approval tests stub them to stand in for GitHub;
+ * - an approval list of one repository, {@link #APPROVAL_REPOSITORY}, for those tests.
  * Only a class that needs a setting the others cannot live with (a short stream timeout) declares
  * its own {@code @SpringBootTest} and so starts a second context.
  *
@@ -64,10 +75,10 @@ import com.korur.oba.shrine.organization.repository.OrganizationRepository;
  * first for an empty database. {@code mvn test} runs the unit tests only and needs neither.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"kaya.session.stream.heartbeat=PT1S"})
+        properties = {"kaya.session.stream.heartbeat=PT1S", "oba.kaya.agent-pull-requests.sweep-enabled=false"})
 @AutoConfigureMockMvc
 @Import(TestJwtDecoderConfiguration.class)
-@MockitoSpyBean(types = SettingsService.class)
+@MockitoSpyBean(types = {SettingsService.class, GithubClient.class, GithubApprovalsClient.class})
 public abstract class ObaIntegrationTest {
 
     protected static final String SIGNING_KEY_ID = "test-current";
@@ -75,6 +86,9 @@ public abstract class ObaIntegrationTest {
     protected static final String PREVIOUS_SIGNING_KEY_VALID_TO = "2099-01-01T00:00:00Z";
     protected static final KeyPair SIGNING_KEY = generateSigningKey();
     protected static final KeyPair PREVIOUS_SIGNING_KEY = generateSigningKey();
+    protected static final String GITHUB_WEBHOOK_SECRET = "webhook-" + UUID.randomUUID();
+    protected static final UUID GITHUB_WEBHOOK_ORGANIZATION_ID = UUID.randomUUID();
+    public static final String APPROVAL_REPOSITORY = "korurlabs/approval-it";
 
     private static KeyPair generateSigningKey() {
         try {
@@ -93,6 +107,18 @@ public abstract class ObaIntegrationTest {
         registry.add("kaya.config.signing.previous-valid-to", () -> PREVIOUS_SIGNING_KEY_VALID_TO);
     }
 
+    @DynamicPropertySource
+    static void githubWebhook(DynamicPropertyRegistry registry) {
+        registry.add("oba.integrations.github.webhook-secret", () -> GITHUB_WEBHOOK_SECRET);
+        registry.add("oba.integrations.github.installation-id", () -> GithubWebhookMocks.INSTALLATION_ID);
+        registry.add("oba.integrations.github.organization-id", GITHUB_WEBHOOK_ORGANIZATION_ID::toString);
+    }
+
+    @DynamicPropertySource
+    static void pullRequestApprovals(DynamicPropertyRegistry registry) {
+        registry.add("oba.kazan.pull-request-approvals.repositories", () -> APPROVAL_REPOSITORY);
+    }
+
     @Autowired
     protected MockMvc mockMvc;
     @Autowired
@@ -103,6 +129,16 @@ public abstract class ObaIntegrationTest {
     protected OrganizationRepository organizationRepository;
     @Autowired
     protected OrganizationMemberRepository organizationMemberRepository;
+
+    /**
+     * The organization the GitHub App is configured for exists, as it does in production, so what a
+     * webhook delivery writes for it, such as the pusher of a pull request, meets its foreign key.
+     */
+    @BeforeEach
+    void ensureGithubWebhookOrganization() {
+        jdbcTemplate.update("INSERT INTO shrine.organizations (id, name, status) VALUES (?, 'GitHub App organization', "
+                + "'ACTIVE'::shrine_organization_status_enum) ON CONFLICT (id) DO NOTHING", GITHUB_WEBHOOK_ORGANIZATION_ID);
+    }
 
     protected static String uniqueSuffix() {
         return UUID.randomUUID().toString().replace("-", "").substring(0, 12);

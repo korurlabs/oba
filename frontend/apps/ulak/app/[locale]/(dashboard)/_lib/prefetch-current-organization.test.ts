@@ -11,6 +11,7 @@ import {
 } from "@/features/organizations/hooks/query-keys";
 import { AGENT_KEYS } from "@/features/agents/hooks/query-keys";
 import { AZURE_CONNECTION_KEYS } from "@/features/integrations/hooks/query-keys";
+import { APP_SETTING_KEYS } from "@/features/app-settings/hooks/query-keys";
 
 // The session and the API calls are stand-ins: each call records that it ran and
 // answers with a marker. The query keys are the real ones the client hooks use,
@@ -23,6 +24,7 @@ const actualAuth = { ...(await import("@oba/shared/libs/auth")) };
 const actualApi = { ...(await import("@/features/organizations/api")) };
 const actualAgentsApi = { ...(await import("@/features/agents/api")) };
 const actualIntegrationsApi = { ...(await import("@/features/integrations/api")) };
+const actualAppSettingsApi = { ...(await import("@/features/app-settings/api")) };
 
 function answer(name: string) {
   return async (organizationId: string) => {
@@ -54,12 +56,17 @@ mock.module("@/features/integrations/api", () => ({
   ...actualIntegrationsApi,
   listAzureConnections: answer("azureConnections"),
 }));
+mock.module("@/features/app-settings/api", () => ({
+  ...actualAppSettingsApi,
+  getKazanSettings: answer("kazanSettings"),
+}));
 
 afterAll(() => {
   mock.module("@oba/shared/libs/auth", () => actualAuth);
   mock.module("@/features/organizations/api", () => actualApi);
   mock.module("@/features/agents/api", () => actualAgentsApi);
   mock.module("@/features/integrations/api", () => actualIntegrationsApi);
+  mock.module("@/features/app-settings/api", () => actualAppSettingsApi);
 });
 
 const { prefetchCurrentOrganization } = await import("./prefetch-current-organization");
@@ -75,6 +82,8 @@ const SECTION_KEYS: Record<OrganizationSection, readonly (readonly unknown[])[]>
   integrations: [AZURE_CONNECTION_KEYS.list("org-1")],
   azureIntegration: [AZURE_CONNECTION_KEYS.list("org-1")],
   settings: [],
+  appSettings: [APP_ACCESS_KEYS.grants("org-1"), APP_SETTING_KEYS.kazan("org-1")],
+  kazanSettings: [APP_SETTING_KEYS.kazan("org-1")],
 };
 
 /** Runs `action` with `console.error` silenced, for a path that logs a failure on purpose. */

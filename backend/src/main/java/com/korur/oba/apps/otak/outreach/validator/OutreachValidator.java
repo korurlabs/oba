@@ -123,8 +123,9 @@ public class OutreachValidator {
      * Ensures the mail fields of a create request fit the channel. A MAIL outreach needs
      * exactly one source for its mail: a mail template or a mail written by hand; with both
      * or neither the outreach's mail would be ambiguous or missing. A WHATSAPP or CALL
-     * outreach happens outside Oba and has no mail, so each of a mail template, a mail and a
-     * non-empty document template list is refused, every one given named as its own field. The
+     * outreach happens outside Oba and has no mail, so each of a mail template, a mail, a
+     * non-empty document template list and a signature is refused, every one given named as its
+     * own field. The
      * request record cannot express this with field annotations alone, so it is checked
      * here, before anything is written.
      *
@@ -134,12 +135,14 @@ public class OutreachValidator {
      * @param mailTemplateId the mail template to copy, or null
      * @param mail           the mail written by hand, or null
      * @param documentTemplateIds the document templates to copy onto the mail, or null
+     * @param signatureTemplateId the signature template of the mail, or null
      * @throws ValidationException {@link ExceptionValidationError#VALIDATION} with the field mail
      *         when a MAIL outreach has both or neither sources, or with the fields mailTemplateId,
-     *         mail and documentTemplateIds that a WHATSAPP or CALL outreach was given
+     *         mail, documentTemplateIds and signatureTemplateId that a WHATSAPP or CALL outreach
+     *         was given
      */
     public void ensureMailFitsType(OutreachType type, UUID mailTemplateId, MailRequest mail,
-                                   List<UUID> documentTemplateIds) {
+                                   List<UUID> documentTemplateIds, UUID signatureTemplateId) {
         if (type == OutreachType.MAIL) {
             boolean templateGiven = mailTemplateId != null;
             boolean mailGiven = mail != null;
@@ -164,23 +167,28 @@ public class OutreachValidator {
             refused.put(OutreachConstant.FIELD_DOCUMENT_TEMPLATE_IDS,
                     OutreachConstant.DOCUMENT_TEMPLATES_NOT_FOR_TYPE_MESSAGE);
         }
+        if (signatureTemplateId != null) {
+            refused.put(OutreachConstant.FIELD_SIGNATURE_TEMPLATE_ID, OutreachConstant.SIGNATURE_NOT_FOR_TYPE_MESSAGE);
+        }
         refuseMailFields(type, refused);
     }
 
     /**
      * Ensures the mail of an update request fits the stored channel: required for a MAIL
      * outreach, whose own mail it replaces, and absent for a WHATSAPP or CALL outreach, which
-     * has no mail. The update request does not carry the type, which never changes, so the
-     * stored outreach decides.
+     * has no mail, nor a signature. The update request does not carry the type, which never
+     * changes, so the stored outreach decides.
      *
      * Called by {@link com.korur.oba.apps.otak.outreach.service.impl.OutreachServiceImpl#update}.
      *
      * @param type the stored channel of the outreach
      * @param mail the mail of the update request, or null
+     * @param signatureTemplateId the signature template of the update request, or null
      * @throws ValidationException {@link ExceptionValidationError#VALIDATION} with the field mail
-     *         when a MAIL outreach gets no mail or a WHATSAPP or CALL outreach gets one
+     *         when a MAIL outreach gets no mail, or with the fields mail and signatureTemplateId
+     *         that a WHATSAPP or CALL outreach was given
      */
-    public void ensureUpdateMailFitsType(OutreachType type, MailRequest mail) {
+    public void ensureUpdateMailFitsType(OutreachType type, MailRequest mail, UUID signatureTemplateId) {
         if (type == OutreachType.MAIL) {
             if (mail == null) {
                 loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, OutreachExceptionLogConstant.MAIL_SOURCE_INVALID,
@@ -193,6 +201,9 @@ public class OutreachValidator {
         Map<String, Object> refused = new LinkedHashMap<>();
         if (mail != null) {
             refused.put(OutreachConstant.FIELD_MAIL, OutreachConstant.MAIL_NOT_FOR_TYPE_MESSAGE);
+        }
+        if (signatureTemplateId != null) {
+            refused.put(OutreachConstant.FIELD_SIGNATURE_TEMPLATE_ID, OutreachConstant.SIGNATURE_NOT_FOR_TYPE_MESSAGE);
         }
         refuseMailFields(type, refused);
     }

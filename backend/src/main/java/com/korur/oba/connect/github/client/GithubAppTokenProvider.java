@@ -25,13 +25,16 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 // 4. Internal
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.dto.api.GithubApiAccessToken;
+import com.korur.oba.connect.github.enums.GithubTokenScope;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.helper.GithubErrorTranslator;
-import com.korur.oba.connect.github.properties.GithubProperties;
+import com.korur.oba.connect.github.properties.GithubAppCredentials;
 import com.korur.oba.dojo.exception.internal.infrastructure.InternalServerErrorException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -40,43 +43,38 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import static com.korur.oba.connect.github.constant.client.GithubAppTokenProviderLogConstant.*;
 
 /**
- * Authenticates the application as the GitHub App and hands out installation tokens.
+ * Authenticates the application as one GitHub App and hands out installation tokens. Each App has
+ * its own provider, so a token of one App is never handed out for the other.
  *
  * The App signs a short-lived JWT with its private key and trades it for an installation token
- * limited to reading pull requests and metadata. The token is held in memory only, until five
- * minutes before GitHub's expiry, and is shared by every request of this process; a token GitHub
- * rejects early is dropped through {@link #invalidate} and fetched once more by the caller. The
- * private key, the JWT and the token are never persisted, logged or returned to a client.
+ * limited to the read permissions of one {@link GithubTokenScope}. Each scope's token is held in
+ * memory only, until five minutes before GitHub's expiry, and is shared by every request of this
+ * process; a token GitHub rejects early is dropped through {@link #invalidate} and fetched once more
+ * by the caller. The private key, the JWT and the tokens are never persisted, logged or returned to a
+ * client.
  */
 public class GithubAppTokenProvider {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(GithubAppTokenProvider.class);
 
-    // Narrows the token below the App's own permissions, so a later widening of the App does
-    // not widen what the application can do.
-    private static final Map<String, Object> TOKEN_REQUEST_BODY = Map.of(
-            GithubConstant.BODY_PERMISSIONS, Map.of(
-                    GithubConstant.PERMISSION_PULL_REQUESTS, GithubConstant.PERMISSION_READ,
-                    GithubConstant.PERMISSION_METADATA, GithubConstant.PERMISSION_READ));
-
     private final RestClient restClient;
-    private final GithubProperties properties;
+    private final GithubAppCredentials properties;
     private final Clock clock;
     private final LoggingService loggingService;
 
     private final Object tokenLock = new Object();
-    private volatile CachedToken cachedToken;
+    private final ConcurrentMap<GithubTokenScope, CachedToken> cachedTokens = new ConcurrentHashMap<>();
     private volatile PrivateKey privateKey;
 
     /**
      * Creates the provider.
      *
      * @param restClient     a client with the GitHub API base URL, its headers and timeouts
-     * @param properties     the App's configuration
+     * @param properties     the credentials of the App whose installation tokens are handed out
      * @param clock          the clock of token lifetimes
      * @param loggingService the logging service
      */
-    public GithubAppTokenProvider(RestClient restClient, GithubProperties properties, Clock clock,
+    public GithubAppTokenProvider(RestClient restClient, GithubAppCredentials properties, Clock clock,
                                   LoggingService loggingService) {
         this.restClient = restClient;
         this.properties = properties;
@@ -85,27 +83,38 @@ public class GithubAppTokenProvider {
     }
 
     /**
-     * Returns an installation token that stays valid for at least five more minutes, fetching a
-     * new one when the cached one is absent or close to its expiry.
+     * Returns an installation token for reading pull requests, as
+     * {@link #installationToken(GithubTokenScope)} with {@link GithubTokenScope#PULL_REQUESTS}.
      *
      * @return the installation token, for the Authorization header only
      */
     public String installationToken() {
+        return installationToken(GithubTokenScope.PULL_REQUESTS);
+    }
+
+    /**
+     * Returns an installation token of the given scope that stays valid for at least five more
+     * minutes, fetching a new one when the cached one is absent or close to its expiry.
+     *
+     * @param scope the permissions the token is narrowed to
+     * @return the installation token, for the Authorization header only
+     */
+    public String installationToken(GithubTokenScope scope) {
         if (!properties.isConfigured()) {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, TOKEN_REFUSED_NOT_CONFIGURED);
             throw new InternalServerErrorException(ExceptionDomainGithubError.INT_GITHUB_NOT_CONFIGURED);
         }
-        CachedToken current = cachedToken;
+        CachedToken current = cachedTokens.get(scope);
         if (current != null && current.isFreshAt(clock.instant())) {
             return current.token();
         }
         synchronized (tokenLock) {
-            current = cachedToken;
+            current = cachedTokens.get(scope);
             if (current != null && current.isFreshAt(clock.instant())) {
                 return current.token();
             }
-            CachedToken fetched = fetchInstallationToken();
-            cachedToken = fetched;
+            CachedToken fetched = fetchInstallationToken(scope);
+            cachedTokens.put(scope, fetched);
             return fetched.token();
         }
     }
@@ -117,15 +126,16 @@ public class GithubAppTokenProvider {
      */
     public void invalidate(String rejectedToken) {
         synchronized (tokenLock) {
-            CachedToken current = cachedToken;
-            if (current != null && current.token().equals(rejectedToken)) {
-                cachedToken = null;
-                loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TOKEN_DROPPED);
+            for (Map.Entry<GithubTokenScope, CachedToken> entry : cachedTokens.entrySet()) {
+                if (entry.getValue().token().equals(rejectedToken)
+                        && cachedTokens.remove(entry.getKey(), entry.getValue())) {
+                    loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, TOKEN_DROPPED);
+                }
             }
         }
     }
 
-    private CachedToken fetchInstallationToken() {
+    private CachedToken fetchInstallationToken(GithubTokenScope scope) {
         String appJwt = createAppJwt(clock.instant());
         GithubApiAccessToken response;
         try {
@@ -133,7 +143,7 @@ public class GithubAppTokenProvider {
                     .uri(GithubConstant.PATH_ACCESS_TOKENS, properties.getInstallationId())
                     .headers(headers -> headers.setBearerAuth(appJwt))
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(TOKEN_REQUEST_BODY)
+                    .body(scope.tokenRequestBody())
                     .retrieve()
                     .body(GithubApiAccessToken.class);
         } catch (RestClientResponseException exception) {
@@ -149,7 +159,7 @@ public class GithubAppTokenProvider {
             loggingService.error(LOG_PREFIX, LogLayer.CLIENT, TOKEN_RESPONSE_INCOMPLETE);
             throw GithubErrorTranslator.unreachable();
         }
-        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, TOKEN_FETCHED, response.expiresAt());
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, TOKEN_FETCHED, scope, response.expiresAt());
         return new CachedToken(response.token(), response.expiresAt());
     }
 

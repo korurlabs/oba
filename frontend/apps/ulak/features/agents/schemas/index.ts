@@ -42,16 +42,24 @@ export const AGENT_LIMITS = {
 
 // ── Request Schemas ─────────────────────────────────────────────────
 
-/** Body of POST /organizations/{organizationId}/agents. */
+/**
+ * Body of POST /organizations/{organizationId}/agents. `ownerUserId` is the
+ * person the agent works for: required for a ROUTINE agent, optional for an
+ * API agent.
+ */
 export const agentCreateRequestSchema = z.object({
   name: z.string(),
   flow: agentFlowSchema,
   provider: agentProviderSchema,
   role: agentRoleSchema,
   apps: z.array(GrantedAppSchema),
+  ownerUserId: z.guid().nullable(),
 });
 
-/** Body of PUT /organizations/{organizationId}/agents/{agentId}: flow and provider are fixed. */
+/**
+ * Body of PUT /organizations/{organizationId}/agents/{agentId}: flow and
+ * provider are fixed. The owner is replaced, so null removes it.
+ */
 export const agentUpdateRequestSchema = agentCreateRequestSchema.omit({
   flow: true,
   provider: true,
@@ -68,20 +76,29 @@ export const agentRoutineRequestSchema = z.object({
 /**
  * Create and edit form of an agent. Editing keeps the agent's own flow and
  * provider in the form, read-only, and sends neither. Values are checked
- * trimmed, because they are sent trimmed.
+ * trimmed, because they are sent trimmed. The owner is held as "" while none
+ * is picked; a ROUTINE agent runs for its owner, so the API refuses one
+ * without.
  */
 export const agentFormSchema = (t: (key: string) => string) =>
-  z.object({
-    name: z
-      .string()
-      .trim()
-      .min(1, t("form.nameRequired"))
-      .max(AGENT_LIMITS.name, t("form.nameMaxLength")),
-    flow: z.enum(agentFlowSchema.options, { error: t("form.flowRequired") }),
-    provider: z.enum(agentProviderSchema.options, { error: t("form.providerRequired") }),
-    role: z.enum(agentRoleSchema.options, { error: t("form.roleRequired") }),
-    apps: z.array(z.enum(GrantedAppSchema.options)).min(1, t("form.appsRequired")),
-  });
+  z
+    .object({
+      name: z
+        .string()
+        .trim()
+        .min(1, t("form.nameRequired"))
+        .max(AGENT_LIMITS.name, t("form.nameMaxLength")),
+      flow: z.enum(agentFlowSchema.options, { error: t("form.flowRequired") }),
+      provider: z.enum(agentProviderSchema.options, { error: t("form.providerRequired") }),
+      role: z.enum(agentRoleSchema.options, { error: t("form.roleRequired") }),
+      apps: z.array(z.enum(GrantedAppSchema.options)).min(1, t("form.appsRequired")),
+      ownerUserId: z.union([z.literal(""), z.guid(t("form.ownerRequired"))]),
+    })
+    .superRefine((values, ctx) => {
+      if (values.flow === "ROUTINE" && values.ownerUserId === "") {
+        ctx.addIssue({ code: "custom", path: ["ownerUserId"], message: t("form.ownerRequired") });
+      }
+    });
 
 /**
  * Routine form of a ROUTINE agent. `idPattern` is the format the agent's
@@ -120,6 +137,8 @@ export const agentSchema = z.object({
   flow: agentFlowSchema,
   provider: agentProviderSchema,
   role: agentRoleSchema,
+  /** The person the agent works for; null when it has none. */
+  ownerUserId: z.guid().nullable(),
   apps: z.array(z.string()),
   status: AgentStatusSchema,
   tokenPrefix: z.string().nullable(),

@@ -24,7 +24,7 @@ type Result struct {
 // fields (PUT), then the type, then the stage, each only when needed. A failed step is an
 // *UpdateStepError that names the steps already applied.
 func Update(c *client.Client, id string, given map[string]json.RawMessage) (Result, error) {
-	doc, err := apidocs.FetchDoc(c.BaseURL)
+	doc, err := apidocs.FetchDoc(c)
 	if err != nil {
 		return Result{}, err
 	}

@@ -15,6 +15,8 @@ public final class OrganizationMemberControllerResponseConstant {
     public static final String RESPONSE_ORGANIZATION_MEMBER_REMOVED = "Organization member removed successfully";
     // Response message for change member role endpoint.
     public static final String RESPONSE_ORGANIZATION_MEMBER_ROLE_CHANGED = "Organization member role changed successfully";
+    // Response message for update member GitHub login endpoint.
+    public static final String RESPONSE_ORGANIZATION_MEMBER_GITHUB_LOGIN_UPDATED = "Organization member GitHub login updated successfully";
     // Response message for restore member endpoint.
     public static final String RESPONSE_ORGANIZATION_MEMBER_RESTORED = "Organization member restored successfully";
     // Response message for update member status endpoint.

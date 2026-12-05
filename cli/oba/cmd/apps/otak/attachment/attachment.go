@@ -21,9 +21,9 @@ import (
 const (
 	attachmentHelp = `Lists, adds, downloads and deletes the attachments of the mail of a MAIL outreach (--outreach),
 of a relation (--relation) or of a campaign content (--content, its images); pass exactly one of
-the three. The attachments of a mail go along when the outreach is sent from the Otak web app;
-once it is SENT they can no longer change (OTK_STA_011). Changing the attachments of a mail needs
-the ADMIN role; a relation's or a content's, the MEMBER role.`
+the three. The attachments of a mail go along when the outreach is sent with
+'oba otak outreach send'; once it is SENT they can no longer change (OTK_STA_011). Changing the
+attachments of a mail needs the ADMIN role; a relation's or a content's, the MEMBER role.`
 	attachmentListHelp = `Lists the attachments in upload order: NAME, SIZE (bytes), TYPE, CREATED, ID.
 
   oba otak attachment list --outreach <outreachId>

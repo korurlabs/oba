@@ -15,6 +15,9 @@ const ERROR_TEXT_KEYS: Partial<Record<string, string>> = {
   OTK_VAL_008: "errors.attachmentsTooLarge",
   OTK_VAL_014: "errors.actionNotForType",
   OTK_VAL_015: "errors.contactWithoutPhone",
+  OTK_VAL_018: "errors.signatureNotUsable",
+  OTK_VAL_019: "errors.signatureLanguageMismatch",
+  DOC_NOT_001: "errors.signatureNotFound",
   STG_VAL_005: "errors.attachmentDuplicate",
   NTF_UPS_001: "errors.sendFailed",
   AZR_UPS_002: "errors.storageFailed",
@@ -46,9 +49,16 @@ export function outreachErrorText(
 }
 
 /**
+ * The refusals of a picked signature: no longer a usable SIGNATURE template,
+ * in another language than the mail, or gone from the organization. A save
+ * that names no other document template can only mean the signature by them.
+ */
+const SIGNATURE_ERROR_CODES = ["OTK_VAL_018", "OTK_VAL_019", "DOC_NOT_001"] as const;
+
+/**
  * The form fields a refused save names, with the message for each: the
- * campaign for `OTK_NOT_012`, else the `errorValues` of a 422. `t` is the
- * `outreaches` translator.
+ * campaign for `OTK_NOT_012`, the signature for a refused signature, else the
+ * `errorValues` of a 422. `t` is the `outreaches` translator.
  */
 export function outreachFieldErrors(
   error: unknown,
@@ -56,6 +66,11 @@ export function outreachFieldErrors(
 ): Record<string, string> {
   if (isApiError(error, "OTK_NOT_012")) {
     return { campaignId: t("errors.campaignNotFound") };
+  }
+  for (const code of SIGNATURE_ERROR_CODES) {
+    if (isApiError(error, code)) {
+      return { signatureTemplateId: outreachErrorText(error, t, "errors.validation") };
+    }
   }
   return validationFieldErrors(error, FIELD_ALIASES);
 }

@@ -10,7 +10,7 @@ import type { UserPreferences } from "@oba/shared/features/users/schema";
 import { redirect } from "@oba/shared/libs/i18n/navigation";
 import { isKazanClosedOnServer } from "@/components/layout/kazan-access-server";
 import { getChatUnread, listChannelMessages, listChatChannels, requireChatData } from "../api";
-import { CHAT_KEYS, chatFirstPageParam, type ChatChannelFilter } from "../hooks/query-keys";
+import { CHAT_KEYS, chatFirstPageParam, chatNewerPageParam, type ChatChannelFilter } from "../hooks/query-keys";
 import {
   CHAT_CHANNEL_CONTENT_PARAMS,
   CHATS_PATH,
@@ -157,10 +157,12 @@ export async function ChatRoutePage({ channelId, filter }: { channelId?: string;
                     day: filter?.day ?? undefined,
                     authorId: filter?.authorId ?? undefined,
                     pullRequestStatuses: filter?.pullRequestStatuses,
+                    reviewerIds: filter?.reviewerIds,
                   }),
                 ),
               ),
             initialPageParam: chatFirstPageParam(),
+            getNextPageParam: chatNewerPageParam,
           })
         : undefined,
     ]);

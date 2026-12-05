@@ -121,7 +121,7 @@ public class InvitationServiceImpl implements InvitationService {
 
     @Override
     @Transactional
-    public void revokeInvitation(User user, UUID organizationId, UUID invitationId) {
+    public void revokeInvitation(UUID organizationId, UUID invitationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE,
                 InvitationServiceLogConstant.INVITATION_REVOKING, invitationId);
 
@@ -202,12 +202,15 @@ public class InvitationServiceImpl implements InvitationService {
                 .findDeletedByOrgIdAndUserId(orgId, user.getId());
 
         if (deletedMember.isPresent()) {
-            // Restore the soft-deleted membership with the new invitation role.
-            organizationMemberRepository.restoreById(deletedMember.get().getId());
+            // Restore the soft-deleted membership with the new invitation role. It comes back without the
+            // GitHub login it released on removal, and the person accepting is audited as clearing it; the
+            // loaded entity still holds it, so it is cleared there too and the save does not write it back.
+            organizationMemberService.restoreMemberWithoutGithubLogin(user, orgId, deletedMember.get());
             OrganizationMember restored = organizationMemberRepository.findById(deletedMember.get().getId())
                     .orElseThrow();
             restored.setRole(invitation.getRole());
             restored.setStatus(OrganizationMemberStatus.ACTIVE);
+            restored.setGithubLogin(null);
             organizationMemberRepository.save(restored);
         } else {
             // Create new organization membership.

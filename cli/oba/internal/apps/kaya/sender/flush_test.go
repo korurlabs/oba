@@ -1,0 +1,265 @@
+package sender
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/capture"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
+	"github.com/korurlabs/oba-cli/internal/dojo/config"
+)
+
+// These tests run Flush as the record hook of a cloud run does: the real ingest client, the
+// credential machine.Token gives in a cloud run, and real time.
+
+// cloudFlush makes the test a cloud run against kaya.
+func cloudFlush(t *testing.T, kayaURL string) {
+	t.Helper()
+	byVariable(t)
+	t.Setenv(config.EnvAPIURL, kayaURL)
+}
+
+// holdLock holds sender.lock as a detached sender does, until the returned release runs.
+func holdLock(t *testing.T, state string) (release func()) {
+	t.Helper()
+	held, err := os.OpenFile(filepath.Join(state, lockFile), os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- the test's state directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := flockNB(held); err != nil {
+		t.Fatal(err)
+	}
+	var once atomic.Bool
+	release = func() {
+		if once.CompareAndSwap(false, true) {
+			_ = held.Close()
+		}
+	}
+	t.Cleanup(release)
+	return release
+}
+
+// acknowledged is the seq Kaya acknowledged of the session in dir.
+func acknowledged(t *testing.T, dir string) int64 {
+	t.Helper()
+	var cur cursor
+	if _, err := readJSON(filepath.Join(dir, cursorFile), &cur); err != nil {
+		t.Fatal(err)
+	}
+	return cur.AcknowledgedSeq
+}
+
+// flushWithin runs Flush with a deadline of bound and fails the test when it has not returned
+// well after it: a flush must never outlast the stop it runs in.
+func flushWithin(t *testing.T, bound time.Duration, sessionID string) (time.Duration, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), bound)
+	defer cancel()
+	start := time.Now()
+	done := make(chan error, 1)
+	go func() { done <- Flush(ctx, sessionID) }()
+	select {
+	case err := <-done:
+		return time.Since(start), err
+	case <-time.After(bound + 5*time.Second):
+		t.Fatalf("Flush ran %s past its deadline of %s", 5*time.Second, bound)
+		return 0, nil
+	}
+}
+
+func TestFlush_sendsEveryQueuedBatchBeforeItReturns(t *testing.T) {
+	state := flowEnv(t)
+	// More events than one batch carries: three batches.
+	dir := queueSession(t, state, flowSession, 2*batchEvents+1, false)
+	kaya := newCloudKaya(t, http.StatusOK)
+	cloudFlush(t, kaya.URL)
+
+	_, err := flushWithin(t, 20*time.Second, flowSession)
+	if err != nil {
+		t.Fatalf("Flush = %v; log:\n%s", err, logText(t, state))
+	}
+	headers, _ := kaya.seen()
+	if len(headers) != 3 {
+		t.Fatalf("Kaya got %d batches, want 3", len(headers))
+	}
+	if got := acknowledged(t, dir); got != 2*batchEvents+1 {
+		t.Fatalf("acknowledged seq = %d, want %d: the queue is not empty", got, 2*batchEvents+1)
+	}
+	if got := readSenderState(t, state)["token"]; got != tokenOK {
+		t.Fatalf("state token = %v, want %q", got, tokenOK)
+	}
+}
+
+func TestFlush_withNothingQueuedReturnsAtOnce(t *testing.T) {
+	state := flowEnv(t)
+	dir := queueSession(t, state, flowSession, 2, false)
+	writeFile(t, filepath.Join(dir, cursorFile), `{"acknowledgedSeq":2,"handoffs":{},"plans":{}}`)
+	kaya := newCloudKaya(t, http.StatusOK)
+	cloudFlush(t, kaya.URL)
+	if _, err := flushWithin(t, time.Second, flowSession); err != nil {
+		t.Fatal(err)
+	}
+	if headers, _ := kaya.seen(); len(headers) != 0 {
+		t.Fatalf("Kaya got %d batches, want none for an acknowledged session", len(headers))
+	}
+}
+
+func TestFlush_waitsForTheDetachedSenderThatHoldsTheLock(t *testing.T) {
+	t.Run("the sender sends the session", func(t *testing.T) {
+		state := flowEnv(t)
+		dir := queueSession(t, state, flowSession, 2, false)
+		kaya := newCloudKaya(t, http.StatusOK)
+		cloudFlush(t, kaya.URL)
+		release := holdLock(t, state)
+
+		// The detached sender gets the session's events to Kaya after a while, holding the lock
+		// throughout.
+		const sends = 600 * time.Millisecond
+		sent := make(chan error, 1)
+		go func() {
+			time.Sleep(sends)
+			sent <- writeCursor(dir, &cursor{AcknowledgedSeq: 2, Handoffs: map[string]int64{}, Plans: map[string]int64{}})
+		}()
+		took, err := flushWithin(t, 20*time.Second, flowSession)
+		release()
+		if sendErr := <-sent; sendErr != nil {
+			t.Fatal(sendErr)
+		}
+		if err != nil {
+			t.Fatalf("Flush = %v, want nil once the sender sent the session", err)
+		}
+		if took < sends {
+			t.Fatalf("Flush returned after %s, before the sender sent the session at %s", took, sends)
+		}
+		if took > sends+2*time.Second {
+			t.Fatalf("Flush returned %s after the sender sent the session; it looks every %s", took-sends, flushPoll)
+		}
+		if headers, _ := kaya.seen(); len(headers) != 0 {
+			t.Fatalf("Flush sent %d batches while the detached sender held the lock, want none", len(headers))
+		}
+	})
+
+	t.Run("the sender exits and Flush sends", func(t *testing.T) {
+		state := flowEnv(t)
+		dir := queueSession(t, state, flowSession, 2, false)
+		kaya := newCloudKaya(t, http.StatusOK)
+		cloudFlush(t, kaya.URL)
+		release := holdLock(t, state)
+		const exits = 600 * time.Millisecond
+		time.AfterFunc(exits, release)
+
+		took, err := flushWithin(t, 20*time.Second, flowSession)
+		if err != nil {
+			t.Fatalf("Flush = %v; log:\n%s", err, logText(t, state))
+		}
+		if took < exits {
+			t.Fatalf("Flush returned after %s, before the sender released the lock at %s", took, exits)
+		}
+		if headers, _ := kaya.seen(); len(headers) != 1 || acknowledged(t, dir) != 2 {
+			t.Fatalf("Kaya got %d batches, acknowledged %d; want the session sent once the lock was free", len(headers), acknowledged(t, dir))
+		}
+	})
+}
+
+func TestFlush_atTheDeadlineReturnsAndKeepsTheQueue(t *testing.T) {
+	const bound = 400 * time.Millisecond
+	cases := map[string]func(t *testing.T, state string){
+		// Kaya takes the batch but never answers.
+		"Kaya does not answer": func(t *testing.T, _ string) {
+			stop := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				select {
+				case <-r.Context().Done():
+				case <-stop:
+				}
+			}))
+			// Cleanups run last first: the handler is let go before the server waits for it.
+			t.Cleanup(server.Close)
+			t.Cleanup(func() { close(stop) })
+			cloudFlush(t, server.URL)
+		},
+		// A detached sender holds the lock and sends nothing, as while it backs off.
+		"the detached sender holds the lock": func(t *testing.T, state string) {
+			holdLock(t, state)
+			cloudFlush(t, newCloudKaya(t, http.StatusOK).URL)
+		},
+		// Kaya answers every batch with a gateway error.
+		"Kaya is down": func(t *testing.T, _ string) {
+			cloudFlush(t, newCloudKaya(t, http.StatusBadGateway).URL)
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			state := flowEnv(t)
+			dir := queueSession(t, state, flowSession, 2, false)
+			setup(t, state)
+			before := queueFiles(t, dir)
+
+			took, err := flushWithin(t, bound, flowSession)
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("Flush = %v, want the deadline", err)
+			}
+			if !strings.Contains(err.Error(), "stays queued") || strings.Contains(err.Error(), "\n") {
+				t.Fatalf("Flush error = %q, want one line that says the session stays queued", err)
+			}
+			if took > bound+time.Second {
+				t.Fatalf("Flush returned %s after its deadline", took-bound)
+			}
+			if after := queueFiles(t, dir); !mapsEqual(before, after) {
+				t.Fatalf("the queued session changed: before %v, after %v", keys(before), keys(after))
+			}
+		})
+	}
+}
+
+func TestFlush_aRefusedNetworkSecretEndsTheFlushAtOnce(t *testing.T) {
+	state := flowEnv(t)
+	dir := queueSession(t, state, flowSession, 2, false)
+	before := queueFiles(t, dir)
+	kaya := newCloudKaya(t, http.StatusUnauthorized)
+	cloudFlush(t, kaya.URL)
+
+	took, err := flushWithin(t, 20*time.Second, flowSession)
+	if err == nil || !strings.Contains(err.Error(), client.RefusedNetworkSecret(kaya.host(t))) {
+		t.Fatalf("Flush = %v, want the refused network secret named", err)
+	}
+	if took > 5*time.Second {
+		t.Fatalf("Flush took %s after a refusal, want it to end at once", took)
+	}
+	if got := readSenderState(t, state); got["refusedFingerprint"] != "proxy:"+kaya.host(t) {
+		t.Fatalf("state = %v, want the refusal recorded for the detached sender", got)
+	}
+	if after := queueFiles(t, dir); !mapsEqual(before, after) {
+		t.Fatal("the queued session changed after the refusal")
+	}
+}
+
+func TestFlush_aParkedSessionEndsTheFlushAtOnce(t *testing.T) {
+	state := flowEnv(t)
+	dir := queueSession(t, state, flowSession, 2, false)
+	kaya := newCloudKaya(t, http.StatusOK)
+	cloudFlush(t, kaya.URL)
+	writeFile(t, filepath.Join(dir, cursorFile), fmt.Sprintf(
+		`{"acknowledgedSeq":0,"handoffs":{},"plans":{},"parked":{"status":422,"code":"KAY_VAL_001","at":"2026-11-20T09:00:00Z","tokenFingerprint":"proxy:%s"}}`,
+		kaya.host(t)))
+
+	took, err := flushWithin(t, 20*time.Second, flowSession)
+	if err == nil || !strings.Contains(err.Error(), "422 KAY_VAL_001") || !strings.Contains(err.Error(), filepath.Join(state, capture.LogFile)) {
+		t.Fatalf("Flush = %v, want the refusal and the log named", err)
+	}
+	if took > 5*time.Second {
+		t.Fatalf("Flush took %s for a parked session, want it to end at once", took)
+	}
+	if headers, _ := kaya.seen(); len(headers) != 0 {
+		t.Fatalf("Kaya got %d batches of a parked session, want none", len(headers))
+	}
+}

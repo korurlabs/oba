@@ -56,6 +56,7 @@ import com.korur.oba.apps.kazan.ticket.enums.SubTicketMoveMode;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -129,6 +130,7 @@ class TicketServiceImplUnitMoveTest {
     void setUp() {
         TicketHelper ticketHelper = new TicketHelper(
                 ticketRepository,
+                mock(AgentTicketChangePublisher.class),
                 boardRepository,
                 mock(CommentRepository.class),
                 mock(TicketAssigneeRepository.class),

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.messaging.converter.MappingJackson2MessageConverter;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
@@ -45,6 +45,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -198,11 +199,11 @@ class RealtimeStompResilienceIT {
                 assertThat(realtimeSessionRegistry.onlineUserIds(organizationId)).doesNotContain(stalledUserId));
         Awaitility.await().atMost(SLOW_CONSUMER_WAIT).untilAsserted(() ->
                 assertThat(watcher.marks()).hasSize(BURST_FRAMES));
-        List<Integer> indexes = watcher.marks().stream()
-                .map((String mark) -> Integer.parseInt(mark.substring(0, mark.indexOf(':'))))
-                .toList();
-        assertThat(indexes).isSorted();
-        assertThat(indexes).doesNotHaveDuplicates();
+        List<String> published = new ArrayList<>();
+        for (int index = 0; index < BURST_FRAMES; index++) {
+            published.add(index + ":" + padding);
+        }
+        assertThat(watcher.marks()).containsExactlyElementsOf(published);
         assertThat(realtimeSessionRegistry.onlineUserIds(organizationId)).contains(watcherId);
     }
 
@@ -237,7 +238,7 @@ class RealtimeStompResilienceIT {
     private Watcher connectWatcher(UUID user) {
         if (stompClient == null) {
             stompClient = new WebSocketStompClient(new StandardWebSocketClient());
-            stompClient.setMessageConverter(new MappingJackson2MessageConverter());
+            stompClient.setMessageConverter(new JacksonJsonMessageConverter());
         }
         StompHeaders headers = new StompHeaders();
         headers.setHeartbeat(new long[] {0, 0});

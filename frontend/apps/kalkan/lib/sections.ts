@@ -3,16 +3,29 @@
  * has no type of its own on the server: it is the root page whose slug equals
  * the route segment, so `/policies` shows the tree under the root `policies`.
  * Each slug is also the key of the section's label under `sidebar.sections`.
+ * The groups follow an ISO/IEC 27001 library: the management system with its
+ * registers and records, the technology it protects, and the law it rests on.
  */
 export const SECTION_GROUPS = [
   {
-    key: "compliance",
-    slugs: ["frameworks", "controls", "policies", "risks", "evidence", "audits"],
+    key: "isms",
+    slugs: [
+      "isms",
+      "suppliers",
+      "assets",
+      "risks",
+      "access",
+      "expirations",
+      "controls",
+      "policies",
+      "evidence",
+      "audits",
+      "management-reviews",
+    ],
   },
-  { key: "inventory", slugs: ["assets", "suppliers", "access"] },
   {
-    key: "knowledge",
-    slugs: ["architecture", "protection", "monitoring", "infrastructure", "guides"],
+    key: "technology",
+    slugs: ["protection", "infrastructure", "monitoring", "guides", "recommendations"],
   },
   { key: "legal", slugs: ["laws", "incentives"] },
 ] as const;
@@ -35,20 +48,22 @@ export function isSectionSlug(value: string): value is SectionSlug {
  * messages of the viewer's locale.
  */
 export const SECTION_ROOT_TITLES: Record<SectionSlug, { TR: string; EN: string }> = {
-  frameworks: { TR: "Çerçeve", EN: "Framework" },
+  isms: { TR: "BGYS", EN: "ISMS" },
+  suppliers: { TR: "Tedarikçi", EN: "Supplier" },
+  assets: { TR: "Varlık", EN: "Asset" },
+  risks: { TR: "Risk", EN: "Risk" },
+  access: { TR: "Erişim", EN: "Access" },
+  expirations: { TR: "Süre bitişi", EN: "Expiration" },
   controls: { TR: "Kontrol", EN: "Control" },
   policies: { TR: "Politika", EN: "Policy" },
-  risks: { TR: "Risk", EN: "Risk" },
   evidence: { TR: "Kanıt", EN: "Evidence" },
   audits: { TR: "Tetkik", EN: "Audit" },
-  assets: { TR: "Varlık", EN: "Asset" },
-  suppliers: { TR: "Tedarikçi", EN: "Supplier" },
-  access: { TR: "Erişim", EN: "Access" },
-  architecture: { TR: "Mimari", EN: "Architecture" },
+  "management-reviews": { TR: "Yönetimin gözden geçirmesi", EN: "Management review" },
   protection: { TR: "Koruma", EN: "Protection" },
-  monitoring: { TR: "İzleme", EN: "Monitoring" },
   infrastructure: { TR: "Altyapı", EN: "Infrastructure" },
+  monitoring: { TR: "İzleme", EN: "Monitoring" },
   guides: { TR: "Rehber", EN: "Guide" },
+  recommendations: { TR: "Öneri", EN: "Recommendation" },
   laws: { TR: "Yasa", EN: "Law" },
   incentives: { TR: "Teşvik", EN: "Incentive" },
 };

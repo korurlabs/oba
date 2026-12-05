@@ -3,8 +3,8 @@ package com.korur.oba.apps.kaya.render.helper;
 // 1. Framework-level
 
 // 2. Third-party
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
@@ -144,7 +144,7 @@ public final class SkillFolderParser {
         if (format == ToolParameterFormat.JSON) {
             try {
                 JSON.readTree(text);
-            } catch (JsonProcessingException e) {
+            } catch (JacksonException e) {
                 throw RenderRefusals.invalidFile(deliveredPath,
                         String.format(RenderConstant.TOOL_PARAMETER_INVALID_REASON, format.name(), e.getOriginalMessage()));
             }

@@ -117,7 +117,7 @@ func runOrgCreate(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	fields, err := org.LoadFields(c.BaseURL, org.CreateFields)
+	fields, err := org.LoadFields(c, org.CreateFields)
 	if err != nil {
 		return err
 	}
@@ -178,10 +178,10 @@ func orgStdin(cmd *cobra.Command) (io.Reader, error) {
 func orgFieldHelp(intro string, source org.FieldSource, markRequired bool) func(*cobra.Command, []string) {
 	return func(cmd *cobra.Command, args []string) {
 		section := "Fields unavailable: "
-		if apiURL, err := session.APIURL(); err != nil {
+		if c, err := session.UserClient(); err != nil {
 			section += err.Error() + "."
 		} else {
-			section = org.FieldSection(apiURL, source, markRequired)
+			section = org.FieldSection(c, source, markRequired)
 		}
 		cmd.Long = intro + "\n\n" + section
 		cmd.Root().HelpFunc()(cmd, args)

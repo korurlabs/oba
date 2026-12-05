@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.JdbcType;
-import org.hibernate.dialect.PostgreSQLEnumJdbcType;
+import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
 import java.util.UUID;
@@ -87,6 +87,15 @@ public class Mail extends BaseEntity {
      */
     @Column(name = "mail_template_id", updatable = false)
     private UUID mailTemplateId;
+
+    /**
+     * SIGNATURE document template whose HTML the send places between the body and the footer;
+     * null for a mail without a signature. Of the mail's organization and in the mail's language
+     * when it is written; read again at send time, so a later change to the template's HTML
+     * reaches the mail. Deleting the template clears it.
+     */
+    @Column(name = "signature_template_id")
+    private UUID signatureTemplateId;
 
     // -------------Enums-----------//
 

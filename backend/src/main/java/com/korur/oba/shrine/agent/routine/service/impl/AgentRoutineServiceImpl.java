@@ -42,11 +42,14 @@ import com.korur.oba.shrine.agent.routine.repository.AgentRoutineRepository;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineQueryService;
 import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
 import com.korur.oba.shrine.agent.service.AgentQueryService;
+import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
 import com.korur.oba.shrine.identity.enums.AgentFlow;
 import com.korur.oba.shrine.identity.enums.UserStatus;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
 
 /**
  * Keeps the routine of a ROUTINE agent and fires it. The routine vendor is the agent's provider,
@@ -73,6 +76,8 @@ public class AgentRoutineServiceImpl implements AgentRoutineService {
     private final AgentRoutineFireRecorder agentRoutineFireRecorder;
     private final AuditLogMapper auditLogMapper;
     private final AuditService auditService;
+    private final OrganizationMemberQueryService organizationMemberQueryService;
+    private final AgentValidator agentValidator;
     private final Clock clock;
     private final LoggingService loggingService;
 
@@ -135,44 +140,30 @@ public class AgentRoutineServiceImpl implements AgentRoutineService {
                 organizationId, agentId, routine.getId());
     }
 
+    @Override
+    public Optional<UUID> findFiringOwner(UUID organizationId, UUID userId) {
+        return findFireTarget(organizationId, userId)
+                .map((FireTarget target) -> target.agent().getAgentDetail().getOwnerUserId());
+    }
+
     /**
      * Not transactional: the vendor call may take seconds, and no database connection should wait on
      * it. The reads run in their own read-only transactions and the result is written by
      * {@link AgentRoutineFireRecorder} in its own.
      */
     @Override
-    public Optional<RoutineFireResult> fire(UUID organizationId, UUID userId, String ticketKey) {
-        Optional<User> found = userQueryService.findAgent(organizationId, userId);
-        if (found.isEmpty()) {
-            // Most assignees are people; this is the normal path for them.
-            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRoutineServiceLogConstant.AGENT_ROUTINE_FIRE_SKIPPED,
-                    organizationId, userId, AgentRoutineServiceLogConstant.SKIP_NOT_AGENT);
+    public Optional<RoutineFireResult> fire(UUID organizationId, UUID userId, String fireText) {
+        Optional<FireTarget> target = findFireTarget(organizationId, userId);
+        if (target.isEmpty()) {
             return Optional.empty();
         }
-        User agent = found.get();
-        UserAgentDetail detail = agent.getAgentDetail();
-        if (agent.getStatus() != UserStatus.ACTIVE) {
-            return skip(organizationId, userId, AgentRoutineServiceLogConstant.SKIP_NOT_ACTIVE);
-        }
-        if (detail.getFlow() != AgentFlow.ROUTINE) {
-            return skip(organizationId, userId, AgentRoutineServiceLogConstant.SKIP_NOT_ROUTINE_FLOW);
-        }
-        Optional<RoutineProvider> routineProvider = agentFlowHelper.routineProviderOf(detail.getProvider());
-        if (routineProvider.isEmpty()) {
-            return skip(organizationId, userId, AgentRoutineServiceLogConstant.SKIP_NO_ROUTINE_VENDOR);
-        }
-        Optional<AgentRoutine> foundRoutine = agentRoutineQueryService.find(organizationId, userId);
-        if (foundRoutine.isEmpty()) {
-            return skip(organizationId, userId, AgentRoutineServiceLogConstant.SKIP_NO_ROUTINE);
-        }
-
-        AgentRoutine routine = foundRoutine.get();
-        RoutineProvider provider = routineProvider.get();
+        AgentRoutine routine = target.get().routine();
+        RoutineProvider provider = target.get().provider();
         Instant firedAt = Instant.now(clock);
         RoutineFireResult result;
         try {
             String secret = aesEncryptionService.decrypt(routine.getRoutineSecretEncrypted());
-            result = routineService.fire(provider, routine.getRoutineId(), secret, ticketKey);
+            result = routineService.fire(provider, routine.getRoutineId(), secret, fireText);
         } catch (RuntimeException exception) {
             // A secret that no longer decrypts, or a connector fault, is a failed fire: it is logged
             // here and recorded on the routine, where the Agents page shows it to an ADMIN.
@@ -233,10 +224,54 @@ public class AgentRoutineServiceImpl implements AgentRoutineService {
         }
     }
 
-    private Optional<RoutineFireResult> skip(UUID organizationId, UUID userId, String reason) {
+    /**
+     * Finds what a fire of the user's routine needs, applying every skip rule: the user is an ACTIVE
+     * ROUTINE agent of the organization whose provider has a routine vendor, it has a routine, and its
+     * owner is an ACTIVE person and an ACTIVE member of the organization.
+     */
+    private Optional<FireTarget> findFireTarget(UUID organizationId, UUID userId) {
+        Optional<User> found = userQueryService.findAgent(organizationId, userId);
+        if (found.isEmpty()) {
+            // Most assignees are people; this is the normal path for them.
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRoutineServiceLogConstant.AGENT_ROUTINE_FIRE_SKIPPED,
+                    organizationId, userId, AgentRoutineServiceLogConstant.SKIP_NOT_AGENT);
+            return Optional.empty();
+        }
+        User agent = found.get();
+        UserAgentDetail detail = agent.getAgentDetail();
+        if (agent.getStatus() != UserStatus.ACTIVE) {
+            return skip(organizationId, userId, AgentRoutineServiceLogConstant.SKIP_NOT_ACTIVE);
+        }
+        if (detail.getFlow() != AgentFlow.ROUTINE) {
+            return skip(organizationId, userId, AgentRoutineServiceLogConstant.SKIP_NOT_ROUTINE_FLOW);
+        }
+        Optional<RoutineProvider> routineProvider = agentFlowHelper.routineProviderOf(detail.getProvider());
+        if (routineProvider.isEmpty()) {
+            return skip(organizationId, userId, AgentRoutineServiceLogConstant.SKIP_NO_ROUTINE_VENDOR);
+        }
+        Optional<AgentRoutine> foundRoutine = agentRoutineQueryService.find(organizationId, userId);
+        if (foundRoutine.isEmpty()) {
+            return skip(organizationId, userId, AgentRoutineServiceLogConstant.SKIP_NO_ROUTINE);
+        }
+        UUID ownerUserId = detail.getOwnerUserId();
+        OrganizationMember owner = ownerUserId == null ? null
+                : organizationMemberQueryService.findMember(organizationId, ownerUserId).orElse(null);
+        if (!agentValidator.isActivePersonMember(owner)) {
+            return skip(organizationId, userId, AgentRoutineServiceLogConstant.SKIP_OWNER_NOT_ACTIVE_PERSON);
+        }
+        return Optional.of(new FireTarget(agent, foundRoutine.get(), routineProvider.get()));
+    }
+
+    private <T> Optional<T> skip(UUID organizationId, UUID userId, String reason) {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRoutineServiceLogConstant.AGENT_ROUTINE_FIRE_SKIPPED,
                 organizationId, userId, reason);
         return Optional.empty();
+    }
+
+    /**
+     * An agent whose routine may fire now, with its routine and the routine's vendor.
+     */
+    private record FireTarget(User agent, AgentRoutine routine, RoutineProvider provider) {
     }
 
     /**

@@ -70,6 +70,8 @@ export interface ReachOutSelection {
   title: string;
   /** The campaign the outreach belongs to; null for none. */
   campaignId: string | null;
+  /** The SIGNATURE template under the mail, in the mail's language; null for none. */
+  signatureTemplateId: string | null;
 }
 
 export const emptyReachOutSelection = (): ReachOutSelection => ({
@@ -81,7 +83,23 @@ export const emptyReachOutSelection = (): ReachOutSelection => ({
   language: DEFAULT_MAIL_LANGUAGE,
   title: "",
   campaignId: null,
+  signatureTemplateId: null,
 });
+
+/**
+ * The selection with the mail in this language. A signature is written in one
+ * language and the server refuses it under a mail in another, so a new
+ * language drops the signature; the same language keeps it.
+ */
+export function withMailLanguage(
+  selection: ReachOutSelection,
+  language: DocumentLanguage
+): ReachOutSelection {
+  if (selection.language === language) {
+    return selection;
+  }
+  return { ...selection, language, signatureTemplateId: null };
+}
 
 /**
  * The contacts a reach-out can go to: those with a business address. A
@@ -122,11 +140,10 @@ export function applyTemplate(
     language: template.language,
   };
   return {
-    ...selection,
+    ...withMailLanguage(selection, source.language),
     source,
     subject: source.subject,
     body: source.body,
-    language: source.language,
     title:
       selection.title.trim() === ""
         ? template.name.slice(0, OUTREACH_LIMITS.titleMax)
@@ -137,11 +154,10 @@ export function applyTemplate(
 /** Starts an empty mail written by hand, in the default language. */
 export function startFromScratch(selection: ReachOutSelection): ReachOutSelection {
   return {
-    ...selection,
+    ...withMailLanguage(selection, DEFAULT_MAIL_LANGUAGE),
     source: "scratch",
     subject: "",
     body: "",
-    language: DEFAULT_MAIL_LANGUAGE,
   };
 }
 
@@ -234,17 +250,19 @@ export function toReachOutRequest(
     campaignId: selection.campaignId,
   };
   if (selection.type !== OutreachType.MAIL) {
-    return { ...base, mailTemplateId: null, mail: null };
+    // The server refuses a signature on a channel without a mail.
+    return { ...base, mailTemplateId: null, mail: null, signatureTemplateId: null };
   }
+  const withSignature = { ...base, signatureTemplateId: selection.signatureTemplateId };
   if (
     isTemplateUnchanged(selection) &&
     selection.source !== null &&
     selection.source !== "scratch"
   ) {
-    return { ...base, mailTemplateId: selection.source.id, mail: null };
+    return { ...withSignature, mailTemplateId: selection.source.id, mail: null };
   }
   return {
-    ...base,
+    ...withSignature,
     mailTemplateId: null,
     mail: { subject: selection.subject, body: selection.body, language: selection.language },
   };

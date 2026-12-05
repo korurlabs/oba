@@ -57,7 +57,9 @@ import com.korur.oba.apps.kaya.plan.service.PlanService;
  * Plans of the organization named by the X-Organization-ID header: the list, one plan with its
  * versions and diffs, and the feedback members give. Every member reads, comments and requests
  * changes; approving is open to "the plan's user, ADMIN or OWNER" and withdrawing to the
- * feedback's reviewer, so both take MEMBER here and the service checks the rest.
+ * feedback's reviewer, so both take MEMBER here and the service checks the rest. An AGENT plan is
+ * written from a ticket, so only an ADMIN or OWNER or the owner of an agent that wrote a version of
+ * it sees it; the service applies that rule too.
  */
 @RestController
 @RequiredArgsConstructor
@@ -78,7 +80,8 @@ public class PlanController {
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List the plans of the organization",
             description = "Paged, 25 by default and 100 at most; newest change first. search matches the title or the "
-                    + "path; sessionId lists the plans the session wrote a version of")
+                    + "path; sessionId lists the plans the session wrote a version of. An AGENT plan is listed only to an "
+                    + "ADMIN or OWNER or the owner of an agent that wrote a version of it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
@@ -93,7 +96,7 @@ public class PlanController {
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject PlanQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.PLAN_LIST_REQUEST, organizationId);
-        Page<PlanListResponse> response = planQueryService.listPlans(organizationId, request);
+        Page<PlanListResponse> response = planQueryService.listPlans(user, organizationId, request);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.PLAN_LIST_COMPLETED,
                 response.getNumberOfElements(), organizationId);
         return ResponseUtil.ok(PlanControllerResponseConstant.RESPONSE_PLANS_RETRIEVED, response);
@@ -105,7 +108,9 @@ public class PlanController {
     @GetMapping("/filters")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Read the plan filter options",
-            description = "The repositories, packs and users the organization's plans name, each by name")
+            description = "The repositories, packs and users the organization's plans name, each by name, taken only "
+                    + "from the plans the list shows the caller: an AGENT plan adds its values only for an ADMIN or OWNER "
+                    + "or the owner of an agent that wrote a version of it")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID"),
@@ -117,7 +122,7 @@ public class PlanController {
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.FILTERS_REQUEST, organizationId);
-        PlanFiltersResponse response = planQueryService.getFilters(organizationId);
+        PlanFiltersResponse response = planQueryService.getFilters(user, organizationId);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.FILTERS_COMPLETED, organizationId);
         return ResponseUtil.ok(PlanControllerResponseConstant.RESPONSE_FILTERS_RETRIEVED, response);
     }
@@ -135,7 +140,8 @@ public class PlanController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or the plan id is not "
                     + "a UUID"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
+            @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
+                    + "an AGENT plan of an agent the member does not own, to a member who is not ADMIN or OWNER"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the organization"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -162,7 +168,8 @@ public class PlanController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, the plan id is not a "
                     + "UUID, or the version number is not an integer"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
+            @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
+                    + "an AGENT plan of an agent the member does not own, to a member who is not ADMIN or OWNER"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the organization, or no such version"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the version number is below 1"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -174,7 +181,7 @@ public class PlanController {
             @PathVariable @Min(value = 1, message = PlanConstant.VERSION_NUMBER_MIN_MESSAGE) int number) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.VERSION_GET_REQUEST,
                 number, planId, organizationId);
-        PlanVersionContentResponse response = planQueryService.getVersion(organizationId, planId, number);
+        PlanVersionContentResponse response = planQueryService.getVersion(user, organizationId, planId, number);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.VERSION_GET_COMPLETED,
                 number, planId, organizationId);
         return ResponseUtil.ok(PlanControllerResponseConstant.RESPONSE_VERSION_RETRIEVED, response);
@@ -192,7 +199,8 @@ public class PlanController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, the plan id is not a "
                     + "UUID, or the version number is not an integer"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
-            @ApiResponse(responseCode = "403", description = "Not a member with access to the organization"),
+            @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
+                    + "an AGENT plan of an agent the member does not own, to a member who is not ADMIN or OWNER"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the organization, or no such version"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: the version number is below 1"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -204,7 +212,7 @@ public class PlanController {
             @PathVariable @Min(value = 1, message = PlanConstant.VERSION_NUMBER_MIN_MESSAGE) int number) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.DIFF_GET_REQUEST,
                 number, planId, organizationId);
-        PlanVersionDiffResponse response = planQueryService.getDiff(organizationId, planId, number);
+        PlanVersionDiffResponse response = planQueryService.getDiff(user, organizationId, planId, number);
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PlanControllerLogConstant.DIFF_GET_COMPLETED,
                 number, planId, organizationId);
         return ResponseUtil.ok(PlanControllerResponseConstant.RESPONSE_DIFF_RETRIEVED, response);
@@ -218,14 +226,18 @@ public class PlanController {
     @Operation(summary = "Give feedback on a plan",
             description = "APPROVE sets the plan APPROVED and is open to the plan's user, ADMIN and OWNER; "
                     + "REQUEST_CHANGES sets it CHANGES_REQUESTED; COMMENT leaves the state. A decision needs the latest "
-                    + "version, a comment may be on any. The feedback waits until the plan's session receives it")
+                    + "version, a comment may be on any. The feedback waits until the plan's session receives it. On an "
+                    + "AGENT plan every kind is open only to an ADMIN or OWNER or the owner of an agent that wrote a "
+                    + "version of it, and a decision only to an ADMIN or OWNER who is not the plan's agent")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Feedback recorded"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, the plan id is not a "
                     + "UUID, or a malformed body"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not a member with access to the organization; GEN_SEC_003: "
-                    + "APPROVE by a member who is neither the plan's user nor ADMIN or OWNER"),
+                    + "APPROVE by a member who is neither the plan's user nor ADMIN or OWNER, any feedback on an AGENT plan "
+                    + "by a member who may not read it, or a decision on an AGENT plan by anyone but an ADMIN or OWNER "
+                    + "who is not its agent"),
             @ApiResponse(responseCode = "404", description = "KAY_NF_001: no such plan in the organization, or no such version"),
             @ApiResponse(responseCode = "409", description = "KAY_PLN_001: APPROVE or REQUEST_CHANGES on a version that is not "
                     + "the latest"),

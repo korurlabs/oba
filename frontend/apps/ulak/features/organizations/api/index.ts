@@ -17,7 +17,13 @@ import type {
   AppGrantCreateRequest,
   MemberAppAccess,
 } from "@oba/shared/features/organizations/schemas";
-import type { LegalEntityDetail, LegalEntityListItem, LegalEntityRequest } from "../schemas";
+import type {
+  LegalEntityDetail,
+  LegalEntityListItem,
+  LegalEntityRequest,
+  MemberGithubLoginRequest,
+  OrganizationMemberRow,
+} from "../schemas";
 
 export async function getOrganization(organizationId: string) {
   const res = await api.get<ApiResponse<OrganizationDetail>>(
@@ -40,7 +46,7 @@ export async function updateOrganization(
 // -- Organization Members -----------------------------------------------------
 
 export async function listOrganizationMembers(organizationId: string) {
-  const res = await api.get<ApiResponse<OrganizationMember[]>>(
+  const res = await api.get<ApiResponse<OrganizationMemberRow[]>>(
     API_ROUTES.organizationMembers.list(organizationId),
   );
   return res.data;
@@ -67,6 +73,19 @@ export async function updateMemberStatus(
     API_ROUTES.organizationMembers.status(organizationId, userId),
     { status },
   );
+}
+
+/** Sets or removes the GitHub login on the member's membership of this organization only. */
+export async function updateMemberGithubLogin(
+  organizationId: string,
+  userId: string,
+  data: MemberGithubLoginRequest,
+) {
+  const res = await api.patch<ApiResponse<OrganizationMemberRow>>(
+    API_ROUTES.organizationMembers.githubLogin(organizationId, userId),
+    data,
+  );
+  return res.data;
 }
 
 export async function removeMember(organizationId: string, userId: string) {

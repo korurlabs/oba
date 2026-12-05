@@ -80,10 +80,12 @@ import { CHAT_THREAD_PANEL_ATTRIBUTE } from "../lib/chat-shortcuts";
 import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "./chat-composer";
 import { ChatMessage } from "./chat-message";
 import { ChatMessageActionsProvider } from "./chat-message-actions";
+import { ChatReadReceiptsProvider } from "./chat-read-receipts";
 import { ChatMessageList, type ChatMessageListHandle } from "./chat-message-list";
 import { ChatReactions } from "./chat-reactions";
 import { chatReplyPreviewOf } from "./chat-reply-preview";
 import { ChatThreadStatusChip, chatPastTime } from "./chat-thread-summary";
+import { useChatPresence } from "../hooks/use-chat-presence";
 
 // ── Default title ───────────────────────────────────────────────────
 
@@ -369,11 +371,15 @@ function RootMessage({
 
 type OpenThreadProps = Omit<ChatThreadPanelProps, "threadId" | "draftRoot"> & { threadId: string };
 
-function toAvatarUsers(thread: ChatThreadResponse): UserAvatarUser[] {
+function toAvatarUsers(
+  thread: ChatThreadResponse,
+  presence: (userId: string) => boolean | undefined,
+): UserAvatarUser[] {
   return thread.members.map((member) => ({
     firstName: member.firstName ?? undefined,
     lastName: member.lastName ?? undefined,
     email: member.email ?? undefined,
+    online: presence(member.userId),
   }));
 }
 
@@ -390,6 +396,7 @@ function OpenThread({
   listRef,
   composerRef,
 }: OpenThreadProps) {
+  const presence = useChatPresence();
   const t = useTranslations("chat.thread");
   const canWrite = useChatCanWrite();
   const { data: thread, error, isPending, isFetching, refetch } = useChatThread(threadId);
@@ -470,7 +477,7 @@ function OpenThread({
   }
 
   const membership = join.isPending || leave.isPending;
-  const avatars = toAvatarUsers(thread);
+  const avatars = toAvatarUsers(thread, presence);
   const closed = thread.status === "CLOSED";
 
   return (
@@ -517,22 +524,24 @@ function OpenThread({
           onFocusComposer={focusComposer}
           closed={closed}
         >
-          <ChatMessageList
-            ref={listRef}
-            threadId={thread.id}
-            label={t("logLabel", { title: thread.title })}
-            startLabel={t("start")}
-            jumpTo={jumpTo}
-            onJumpConsumed={onJumpConsumed}
-            unreadMarker={marker}
-            onSent={clearMarker}
-            newMessageCount={newMessageCount}
-            onNewestShown={onNewestShown}
-            renderFooter={renderFooter}
-            emptyState={
-              <EmptyState Icon={MessagesSquare} title={t("empty.title")} description={t("empty.description")} />
-            }
-          />
+          <ChatReadReceiptsProvider channelId={thread.channelId} threadId={thread.id}>
+            <ChatMessageList
+              ref={listRef}
+              threadId={thread.id}
+              label={t("logLabel", { title: thread.title })}
+              startLabel={t("start")}
+              jumpTo={jumpTo}
+              onJumpConsumed={onJumpConsumed}
+              unreadMarker={marker}
+              onSent={clearMarker}
+              newMessageCount={newMessageCount}
+              onNewestShown={onNewestShown}
+              renderFooter={renderFooter}
+              emptyState={
+                <EmptyState Icon={MessagesSquare} title={t("empty.title")} description={t("empty.description")} />
+              }
+            />
+          </ChatReadReceiptsProvider>
         </ChatMessageActionsProvider>
         {thread.status === "ARCHIVED" && (
           <p className="text-muted-foreground flex shrink-0 items-center gap-1.5 px-4 pt-2 text-xs">

@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
 func TestLeadFields(t *testing.T) {
@@ -30,7 +32,7 @@ func TestLeadFields(t *testing.T) {
 		return srv
 	}
 	t.Run("reads country, stage and size", func(t *testing.T) {
-		got, err := LeadFields(serve(doc(true)).URL)
+		got, err := LeadFields(client.NewWithToken(serve(doc(true)).URL, "", "tok"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,7 +42,7 @@ func TestLeadFields(t *testing.T) {
 		}
 	})
 	t.Run("errors without size", func(t *testing.T) {
-		_, err := LeadFields(serve(doc(false)).URL)
+		_, err := LeadFields(client.NewWithToken(serve(doc(false)).URL, "", "tok"))
 		if err == nil || !strings.Contains(err.Error(), "lists no company sizes") {
 			t.Fatalf("err = %v", err)
 		}

@@ -27,6 +27,7 @@ import com.korur.oba.shrine.document.dto.request.template.DocumentTemplateQueryR
 import com.korur.oba.shrine.document.dto.response.template.DocumentTemplateDetailResponse;
 import com.korur.oba.shrine.document.dto.response.template.DocumentTemplateListResponse;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
+import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.mapper.template.DocumentTemplateMapper;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
 import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
@@ -76,6 +77,7 @@ public class DocumentTemplateQueryServiceImpl implements DocumentTemplateQuerySe
     private final DocumentTemplateRepository documentTemplateRepository;
     private final DocumentTemplateMapper documentTemplateMapper;
     private final DocumentTemplateValidator documentTemplateValidator;
+    private final DocumentFileStorage documentFileStorage;
     private final LegalEntityQueryService legalEntityQueryService;
     private final LoggingService loggingService;
 
@@ -144,6 +146,22 @@ public class DocumentTemplateQueryServiceImpl implements DocumentTemplateQuerySe
     @Override
     public boolean existsByLegalEntity(UUID organizationId, UUID legalEntityId) {
         return documentTemplateRepository.existsByOrganizationIdAndLegalEntityId(organizationId, legalEntityId);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * The template is read through {@link DocumentTemplateValidator#ensureTemplateExists}, so
+     * a template of another organization answers not found, and
+     * {@link DocumentTemplateValidator#ensureSignatureReady} requires a SIGNATURE template with
+     * its HTML before {@link DocumentFileStorage#readHtml} reads the blob.
+     */
+    @Override
+    public String getSignatureHtml(UUID organizationId, UUID templateId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, READING_SIGNATURE_HTML, templateId, organizationId);
+        DocumentTemplate template = documentTemplateValidator.ensureTemplateExists(organizationId, templateId);
+        documentTemplateValidator.ensureSignatureReady(template);
+        return documentFileStorage.readHtml(template.getHtmlBlobUrl());
     }
 
     /**

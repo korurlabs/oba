@@ -41,7 +41,7 @@ public record LessonDeliveryRequest(
         String body,
 
         @Schema(description = "True applies the lesson to the whole organization; false to the checkout's repository",
-                example = "false")
+                requiredMode = Schema.RequiredMode.REQUIRED, example = "false")
         boolean repoWide,
 
         @Schema(description = "The Claude Code session that records the lesson; Kaya need not know it yet", nullable = true,

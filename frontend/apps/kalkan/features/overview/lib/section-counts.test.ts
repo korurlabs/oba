@@ -34,7 +34,7 @@ describe("sectionCounts", () => {
   });
 
   test("marks a section without a visible root as null", () => {
-    const counts = sectionCounts([page("r1", "isms", null, null), page("x", "x", "r1", "r1")]);
+    const counts = sectionCounts([page("r1", "drafts", null, null), page("x", "x", "r1", "r1")]);
 
     for (const slug of SECTION_SLUGS) {
       expect(counts[slug]).toBeNull();

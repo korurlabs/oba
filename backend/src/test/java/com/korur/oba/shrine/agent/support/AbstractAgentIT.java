@@ -3,8 +3,12 @@ package com.korur.oba.shrine.agent.support;
 // 1. Framework-level
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+// 3. Java SDK
+import java.util.UUID;
+
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
+import com.korur.oba.support.AbstractTenantIT;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -27,11 +31,41 @@ public abstract class AbstractAgentIT extends AbstractTenantIT {
                 + "\",\"role\":\"CYBERSECURITY_ENGINEER\",\"apps\":[" + apps + "]}";
     }
 
+    /** A create body that names the person the agent works for. */
+    protected static String createBody(String name, String flow, String provider, String apps, String ownerUserId) {
+        return "{\"name\":\"" + name + "\",\"flow\":\"" + flow + "\",\"provider\":\"" + provider
+                + "\",\"role\":\"CYBERSECURITY_ENGINEER\",\"apps\":[" + apps + "],\"ownerUserId\":\"" + ownerUserId
+                + "\"}";
+    }
+
+    /** The user id of the tenant's OWNER, an ACTIVE person who may own the tenant's agents. */
+    protected static String ownerUserId(Tenant tenant) {
+        return tenant.owner().getUser().getId().toString();
+    }
+
+    /**
+     * Makes the tenant's OWNER, an ACTIVE person and an ACTIVE member, the owner of the agent. A routine
+     * fires only for an agent with such an owner.
+     */
+    protected void giveAgentToTenantOwner(Tenant tenant, String agentId) {
+        jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = ?::uuid WHERE id = ?::uuid",
+                ownerUserId(tenant), agentId);
+    }
+
     /** Issues the token of an agent as the OWNER and returns the plaintext, shown once. */
     protected String issueToken(Tenant tenant, String agentId) throws Exception {
         return read(mockMvc.perform(in(tenant, post("/organizations/" + tenant.id() + "/agents/" + agentId + "/token"),
                         ownerJwt(tenant), null))
                 .andExpect(status().isCreated()).andReturn(), "$.data.token");
+    }
+
+    /**
+     * Puts every loop workflow into the tenant's required pack as its OWNER proposed it, so its agent runs
+     * are fired and started; a run whose workflow no required pack delivers fails instead.
+     */
+    protected void publishAgentWorkflows(Tenant tenant) {
+        AgentWorkflowFixture.publishAll(jdbcTemplate, UUID.fromString(tenant.id()),
+                UUID.fromString(ownerUserId(tenant)));
     }
 
     protected static String uniqueAgentName() {

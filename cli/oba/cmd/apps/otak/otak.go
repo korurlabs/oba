@@ -11,6 +11,7 @@ import (
 	"github.com/korurlabs/oba-cli/cmd/apps/otak/event"
 	"github.com/korurlabs/oba-cli/cmd/apps/otak/find"
 	"github.com/korurlabs/oba-cli/cmd/apps/otak/icp"
+	"github.com/korurlabs/oba-cli/cmd/apps/otak/mailsender"
 	"github.com/korurlabs/oba-cli/cmd/apps/otak/mailtemplate"
 	"github.com/korurlabs/oba-cli/cmd/apps/otak/outreach"
 	"github.com/korurlabs/oba-cli/cmd/apps/otak/relation"
@@ -25,6 +26,6 @@ func NewCmd() *cobra.Command {
 			"with the mail templates, outreaches and attachments it reaches out to them with.",
 	}
 	cmd.AddCommand(relation.NewCmd(), contact.NewCmd(), icp.NewCmd(), event.NewCmd(), campaign.NewCmd(), find.NewCmd(),
-		mailtemplate.NewCmd(), outreach.NewCmd(), attachment.NewCmd())
+		mailtemplate.NewCmd(), mailsender.NewCmd(), outreach.NewCmd(), attachment.NewCmd())
 	return cmd
 }

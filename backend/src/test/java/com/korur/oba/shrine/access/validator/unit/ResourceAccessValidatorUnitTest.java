@@ -189,7 +189,7 @@ class ResourceAccessValidatorUnitTest {
         }
 
         @Test
-        void writeInOpenThread_runsAllFourChecks() {
+        void writeInOpenThread_runsAllFiveChecks() {
             // Arrange
             ChatThread thread = mock(ChatThread.class);
             when(message.getThread()).thenReturn(thread);
@@ -201,6 +201,7 @@ class ResourceAccessValidatorUnitTest {
             verify(chatChannelQueryService).verifyChannelAccess(organizationId, userId, channelId);
             verify(chatValidator).ensureNotDailyUpdate(message);
             verify(chatValidator).ensureNotPullRequestShare(message);
+            verify(chatValidator).ensureNotSystemMessage(message);
             verify(chatValidator).ensureAuthor(message, user);
             verify(chatValidator).ensureThreadOpen(thread);
         }
@@ -315,21 +316,21 @@ class ResourceAccessValidatorUnitTest {
 
         @Test
         void read_passesWithoutTheLockCheck() {
-            assertDoesNotThrow(() -> resourceAccessValidator.verifyMailRules(user, mail, ResourceAccessAction.READ));
+            assertDoesNotThrow(() -> resourceAccessValidator.verifyMailRules(mail, ResourceAccessAction.READ));
 
             verifyNoInteractions(mailValidator);
         }
 
         @Test
         void write_checksTheMailIsUnsent() {
-            resourceAccessValidator.verifyMailRules(user, mail, ResourceAccessAction.WRITE);
+            resourceAccessValidator.verifyMailRules(mail, ResourceAccessAction.WRITE);
 
             verify(mailValidator).ensureMailUnsent(mail);
         }
 
         @Test
         void delete_checksTheMailIsUnsent() {
-            resourceAccessValidator.verifyMailRules(user, mail, ResourceAccessAction.DELETE);
+            resourceAccessValidator.verifyMailRules(mail, ResourceAccessAction.DELETE);
 
             verify(mailValidator).ensureMailUnsent(mail);
         }
@@ -340,7 +341,7 @@ class ResourceAccessValidatorUnitTest {
                     .when(mailValidator).ensureMailUnsent(mail);
 
             ConflictException thrown = assertThrows(ConflictException.class, () ->
-                    resourceAccessValidator.verifyMailRules(user, mail, ResourceAccessAction.WRITE));
+                    resourceAccessValidator.verifyMailRules(mail, ResourceAccessAction.WRITE));
 
             assertEquals("OTK_STA_011", thrown.getErrorCode());
         }

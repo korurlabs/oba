@@ -147,3 +147,74 @@ func TestInstall_refusesManagedTogetherWithRemoveManaged(t *testing.T) {
 		t.Fatalf("accepted both flags: %s", out)
 	}
 }
+
+func TestInstall_printFlagsPrintTheGoldenSettingsAlsoAsRootAndWriteNothing(t *testing.T) {
+	for _, flag := range []string{"--print-managed", "--print-cloud-policy"} {
+		golden := strings.TrimPrefix(flag, "--") + ".json"
+		want, err := os.ReadFile(filepath.Join("testdata", golden))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tt := range []struct {
+			name   string
+			uid    int
+			noHome bool
+		}{
+			{name: "as a user", uid: 501},
+			{name: "as root", uid: 0},
+			{name: "as root without HOME", uid: 0, noHome: true},
+		} {
+			t.Run(flag+" "+tt.name, func(t *testing.T) {
+				home, temp := installEnv(t, tt.uid)
+				if tt.noHome {
+					t.Setenv("HOME", "")
+				}
+
+				first, err := run(t, flag)
+				if err != nil {
+					t.Fatalf("install %s: %s, %v", flag, first, err)
+				}
+				second, err := run(t, flag)
+				if err != nil {
+					t.Fatalf("install %s again: %s, %v", flag, second, err)
+				}
+
+				if first != string(want) {
+					t.Fatalf("install %s printed\n%s\nwant testdata/%s; after an intended change, regenerate it in cli/oba "+
+						"with: go run . kaya install %s > cmd/apps/kaya/install/testdata/%s", flag, first, golden, flag, golden)
+				}
+				if second != first {
+					t.Fatalf("two runs of install %s printed different bytes:\n%s\n%s", flag, first, second)
+				}
+				if got := append(entries(t, home), entries(t, temp)...); len(got) != 0 {
+					t.Fatalf("install %s wrote %v", flag, got)
+				}
+			})
+		}
+	}
+}
+
+func TestInstall_printFlagsTakeNoOtherForm(t *testing.T) {
+	for _, args := range [][]string{
+		{"--print-managed", "--print-cloud-policy"},
+		{"--print-managed", "--managed"},
+		{"--print-managed", "--remove-managed"},
+		{"--print-managed", "--dry-run"},
+		{"--print-cloud-policy", "--managed"},
+		{"--print-cloud-policy", "--remove-managed"},
+		{"--print-cloud-policy", "--dry-run"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			home, temp := installEnv(t, 501)
+
+			out, err := run(t, args...)
+
+			if err == nil || !strings.Contains(err.Error(), "none of the others can be") || strings.Contains(out, "{") {
+				t.Fatalf("install %s: %s, %v", strings.Join(args, " "), out, err)
+			}
+			if got := append(entries(t, home), entries(t, temp)...); len(got) != 0 {
+				t.Fatalf("install %s wrote %v", strings.Join(args, " "), got)
+			}
+		})
+	}
+}

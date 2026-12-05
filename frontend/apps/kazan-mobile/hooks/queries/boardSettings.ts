@@ -2,10 +2,12 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { useMemo } from "react";
 
 import { apiErrorToastMessage } from "@/components/auth/apiErrorToastModel";
+import { boardRolesOfTree } from "@/components/boards/boardModel";
 import { toast } from "@/components/ui/toast";
 import {
   boardKeys,
   fetchBoardMembers,
+  useBoardTree,
   useInvalidateBoards,
   type BoardUpdateBody,
 } from "@/hooks/queries/boards";
@@ -87,17 +89,34 @@ function memberListsOf(results: { data?: BoardMember[] }[]): (BoardMember[] | un
   return results.map((result) => result.data);
 }
 
+/** No board ids: the member lists to read once the board tree has named every role. */
+const NO_BOARD_IDS: readonly string[] = [];
+
 /**
- * The reader's role on each of `boardIds`, from each board's member list, as
- * the web reads it for the child board and Add existing checks. A board the
- * reader is not a member of, or whose list has not loaded, is missing from the
- * map. The member lists share the cache of `useBoardMembers`.
+ * The reader's role on each of `boardIds`, for the child board and Add
+ * existing checks. The board tree states the role on every board it lists, so
+ * the member list of a board is read only for a board whose role the tree does
+ * not give (a server from before the field), and only once the tree has
+ * settled. A board the reader holds no role on, or whose role has not loaded,
+ * is missing from the map. The member lists share the cache of
+ * `useBoardMembers`; member writes refresh the tree with the other board reads.
  */
 export function useBoardRoles(boardIds: readonly string[]): ReadonlyMap<string, string> {
   const orgId: string | null = useActiveOrganizationId();
   const meId: string | undefined = useMe(true).data?.id;
+  const tree = useBoardTree();
+  const treeRoles: Map<string, string | null> = useMemo(
+    () => boardRolesOfTree(tree.data ?? []),
+    [tree.data]
+  );
+  const treeSettled: boolean = tree.status !== "pending" || tree.fetchStatus === "idle";
+  const unlistedIds: readonly string[] = useMemo(() => {
+    if (!treeSettled) return NO_BOARD_IDS;
+    const ids: string[] = boardIds.filter((boardId) => !treeRoles.has(boardId));
+    return ids.length > 0 ? ids : NO_BOARD_IDS;
+  }, [boardIds, treeRoles, treeSettled]);
   const memberLists: (BoardMember[] | undefined)[] = useQueries({
-    queries: boardIds.map((boardId) => ({
+    queries: unlistedIds.map((boardId) => ({
       queryKey: boardKeys.members(orgId ?? "", boardId),
       queryFn: () => fetchBoardMembers(boardId),
       enabled: !!orgId,
@@ -106,15 +125,19 @@ export function useBoardRoles(boardIds: readonly string[]): ReadonlyMap<string, 
   });
   return useMemo(() => {
     const roles: Map<string, string> = new Map();
+    for (const boardId of boardIds) {
+      const role: string | null | undefined = treeRoles.get(boardId);
+      if (role) roles.set(boardId, role);
+    }
     if (!meId) return roles;
-    boardIds.forEach((boardId, index) => {
+    unlistedIds.forEach((boardId, index) => {
       const role: string | undefined = memberLists[index]?.find(
         (member) => member.userId === meId
       )?.role;
       if (role) roles.set(boardId, role);
     });
     return roles;
-  }, [boardIds, memberLists, meId]);
+  }, [boardIds, treeRoles, unlistedIds, memberLists, meId]);
 }
 
 // ── Labels and projects ──────────────────────────────────────────

@@ -6,12 +6,14 @@ package com.korur.oba.connect.github.constant;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 // 4. Internal
 
 /**
- * GitHub REST API addresses, headers, limits and token lifetimes of the GitHub App.
+ * GitHub REST API addresses, headers, limits and token lifetimes of the GitHub App, and the headers,
+ * signature and events of its webhook.
  * Kept final with a private constructor to prevent instantiation or extension.
  */
 public final class GithubConstant {
@@ -21,6 +23,9 @@ public final class GithubConstant {
     }
 
     public static final String PROPERTIES_PREFIX = "oba.integrations.github";
+
+    // The approvals App, which only posts the human approval check run.
+    public static final String APPROVALS_PROPERTIES_PREFIX = "oba.integrations.github-approvals";
 
     // ── Addresses ───────────────────────────────────────────────────────────
     public static final String API_BASE_URL = "https://api.github.com";
@@ -36,6 +41,27 @@ public final class GithubConstant {
     public static final String PATH_PULL_REQUEST = "/repos/{owner}/{repo}/pulls/{number}";
     public static final String PATH_SEARCH_ISSUES = "/search/issues";
     public static final String PATH_CONTRIBUTORS = "/repos/{owner}/{repo}/contributors";
+    public static final String PATH_PULL_REQUEST_REVIEWS = "/repos/{owner}/{repo}/pulls/{number}/reviews";
+    public static final String PATH_PULL_REQUEST_REVIEW_COMMENTS = "/repos/{owner}/{repo}/pulls/{number}/comments";
+    // Every pull request is an issue, so its conversation comments are the comments of the issue with its number.
+    public static final String PATH_ISSUE_COMMENTS = "/repos/{owner}/{repo}/issues/{number}/comments";
+    public static final String PATH_PULL_REQUEST_COMMITS = "/repos/{owner}/{repo}/pulls/{number}/commits";
+    public static final String PATH_PULL_REQUEST_FILES = "/repos/{owner}/{repo}/pulls/{number}/files";
+    // The files the head changes since the merge base of the two, which is what a pull request of the head
+    // into the base shows; GitHub Apps need Contents read
+    // (https://docs.github.com/en/rest/commits/commits#compare-two-commits).
+    public static final String PATH_COMPARE = "/repos/{owner}/{repo}/compare/{base}...{head}";
+    public static final String PATH_WORKFLOW_RUNS = "/repos/{owner}/{repo}/actions/runs";
+    public static final String PATH_WORKFLOW_RUN_JOBS = "/repos/{owner}/{repo}/actions/runs/{runId}/jobs";
+    // Answers 302 with a Location that serves the plain text log for one minute.
+    public static final String PATH_JOB_LOGS = "/repos/{owner}/{repo}/actions/jobs/{jobId}/logs";
+
+    // Only a GitHub App may create a check run; it needs Checks write
+    // (https://docs.github.com/en/rest/checks/runs#create-a-check-run).
+    public static final String PATH_CHECK_RUNS = "/repos/{owner}/{repo}/check-runs";
+    // Lists the check runs of one commit; GitHub Apps need Checks read, which Checks write includes
+    // (https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference).
+    public static final String PATH_COMMIT_CHECK_RUNS = "/repos/{owner}/{repo}/commits/{ref}/check-runs";
 
     // ── Headers ─────────────────────────────────────────────────────────────
     public static final String MEDIA_TYPE_GITHUB_JSON = "application/vnd.github+json";
@@ -55,6 +81,13 @@ public final class GithubConstant {
     public static final String PARAM_DIRECTION = "direction";
     public static final String PARAM_ORDER = "order";
     public static final String PARAM_QUERY = "q";
+    public static final String PARAM_HEAD_SHA = "head_sha";
+    public static final String PARAM_CHECK_NAME = "check_name";
+    public static final String PARAM_APP_ID = "app_id";
+    public static final String PARAM_FILTER = "filter";
+    // GitHub's default "latest" keeps only the newest run of a name, so an older run with the
+    // looked-for external ID would be missed.
+    public static final String FILTER_ALL = "all";
     // Classic search answers a query with OR with zero rows and no error, so a query that holds
     // OR needs this switch; every other query stays a classic one.
     public static final String PARAM_ADVANCED_SEARCH = "advanced_search";
@@ -81,6 +114,35 @@ public final class GithubConstant {
     // GitHub's search serves only the first 1000 hits, whatever total_count says.
     public static final int SEARCH_MAX_RESULTS = 1000;
     public static final int FIRST_PAGE = 1;
+    // GitHub's largest page for the open and closed pull request, review, comment, commit, file, workflow
+    // run and job lists.
+    public static final int ACTIVITY_PER_PAGE = 100;
+    // 1000 reviews or comments of one pull request; a longer thread is read up to there.
+    public static final int ACTIVITY_MAX_PAGES = 10;
+    // GitHub lists at most 250 commits and 3000 files of a pull request, so a list of that size may be cut.
+    public static final int PULL_REQUEST_COMMITS_MAX = 250;
+    public static final int PULL_REQUEST_FILES_MAX = 3000;
+    // A comparison lists "up to 300 changed files for the entire comparison", on its first page only, so a
+    // list of that size may be cut. One commit per page keeps the commit list, which is not read, short.
+    public static final int COMPARE_FILES_MAX = 300;
+    public static final int COMPARE_COMMITS_PER_PAGE = 1;
+    // 300 workflow runs of one commit, or 300 jobs of one run; more is not expected for one commit.
+    public static final int WORKFLOW_MAX_PAGES = 3;
+    // 300 human approval check runs of the approvals App on one commit; one approval of a commit
+    // posts one, so more is not expected.
+    public static final int CHECK_RUNS_MAX_PAGES = 3;
+    // 300 open pull requests of one repository; a repository with more is read up to there.
+    public static final int OPEN_PULL_REQUESTS_MAX_PAGES = 3;
+
+    // ── Job logs ────────────────────────────────────────────────────────────
+    // A run's own output fills its log, so the read is bounded however much it printed: a longer
+    // line is cut, and the read stops after this many characters, keeping the last lines read.
+    public static final int JOB_LOG_MAX_LINE_CHARS = 2_000;
+    public static final long JOB_LOG_MAX_CHARS = 32L * 1024 * 1024;
+    public static final int JOB_LOG_READ_BUFFER_CHARS = 8_192;
+    // The log is downloaded from where GitHub's answer points, without the installation token, and
+    // only over https.
+    public static final String JOB_LOG_SCHEME = "https";
 
     // ── Search ──────────────────────────────────────────────────────────────
     public static final String SEARCH_QUALIFIER_REPOSITORY = "repo:";
@@ -117,6 +179,8 @@ public final class GithubConstant {
     // ── Timeouts and caches ─────────────────────────────────────────────────
     public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
     public static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
+    // A job log is streamed from its storage location, which takes longer than an API answer.
+    public static final Duration JOB_LOG_READ_TIMEOUT = Duration.ofSeconds(60);
     public static final Duration REPOSITORY_CACHE_TTL = Duration.ofMinutes(5);
     // GitHub's own contributor list can already lag by hours, so a shorter time buys no fresher data.
     public static final Duration CONTRIBUTOR_CACHE_TTL = Duration.ofHours(1);
@@ -132,11 +196,118 @@ public final class GithubConstant {
 
     public static final String BODY_PERMISSIONS = "permissions";
     public static final String PERMISSION_PULL_REQUESTS = "pull_requests";
+    public static final String PERMISSION_CONTENTS = "contents";
+    public static final String PERMISSION_ACTIONS = "actions";
     public static final String PERMISSION_METADATA = "metadata";
     public static final String PERMISSION_READ = "read";
+
+    public static final String PERMISSION_CHECKS = "checks";
+
+    public static final String PERMISSION_WRITE = "write";
 
     public static final String PEM_HEADER_MARKER = "-----BEGIN";
     public static final String PEM_PKCS8_HEADER = "-----BEGIN PRIVATE KEY-----";
     public static final String PEM_PKCS8_FOOTER = "-----END PRIVATE KEY-----";
     public static final String KEY_ALGORITHM_RSA = "RSA";
+
+    // ── Human approval check run ────────────────────────────────────────────
+
+    // The name a ruleset requires, pinned to the approvals App, so only that App's check counts.
+    public static final String APPROVAL_CHECK_RUN_NAME = "Kazan human approval";
+
+    // A conclusion sets the status to completed, so the check is posted finished at once.
+    public static final String CHECK_RUN_STATUS_COMPLETED = "completed";
+
+    public static final String CHECK_RUN_CONCLUSION_SUCCESS = "success";
+
+    // The conclusions with which a check satisfies a required check: "Required status checks must have
+    // a successful, skipped, or neutral status"
+    // (https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+    public static final Set<String> PASSING_CHECK_RUN_CONCLUSIONS =
+            Set.of(CHECK_RUN_CONCLUSION_SUCCESS, "neutral", "skipped");
+
+    // Shown on the check's page. It names no person, because the repository may be public.
+    public static final String APPROVAL_CHECK_RUN_TITLE = "Approved in Kazan";
+
+    public static final String APPROVAL_CHECK_RUN_SUMMARY = "A person who did not open, push to or author a "
+            + "commit of this pull request approved this commit in Kazan. A new push needs a new approval.";
+
+    // ── Merge conflict check run ────────────────────────────────────────────
+
+    // GitHub sends no event when a push to the base branch puts a pull request in conflict, so Kaya posts
+    // this failing check on the head of an agent's pull request, where the agent's session watching the
+    // checks sees it. The name differs from the approval check's, so it is never taken for an approval.
+    public static final String CONFLICT_CHECK_RUN_NAME = "Kaya merge conflict";
+
+    public static final String CHECK_RUN_CONCLUSION_FAILURE = "failure";
+
+    public static final String CONFLICT_CHECK_RUN_TITLE = "Merge conflict with the base branch";
+
+    public static final String CONFLICT_CHECK_RUN_SUMMARY = "GitHub reports that this commit cannot be merged "
+            + "into the base branch without conflicts. Merge the base branch into this branch, resolve the conflicts "
+            + "and push the merge commit; do not rebase or force-push. A later push gets this check again only when "
+            + "it still conflicts.";
+
+    // ── Agent configuration check run ───────────────────────────────────────
+
+    // Posted failing on the head of an agent's pull request that changes agent configuration, the files that
+    // steer the next agent working in the repository. Kaya refuses the agent's pushes to that pull request,
+    // and this check tells the agent's session why; a person reviews the change instead.
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_NAME = "Kaya agent configuration";
+
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_TITLE = "Changes agent configuration";
+
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_SUMMARY = "This commit changes files that steer the "
+            + "agents working in this repository, such as .github, .agents, .claude or .kaya, AGENTS.md, CLAUDE.md "
+            + "or .mcp.json. Kaya refuses the agent's pushes to this pull request; a person reviews the change in the "
+            + "pull request approval view. Every later push to this pull request gets this check too, also one that "
+            + "undoes the change, because the CI of this commit already ran with it.";
+
+    // ── Push check run ──────────────────────────────────────────────────────
+
+    // Posted failing on a head of an agent's pull request that reached GitHub without Kaya allowing the push
+    // first, and on every later head: the agent's session asks Kaya before each push, so a head without that
+    // question was pushed past the session's check, or by a person. Kaya refuses no push for it.
+    public static final String PUSH_CHECK_RUN_NAME = "Kaya push check";
+
+    public static final String PUSH_CHECK_RUN_TITLE = "Pushed without the Kaya push check";
+
+    public static final String PUSH_CHECK_RUN_SUMMARY = "A push reached this pull request without the Kaya push "
+            + "check that the agent's session makes before each push. If a person pushed it, this can be ignored. "
+            + "Every later push to this pull request gets this check too.";
+
+    // ── Comparison ──────────────────────────────────────────────────────────
+
+    // How a comparison's head relates to its base, as GitHub reports it in "status": "behind" when the base
+    // already holds every commit of the head, "identical" when they are the same commit.
+    public static final String COMPARE_STATUS_BEHIND = "behind";
+    public static final String COMPARE_STATUS_IDENTICAL = "identical";
+
+    // ── Webhook ─────────────────────────────────────────────────────────────
+    // Delivery headers, as https://docs.github.com/en/webhooks/webhook-events-and-payloads names them.
+    public static final String HEADER_EVENT = "X-GitHub-Event";
+    public static final String HEADER_DELIVERY = "X-GitHub-Delivery";
+    // GitHub documents the delivery header as "A globally unique identifier (GUID) to identify the
+    // event", for example 72d3162e-cc78-11e3-81ab-4c9367dc0958. The signature does not cover it, and
+    // it is what tells a redelivery from a new event, so only that form passes; the form also fixes
+    // its length at 36 characters.
+    public static final Pattern DELIVERY_ID_PATTERN =
+            Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+    // "sha256=" and the HMAC-SHA256 hex digest of the raw body under the webhook secret
+    // (https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries).
+    public static final String HEADER_SIGNATURE_256 = "X-Hub-Signature-256";
+    public static final String SIGNATURE_PREFIX = "sha256=";
+    public static final Pattern SIGNATURE_PATTERN = Pattern.compile("^sha256=[0-9a-fA-F]{64}$");
+    public static final String HMAC_ALGORITHM = "HmacSHA256";
+    public static final String WEBHOOK_SECRET_WITHOUT_INSTALLATION = PROPERTIES_PREFIX
+            + ".webhook-secret is set without installation-id and organization-id: a delivery reports the "
+            + "activity of that installation for that organization";
+    public static final String HMAC_UNAVAILABLE = "HmacSHA256 is not available in this Java runtime";
+
+    // The events the App subscribes to; every other event, ping included, is acknowledged and ignored.
+    public static final String EVENT_PULL_REQUEST = "pull_request";
+    public static final String EVENT_PULL_REQUEST_REVIEW = "pull_request_review";
+    public static final String EVENT_PULL_REQUEST_REVIEW_COMMENT = "pull_request_review_comment";
+    public static final String EVENT_ISSUE_COMMENT = "issue_comment";
+    public static final String EVENT_WORKFLOW_RUN = "workflow_run";
 }

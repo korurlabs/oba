@@ -19,6 +19,7 @@ import {
 } from "../hooks/use-mark-read";
 import type { ChatThreadResponse, ChatThreadStatus } from "../schemas";
 import { ChatThreadActivity } from "./chat-thread-summary";
+import { useChatPresence } from "../hooks/use-chat-presence";
 
 /** The tabs of the list, one per effective status, in the order shown. */
 const THREAD_TABS: readonly {
@@ -61,11 +62,15 @@ const NOTIFICATION_BADGE_CLASS =
 /** The neutral mark of unread messages without a notification. */
 const UNREAD_DOT_CLASS = "bg-foreground size-2 shrink-0";
 
-function memberAvatars(thread: ChatThreadResponse): UserAvatarUser[] {
+function memberAvatars(
+  thread: ChatThreadResponse,
+  presence: (userId: string) => boolean | undefined,
+): UserAvatarUser[] {
   return thread.members.map((member) => ({
     firstName: member.firstName ?? undefined,
     lastName: member.lastName ?? undefined,
     email: member.email ?? undefined,
+    online: presence(member.userId),
   }));
 }
 
@@ -150,6 +155,7 @@ interface ThreadPageProps {
 }
 
 function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, activeThreadId, onOpen }: ThreadPageProps) {
+  const presence = useChatPresence();
   const t = useTranslations("chat.thread.list");
   const notificationsLabel = useNotificationsLabel();
   const { data: unread } = useChatUnread();
@@ -249,7 +255,7 @@ function ThreadPage({ status, emptyLabel, EmptyIcon, enabled, activeThreadId, on
                   <ChatThreadActivity messageCount={thread.messageCount} lastMessageAt={thread.lastMessageAt} />
                 </div>
                 <UserAvatarStack
-                  users={memberAvatars(thread)}
+                  users={memberAvatars(thread, presence)}
                   total={thread.rootMessage.thread?.memberCount}
                   max={LIST_AVATARS}
                   size="xs"

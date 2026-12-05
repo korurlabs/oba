@@ -55,6 +55,8 @@ mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
   ...actualNavigation,
   usePathname: () => pathname,
+  // The menu links prefetch on hover through the router, which a test renders without.
+  useRouter: () => ({ prefetch: () => undefined, push: () => undefined, replace: () => undefined }),
   Link: ({ href, children, ...rest }: { href: string; children?: ReactNode }) => (
     <a href={href} {...rest}>
       {children}
@@ -160,7 +162,7 @@ describe("KazanMenu", () => {
       `<span>${sidebar.disasterDrills}</span>`,
       `<span>${sidebar.backupRuns}</span>`,
       `<span>${sidebar.chaosEngineering}</span>`,
-      `<span>${sidebar.cyberscore}</span>`,
+      `<span>${sidebar.compliance}</span>`,
       `>${sidebar.work}<`,
       `<span>${sidebar.tickets}</span>`,
       `<span>${sidebar.dailyUpdates}</span>`,
@@ -181,7 +183,7 @@ describe("KazanMenu", () => {
     expect(sidebar).not.toHaveProperty("navigation");
   });
 
-  test("links Field, Incidents, Vulnerabilities, Disaster Drills, Backup Runs, Chaos Engineering, Cyberscore and Chats to their pages", () => {
+  test("links Field, Incidents, Vulnerabilities, Disaster Drills, Backup Runs, Chaos Engineering, Compliance Score and Chats to their pages", () => {
     const html = markup();
     expect(html).toContain('href="/home"');
     expect(html).toContain(`<span>${sidebar.home}</span>`);
@@ -191,7 +193,7 @@ describe("KazanMenu", () => {
     expect(html).toContain('href="/disaster-drills"');
     expect(html).toContain('href="/backup-runs"');
     expect(html).toContain('href="/chaos-engineering"');
-    expect(html).toContain('href="/cyberscore"');
+    expect(html).toContain('href="/compliance"');
     expect(html).not.toContain("/disaster-recovery");
     expect(html).toContain('href="/chats"');
   });
@@ -223,25 +225,47 @@ describe("KazanMenu", () => {
     expect(html.slice(active, html.indexOf("</a>", active))).toContain(sidebar.tickets);
   });
 
-  describe("the Cyberscore row", () => {
+  describe("the Compliance Score row", () => {
     for (const role of ["OWNER", "ADMIN", "MEMBER"]) {
       test(`shows for a ${role} of the organization`, () => {
         meRole = role;
-        expect(markup()).toContain('href="/cyberscore"');
+        expect(markup()).toContain('href="/compliance"');
       });
     }
 
-    test("is left out for a GUEST, whom the API refuses the cyberscore", () => {
+    test("is left out for a GUEST, whom the API refuses the compliance score", () => {
       meRole = "GUEST";
       const html = markup();
-      expect(html).not.toContain('href="/cyberscore"');
-      expect(html).not.toContain(`<span>${sidebar.cyberscore}</span>`);
+      expect(html).not.toContain('href="/compliance"');
+      expect(html).not.toContain(`<span>${sidebar.compliance}</span>`);
       expect(html).toContain('href="/incidents"');
     });
 
     test("shows while the role in the organization is not known", () => {
       meRole = undefined;
-      expect(markup()).toContain('href="/cyberscore"');
+      expect(markup()).toContain('href="/compliance"');
+    });
+  });
+
+  describe("the Vulnerabilities row", () => {
+    for (const role of ["OWNER", "ADMIN", "MEMBER"]) {
+      test(`shows for a ${role} of the organization`, () => {
+        meRole = role;
+        expect(markup()).toContain('href="/vulnerabilities"');
+      });
+    }
+
+    test("is left out for a GUEST, whom the API refuses the vulnerabilities", () => {
+      meRole = "GUEST";
+      const html = markup();
+      expect(html).not.toContain('href="/vulnerabilities"');
+      expect(html).not.toContain(`<span>${sidebar.vulnerabilities}</span>`);
+      expect(html).toContain('href="/incidents"');
+    });
+
+    test("shows while the role in the organization is not known", () => {
+      meRole = undefined;
+      expect(markup()).toContain('href="/vulnerabilities"');
     });
   });
 

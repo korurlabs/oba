@@ -87,8 +87,8 @@ class GithubClientUnitTest {
         RestClient restClient = builder.build();
         GithubAppTokenProvider tokenProvider =
                 new GithubAppTokenProvider(restClient, properties, clock, loggingService);
-        client = new GithubClient(restClient, tokenProvider, properties, new GithubPayloadMapperImpl(), clock,
-                loggingService);
+        client = new GithubClient(restClient, restClient, tokenProvider, properties, new GithubPayloadMapperImpl(),
+                clock, loggingService);
     }
 
     private void expectToken() {
@@ -362,6 +362,30 @@ class GithubClientUnitTest {
             // Assert
             assertThat(page.items()).isEmpty();
             assertThat(page.page()).isEqualTo(2);
+            assertThat(page.hasMore()).isFalse();
+            server.verify();
+        }
+
+        @Test
+        void listPullRequests_numberTooLargeForAPullRequest_searchesItAsText() {
+            // Arrange
+            expectToken();
+            server.expect(requestTo(Matchers.startsWith(API + "/search/issues?")))
+                    .andExpect(method(HttpMethod.GET))
+                    .andExpect(request -> {
+                        MultiValueMap<String, String> params =
+                                UriComponentsBuilder.fromUri(request.getURI()).build().getQueryParams();
+                        assertThat(UriUtils.decode(params.getFirst("q"), StandardCharsets.UTF_8))
+                                .isEqualTo("repo:senseylabs/village is:pr #99999999999");
+                    })
+                    .andRespond(withSuccess("{\"total_count\":0,\"items\":[]}", MediaType.APPLICATION_JSON));
+
+            // Act
+            GithubPullRequestPagePayload page =
+                    client.listPullRequests(FULL_NAME, "#99999999999", GithubPullRequestFilter.none(), 1);
+
+            // Assert
+            assertThat(page.items()).isEmpty();
             assertThat(page.hasMore()).isFalse();
             server.verify();
         }

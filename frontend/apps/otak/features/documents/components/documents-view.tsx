@@ -13,7 +13,11 @@ import { TablePagination } from "@oba/ui/sky/table-pagination";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { DataTable } from "@/components/data-table";
 import { useFilterPopoverLabels, useSearchClearLabel } from "@/components/list-labels";
-import { DocumentLanguageSchema, DocumentTypeSchema } from "@/features/document-templates/schemas";
+import {
+  DocumentLanguageSchema,
+  DOCUMENT_TYPES,
+  DocumentTypeSchema,
+} from "@/features/document-templates/schemas";
 import { relationErrorText } from "@/features/relations/lib/relation-error";
 import { useDocumentColumns } from "../hooks/use-document-columns";
 import { useDocumentFilterParams } from "../hooks/use-document-filter-params";
@@ -67,7 +71,8 @@ export function DocumentsView() {
 
   const typeOptions = useMemo(
     () =>
-      DocumentTypeSchema.options.map((value) => ({ value, label: tTemplates(`types.${value}`) })),
+      // A document is never a signature, which only the templates know.
+      DOCUMENT_TYPES.map((value) => ({ value, label: tTemplates(`types.${value}`) })),
     [tTemplates]
   );
   const languageOptions = useMemo(

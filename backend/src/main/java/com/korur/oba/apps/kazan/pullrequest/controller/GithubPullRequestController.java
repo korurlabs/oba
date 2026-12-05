@@ -92,13 +92,11 @@ public class GithubPullRequestController {
             @ApiResponse(responseCode = "503", description = "GitHub rate limit reached (GHB_UPS_003)")
     })
     public ResponseEntity<CustomResponse<List<GithubRepositoryResponse>>> listGithubRepositories(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 PullRequestShareControllerLogConstant.GITHUB_REPOSITORY_LIST_REQUEST);
 
-        List<GithubRepositoryResponse> response = pullRequestShareQueryService.listGithubRepositories(user,
-                organizationId);
+        List<GithubRepositoryResponse> response = pullRequestShareQueryService.listGithubRepositories(organizationId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 PullRequestShareControllerLogConstant.GITHUB_REPOSITORY_LIST_COMPLETED);
@@ -131,15 +129,14 @@ public class GithubPullRequestController {
             @ApiResponse(responseCode = "503", description = "GitHub rate limit reached (GHB_UPS_003)")
     })
     public ResponseEntity<CustomResponse<List<GithubContributorResponse>>> listGithubContributors(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "GitHub repository id, from the repository list") @PathVariable
             long githubRepositoryId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 PullRequestShareControllerLogConstant.GITHUB_CONTRIBUTOR_LIST_REQUEST);
 
-        List<GithubContributorResponse> response = pullRequestShareQueryService.listGithubContributors(user,
-                organizationId, githubRepositoryId);
+        List<GithubContributorResponse> response = pullRequestShareQueryService.listGithubContributors(organizationId,
+                githubRepositoryId);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 PullRequestShareControllerLogConstant.GITHUB_CONTRIBUTOR_LIST_COMPLETED);
@@ -181,7 +178,6 @@ public class GithubPullRequestController {
             @ApiResponse(responseCode = "503", description = "GitHub rate limit reached (GHB_UPS_003)")
     })
     public ResponseEntity<CustomResponse<GithubPullRequestPageResponse>> listGithubPullRequests(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Parameter(description = "GitHub repository id, from the repository list") @PathVariable
             long githubRepositoryId,
@@ -189,8 +185,8 @@ public class GithubPullRequestController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 PullRequestShareControllerLogConstant.GITHUB_PULL_REQUEST_LIST_REQUEST);
 
-        GithubPullRequestPageResponse response = pullRequestShareQueryService.listGithubPullRequests(user,
-                organizationId, githubRepositoryId, query);
+        GithubPullRequestPageResponse response = pullRequestShareQueryService.listGithubPullRequests(organizationId,
+                githubRepositoryId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 PullRequestShareControllerLogConstant.GITHUB_PULL_REQUEST_LIST_COMPLETED);

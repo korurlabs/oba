@@ -177,7 +177,7 @@ class ChatPushListenerUnitTest {
     void onReadStateChanged_event_dispatchesADataOnlyReadPushToTheReader() {
         // Arrange
         ChatReadStateChangedEvent event = new ChatReadStateChangedEvent(organizationId, channelId, recipientId,
-                threadId, messageId);
+                threadId, messageId, null);
 
         // Act
         listener.onReadStateChanged(event);
@@ -198,7 +198,7 @@ class ChatPushListenerUnitTest {
         RuntimeException failure = new IllegalStateException("expo down");
         doThrow(failure).when(pushDispatchService).dispatch(any(PushRequest.class));
         ChatReadStateChangedEvent event = new ChatReadStateChangedEvent(organizationId, channelId, recipientId,
-                null, messageId);
+                null, messageId, null);
 
         // Act and assert
         assertThatCode(() -> listener.onReadStateChanged(event)).doesNotThrowAnyException();

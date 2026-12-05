@@ -1,6 +1,6 @@
-import { useNavigationState, useRoute } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRoute, useRouter } from "expo-router";
+import { useNavigationState } from "expo-router/react-navigation";
 import {
   ArrowLeft,
   ChevronLeft,

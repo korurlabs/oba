@@ -3,7 +3,8 @@ package com.korur.oba.connect.github.config;
 // 1. Framework-level
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
+import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -17,9 +18,11 @@ import java.time.Clock;
 
 // 4. Internal
 import com.korur.oba.connect.github.client.GithubAppTokenProvider;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
 import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.mapper.GithubPayloadMapper;
+import com.korur.oba.connect.github.properties.GithubApprovalsProperties;
 import com.korur.oba.connect.github.properties.GithubProperties;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -35,6 +38,11 @@ import static com.korur.oba.connect.github.constant.config.GithubConfigLogConsta
  * The REST client is built here rather than taken from the application's shared one, because
  * GitHub calls need their own base URL, headers and connect and read timeouts, and it is not a bean,
  * so no other code picks it up by type.
+ *
+ * The approvals App, which posts the human approval check run and compares commits in the repositories
+ * agents work in, gets its own properties, token provider and client. Its token provider is not a bean, so
+ * nothing but {@link GithubApprovalsClient} can ask it for a token, and the reading App's provider never
+ * holds the approvals App's key.
  */
 @Configuration
 @RequiredArgsConstructor
@@ -87,14 +95,70 @@ public class GithubConfig {
         } else {
             loggingService.info(LOG_PREFIX, LogLayer.CONFIG, INTEGRATION_DISABLED);
         }
-        return new GithubClient(githubRestClient(restClientBuilder), tokenProvider, properties, payloadMapper,
-                clock, loggingService);
+        RestClient restClient = githubRestClient(restClientBuilder.clone());
+        RestClient logRestClient = jobLogRestClient(restClientBuilder.clone());
+        return new GithubClient(restClient, logRestClient, tokenProvider, properties, payloadMapper, clock,
+                loggingService);
+    }
+
+    /**
+     * Creates the approvals App properties bean.
+     *
+     * @return the bound properties
+     */
+    @Bean
+    @ConfigurationProperties(prefix = GithubConstant.APPROVALS_PROPERTIES_PREFIX)
+    public GithubApprovalsProperties githubApprovalsProperties() {
+        return new GithubApprovalsProperties();
+    }
+
+    /**
+     * Creates the client of the approvals App, with a token provider of its own.
+     *
+     * @param restClientBuilder Spring Boot's REST client builder, a new instance per injection
+     * @param properties        the approvals App's configuration
+     * @param payloadMapper     maps GitHub's payloads
+     * @param clock             the application clock
+     * @return the client
+     */
+    @Bean
+    public GithubApprovalsClient githubApprovalsClient(RestClient.Builder restClientBuilder,
+                                                       GithubApprovalsProperties properties,
+                                                       GithubPayloadMapper payloadMapper, Clock clock) {
+        if (properties.isConfigured()) {
+            loggingService.info(LOG_PREFIX, LogLayer.CONFIG, APPROVALS_APP_ENABLED);
+        } else {
+            loggingService.info(LOG_PREFIX, LogLayer.CONFIG, APPROVALS_APP_DISABLED);
+        }
+        GithubAppTokenProvider tokenProvider = new GithubAppTokenProvider(
+                githubRestClient(restClientBuilder.clone()), properties, clock, loggingService);
+        return new GithubApprovalsClient(githubRestClient(restClientBuilder.clone()), tokenProvider, properties,
+                payloadMapper, loggingService);
+    }
+
+    /**
+     * Builds the client that reads job logs. It follows no redirect, so the job log's download
+     * address is read from GitHub's answer and fetched without the installation token instead of the
+     * token travelling along, and it waits longer for a log than for an API answer.
+     *
+     * @param restClientBuilder a REST client builder of its own
+     * @return the job log client
+     */
+    RestClient jobLogRestClient(RestClient.Builder restClientBuilder) {
+        return githubRestClient(restClientBuilder, HttpClientSettings.defaults()
+                .withConnectTimeout(GithubConstant.CONNECT_TIMEOUT)
+                .withReadTimeout(GithubConstant.JOB_LOG_READ_TIMEOUT)
+                .withRedirects(HttpRedirects.DONT_FOLLOW));
     }
 
     private RestClient githubRestClient(RestClient.Builder restClientBuilder) {
-        ClientHttpRequestFactorySettings settings = ClientHttpRequestFactorySettings.defaults()
+        return githubRestClient(restClientBuilder, HttpClientSettings.defaults()
                 .withConnectTimeout(GithubConstant.CONNECT_TIMEOUT)
-                .withReadTimeout(GithubConstant.READ_TIMEOUT);
+                .withReadTimeout(GithubConstant.READ_TIMEOUT));
+    }
+
+    private RestClient githubRestClient(RestClient.Builder restClientBuilder,
+                                        HttpClientSettings settings) {
         return restClientBuilder
                 .baseUrl(GithubConstant.API_BASE_URL)
                 .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))

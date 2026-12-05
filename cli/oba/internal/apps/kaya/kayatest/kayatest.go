@@ -200,6 +200,41 @@ func Git(t *testing.T, dir string, args ...string) {
 	}
 }
 
+// NotCutOver makes the checkout at root one that still syncs its agent config from elsewhere, as
+// a listed repository does until it is cut over to Kaya: it commits .agents/.managed.json, so
+// that git status starts clean.
+func NotCutOver(t *testing.T, root string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(root, ".agents"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".agents", ".managed.json"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	Git(t, root, "add", "--", ".agents/.managed.json")
+	Git(t, root, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", "agent config")
+}
+
+// SecondCheckout is a new checkout of Remote beside the one SetupDelivery made, and its root.
+func SecondCheckout(t *testing.T) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "demo")
+	Git(t, "", "init", "-q", root)
+	Git(t, root, "remote", "add", "origin", "git@github.com:example/demo.git")
+	return root
+}
+
+// GitStatus is what git status reports in root, untracked and ignored files included: empty
+// while nothing was written into the checkout's work tree.
+func GitStatus(t *testing.T, root string) string {
+	t.Helper()
+	out, err := exec.Command("git", "-C", root, "status", "--porcelain", "--untracked-files=all", "--ignored").CombinedOutput()
+	if err != nil {
+		t.Fatalf("git status: %v\n%s", err, out)
+	}
+	return string(out)
+}
+
 // ListRepositories makes the cached repository list hold exactly remotes, for organization.
 func ListRepositories(t *testing.T, organization string, remotes ...string) {
 	t.Helper()

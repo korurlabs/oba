@@ -4,7 +4,7 @@ package com.korur.oba.apps.kaya.validation.helper;
 import org.junit.jupiter.api.Test;
 
 // 2. Third-party
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
 import java.nio.charset.StandardCharsets;

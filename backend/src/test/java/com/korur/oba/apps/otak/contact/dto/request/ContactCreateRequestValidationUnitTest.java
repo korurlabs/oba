@@ -13,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 // 2. Third-party
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.ObjectMapper;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import jakarta.validation.ValidatorFactory;
@@ -153,7 +153,7 @@ class ContactCreateRequestValidationUnitTest {
         // Act and assert: the unreadable body becomes the 422 GEN_VAL_001 of the API
         assertThatThrownBy(() -> mapper.readValue("{\"name\":\"Jan\",\"kind\":\"ROBOT\"}",
                 ContactCreateRequest.class))
-                .isInstanceOf(JsonMappingException.class);
+                .isInstanceOf(DatabindException.class);
     }
 
     @Test

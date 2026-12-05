@@ -1,0 +1,17 @@
+package compliance
+
+import "github.com/korurlabs/oba-cli/internal/dojo/client"
+
+// SetOutcome records outcome on the control arg names and returns the control with the status the
+// API derived from it. A value that is not an outcome is refused before any call.
+func SetOutcome(c *client.Client, arg, outcome string) (client.ComplianceControl, error) {
+	parsed, err := ParseOutcome(outcome)
+	if err != nil {
+		return client.ComplianceControl{}, err
+	}
+	ch, err := ResolveControl(c, arg)
+	if err != nil {
+		return client.ComplianceControl{}, err
+	}
+	return c.SetComplianceControlOutcome(ch.ID, parsed)
+}

@@ -18,8 +18,9 @@ import java.nio.charset.StandardCharsets;
 // 4. Internal
 
 /**
- * A request whose body the API token filter already read, within the body limit of the token's
- * kind. The body is served again from memory so the controller can bind it as usual.
+ * A request whose body a filter already read within its limit: the API token filter, within the
+ * body limit of the token's kind, or the GitHub webhook filter, which checks the signature over it.
+ * The body is served again from memory so the controller can bind it as usual.
  */
 class CachedBodyRequest extends HttpServletRequestWrapper {
 

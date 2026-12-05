@@ -49,6 +49,11 @@ class SprintSeriesNamingUnitTest {
         }
 
         @Test
+        void roundBeyondTheIntRange_keepsWholeNameAndRoundOne() {
+            assertSplit("Sprint 99999999999", "Sprint 99999999999", 1);
+        }
+
+        @Test
         void sixDigitRound_isSplit() {
             assertSplit("X 999999", "X", 999999);
         }

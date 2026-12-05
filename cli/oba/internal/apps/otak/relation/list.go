@@ -72,7 +72,7 @@ type ListOwner struct {
 // leaves lost and parked leads out when no stage is given. A failed call returns no rows, so
 // that a caller never shows a partial list as if it were complete.
 func List(c *client.Client, q ListQuery) ([]ListItem, error) {
-	fields, err := loadFields(c.BaseURL, CreateFields)
+	fields, err := loadFields(c, CreateFields)
 	if err != nil {
 		return nil, err
 	}

@@ -11,8 +11,8 @@ import { DESCRIPTION_IMAGE_MAX_BYTES, DESCRIPTION_IMAGE_MAX_WIDTH } from "@/lib/
  * keeps its animation, and every other image is drawn again at most 1200 px
  * wide as WebP at quality 0.8, so a description stays light on mobile data and
  * a phone's image is stored exactly as one added on the web. WebP also keeps
- * the transparency of a PNG. Chat files and ticket attachments are uploaded as
- * picked and skip this.
+ * the transparency of a PNG. Chat images are encoded the same way
+ * (prepareChatFiles); ticket attachments are uploaded as picked.
  */
 
 export { DESCRIPTION_IMAGE_MAX_BYTES, DESCRIPTION_IMAGE_MAX_WIDTH };
@@ -25,14 +25,11 @@ export type ImagePrepRefusal = "imageTypeBlocked" | "imageTooLarge";
 
 /** What preparing an image gives: the file to upload, or why there is none. */
 export type ImagePrepResult =
-  | { kind: "ready"; file: ChatLocalFile }
-  | { kind: "refused"; reason: ImagePrepRefusal };
+  { kind: "ready"; file: ChatLocalFile } | { kind: "refused"; reason: ImagePrepRefusal };
 
 /** What to do with an image, decided from its type, size and width alone. */
 export type ImagePrepPlan =
-  | { kind: "refuse"; reason: ImagePrepRefusal }
-  | { kind: "keep" }
-  | { kind: "encode" };
+  { kind: "refuse"; reason: ImagePrepRefusal } | { kind: "keep" } | { kind: "encode" };
 
 /** The media type without parameters, lower case; empty when unknown. */
 function baseType(mimeType: string | null): string {
@@ -86,6 +83,14 @@ export async function prepareDescriptionImage(file: ChatLocalFile): Promise<Imag
     return { kind: "ready", file: { ...file, size, width: frame.width, height: frame.height } };
   }
 
+  return { kind: "ready", file: await encodeWebp(file) };
+}
+
+/**
+ * Draws an image again at most 1200 px wide and saves it as WebP at quality
+ * 0.8. A failure to read or draw the image is thrown to the caller.
+ */
+async function encodeWebp(file: ChatLocalFile): Promise<ChatLocalFile> {
   const decoded = await ImageManipulator.manipulate(file.uri).renderAsync();
   const width: number | null = scaledImageWidth(decoded.width);
   const image =
@@ -97,15 +102,59 @@ export async function prepareDescriptionImage(file: ChatLocalFile): Promise<Imag
     compress: DESCRIPTION_IMAGE_QUALITY,
   });
   return {
-    kind: "ready",
-    file: {
-      key: randomUUID(),
-      uri: saved.uri,
-      name: preparedImageName(file.name),
-      mimeType: "image/webp",
-      size: new File(saved.uri).size,
-      width: saved.width,
-      height: saved.height,
-    },
+    key: randomUUID(),
+    uri: saved.uri,
+    name: preparedImageName(file.name),
+    mimeType: "image/webp",
+    size: new File(saved.uri).size,
+    width: saved.width,
+    height: saved.height,
   };
+}
+
+/**
+ * Whether a chat file is encoded as WebP before upload: every image the app
+ * can draw. A GIF keeps its animation and an SVG is not a bitmap, so both go
+ * as they are, like every file that is no image.
+ */
+export function chatImagePrepPlan(file: Pick<ChatLocalFile, "mimeType">): "keep" | "encode" {
+  const type: string = baseType(file.mimeType);
+  return type.startsWith("image/") && type !== "image/gif" && type !== "image/svg+xml"
+    ? "encode"
+    : "keep";
+}
+
+/** Whether the encoded image goes instead of the original: only when it is smaller. */
+export function keepsEncodedImage(
+  originalSize: number | null,
+  encodedSize: number | null
+): boolean {
+  if (originalSize === null || encodedSize === null) return true;
+  return encodedSize < originalSize;
+}
+
+/**
+ * The files a chat message sends, with its images encoded as WebP like a
+ * description image, so a phone photo goes as a few hundred KB. Only the WebP
+ * is uploaded. An image is kept as it is when it cannot be drawn or its WebP
+ * would be larger (a small screenshot). The order of the files is kept.
+ */
+export async function prepareChatFiles(files: readonly ChatLocalFile[]): Promise<ChatLocalFile[]> {
+  return Promise.all(
+    files.map(async (file: ChatLocalFile): Promise<ChatLocalFile> => {
+      if (chatImagePrepPlan(file) === "keep") return file;
+      try {
+        const encoded: ChatLocalFile = await encodeWebp(file);
+        const originalSize: number | null = file.size ?? new File(file.uri).size;
+        return keepsEncodedImage(originalSize, encoded.size ?? null) ? encoded : file;
+      } catch (error: unknown) {
+        // The original still goes; only its size is lost, so this is logged, not shown.
+        console.warn(
+          "[chat] image compression failed; sending the original",
+          error instanceof Error ? error.message : error
+        );
+        return file;
+      }
+    })
+  );
 }

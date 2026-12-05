@@ -2,7 +2,8 @@ export const API_ROUTES = {
   boards: {
     list: "/kazan/boards",
     detail: (id: string) => `/kazan/boards/${id}`,
-    bySlug: (slug: string) => `/kazan/boards/by-slug/${encodeURIComponent(slug)}`,
+    // A query parameter: in the path, a slug such as "projects" matches a board sub-resource route.
+    bySlug: (slug: string) => `/kazan/boards/by-slug?slug=${encodeURIComponent(slug)}`,
     related: (boardId: string) => `/kazan/boards/${boardId}/related`,
     addChildren: (boardId: string) => `/kazan/boards/${boardId}/children`,
   },
@@ -92,17 +93,26 @@ export const API_ROUTES = {
     list: "/kazan/alert-routes",
     detail: (routeId: string) => `/kazan/alert-routes/${routeId}`,
   },
-  cyberscore: {
-    current: "/kazan/cyberscore",
-    trend: "/kazan/cyberscore/trend",
-    checks: "/kazan/cyberscore/checks",
-    checkDetail: (checkId: string) => `/kazan/cyberscore/checks/${checkId}`,
-    checkOutcome: (checkId: string) => `/kazan/cyberscore/checks/${checkId}/outcome`,
-    checkStatus: (checkId: string) => `/kazan/cyberscore/checks/${checkId}/status`,
+  compliance: {
+    current: "/kazan/compliance",
+    trend: "/kazan/compliance/trend",
+    controls: "/kazan/compliance/controls",
+    controlDetail: (controlId: string) => `/kazan/compliance/controls/${controlId}`,
+    controlOutcome: (controlId: string) => `/kazan/compliance/controls/${controlId}/outcome`,
+    controlStatus: (controlId: string) => `/kazan/compliance/controls/${controlId}/status`,
+  },
+  vulnerabilities: {
+    list: "/kazan/vulnerabilities",
+    byKey: (key: string) => `/kazan/vulnerabilities/by-key/${encodeURIComponent(key)}`,
+    detail: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}`,
+    status: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}/status`,
   },
   allTickets: {
     list: "/kazan/tickets",
     byKey: (key: string) => `/kazan/tickets/by-key/${encodeURIComponent(key)}`,
+    /** At most 100 keys per request; a key the reader cannot read is left out of the answer. */
+    byKeys: (keys: readonly string[]) =>
+      `/kazan/tickets/by-keys?keys=${encodeURIComponent(keys.join(","))}`,
   },
   updates: {
     list: "/kazan/updates",
@@ -125,6 +135,9 @@ export const API_ROUTES = {
     detail: (shareId: string) => `/kazan/pull-request-shares/${shareId}`,
     approval: (shareId: string) => `/kazan/pull-request-shares/${shareId}/approval`,
   },
+  pullRequestApprovals: {
+    list: "/kazan/pull-request-approvals",
+  },
   chat: {
     channels: "/kazan/chat/channels",
     channel: (channelId: string) => `/kazan/chat/channels/${channelId}`,
@@ -140,6 +153,14 @@ export const API_ROUTES = {
     members: "/kazan/chat/members",
     unread: "/kazan/chat/unread",
     readState: "/kazan/chat/read-state",
+    direct: "/kazan/chat/direct",
+    directConversation: (channelId: string) => `/kazan/chat/direct/${channelId}`,
+    directGroups: "/kazan/chat/direct/groups",
+    directMembers: (channelId: string) => `/kazan/chat/direct/${channelId}/members`,
+    directMember: (channelId: string, userId: string) => `/kazan/chat/direct/${channelId}/members/${userId}`,
+    directMembership: (channelId: string) => `/kazan/chat/direct/${channelId}/membership`,
+    forward: (messageId: string) => `/kazan/chat/messages/${messageId}/forward`,
+    readReceipts: "/kazan/chat/read-receipts",
     threads: "/kazan/chat/threads",
     thread: (threadId: string) => `/kazan/chat/threads/${threadId}`,
     threadMessages: (threadId: string) => `/kazan/chat/threads/${threadId}/messages`,

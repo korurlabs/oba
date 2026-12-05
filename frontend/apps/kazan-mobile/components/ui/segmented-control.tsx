@@ -1,4 +1,6 @@
-import NativeSegmentedControl from "@react-native-segmented-control/segmented-control";
+import SegmentedControlClass, {
+  type SegmentedControlProps as NativeSegmentedControlProps,
+} from "@react-native-segmented-control/segmented-control";
 import { Check } from "lucide-react-native";
 import { useColorScheme } from "nativewind";
 import * as React from "react";
@@ -9,6 +11,15 @@ import { Text } from "@/components/ui/text";
 import { useThemeColors } from "@/components/ui/use-theme-colors";
 import { hapticSelection } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
+
+/**
+ * The native iOS control. Its declarations type it as a class over React
+ * Native's legacy NativeMethods, which the strict React Native types no longer
+ * export, so TypeScript rejects the class as a JSX element. Its props are
+ * unaffected and still checked.
+ */
+const NativeSegmentedControl =
+  SegmentedControlClass as unknown as React.ComponentType<NativeSegmentedControlProps>;
 
 type SegmentedControlProps = {
   /** The segment labels, in order. */

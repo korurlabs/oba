@@ -18,6 +18,8 @@ import {
   ORGANIZATION_KEYS,
 } from "@/features/organizations/hooks/query-keys";
 import { listAgents } from "@/features/agents/api";
+import { getKazanSettings } from "@/features/app-settings/api";
+import { APP_SETTING_KEYS } from "@/features/app-settings/hooks/query-keys";
 import { AGENT_KEYS } from "@/features/agents/hooks/query-keys";
 import { listAzureConnections } from "@/features/integrations/api";
 import { AZURE_CONNECTION_KEYS } from "@/features/integrations/hooks/query-keys";
@@ -26,6 +28,17 @@ import type { OrganizationSection } from "@/features/organizations/components/cu
 interface OrganizationQuery {
   queryKey: QueryKey;
   queryFn: () => Promise<unknown>;
+}
+
+/**
+ * Kazan's settings, which the Kazan API answers only to a viewer who can open
+ * Kazan; for anyone else the refusal is logged and the client shows no access.
+ */
+function kazanSettingsQuery(organizationId: string): OrganizationQuery {
+  return {
+    queryKey: APP_SETTING_KEYS.kazan(organizationId),
+    queryFn: () => getKazanSettings(organizationId),
+  };
 }
 
 /** The lists each section's view queries on mount, besides the organization. */
@@ -89,6 +102,16 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
       ];
     case "settings":
       return [];
+    case "appSettings":
+      return [
+        {
+          queryKey: APP_ACCESS_KEYS.grants(organizationId),
+          queryFn: () => listAppGrants(organizationId),
+        },
+        kazanSettingsQuery(organizationId),
+      ];
+    case "kazanSettings":
+      return [kazanSettingsQuery(organizationId)];
   }
 }
 

@@ -27,6 +27,8 @@ import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
  * @param subject        the mail subject
  * @param body           the plain-text mail body, as typed; the send turns it into HTML
  * @param language       the language of the mail
+ * @param signatureTemplateId the SIGNATURE document template the mail is sent with; null for none
+ *                       or once that template is deleted
  */
 @Schema(description = "Mail of an outreach")
 public record OutreachMailResponse(
@@ -46,6 +48,10 @@ public record OutreachMailResponse(
         String body,
 
         @Schema(description = "Language of the mail", example = "NL")
-        DocumentLanguage language
+        DocumentLanguage language,
+
+        @Schema(description = "SIGNATURE document template the mail is sent with; null for none or once the "
+                + "template was deleted", nullable = true, example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
+        UUID signatureTemplateId
 ) {
 }

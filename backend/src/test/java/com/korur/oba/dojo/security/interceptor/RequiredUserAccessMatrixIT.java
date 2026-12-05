@@ -31,7 +31,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;
@@ -501,24 +501,24 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
     }
 
     @Test
-    void cyberscoreControllers_joinTheMatrixWithMemberReadsAndAdminWrites() {
+    void complianceScoreControllers_joinTheMatrixWithMemberReadsAndAdminWrites() {
         Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
         for (Target target : annotatedHandlers()) {
             String controller = target.handler().getBeanType().getSimpleName();
-            if (controller.equals("CyberscoreController") || controller.equals("CyberscoreCheckController")) {
+            if (controller.equals("ComplianceScoreController") || controller.equals("ComplianceControlController")) {
                 pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
             }
         }
 
         assertTrue(pinned.equals(Map.ofEntries(
-                Map.entry("CyberscoreController#getCyberscore", OrganizationMemberRole.MEMBER),
-                Map.entry("CyberscoreController#getCyberscoreTrend", OrganizationMemberRole.MEMBER),
-                Map.entry("CyberscoreCheckController#listChecks", OrganizationMemberRole.MEMBER),
-                Map.entry("CyberscoreCheckController#createCheck", OrganizationMemberRole.ADMIN),
-                Map.entry("CyberscoreCheckController#updateCheck", OrganizationMemberRole.ADMIN),
-                Map.entry("CyberscoreCheckController#setCheckOutcome", OrganizationMemberRole.ADMIN),
-                Map.entry("CyberscoreCheckController#setCheckStatus", OrganizationMemberRole.ADMIN),
-                Map.entry("CyberscoreCheckController#deleteCheck", OrganizationMemberRole.ADMIN))),
-                "The cyberscore handlers in the matrix differ from the expected roles: " + pinned);
+                Map.entry("ComplianceScoreController#getComplianceScore", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceScoreController#getComplianceScoreTrend", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceControlController#listControls", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceControlController#createControl", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceControlController#updateControl", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceControlController#setControlOutcome", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceControlController#setControlStatus", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceControlController#deleteControl", OrganizationMemberRole.ADMIN))),
+                "The compliance score handlers in the matrix differ from the expected roles: " + pinned);
     }
 }

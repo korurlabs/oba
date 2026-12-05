@@ -34,7 +34,7 @@ class KalkanPageHistoryIT extends AbstractKalkanIT {
     }
 
     private String createdBilingualRoot(String slug) throws Exception {
-        String response = send(post(PAGES), admin, "{\"slug\":\"" + slug + "\",\"translations\":["
+        String response = send(post(PAGES), admin, "{\"slug\":\"" + slug + "\",\"compliance\":false,\"translations\":["
                 + translation("TR", "Baslik " + slug, "govde") + "," + translation("EN", "Title " + slug, "body")
                 + "]}")
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();

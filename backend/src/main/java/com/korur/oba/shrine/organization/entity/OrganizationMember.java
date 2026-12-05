@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.JdbcType;
-import org.hibernate.dialect.PostgreSQLEnumJdbcType;
+import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -64,5 +64,13 @@ public class OrganizationMember extends SoftDeleteBaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "status", nullable = false)
     private OrganizationMemberStatus status = OrganizationMemberStatus.ACTIVE;
+
+    // The GitHub account the person uses in this organization, as GitHub spells it, set by an administrator
+    // of this organization. Kazan compares it with the logins GitHub reports for a pull request, so one
+    // login belongs to one live member of the organization ignoring case, and an agent never holds one.
+    // It lives on the membership because anyone can create an organization: what its administrator states
+    // must count in that organization only.
+    @Column(name = "github_login", length = 100, nullable = true)
+    private String githubLogin;
 
 }

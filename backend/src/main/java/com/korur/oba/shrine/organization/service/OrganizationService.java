@@ -27,7 +27,7 @@ public interface OrganizationService {
     /**
      * Updates organization metadata.
      */
-    OrganizationDetailResponse updateOrganization(User user, UUID organizationId, OrganizationUpdateRequest request);
+    OrganizationDetailResponse updateOrganization(UUID organizationId, OrganizationUpdateRequest request);
 
     /**
      * Updates an organization's lifecycle status (enable/disable).

@@ -11,6 +11,7 @@ import {
   InvitationDecision,
   type InvitationDecisionRequest,
 } from "../schemas";
+import { forgetSessionReadInFlight } from "@oba/shared/libs/auth/client-session";
 
 const REMIND_LATER_DURATION_MS = 60 * 60 * 1000; // 1 hour
 
@@ -30,6 +31,8 @@ export function useDecideInvitation() {
       // X-Organization-ID header.
       try {
         const session = await update({ removedInvitationId: invitationId });
+        // A session read still under way is from before the change: later reads must not share it.
+        forgetSessionReadInFlight();
         if (!session) {
           console.error(
             "[useDecideInvitation] session update was not applied; the session still lists the invitation until its next refresh",
@@ -70,6 +73,8 @@ export function useRemindLater() {
         remindLaterInvitationId: invitationId,
         remindAt,
       });
+      // A session read still under way is from before the change: later reads must not share it.
+      forgetSessionReadInFlight();
       if (!session) {
         throw new Error(t("remindLaterError"));
       }

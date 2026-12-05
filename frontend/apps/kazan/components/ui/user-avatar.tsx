@@ -17,6 +17,8 @@ interface UserAvatarUser {
   /** An agent shows a bot instead of initials, and its role in the tooltip. */
   kind?: UserKind | null;
   agentRole?: AgentRole | null;
+  /** Whether the user is online, as `UserAvatarProps.online`; for the avatars of a stack. */
+  online?: boolean | null;
 }
 
 interface UserAvatarProps {
@@ -28,6 +30,12 @@ interface UserAvatarProps {
   /** Merged over the name's default color, weight and size. */
   nameClassName?: string;
   className?: string;
+  /**
+   * Whether the user is online: a green or grey dot on the avatar, and the
+   * state in the tooltip. Undefined or null shows no dot, for a user whose
+   * state is unknown. Falls back to `user.online`.
+   */
+  online?: boolean | null;
 }
 
 interface UserMultipleAvatarProps {
@@ -72,6 +80,14 @@ const iconClasses = {
   sm: "h-3.5 w-3.5",
   md: "h-4 w-4",
   lg: "h-5 w-5",
+} as const;
+
+/** The online dot, scaled to the avatar; its ring cuts it out of the avatar's edge. */
+const presenceClasses = {
+  xs: "size-1.5 ring-1",
+  sm: "size-2 ring-2",
+  md: "size-2.5 ring-2",
+  lg: "size-3 ring-2",
 } as const;
 
 const nameTextClasses = {
@@ -127,8 +143,12 @@ export function UserAvatar({
   name,
   nameClassName,
   className,
+  online,
 }: UserAvatarProps) {
   const t = useTranslations("kazan.agents");
+  const tPresence = useTranslations("kazan.presence");
+  const presence = online ?? user.online ?? null;
+  const presenceLabel = presence === null ? null : presence ? tPresence("online") : tPresence("offline");
   const imageUrl = user.avatar ?? user.image ?? null;
   const isAgent = user.kind === "AGENT";
   // An agent is marked wherever it is shown, so work assigned to it is never
@@ -152,16 +172,35 @@ export function UserAvatar({
     </Avatar>
   );
 
+  // The dot sits on the avatar's lower right; the avatar keeps its size.
+  const avatarWithPresence =
+    presence === null ? (
+      avatar
+    ) : (
+      <span className="relative inline-flex shrink-0">
+        {avatar}
+        <span
+          className={cn(
+            "ring-background absolute -right-px -bottom-px rounded-full",
+            presenceClasses[size],
+            presence ? "bg-emerald-500" : "bg-muted-foreground/50"
+          )}
+          aria-hidden
+        />
+      </span>
+    );
+
   if (showName) {
     return (
       <span
         className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5 align-middle", className)}
         title={agentLabel ?? undefined}
       >
-        {avatar}
+        {avatarWithPresence}
         <span className={cn("text-foreground truncate font-medium", nameTextClasses[size], nameClassName)}>
           {name ?? getDisplayName(user)}
         </span>
+        {presenceLabel && <span className="sr-only">, {presenceLabel}</span>}
       </span>
     );
   }
@@ -170,10 +209,11 @@ export function UserAvatar({
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className={cn("inline-flex shrink-0", className)}>{avatar}</span>
+          <span className={cn("inline-flex shrink-0", className)}>{avatarWithPresence}</span>
         </TooltipTrigger>
         <TooltipContent>
           <p>{getDisplayName(user)}</p>
+          {presenceLabel && <p className="opacity-80">{presenceLabel}</p>}
           {agentLabel && <p className="opacity-80">{agentLabel}</p>}
         </TooltipContent>
       </Tooltip>

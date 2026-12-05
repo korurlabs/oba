@@ -19,9 +19,11 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.auth.UnauthorizedException;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.dojo.security.token.handler.KayaMachineTokenKindHandler;
 import com.korur.oba.dojo.security.token.service.ApiTokenQueryService;
+import com.korur.oba.shrine.identity.enums.AgentFlow;
+import com.korur.oba.shrine.identity.enums.AgentProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -509,7 +511,30 @@ class MachineControllerIT extends AbstractTenantIT {
                     .andExpect(jsonPath("$.data.length()").value(0));
         }
 
+        @Test
+        void list_namesWhetherEachMachinesUserIsAPersonOrAnAgent() throws Exception {
+            Tenant tenant = newTenant();
+            Person ada = signIn(tenant, "ada");
+            String personsMachine = read(createMachine(tenant, ada, "laptop"), "$.data.machine.id");
+            String agentId = createAgent(tenant, "Scout", AgentFlow.ROUTINE, AgentProvider.ANTHROPIC, "KAYA");
+            String agentsMachine = read(mockMvc.perform(in(tenant, post("/kaya/machines"), jwtOf(tenant.admin().getUser()),
+                            "{\"machineName\":\"cloud\",\"userId\":\"" + agentId + "\"}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.machine.userKind").value("AGENT"))
+                    .andReturn(), "$.data.machine.id");
 
+            // A plain member, who cannot read the agent list, still sees which machine is an agent's.
+            mockMvc.perform(in(tenant, get("/kaya/machines"), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(2))
+                    .andExpect(jsonPath("$.data[?(@.id=='" + personsMachine + "')].userKind").value("HUMAN"))
+                    .andExpect(jsonPath("$.data[?(@.id=='" + agentsMachine + "')].userKind").value("AGENT"))
+                    .andExpect(jsonPath("$.data[?(@.id=='" + agentsMachine + "')].userId").value(agentId))
+                    .andExpect(jsonPath("$.data[?(@.id=='" + agentsMachine + "')].userDisplayName").value("Scout"));
+            mockMvc.perform(in(tenant, get("/kaya/machines/" + agentsMachine), jwtOf(tenant.member().getUser()), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.userKind").value("AGENT"));
+        }
 
         @Test
         void detail_unknownOrForeignMachine_returnsNotFound() throws Exception {

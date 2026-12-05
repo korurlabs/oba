@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.korur.oba.apps.kazan.ai.dto.request.AiAnalyzeRequest;
 import com.korur.oba.apps.kazan.ai.dto.request.AiCreateFromSuggestionsRequest;
 import com.korur.oba.apps.kazan.ai.dto.response.AiTicketSuggestionResponse;

@@ -340,10 +340,11 @@ public class RenderServiceImpl implements RenderService {
         DeliveryPath delivery = DeliveryPaths.requireDeliverable(file, null);
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.PARSING_FILE,
                 delivery.kind(), file.path(), versionId, organizationId);
-        List<RenderedFile> current = null;
-        if (!file.isRemoval() || delivery.kind() == FileKind.SKILL) {
-            current = renderQueryService.render(organizationId, versionId);
-        }
+        // A saved file is validated against the version and a skill re-parses its whole directory;
+        // any other removal reads nothing of the version, so it skips the render.
+        List<RenderedFile> current = file.isRemoval() && delivery.kind() != FileKind.SKILL
+                ? List.of()
+                : renderQueryService.render(organizationId, versionId);
         if (!file.isRemoval()) {
             List<FileCandidate> candidates = new ArrayList<>();
             for (RenderedFile rendered : current) {

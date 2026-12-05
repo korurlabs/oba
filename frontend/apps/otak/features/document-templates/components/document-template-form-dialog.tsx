@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useFormContext, type Path, type UseFormReturn } from "react-hook-form";
+import { useFormContext, useWatch, type Path, type UseFormReturn } from "react-hook-form";
 import { useTranslations } from "next-intl";
-import { ExternalLink } from "lucide-react";
+import { Eye } from "lucide-react";
 import { FormGrid, ObaForm, SelectField, TextField } from "@oba/shared/features/form";
 import {
   Dialog,
@@ -34,6 +34,7 @@ import {
   DocumentTypeSchema,
   emptyDocumentTemplateFormValues,
   HTML_MEDIA_TYPE,
+  isSignatureType,
   PDF_MEDIA_TYPE,
   toDocumentTemplateFiles,
   toDocumentTemplateRequest,
@@ -41,6 +42,7 @@ import {
   type DocumentTemplateFormValues,
 } from "../schemas";
 import { DocumentTemplateFileField } from "./document-template-file-field";
+import { DocumentTemplatePreviewDialog } from "./document-template-preview-dialog";
 
 export interface DocumentTemplateFormDialogProps {
   /** The template to edit, or null for a new one. */
@@ -52,8 +54,10 @@ export interface DocumentTemplateFormDialogProps {
 /**
  * Creates a template or edits one; closes once the server has stored it.
  * A template is an HTML file and the PDF rendered from it, uploaded together
- * after the type, name and language are saved. Without files it is saved but
- * not ready, and an edit keeps the stored files unless both are picked again.
+ * after the type, name and language are saved; a SIGNATURE needs only the
+ * HTML. Without files it is saved but not ready, and an edit keeps the stored
+ * files unless new ones are picked. The stored PDF of an edited template opens
+ * in the preview dialog on top.
  */
 export function DocumentTemplateFormDialog({
   templateId,
@@ -75,8 +79,12 @@ export function DocumentTemplateFormDialog({
   // A new template whose content was stored but whose files were refused:
   // the next save updates it and retries the upload instead of creating it again.
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   useEffect(() => {
-    if (!open) setCreatedId(null);
+    if (!open) {
+      setCreatedId(null);
+      setPreviewOpen(false);
+    }
   }, [open]);
   const initialValues = useMemo(
     () => (stored ? documentTemplateToFormValues(stored) : emptyDocumentTemplateFormValues()),
@@ -123,52 +131,64 @@ export function DocumentTemplateFormDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !isPending && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{templateId ? t("editTitle") : t("newTitle")}</DialogTitle>
-          <DialogDescription>{t("dialogDescription")}</DialogDescription>
-        </DialogHeader>
-        {templateId !== null && template.isError && stored === undefined ? (
-          <LoadError
-            title={t("loadOneError")}
-            message={documentTemplateErrorText(template.error, t, "errors.loadHint")}
-            retryLabel={tErrors("tryAgain")}
-            onRetry={() => void template.refetch()}
-          />
-        ) : templateId !== null && stored === undefined ? (
-          <TableLoading label={t("loadingOne")} />
-        ) : (
-          // Mounted per open, so a reopened dialog starts from the template, not the last input,
-          // and again when a save changed the stored template, so the form and the file
-          // pickers show what is stored now.
-          open && (
-            <ObaForm
-              key={templateId ? `${templateId}-${stored?.updatedAt ?? ""}` : "new"}
-              schema={schema}
-              defaultValues={initialValues}
-              onSubmit={handleSubmit}
-              className="space-y-6"
-            >
-              <DocumentTemplateFormFields isPending={isPending} stored={stored} />
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isPending}
-                  onClick={() => onOpenChange(false)}
-                >
-                  {tForm("cancel")}
-                </Button>
-                <Button type="submit" disabled={isPending}>
-                  {isPending ? tForm("saving") : templateId ? tForm("save") : tForm("create")}
-                </Button>
-              </DialogFooter>
-            </ObaForm>
-          )
-        )}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={open} onOpenChange={(next) => !isPending && onOpenChange(next)}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{templateId ? t("editTitle") : t("newTitle")}</DialogTitle>
+            <DialogDescription>{t("dialogDescription")}</DialogDescription>
+          </DialogHeader>
+          {templateId !== null && template.isError && stored === undefined ? (
+            <LoadError
+              title={t("loadOneError")}
+              message={documentTemplateErrorText(template.error, t, "errors.loadHint")}
+              retryLabel={tErrors("tryAgain")}
+              onRetry={() => void template.refetch()}
+            />
+          ) : templateId !== null && stored === undefined ? (
+            <TableLoading label={t("loadingOne")} />
+          ) : (
+            // Mounted per open, so a reopened dialog starts from the template, not the last input,
+            // and again when a save changed the stored template, so the form and the file
+            // pickers show what is stored now.
+            open && (
+              <ObaForm
+                key={templateId ? `${templateId}-${stored?.updatedAt ?? ""}` : "new"}
+                schema={schema}
+                defaultValues={initialValues}
+                onSubmit={handleSubmit}
+                className="space-y-6"
+              >
+                <DocumentTemplateFormFields
+                  isPending={isPending}
+                  stored={stored}
+                  onPreviewPdf={() => setPreviewOpen(true)}
+                />
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isPending}
+                    onClick={() => onOpenChange(false)}
+                  >
+                    {tForm("cancel")}
+                  </Button>
+                  <Button type="submit" disabled={isPending}>
+                    {isPending ? tForm("saving") : templateId ? tForm("save") : tForm("create")}
+                  </Button>
+                </DialogFooter>
+              </ObaForm>
+            )
+          )}
+        </DialogContent>
+      </Dialog>
+      {/* A sibling of the form dialog, not a child of the form: the preview's buttons
+        must never take part in the form's events. */}
+      <DocumentTemplatePreviewDialog
+        templateId={open && previewOpen ? templateId : null}
+        onOpenChange={(next) => !next && setPreviewOpen(false)}
+      />
+    </>
   );
 }
 
@@ -190,19 +210,27 @@ function applyDocumentTemplateFieldErrors(
  * The content fields of a template: type, language, name and the legal
  * entity it is bound to (none for every legal entity), then the HTML and PDF
  * file. `filesHint` replaces the hint above the file pickers of new content.
+ * For a SIGNATURE the hint says why no PDF is needed and the PDF is marked
+ * optional. `onPreviewPdf` opens the stored PDF; without it no link to the PDF
+ * is shown.
  */
 export function DocumentTemplateFormFields({
   isPending,
   stored,
   filesHint,
+  onPreviewPdf,
 }: {
   isPending: boolean;
   stored: Pick<DocumentTemplateDetail, "ready" | "pdfUrl"> | undefined;
   filesHint?: string;
+  onPreviewPdf?: () => void;
 }) {
   const t = useTranslations("documentTemplates");
   const { control } = useFormContext<DocumentTemplateFormValues>();
   const legalEntities = useLegalEntities();
+  // The file rules follow the type picked in the form, not the stored one,
+  // because the type and the files are saved in the same submit.
+  const isSignature = isSignatureType(useWatch({ control, name: "type" }));
 
   const typeOptions = useMemo(
     () => DocumentTypeSchema.options.map((value) => ({ value, label: t(`types.${value}`) })),
@@ -269,7 +297,11 @@ export function DocumentTemplateFormFields({
         />
       </div>
       <p className="text-muted-foreground text-sm md:col-span-2">
-        {stored?.ready ? t("form.filesReplaceHint") : (filesHint ?? t("form.filesHint"))}
+        {isSignature
+          ? t("form.signatureHint")
+          : stored?.ready
+            ? t("form.filesReplaceHint")
+            : (filesHint ?? t("form.filesHint"))}
       </p>
       <DocumentTemplateFileField
         name="htmlFile"
@@ -280,22 +312,21 @@ export function DocumentTemplateFormFields({
       />
       <DocumentTemplateFileField
         name="pdfFile"
-        label={t("form.pdfFile")}
+        label={isSignature ? t("form.pdfFileOptional") : t("form.pdfFile")}
         accept={`.pdf,${PDF_MEDIA_TYPE}`}
         control={control}
         disabled={isPending}
       />
-      {stored?.pdfUrl && (
+      {stored?.pdfUrl && onPreviewPdf && (
         <div className="md:col-span-2">
-          <a
-            href={stored.pdfUrl}
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            onClick={onPreviewPdf}
             className="text-primary inline-flex items-center gap-1 text-sm hover:underline"
           >
-            <ExternalLink className="size-4" aria-hidden="true" />
+            <Eye className="size-4" aria-hidden="true" />
             {t("form.openCurrentPdf")}
-          </a>
+          </button>
         </div>
       )}
     </FormGrid>

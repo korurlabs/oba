@@ -9,6 +9,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -127,5 +128,14 @@ class ApiTokenQueryServiceImplUnitTest {
     void findLive_noSubjects_returnsEmptyWithoutAQuery() {
         assertTrue(service.findLive(ApiTokenKind.AGENT, List.of()).isEmpty());
         verifyNoInteractions(apiTokenRepository);
+    }
+
+    @Test
+    void findLiveOfAgentsEndingBetween_window_returnsTheTokensTheRepositoryFindsForThatWindow() {
+        Instant until = NOW.plus(Duration.ofDays(30));
+        ApiToken token = stored(ApiTokenKind.KAYA_MACHINE, until, null);
+        when(apiTokenRepository.findLiveOfAgentsEndingBetween(NOW, until)).thenReturn(List.of(token));
+
+        assertEquals(List.of(token), service.findLiveOfAgentsEndingBetween(NOW, until));
     }
 }

@@ -34,14 +34,16 @@ class GithubPayloadMapperUnitTest {
 
     private final GithubPayloadMapper mapper = new GithubPayloadMapperImpl();
 
-    private GithubApiPullRequest apiPullRequest(String state, boolean draft, Instant mergedAt) {
+    private GithubApiPullRequest apiPullRequest(String state, Boolean draft, Instant mergedAt) {
+        GithubApiRepository repository = new GithubApiRepository(1L, FULL_NAME, false);
         return new GithubApiPullRequest(379, "Mobile menu", state, draft, mergedAt, UPDATED_AT,
-                new GithubApiUser("ada-dev"), new GithubApiBranchRef("feature/ACME-241-mobile-menu"),
-                new GithubApiBranchRef("main"));
+                new GithubApiUser("ada-dev", "User"),
+                new GithubApiBranchRef("feature/ACME-241-mobile-menu", "head-sha", repository),
+                new GithubApiBranchRef("main", "base-sha", repository), false);
     }
 
-    private GithubApiIssue apiIssue(String state, boolean draft, GithubApiIssuePullRequest pullRequest) {
-        return new GithubApiIssue(379, "Mobile menu", state, draft, UPDATED_AT, new GithubApiUser("ada-dev"),
+    private GithubApiIssue apiIssue(String state, Boolean draft, GithubApiIssuePullRequest pullRequest) {
+        return new GithubApiIssue(379, "Mobile menu", state, draft, UPDATED_AT, new GithubApiUser("ada-dev", "User"),
                 pullRequest);
     }
 
@@ -108,12 +110,17 @@ class GithubPayloadMapperUnitTest {
             assertThat(result.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
         }
 
+        /**
+         * A full pull request, as a search by number finds it, becomes a picker row with the same number, title, state,
+         * author, update time and link, and nothing of its branches, head commit or head repository.
+         */
         @Test
         void fullPullRequest_becomesAPickerRowWithTheSameFacts() {
             // Arrange
             GithubPullRequestPayload pullRequest = new GithubPullRequestPayload(379, "Mobile menu",
                     GithubPullRequestState.CLOSED, "ada-dev", UPDATED_AT,
-                    "https://github.com/senseylabs/fabrikam/pull/379", "feature/x", "main");
+                    "https://github.com/senseylabs/fabrikam/pull/379", "feature/x", "main",
+                    "0123456789abcdef0123456789abcdef01234567", FULL_NAME, null);
 
             // Act
             GithubPullRequestSummaryPayload result = mapper.toSummaryPayload(pullRequest);
@@ -128,6 +135,11 @@ class GithubPayloadMapperUnitTest {
     @Nested
     class ToPullRequestPayload {
 
+        /**
+         * The detail of a draft pull request maps to DRAFT with its branches, head commit, head repository,
+         * the link built from the repository name, and GitHub's mergeable answer, which the sweep reads to
+         * find merge conflicts.
+         */
         @Test
         void detailPullRequest_carriesTheBranchesAndTheBuiltLink() {
             // Arrange
@@ -140,7 +152,10 @@ class GithubPayloadMapperUnitTest {
             assertThat(result.state()).isEqualTo(GithubPullRequestState.DRAFT);
             assertThat(result.headRef()).isEqualTo("feature/ACME-241-mobile-menu");
             assertThat(result.baseRef()).isEqualTo("main");
+            assertThat(result.headSha()).isEqualTo("head-sha");
+            assertThat(result.headRepository()).isEqualTo(FULL_NAME);
             assertThat(result.url()).isEqualTo("https://github.com/senseylabs/fabrikam/pull/379");
+            assertThat(result.mergeable()).isFalse();
         }
     }
 
@@ -177,7 +192,7 @@ class GithubPayloadMapperUnitTest {
         @Test
         void user_carriesOnlyTheLogin() {
             // Arrange
-            GithubApiUser user = new GithubApiUser("github-actions[bot]");
+            GithubApiUser user = new GithubApiUser("github-actions[bot]", "Bot");
 
             // Act
             GithubContributorPayload result = mapper.toContributorPayload(user);
@@ -240,6 +255,27 @@ class GithubPayloadMapperUnitTest {
 
             // Assert
             assertThat(result).isEqualTo(GithubPullRequestState.DRAFT);
+        }
+
+        @Test
+        void openPullRequestWithoutDraftFlag_isOpen() {
+            // Act
+            GithubPullRequestState result = mapper.toState(apiPullRequest("open", null, null));
+
+            // Assert
+            assertThat(result).isEqualTo(GithubPullRequestState.OPEN);
+        }
+
+        @Test
+        void openIssueWithoutDraftFlag_isOpen() {
+            // Arrange
+            GithubApiIssue issue = apiIssue("open", null, null);
+
+            // Act
+            GithubPullRequestState result = mapper.toState(issue);
+
+            // Assert
+            assertThat(result).isEqualTo(GithubPullRequestState.OPEN);
         }
     }
 

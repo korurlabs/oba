@@ -13,10 +13,15 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * The head or base branch of a pull request.
  *
- * @param ref the branch name, without "refs/heads/"
+ * @param ref  the branch name, without "refs/heads/"
+ * @param sha  the commit the branch points at
+ * @param repo the repository the branch is in, which for a pull request from a fork is the fork; null when
+ *             GitHub no longer has that repository, as for a deleted fork
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubApiBranchRef(
-        @JsonProperty("ref") String ref
+        @JsonProperty("ref") String ref,
+        @JsonProperty("sha") String sha,
+        @JsonProperty("repo") GithubApiRepository repo
 ) {
 }

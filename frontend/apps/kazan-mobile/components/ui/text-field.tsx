@@ -1,6 +1,6 @@
 import { TriangleAlert } from "lucide-react-native";
 import * as React from "react";
-import { TextInput, View } from "react-native";
+import { TextInput, View, type TextInputInstance } from "react-native";
 
 import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ type TextFieldProps = React.ComponentProps<typeof TextInput> & {
   /** A field the form cannot be sent without: a `destructive` asterisk after the label. */
   required?: boolean;
   /** The text input, such as to focus the field when it is missing. */
-  ref?: React.Ref<TextInput>;
+  ref?: React.Ref<TextInputInstance>;
   /** Guidance under the field; hidden while an error shows. */
   helper?: string;
   /** The error message; draws the `destructive` outline and an icon. */

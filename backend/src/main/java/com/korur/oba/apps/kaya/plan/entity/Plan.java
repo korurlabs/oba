@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.JdbcType;
-import org.hibernate.dialect.PostgreSQLEnumJdbcType;
+import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
 import java.time.Instant;
@@ -28,9 +28,10 @@ import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 
 /**
  * A plan Claude Code wrote: a {@link PlanKind#SPEC} file of a repository, found by its repository and
- * path, or the {@link PlanKind#SESSION} plan of one session. The kind, path and session are its
- * identity and never change. The organization, repository, sessions, user and pack are
- * plain id columns, so the plan domain loads no entity of another domain.
+ * path, the {@link PlanKind#SESSION} plan of one session, or the {@link PlanKind#AGENT} plan of one
+ * ticket that its agent runs propose. The kind, path, session and ticket are its identity and never
+ * change. The organization, repository, sessions, ticket, user and pack are plain id columns, so the
+ * plan domain loads no entity of another domain.
  *
  * The title, the latest version fields, the user and the review state describe the latest
  * version; they and the open feedback count are kept in the transaction that stores a version or
@@ -48,7 +49,8 @@ public class Plan extends BaseEntity {
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    @Column(name = "repository_id", nullable = false, updatable = false)
+    // An AGENT plan follows the repository of its latest version; the other kinds never change it.
+    @Column(name = "repository_id", nullable = false)
     private UUID repositoryId;
 
     @Enumerated(EnumType.STRING)
@@ -63,6 +65,10 @@ public class Plan extends BaseEntity {
     // The session a SESSION plan belongs to; null for a SPEC plan.
     @Column(name = "session_id", updatable = false)
     private UUID sessionId;
+
+    // The ticket an AGENT plan belongs to; null for the other kinds.
+    @Column(name = "ticket_id", updatable = false)
+    private UUID ticketId;
 
     @Column(name = "title", length = 300, nullable = false)
     private String title;

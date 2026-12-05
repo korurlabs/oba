@@ -70,11 +70,24 @@ public class SecurityConstant {
     // Granted only to a caller with the configured token, and required by the webhook chain
     public static final String AUTHORITY_INTEGRATION_ALERTMANAGER = "INTEGRATION_ALERTMANAGER";
 
+    // --- GitHub webhook chain ---
+    // The webhook runs on its own chain, authenticated by the signature GitHub computes over each
+    // delivery with the App's webhook secret, not a JWT. The path lives under /kazan, the app whose
+    // installation the deliveries report on.
+    public static final String GITHUB_WEBHOOK_PATH_PATTERN = "/kazan/integrations/github/**";
+    // Granted only to a delivery whose signature matches, and required by the webhook chain
+    public static final String AUTHORITY_INTEGRATION_GITHUB = "INTEGRATION_GITHUB";
+    // The signature is checked before the body is used, so the body is buffered first. GitHub caps a
+    // payload at 25 MB; the events the App subscribes to are far smaller, and this bounds what an
+    // unsigned caller can make the server hold.
+    public static final int GITHUB_WEBHOOK_MAX_BODY_BYTES = 2 * 1024 * 1024;
+
     // Paths whose own security chain authenticates the caller with a credential that is neither a JWT
     // nor an API token, and checks what it may do. Only there does the RequiredUserAccess check let such
     // an authentication through; anywhere else it is refused.
     public static final String[] INTEGRATION_CHAIN_PATHS = {
-        ALERTMANAGER_WEBHOOK_PATH_PATTERN
+        ALERTMANAGER_WEBHOOK_PATH_PATTERN,
+        GITHUB_WEBHOOK_PATH_PATTERN
     };
 
     // --- API token chain ---

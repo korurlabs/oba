@@ -58,12 +58,16 @@ import com.korur.oba.apps.kazan.ticket.entity.TicketLabel;
 import com.korur.oba.apps.kazan.ticket.entity.TicketReviewer;
 import com.korur.oba.apps.kazan.ticket.event.IncidentOpenedEvent;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.MissionRank;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketRelocationAction;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketStageMapper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -82,6 +86,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.service.UserQueryService;
@@ -346,6 +351,14 @@ public class TicketServiceImpl implements TicketService {
         }
 
         List<UUID> addedAssigneeIds = new ArrayList<>();
+        List<UUID> removedAssigneeIds = new ArrayList<>();
+        if (request.assigneeIds() != null) {
+            for (UUID currentAssigneeId : currentAssigneeIds) {
+                if (!request.assigneeIds().contains(currentAssigneeId)) {
+                    removedAssigneeIds.add(currentAssigneeId);
+                }
+            }
+        }
         if (request.assigneeIds() != null) {
             for (UUID assigneeId : request.assigneeIds()) {
                 if (!currentAssigneeIds.contains(assigneeId)) {
@@ -441,6 +454,16 @@ public class TicketServiceImpl implements TicketService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_UPDATED, ticket.getId());
 
+        // Removals and a move to DONE end an agent's run before an added agent queues one, so
+        // replacing one agent by another in a single update does not meet the first agent's run.
+        if (!removedAssigneeIds.isEmpty()) {
+            applicationEventPublisher.publishEvent(new TicketAssigneesRemovedEvent(
+                    organizationId, ticket.getId(), removedAssigneeIds, user.getId()));
+        }
+        if (previousStatus != TicketStatus.DONE && ticket.getStatus() == TicketStatus.DONE) {
+            applicationEventPublisher.publishEvent(new TicketMovedToDoneEvent(
+                    organizationId, ticket.getId(), user.getId()));
+        }
         if (!addedAssigneeIds.isEmpty()) {
             publishAssigneesAdded(ticket, organizationId, user, addedAssigneeIds);
         }
@@ -467,10 +490,47 @@ public class TicketServiceImpl implements TicketService {
 
         // Validate ticket exists and delete.
         Ticket ticket = ticketValidator.ensureTicketExists(boardId, ticketId);
+        List<UUID> deletedTicketIds = new ArrayList<>();
+        collectTicketAndSubTicketIds(ticket, deletedTicketIds);
         ticketRepository.delete(ticket);
+        applicationEventPublisher.publishEvent(new TicketsDeletedEvent(organizationId, deletedTicketIds, user.getId()));
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 TicketServiceLogConstant.TICKET_DELETED, ticketId);
+    }
+
+    @Override
+    @Transactional
+    public boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,
+                                   AgentTicketStage targetStage) {
+        Set<TicketStatus> fromStatuses = AgentTicketStageMapper.toStatuses(fromStages);
+        Optional<Ticket> found = ticketRepository.findById(ticketId);
+        if (found.isEmpty() || !fromStatuses.contains(found.get().getStatus())) {
+            return false;
+        }
+        Ticket ticket = found.get();
+        TicketStatus previousStatus = ticket.getStatus();
+        ticket.setStatus(AgentTicketStageMapper.toStatus(targetStage));
+        // A top-level backlog ticket stays TODO, whatever the run does.
+        ticketStatusNormalizer.normalizeBacklogStatus(ticket);
+        if (ticket.getStatus() == previousStatus) {
+            return false;
+        }
+        ticketRepository.save(ticket);
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, TicketServiceLogConstant.TICKET_MOVED_FOR_AGENT_RUN,
+                ticketId, agentUserId, previousStatus, ticket.getStatus());
+        return true;
+    }
+
+    /**
+     * Collects the ticket's id and those of its live sub-tickets at every depth, which its delete takes
+     * along.
+     */
+    private static void collectTicketAndSubTicketIds(Ticket ticket, List<UUID> ids) {
+        ids.add(ticket.getId());
+        for (Ticket subTicket : ticket.getSubTickets()) {
+            collectTicketAndSubTicketIds(subTicket, ids);
+        }
     }
 
     @Override
@@ -651,7 +711,8 @@ public class TicketServiceImpl implements TicketService {
 
     /**
      * Announces the assignees a change added, so an agent among them starts on the ticket after the
-     * commit when a person made the change. A user named twice is announced once.
+     * commit when a person made the change. A user named twice is announced once. The agents among them
+     * are told from the users the change just put on the ticket, so telling them reads nothing more.
      */
     private void publishAssigneesAdded(Ticket ticket, UUID organizationId, User actor, List<UUID> addedUserIds) {
         List<UUID> distinctIds = new ArrayList<>();
@@ -660,8 +721,16 @@ public class TicketServiceImpl implements TicketService {
                 distinctIds.add(userId);
             }
         }
-        applicationEventPublisher.publishEvent(new TicketAssigneesAddedEvent(
-                organizationId, ticket.getId(), ticket.getKey(), distinctIds, actor.getId(), actor.getKind()));
+        Set<UUID> agentAssigneeIds = ticket.getAssignees().stream()
+                .map(TicketAssignee::getUser)
+                .filter(AgentValidator::isAgent)
+                .map(User::getId)
+                .collect(Collectors.toSet());
+        List<UUID> addedAgentIds = distinctIds.stream()
+                .filter(agentAssigneeIds::contains)
+                .toList();
+        applicationEventPublisher.publishEvent(new TicketAssigneesAddedEvent(organizationId, ticket.getId(),
+                ticket.getKey(), distinctIds, addedAgentIds, actor.getId(), actor.getKind()));
     }
 
     /**

@@ -98,7 +98,7 @@ export async function pastedImageFile(uri: string): Promise<ChatLocalFile> {
   const key: string = randomUUID();
   const extension: string = pastedImageExtension(uri);
   const target = new File(Paths.cache, pastedImageName(key, extension));
-  new File(uri).copy(target);
+  await new File(uri).copy(target);
   const size: { width: number; height: number } | null = await imageSize(target.uri);
   return {
     key,
@@ -159,7 +159,7 @@ export async function pastedImageFromBase64(image: Base64Image): Promise<ChatLoc
   const key: string = randomUUID();
   const extension: string = parsed.mimeType ? (PASTED_IMAGE_EXTENSIONS[parsed.mimeType] ?? "") : "";
   const target = new File(Paths.cache, pastedImageName(key, extension));
-  target.write(parsed.base64, { encoding: "base64" });
+  await target.write(parsed.base64, { encoding: "base64" });
   const known: boolean = !!image.width && !!image.height;
   const size: { width: number; height: number } | null = known
     ? { width: image.width as number, height: image.height as number }

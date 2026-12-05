@@ -25,8 +25,11 @@ public record PlanListResponse(
         @Schema(description = "First heading of a spec or Goal line of a session plan", example = "04 Kaya plans")
         String title,
 
-        @Schema(description = "Repository-relative path of a spec; null for a session plan", nullable = true, example = "docs/private/plans/kaya/04_KAYA_PLANS.md")
+        @Schema(description = "Repository-relative path of a spec; null for a session or agent plan", nullable = true, example = "docs/private/plans/kaya/04_KAYA_PLANS.md")
         String path,
+
+        @Schema(description = "Ticket of an agent plan; null for the other kinds", nullable = true, example = "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d")
+        UUID ticketId,
 
         @Schema(description = "The repository")
         PlanReferenceResponse repository,

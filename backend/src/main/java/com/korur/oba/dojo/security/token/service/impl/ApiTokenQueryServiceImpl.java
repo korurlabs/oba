@@ -86,6 +86,11 @@ public class ApiTokenQueryServiceImpl implements ApiTokenQueryService {
         return apiTokenRepository.findByKindAndSubjectIdInAndRevokedAtIsNull(kind, subjectIds);
     }
 
+    @Override
+    public List<ApiToken> findLiveOfAgentsEndingBetween(Instant after, Instant until) {
+        return apiTokenRepository.findLiveOfAgentsEndingBetween(after, until);
+    }
+
     private UnauthorizedException invalidToken() {
         return new UnauthorizedException(ExceptionSecurityError.UNAUTHORIZED);
     }

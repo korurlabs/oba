@@ -69,6 +69,22 @@ describe("outreachFieldErrors", () => {
     });
   });
 
+  test.each([
+    ["OTK_VAL_018", "t:errors.signatureNotUsable"],
+    ["OTK_VAL_019", "t:errors.signatureLanguageMismatch"],
+    ["DOC_NOT_001", "t:errors.signatureNotFound"],
+  ])("a refused signature (%s) is put on the signature field", (code, text) => {
+    expect(outreachFieldErrors(apiError(code, { signatureTemplateId: "s-1" }), t)).toEqual({
+      signatureTemplateId: text,
+    });
+  });
+
+  test("a signature on a call is shown on the signature field", () => {
+    expect(
+      outreachFieldErrors(apiError("GEN_VAL_001", { signatureTemplateId: "Not for calls" }), t)
+    ).toEqual({ signatureTemplateId: "Not for calls" });
+  });
+
   test("any other error names no field", () => {
     expect(outreachFieldErrors(apiError("OTK_STA_011"), t)).toEqual({});
     expect(outreachFieldErrors(new Error("x"), t)).toEqual({});

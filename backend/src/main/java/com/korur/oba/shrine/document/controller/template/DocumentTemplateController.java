@@ -104,8 +104,6 @@ public class DocumentTemplateController {
      * entity are optional filters. The legal entity filter keeps the templates that legal
      * entity may use: its own and those without a legal entity. The items carry no content and no file URLs; the detail does.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; unused here, the
-     *                       access check already ran
      * @param organizationId the organization from the X-Organization-ID header
      * @param request        the one-based page, the page size and the optional search, type, language and
      *                       legal entity
@@ -128,7 +126,6 @@ public class DocumentTemplateController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<DocumentTemplateListResponse>>> listDocumentTemplates(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject DocumentTemplateQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -201,8 +198,6 @@ public class DocumentTemplateController {
      * are short-lived, read-only signed URLs of the private blob container, so the client
      * opens them at once and asks again later rather than storing them.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; unused here, the
-     *                       access check already ran
      * @param organizationId the organization from the X-Organization-ID header
      * @param templateId     the template to read
      * @return 200 with the {@link DocumentTemplateDetailResponse}
@@ -225,7 +220,6 @@ public class DocumentTemplateController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<DocumentTemplateDetailResponse>> getDocumentTemplate(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID templateId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -258,6 +252,9 @@ public class DocumentTemplateController {
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
      *         (DOC_STA_001) when another template of the organization has the name in the language
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
+     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_TYPE_LOCKED}
+     *         (DOC_STA_002) when the template has files and the type would change into or out of SIGNATURE
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.legalentity.exception.ExceptionDomainLegalEntityError#NOT_LEGAL_ENTITY_FOUND}
      *         (LGE_NOT_001) when the legal entity is not one of the organization
@@ -266,7 +263,8 @@ public class DocumentTemplateController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update document template",
             description = "Replaces the type, name, language and legal entity of a template; the files stay. A "
-                    + "null legalEntityId clears it. Organization admins and owners only.")
+                    + "null legalEntityId clears it. A template with files can not change into or out of SIGNATURE. "
+                    + "Organization admins and owners only.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -275,7 +273,8 @@ public class DocumentTemplateController {
             @ApiResponse(responseCode = "404", description = "Template not found or of another organization "
                     + "(DOC_NOT_001), or legal entity not found or of another organization (LGE_NOT_001)"),
             @ApiResponse(responseCode = "409", description = "Another template of the organization has this name in "
-                    + "this language, case ignored (DOC_STA_001)"),
+                    + "this language, case ignored (DOC_STA_001), or the template has files and the type would "
+                    + "change into or out of SIGNATURE (DOC_STA_002)"),
             @ApiResponse(responseCode = "422", description = "Invalid request body (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -302,21 +301,26 @@ public class DocumentTemplateController {
      * Delegates to {@link DocumentTemplateService#replaceFiles}, which uploads the new blobs,
      * points the template at them and only then deletes the old blobs, because Blob Storage
      * is outside the database transaction. Both parts are required, so the PDF always
-     * matches its HTML. A missing part is refused by Spring before the method runs (400);
-     * files above the multipart limit are refused before it too (413).
+     * matches its HTML, except for a SIGNATURE template, whose PDF part is optional and whose
+     * HTML is reduced to its signature table and checked. The service checks the PDF part,
+     * because only it knows the template's type. A missing HTML part is refused by Spring
+     * before the method runs (400); files above the multipart limit are refused before it too
+     * (413).
      *
      * @param user           the authenticated user, resolved by {@link GetUser}, recorded as last editor
      * @param organizationId the organization from the X-Organization-ID header
      * @param templateId     the template whose files are replaced
      * @param html           the HTML part, declared as text/html
-     * @param pdf            the PDF part, declared as application/pdf
+     * @param pdf            the PDF part, declared as application/pdf; may be left out for a SIGNATURE template
      * @return 200 with the updated {@link DocumentTemplateDetailResponse} and signed URLs of the new files
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
-     *         (DOC_VAL_001) when a part is empty or not an HTML or PDF file
+     *         (DOC_VAL_001) when a part is empty or not an HTML or PDF file, or
+     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
+     *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD}
      *         (AZR_UPS_001) when a file can not be uploaded
@@ -325,8 +329,11 @@ public class DocumentTemplateController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Replace document template files",
             description = "Multipart: part 'html' is the HTML file (Content-Type text/html), part 'pdf' the PDF "
-                    + "rendered from it (Content-Type application/pdf); both are required. The old files are "
-                    + "deleted. Organization admins and owners only.")
+                    + "rendered from it (Content-Type application/pdf); both are required, except that a SIGNATURE "
+                    + "template may leave out the pdf part. The HTML of a SIGNATURE template is reduced to its "
+                    + "<table id=\"signature\"> element, which may hold no script, iframe, object, embed, form, "
+                    + "event attribute, CSS @import or link other than http, https, mailto, tel and base64 PNG, JPEG "
+                    + "or GIF data URLs. The old files are deleted. Organization admins and owners only.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or a "
@@ -336,8 +343,9 @@ public class DocumentTemplateController {
             @ApiResponse(responseCode = "404", description = "Template not found or of another organization "
                     + "(DOC_NOT_001)"),
             @ApiResponse(responseCode = "413", description = "Files exceed the upload limit"),
-            @ApiResponse(responseCode = "422", description = "A part is empty or not an HTML or PDF file "
-                    + "(DOC_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "A part is empty or not an HTML or PDF file, or the pdf "
+                    + "part is missing for a template other than SIGNATURE (DOC_VAL_001), or the HTML of a SIGNATURE "
+                    + "template has no signature table (DOC_VAL_005)"),
             @ApiResponse(responseCode = "500", description = "Internal server error, among them a failed upload "
                     + "to the file store (AZR_UPS_001)")
     })
@@ -346,7 +354,7 @@ public class DocumentTemplateController {
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID templateId,
             @RequestPart(DocumentFileConstant.PART_HTML) MultipartFile html,
-            @RequestPart(DocumentFileConstant.PART_PDF) MultipartFile pdf) {
+            @RequestPart(value = DocumentFileConstant.PART_PDF, required = false) MultipartFile pdf) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 DocumentTemplateControllerLogConstant.TEMPLATE_FILES_REQUEST);
 
@@ -365,8 +373,6 @@ public class DocumentTemplateController {
      * Delegates to {@link DocumentTemplateService#delete}. Attachments copied from the template
      * stay with their own content and blob.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; unused here, the
-     *                       access check already ran
      * @param organizationId the organization from the X-Organization-ID header
      * @param templateId     the template to delete
      * @return 200 with no data
@@ -389,7 +395,6 @@ public class DocumentTemplateController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteDocumentTemplate(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID templateId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,

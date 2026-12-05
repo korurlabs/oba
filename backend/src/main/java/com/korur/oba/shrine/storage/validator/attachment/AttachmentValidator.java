@@ -126,7 +126,6 @@ public class AttachmentValidator {
      * Attachments stored without a hash never match.
      *
      * @param organizationId the organization of the request, whose attachments are compared
-     * @param file the file being validated; only used for logging context
      * @param request the parent-entity coordinates and original file name
      * @param hash the SHA-256 hex digest of the file content
      * @param seenHashesInBatch mutable set of hashes already validated in
@@ -138,8 +137,8 @@ public class AttachmentValidator {
      *         an attachment of the same parent for a type whose content is
      *         unique per entity
      */
-    public void ensureFileNotDuplicate(UUID organizationId, MultipartFile file, AttachmentCreateRequest request,
-                                       String hash, Set<String> seenHashesInBatch) {
+    public void ensureFileNotDuplicate(UUID organizationId, AttachmentCreateRequest request, String hash,
+                                       Set<String> seenHashesInBatch) {
         // In-batch check first: caller seeds an empty set and reuses it for the whole
         // request, so a hit here means two files in the same multipart upload share
         // identical content. The DB check below cannot detect this — neither row has

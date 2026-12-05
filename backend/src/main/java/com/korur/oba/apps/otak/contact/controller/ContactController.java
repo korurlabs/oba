@@ -87,8 +87,6 @@ public class ContactController {
      * Delegates to {@link ContactQueryService#list}; the order is fixed in the service and
      * not taken from the request.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; the access
-     *                       check has already run, the method itself does not read it
      * @param organizationId the organization from the X-Organization-ID header
      * @param relationId     the relation identifier
      * @return 200 with the contacts, empty when the relation has none
@@ -110,7 +108,6 @@ public class ContactController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ContactListResponse>>> listContacts(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID relationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ContactControllerLogConstant.CONTACT_LIST_REQUEST);
@@ -188,8 +185,6 @@ public class ContactController {
      * Delegates to {@link ContactService#update} after Bean Validation of
      * {@link ContactUpdateRequest}.
      *
-     * @param user           the authenticated user; the access check has already run, the
-     *                       method itself does not read it
      * @param organizationId the organization from the X-Organization-ID header
      * @param relationId     the relation identifier
      * @param contactId      the contact identifier
@@ -231,7 +226,6 @@ public class ContactController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ContactDetailResponse>> updateContact(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID relationId,
             @PathVariable UUID contactId,
@@ -252,8 +246,6 @@ public class ContactController {
      *
      * Delegates to {@link ContactService#delete}.
      *
-     * @param user           the authenticated user; the access check has already run, the
-     *                       method itself does not read it
      * @param organizationId the organization from the X-Organization-ID header
      * @param relationId     the relation identifier
      * @param contactId      the contact identifier
@@ -278,7 +270,6 @@ public class ContactController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteContact(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID relationId,
             @PathVariable UUID contactId) {

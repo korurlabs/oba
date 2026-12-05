@@ -104,7 +104,7 @@ public class AlertRouteServiceImpl implements AlertRouteService {
 
     @Override
     @Transactional
-    public void deleteAlertRoute(User user, UUID organizationId, UUID routeId) {
+    public void deleteAlertRoute(UUID organizationId, UUID routeId) {
         AlertRouteBoardProjection alertRoute = alertRouteValidator.ensureAlertRouteRowExists(organizationId, routeId);
 
         alertRouteRepository.deleteRouteById(organizationId, routeId);

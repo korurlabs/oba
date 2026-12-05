@@ -28,6 +28,15 @@ func NewIngest(baseURL string, token TokenFunc) *Client {
 	}
 }
 
+// NewIngestProxied is the ingest client of a cloud run: it sends no Authorization header, and the
+// egress proxy adds the environment's network secret (see NewProxied). It follows no redirect
+// either, so a session is only ever sent to the Kaya host the run chose.
+func NewIngestProxied(baseURL string) *Client {
+	c := NewIngest(baseURL, nil)
+	c.proxied = true
+	return c
+}
+
 // PostIngestBatch sends one session batch, already encoded, to POST /kaya/ingest/batches. Only a 200
 // is an acceptance: it returns the data of the answer, nil when the body holds none or is not
 // the JSON envelope. Every other status is an *APIError with the code and values Kaya gave. Any
@@ -38,11 +47,9 @@ func (c *Client) PostIngestBatch(ctx context.Context, body []byte) (json.RawMess
 	if err != nil {
 		return nil, fmt.Errorf("build the request to %s: %w", path, err)
 	}
-	token, err := c.token(ctx)
-	if err != nil {
+	if err := c.authorize(ctx, req); err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := c.http.Do(req)
@@ -63,7 +70,7 @@ func (c *Client) PostIngestBatch(ctx context.Context, body []byte) (json.RawMess
 			apiErr.Message = env.Error.Message
 			apiErr.ErrorValues = env.Error.ErrorValues
 		}
-		return nil, apiErr
+		return nil, c.refusal(apiErr)
 	}
 	if decodeErr != nil || len(env.Data) == 0 || string(env.Data) == "null" {
 		// rule-10-no-op -- reason: Kaya stored the batch (200); an answer without readable data only means the caller acknowledges what it sent instead of what Kaya counted.

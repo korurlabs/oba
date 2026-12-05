@@ -1,7 +1,6 @@
-import { useIsFocused } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Haptics from "expo-haptics";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronDown, Ellipsis, EllipsisVertical, Lock, Search } from "lucide-react-native";
 import * as React from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -34,6 +33,7 @@ import {
 import { ConnectionBanner } from "@/components/chat/ConnectionBanner";
 import { useChatChannelMenu } from "@/components/chat/useChatChannelMenu";
 import { useKeyboardOverlap } from "@/components/chat/useKeyboardOverlap";
+import { ChatReadReceiptsProvider } from "@/components/chat/ChatReadReceipts";
 import { ActionSheet, type ActionSheetAction } from "@/components/kazan/ActionSheet";
 import { EmptyState } from "@/components/kazan/EmptyState";
 import { BAR_TITLE_MAX_FONT_SCALE } from "@/components/kazan/stackHeader";
@@ -321,6 +321,12 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     [meId, role, router]
   );
 
+  // Stable, so the memoized rows do not render again on every typing or presence signal.
+  const onOpenAuthor = React.useCallback(
+    (userId: string) => router.push({ pathname: "/chat/user", params: { userId } }),
+    [router]
+  );
+
   const onOpenAttachment = React.useCallback(
     (message: ChatMessageResponse, attachment: ChatAttachmentResponse) => {
       router.push({
@@ -434,22 +440,25 @@ export function ChatChannelScreen({ share = null }: ChatChannelScreenProps) {
     >
       {header}
       <ConnectionBanner />
-      <ChatMessageList
-        key={channelId}
-        channelId={channelId}
-        unreadMarker={unreadMarker}
-        newMessageCount={newMessageCount}
-        clearNewMessageCount={clearNewMessageCount}
-        onLongPress={share ? undefined : onLongPress}
-        onSwipeReply={canReact ? onSwipeReply : undefined}
-        onReactionPress={canReact ? onReactionPress : undefined}
-        onOpenThread={share ? undefined : onOpenThread}
-        onOpenAttachment={share ? undefined : onOpenAttachment}
-        outboxText={outboxText}
-        jumpTo={jumpTarget}
-        onJumpHandled={onJumpHandled}
-        goneExpected={channelMenu.goneExpected}
-      />
+      <ChatReadReceiptsProvider channelId={channelId} threadId={null} meId={meId}>
+        <ChatMessageList
+          key={channelId}
+          channelId={channelId}
+          unreadMarker={unreadMarker}
+          newMessageCount={newMessageCount}
+          clearNewMessageCount={clearNewMessageCount}
+          onLongPress={share ? undefined : onLongPress}
+          onSwipeReply={canReact ? onSwipeReply : undefined}
+          onReactionPress={canReact ? onReactionPress : undefined}
+          onOpenThread={share ? undefined : onOpenThread}
+          onOpenAttachment={share ? undefined : onOpenAttachment}
+          onOpenAuthor={share ? undefined : onOpenAuthor}
+          outboxText={outboxText}
+          jumpTo={jumpTarget}
+          onJumpHandled={onJumpHandled}
+          goneExpected={channelMenu.goneExpected}
+        />
+      </ChatReadReceiptsProvider>
       <TypingLine names={typingNames} />
       {/* Under the tab bar on iOS the composer needs the safe area; above the keyboard it does not. */}
       <SafeAreaView edges={overlap > 0 ? [] : ["bottom"]}>

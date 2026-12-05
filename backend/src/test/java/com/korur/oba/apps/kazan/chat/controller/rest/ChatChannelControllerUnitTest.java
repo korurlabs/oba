@@ -30,6 +30,7 @@ import com.korur.oba.apps.kazan.chat.enums.ChatChannelVisibility;
 import com.korur.oba.apps.kazan.chat.mock_data.ChatMocks;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelQueryService;
 import com.korur.oba.apps.kazan.chat.service.ChatChannelService;
+import com.korur.oba.apps.kazan.chat.service.ChatMessageQueryService;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.dto.CustomResponse;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -43,6 +44,8 @@ class ChatChannelControllerUnitTest {
     private ChatChannelService chatChannelService;
     @Mock
     private ChatChannelQueryService chatChannelQueryService;
+    @Mock
+    private ChatMessageQueryService chatMessageQueryService;
 
     private ChatChannelController controller;
 
@@ -55,7 +58,8 @@ class ChatChannelControllerUnitTest {
 
     @BeforeEach
     void setUp() {
-        controller = new ChatChannelController(chatChannelService, chatChannelQueryService, new LoggingService());
+        controller = new ChatChannelController(chatChannelService, chatChannelQueryService, chatMessageQueryService,
+                new LoggingService());
     }
 
     @Test

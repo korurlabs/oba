@@ -14,14 +14,20 @@ import com.korur.oba.connect.github.enums.GithubPullRequestState;
  * One pull request with its branches, read when a member selects it and again when the share is
  * sent, so the shared facts always come from GitHub.
  *
- * @param number      the pull request number within its repository
- * @param title       the title as GitHub holds it, not shortened
- * @param state       the state, with draft and merged told apart
- * @param authorLogin the login of the account that opened it
- * @param updatedAt   when it last changed
- * @param url         "https://github.com/{fullName}/pull/{number}", built, never taken from GitHub
- * @param headRef     the branch with the changes
- * @param baseRef     the branch it merges into
+ * @param number         the pull request number within its repository
+ * @param title          the title as GitHub holds it, not shortened
+ * @param state          the state, with draft and merged told apart
+ * @param authorLogin    the login of the account that opened it
+ * @param updatedAt      when it last changed
+ * @param url            "https://github.com/{fullName}/pull/{number}", built, never taken from GitHub
+ * @param headRef        the branch with the changes
+ * @param baseRef        the branch it merges into
+ * @param headSha        the commit the head branch points at, which an approval is bound to
+ * @param headRepository the "owner/name" of the repository the head branch is in, which differs from the
+ *                       pull request's own repository for a pull request from a fork; null when GitHub no
+ *                       longer has that repository, as for a deleted fork
+ * @param mergeable      whether GitHub can merge the head into the base without conflicts; null when it
+ *                       did not say, which it does while it still computes the answer after a push
  */
 public record GithubPullRequestPayload(
         int number,
@@ -31,6 +37,9 @@ public record GithubPullRequestPayload(
         Instant updatedAt,
         String url,
         String headRef,
-        String baseRef
+        String baseRef,
+        String headSha,
+        String headRepository,
+        Boolean mergeable
 ) {
 }

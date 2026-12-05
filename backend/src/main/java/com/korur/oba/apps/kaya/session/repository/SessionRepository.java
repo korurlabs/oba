@@ -22,6 +22,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.session.dto.projection.SessionCountProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionMachineUserProjection;
+import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionSubscriptionProjection;
 import com.korur.oba.apps.kaya.session.entity.Session;
 
@@ -61,6 +62,95 @@ public interface SessionRepository extends JpaRepository<Session, UUID>, JpaSpec
     Optional<Session> findByOrganizationIdAndSessionId(UUID organizationId, String sessionId);
 
     List<Session> findByOrganizationIdAndSessionIdIn(UUID organizationId, Collection<String> sessionIds);
+
+    /**
+     * Finds the sessions of the given users that a Claude Code session on the web recorded under one of
+     * the given ids. The recorder writes that id only into the SessionStart event, so each session is
+     * matched by its first SessionStart event, which the (session_id, seq) key reaches in a step or two;
+     * the other events of a session are never read. One id may have been recorded by more than one session
+     * of a user, for example after a /clear on the web, so the earliest started one stands for it.
+     *
+     * @param organizationId   the organization the sessions belong to
+     * @param userIds          the users whose sessions are matched, not empty
+     * @param remoteSessionIds the ids of sessions on the web, not empty
+     * @return at most one row per user and id of a session on the web
+     */
+    @Query(value = """
+            SELECT DISTINCT ON (c.user_id, e.remote_session_id)
+                   c.session_id AS sessionId, c.user_id AS userId, e.remote_session_id AS remoteSessionId
+            FROM kaya.sessions c
+            CROSS JOIN LATERAL (SELECT ev.payload ->> 'remote_session_id' AS remote_session_id
+                                FROM kaya.session_events ev
+                                WHERE ev.session_id = c.id
+                                  AND ev.event = 'SessionStart'
+                                ORDER BY ev.seq
+                                LIMIT 1) e
+            WHERE c.organization_id = :organizationId
+              AND c.user_id IN (:userIds)
+              AND e.remote_session_id IN (:remoteSessionIds)
+            ORDER BY c.user_id, e.remote_session_id, c.started_at, c.id
+            """, nativeQuery = true)
+    List<SessionRemoteLinkProjection> findRemoteLinks(@Param("organizationId") UUID organizationId,
+            @Param("userIds") Collection<UUID> userIds,
+            @Param("remoteSessionIds") Collection<String> remoteSessionIds);
+
+    /**
+     * Finds the id of the session on the web that one session recorded, from its first SessionStart event,
+     * the event {@link #findRemoteLinks} matches on.
+     *
+     * @param organizationId the organization the session belongs to
+     * @param sessionId      the Claude Code session id
+     * @return the session with its user and the id of its session on the web; empty for a session that did
+     *         not run on the web or is unknown
+     */
+    @Query(value = """
+            SELECT c.session_id AS sessionId, c.user_id AS userId, e.remote_session_id AS remoteSessionId
+            FROM kaya.sessions c
+            CROSS JOIN LATERAL (SELECT ev.payload ->> 'remote_session_id' AS remote_session_id
+                                FROM kaya.session_events ev
+                                WHERE ev.session_id = c.id
+                                  AND ev.event = 'SessionStart'
+                                ORDER BY ev.seq
+                                LIMIT 1) e
+            WHERE c.organization_id = :organizationId
+              AND c.session_id = :sessionId
+              AND e.remote_session_id IS NOT NULL
+            """, nativeQuery = true)
+    Optional<SessionRemoteLinkProjection> findRemoteLink(@Param("organizationId") UUID organizationId,
+            @Param("sessionId") String sessionId);
+
+    /**
+     * Finds the sessions that wait for their user: the last turn of the main session ended and nobody has
+     * answered, and the session did not end. This is the rule of the waiting banner on the session page:
+     * a Stop of the main session makes it idle; a prompt, a prompt expansion or a tool call of the main
+     * session makes it busy again; a Stop or tool call of a subagent changes nothing. Only events of those
+     * kinds are read, newest first, so each session is decided by the first one found.
+     *
+     * @param organizationId the organization the sessions belong to
+     * @param sessionIds     the Claude Code session ids, not empty
+     * @return the Claude Code session ids of the sessions that wait
+     */
+    @Query(value = """
+            SELECT c.session_id
+            FROM kaya.sessions c
+            CROSS JOIN LATERAL (SELECT ev.event
+                                FROM kaya.session_events ev
+                                WHERE ev.session_id = c.id
+                                  AND (ev.event IN ('UserPromptSubmit', 'UserPromptExpansion')
+                                       OR (ev.event IN ('Stop', 'PreToolUse') AND COALESCE(ev.agent_id, '') = ''))
+                                ORDER BY ev.seq DESC
+                                LIMIT 1) last_turn
+            WHERE c.organization_id = :organizationId
+              AND c.session_id IN (:sessionIds)
+              AND NOT c.ended
+              AND last_turn.event = 'Stop'
+              AND NOT EXISTS (SELECT 1
+                              FROM kaya.session_events ended
+                              WHERE ended.session_id = c.id
+                                AND ended.event = 'SessionEnd')
+            """, nativeQuery = true)
+    List<String> findWaitingSessionIds(@Param("organizationId") UUID organizationId,
+            @Param("sessionIds") Collection<String> sessionIds);
 
     /**
      * Counts the sessions of each given user and finds the last event of the newest one.

@@ -36,6 +36,7 @@ const valid: OutreachFormValues = {
   subject: "Hello from Korur",
   body: "Dear reader,\n\nWe would like to meet.",
   language: "NL",
+  signatureTemplateId: "",
 };
 
 // Field for field the OutreachDetailResponse of the API.
@@ -56,6 +57,7 @@ const detail: OutreachDetail = {
     subject: "Hello from Korur",
     body: "Dear reader,\n\nWe would like to meet.",
     language: "NL",
+    signatureTemplateId: null,
   },
   updatedAt: "2026-11-09T09:30:00Z",
   createdAt: "2026-11-09T09:00:00Z",
@@ -145,6 +147,7 @@ describe("request schemas", () => {
       title: "Intro",
       type: "MAIL",
       campaignId: null,
+      signatureTemplateId: null,
     };
     expect(
       outreachRequestSchema.safeParse({ ...base, mailTemplateId: "t-1", mail: null }).success
@@ -201,7 +204,31 @@ describe("form mapping", () => {
       title: "Intro security check",
       mail: { subject: valid.subject, body: valid.body, language: "NL" },
       campaignId: null,
+      signatureTemplateId: null,
     });
+  });
+
+  test("an edit sends the stored signature back, so the mail keeps it", () => {
+    const signed = outreachDetailSchema.parse({
+      ...detail,
+      mail: { ...detail.mail, signatureTemplateId: "signature-1" },
+    });
+    const values = outreachToFormValues(signed);
+    expect(values.signatureTemplateId).toBe("signature-1");
+    expect(toOutreachUpdateRequest(values, "MAIL").signatureTemplateId).toBe("signature-1");
+  });
+
+  test("a signature cleared in the form is sent as null", () => {
+    expect(
+      toOutreachUpdateRequest({ ...valid, signatureTemplateId: "" }, "MAIL").signatureTemplateId
+    ).toBeNull();
+  });
+
+  test("a call never sends a signature, which the server refuses on that channel", () => {
+    expect(
+      toOutreachUpdateRequest({ ...valid, signatureTemplateId: "signature-1" }, "CALL")
+        .signatureTemplateId
+    ).toBeNull();
   });
 
   test("an edit sends the stored campaign back, so the link is kept", () => {
@@ -230,6 +257,7 @@ describe("form mapping", () => {
       title: "Intro security check",
       mail: null,
       campaignId: null,
+      signatureTemplateId: null,
     });
   });
 

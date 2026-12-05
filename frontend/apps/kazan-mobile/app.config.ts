@@ -28,12 +28,16 @@ const kazanWebHost: string | null =
   null;
 
 /**
- * True for a development build. The development profile of eas.json sets
- * `NODE_ENV` to development, and the preview and production profiles to
- * production; locally, `expo prebuild` and a Debug `expo run:ios` default it
- * to development and a Release one to production.
+ * True for a development build. On EAS the build profile decides, because EAS
+ * sets `NODE_ENV` to production for every profile, the development one
+ * included. Locally no profile is set, and `NODE_ENV` decides: `expo prebuild`
+ * and a Debug `expo run:ios` default it to development, a Release one to
+ * production.
  */
-const isDevelopmentBuild: boolean = process.env.NODE_ENV === "development";
+const isDevelopmentBuild: boolean =
+  process.env.EAS_BUILD_PROFILE !== undefined
+    ? process.env.EAS_BUILD_PROFILE === "development"
+    : process.env.NODE_ENV === "development";
 
 /**
  * App Transport Security of a development build: plain http to `localhost`
@@ -72,12 +76,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   // Light, dark or system, chosen in Account > Settings; system by default.
   userInterfaceStyle: "automatic",
   platforms: ["ios", "android"],
-  splash: {
-    image: "./assets/korur-mark.png",
-    resizeMode: "contain",
-    // The light `screen` token, the ground of the first screens.
-    backgroundColor: "#fafafa",
-  },
   ios: {
     // Phones only: the design has no tablet layouts.
     supportsTablet: false,
@@ -122,6 +120,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     "expo-router",
+    [
+      "expo-splash-screen",
+      {
+        image: "./assets/korur-mark.png",
+        resizeMode: "contain",
+        // The light `screen` token, the ground of the first screens.
+        backgroundColor: "#fafafa",
+      },
+    ],
     "expo-localization",
     "expo-font",
     // Tokens and the active organization live in the Keychain and the Keystore.

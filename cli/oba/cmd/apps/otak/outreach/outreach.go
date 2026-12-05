@@ -1,5 +1,5 @@
 // Package outreach builds oba otak outreach: prepare reach-outs to a contact of a relation, list
-// them and record a WhatsApp message or a call as done.
+// them, send a mail from a mail sender and record a WhatsApp message or a call as done.
 package outreach
 
 import (
@@ -21,8 +21,8 @@ mail address of a MAIL and the phone of a WHATSAPP or CALL; SENT is "done" for t
 	outreachCreateHelp = `Prepares one reach-out to one contact of a relation and stores it as a DRAFT. Nothing is
 sent. --type is the channel: mail, whatsapp or call.
 
-A MAIL is sent from the lead page in the Otak web app, where you choose the mailbox. Its mail
-comes from exactly one of:
+A MAIL is sent with 'oba otak outreach send <outreachId> --sender <mailAddress>' ('oba otak
+mail-sender list' lists the senders). Its mail comes from exactly one of:
   --template <mailTemplateId>  a mail template ('oba otak mail-template list'); the API copies
                                it into the outreach's own mail
   --mail-file <file.md>        a mail written for this outreach: the subject on the first line,
@@ -32,6 +32,13 @@ comes from exactly one of:
 or give a comma list. 'oba document template list' lists the ids. Add other files after create
 with 'oba otak attachment add --outreach <outreachId> --file <path>'.
 
+--signature puts a mail signature under the body when the mail is sent. It must be a SIGNATURE
+document template with its HTML uploaded (OTK_VAL_018 otherwise) in the mail's language: the
+--lang of --mail-file (NL without it), or the language of the --template mail template (OTK_VAL_019
+otherwise). List them with 'oba document template list --type signature --language <lang>';
+make one with 'oba document template create --type signature'. The signature is read at send
+time, so a corrected template reaches every later send.
+
 --campaign links the outreach to a campaign ('oba otak campaign list'), on any channel.
 
 A WHATSAPP or CALL happens outside Oba and takes none of these flags; record it as done with
@@ -39,12 +46,13 @@ A WHATSAPP or CALL happens outside Oba and takes none of these flags; record it 
 contacts.
 
   oba otak outreach create --relation <relationId> --contact <contactId> --type mail \
-    --title "First contact" --template <mailTemplateId> --attach <documentTemplateId>
+    --title "First contact" --template <mailTemplateId> --attach <documentTemplateId> \
+    --signature <signatureTemplateId>
   oba otak outreach create --relation <relationId> --contact <contactId> --type call \
     --title "Intro call"`
 	outreachCompleteHelp = `Records a DRAFT WHATSAPP or CALL outreach as done: it becomes SENT, now, to the contact's
-phone. A MAIL is sent from the Otak web app instead (OTK_VAL_014); an outreach already done is
-refused with OTK_STA_011, and a contact without a phone with OTK_VAL_015.
+phone. A MAIL is sent with 'oba otak outreach send' instead (OTK_VAL_014); an outreach already
+done is refused with OTK_STA_011, and a contact without a phone with OTK_VAL_015.
 
   oba otak outreach complete <outreachId>`
 )
@@ -53,7 +61,7 @@ refused with OTK_STA_011, and a contact without a phone with OTK_VAL_015.
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "outreach",
-		Short: "Prepare, list and complete reach-outs to the contacts of a relation",
+		Short: "Prepare, list, send and complete reach-outs to the contacts of a relation",
 	}
 
 	var listRelation, listStatus, listCampaign string
@@ -82,6 +90,7 @@ func NewCmd() *cobra.Command {
 			in.ContactID = strings.TrimSpace(in.ContactID)
 			in.TemplateID = strings.TrimSpace(in.TemplateID)
 			in.Type = strings.TrimSpace(in.Type)
+			in.SignatureTemplateID = strings.TrimSpace(in.SignatureTemplateID)
 			return runOutreachCreate(cmd, in)
 		},
 	}
@@ -94,6 +103,8 @@ func NewCmd() *cobra.Command {
 	createCmd.Flags().StringVar(&create.Language, "lang", "", "the language of --mail-file: nl, tr, en or us (English)")
 	createCmd.Flags().StringSliceVar(&create.DocumentTemplateIDs, "attach", nil,
 		"a document template whose PDF to attach; repeat it or give a comma list (MAIL only)")
+	createCmd.Flags().StringVar(&create.SignatureTemplateID, "signature", "",
+		"a SIGNATURE document template in the mail's language to put under the body (MAIL only)")
 	createCmd.Flags().StringVar(&create.CampaignID, "campaign", "", "the campaign to link the outreach to")
 	for _, name := range []string{"relation", "contact", "title", "type"} {
 		_ = createCmd.MarkFlagRequired(name)
@@ -109,7 +120,7 @@ func NewCmd() *cobra.Command {
 		},
 	}
 
-	cmd.AddCommand(listCmd, createCmd, completeCmd)
+	cmd.AddCommand(listCmd, createCmd, newSendCmd(), completeCmd)
 	return cmd
 }
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/jsonedit"
@@ -60,11 +61,177 @@ var recordEvents = []struct{ Event, Matcher string }{
 	{Event: "SessionEnd"},
 }
 
+// CloudObaPath is where the setup script of a Claude Code cloud environment installs oba. The
+// cloud hook entries name this fixed path, so an oba upgrade leaves the settings unchanged.
+const CloudObaPath = "/usr/local/bin/oba"
+
+// CloudMarkerPath is the file the setup script of a cloud environment writes last, after oba and
+// the git hooks are in place. A cloud hook entry runs oba only where it exists, so the same
+// entries do nothing on a laptop, where the drop-in registers Kaya's hooks.
+const CloudMarkerPath = "/etc/oba-kaya/cloud"
+
+// cloudRecordTimeouts are the record hook timeouts in seconds of a cloud environment at Stop and
+// SessionEnd. At these events the record hook of a cloud run reads the branch with git, queues the
+// event and then waits while the session's queue is sent to Kaya, for at most 20 seconds at Stop
+// and 1 second at SessionEnd, because the environment can be reclaimed with the last events
+// unsent. Stop gets 25 seconds instead of recordTimeout, so the hook can wait out its 20 seconds
+// before Claude Code ends it. SessionEnd has the 5 seconds of recordTimeout,
+// named here so that they stay when recordTimeout changes: Claude Code gives the SessionEnd hooks
+// together 1.5 seconds unless one of them sets a longer timeout, so this value is the most the end
+// of a session waits for the record hook.
+var cloudRecordTimeouts = map[string]int{"Stop": 25, "SessionEnd": 5}
+
+// cloudStopEvents are the events at which exit status 2 of a hook keeps Claude or a subagent from
+// stopping and continues the conversation. A cloud session runs unattended, so blocking its end
+// would keep it running and spending although no retry brings a missing oba back. SessionEnd is
+// not one of them: status 2 there blocks nothing and only shows stderr.
+var cloudStopEvents = map[string]bool{"Stop": true, "SubagentStop": true}
+
+// cloudBlockOnFailureEvents are the events at which a cloud hook entry that fails blocks the
+// action, as exit status 2 does there: the tool call, the prompt, or the expansion of a typed
+// command. Claude Code otherwise treats a hook that crashes, times out or cannot start as a
+// non-blocking error, and an unattended cloud session would act without Kaya's hooks and go
+// unrecorded. The other events of the entries cannot be blocked, except Stop and SubagentStop,
+// where blocking would keep the session running and Claude Code ignores onFailure. Only the cloud
+// policy sets it, because only a cloud environment's setup script installs that drop-in. The
+// server-managed settings reach every member's laptop too, where an entry is meant to do nothing:
+// a laptop whose shell cannot run it, as PowerShell runs it on Windows without Git Bash, would
+// then have every prompt blocked.
+var cloudBlockOnFailureEvents = map[string]bool{"PreToolUse": true, "UserPromptSubmit": true, "UserPromptExpansion": true}
+
+// cloudDenyRules refuse a cloud session the commands that review or merge a pull request, change
+// a ruleset or a branch protection, start, rerun, cancel, enable or disable a GitHub Actions
+// workflow, send a repository dispatch event, change a webhook, create a repository, call the
+// GraphQL API, write a ref, a tag, a file, a release or a merge through the REST API, or force a
+// push, and every edit of agent configuration. GitHub lets the session do all of that as the
+// routine's owner. The REST writes would move a branch or create a tag past the push check, which
+// sees only git push. One rule refuses both dispatch endpoints, of a workflow and
+// of the repository, because a repository dispatch event starts every workflow that listens for
+// it. The gh api rules on repository creation also refuse a fork and a copy of a template
+// repository. GraphQL is refused as a whole because one mutation reaches each of the refused REST
+// actions. A * matches any text, spaces and slashes included, so a gh api rule holds wherever the
+// flags stand. The Bash rules match command text only, so they add depth to the limits outside
+// the session and are no seal on their own.
+// Of the Claude Code Remote server that the control plane attaches to a cloud session, only the
+// repository tools add_repo and register_repo_root are refused here, because another repository
+// attached to the session comes with push access on the routine owner's account, so the session
+// could push outside its pull request, past the push check and outside what Kaya watches. The
+// server as a whole cannot be refused: the session follows its pull request with the server's
+// subscribe_pr_activity and unsubscribe_pr_activity, and no allow rule exempts a tool from a deny.
+// The read-only check_repo_access and list_repos stay, and the pre-tool-use hook refuses the
+// server's other tools, whose names are not documented. RemoteTrigger is refused because it
+// creates, updates and runs cloud scheduled tasks, so it could rewrite the routine that starts the
+// session.
+// The Edit rules refuse the file tools, a Write included, on every turn of the session; a script
+// started from Bash can still write such a file, so a person's approval on GitHub stays the gate.
+// The last rules keep the session away from what switches Kaya off: the managed settings, the
+// marker and the oba the hooks run.
+var cloudDenyRules = slices.Concat([]string{
+	"Bash(gh api *pulls/*/reviews*)",
+	"Bash(gh api *pulls/*/merge*)",
+	"Bash(gh api *rulesets*)",
+	"Bash(gh api *branches/*/protection*)",
+	"Bash(gh api */dispatches*)",
+	"Bash(gh api *actions/workflows/*/disable*)",
+	"Bash(gh api *actions/workflows/*/enable*)",
+	"Bash(gh api *actions/runs/*/rerun*)",
+	"Bash(gh api *actions/runs/*cancel*)",
+	"Bash(gh api *actions/jobs/*/rerun*)",
+	"Bash(gh api */hooks*)",
+	"Bash(gh api *orgs/*/repos*)",
+	"Bash(gh api *user/repos*)",
+	"Bash(gh api */generate*)",
+	"Bash(gh api */forks*)",
+	"Bash(gh api *graphql*)",
+	// A ref or tag write moves any branch, a forced one included, or creates a tag that starts a
+	// release workflow; a contents write commits a file; merges and update-branch merge one branch
+	// into another; a release publishes one.
+	"Bash(gh api *git/refs*)",
+	"Bash(gh api *git/tags*)",
+	"Bash(gh api *releases*)",
+	"Bash(gh api *contents/*)",
+	"Bash(gh api *merges*)",
+	"Bash(gh api *update-branch*)",
+	"Bash(gh release *)",
+	"Bash(gh pr review*)",
+	"Bash(gh pr merge*)",
+	"Bash(gh workflow *)",
+	"Bash(gh run rerun*)",
+	"Bash(gh run cancel*)",
+	"Bash(gh repo create*)",
+	// A branch rename needs only push access to that branch and moves the branch past the push
+	// check. A gh alias can name any refused gh command under a new word, and a call to the GitHub
+	// API host, by curl or another tool, can make any of the refused REST writes. The host rule
+	// matches where api.github.com is a word of its own, after a space.
+	"Bash(gh api *branches/*/rename*)",
+	"Bash(gh alias *)",
+	"Bash(* api.github.com*)",
+	"Bash(git push --force*)",
+	"Bash(git push -f*)",
+	"Bash(git push * +*)",
+	// The force flags also after the remote or the refspec; --force* covers --force-with-lease.
+	"Bash(git push * --force*)",
+	"Bash(git push * -f *)",
+	"Bash(git push * -f)",
+	// A session must not start another cloud session outside Kaya, which would run without Kaya's
+	// watch and possibly in an environment without this policy; --remote is the older name of
+	// --cloud. Like the other Bash rules these match command text only, so they add depth and are
+	// no seal.
+	"Bash(*claude *--cloud*)",
+	"Bash(*claude *--remote*)",
+	// Attaching another repository gives the session push access outside its pull request, past
+	// the push check and outside what Kaya watches. Each tool has a rule under every name of the
+	// server, because a rule matches the server name exactly.
+}, remoteToolRules("add_repo", "register_repo_root"), []string{
+	// The built-in tool that creates, updates and runs cloud scheduled tasks could rewrite the
+	// routine that starts the session.
+	"RemoteTrigger",
+	// Agent configuration, the paths AgentConfigPathMatcher lists in the Kazan approval view: an agent
+	// never edits what steers the next agent, so these changes come from a person.
+	"Edit(.github/**)",
+	"Edit(**/.agents/**)",
+	"Edit(**/.claude/**)",
+	"Edit(**/.kaya/**)",
+	"Edit(**/AGENTS.md)",
+	"Edit(**/CLAUDE.md)",
+	"Edit(**/CLAUDE.local.md)",
+	"Edit(**/.mcp.json)",
+	// The managed settings, the cloud marker and the oba of the hooks: a session that deletes or
+	// replaces one of them turns off the deny rules or Kaya's hooks, and the settings reload while it
+	// runs. A // path is absolute. The Bash rules catch the commands that name these paths after a
+	// word, such as rm, mv, cp, chmod and a cd into the folder.
+	"Edit(//etc/claude-code/**)",
+	"Edit(//etc/oba-kaya/**)",
+	"Edit(//usr/local/bin/oba)",
+	"Bash(* /etc/claude-code*)",
+	"Bash(* /etc/oba-kaya*)",
+	"Bash(* /usr/local/bin/oba*)",
+})
+
+// RemoteServerNames are the names under which the control plane registers its Claude Code Remote
+// MCP server in a cloud session, one for each way a session is created. Claude Code matches the
+// server name in a rule exactly, case included, so a rule holds for the server only under all
+// three. The pre-tool-use hook of oba kaya hook reads the same names.
+var RemoteServerNames = []string{"Claude_Code_Remote", "claude-code-remote", "bf7c680d-5fdc-5ef4-b4a0-abadb619bf0a"}
+
+// remoteToolRules are the permission rules on each of tools of the Claude Code Remote server, one
+// for each name the server is registered under.
+func remoteToolRules(tools ...string) []string {
+	var rules []string
+	for _, tool := range tools {
+		for _, server := range RemoteServerNames {
+			rules = append(rules, "mcp__"+server+"__"+tool)
+		}
+	}
+	return rules
+}
+
 var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // RefuseRoot fails for the effective user id 0. Every file install writes belongs to the
-// developer, and the drop-in only needs root for one copy by a system binary, so oba never runs
-// as root and a binary the developer can replace never gains root.
+// developer, and the drop-in only needs root for one copy by a system binary, so install never
+// writes as root and a binary the developer can replace never gains root. Only the print forms of
+// install, which write nothing, run as root, for the setup script of a cloud environment.
 func RefuseRoot(euid int) error {
 	if euid != 0 {
 		return nil
@@ -125,28 +292,13 @@ func RenderManaged(obaPath string) ([]byte, error) {
 		return nil, fmt.Errorf("the oba path %q is not absolute", obaPath)
 	}
 	oba := shellQuote(obaPath)
-	var events []string
-	groups := map[string][]hookGroup{}
-	add := func(event, matcher, command string, timeout int) {
-		if _, ok := groups[event]; !ok {
-			events = append(events, event)
-		}
-		groups[event] = append(groups[event], hookGroup{
-			Matcher: matcher,
-			Hooks:   []hookHandler{{Type: "command", Command: oba + " kaya hook " + command, Timeout: timeout}},
-		})
-	}
-	for _, event := range hookEvents {
-		add(event.Event, event.Matcher, event.Command, event.Timeout)
-	}
-	for _, event := range recordEvents {
-		add(event.Event, event.Matcher, recordCommand, recordTimeout)
-	}
-	hooks := jsonedit.NewObject()
-	for _, event := range events {
-		if err := hooks.Set(event, groups[event]); err != nil {
-			return nil, err
-		}
+	hooks, err := renderHooks(
+		func(_, subcommand string) string { return oba + " kaya hook " + subcommand },
+		func(string) int { return recordTimeout },
+		func(string) string { return "" },
+	)
+	if err != nil {
+		return nil, err
 	}
 	dropIn := jsonedit.NewObject()
 	if err := dropIn.Set("hooks", hooks); err != nil {
@@ -156,6 +308,172 @@ func RenderManaged(obaPath string) ([]byte, error) {
 		return nil, err
 	}
 	return dropIn.Marshal()
+}
+
+// renderHooks renders the hooks object of Kaya's delivery hooks and its record hook, in the order
+// of hookEvents and recordEvents. Each entry of an event runs command(event, subcommand) and sets
+// onFailureOf(event) as its onFailure, which an empty value leaves out, and the record entry of an
+// event waits recordTimeoutOf(event) seconds.
+func renderHooks(command func(event, subcommand string) string, recordTimeoutOf func(event string) int,
+	onFailureOf func(event string) string) (*jsonedit.Object, error) {
+	var events []string
+	groups := map[string][]hookGroup{}
+	add := func(event, matcher, subcommand string, timeout int) {
+		if _, ok := groups[event]; !ok {
+			events = append(events, event)
+		}
+		groups[event] = append(groups[event], hookGroup{
+			Matcher: matcher,
+			Hooks: []hookHandler{{
+				Type: "command", Command: command(event, subcommand), Timeout: timeout, OnFailure: onFailureOf(event),
+			}},
+		})
+	}
+	for _, event := range hookEvents {
+		add(event.Event, event.Matcher, event.Command, event.Timeout)
+	}
+	for _, event := range recordEvents {
+		add(event.Event, event.Matcher, recordCommand, recordTimeoutOf(event.Event))
+	}
+	hooks := jsonedit.NewObject()
+	for _, event := range events {
+		if err := hooks.Set(event, groups[event]); err != nil {
+			return nil, err
+		}
+	}
+	return hooks, nil
+}
+
+// cloudHookCommand is the command of a cloud hook entry of event for oba kaya hook subcommand.
+// Without the marker it exits 0 and runs nothing, unless requireMarker is set: then it names the
+// missing marker on stderr and exits as it does for a missing oba. With the marker but without an
+// executable oba it names the missing oba on stderr and exits 2, which blocks the tool call or the
+// prompt, because a session in an environment marked as set up must not go on without Kaya's
+// hooks. At the events of cloudStopEvents it exits 1 instead, a non-blocking error, so the session
+// still ends. Otherwise it replaces the shell with oba, which reads the hook's input and gives
+// Claude Code its exit status.
+func cloudHookCommand(markerPath, obaPath, event, subcommand string, requireMarker bool) string {
+	marker, oba := shellQuote(markerPath), shellQuote(obaPath)
+	missingStatus := "2"
+	if cloudStopEvents[event] {
+		// Blocking a stop would keep an unattended session running, and nothing it does brings the
+		// missing file back, so a stop only reports it.
+		missingStatus = "1"
+	}
+	// The server-managed entries also reach every laptop, where no marker exists and an entry must
+	// do nothing.
+	markerTest := "[ -e " + marker + " ] || exit 0; "
+	if requireMarker {
+		// Only the setup script of a cloud environment installs the cloud policy, and it writes the
+		// marker last, so where the policy holds and the marker is gone a session removed it to
+		// switch Kaya's hooks off. The entry then refuses as it does for a missing oba.
+		markerTest = "[ -e " + marker + " ] || { printf 'oba kaya: %s is missing; " +
+			"the setup script of this environment did not write it\\n' " + marker + " >&2; exit " + missingStatus + "; }; "
+	}
+	return markerTest + "[ -x " + oba + " ] || { printf 'oba kaya: %s is missing; " +
+		"the setup script of this environment did not install it\\n' " + oba + " >&2; exit " + missingStatus +
+		"; }; exec " + oba + " kaya hook " + subcommand
+}
+
+// renderCloudHooks renders Kaya's hook entries for a cloud environment: every entry wrapped by
+// cloudHookCommand around the oba of the setup script, with the cloud record timeouts. For the
+// cloud policy, cloudPolicy is set: every entry then requires the marker, and the events of
+// cloudBlockOnFailureEvents get onFailure block.
+func renderCloudHooks(cloudPolicy bool) (*jsonedit.Object, error) {
+	return renderHooks(
+		func(event, subcommand string) string {
+			return cloudHookCommand(CloudMarkerPath, CloudObaPath, event, subcommand, cloudPolicy)
+		},
+		func(event string) int {
+			if timeout, ok := cloudRecordTimeouts[event]; ok {
+				return timeout
+			}
+			return recordTimeout
+		},
+		func(event string) string {
+			if cloudPolicy && cloudBlockOnFailureEvents[event] {
+				return "block"
+			}
+			return ""
+		},
+	)
+}
+
+// attribution is the attribution setting of Claude Code. A cloud session does not read the
+// person's user settings, so a managed source has to hide the commit trailer, the pull request
+// line and the session link that Claude Code adds by default.
+type attribution struct {
+	Commit     string `json:"commit"`
+	PR         string `json:"pr"`
+	SessionURL bool   `json:"sessionUrl"`
+}
+
+// noAttribution hides every attribution. Empty strings and false, rather than attribution false,
+// are read by every Claude Code version that knows the setting.
+var noAttribution = attribution{Commit: "", PR: "", SessionURL: false}
+
+// RenderServerManaged renders the server-managed settings an Owner pastes into the Claude Code
+// admin settings when a cloud environment does not load the cloud policy drop-in: merge, so that
+// a laptop keeps applying its own drop-in beside them, no attribution, and the cloud hook
+// entries, which do nothing on a laptop and set no onFailure. It holds no statusLine and no
+// claudeMd, which would replace a laptop's own under merge. It needs no input, so every oba
+// renders the same bytes.
+func RenderServerManaged() ([]byte, error) {
+	hooks, err := renderCloudHooks(false)
+	if err != nil {
+		return nil, err
+	}
+	settings := jsonedit.NewObject()
+	if err := settings.Set("managedSourcesBehavior", "merge"); err != nil {
+		return nil, err
+	}
+	if err := settings.Set("attribution", noAttribution); err != nil {
+		return nil, err
+	}
+	if err := settings.Set("hooks", hooks); err != nil {
+		return nil, err
+	}
+	return settings.Marshal()
+}
+
+// cloudPermissions is the permissions setting of the cloud policy. DenyInsteadOfPrompting denies a
+// tool call that would wait on a permission prompt, and leaves out the question and plan tools: a
+// cloud session runs unattended, so a prompt would leave it waiting where nobody sees it.
+type cloudPermissions struct {
+	DisableBypassPermissionsMode string   `json:"disableBypassPermissionsMode"`
+	DenyInsteadOfPrompting       bool     `json:"denyInsteadOfPrompting"`
+	Deny                         []string `json:"deny"`
+}
+
+// RenderCloudPolicy renders the managed settings drop-in that the setup script of a cloud
+// environment installs: no bypass of permissions, a denial instead of every permission prompt, the
+// deny rules, managed permission rules and
+// managed hooks only, so that a hook or a rule planted in a branch's project settings never runs
+// in a cloud session, then no attribution and the cloud hook entries, which block the action when
+// they fail. It needs no input, so every oba renders the same bytes.
+func RenderCloudPolicy() ([]byte, error) {
+	hooks, err := renderCloudHooks(true)
+	if err != nil {
+		return nil, err
+	}
+	policy := jsonedit.NewObject()
+	permissions := cloudPermissions{DisableBypassPermissionsMode: "disable", DenyInsteadOfPrompting: true, Deny: cloudDenyRules}
+	if err := policy.Set("permissions", permissions); err != nil {
+		return nil, err
+	}
+	if err := policy.Set("allowManagedPermissionRulesOnly", true); err != nil {
+		return nil, err
+	}
+	if err := policy.Set("allowManagedHooksOnly", true); err != nil {
+		return nil, err
+	}
+	if err := policy.Set("attribution", noAttribution); err != nil {
+		return nil, err
+	}
+	if err := policy.Set("hooks", hooks); err != nil {
+		return nil, err
+	}
+	return policy.Marshal()
 }
 
 // ManagedPlan is the drop-in install --managed renders and where it belongs.

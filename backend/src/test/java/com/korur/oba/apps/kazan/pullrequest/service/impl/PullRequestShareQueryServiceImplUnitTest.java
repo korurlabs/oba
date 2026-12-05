@@ -144,7 +144,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             when(githubClient.listRepositories()).thenReturn(List.of(repository));
 
             // Act
-            List<GithubRepositoryResponse> result = service.listGithubRepositories(reader, organizationId);
+            List<GithubRepositoryResponse> result = service.listGithubRepositories(organizationId);
 
             // Assert
             assertThat(result).containsExactly(new GithubRepositoryResponse(repository.githubRepositoryId(),
@@ -157,7 +157,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             githubNotConnected();
 
             // Act and assert
-            assertThatThrownBy(() -> service.listGithubRepositories(reader, organizationId))
+            assertThatThrownBy(() -> service.listGithubRepositories(organizationId))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainKazanError.NOT_GITHUB_NOT_CONFIGURED.getCode()));
         }
@@ -177,7 +177,7 @@ class PullRequestShareQueryServiceImplUnitTest {
                             new GithubContributorPayload("github-actions[bot]")));
 
             // Act
-            List<GithubContributorResponse> result = service.listGithubContributors(reader, organizationId,
+            List<GithubContributorResponse> result = service.listGithubContributors(organizationId,
                     repository.githubRepositoryId());
 
             // Assert
@@ -194,7 +194,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             when(githubClient.listContributors(repository.fullName())).thenReturn(List.of());
 
             // Act
-            service.listGithubContributors(reader, organizationId, repository.githubRepositoryId());
+            service.listGithubContributors(organizationId, repository.githubRepositoryId());
 
             // Assert
             InOrder order = inOrder(githubClient);
@@ -209,7 +209,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             githubNotConnected();
 
             // Act and assert
-            assertThatThrownBy(() -> service.listGithubContributors(reader, organizationId,
+            assertThatThrownBy(() -> service.listGithubContributors(organizationId,
                     PullRequestMocks.GITHUB_REPOSITORY_ID))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainKazanError.NOT_GITHUB_NOT_CONFIGURED.getCode()));
@@ -223,7 +223,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             when(githubClient.findRepository(999L)).thenReturn(Optional.empty());
 
             // Act and assert
-            assertThatThrownBy(() -> service.listGithubContributors(reader, organizationId, 999L))
+            assertThatThrownBy(() -> service.listGithubContributors(organizationId, 999L))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainKazanError.NOT_GITHUB_REPOSITORY_FOUND.getCode()));
             verify(githubClient, never()).listContributors(anyString());
@@ -246,7 +246,7 @@ class PullRequestShareQueryServiceImplUnitTest {
                     .thenReturn(new GithubPullRequestPagePayload(List.of(row), 2, true, false));
 
             // Act
-            GithubPullRequestPageResponse result = service.listGithubPullRequests(reader, organizationId,
+            GithubPullRequestPageResponse result = service.listGithubPullRequests(organizationId,
                     repository.githubRepositoryId(), query("menu", 2));
 
             // Assert
@@ -276,7 +276,7 @@ class PullRequestShareQueryServiceImplUnitTest {
                     .thenReturn(new GithubPullRequestPagePayload(List.of(), 1, false, true));
 
             // Act
-            GithubPullRequestPageResponse result = service.listGithubPullRequests(reader, organizationId,
+            GithubPullRequestPageResponse result = service.listGithubPullRequests(organizationId,
                     repository.githubRepositoryId(), request);
 
             // Assert
@@ -292,7 +292,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             request.setAuthors(List.of("a", "b", "c", "d", "e", "f"));
 
             // Act and assert
-            assertThatThrownBy(() -> service.listGithubPullRequests(reader, organizationId,
+            assertThatThrownBy(() -> service.listGithubPullRequests(organizationId,
                     PullRequestMocks.GITHUB_REPOSITORY_ID, request)).isInstanceOf(ValidationException.class);
             verify(githubClient, never()).findRepository(anyLong());
             verify(githubClient, never()).listPullRequests(anyString(), any(), any(), anyInt());
@@ -306,7 +306,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             request.setAuthors(List.of("octo", "a:b"));
 
             // Act and assert
-            assertThatThrownBy(() -> service.listGithubPullRequests(reader, organizationId,
+            assertThatThrownBy(() -> service.listGithubPullRequests(organizationId,
                     PullRequestMocks.GITHUB_REPOSITORY_ID, request)).isInstanceOf(ValidationException.class);
             verify(githubClient, never()).listPullRequests(anyString(), any(), any(), anyInt());
         }
@@ -317,7 +317,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             githubEnabled();
 
             // Act and assert
-            assertThatThrownBy(() -> service.listGithubPullRequests(reader, organizationId,
+            assertThatThrownBy(() -> service.listGithubPullRequests(organizationId,
                     PullRequestMocks.GITHUB_REPOSITORY_ID, query(null, 0)))
                     .isInstanceOf(ValidationException.class);
             verify(githubClient, never()).findRepository(anyLong());
@@ -329,7 +329,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             githubEnabled();
 
             // Act and assert
-            assertThatThrownBy(() -> service.listGithubPullRequests(reader, organizationId,
+            assertThatThrownBy(() -> service.listGithubPullRequests(organizationId,
                     PullRequestMocks.GITHUB_REPOSITORY_ID, query("a".repeat(101), 1)))
                     .isInstanceOf(ValidationException.class);
         }
@@ -341,7 +341,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             when(githubClient.findRepository(anyLong())).thenReturn(Optional.empty());
 
             // Act and assert
-            assertThatThrownBy(() -> service.listGithubPullRequests(reader, organizationId, 999L, query(null, 1)))
+            assertThatThrownBy(() -> service.listGithubPullRequests(organizationId, 999L, query(null, 1)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainKazanError.NOT_GITHUB_REPOSITORY_FOUND.getCode()));
         }
@@ -352,7 +352,7 @@ class PullRequestShareQueryServiceImplUnitTest {
             githubNotConnected();
 
             // Act and assert
-            assertThatThrownBy(() -> service.listGithubPullRequests(reader, organizationId,
+            assertThatThrownBy(() -> service.listGithubPullRequests(organizationId,
                     PullRequestMocks.GITHUB_REPOSITORY_ID, query(null, 1)))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo(ExceptionDomainKazanError.NOT_GITHUB_NOT_CONFIGURED.getCode()));

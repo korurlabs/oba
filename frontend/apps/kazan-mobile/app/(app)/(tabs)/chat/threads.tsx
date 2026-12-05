@@ -1,5 +1,4 @@
-import { useIsFocused } from "@react-navigation/native";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { Archive, Lock, MessagesSquare, type LucideIcon } from "lucide-react-native";
 import * as React from "react";
 import { FlatList, RefreshControl, StyleSheet, View, type ListRenderItemInfo } from "react-native";

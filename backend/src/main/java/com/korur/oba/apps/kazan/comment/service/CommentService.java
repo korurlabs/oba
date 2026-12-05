@@ -11,6 +11,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.comment.dto.request.CommentCreateRequest;
 import com.korur.oba.apps.kazan.comment.dto.request.CommentUpdateRequest;
 import com.korur.oba.apps.kazan.comment.dto.response.CommentDetailResponse;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -66,4 +67,16 @@ public interface CommentService {
             UUID boardId,
             UUID ticketId,
             UUID commentId);
+
+    /**
+     * Writes a comment on a ticket in an agent's name, for what oba itself reports about the agent's run:
+     * a failure, a cap that was reached. A comment needs a user as its author, and the run belongs to
+     * the agent. Performs no access check: the caller is the run service, acting for an agent assigned
+     * to the ticket.
+     *
+     * @param agent   the agent the comment is written for
+     * @param ticket  the ticket
+     * @param content the text
+     */
+    void createAgentComment(User agent, Ticket ticket, String content);
 }

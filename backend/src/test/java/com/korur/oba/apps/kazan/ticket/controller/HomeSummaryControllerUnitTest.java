@@ -190,7 +190,7 @@ class HomeSummaryControllerUnitTest {
         mockMvc.perform(get("/kazan/home/deadlines").header(HEADER, organizationId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].name").value("Launch"))
-                .andExpect(jsonPath("$.data[0].targetDate[0]").value(2026))
+                .andExpect(jsonPath("$.data[0].targetDate").value("2026-12-01"))
                 .andExpect(jsonPath("$.data[0].boardSlug").value("kagi"));
         verify(milestoneQueryService).listHomeDeadlines(user.getId(), organizationId);
     }

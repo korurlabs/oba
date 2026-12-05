@@ -88,6 +88,13 @@ describe("pushHref", () => {
     }
   });
 
+  it("opens a direct message at the message", () => {
+    expect(pushHref(push({ type: "DIRECT" }))).toEqual({
+      pathname: "/chat/direct/[channelId]",
+      params: { channelId: "ch-1", message: "m-1" },
+    });
+  });
+
   it("opens the pull requests channel for a review request", () => {
     expect(pushHref(push({ type: "REVIEW" }))).toEqual({ pathname: "/chat/pull-requests" });
   });
@@ -149,6 +156,14 @@ describe("openConversationFromRoute", () => {
     expect(openConversationFromRoute("/chat/channel/ch-1", { message: "m-1" }, ORG)).toEqual({
       organizationId: ORG,
       channelId: "ch-1",
+      threadId: null,
+    });
+  });
+
+  it("reads a direct message screen", () => {
+    expect(openConversationFromRoute("/chat/direct/dm-1", {}, ORG)).toEqual({
+      organizationId: ORG,
+      channelId: "dm-1",
       threadId: null,
     });
   });

@@ -63,6 +63,15 @@ public interface UserService {
     User updateAgentUser(User agent, String name, AgentRole role, UserStatus status);
 
     /**
+     * Sets or clears the owner of an agent user, the person the agent works for. The row is flushed.
+     *
+     * @param agent       the agent user
+     * @param ownerUserId the owner's user id, or null for none
+     * @return the saved agent user
+     */
+    User updateAgentOwner(User agent, UUID ownerUserId);
+
+    /**
      * Soft-deletes an agent user, and with it its memberships.
      *
      * @param agent the agent user

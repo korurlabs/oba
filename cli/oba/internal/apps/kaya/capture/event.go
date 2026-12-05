@@ -375,8 +375,8 @@ func eventFrom(in map[string]any, at string) map[string]any {
 	return event
 }
 
-// sessionIDOf is the session id of the hook input; a number is taken as its digits.
-func sessionIDOf(in map[string]any) string {
+// SessionIDOf is the session id of the hook input; a number is taken as its digits.
+func SessionIDOf(in map[string]any) string {
 	switch value := in["session_id"].(type) {
 	case string:
 		return value

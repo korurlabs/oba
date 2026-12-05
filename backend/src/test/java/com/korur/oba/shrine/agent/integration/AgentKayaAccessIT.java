@@ -322,7 +322,7 @@ class AgentKayaAccessIT extends AbstractAgentIT {
 
         mockMvc.perform(in(tenant, put("/organizations/" + tenant.id() + "/agents/" + agentId), ownerJwt(tenant),
                         "{\"name\":\"" + uniqueAgentName() + "\",\"role\":\"CYBERSECURITY_ENGINEER\","
-                                + "\"apps\":[\"KAZAN\"]}"))
+                                + "\"apps\":[\"KAZAN\"],\"ownerUserId\":\"" + ownerUserId(tenant) + "\"}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(ingestBatch(machineToken, "sess-" + uniqueSuffix()))

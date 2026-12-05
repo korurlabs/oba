@@ -9,9 +9,11 @@ package com.korur.oba.apps.kaya.session.enums;
 // 4. Internal
 
 /**
- * Who added a session link: the recorder, from the events and the summary, or a user by hand.
+ * Who added a session link: the recorder, from the events and the summary, a user by hand, or Kaya
+ * from the agent run the session works on, which names the run's ticket.
  */
 public enum SessionLinkSource {
     RECORDER,
-    MANUAL
+    MANUAL,
+    AGENT_RUN
 }

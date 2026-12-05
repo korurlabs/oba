@@ -44,6 +44,9 @@ public final class SessionServiceLogConstant {
     public static final String LINK_ALREADY_PRESENT = "Session {} already has the {} link {}; returned as it is";
     public static final String LINK_MISSING_AFTER_INSERT = "The %s link %s of session %s is missing right after its insert";
     public static final String LINK_REMOVED = "User {} removed link {} of session {}";
+    public static final String AGENT_RUN_LINK_ADDED = "Linked the agent run ticket {} to session {}";
+    public static final String AGENT_RUN_LINK_KEY_INVALID = "Skipped the agent run ticket {} for session {}: not a ticket key";
+    public static final String AGENT_RUN_LINK_SESSION_GONE = "Skipped the agent run ticket link: session {} of organization {} is gone";
     public static final String SESSION_DELETED = "User {} deleted session {} (Claude Code session id {}) in organization {}";
 
     // --- Retention ---

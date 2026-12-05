@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
+	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
 // LeadEnums are the values the API allows for a lead's country, stage and size, read from its
@@ -14,17 +15,17 @@ type LeadEnums struct {
 	Sizes     []string
 }
 
-// LeadFields reads, from the create schema of the API at apiURL, the country codes, the stages
+// LeadFields reads, from the create schema of the API, read through c, the country codes, the stages
 // and the sizes a lead may have. All three lists must be there: the search and the creates rely
 // on them.
-func LeadFields(apiURL string) (LeadEnums, error) {
-	doc, err := apidocs.FetchDoc(apiURL)
+func LeadFields(c *client.Client) (LeadEnums, error) {
+	doc, err := apidocs.FetchDoc(c)
 	if err != nil {
 		return LeadEnums{}, err
 	}
 	fields, err := doc.Fields(createSchema)
 	if err != nil {
-		return LeadEnums{}, apidocs.FieldListError(apiURL, err)
+		return LeadEnums{}, apidocs.FieldListError(c.BaseURL, err)
 	}
 	enums := LeadEnums{
 		Countries: enumOf(fields, fieldCountry),
@@ -32,10 +33,10 @@ func LeadFields(apiURL string) (LeadEnums, error) {
 		Sizes:     enumOf(fields, fieldSize),
 	}
 	if len(enums.Countries) == 0 || len(enums.Stages) == 0 {
-		return LeadEnums{}, apidocs.FieldListError(apiURL, fmt.Errorf("schema %q lists no country codes or no stages", createSchema))
+		return LeadEnums{}, apidocs.FieldListError(c.BaseURL, fmt.Errorf("schema %q lists no country codes or no stages", createSchema))
 	}
 	if len(enums.Sizes) == 0 {
-		return LeadEnums{}, apidocs.FieldListError(apiURL, fmt.Errorf("schema %q lists no company sizes", createSchema))
+		return LeadEnums{}, apidocs.FieldListError(c.BaseURL, fmt.Errorf("schema %q lists no company sizes", createSchema))
 	}
 	return enums, nil
 }

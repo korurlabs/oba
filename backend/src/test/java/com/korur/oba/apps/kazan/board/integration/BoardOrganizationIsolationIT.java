@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
@@ -86,7 +86,7 @@ class BoardOrganizationIsolationIT extends AbstractTenantIT {
         return List.of(
                 "/kazan/boards/" + boardId,
                 "/kazan/boards/" + boardId + "/related",
-                "/kazan/boards/by-slug/" + boardSlug,
+                "/kazan/boards/by-slug?slug=" + boardSlug,
                 "/kazan/boards/" + boardId + "/tickets?sprintId=" + sprintId,
                 "/kazan/boards/" + boardId + "/tickets/" + ticketId,
                 "/kazan/tickets/by-key/" + ticketKey,

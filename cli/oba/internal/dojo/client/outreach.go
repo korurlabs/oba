@@ -39,20 +39,24 @@ type OutreachContact struct {
 }
 
 // OutreachMailDetail is the own mail of a MAIL outreach. MailTemplateID is the mail template it
-// was copied from, nil when it was written by hand or the template is gone.
+// was copied from, nil when it was written by hand or the template is gone. SignatureTemplateID
+// is the SIGNATURE document template the send puts between the body and the footer, nil for
+// none.
 type OutreachMailDetail struct {
-	ID             string  `json:"id"`
-	MailTemplateID *string `json:"mailTemplateId"`
-	Subject        string  `json:"subject"`
-	Body           string  `json:"body"`
-	Language       string  `json:"language"`
+	ID                  string  `json:"id"`
+	MailTemplateID      *string `json:"mailTemplateId"`
+	SignatureTemplateID *string `json:"signatureTemplateId"`
+	Subject             string  `json:"subject"`
+	Body                string  `json:"body"`
+	Language            string  `json:"language"`
 }
 
 // NewOutreach is the body of an outreach create (OutreachCreateRequest). Type is required. A
 // MAIL takes exactly one of MailTemplateID and Mail; a WHATSAPP or CALL takes neither and no
 // document templates. The API copies the PDF of each DocumentTemplateIDs entry onto the new mail
 // as an attachment, in the create's transaction. CampaignID links the outreach to a campaign of
-// the organization, nil for none.
+// the organization, nil for none. SignatureTemplateID, MAIL only, is a SIGNATURE document
+// template in the mail's language, nil for none.
 type NewOutreach struct {
 	RelationID          string        `json:"relationId"`
 	ContactID           string        `json:"contactId"`
@@ -62,6 +66,7 @@ type NewOutreach struct {
 	Mail                *OutreachMail `json:"mail,omitempty"`
 	DocumentTemplateIDs []string      `json:"documentTemplateIds"`
 	CampaignID          *string       `json:"campaignId,omitempty"`
+	SignatureTemplateID *string       `json:"signatureTemplateId,omitempty"`
 }
 
 // OutreachMail is a mail written for one outreach. The API requires its language.
@@ -99,6 +104,23 @@ func (c *Client) CreateOutreach(outreach NewOutreach) (Outreach, error) {
 // to the contact's phone, and returns its detail.
 func (c *Client) CompleteOutreach(outreachID string) (Outreach, error) {
 	body, err := c.Post(outreachesPath+"/"+url.PathEscape(outreachID)+"/complete", nil)
+	if err != nil {
+		return Outreach{}, err
+	}
+	return parseData[Outreach](body, "outreach "+outreachID)
+}
+
+// OutreachSend is the body of an outreach send (OutreachSendRequest): the mail sender the mail
+// goes out from.
+type OutreachSend struct {
+	MailSenderID string `json:"mailSenderId"`
+}
+
+// SendOutreach sends a DRAFT or FAILED MAIL outreach through Microsoft Graph from the mailbox of
+// mailSenderID and returns its detail, SENT. When Graph fails the API leaves the outreach FAILED,
+// so it can be sent again.
+func (c *Client) SendOutreach(outreachID, mailSenderID string) (Outreach, error) {
+	body, err := c.Post(outreachesPath+"/"+url.PathEscape(outreachID)+"/send", OutreachSend{MailSenderID: mailSenderID})
 	if err != nil {
 		return Outreach{}, err
 	}

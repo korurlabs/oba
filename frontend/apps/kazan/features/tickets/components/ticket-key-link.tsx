@@ -40,7 +40,9 @@ export function TicketKeyLink({ ticketKey, className, children }: TicketKeyLinkP
   };
 
   return (
-    <Link href={ticketKeyPath(ticketKey)} className={className} onClick={onClick}>
+    // No prefetch: a plain click opens the dialog and never visits the page,
+    // and a chat or feed can show dozens of these links at once.
+    <Link href={ticketKeyPath(ticketKey)} prefetch={false} className={className} onClick={onClick}>
       {children}
     </Link>
   );

@@ -44,6 +44,7 @@ public interface MachineMapper {
     @Mapping(target = "id", source = "machine.id")
     @Mapping(target = "userId", source = "machine.user.id")
     @Mapping(target = "userDisplayName", expression = "java(UserDisplayNameHelper.displayNameOf(machine.getUser()))")
+    @Mapping(target = "userKind", source = "machine.user.kind")
     @Mapping(target = "machineName", source = "machine.machineName")
     @Mapping(target = "claudeCodeVersion", source = "machine.claudeCodeVersion")
     @Mapping(target = "account", source = "machine.account")

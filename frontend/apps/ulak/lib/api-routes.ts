@@ -11,6 +11,8 @@ export const API_ROUTES = {
       `/organizations/${orgId}/members/${userId}/role`,
     status: (orgId: string, userId: string) =>
       `/organizations/${orgId}/members/${userId}/status`,
+    githubLogin: (orgId: string, userId: string) =>
+      `/organizations/${orgId}/members/${userId}/github-login`,
   },
   organizationGroups: {
     list: (orgId: string) => `/organizations/${orgId}/groups`,
@@ -53,4 +55,6 @@ export const API_ROUTES = {
     detail: (connectionId: string) => `/azure/connections/${connectionId}`,
     verify: (connectionId: string) => `/azure/connections/${connectionId}/verify`,
   },
+  /** Kazan's app settings of the organization in `X-Organization-ID`. */
+  kazanVulnerabilitySettings: "/kazan/vulnerability-settings",
 } as const;

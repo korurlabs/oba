@@ -36,6 +36,7 @@ import { markAllOrganizationQueriesStale } from "../../hooks/use-invalidate-org-
 import { ACCOUNT_LINKS } from "../../constants/apps";
 import { organizationsWithApp } from "../../features/organizations/lib/app-access";
 import { managedOrganizations } from "../../features/organizations/lib/managed-organizations";
+import { forgetSessionReadInFlight } from "../../libs/auth/client-session";
 
 /*
  * The look of the Korur website's language picker: a ghost trigger, and a
@@ -213,6 +214,8 @@ export function OrganizationSelector({
           defaultOrganizationId: nextOrganizationId,
         },
       });
+      // A session read still under way is from before the change: later reads must not share it.
+      forgetSessionReadInFlight();
       // The user stays on the current page. The cached data belongs to the
       // previous organization, so it is marked stale here, but nothing
       // refetches yet: the old page is still mounted and would call the API

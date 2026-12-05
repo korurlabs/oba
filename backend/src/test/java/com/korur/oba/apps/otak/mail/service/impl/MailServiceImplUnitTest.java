@@ -35,6 +35,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionNotFoundError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
+import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 import com.korur.oba.shrine.storage.enums.common.StorageEntityType;
 import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
 
@@ -55,6 +56,9 @@ class MailServiceImplUnitTest {
     private AttachmentService attachmentService;
 
     @Mock
+    private DocumentTemplateQueryService documentTemplateQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     private MailServiceImpl service;
@@ -63,7 +67,8 @@ class MailServiceImplUnitTest {
     void setUp() {
         // The real mapper and validator run over the mocked repository and query services.
         service = new MailServiceImpl(mailRepository, new MailMapperImpl(),
-                new MailValidator(mailRepository, loggingService), mailTemplateQueryService, attachmentService,
+                new MailValidator(mailRepository, documentTemplateQueryService, loggingService), mailTemplateQueryService,
+                attachmentService,
                 loggingService);
     }
 
@@ -90,7 +95,7 @@ class MailServiceImplUnitTest {
             when(mailTemplateQueryService.getEntity(organizationId, mailTemplateId)).thenReturn(template);
 
             // Act
-            Mail result = service.createFromTemplate(organizationId, relationId, mailTemplateId);
+            Mail result = service.createFromTemplate(organizationId, relationId, mailTemplateId, null);
 
             // Assert
             assertThat(result.getSubject()).isEqualTo("Template subject");
@@ -111,7 +116,7 @@ class MailServiceImplUnitTest {
             when(mailTemplateQueryService.getEntity(organizationId, mailTemplateId)).thenThrow(notFound);
 
             // Act and assert
-            assertThatThrownBy(() -> service.createFromTemplate(organizationId, relationId, mailTemplateId))
+            assertThatThrownBy(() -> service.createFromTemplate(organizationId, relationId, mailTemplateId, null))
                     .isSameAs(notFound);
             verify(mailRepository, never()).save(any());
         }
@@ -127,7 +132,7 @@ class MailServiceImplUnitTest {
 
             // Act
             Mail result = service.create(organizationId, relationId,
-                    new MailRequest("Subject", "Body", DocumentLanguage.NL));
+                    new MailRequest("Subject", "Body", DocumentLanguage.NL), null);
 
             // Assert
             assertThat(result.getSubject()).isEqualTo("Subject");
@@ -151,7 +156,7 @@ class MailServiceImplUnitTest {
             when(mailRepository.findByIdAndOrganizationId(mailId, organizationId)).thenReturn(Optional.of(mail));
 
             // Act
-            service.update(organizationId, mailId, new MailRequest("New", "New body", DocumentLanguage.EN));
+            service.update(organizationId, mailId, new MailRequest("New", "New body", DocumentLanguage.EN), null);
 
             // Assert
             assertThat(mail.getSubject()).isEqualTo("New");
@@ -169,7 +174,7 @@ class MailServiceImplUnitTest {
 
             // Act and assert
             assertThatThrownBy(() -> service.update(organizationId, mailId,
-                    new MailRequest("S", "B", DocumentLanguage.NL)))
+                    new MailRequest("S", "B", DocumentLanguage.NL), null))
                     .isInstanceOfSatisfying(NotFoundException.class, (NotFoundException exception) ->
                             assertThat(exception.getErrorCode())
                                     .isEqualTo(ExceptionNotFoundError.RESOURCE_FOUND.getCode()));

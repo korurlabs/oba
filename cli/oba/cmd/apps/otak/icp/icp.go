@@ -141,7 +141,7 @@ func runIcpCreate(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	fields, err := icp.LoadFields(c.BaseURL, icp.CreateFields)
+	fields, err := icp.LoadFields(c, icp.CreateFields)
 	if err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func runIcpDraft(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	fields, err := icp.LoadFields(c.BaseURL, icp.CreateFields)
+	fields, err := icp.LoadFields(c, icp.CreateFields)
 	if err != nil {
 		return err
 	}
@@ -300,10 +300,10 @@ func icpStdin(cmd *cobra.Command) (io.Reader, error) {
 func icpFieldHelp(intro string, source icp.FieldSource, markRequired bool) func(*cobra.Command, []string) {
 	return func(cmd *cobra.Command, args []string) {
 		section := "Fields unavailable: "
-		if apiURL, err := session.APIURL(); err != nil {
+		if c, err := session.UserClient(); err != nil {
 			section += err.Error() + "."
 		} else {
-			section = icp.FieldSection(apiURL, source, markRequired)
+			section = icp.FieldSection(c, source, markRequired)
 		}
 		cmd.Long = intro + "\n\n" + section
 		cmd.Root().HelpFunc()(cmd, args)

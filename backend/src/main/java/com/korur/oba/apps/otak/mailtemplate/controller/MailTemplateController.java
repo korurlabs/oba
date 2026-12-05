@@ -92,8 +92,6 @@ public class MailTemplateController {
      * sortDirection are ignored; the name search and the language are optional filters. The
      * items carry no body; the detail does.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; unused here, the
-     *                       access check already ran
      * @param organizationId the organization from the X-Organization-ID header
      * @param request        the one-based page, the page size and the optional search and language
      * @return 200 with the page of {@link MailTemplateListResponse} items and the paging data
@@ -113,7 +111,6 @@ public class MailTemplateController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<MailTemplateListResponse>>> listMailTemplates(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject MailTemplateQueryRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -177,8 +174,6 @@ public class MailTemplateController {
      *
      * Delegates to {@link MailTemplateQueryService#get}.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; unused here, the
-     *                       access check already ran
      * @param organizationId the organization from the X-Organization-ID header
      * @param mailTemplateId the mail template to read
      * @return 200 with the {@link MailTemplateDetailResponse}
@@ -199,7 +194,6 @@ public class MailTemplateController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<MailTemplateDetailResponse>> getMailTemplate(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID mailTemplateId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -219,8 +213,6 @@ public class MailTemplateController {
      * Delegates to {@link MailTemplateService#update}. A full replace, as every PUT of this
      * API. Mails already copied from the mail template keep their own content.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; unused here, the
-     *                       access check already ran
      * @param organizationId the organization from the X-Organization-ID header
      * @param mailTemplateId the mail template to update
      * @param request        the new name, language, subject and body
@@ -251,7 +243,6 @@ public class MailTemplateController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<MailTemplateDetailResponse>> updateMailTemplate(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID mailTemplateId,
             @RequestBody @Valid MailTemplateUpdateRequest request) {
@@ -272,8 +263,6 @@ public class MailTemplateController {
      * Delegates to {@link MailTemplateService#delete}. Mails copied from the mail template
      * stay with their own content; only their link to it is cleared.
      *
-     * @param user           the authenticated user, resolved by {@link GetUser}; unused here, the
-     *                       access check already ran
      * @param organizationId the organization from the X-Organization-ID header
      * @param mailTemplateId the mail template to delete
      * @return 200 with no data
@@ -296,7 +285,6 @@ public class MailTemplateController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteMailTemplate(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID mailTemplateId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,

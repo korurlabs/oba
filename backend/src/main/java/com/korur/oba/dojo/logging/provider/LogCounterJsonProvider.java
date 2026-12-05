@@ -2,11 +2,12 @@ package com.korur.oba.dojo.logging.provider;
 
 // 1. Framework-level
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import com.fasterxml.jackson.core.JsonGenerator;
 import net.logstash.logback.composite.AbstractJsonProvider;
 
+// 2. Third-party
+import tools.jackson.core.JsonGenerator;
+
 // 3. Java SDK
-import java.io.IOException;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -30,8 +31,8 @@ public class LogCounterJsonProvider extends AbstractJsonProvider<ILoggingEvent> 
     private String fieldName = "logCounter";
 
     @Override
-    public void writeTo(JsonGenerator generator, ILoggingEvent event) throws IOException {
-        generator.writeNumberField(fieldName, COUNTER.getAndIncrement());
+    public void writeTo(JsonGenerator generator, ILoggingEvent event) {
+        generator.writeNumberProperty(fieldName, COUNTER.getAndIncrement());
     }
 
     public String getFieldName() {

@@ -6,6 +6,7 @@ import { Archive, ChevronRight, Lock, MessagesSquare } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { UserAvatarStack, type UserAvatarUser } from "@/components/ui/user-avatar";
 import type { ChatThreadStatus, ChatThreadSummaryResponse, ChatUserResponse } from "../schemas";
+import { useChatPresence } from "../hooks/use-chat-presence";
 
 /** Relative times ("5 minutes ago") are refreshed this often. */
 const RELATIVE_TIME_REFRESH_MS = 60_000;
@@ -17,6 +18,7 @@ const SUMMARY_AVATARS = 3;
 export function chatThreadAvatarUsers(
   userIds: readonly string[],
   users: Record<string, ChatUserResponse>,
+  presence?: (userId: string) => boolean | undefined,
 ): UserAvatarUser[] {
   return userIds.flatMap((userId) => {
     const user = users[userId];
@@ -26,6 +28,7 @@ export function chatThreadAvatarUsers(
         firstName: user.firstName ?? undefined,
         lastName: user.lastName ?? undefined,
         email: user.email ?? undefined,
+        online: presence?.(userId),
       },
     ];
   });
@@ -114,8 +117,9 @@ export const ChatThreadSummary = memo(function ChatThreadSummary({
   active = false,
   onOpen,
 }: ChatThreadSummaryProps) {
+  const presence = useChatPresence();
   const t = useTranslations("chat.thread");
-  const avatars = chatThreadAvatarUsers(thread.memberPreviewIds, users);
+  const avatars = chatThreadAvatarUsers(thread.memberPreviewIds, users, presence);
 
   return (
     <button

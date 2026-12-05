@@ -59,7 +59,9 @@ import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
  * Called by {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl}:
  * {@link #store} and {@link #deleteQuietly} when a template's files are replaced,
  * {@link #deleteQuietly} when a template is deleted, and {@link #readPdf} when a template's
- * PDF is copied onto a mail or a relation as an attachment.
+ * PDF is copied onto a mail or a relation as an attachment. A SIGNATURE template goes through
+ * {@link #readHtmlPart} and {@link #storeSignature} instead of {@link #store}, because its PDF
+ * is optional and its HTML is filtered first; its HTML is read back by {@link #readHtml}.
  *
  * @see StoredDocumentFiles
  * @see AzureBlobStorageService
@@ -131,6 +133,71 @@ public class DocumentFileStorage {
     }
 
     /**
+     * Reads the HTML part of an upload as UTF-8 text after the same part checks as {@link #store}:
+     * present, not empty and declared as text/html. Nothing is uploaded; the caller filters the
+     * text and stores the result through {@link #storeSignature}.
+     *
+     * Called by
+     * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl#replaceFiles}
+     * for a SIGNATURE template, whose HTML is reduced to its signature table before it is stored.
+     *
+     * @param html the HTML part
+     * @return the HTML as text
+     * @throws ValidationException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF} (DOC_VAL_001)
+     *         when the part is missing, empty or not declared as text/html
+     * @throws IntegrationErrorException {@link ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD} (AZR_UPS_001)
+     *         when the part can not be read
+     */
+    public String readHtmlPart(MultipartFile html) {
+        byte[] content = readChecked(html, DocumentFileConstant.PART_HTML, MediaType.TEXT_HTML,
+                DocumentFileConstant.HTML_FILE_MESSAGE);
+        return new String(content, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Uploads the filtered HTML of a signature and, when one is given, its PDF, as new blobs. The
+     * PDF of a signature is optional: a part that is left out or empty stores none. A given PDF is
+     * checked like the PDF of {@link #store} before the first upload, and an uploaded HTML blob is
+     * deleted again when the PDF upload fails, so a failed call leaves no blob behind.
+     *
+     * Called by
+     * {@link com.korur.oba.shrine.document.service.template.impl.DocumentTemplateServiceImpl#replaceFiles}
+     * for a SIGNATURE template.
+     *
+     * @param html the signature HTML, already reduced and cleaned
+     * @param pdf  the PDF part, or null or empty for none
+     * @return the unsigned URLs of the new blobs; the PDF URL is null when no PDF was given
+     * @throws ValidationException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF} (DOC_VAL_001)
+     *         when a given PDF part is not an application/pdf file starting with the PDF header
+     * @throws IntegrationErrorException {@link ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD} (AZR_UPS_001)
+     *         when a file can not be read or uploaded
+     */
+    public StoredDocumentFiles storeSignature(String html, MultipartFile pdf) {
+        byte[] htmlContent = html.getBytes(StandardCharsets.UTF_8);
+        byte[] pdfContent = null;
+        if (pdf != null && !pdf.isEmpty()) {
+            pdfContent = readChecked(pdf, DocumentFileConstant.PART_PDF, MediaType.APPLICATION_PDF,
+                    DocumentFileConstant.PDF_FILE_MESSAGE);
+            if (!startsWithPdfMagic(pdfContent)) {
+                throw refuse(DocumentFileConstant.PART_PDF, pdf, DocumentFileConstant.PDF_FILE_MESSAGE);
+            }
+        }
+
+        String htmlUrl = upload(DocumentFileConstant.HTML_EXTENSION, htmlContent);
+        if (pdfContent == null) {
+            return new StoredDocumentFiles(htmlUrl, null);
+        }
+        try {
+            String pdfUrl = upload(DocumentFileConstant.PDF_EXTENSION, pdfContent);
+            return new StoredDocumentFiles(htmlUrl, pdfUrl);
+        } catch (RuntimeException e) {
+            // The upload already logged the failure; only the HTML blob it leaves behind is cleaned up here.
+            deleteQuietly(htmlUrl);
+            throw e;
+        }
+    }
+
+    /**
      * Copies a stored HTML and PDF blob to two new blobs, so a document made from a template
      * owns files of its own and a later change to the template never reaches it. Both blobs
      * are read before the first upload, and an uploaded HTML copy is deleted again when the PDF
@@ -177,6 +244,23 @@ public class DocumentFileStorage {
      */
     public byte[] readPdf(String url) {
         return azureBlobStorageQueryService.downloadPrivateBlob(blobName(url));
+    }
+
+    /**
+     * Reads a stored HTML blob as UTF-8 text. No content check runs: a signature's HTML was
+     * filtered before it was stored.
+     *
+     * Called by Otak's outreach send, through
+     * {@link com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService#getSignatureHtml},
+     * to place a signature in a mail.
+     *
+     * @param url the unsigned URL of the HTML blob
+     * @return the HTML as text
+     * @throws IntegrationErrorException {@link ExceptionDomainAzureError#UPS_AZURE_BLOB_DOWNLOAD} (AZR_UPS_002)
+     *         when the blob can not be read
+     */
+    public String readHtml(String url) {
+        return new String(azureBlobStorageQueryService.downloadPrivateBlob(blobName(url)), StandardCharsets.UTF_8);
     }
 
     /**

@@ -23,6 +23,7 @@ public final class ChatControllerResponseConstant {
     public static final String RESPONSE_CHAT_MEMBERS_RETRIEVED = "Chat members retrieved successfully";
     public static final String RESPONSE_CHAT_UNREAD_RETRIEVED = "Chat unread counts retrieved successfully";
     public static final String RESPONSE_CHAT_READ_STATE_UPDATED = "Chat read position updated successfully";
+    public static final String RESPONSE_CHAT_READ_RECEIPTS_RETRIEVED = "Chat read receipts retrieved successfully";
     public static final String RESPONSE_CHAT_THREAD_CREATED = "Chat thread created successfully";
     public static final String RESPONSE_CHAT_THREADS_RETRIEVED = "Chat threads retrieved successfully";
     public static final String RESPONSE_CHAT_THREAD_RETRIEVED = "Chat thread retrieved successfully";
@@ -33,9 +34,24 @@ public final class ChatControllerResponseConstant {
     public static final String RESPONSE_CHAT_THREAD_LEFT = "Chat thread left successfully";
 
     public static final String RESPONSE_CHAT_CHANNELS_RETRIEVED = "Chat channels retrieved successfully";
+    public static final String RESPONSE_CHAT_CHANNEL_LATEST_MESSAGES_RETRIEVED =
+            "Newest chat channel messages retrieved successfully";
     public static final String RESPONSE_CHAT_CHANNEL_CREATED = "Chat channel created successfully";
     public static final String RESPONSE_CHAT_CHANNEL_UPDATED = "Chat channel updated successfully";
     public static final String RESPONSE_CHAT_CHANNEL_DELETED = "Chat channel deleted successfully";
     public static final String RESPONSE_CHAT_CHANNEL_MEMBERS_ADDED = "Chat channel members added successfully";
     public static final String RESPONSE_CHAT_CHANNEL_MEMBER_REMOVED = "Chat channel member removed successfully";
+
+    public static final String RESPONSE_CHAT_MESSAGE_FORWARDED = "Chat message forwarded successfully";
+
+    // ── Direct messages ──────────────────────────────────────────────────────
+    public static final String RESPONSE_CHAT_DIRECT_LISTED = "Direct conversations retrieved successfully";
+    public static final String RESPONSE_CHAT_DIRECT_RETRIEVED = "Direct conversation retrieved successfully";
+    public static final String RESPONSE_CHAT_DIRECT_OPENED = "Direct message opened successfully";
+    public static final String RESPONSE_CHAT_GROUP_CREATED = "Group chat created successfully";
+    public static final String RESPONSE_CHAT_GROUP_UPDATED = "Group chat renamed successfully";
+    public static final String RESPONSE_CHAT_GROUP_MEMBERS_ADDED = "Group chat members added successfully";
+    public static final String RESPONSE_CHAT_GROUP_MEMBER_REMOVED = "Group chat member removed successfully";
+    public static final String RESPONSE_CHAT_GROUP_LEFT = "Group chat left successfully";
+    public static final String RESPONSE_CHAT_GROUP_DELETED = "Group chat deleted successfully";
 }

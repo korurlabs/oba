@@ -5,11 +5,13 @@ package com.korur.oba.apps.kazan.sprint.helper;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.sprint.constant.SprintRecurrenceConstant;
+import com.korur.oba.dojo.util.NumberUtil;
 
 /**
  * The naming rule of a sprint series: a sprint of an enabled series is named
@@ -40,9 +42,9 @@ public final class SprintSeriesNaming {
         String trimmed = sprintName.trim();
         Matcher matcher = SERIES_NAME.matcher(trimmed);
         if (matcher.matches()) {
-            int round = Integer.parseInt(matcher.group(2));
-            if (round >= SprintRecurrenceConstant.SERIES_FIRST_ROUND) {
-                return new SeriesName(matcher.group(1), round);
+            Optional<Integer> round = NumberUtil.parseInt(matcher.group(2));
+            if (round.isPresent() && round.get() >= SprintRecurrenceConstant.SERIES_FIRST_ROUND) {
+                return new SeriesName(matcher.group(1), round.get());
             }
         }
         return new SeriesName(trimmed, SprintRecurrenceConstant.SERIES_FIRST_ROUND);

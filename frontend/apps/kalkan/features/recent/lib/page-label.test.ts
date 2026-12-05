@@ -8,7 +8,7 @@ describe("sectionOfRootSlug", () => {
   });
 
   test("returns null for a root outside the sidebar", () => {
-    expect(sectionOfRootSlug("isms")).toBeNull();
+    expect(sectionOfRootSlug("drafts")).toBeNull();
   });
 });
 

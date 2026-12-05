@@ -201,7 +201,7 @@ func (s *findSession) load(chosen client.Icp) error {
 		return err
 	}
 	s.icp = full
-	if s.enums, err = find.LeadFields(s.api.BaseURL); err != nil {
+	if s.enums, err = find.LeadFields(s.api); err != nil {
 		return err
 	}
 	relations, err := find.ListKnownRelations(s.api, s.enums.Stages)

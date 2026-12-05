@@ -18,7 +18,8 @@ import { ListRow, ListSection } from "@/components/kazan/List";
 import { OfflineBanner } from "@/components/kazan/OfflineBanner";
 import { TAB_ROOT_CONTENT_TOP, TabRootHeader } from "@/components/kazan/TabRootHeader";
 import { useThemeColors } from "@/components/ui/use-theme-colors";
-import { boardKeys, boardTicketKeys, useBoards } from "@/hooks/queries/boards";
+import { boardKeys, useBoards } from "@/hooks/queries/boards";
+import { ticketKeys } from "@/hooks/queries/tickets";
 import { homeKeys, useHomeSprint } from "@/hooks/queries/home";
 import { useMe } from "@/hooks/queries/users";
 import { useOrganizationRole } from "@/hooks/useOrganizationRole";
@@ -64,7 +65,7 @@ export default function HomeScreen() {
     Promise.all([
       queryClient.refetchQueries({ queryKey: homeKeys.all(orgId), type: "active" }),
       queryClient.refetchQueries({ queryKey: boardKeys.all(orgId), type: "active" }),
-      queryClient.refetchQueries({ queryKey: boardTicketKeys.openP1(orgId), type: "active" }),
+      queryClient.refetchQueries({ queryKey: ticketKeys.urgentIncidents(orgId), type: "active" }),
     ])
       .catch((error: unknown) => {
         // Each section shows its own failure; this only records the pull.

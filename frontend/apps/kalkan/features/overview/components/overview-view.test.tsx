@@ -111,7 +111,7 @@ describe("OverviewView", () => {
 
     const html = renderToStaticMarkup(<OverviewView />);
 
-    for (const group of ["compliance", "inventory", "knowledge", "legal"]) {
+    for (const group of ["isms", "technology", "legal"]) {
       expect(html).toContain(`groups.${group}`);
     }
     expect(html).toContain('href="/policies"');
@@ -135,8 +135,8 @@ describe("OverviewView", () => {
       {
         id: "page-2",
         title: null,
-        path: "isms/scope",
-        rootSlug: "isms",
+        path: "drafts/scope",
+        rootSlug: "drafts",
         updatedAt: "2026-11-19T10:00:00Z",
         updatedByName: null,
       },

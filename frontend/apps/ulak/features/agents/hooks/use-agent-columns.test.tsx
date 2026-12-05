@@ -86,6 +86,7 @@ const routineAgent: Agent = {
   flow: "ROUTINE",
   provider: "ANTHROPIC",
   role: "CYBERSECURITY_ENGINEER",
+  ownerUserId: "b0000000-0000-0000-0000-000000000001",
   apps: ["KAZAN"],
   status: "ACTIVE",
   tokenPrefix: "oat_Q2xhdWRl",

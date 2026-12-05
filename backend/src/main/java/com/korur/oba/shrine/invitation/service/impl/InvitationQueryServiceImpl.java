@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.invitation.dto.response.InvitationResponse;
 import com.korur.oba.shrine.invitation.entity.Invitation;
 import com.korur.oba.shrine.invitation.enums.InvitationStatus;
@@ -33,7 +32,7 @@ public class InvitationQueryServiceImpl implements InvitationQueryService {
     private final InvitationMapper invitationMapper;
 
     @Override
-    public List<InvitationResponse> listPendingInvitations(User user, UUID organizationId) {
+    public List<InvitationResponse> listPendingInvitations(UUID organizationId) {
         List<Invitation> invitations = invitationRepository
                 .findByOrganizationIdAndStatus(organizationId, InvitationStatus.PENDING);
 

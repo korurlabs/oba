@@ -1,86 +1,96 @@
 package com.korur.oba.apps.kazan.ticket.listener;
 
 // 1. Framework-level
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.ticket.constant.listener.TicketAgentRoutineListenerLogConstant;
 import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesAddedEvent;
-import com.korur.oba.connect.routine.core.constant.RoutineConstant;
-import com.korur.oba.connect.routine.core.dto.RoutineFireResult;
-import com.korur.oba.dojo.logging.enums.LogLayer;
-import com.korur.oba.dojo.logging.enums.LogPrefix;
-import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.agent.routine.service.AgentRoutineService;
-import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.apps.kazan.ticket.event.TicketAssigneesRemovedEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketMovedToDoneEvent;
+import com.korur.oba.apps.kazan.ticket.event.TicketsDeletedEvent;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
+import com.korur.oba.shrine.agent.enums.AgentTicketClosure;
+import com.korur.oba.shrine.agent.event.AgentTicketAssignedEvent;
+import com.korur.oba.shrine.agent.event.AgentTicketUnassignedEvent;
 
 /**
- * Fires the routine of each agent a ticket change assigned, with the ticket key as the routine's
- * only input, so the agent's hosted session starts on the ticket.
+ * Tells agent work how a ticket changes, so an agent starts and stops on the ticket while Kazan knows
+ * nothing of agent runs: an added assignee, a removed assignee, a move to DONE and a delete are each
+ * published again as an agent ticket event that names the ticket and the agents. Agent work reads the
+ * ticket itself through {@link com.korur.oba.shrine.agent.service.AgentTicketReader}, which
+ * {@link com.korur.oba.apps.kazan.ticket.helper.KazanAgentTicketReader} answers in the same transaction.
  *
- * Only a person starts an agent: an assignment an agent made fires nothing. The ticket service already
- * refuses an agent that assigns another agent; this listener holds the same rule for any change that
- * reaches it.
+ * Each handler runs inside the transaction of the ticket change and publishes synchronously, and agent work
+ * listens synchronously as well, so its work and the change commit or roll back together: refused work (an
+ * open run already, or the ticket's plan runs of the day used) refuses the change, and a rolled-back change
+ * starts nothing. The order of the ticket service's events is kept, so a removal ends the first agent's work
+ * before an added agent's work starts.
  *
- * It lives in Kazan, which owns the ticket and the event, so the agent and connector code stays free
- * of tickets. {@link AgentRoutineService#fire} answers empty for a person, an API agent, a disabled
- * agent and an agent without a routine, so every added assignee is passed on without a lookup here.
- *
- * The handler runs after the commit, so a rolled-back assignment fires nothing, and on the routine
- * executor, so the request never waits for the vendor. The fire records its own result on the
- * agent's routine, which the Agents page shows. A failure is logged at error and not re-thrown: the
- * assignment has committed and stays, the routine's daily schedule picks the ticket up, and one
- * agent's failure does not stop the next agent's fire.
+ * Only the agents among the added assignees are passed on, as the ticket change told them, so an assignment
+ * of people, the usual one, publishes nothing. Agent work still decides whether an agent may start.
+ * Every removed assignee is passed on without a lookup: agent work ignores the ones it does not know.
  */
 @Component
 @RequiredArgsConstructor
 public class TicketAgentRoutineListener {
 
-    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(TicketAgentRoutineListener.class);
-
-    private final AgentRoutineService agentRoutineService;
-    private final LoggingService loggingService;
+    private final AgentTicketChangePublisher agentTicketChangePublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
-     * Fires the routine of every agent among the added assignees, when a person added them.
+     * Publishes one assignment for every added agent, in the order the change named them.
      *
-     * @param event the committed assignment
+     * @param event the assignment, before its commit
      */
-    @Async(RoutineConstant.EXECUTOR_BEAN_NAME)
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @EventListener
     public void onTicketAssigneesAdded(TicketAssigneesAddedEvent event) {
-        if (event.actorKind() != UserKind.HUMAN) {
-            loggingService.info(LOG_PREFIX, LogLayer.HANDLER,
-                    TicketAgentRoutineListenerLogConstant.ROUTINE_NOT_FIRED_FOR_NON_PERSON,
-                    event.organizationId(), event.ticketKey(), event.actorId(), event.actorKind());
-            return;
-        }
-        for (UUID userId : event.addedUserIds()) {
-            fire(event, userId);
+        for (UUID userId : event.addedAgentUserIds()) {
+            applicationEventPublisher.publishEvent(new AgentTicketAssignedEvent(event.organizationId(),
+                    event.ticketId(), userId, event.actorKind()));
         }
     }
 
-    private void fire(TicketAssigneesAddedEvent event, UUID userId) {
-        try {
-            Optional<RoutineFireResult> result = agentRoutineService.fire(
-                    event.organizationId(), userId, event.ticketKey());
-            if (result.isPresent()) {
-                loggingService.info(LOG_PREFIX, LogLayer.HANDLER, TicketAgentRoutineListenerLogConstant.ROUTINE_FIRED,
-                        event.organizationId(), event.ticketKey(), userId, result.get().status());
-            }
-        } catch (RuntimeException failure) {
-            loggingService.error(LOG_PREFIX, LogLayer.HANDLER, TicketAgentRoutineListenerLogConstant.ROUTINE_FIRE_FAILED,
-                    failure, event.organizationId(), event.ticketKey(), userId);
-        }
+    /**
+     * Publishes the removal of every removed assignee.
+     *
+     * @param event the removal, before its commit
+     */
+    @EventListener
+    public void onTicketAssigneesRemoved(TicketAssigneesRemovedEvent event) {
+        applicationEventPublisher.publishEvent(new AgentTicketUnassignedEvent(event.organizationId(),
+                event.ticketId(), event.removedUserIds()));
+    }
+
+    /**
+     * Publishes the ticket as closed: a person decided the work is done. The move is written first, so
+     * agent work's cancel of the ticket's runs takes the ticket row before the run rows.
+     *
+     * @param event the move to DONE, before its commit
+     */
+    @EventListener
+    public void onTicketMovedToDone(TicketMovedToDoneEvent event) {
+        agentTicketChangePublisher.publishClosed(event.organizationId(), List.of(event.ticketId()),
+                AgentTicketClosure.DONE);
+    }
+
+    /**
+     * Publishes every deleted ticket, sub-tickets included, as closed. The delete is written first, so
+     * agent work's cancel of the tickets' runs takes the ticket rows before the run rows.
+     *
+     * @param event the delete, before its commit
+     */
+    @EventListener
+    public void onTicketsDeleted(TicketsDeletedEvent event) {
+        agentTicketChangePublisher.publishClosed(event.organizationId(), event.ticketIds(),
+                AgentTicketClosure.DELETED);
     }
 }

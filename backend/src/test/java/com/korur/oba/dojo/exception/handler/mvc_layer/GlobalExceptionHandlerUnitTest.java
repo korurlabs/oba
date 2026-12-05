@@ -87,7 +87,7 @@ class GlobalExceptionHandlerUnitTest {
             ResponseEntity<CustomResponse<Void>> response = new GlobalExceptionHandler(loggingService).handleApplicationException(
                     new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS));
 
-            assertFalse(response.getHeaders().containsKey(HttpHeaders.RETRY_AFTER));
+            assertFalse(response.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER));
         }
     }
 }

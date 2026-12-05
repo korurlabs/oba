@@ -5,7 +5,7 @@ import {
   Platform,
   type KeyboardEvent,
   type LayoutChangeEvent,
-  type View,
+  type ViewInstance,
 } from "react-native";
 
 /**
@@ -16,7 +16,7 @@ import {
  * both. Returns the overlap, a ref and the `onLayout` for the measured view.
  */
 export function useKeyboardOverlap() {
-  const viewRef = React.useRef<View>(null);
+  const viewRef = React.useRef<ViewInstance>(null);
   const bottomRef = React.useRef<number | null>(null);
   const keyboardTopRef = React.useRef<number | null>(null);
   const [overlap, setOverlap] = React.useState<number>(0);

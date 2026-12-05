@@ -28,6 +28,7 @@ import com.korur.oba.apps.kazan.board.enums.BoardMemberRole;
 import com.korur.oba.apps.kazan.board.repository.BoardSprintRepository;
 import com.korur.oba.apps.kazan.board.service.BoardAccessService;
 import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
+import com.korur.oba.apps.kazan.sprint.dto.response.BoardActiveSprintResponse;
 import com.korur.oba.apps.kazan.sprint.dto.response.SprintChildBoardResponse;
 import com.korur.oba.apps.kazan.sprint.dto.response.SprintDetailResponse;
 import com.korur.oba.apps.kazan.sprint.dto.response.SprintListResponse;
@@ -84,6 +85,23 @@ public class SprintQueryServiceImpl implements SprintQueryService {
                         boardSprint.getSprint().getStatus() == SprintStatus.ACTIVE
                                 ? seriesEndedByClosing(boardSprint.getSprint())
                                 : null))
+                .toList();
+    }
+
+    @Override
+    public List<BoardActiveSprintResponse> listActiveSprints(User user, UUID organizationId) {
+        // Only boards the user is a member of, in the organization of the request.
+        List<UUID> memberBoardIds = boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId);
+        if (memberBoardIds.isEmpty()) {
+            return List.of();
+        }
+        // One read for every board's running sprint; the series check of the board's own list is
+        // left out, since a list of boards shows only the sprint's name and dates.
+        return boardSprintRepository.findByBoardIdsWithLiveSprintOfStatus(memberBoardIds, SprintStatus.ACTIVE)
+                .stream()
+                .map(boardSprint -> new BoardActiveSprintResponse(
+                        boardSprint.getBoard().getId(),
+                        sprintMapper.toListResponse(boardSprint.getSprint(), boardSprint.getSlug(), null)))
                 .toList();
     }
 

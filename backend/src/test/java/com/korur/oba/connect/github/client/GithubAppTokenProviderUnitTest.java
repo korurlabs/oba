@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -43,6 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 // 4. Internal
+import com.korur.oba.connect.github.enums.GithubTokenScope;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.mock_data.GithubMocks;
 import com.korur.oba.connect.github.properties.GithubProperties;
@@ -348,10 +350,105 @@ class GithubAppTokenProviderUnitTest {
             // Assert
             ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
             verify(loggingService, atLeastOnce())
-                    .info(any(), any(), any(String.class), captor.capture());
+                    .info(any(), any(), any(String.class), captor.capture(), captor.capture());
             assertThat(captor.getAllValues().toString()).doesNotContain(SECRET_TOKEN)
                     .doesNotContain(properties.getPrivateKey());
             verify(loggingService, never()).error(any(), any(), any(String.class), any(Object[].class));
+        }
+    }
+
+    @Nested
+    class Scopes {
+
+        private static final String PULL_REQUESTS_PERMISSIONS =
+                "{\"permissions\":{\"pull_requests\":\"read\",\"metadata\":\"read\"}}";
+        private static final String ACTIONS_PERMISSIONS =
+                "{\"permissions\":{\"actions\":\"read\",\"metadata\":\"read\"}}";
+        private static final String CHECKS_PERMISSIONS =
+                "{\"permissions\":{\"checks\":\"write\",\"metadata\":\"read\"}}";
+
+        private void expectStrictTokenRequest(String permissions, String token) {
+            server.expect(requestTo(TOKEN_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(content().json(permissions, JsonCompareMode.STRICT))
+                    .andRespond(withSuccess(tokenBody(token, "2026-10-28T11:00:00Z"), MediaType.APPLICATION_JSON));
+        }
+
+        @Test
+        void actionsScope_requestsReadOnActionsAndMetadataOnly() {
+            // Arrange
+            expectStrictTokenRequest(ACTIONS_PERMISSIONS, SECRET_TOKEN);
+
+            // Act
+            String token = provider.installationToken(GithubTokenScope.ACTIONS);
+
+            // Assert
+            assertThat(token).isEqualTo(SECRET_TOKEN);
+            server.verify();
+        }
+
+        @Test
+        void checksScope_requestsWriteOnChecksAndReadOnMetadataOnly() {
+            // Arrange
+            expectStrictTokenRequest(CHECKS_PERMISSIONS, SECRET_TOKEN);
+
+            // Act
+            String token = provider.installationToken(GithubTokenScope.CHECKS);
+
+            // Assert
+            assertThat(token).isEqualTo(SECRET_TOKEN);
+            server.verify();
+        }
+
+        @Test
+        void pullRequestScope_requestsReadOnPullRequestsAndMetadataOnly() {
+            // Arrange
+            expectStrictTokenRequest(PULL_REQUESTS_PERMISSIONS, SECRET_TOKEN);
+
+            // Act
+            String token = provider.installationToken(GithubTokenScope.PULL_REQUESTS);
+
+            // Assert
+            assertThat(token).isEqualTo(SECRET_TOKEN);
+            server.verify();
+        }
+
+        @Test
+        void twoScopes_eachMintOwnTokenWithOnlyItsPermissionsAndServeItFromCache() {
+            // Arrange
+            expectStrictTokenRequest(PULL_REQUESTS_PERMISSIONS, "pull-requests-token");
+            expectStrictTokenRequest(ACTIONS_PERMISSIONS, "actions-token");
+
+            // Act
+            String pullRequests = provider.installationToken();
+            String actions = provider.installationToken(GithubTokenScope.ACTIONS);
+            String pullRequestsAgain = provider.installationToken(GithubTokenScope.PULL_REQUESTS);
+            String actionsAgain = provider.installationToken(GithubTokenScope.ACTIONS);
+
+            // Assert
+            assertThat(pullRequests).isEqualTo("pull-requests-token").isEqualTo(pullRequestsAgain);
+            assertThat(actions).isEqualTo("actions-token").isEqualTo(actionsAgain);
+            server.verify();
+        }
+
+        @Test
+        void invalidate_dropsOnlyTheScopeWhoseTokenWasRejected() {
+            // Arrange
+            expectStrictTokenRequest(PULL_REQUESTS_PERMISSIONS, "pull-requests-token");
+            expectStrictTokenRequest(ACTIONS_PERMISSIONS, "actions-token");
+            expectStrictTokenRequest(ACTIONS_PERMISSIONS, "actions-token-2");
+            provider.installationToken(GithubTokenScope.PULL_REQUESTS);
+            provider.installationToken(GithubTokenScope.ACTIONS);
+
+            // Act
+            provider.invalidate("actions-token");
+            String pullRequests = provider.installationToken(GithubTokenScope.PULL_REQUESTS);
+            String actions = provider.installationToken(GithubTokenScope.ACTIONS);
+
+            // Assert
+            assertThat(pullRequests).isEqualTo("pull-requests-token");
+            assertThat(actions).isEqualTo("actions-token-2");
+            server.verify();
         }
     }
 }

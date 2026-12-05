@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 // 2. Third-party
@@ -15,6 +16,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+
+import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
 import java.util.List;
@@ -50,6 +53,9 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 public class AllTicketController {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AllTicketController.class);
+
+    /** The most keys one request resolves; a daily update holds at most 30 lines. */
+    private static final int MAX_KEYS_PER_REQUEST = 100;
 
     private final TicketQueryService ticketQueryService;
     private final LoggingService loggingService;
@@ -88,6 +94,49 @@ public class AllTicketController {
 
         // Return a 200 OK response with list payload.
         return ResponseUtil.ok(TicketControllerResponseConstant.RESPONSE_ALL_TICKET_LIST_RETRIEVED, response);
+    }
+
+    /**
+     * Resolves several tickets by their exact keys in one request, for a screen that lists
+     * many known tickets (a daily update's lines); a key the caller cannot read is left out.
+     */
+    @GetMapping("/by-keys")
+    @RequiredUserAccess(OrganizationMemberRole.GUEST)
+    @Operation(summary = "Resolve tickets by their exact keys",
+            description = "Returns the tickets with the given keys (comma separated, at most "
+                    + MAX_KEYS_PER_REQUEST + ") on the caller's boards of the organization, sub-tickets "
+                    + "included, in the order of the keys. A key that matches no readable ticket is left out.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header, or no keys"),
+            @ApiResponse(responseCode = "403", description = "Not a member of the organization, or membership or "
+                    + "organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "422", description = "More than " + MAX_KEYS_PER_REQUEST
+                    + " keys (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<AllTicketListResponse>>> listTicketsByKeys(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @RequestParam @Size(min = 1, max = MAX_KEYS_PER_REQUEST) List<String> keys) {
+        // Log the incoming list tickets by keys request.
+        loggingService.observe(
+                LOG_PREFIX,
+                LogLayer.CONTROLLER,
+                TicketControllerLogConstant.TICKET_LIST_BY_KEYS_REQUEST,
+                keys.size());
+
+        // Delegate to the query service.
+        List<AllTicketListResponse> response = ticketQueryService.listTicketsByKeys(user.getId(), organizationId, keys);
+
+        // Log the completed list tickets by keys operation.
+        loggingService.observe(
+                LOG_PREFIX,
+                LogLayer.CONTROLLER,
+                TicketControllerLogConstant.TICKET_LIST_BY_KEYS_COMPLETED);
+
+        // Return a 200 OK response with the resolved tickets.
+        return ResponseUtil.ok(TicketControllerResponseConstant.RESPONSE_TICKETS_BY_KEYS_RETRIEVED, response);
     }
 
     /**

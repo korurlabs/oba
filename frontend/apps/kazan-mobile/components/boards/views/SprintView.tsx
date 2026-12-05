@@ -264,7 +264,7 @@ function SprintView({
               <Text variant="footnote" className="px-4 pt-4 text-muted-foreground">
                 {t("boardSwipeHint")}
               </Text>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <EmptyState

@@ -36,6 +36,7 @@ import { mailTemplateErrorText } from "@/features/mail-templates/lib/mail-templa
 import type { MailTemplateQueryRequest } from "@/features/mail-templates/schemas";
 import { cn } from "@/lib/utils";
 import { useCreateOutreach } from "../hooks/use-outreaches";
+import { useSignatureOptions } from "../hooks/use-signature-options";
 import { outreachErrorText, outreachFieldErrors } from "../lib/outreach-error";
 import {
   applyTemplate,
@@ -47,6 +48,7 @@ import {
   reachOutSteps,
   startFromScratch,
   toReachOutRequest,
+  withMailLanguage,
   type ReachOutSelection,
   type ReachOutStep,
 } from "../lib/reach-out";
@@ -179,6 +181,7 @@ function ReachOutSteps({
   );
   const [titleError, setTitleError] = useState<string | null>(null);
   const [campaignError, setCampaignError] = useState<string | null>(null);
+  const [signatureError, setSignatureError] = useState<string | null>(null);
   const campaigns = useCampaignOptions();
   const select = (change: Partial<ReachOutSelection>) =>
     setSelection((current) => ({ ...current, ...change }));
@@ -222,6 +225,12 @@ function ReachOutSteps({
         const fields = outreachFieldErrors(error, tOutreaches);
         if (fields.title) setTitleError(fields.title);
         if (fields.campaignId) setCampaignError(fields.campaignId);
+        // The signature is picked on the mail step, so the user is taken back
+        // there to see the refusal on its field and pick another.
+        if (fields.signatureTemplateId) {
+          setSignatureError(fields.signatureTemplateId);
+          setStep("mail");
+        }
       },
     });
   };
@@ -296,7 +305,14 @@ function ReachOutSteps({
               }))}
             />
           ))}
-        {step === "mail" && <MailStep selection={selection} onChange={setSelection} />}
+        {step === "mail" && (
+          <MailStep
+            selection={selection}
+            onChange={setSelection}
+            signatureError={signatureError}
+            onSignatureErrorClear={() => setSignatureError(null)}
+          />
+        )}
         {/* Kept mounted while the mail is the channel, so the staged files
             survive a step back and forth; hidden on the other steps. */}
         {isMail && (
@@ -408,14 +424,21 @@ function ReachOutSteps({
 /**
  * Picks a mail template or "Write from scratch", then shows the subject and
  * body to edit. A template's text loads once picked; the language follows
- * the template, and only a mail written by hand takes one of its own.
+ * the template, and only a mail written by hand takes one of its own. An
+ * optional signature in the mail's language goes under the mail; a change of
+ * language drops it.
  */
 function MailStep({
   selection,
   onChange,
+  signatureError,
+  onSignatureErrorClear,
 }: {
   selection: ReachOutSelection;
   onChange: (update: (current: ReachOutSelection) => ReachOutSelection) => void;
+  /** The server's refusal of the picked signature, shown on its field. */
+  signatureError: string | null;
+  onSignatureErrorClear: () => void;
 }) {
   const t = useTranslations("outreaches.reachOut");
   const tForm = useTranslations("outreaches.form");
@@ -453,6 +476,7 @@ function MailStep({
   const isScratch = selection.source === SCRATCH;
   const waitingForTemplate = pickedTemplateId !== "" && sourceId !== pickedTemplateId;
   const languageOptions = DocumentLanguageSchema.options;
+  const signatures = useSignatureOptions(selection.language);
 
   return (
     <div className="flex flex-col gap-4">
@@ -549,7 +573,7 @@ function MailStep({
                   onChange={(event) => {
                     const language = DocumentLanguageSchema.safeParse(event.target.value);
                     if (language.success) {
-                      onChange((current) => ({ ...current, language: language.data }));
+                      onChange((current) => withMailLanguage(current, language.data));
                     }
                   }}
                 >
@@ -567,6 +591,32 @@ function MailStep({
                 })}
               </p>
             )}
+            <Field
+              label={tForm("signature")}
+              hint={
+                signatures.error !== null ? tForm("signaturesLoadError") : tForm("signatureHint")
+              }
+              error={signatureError}
+              className="w-full sm:w-80"
+            >
+              <NativeSelect
+                value={selection.signatureTemplateId ?? ""}
+                disabled={signatures.isLoading}
+                onChange={(event) => {
+                  const signatureTemplateId = event.target.value || null;
+                  onSignatureErrorClear();
+                  onChange((current) => ({ ...current, signatureTemplateId }));
+                }}
+                className="w-full"
+              >
+                <option value="">{tForm("signaturePlaceholder")}</option>
+                {signatures.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
           </div>
         )
       )}
