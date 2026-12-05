@@ -3,6 +3,7 @@ package client
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 )
 
@@ -44,14 +45,39 @@ func (c *Client) ListTickets(query url.Values) ([]Ticket, error) {
 	return parseData[[]Ticket](body, "the tickets")
 }
 
-// GetTicketByKey reads the ticket with the exact key, such as OPS-42. The API searches only the
-// boards the user is a member of, so a 404 also means no access.
-func (c *Client) GetTicketByKey(key string) (Ticket, error) {
-	body, err := c.Get(ticketsPath + "/by-key/" + url.PathEscape(key))
+// CodeTicketNotFound is the API's code for a ticket that is missing, deleted or on a board the
+// user is not a member of.
+const CodeTicketNotFound = "KAZ_NOT_004"
+
+// FindTicketByKey reads the ticket with the exact key, such as OPS-42, through the key filter of
+// the ticket list; the API ignores case and lists sub-tickets too. The API searches only the
+// boards the user is a member of, so no match is a 404 APIError with the API's not-found code,
+// which also means no access, and exits 2. More than one match is refused as ambiguous. The
+// ticket, not the list, is recorded for --json.
+func (c *Client) FindTicketByKey(key string) (Ticket, error) {
+	query := url.Values{"key": {key}}
+	body, err := c.exchange(http.MethodGet, withQuery(ticketsPath, query), nil, contentTypeJSON, true)
 	if err != nil {
 		return Ticket{}, err
 	}
-	return parseData[Ticket](body, fmt.Sprintf("ticket %s", key))
+	items, err := parseData[[]json.RawMessage](body, fmt.Sprintf("ticket %s", key))
+	if err != nil {
+		return Ticket{}, err
+	}
+	switch len(items) {
+	case 0:
+		return Ticket{}, &APIError{
+			Status:  http.StatusNotFound,
+			Code:    CodeTicketNotFound,
+			Message: "Ticket not found.",
+		}
+	case 1:
+	default:
+		return Ticket{}, fmt.Errorf("key %s matches %d tickets; name the ticket by its id", key, len(items))
+	}
+	item := append(append([]byte(`{"data":`), items[0]...), '}')
+	c.record(http.MethodGet, item)
+	return parseData[Ticket](item, fmt.Sprintf("ticket %s", key))
 }
 
 // GetTicket reads ticket ticketID of board boardID with all its fields.
