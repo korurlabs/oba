@@ -45,6 +45,12 @@ const actualKazanSettings = {
 const actualAgents = {
   ...(await import("@/features/agents/components/organization-agents-tab")),
 };
+const actualIntegrations = {
+  ...(await import("@/features/integrations/components/integrations-tab")),
+};
+const actualAzure = {
+  ...(await import("@/features/integrations/components/azure-connections-tab")),
+};
 
 function body(name: string) {
   return function Body(props: { canEdit?: boolean; currentUserRole?: string }) {
@@ -96,6 +102,14 @@ mock.module("@/features/agents/components/organization-agents-tab", () => ({
   ...actualAgents,
   AgentsTab: body("agents"),
 }));
+mock.module("@/features/integrations/components/integrations-tab", () => ({
+  ...actualIntegrations,
+  IntegrationsTab: body("integrations"),
+}));
+mock.module("@/features/integrations/components/azure-connections-tab", () => ({
+  ...actualAzure,
+  AzureConnectionsTab: body("azureIntegration"),
+}));
 mock.module("@/features/app-settings/components/app-settings-overview", () => ({
   ...actualOverview,
   AppSettingsOverview: body("appSettings"),
@@ -117,6 +131,8 @@ afterAll(() => {
   mock.module("./organization-invitations-tab", () => actualInvitations);
   mock.module("./organization-detail-form", () => actualDetail);
   mock.module("@/features/agents/components/organization-agents-tab", () => actualAgents);
+  mock.module("@/features/integrations/components/integrations-tab", () => actualIntegrations);
+  mock.module("@/features/integrations/components/azure-connections-tab", () => actualAzure);
   mock.module("@/features/app-settings/components/app-settings-overview", () => actualOverview);
   mock.module(
     "@/features/app-settings/components/kazan-settings-section",
@@ -133,6 +149,8 @@ const SECTIONS: Array<{ section: OrganizationSection; title: string }> = [
   { section: "legalEntities", title: en.sidebar.legalEntities },
   { section: "access", title: en.sidebar.access },
   { section: "invitations", title: en.sidebar.invitations },
+  { section: "integrations", title: en.sidebar.integrations },
+  { section: "azureIntegration", title: en.sidebar.azureIntegration },
   { section: "settings", title: en.sidebar.organizationSettings },
   { section: "appSettings", title: en.sidebar.organizationSettings },
   { section: "kazanSettings", title: en.appSettings.kazan.title },
@@ -189,7 +207,14 @@ describe("CurrentOrganizationPage sections", () => {
     expect(html).not.toContain(en.agents.description);
   });
 
-  for (const section of ["agents", "groups", "access", "appSettings"] as const) {
+  for (const section of [
+    "agents",
+    "groups",
+    "access",
+    "appSettings",
+    "integrations",
+    "azureIntegration",
+  ] as const) {
     test(`${section} answers not found for a MEMBER and a GUEST, without its body`, () => {
       for (const role of ["MEMBER", "GUEST"] as const) {
         me = asRole(role);
