@@ -1,0 +1,38 @@
+package com.korur.oba.apps.kazan.compliance.dto.request;
+
+// 1. Framework-level
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
+
+/**
+ * Request payload for replacing a control's links to the requirements of one
+ * framework. Links to other frameworks stay; an empty list unlinks the framework;
+ * duplicate IDs collapse.
+ */
+@Schema(description = "Control requirements request")
+public record ComplianceControlRequirementsRequest(
+
+        @Schema(description = "Key of the framework whose links are replaced, case ignored", example = "ISO27001:2022")
+        @NotBlank(message = ComplianceFrameworkConstant.FRAMEWORK_KEY_REQUIRED_MESSAGE)
+        @Size(max = ComplianceFrameworkConstant.FRAMEWORK_KEY_MAX_LENGTH,
+                message = ComplianceFrameworkConstant.FRAMEWORK_KEY_SIZE_MESSAGE)
+        String frameworkKey,
+
+        @Schema(description = "IDs of the framework's requirements the control serves; may be empty")
+        @NotNull(message = ComplianceFrameworkConstant.REQUIREMENT_IDS_REQUIRED_MESSAGE)
+        @Size(max = ComplianceFrameworkConstant.REQUIREMENT_IDS_MAX_SIZE,
+                message = ComplianceFrameworkConstant.REQUIREMENT_IDS_SIZE_MESSAGE)
+        List<@NotNull(message = ComplianceFrameworkConstant.REQUIREMENT_ID_REQUIRED_MESSAGE) UUID> requirementIds
+) {
+}

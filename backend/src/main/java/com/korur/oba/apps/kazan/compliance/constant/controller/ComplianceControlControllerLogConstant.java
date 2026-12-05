@@ -26,6 +26,9 @@ public final class ComplianceControlControllerLogConstant {
     public static final String CONTROL_STATUS_REQUEST = "Received request to set control status";
     public static final String CONTROL_STATUS_COMPLETED = "Set control status request completed";
 
+    public static final String CONTROL_REQUIREMENTS_REQUEST = "Received request to set control requirements";
+    public static final String CONTROL_REQUIREMENTS_COMPLETED = "Set control requirements request completed";
+
     public static final String CONTROL_DELETE_REQUEST = "Received request to delete control";
     public static final String CONTROL_DELETE_COMPLETED = "Delete control request completed";
 }

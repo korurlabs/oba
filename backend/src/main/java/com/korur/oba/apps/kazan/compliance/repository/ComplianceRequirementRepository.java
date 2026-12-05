@@ -1,0 +1,45 @@
+package com.korur.oba.apps.kazan.compliance.repository;
+
+// 1. Framework-level
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.stereotype.Repository;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+
+/**
+ * Repository interface for {@link ComplianceRequirement} entity reads. Requirements
+ * are global seed data, so no lookup takes an organization. The list of the
+ * requirements API goes through
+ * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceRequirementSpecification}.
+ */
+@Repository
+public interface ComplianceRequirementRepository
+        extends JpaRepository<ComplianceRequirement, UUID>, JpaSpecificationExecutor<ComplianceRequirement> {
+
+    /**
+     * Finds every requirement of these frameworks, for their readiness.
+     *
+     * @param frameworkIds IDs of the frameworks
+     * @return their requirements, in no particular order
+     */
+    List<ComplianceRequirement> findByFrameworkIdIn(Collection<UUID> frameworkIds);
+
+    /**
+     * Finds the requirements of one framework among these IDs, so the IDs of another
+     * framework or of no requirement are the ones missing from the result.
+     *
+     * @param frameworkId ID of the framework
+     * @param ids         IDs of the requirements
+     * @return the requirements of the framework among the IDs, in document order
+     */
+    List<ComplianceRequirement> findByFrameworkIdAndIdInOrderBySortOrderAsc(UUID frameworkId, Collection<UUID> ids);
+}

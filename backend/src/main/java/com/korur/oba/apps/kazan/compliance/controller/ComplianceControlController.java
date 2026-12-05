@@ -34,8 +34,11 @@ import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControl
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceControlRequirementService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -64,6 +67,7 @@ public class ComplianceControlController {
 
     private final ComplianceControlService controlService;
     private final ComplianceControlQueryService controlQueryService;
+    private final ComplianceControlRequirementService controlRequirementService;
     private final LoggingService loggingService;
 
     /**
@@ -228,6 +232,44 @@ public class ComplianceControlController {
                 ComplianceControlControllerLogConstant.CONTROL_STATUS_COMPLETED);
 
         return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_STATUS_UPDATED, response);
+    }
+
+    /**
+     * Replaces a control's links to the requirements of one framework.
+     */
+    @PutMapping("/{controlId}/requirements")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Set control requirements", description = "Replaces the control's links to the "
+            + "requirements of one framework with the given IDs; links to other frameworks stay, an empty list "
+            + "unlinks the framework and duplicate IDs collapse. The compliance score is not touched; organization "
+            + "admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
+                    + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
+                    + "(KAZ_NOT_020), or framework not found (KAZ_NOT_025)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an ID that is no "
+                    + "requirement of the framework (KAZ_VAL_068)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<ComplianceControlRequirementResponse>>> setControlRequirements(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID controlId,
+            @RequestBody @Valid ComplianceControlRequirementsRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceControlControllerLogConstant.CONTROL_REQUIREMENTS_REQUEST);
+
+        List<ComplianceControlRequirementResponse> response = controlRequirementService.setControlRequirements(user,
+                organizationId, controlId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceControlControllerLogConstant.CONTROL_REQUIREMENTS_COMPLETED);
+
+        return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_REQUIREMENTS_UPDATED,
+                response);
     }
 
     /**
