@@ -44,8 +44,9 @@ import { ControlTable } from "./control-table";
 import { ComplianceLoadError } from "./compliance-load-error";
 
 /**
- * The controls of one category (`NONE` for those without one) whose name holds
- * the search text, ignoring case; a missing filter keeps every control.
+ * The controls of one category (`NONE` for those without one) whose key or
+ * name holds the search text, ignoring case; a missing filter keeps every
+ * control.
  */
 export function filterControls(
   controls: Control[],
@@ -55,7 +56,9 @@ export function filterControls(
   return controls.filter(
     (control) =>
       (!category || (control.category ?? UNCATEGORIZED) === category) &&
-      (needle === "" || control.name.toLocaleLowerCase().includes(needle))
+      (needle === "" ||
+        control.key.toLocaleLowerCase().includes(needle) ||
+        control.name.toLocaleLowerCase().includes(needle))
   );
 }
 

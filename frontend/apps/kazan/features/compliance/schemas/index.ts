@@ -161,8 +161,15 @@ export const createControlFormSchema = (t: (key: string) => string) =>
 
 // ── Response Schemas ────────────────────────────────────────────────
 
+/**
+ * A control as the server returns it. `key` (such as `KCTL-23`) and `number`
+ * are handed out by the server on create and never change; no request carries
+ * them.
+ */
 export const controlSchema = z.object({
   id: z.string(),
+  key: z.string(),
+  number: z.number().int(),
   name: z.string(),
   description: z.string().nullable(),
   expected: z.string(),

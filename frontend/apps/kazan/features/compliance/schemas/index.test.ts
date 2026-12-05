@@ -217,19 +217,38 @@ describe("response schemas", () => {
     ).toBe(false);
   });
 
-  test("parses a control", () => {
-    const result = controlSchema.safeParse({
-      id: "c1",
-      name: "MFA",
-      description: null,
-      expected: "MFA everywhere",
-      weight: 10,
-      sortOrder: 0,
-      category: null,
-      outcome: "TODO",
-      status: "NOT_STARTED",
-      updatedAt: "2026-11-25T08:30:00Z",
-    });
+  const control = {
+    id: "c1",
+    key: "KCTL-23",
+    number: 23,
+    name: "MFA",
+    description: null,
+    expected: "MFA everywhere",
+    weight: 10,
+    sortOrder: 0,
+    category: null,
+    outcome: "TODO",
+    status: "NOT_STARTED",
+    updatedAt: "2026-11-25T08:30:00Z",
+  };
+
+  test("parses a control with its key and number", () => {
+    const result = controlSchema.safeParse(control);
     expect(result.success).toBe(true);
+    expect(result.data?.key).toBe("KCTL-23");
+    expect(result.data?.number).toBe(23);
+  });
+
+  test("rejects a control without a key or number", () => {
+    const without = (field: string) =>
+      Object.fromEntries(Object.entries(control).filter(([name]) => name !== field));
+    expect(controlSchema.safeParse(without("key")).success).toBe(false);
+    expect(controlSchema.safeParse(without("number")).success).toBe(false);
+    expect(controlSchema.safeParse({ ...control, number: 2.5 }).success).toBe(false);
+  });
+
+  test("a control request has no key or number", () => {
+    expect(Object.keys(controlRequestSchema.shape)).not.toContain("key");
+    expect(Object.keys(controlRequestSchema.shape)).not.toContain("number");
   });
 });

@@ -8,8 +8,11 @@ function makeControl(
   status: Control["status"],
   category: Control["category"]
 ): Control {
+  const number = Number(id.slice(1));
   return {
     id,
+    key: `KCTL-${number}`,
+    number,
     name: id,
     description: null,
     expected: "holds",

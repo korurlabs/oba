@@ -1625,11 +1625,13 @@
       "readOnly": "Only organization admins can change controls.",
       "add": "Add control",
       "edit": "Edit control",
+      "editTitle": "Edit {key}",
       "delete": "Delete",
       "showText": "Show full text",
       "deleteTitle": "Delete control?",
       "deleteConfirm": "{name} is deleted and the compliance score is recalculated.",
       "columns": {
+        "key": "Key",
         "name": "Control",
         "category": "Category",
         "weight": "Weight",

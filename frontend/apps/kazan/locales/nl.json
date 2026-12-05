@@ -1625,11 +1625,13 @@
       "readOnly": "Alleen organisatiebeheerders kunnen beheersmaatregelen wijzigen.",
       "add": "Beheersmaatregel toevoegen",
       "edit": "Beheersmaatregel bewerken",
+      "editTitle": "{key} bewerken",
       "delete": "Verwijderen",
       "showText": "Volledige tekst tonen",
       "deleteTitle": "Beheersmaatregel verwijderen?",
       "deleteConfirm": "{name} wordt verwijderd en de compliancescore wordt opnieuw berekend.",
       "columns": {
+        "key": "Sleutel",
         "name": "Beheersmaatregel",
         "category": "Categorie",
         "weight": "Gewicht",

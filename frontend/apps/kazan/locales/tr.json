@@ -1625,11 +1625,13 @@
       "readOnly": "Kontrolleri yalnızca organizasyon yöneticileri değiştirebilir.",
       "add": "Kontrol ekle",
       "edit": "Kontrolü düzenle",
+      "editTitle": "{key} düzenle",
       "delete": "Sil",
       "showText": "Tam metni göster",
       "deleteTitle": "Kontrol silinsin mi?",
       "deleteConfirm": "{name} silinecek ve uyum puanı yeniden hesaplanacak.",
       "columns": {
+        "key": "Anahtar",
         "name": "Kontrol",
         "category": "Kategori",
         "weight": "Ağırlık",
