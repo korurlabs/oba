@@ -46,7 +46,7 @@ describe("Statement of Applicability responses", () => {
     applicabilityUpdatedById: null,
     applicabilityUpdatedByFirstName: null,
     applicabilityUpdatedByLastName: null,
-    status: "PARTIAL",
+    status: "PARTIALLY_IMPLEMENTED",
     controls: [
       { id: "6f7a", key: "KCTL-51", name: "Immutable database backups", outcome: "PASS" },
       { id: "7a8b", key: "KCTL-52", name: "Restore drill", outcome: "TODO" },
@@ -86,25 +86,46 @@ describe("Statement of Applicability responses", () => {
           requirementCount: 93,
           applicableCount: 90,
           notApplicableCount: 3,
-          metCount: 40,
-          partialCount: 10,
-          notMetCount: 5,
-          unknownCount: 5,
-          gapCount: 30,
+          implementedCount: 40,
+          partiallyImplementedCount: 10,
+          notImplementedCount: 40,
           readinessPercentage: 50,
         },
       }).success
     ).toBe(true);
   });
 
-  test("statuses list every derived status", () => {
-    expect([...COMPLIANCE_REQUIREMENT_STATUSES].sort()).toEqual([
-      "GAP",
-      "MET",
+  test("statuses are the four ISO SoA values", () => {
+    expect([...COMPLIANCE_REQUIREMENT_STATUSES]).toEqual([
+      "IMPLEMENTED",
+      "PARTIALLY_IMPLEMENTED",
+      "NOT_IMPLEMENTED",
       "NOT_APPLICABLE",
-      "NOT_MET",
-      "PARTIAL",
-      "UNKNOWN",
     ]);
+    expect(complianceRequirementSchema.safeParse({ ...apiRow, status: "GAP" }).success).toBe(false);
+  });
+
+  test("readiness has one count per status", () => {
+    expect(
+      complianceFrameworkSchema.safeParse({
+        id: "f-1",
+        key: "ISO27001:2022",
+        name: "ISO/IEC 27001",
+        version: "2022",
+        publisher: "ISO/IEC",
+        description: null,
+        readiness: {
+          requirementCount: 93,
+          applicableCount: 93,
+          notApplicableCount: 0,
+          metCount: 1,
+          partialCount: 0,
+          notMetCount: 0,
+          unknownCount: 0,
+          gapCount: 92,
+          readinessPercentage: 1,
+        },
+      }).success
+    ).toBe(false);
   });
 });

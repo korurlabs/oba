@@ -33,11 +33,9 @@ export function ReadinessTile({ framework }: { framework: ComplianceFramework })
   const width = hasApplicable ? Math.max(0, Math.min(100, readiness.readinessPercentage)) : 0;
 
   const counts = [
-    { label: t("statuses.MET"), value: readiness.metCount },
-    { label: t("statuses.PARTIAL"), value: readiness.partialCount },
-    { label: t("statuses.NOT_MET"), value: readiness.notMetCount },
-    { label: t("statuses.UNKNOWN"), value: readiness.unknownCount },
-    { label: t("statuses.GAP"), value: readiness.gapCount },
+    { label: t("statuses.IMPLEMENTED"), value: readiness.implementedCount },
+    { label: t("statuses.PARTIALLY_IMPLEMENTED"), value: readiness.partiallyImplementedCount },
+    { label: t("statuses.NOT_IMPLEMENTED"), value: readiness.notImplementedCount },
     { label: t("statuses.NOT_APPLICABLE"), value: readiness.notApplicableCount },
   ];
 
@@ -67,13 +65,13 @@ export function ReadinessTile({ framework }: { framework: ComplianceFramework })
           })}
         </span>
         <span className="text-muted-foreground text-sm">
-          {t("readiness.gaps", { count: readiness.gapCount })}
+          {t("readiness.gaps", { count: readiness.notImplementedCount })}
         </span>
       </div>
       <span aria-hidden className="bg-primary/10 dark:bg-korur-slate block h-2 overflow-hidden">
         <span className="bg-primary block h-full" style={{ width: `${width}%` }} />
       </span>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-4">
         {counts.map(({ label, value }) => (
           <div key={label} className="flex items-baseline justify-between gap-2">
             <dt className="text-muted-foreground">{label}</dt>

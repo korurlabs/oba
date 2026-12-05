@@ -32,7 +32,7 @@ function makeRequirement(
     applicabilityUpdatedById: null,
     applicabilityUpdatedByFirstName: null,
     applicabilityUpdatedByLastName: null,
-    status: "MET",
+    status: "IMPLEMENTED",
     controls: [],
     ...overrides,
   };
@@ -52,11 +52,9 @@ function makeFramework(
       requirementCount: 10,
       applicableCount: 9,
       notApplicableCount: 1,
-      metCount: 4,
-      partialCount: 2,
-      notMetCount: 1,
-      unknownCount: 0,
-      gapCount: 2,
+      implementedCount: 4,
+      partiallyImplementedCount: 2,
+      notImplementedCount: 3,
       readinessPercentage: 56,
       ...readiness,
     },
@@ -172,7 +170,7 @@ describe("StatementOfApplicability rows", () => {
     expect(html.match(/Set by/g)).toHaveLength(1);
     expect(html).toContain("A requirement without a theme");
     expect(html).toContain('href="/compliance/controls?search=KCTL-51"');
-    expect(html).toContain(soa.statuses.MET);
+    expect(html).toContain(soa.statuses.IMPLEMENTED);
     expect(html).toContain(soa.noControls);
   });
 
@@ -201,11 +199,11 @@ describe("StatementOfApplicability rows", () => {
 });
 
 describe("StatementOfApplicability readiness", () => {
-  test("shows the percentage, the applicable count and the gaps", () => {
+  test("shows the percentage, the applicable count and the not implemented count", () => {
     const html = markup();
     expect(html).toContain("56%");
     expect(html).toContain("9 of 10 applicable");
-    expect(html).toContain("2 gaps");
+    expect(html).toContain("3 not implemented");
   });
 
   test("shows a dash, not 0 %, when nothing is applicable", () => {
@@ -213,10 +211,9 @@ describe("StatementOfApplicability readiness", () => {
       makeFramework({
         applicableCount: 0,
         notApplicableCount: 10,
-        metCount: 0,
-        partialCount: 0,
-        notMetCount: 0,
-        gapCount: 0,
+        implementedCount: 0,
+        partiallyImplementedCount: 0,
+        notImplementedCount: 0,
         readinessPercentage: 0,
       }),
     ];
@@ -269,7 +266,7 @@ describe("StatementOfApplicability states", () => {
 });
 
 describe("RequirementStatusChip", () => {
-  test.each(["MET", "PARTIAL", "NOT_MET", "UNKNOWN", "GAP", "NOT_APPLICABLE"] as const)(
+  test.each(["IMPLEMENTED", "PARTIALLY_IMPLEMENTED", "NOT_IMPLEMENTED", "NOT_APPLICABLE"] as const)(
     "%s shows its own label",
     (status: ComplianceRequirementStatus) => {
       expect(render(<RequirementStatusChip status={status} />)).toContain(soa.statuses[status]);

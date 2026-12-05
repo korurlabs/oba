@@ -115,16 +115,15 @@ export const ComplianceRequirementThemeSchema = z.enum([
 export type ComplianceRequirementTheme = z.infer<typeof ComplianceRequirementThemeSchema>;
 
 /**
- * Status of a requirement, derived on every read from the outcomes of its
- * linked controls; never stored. `GAP` means no control with a counting
- * outcome is linked.
+ * Implementation status of a requirement, the four values of an ISO
+ * Statement of Applicability. Derived on every read from the outcomes of its
+ * linked controls; never stored. A requirement without a counting control is
+ * `NOT_IMPLEMENTED`.
  */
 export const ComplianceRequirementStatusSchema = z.enum([
-  "MET",
-  "PARTIAL",
-  "NOT_MET",
-  "UNKNOWN",
-  "GAP",
+  "IMPLEMENTED",
+  "PARTIALLY_IMPLEMENTED",
+  "NOT_IMPLEMENTED",
   "NOT_APPLICABLE",
 ]);
 export type ComplianceRequirementStatus = z.infer<typeof ComplianceRequirementStatusSchema>;
@@ -292,19 +291,19 @@ export const complianceScoreTrendPointSchema = z.object({
 });
 
 /**
- * Readiness of a framework: `(2·MET + PARTIAL) / (2·applicable)` as a whole
+ * Readiness of a framework:
+ * `(2·IMPLEMENTED + PARTIALLY_IMPLEMENTED) / (2·applicable)` as a whole
  * percentage, 0 when nothing is applicable. Not applicable requirements count
- * on neither side; `GAP`, `NOT_MET` and `UNKNOWN` count in the denominator.
+ * on neither side; `NOT_IMPLEMENTED` counts in the denominator only. One
+ * count per status.
  */
 export const complianceReadinessSchema = z.object({
   requirementCount: z.number().int(),
   applicableCount: z.number().int(),
   notApplicableCount: z.number().int(),
-  metCount: z.number().int(),
-  partialCount: z.number().int(),
-  notMetCount: z.number().int(),
-  unknownCount: z.number().int(),
-  gapCount: z.number().int(),
+  implementedCount: z.number().int(),
+  partiallyImplementedCount: z.number().int(),
+  notImplementedCount: z.number().int(),
   readinessPercentage: z.number().int(),
 });
 

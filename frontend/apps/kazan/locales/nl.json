@@ -1662,7 +1662,7 @@
     "isoTile": {
       "title": "ISO 27001",
       "description": "Gereedheid voor certificering volgens ISO/IEC 27001:2022.",
-      "gaps": "{count, plural, one {# hiaat} other {# hiaten}}",
+      "gaps": "{count} niet geïmplementeerd",
       "open": "Eisen openen",
       "loadError": "De ISO 27001-gereedheid kon niet worden geladen."
     },
@@ -1826,11 +1826,9 @@
         "no": "Niet van toepassing"
       },
       "statuses": {
-        "MET": "Vervuld",
-        "PARTIAL": "Gedeeltelijk",
-        "NOT_MET": "Niet vervuld",
-        "UNKNOWN": "Onbekend",
-        "GAP": "Hiaat",
+        "IMPLEMENTED": "Geïmplementeerd",
+        "PARTIALLY_IMPLEMENTED": "Gedeeltelijk geïmplementeerd",
+        "NOT_IMPLEMENTED": "Niet geïmplementeerd",
         "NOT_APPLICABLE": "Niet van toepassing"
       },
       "filter": {
@@ -1840,11 +1838,11 @@
       },
       "readiness": {
         "title": "Gereedheid {framework}",
-        "description": "Vervulde eisen tellen volledig en gedeeltelijke voor de helft, over alle eisen die van toepassing zijn.",
+        "description": "Geïmplementeerde eisen tellen volledig en gedeeltelijk geïmplementeerde voor de helft, over alle eisen die van toepassing zijn.",
         "ariaLabel": "Gereedheid is {percentage} procent",
         "noneApplicable": "Geen eis is van toepassing, dus er is geen gereedheid",
         "applicable": "{applicable} van {total} van toepassing",
-        "gaps": "{count, plural, one {# hiaat} other {# hiaten}}",
+        "gaps": "{count} niet geïmplementeerd",
         "loadError": "De gereedheid kon niet worden geladen.",
         "missingTitle": "Framework niet beschikbaar",
         "missingDescription": "ISO/IEC 27001:2022 is op deze server nog niet ingericht."

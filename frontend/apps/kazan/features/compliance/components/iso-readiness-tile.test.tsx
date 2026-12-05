@@ -47,11 +47,9 @@ function framework(readiness: Partial<ComplianceFramework["readiness"]> = {}): C
       requirementCount: 93,
       applicableCount: 90,
       notApplicableCount: 3,
-      metCount: 40,
-      partialCount: 10,
-      notMetCount: 5,
-      unknownCount: 5,
-      gapCount: 30,
+      implementedCount: 40,
+      partiallyImplementedCount: 10,
+      notImplementedCount: 40,
       readinessPercentage: 50,
       ...readiness,
     },
@@ -74,17 +72,19 @@ beforeEach(() => {
 });
 
 describe("IsoReadinessTile", () => {
-  test("shows readiness and gaps, and opens Requirements", () => {
+  test("shows readiness and the not implemented count, and opens Requirements", () => {
     const html = markup();
     expect(html).toContain('href="/compliance/requirements"');
     expect(html).toContain(tile.title);
     expect(html).toContain(">50%<");
-    expect(html).toContain("30 gaps");
+    expect(html).toContain("40 not implemented");
     expect(html).toContain(tile.open);
   });
 
   test("shows a dash when nothing is applicable", () => {
-    frameworks = [framework({ applicableCount: 0, readinessPercentage: 0, gapCount: 0 })];
+    frameworks = [
+      framework({ applicableCount: 0, readinessPercentage: 0, notImplementedCount: 0 }),
+    ];
     const html = markup();
     expect(html).toContain(">–<");
     expect(html).not.toContain(">0%<");

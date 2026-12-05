@@ -1662,7 +1662,7 @@
     "isoTile": {
       "title": "ISO 27001",
       "description": "ISO/IEC 27001:2022 belgelendirmesine hazırlık.",
-      "gaps": "{count, plural, one {# boşluk} other {# boşluk}}",
+      "gaps": "{count} uygulanmadı",
       "open": "Gereksinimleri aç",
       "loadError": "ISO 27001 hazırlığı yüklenemedi."
     },
@@ -1826,11 +1826,9 @@
         "no": "Uygulanamaz"
       },
       "statuses": {
-        "MET": "Karşılandı",
-        "PARTIAL": "Kısmi",
-        "NOT_MET": "Karşılanmadı",
-        "UNKNOWN": "Bilinmiyor",
-        "GAP": "Boşluk",
+        "IMPLEMENTED": "Uygulandı",
+        "PARTIALLY_IMPLEMENTED": "Kısmen uygulandı",
+        "NOT_IMPLEMENTED": "Uygulanmadı",
         "NOT_APPLICABLE": "Uygulanamaz"
       },
       "filter": {
@@ -1840,11 +1838,11 @@
       },
       "readiness": {
         "title": "{framework} hazırlığı",
-        "description": "Karşılanan gereksinimler tam, kısmi olanlar yarım sayılır; payda tüm uygulanabilir gereksinimlerdir.",
+        "description": "Uygulanan gereksinimler tam, kısmen uygulananlar yarım sayılır; payda tüm uygulanabilir gereksinimlerdir.",
         "ariaLabel": "Hazırlık yüzde {percentage}",
         "noneApplicable": "Uygulanabilir gereksinim yok, bu yüzden hazırlık hesaplanamaz",
         "applicable": "{total} gereksinimden {applicable} uygulanabilir",
-        "gaps": "{count, plural, one {# boşluk} other {# boşluk}}",
+        "gaps": "{count} uygulanmadı",
         "loadError": "Hazırlık yüklenemedi.",
         "missingTitle": "Çerçeve mevcut değil",
         "missingDescription": "ISO/IEC 27001:2022 bu sunucuda henüz kurulmadı."

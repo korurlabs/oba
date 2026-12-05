@@ -15,7 +15,7 @@ const TILE_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col 
 
 /**
  * A small ISO 27001 tile under the score: the readiness (a dash when nothing
- * is applicable) and the number of gaps, opening the Requirements page. It
+ * is applicable) and the number not implemented, opening the Requirements page. It
  * loads on its own, so a failure leaves the score readable and retries
  * alone; while the framework is not set up on the server it shows nothing.
  */
@@ -63,7 +63,7 @@ export function IsoReadinessTile() {
           {formatReadiness(readiness)}
         </span>
         <span className="text-muted-foreground text-sm">
-          {t("gaps", { count: readiness.gapCount })}
+          {t("gaps", { count: readiness.notImplementedCount })}
         </span>
         <span className="text-primary flex items-center gap-1 text-sm font-medium">
           {t("open")}
