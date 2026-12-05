@@ -3,12 +3,14 @@ package ticket
 import (
 	"bytes"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/board"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
+	"github.com/korurlabs/oba-cli/internal/dojo/clitest"
 	"github.com/korurlabs/oba-cli/internal/dojo/config"
 )
 
@@ -26,7 +28,7 @@ func TestResolveTicketByKeyTakesTheTicketsBoard(t *testing.T) {
 	if got != (Target{Ref: "ops-12", ID: idTicket, BoardID: idOps, Key: "OPS-12"}) {
 		t.Errorf("got %+v", got)
 	}
-	if strings.Join(api.Calls(), ",") != "GET /kazan/boards,GET /kazan/tickets/by-key/OPS-12" {
+	if strings.Join(api.Calls(), ",") != "GET /kazan/boards,GET /kazan/tickets" {
 		t.Errorf("calls = %v", api.Calls())
 	}
 	if warn.Len() != 0 {
@@ -76,7 +78,7 @@ func TestResolveTicketByIDUsesTheSelectedBoard(t *testing.T) {
 
 func TestResolveTicketNotFoundIsA404(t *testing.T) {
 	api, c := newAPI(t)
-	api.Respond("GET /kazan/tickets/by-key/OPS-99", http.StatusNotFound, `{"error":{"code":"KAI_NF","message":"nope"}}`)
+	api.RespondTicketKey("OPS-99", "")
 	for ref, want := range map[string]string{
 		"OPS-99":  `ticket "OPS-99" not found`,
 		"NOPE-1":  `no board with prefix "NOPE" is available to you`,
@@ -97,5 +99,35 @@ func TestResolveTicketNotFoundIsA404(t *testing.T) {
 		if code := client.ExitCode(err); code != wantCode {
 			t.Errorf("%s: exit code %d, want %d", ref, code, wantCode)
 		}
+	}
+}
+
+func TestResolveTicketReadsTheKeyThroughTheExactKeyFilter(t *testing.T) {
+	api, c := newAPI(t)
+	var query string
+	api.Handle("GET /kazan/tickets", func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.RawQuery
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[]}`)
+	})
+	// The board's spelling of the prefix makes the key exact; search is never sent.
+	_, _ = Resolve(c, "kagi-7", "", &bytes.Buffer{})
+	if query != "key=KAGI-7" {
+		t.Errorf("query = %q, want key=KAGI-7", query)
+	}
+}
+
+func TestResolveTicketKeyMatchingTwoTicketsIsRefusedAsAmbiguous(t *testing.T) {
+	api, c := newAPI(t)
+	ticket := strings.TrimSuffix(strings.TrimPrefix(ticketJSON, `{"data":`), "}")
+	other := `{"id":"0b000000-0000-4000-8000-000000000002","key":"ops-12","board":{"id":"` + idKagi + `"}}`
+	api.Respond(clitest.TicketKeyRoute("OPS-12"), http.StatusOK, `{"data":[`+ticket+`,`+other+`]}`)
+	_, err := Resolve(c, "OPS-12", "", &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "matches 2 tickets") {
+		t.Fatalf("err = %v, want the ambiguous key refused", err)
+	}
+	var apiErr *client.APIError
+	if errors.As(err, &apiErr) {
+		t.Errorf("err = %v is an API error; an ambiguous key is no 404", err)
 	}
 }

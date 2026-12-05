@@ -25,7 +25,7 @@ func TestCommentListPrintsTheTable(t *testing.T) {
 			t.Errorf("out missing %q:\n%s", part, out)
 		}
 	}
-	want := "GET /kazan/boards,GET /kazan/tickets/by-key/OPS-12,GET " + commentsPath
+	want := "GET /kazan/boards,GET /kazan/tickets,GET " + commentsPath
 	if strings.Join(api.Calls(), ",") != want {
 		t.Errorf("calls = %v", api.Calls())
 	}

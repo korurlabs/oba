@@ -44,7 +44,7 @@ func newAPI(t *testing.T) *clitest.MockAPI {
 	clitest.FakeTerminal(t, &stdinIsTerminal, false)
 	api := clitest.NewMockAPI(t)
 	api.Respond("GET /kazan/boards", http.StatusOK, treeJSON)
-	api.Respond("GET /kazan/tickets/by-key/OPS-12", http.StatusOK, ticketJSON)
+	api.RespondTicketKey("OPS-12", ticketJSON)
 	api.Respond("GET "+commentsPath, http.StatusOK, commentsJSON)
 	clitest.LoginTo(t, api.URL(), clitest.OrgIDAcme)
 	return api
