@@ -22,15 +22,13 @@ func complianceControlRequirementsPath(id string) string {
 // (ComplianceReadinessResponse), derived by the API on every read. ReadinessPercentage is 0 when
 // ApplicableCount is 0; the CLI shows "-" for that case.
 type ComplianceReadiness struct {
-	RequirementCount    int `json:"requirementCount"`
-	ApplicableCount     int `json:"applicableCount"`
-	NotApplicableCount  int `json:"notApplicableCount"`
-	MetCount            int `json:"metCount"`
-	PartialCount        int `json:"partialCount"`
-	NotMetCount         int `json:"notMetCount"`
-	UnknownCount        int `json:"unknownCount"`
-	GapCount            int `json:"gapCount"`
-	ReadinessPercentage int `json:"readinessPercentage"`
+	RequirementCount          int `json:"requirementCount"`
+	ApplicableCount           int `json:"applicableCount"`
+	NotApplicableCount        int `json:"notApplicableCount"`
+	ImplementedCount          int `json:"implementedCount"`
+	PartiallyImplementedCount int `json:"partiallyImplementedCount"`
+	NotImplementedCount       int `json:"notImplementedCount"`
+	ReadinessPercentage       int `json:"readinessPercentage"`
 }
 
 // ComplianceFramework is one framework of the catalogue with the organization's readiness
@@ -57,8 +55,8 @@ type ComplianceRequirementControl struct {
 // a requirement of a framework with the organization's applicability, the status derived from its
 // linked controls, and those controls. Key is the framework key, a slash and the code, such as
 // ISO27001:2022/A.8.13. Theme is ORGANIZATIONAL, PEOPLE, PHYSICAL or TECHNOLOGICAL, nil for a
-// framework without themes. Status is MET, PARTIAL, NOT_MET, UNKNOWN, GAP or NOT_APPLICABLE, never
-// empty. Justification is nil when there is none.
+// framework without themes. Status is one of the ISO SoA values IMPLEMENTED, PARTIALLY_IMPLEMENTED,
+// NOT_IMPLEMENTED and NOT_APPLICABLE, never empty. Justification is nil when there is none.
 type ComplianceRequirement struct {
 	ID            string                         `json:"id"`
 	Key           string                         `json:"key"`

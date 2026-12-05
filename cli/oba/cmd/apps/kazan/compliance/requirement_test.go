@@ -19,12 +19,12 @@ const (
 	idA813          = "r0000000-0000-4000-8000-000000000813"
 	idA8130         = "r0000000-0000-4000-8000-000000008130"
 	frameworksJSON  = `{"data":[{"id":"f1","key":"ISO27001:2022","name":"ISO/IEC 27001","version":"2022","publisher":"ISO/IEC",` +
-		`"description":null,"readiness":{"requirementCount":93,"applicableCount":90,"notApplicableCount":3,"metCount":40,` +
-		`"partialCount":10,"notMetCount":5,"unknownCount":5,"gapCount":30,"readinessPercentage":50}}]}`
+		`"description":null,"readiness":{"requirementCount":93,"applicableCount":90,"notApplicableCount":3,"implementedCount":40,` +
+		`"partiallyImplementedCount":10,"notImplementedCount":40,"readinessPercentage":50}}]}`
 	a516JSON = `{"id":"` + idA516 + `","key":"ISO27001:2022/A.5.16","frameworkKey":"ISO27001:2022","code":"A.5.16",` +
-		`"title":"Identity management","theme":"ORGANIZATIONAL","applicable":true,"justification":null,"status":"GAP","controls":[]}`
+		`"title":"Identity management","theme":"ORGANIZATIONAL","applicable":true,"justification":null,"status":"NOT_IMPLEMENTED","controls":[]}`
 	a813JSON = `{"id":"` + idA813 + `","key":"ISO27001:2022/A.8.13","frameworkKey":"ISO27001:2022","code":"A.8.13",` +
-		`"title":"Information backup","theme":"TECHNOLOGICAL","applicable":true,"justification":null,"status":"UNKNOWN",` +
+		`"title":"Information backup","theme":"TECHNOLOGICAL","applicable":true,"justification":null,"status":"PARTIALLY_IMPLEMENTED",` +
 		`"controls":[{"id":"` + idBackup + `","key":"KCTL-02","name":"Backups tested","outcome":"TODO"}]}`
 	a8130JSON = `{"id":"` + idA8130 + `","key":"ISO27001:2022/A.8.130","frameworkKey":"ISO27001:2022","code":"A.8.130",` +
 		`"title":"Not a real one","theme":"TECHNOLOGICAL","applicable":false,"justification":"No","status":"NOT_APPLICABLE","controls":[]}`
@@ -38,8 +38,8 @@ func TestFrameworkList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "KEY            NAME           VERSION  READINESS  APPLICABLE  MET  PARTIAL  NOT MET  UNKNOWN  GAPS\n" +
-		"ISO27001:2022  ISO/IEC 27001  2022     50%        90/93       40   10       5        5        30\n"
+	want := "KEY            NAME           VERSION  READINESS  APPLICABLE  IMPLEMENTED  PARTIALLY  NOT IMPLEMENTED\n" +
+		"ISO27001:2022  ISO/IEC 27001  2022     50%        90/93       40           10         40\n"
 	if out != want {
 		t.Errorf("out =\n%s", out)
 	}
@@ -83,7 +83,7 @@ func TestApplicabilitySetExcludes(t *testing.T) {
 	api.Respond("GET "+requirementsURL, http.StatusOK, requirementsJSON)
 	route := "PUT " + requirementsURL + "/" + idA813 + "/applicability"
 	api.Respond(route, http.StatusOK, `{"data":`+strings.Replace(strings.Replace(a813JSON,
-		`"applicable":true,"justification":null`, `"applicable":false,"justification":"Stateless"`, 1), `"UNKNOWN"`, `"NOT_APPLICABLE"`, 1)+`}`)
+		`"applicable":true,"justification":null`, `"applicable":false,"justification":"Stateless"`, 1), `"PARTIALLY_IMPLEMENTED"`, `"NOT_APPLICABLE"`, 1)+`}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "requirement", "applicability", "set", "a.8.13",
 		"--applicable=false", "--justification", " Stateless ")
 	if err != nil || out != "Requirement A.8.13 Information backup: applicable no (Stateless)\n" {

@@ -21,12 +21,12 @@ func PrintFrameworks(out io.Writer, frameworks []client.ComplianceFramework) err
 		return nil
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "KEY\tNAME\tVERSION\tREADINESS\tAPPLICABLE\tMET\tPARTIAL\tNOT MET\tUNKNOWN\tGAPS")
+	_, _ = fmt.Fprintln(w, "KEY\tNAME\tVERSION\tREADINESS\tAPPLICABLE\tIMPLEMENTED\tPARTIALLY\tNOT IMPLEMENTED")
 	for _, f := range frameworks {
 		r := f.Readiness
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d/%d\t%d\t%d\t%d\t%d\t%d\n", guardrail.OneLine(f.Key),
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d/%d\t%d\t%d\t%d\n", guardrail.OneLine(f.Key),
 			guardrail.OneLine(f.Name), guardrail.OneLine(f.Version), ReadinessText(r),
-			r.ApplicableCount, r.RequirementCount, r.MetCount, r.PartialCount, r.NotMetCount, r.UnknownCount, r.GapCount)
+			r.ApplicableCount, r.RequirementCount, r.ImplementedCount, r.PartiallyImplementedCount, r.NotImplementedCount)
 	}
 	return w.Flush()
 }

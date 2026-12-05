@@ -23,7 +23,8 @@ func newFrameworkListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List the frameworks with the organization's readiness",
 		Long: "Lists every framework with the organization's readiness, derived on every read from applicability, " +
-			"links and the controls' outcomes: met plus half of partial, over the applicable requirements. " +
+			"links and the controls' outcomes: implemented plus half of partially implemented, over the applicable " +
+			"requirements. " +
 			"READINESS shows \"-\" when no requirement applies.\n\n" +
 			"  oba kazan compliance framework list\n" +
 			"  oba kazan compliance framework list --json",

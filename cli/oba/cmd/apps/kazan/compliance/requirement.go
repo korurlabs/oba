@@ -33,8 +33,8 @@ func newRequirementListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the Statement of Applicability",
-		Long: "Lists the requirements with their applicability, derived status (MET, PARTIAL, NOT_MET, UNKNOWN, GAP " +
-			"or NOT_APPLICABLE) and linked control keys. --search matches part of the code or the title, case " +
+		Long: "Lists the requirements with their applicability, derived status (IMPLEMENTED, " +
+			"PARTIALLY_IMPLEMENTED, NOT_IMPLEMENTED or NOT_APPLICABLE) and linked control keys. --search matches part of the code or the title, case " +
 			"ignored; --applicable lists only the applicable requirements, --applicable=false only the excluded ones.\n\n" +
 			"  oba kazan compliance requirement list\n" +
 			"  oba kazan compliance requirement list --search backup\n" +
