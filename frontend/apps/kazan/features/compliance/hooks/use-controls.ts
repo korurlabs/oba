@@ -17,7 +17,7 @@ import { CONTROL_KEYS, COMPLIANCE_SCORE_KEYS } from "./query-keys";
 
 export { CONTROL_KEYS };
 
-/** The organization's controls, sorted by category, sort order and name; `status` filters them. */
+/** The organization's controls, sorted by category, then number; `status` filters them. */
 export function useControls(status?: ControlStatus) {
   return useQuery({
     queryKey: CONTROL_KEYS.list(status),

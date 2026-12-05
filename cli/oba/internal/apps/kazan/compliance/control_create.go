@@ -15,7 +15,6 @@ type CreateInput struct {
 	Expected    string
 	Weight      *int
 	Description string
-	SortOrder   *int
 	Category    string
 	Outcome     string
 	Status      string
@@ -34,7 +33,7 @@ func (in CreateInput) request() (client.ComplianceControlRequest, error) {
 	}
 	req := client.ComplianceControlRequest{
 		Name: in.Name, Expected: in.Expected, Weight: *in.Weight,
-		Description: optionalText(in.Description), SortOrder: in.SortOrder,
+		Description: optionalText(in.Description),
 	}
 	if err := checkFields(req); err != nil {
 		return client.ComplianceControlRequest{}, err
@@ -89,11 +88,5 @@ func checkFields(req client.ComplianceControlRequest) error {
 			return err
 		}
 	}
-	if err := checkRange("--weight", req.Weight, minWeight, maxWeight); err != nil {
-		return err
-	}
-	if req.SortOrder != nil {
-		return checkRange("--sort-order", *req.SortOrder, minSortOrder, maxSortOrder)
-	}
-	return nil
+	return checkRange("--weight", req.Weight, minWeight, maxWeight)
 }

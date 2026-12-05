@@ -14,11 +14,11 @@ const controlCreateHelp = `Creates a control. --name, --expected and --weight ar
 organization. Without --outcome the control starts as TODO; without --status the API derives it
 from the outcome.
   oba kazan compliance control create --name "MFA enforced" --expected "Every account signs in with MFA" \
-    --weight 10 --category identity --sort-order 1`
+    --weight 10 --category identity`
 
 func newControlCreateCmd() *cobra.Command {
 	var in compliance.CreateInput
-	var weight, sortOrder int
+	var weight int
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a control",
@@ -26,7 +26,6 @@ func newControlCreateCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			in.Weight = changedInt(cmd, "weight", weight)
-			in.SortOrder = changedInt(cmd, "sort-order", sortOrder)
 			if err := in.Check(); err != nil {
 				return err
 			}
@@ -47,7 +46,6 @@ func newControlCreateCmd() *cobra.Command {
 	f.StringVar(&in.Expected, "expected", "", "the expected result (required)")
 	f.IntVar(&weight, "weight", 0, "weight in the score, 1 to 100 (required)")
 	f.StringVar(&in.Description, "description", "", "description")
-	f.IntVar(&sortOrder, "sort-order", 0, "position within its category, 0 to 9999 (default 0)")
 	f.StringVar(&in.Category, "category", "", "category: "+strings.Join(compliance.Categories, ", "))
 	f.StringVar(&in.Outcome, "outcome", "", "outcome: "+strings.Join(compliance.Outcomes, ", ")+" (default TODO)")
 	f.StringVar(&in.Status, "status", "", "status: "+strings.Join(compliance.Statuses, ", ")+" (default: from the outcome)")

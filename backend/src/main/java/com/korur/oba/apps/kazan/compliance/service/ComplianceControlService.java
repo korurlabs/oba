@@ -21,7 +21,7 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * A create, a delete and every change of weight, category or outcome
  * recalculates the organization's compliance score in the same transaction; a change
- * of name, texts, sort order or status does not.
+ * of name, texts or status does not.
  */
 public interface ComplianceControlService {
 

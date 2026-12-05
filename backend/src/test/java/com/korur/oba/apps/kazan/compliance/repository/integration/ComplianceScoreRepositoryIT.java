@@ -84,10 +84,10 @@ class ComplianceScoreRepositoryIT extends ObaIntegrationTest {
     // Numbers stay distinct within an organization, as the unique key on (organization_id, number) requires.
     private int lastNumber;
 
-    private ComplianceControl saveControl(String name, ComplianceControlCategory category, int sortOrder, ComplianceControlStatus status) {
+    private ComplianceControl saveControl(String name, ComplianceControlCategory category, ComplianceControlStatus status) {
         int number = ++lastNumber;
         return controlRepository.saveAndFlush(ComplianceControl.builder().organizationId(organizationId)
-                .number(number).key("KCTL-" + number).name(name).expected("expected").weight(5).sortOrder(sortOrder)
+                .number(number).key("KCTL-" + number).name(name).expected("expected").weight(5)
                 .category(category).status(status).build());
     }
 
@@ -135,25 +135,25 @@ class ComplianceScoreRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
-    void listControls_mixedCategories_sortsByEnumOrderThenSortOrderThenNameWithUncategorizedLast() {
-        saveControl("z uncategorized", null, 0, ComplianceControlStatus.NOT_STARTED);
-        saveControl("b compliance", ComplianceControlCategory.COMPLIANCE, 0, ComplianceControlStatus.NOT_STARTED);
-        saveControl("b identity", ComplianceControlCategory.IDENTITY, 1, ComplianceControlStatus.NOT_STARTED);
-        saveControl("c identity", ComplianceControlCategory.IDENTITY, 0, ComplianceControlStatus.NOT_STARTED);
-        saveControl("a identity", ComplianceControlCategory.IDENTITY, 1, ComplianceControlStatus.NOT_STARTED);
-        saveControl("a uncategorized", null, 0, ComplianceControlStatus.NOT_STARTED);
+    void listControls_mixedCategories_sortsByEnumOrderThenNumberWithUncategorizedLast() {
+        saveControl("z uncategorized", null, ComplianceControlStatus.NOT_STARTED);
+        saveControl("b compliance", ComplianceControlCategory.COMPLIANCE, ComplianceControlStatus.NOT_STARTED);
+        saveControl("b identity", ComplianceControlCategory.IDENTITY, ComplianceControlStatus.NOT_STARTED);
+        saveControl("c identity", ComplianceControlCategory.IDENTITY, ComplianceControlStatus.NOT_STARTED);
+        saveControl("a identity", ComplianceControlCategory.IDENTITY, ComplianceControlStatus.NOT_STARTED);
+        saveControl("a uncategorized", null, ComplianceControlStatus.NOT_STARTED);
 
-        List<String> names = controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId)
+        List<String> names = controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId)
                 .stream().map(ComplianceControl::getName).toList();
 
-        assertEquals(List.of("c identity", "a identity", "b identity", "b compliance", "a uncategorized", "z uncategorized"),
+        assertEquals(List.of("b identity", "c identity", "a identity", "b compliance", "z uncategorized", "a uncategorized"),
                 names);
     }
 
     @Test
     void listControls_statusFilter_returnsOnlyThatStatus() {
-        saveControl("one", ComplianceControlCategory.DEVICES, 0, ComplianceControlStatus.IN_PROGRESS);
-        saveControl("two", ComplianceControlCategory.DEVICES, 1, ComplianceControlStatus.DONE);
+        saveControl("one", ComplianceControlCategory.DEVICES, ComplianceControlStatus.IN_PROGRESS);
+        saveControl("two", ComplianceControlCategory.DEVICES, ComplianceControlStatus.DONE);
 
         ComplianceControlQueryRequest query = new ComplianceControlQueryRequest();
         query.setStatus(ComplianceControlStatus.IN_PROGRESS);
@@ -165,7 +165,7 @@ class ComplianceScoreRepositoryIT extends ObaIntegrationTest {
 
     @Test
     void saveControl_withoutOutcomeAndStatus_appliesTheDefaults() {
-        ComplianceControl saved = saveControl("defaults", null, 0, ComplianceControlStatus.NOT_STARTED);
+        ComplianceControl saved = saveControl("defaults", null, ComplianceControlStatus.NOT_STARTED);
 
         ComplianceControl reloaded = controlRepository.findById(saved.getId()).orElseThrow();
 
@@ -176,8 +176,8 @@ class ComplianceScoreRepositoryIT extends ObaIntegrationTest {
 
     @Test
     void existsByName_sameAndOtherControl_distinguishesTheEditedControl() {
-        ComplianceControl first = saveControl("taken", null, 0, ComplianceControlStatus.NOT_STARTED);
-        ComplianceControl second = saveControl("other", null, 0, ComplianceControlStatus.NOT_STARTED);
+        ComplianceControl first = saveControl("taken", null, ComplianceControlStatus.NOT_STARTED);
+        ComplianceControl second = saveControl("other", null, ComplianceControlStatus.NOT_STARTED);
 
         assertTrue(controlRepository.existsByOrganizationIdAndName(organizationId, "taken"));
         assertFalse(controlRepository.existsByOrganizationIdAndNameAndIdNot(organizationId, "taken", first.getId()));

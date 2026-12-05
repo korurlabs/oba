@@ -12,7 +12,6 @@ type UpdateInput struct {
 	Expected    *string
 	Weight      *int
 	Description *string
-	SortOrder   *int
 	Category    *string
 }
 
@@ -20,7 +19,7 @@ type UpdateInput struct {
 // expected result, or a value out of range, before any call.
 func (in UpdateInput) CheckUpdate() error {
 	if in.Name == nil && in.Expected == nil && in.Weight == nil &&
-		in.Description == nil && in.SortOrder == nil && in.Category == nil {
+		in.Description == nil && in.Category == nil {
 		return terminal.ErrNothingToUpdate
 	}
 	if in.Name != nil {
@@ -40,11 +39,6 @@ func (in UpdateInput) CheckUpdate() error {
 	}
 	if in.Weight != nil {
 		if err := checkRange("--weight", *in.Weight, minWeight, maxWeight); err != nil {
-			return err
-		}
-	}
-	if in.SortOrder != nil {
-		if err := checkRange("--sort-order", *in.SortOrder, minSortOrder, maxSortOrder); err != nil {
 			return err
 		}
 	}
@@ -78,13 +72,11 @@ func UpdateControl(c *client.Client, arg string, in UpdateInput) (client.Complia
 // CheckUpdate, laid over them. It never sends a status, so the API keeps the stored one while
 // the outcome is unchanged.
 func merge(current client.ComplianceControl, in UpdateInput) (client.ComplianceControlRequest, error) {
-	sortOrder := current.SortOrder
 	req := client.ComplianceControlRequest{
 		Name:        current.Name,
 		Description: current.Description,
 		Expected:    current.Expected,
 		Weight:      current.Weight,
-		SortOrder:   &sortOrder,
 		Category:    current.Category,
 		Outcome:     optionalText(current.Outcome),
 	}
@@ -96,9 +88,6 @@ func merge(current client.ComplianceControl, in UpdateInput) (client.ComplianceC
 	}
 	if in.Weight != nil {
 		req.Weight = *in.Weight
-	}
-	if in.SortOrder != nil {
-		req.SortOrder = in.SortOrder
 	}
 	if in.Description != nil {
 		req.Description = optionalText(*in.Description)

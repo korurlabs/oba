@@ -117,7 +117,7 @@ class ComplianceScoreServiceImplUnitTest {
         void resultMoved_storesScoreAndWritesOneSnapshot() {
             ComplianceScore row = ComplianceScore.builder().organizationId(organizationId).build();
             when(complianceScoreRepository.findByOrganizationIdForUpdate(organizationId)).thenReturn(Optional.of(row));
-            when(controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId))
+            when(controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId))
                     .thenReturn(List.of(control(1, ComplianceControlOutcome.PASS, ComplianceControlCategory.DEVICES),
                             control(1, ComplianceControlOutcome.FAIL, ComplianceControlCategory.DEVICES)));
 
@@ -144,7 +144,7 @@ class ComplianceScoreServiceImplUnitTest {
                     .scoreLevel(ComplianceScoreLevel.MINIMAL)
                     .lastCalculatedAt(NOW.minusSeconds(3600)).build();
             when(complianceScoreRepository.findByOrganizationIdForUpdate(organizationId)).thenReturn(Optional.of(row));
-            when(controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId))
+            when(controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId))
                     .thenReturn(List.of(control(5, ComplianceControlOutcome.PASS, ComplianceControlCategory.DEVICES)));
 
             service.recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_UPDATED, performedById);
@@ -159,7 +159,7 @@ class ComplianceScoreServiceImplUnitTest {
                     .scoreLevel(ComplianceScoreLevel.MEDIUM).lastCalculatedAt(NOW).build();
             when(complianceScoreRepository.findByOrganizationIdForUpdate(organizationId)).thenReturn(Optional.of(row));
             // Same overall 50, now split over two categories.
-            when(controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId))
+            when(controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId))
                     .thenReturn(List.of(control(1, ComplianceControlOutcome.PASS, ComplianceControlCategory.COMPLIANCE),
                             control(1, ComplianceControlOutcome.FAIL, ComplianceControlCategory.DEVICES)));
 
@@ -173,7 +173,7 @@ class ComplianceScoreServiceImplUnitTest {
             ComplianceScore row = ComplianceScore.builder().organizationId(organizationId).scorePercentage(80)
                     .scoreLevel(ComplianceScoreLevel.LOW).lastCalculatedAt(NOW).build();
             when(complianceScoreRepository.findByOrganizationIdForUpdate(organizationId)).thenReturn(Optional.of(row));
-            when(controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId))
+            when(controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId))
                     .thenReturn(List.of());
 
             service.recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_DELETED, performedById);

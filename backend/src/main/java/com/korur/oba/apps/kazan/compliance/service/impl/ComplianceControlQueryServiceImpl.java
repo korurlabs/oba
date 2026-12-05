@@ -33,10 +33,10 @@ import com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecif
 @Transactional(readOnly = true)
 public class ComplianceControlQueryServiceImpl implements ComplianceControlQueryService {
 
-    // The display order of findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc: PostgreSQL orders
-    // the category enum as declared, and an ascending sort puts null, the uncategorized controls, last.
+    // The display order of findByOrganizationIdOrderByCategoryAscNumberAsc: PostgreSQL orders the
+    // category enum as declared, and an ascending sort puts null, the uncategorized controls, last.
     private static final Sort LIST_SORT = Sort.by(ComplianceControlConstant.FIELD_CATEGORY,
-            ComplianceControlConstant.FIELD_SORT_ORDER, ComplianceControlConstant.FIELD_NAME);
+            ComplianceControlConstant.FIELD_NUMBER);
 
     private final ComplianceControlRepository controlRepository;
     private final ComplianceControlMapper controlMapper;

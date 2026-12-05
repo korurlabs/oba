@@ -19,7 +19,7 @@ public interface ComplianceControlQueryService {
 
     /**
      * Lists the organization's controls in display order: category in declaration
-     * order with uncategorized controls last, then sort order, then name. The list
+     * order with uncategorized controls last, then number. The list
      * is not paged, because an organization has tens of controls.
      *
      * @param organizationId the organization of the request

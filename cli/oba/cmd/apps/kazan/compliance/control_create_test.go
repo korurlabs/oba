@@ -13,26 +13,26 @@ func TestControlCreateBody(t *testing.T) {
 	api.Respond("POST "+controlsURL, http.StatusCreated, `{"data":`+mfaJSON+`}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "control", "create", "--name", "MFA enforced",
 		"--expected", "Every account signs in with MFA", "--weight", "10", "--description", "Why",
-		"--sort-order", "1", "--category", "identity", "--outcome", "pass")
+		"--category", "identity", "--outcome", "pass")
 	if err != nil || out != `Created control "MFA enforced" (`+idMFA+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	want := `{"name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA","weight":10,` +
-		`"sortOrder":1,"category":"IDENTITY","outcome":"PASS"}`
+		`"category":"IDENTITY","outcome":"PASS"}`
 	if body := api.Request("POST " + controlsURL).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
 }
 
-func TestControlCreateSortOrderZeroIsSent(t *testing.T) {
+func TestControlCreateHasNoSortOrderFlag(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("POST "+controlsURL, http.StatusCreated, `{"data":`+backupJSON+`}`)
-	if _, _, err := runCLI(t, "", "kazan", "compliance", "control", "create", "--name", "Backups tested",
-		"--expected", "A restore ran this quarter", "--weight", "5", "--sort-order", "0"); err != nil {
-		t.Fatal(err)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "control", "create", "--name", "Backups tested",
+		"--expected", "A restore ran this quarter", "--weight", "5", "--sort-order", "0")
+	if err == nil || !strings.Contains(err.Error(), "unknown flag: --sort-order") {
+		t.Errorf("err = %v", err)
 	}
-	if body := api.Request("POST " + controlsURL).Body; !strings.Contains(body, `"sortOrder":0`) {
-		t.Errorf("body = %s", body)
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
 	}
 }
 
@@ -44,7 +44,6 @@ func TestControlCreateChecksBeforeAnyCall(t *testing.T) {
 		{"--name", "x", "--weight", "10"},
 		{"--name", "x", "--expected", "x"},
 		{"--name", "x", "--expected", "x", "--weight", "0"},
-		{"--name", "x", "--expected", "x", "--weight", "10", "--sort-order", "10000"},
 		{"--name", "x", "--expected", "x", "--weight", "10", "--category", "gdpr"},
 	} {
 		if _, _, err := runCLI(t, "", append(base, args...)...); err == nil {

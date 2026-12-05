@@ -22,7 +22,6 @@ function makeControl(number: number, name: string): Control {
     description: null,
     expected: `${name} holds`,
     weight: 10,
-    sortOrder: 0,
     category: "DATA",
     outcome: "TODO",
     status: "NOT_STARTED",
