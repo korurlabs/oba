@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 // 3. Java SDK
@@ -17,6 +18,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.repository.SessionRepository;
+import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,6 +35,9 @@ class SessionQueryServiceImplUnitTest {
 
     @Mock
     private SessionRepository sessionRepository;
+
+    @Spy
+    private SortResolver sortResolver = new SortResolver(new LoggingService());
 
     @InjectMocks
     private SessionQueryServiceImpl sessionQueryService;

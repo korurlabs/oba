@@ -2,9 +2,7 @@ package com.korur.oba.apps.kazan.pullrequest.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,7 +22,6 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.pullrequest.constant.PullRequestShareConstant;
 import com.korur.oba.apps.kazan.pullrequest.dto.request.GithubPullRequestQueryRequest;
 import com.korur.oba.apps.kazan.pullrequest.dto.request.PullRequestShareCreateRequest;
 import com.korur.oba.apps.kazan.pullrequest.dto.request.PullRequestShareQueryRequest;
@@ -45,6 +42,7 @@ import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.dojo.dto.SortResolver;
 
 /**
  * Implementation of pull request share read operations.
@@ -65,6 +63,7 @@ public class PullRequestShareQueryServiceImpl implements PullRequestShareQuerySe
     private final PullRequestShareMapper pullRequestShareMapper;
     private final PullRequestShareMapperHelper pullRequestShareMapperHelper;
     private final GithubClient githubClient;
+    private final SortResolver sortResolver;
 
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -114,10 +113,8 @@ public class PullRequestShareQueryServiceImpl implements PullRequestShareQuerySe
     public Page<PullRequestShareResponse> listShares(User user, UUID organizationId,
                                                      PullRequestShareQueryRequest request) {
 
-        // Always newest first: the list reads as the channel's timeline, so
-        // the request's sort fields are ignored, and an edit does not move a share.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(),
-                Sort.by(Sort.Direction.DESC, PullRequestShareConstant.FIELD_CREATED_AT));
+        // Always newest first: the request keeps one fixed order, so an edit does not move a share.
+        Pageable pageable = sortResolver.toPageable(request);
         Page<PullRequestShare> page = pullRequestShareRepository.findAll(
                 PullRequestShareSpecification.filterBy(organizationId, user.getId(), request), pageable);
         return pullRequestShareMapperHelper.toResponsePage(page, organizationId, user.getId());

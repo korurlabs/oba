@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.session.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,6 +17,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.apps.kaya.session.entity.Session;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 
@@ -67,5 +69,27 @@ public class SessionQueryRequest extends QueryRequest {
     @Override
     public void setAmount(int amount) {
         this.amount = amount;
+    }
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Session.class;
+    }
+
+    /**
+     * Latest event first, with the id as tie-breaker.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.DESC, SessionConstant.FIELD_LAST_EVENT_AT)
+                .and(Sort.by(Sort.Direction.DESC, CommonConstant.ID));
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
     }
 }

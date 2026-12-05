@@ -52,6 +52,7 @@ import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.row;
 import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.rows;
@@ -101,7 +102,7 @@ class LessonQueryServiceImplUnitTest {
     void setUp() {
         service = new LessonQueryServiceImpl(lessonRepository, sessionQueryService, kayaUserQueryService,
                 repositoryQueryService, organizationAccessQueryService, lessonDeliveryRateLimiter, new LessonMapperImpl(),
-                loggingService);
+                loggingService, new SortResolver(new LoggingService()));
         // Every read is within the budgets unless a test says otherwise; a read refused before the
         // charge never asks.
         lenient().when(lessonDeliveryRateLimiter.tryChargeRead(principal.tokenId())).thenReturn(Optional.empty());

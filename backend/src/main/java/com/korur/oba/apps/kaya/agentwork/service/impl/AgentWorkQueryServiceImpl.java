@@ -2,9 +2,7 @@ package com.korur.oba.apps.kaya.agentwork.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,7 +24,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
 import com.korur.oba.apps.kaya.agentwork.constant.service.AgentWorkServiceLogConstant;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
 import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
@@ -51,7 +48,7 @@ import com.korur.oba.apps.kaya.agentwork.specification.AgentRunSpecification;
 import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
-import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -87,6 +84,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
     private final LoggingService loggingService;
     private final AgentRunSessionLinker agentRunSessionLinker;
     private final RunAgentReader runAgentReader;
+    private final SortResolver sortResolver;
 
     @Override
     public AgentWorkResponse getAgentWork(User user, UUID organizationId, UUID boardId, UUID ticketId) {
@@ -120,11 +118,7 @@ public class AgentWorkQueryServiceImpl implements AgentWorkQueryService {
             // Neither an ADMIN or OWNER nor an agent's owner: refused with the 403 of the ADMIN check.
             userAccessHelper.requireAdmin(user, organizationId);
         }
-        // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-        // values from reaching the query.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(),
-                Sort.by(Sort.Direction.DESC, AgentRunConstant.FIELD_CREATED_AT)
-                        .and(Sort.by(Sort.Direction.DESC, CommonConstant.ID)));
+        Pageable pageable = sortResolver.toPageable(request);
         Page<AgentRun> runs = agentRunRepository.findAll(
                 AgentRunSpecification.readableBy(organizationId, readsEveryRun, ownedAgentIds)
                         .and(AgentRunSpecification.filterBy(request)), pageable);

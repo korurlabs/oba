@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.document.dto.request.document;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,6 +15,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
+import com.korur.oba.shrine.document.entity.document.Document;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
@@ -68,4 +70,26 @@ public class DocumentQueryRequest extends QueryRequest {
     @NullOrNotBlank(message = DocumentConstant.SEARCH_BLANK_MESSAGE)
     @Size(max = DocumentConstant.SEARCH_MAX_LENGTH, message = DocumentConstant.SEARCH_SIZE_MESSAGE)
     private String search;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Document.class;
+    }
+
+    /**
+     * Last changed first, with the id as tie-breaker.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.DESC, DocumentConstant.FIELD_UPDATED_AT)
+                .and(Sort.by(Sort.Direction.DESC, DocumentConstant.FIELD_ID));
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }
