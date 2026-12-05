@@ -14,7 +14,7 @@ func TestControlCreateBody(t *testing.T) {
 	out, _, err := runCLI(t, "", "kazan", "compliance", "control", "create", "--name", "MFA enforced",
 		"--expected", "Every account signs in with MFA", "--weight", "10", "--description", "Why",
 		"--sort-order", "1", "--category", "identity", "--outcome", "pass")
-	if err != nil || out != `Created control "MFA enforced" (`+idMFA+")\n" {
+	if err != nil || out != `Created control KCTL-01 "MFA enforced" (`+idMFA+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	want := `{"name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA","weight":10,` +

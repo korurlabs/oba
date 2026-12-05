@@ -12,8 +12,10 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/terminal"
 )
 
-const controlRefHelp = "A control is named by its id or its name among the controls of the organization; a name " +
-	"matches exactly, else with case ignored. A name of several words needs no quotes."
+const controlRefHelp = "A control is named by its key (such as KCTL-07), its id or its name. A key is read through " +
+	"the exact key filter of the control list, case ignored: KCTL-07 never finds KCTL-070, and KCTL-7 finds nothing, " +
+	"since keys have at least two digits. An argument shaped like a key is always read as a key. A name matches " +
+	"exactly, else with case ignored, never in part. A name of several words needs no quotes."
 
 // stdinIsTerminal is a variable so that tests can stand in for a terminal.
 var stdinIsTerminal = terminal.StdinIsTerminal
@@ -23,13 +25,14 @@ var stdinIsTerminal = terminal.StdinIsTerminal
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "compliance",
-		Short: "Read the compliance score of the organization and manage its controls",
+		Short: "Read the compliance score of the organization and manage its controls and settings",
 		Long: "Reads the compliance score of the current organization: the weighted result of its controls, " +
 			"with a level, one percentage per category and a daily trend. It belongs to the " +
 			"organization, not to a board, so --board does not apply; --org selects another organization.\n\n" +
-			"Every member may read the score and the controls; only an owner or admin may change the controls.",
+			"Every member may read the score, the controls and the settings; only an owner or admin may change " +
+			"the controls and the settings.",
 	}
-	cmd.AddCommand(newShowCmd(), newTrendCmd(), newControlCmd())
+	cmd.AddCommand(newShowCmd(), newTrendCmd(), newControlCmd(), newSettingsCmd())
 	return cmd
 }
 

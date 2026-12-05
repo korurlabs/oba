@@ -13,7 +13,7 @@ func TestControlUpdateSendsMergedBody(t *testing.T) {
 	api.Respond(controlRoute("PUT", idMFA, ""), http.StatusOK, `{"data":`+mfaJSON+`}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "control", "update", "MFA", "enforced", "--weight", "20",
 		"--description", "")
-	if err != nil || out != `Updated control "MFA enforced" (`+idMFA+")\n" {
+	if err != nil || out != `Updated control KCTL-01 "MFA enforced" (`+idMFA+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	want := `{"name":"MFA enforced","expected":"Every account signs in with MFA","weight":20,"sortOrder":1,` +

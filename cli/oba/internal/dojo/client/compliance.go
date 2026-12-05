@@ -11,6 +11,8 @@ const compliancePath = kazanPath + "/compliance"
 
 const complianceControlsPath = compliancePath + "/controls"
 
+const complianceSettingsPath = compliancePath + "/settings"
+
 func complianceControlPath(id string) string {
 	return complianceControlsPath + "/" + url.PathEscape(id)
 }
@@ -38,18 +40,57 @@ func (c *Client) GetComplianceScoreTrend(days int) ([]ComplianceScoreTrendPoint,
 	return parseData[[]ComplianceScoreTrendPoint](body, "the compliance score trend")
 }
 
-// ListComplianceControls reads the controls of the organization in the API's order, only those
-// of status when it is not empty.
-func (c *Client) ListComplianceControls(status string) ([]ComplianceControl, error) {
+// CodeComplianceControlNotFound is the API's code for a control that is missing or of another
+// organization.
+const CodeComplianceControlNotFound = "KAZ_NOT_020"
+
+// ComplianceControlQuery is the query of the control list (ComplianceControlQueryRequest); an empty
+// field is not sent. Status is a status name; Search matches the key or the name, partial and case
+// ignored; Key matches the key exactly, case ignored, so it finds at most one control.
+type ComplianceControlQuery struct {
+	Status string
+	Search string
+	Key    string
+}
+
+// ListComplianceControls reads the controls of the organization in the API's order (category,
+// sort order, name), only those that match every field of q that is not empty.
+func (c *Client) ListComplianceControls(q ComplianceControlQuery) ([]ComplianceControl, error) {
 	query := url.Values{}
-	if status != "" {
-		query.Set("status", status)
+	if q.Status != "" {
+		query.Set("status", q.Status)
+	}
+	if q.Search != "" {
+		query.Set("search", q.Search)
+	}
+	if q.Key != "" {
+		query.Set("key", q.Key)
 	}
 	body, err := c.Get(withQuery(complianceControlsPath, query))
 	if err != nil {
 		return nil, err
 	}
 	return parseData[[]ComplianceControl](body, "the compliance controls")
+}
+
+// GetComplianceSettings reads the compliance settings of the organization: the prefix of new
+// control keys. Any member may read them.
+func (c *Client) GetComplianceSettings() (ComplianceSettings, error) {
+	body, err := c.Get(complianceSettingsPath)
+	if err != nil {
+		return ComplianceSettings{}, err
+	}
+	return parseData[ComplianceSettings](body, "the compliance settings")
+}
+
+// UpdateComplianceSettings sets the prefix of new control keys and returns the settings; existing
+// keys keep theirs. It needs the ADMIN role.
+func (c *Client) UpdateComplianceSettings(req ComplianceSettings) (ComplianceSettings, error) {
+	body, err := c.Put(complianceSettingsPath, req)
+	if err != nil {
+		return ComplianceSettings{}, err
+	}
+	return parseData[ComplianceSettings](body, "the compliance settings")
 }
 
 // CreateComplianceControl creates a control and returns it.

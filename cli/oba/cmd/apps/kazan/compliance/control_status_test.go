@@ -11,7 +11,7 @@ func TestControlStatusBody(t *testing.T) {
 	api.Respond(controlRoute("PUT", idBackup, "/status"), http.StatusOK,
 		`{"data":`+strings.Replace(backupJSON, `"NOT_STARTED"`, `"IN_PROGRESS"`, 1)+`}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "control", "status", "Backups", "tested", "in-progress")
-	if err != nil || out != `Control "Backups tested" (`+idBackup+"): status IN_PROGRESS\n" {
+	if err != nil || out != `Control KCTL-02 "Backups tested" (`+idBackup+"): status IN_PROGRESS\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	if body := api.Request(controlRoute("PUT", idBackup, "/status")).Body; body != `{"status":"IN_PROGRESS"}` {

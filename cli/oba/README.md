@@ -797,6 +797,27 @@ Exit status of `agent-run`, for every subcommand:
 - 3: the API answered 403, such as `KAY_AGW_001` for a run of another agent.
 - 1: any other error: a 409 with another code, a 401 (the machine token or the network secret is refused), a 3xx answer in a cloud run, a missing flag, an unreadable or oversize `--file` or `--scope-file`, no machine token, a plain-http API address, and a failed connection.
 
+## Kazan compliance
+
+```sh
+oba kazan compliance show                                   # the score, its level and the categories
+oba kazan compliance control list --status in-progress
+oba kazan compliance control list --search backup           # part of the key or the name
+oba kazan compliance control list --key KCTL-07 --json      # exactly that key, or an empty list
+oba kazan compliance control get KCTL-07                    # by key; an id or a name works too
+oba kazan compliance control status KCTL-07 done
+oba kazan compliance settings                               # the prefix of new control keys
+oba kazan compliance settings set --prefix KCTL
+```
+
+The compliance score, its controls and its settings belong to the organization, not to a board, so `--board` does not apply. Every member may read them; only an owner or admin may change controls or settings (403 `ORG_SEC_003`, exit 3).
+
+Each control has a key such as `KCTL-07`: the organization's prefix and a number of at least two digits, handed out by the API on create, never edited and never reused.
+
+- `control list` prints `KEY  ID  NAME  CATEGORY  WEIGHT  OUTCOME  STATUS` in the API's order (category, sort order, name), or `No controls found.`. `--status` takes a status in any case (`in-progress` is `IN_PROGRESS`). `--search` is the API's search box: part of the key or the name, case ignored, so `KCTL-2` lists `KCTL-20` to `KCTL-29` and `KCTL-200`. `--key` lists the control with exactly that key, case ignored, or none: `KCTL-20` never lists `KCTL-200`. The filters combine. A bare number for `--key` is refused before any call. `--json` prints the array.
+- `control get <KEY|id|name>`, and `update`, `outcome`, `status` and `delete`, name a control the same way. An argument shaped like a key (`<PREFIX>-<digits>`, case ignored) is read through the exact `key` filter of the list, never through `search` and never through a by-key endpoint. An empty answer exits 2 with `KAZ_NOT_020: control <KEY> not found in this organization` (a one-digit number such as `KCTL-7` adds that keys have at least two digits); more than one control is refused as ambiguous with their ids. An id or a name is found among the listed controls, since the API has no read of one control: an id that is not listed exits 2; a name matches exactly, else with case ignored, never in part. A bare number is refused before any call: pass the whole key. `--json` of `get` prints the control the API sent.
+- `settings` prints `Control key prefix: <P>` and the keys new controls get; `--json` prints the API data. `settings set --prefix <P>` checks the prefix as the API does (`^[A-Z][A-Z0-9]{1,9}$`: 2 to 10 capitals and digits starting with a capital), before any call and without upper-casing it, and sends `PUT /kazan/compliance/settings`. New controls get the new prefix; existing keys keep theirs, and the number keeps counting across prefixes.
+
 ## Kazan comments in a cloud run
 
 Of the `kazan` commands, a cloud session runs `comment list` and `comment add`. In a cloud run (a Claude Code session on the web) the VM holds no credential: they send no `Authorization` header and rely on the egress proxy of the cloud environment, which adds the agent's token to every request to the API host. They ignore `OBA_TOKEN` with a warning, read the agent's organization from `GET /users/me`, call `OBA_API_URL`, else `https://api.korur.com`, only over https or to a loopback address, and follow no redirect: a 3xx answer is itself the refusal, with exit 1. A 401 names the network secret to fix in the environment's settings. On a laptop they sign in as every other command does.

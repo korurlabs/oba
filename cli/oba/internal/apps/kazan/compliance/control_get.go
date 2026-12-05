@@ -14,6 +14,7 @@ func PrintControl(out io.Writer, ch client.ComplianceControl) {
 	line := func(label, value string) {
 		_, _ = fmt.Fprintf(out, "%-12s %s\n", label, value)
 	}
+	line("Key:", orDash(&ch.Key))
 	line("Name:", guardrail.OneLine(ch.Name))
 	line("ID:", ch.ID)
 	line("Category:", orDash(ch.Category))

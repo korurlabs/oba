@@ -1,7 +1,7 @@
 // Package compliance reads the compliance score of the organization, its category breakdown and its
 // trend, and lists, reads, creates, changes and deletes the controls behind it. The score belongs to
-// the organization, not to a board. A control is named by its id or by its name, which is unique
-// in the organization.
+// the organization, not to a board. A control is named by its id, by its key (such as KCTL-07) or
+// by its name, which is unique in the organization; none is ever matched in part.
 package compliance
 
 import (
@@ -36,14 +36,20 @@ const (
 	maxSortOrder  = 9999
 	minTrendDays  = 1
 	maxTrendDays  = 365
+	maxKeyLength  = 32
+	maxSearchLen  = 255
 )
 
-// Label names a control in command output with its id.
+// Label names a control in command output with its key, when it has one, its name and its id.
 func Label(ch client.ComplianceControl) string {
-	if ch.Name == "" {
-		return ch.ID
+	label := ch.ID
+	if ch.Name != "" {
+		label = fmt.Sprintf("%q (%s)", guardrail.OneLine(ch.Name), ch.ID)
 	}
-	return fmt.Sprintf("%q (%s)", guardrail.OneLine(ch.Name), ch.ID)
+	if ch.Key != "" {
+		label = guardrail.OneLine(ch.Key) + " " + label
+	}
+	return label
 }
 
 // orDash is a nullable value for a table cell or a labelled line.
