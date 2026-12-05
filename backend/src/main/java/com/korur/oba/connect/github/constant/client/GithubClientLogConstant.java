@@ -11,6 +11,7 @@ public final class GithubClientLogConstant {
     }
 
     public static final String OPERATION_LIST_REPOSITORIES = "list repositories";
+    public static final String OPERATION_LIST_REPOSITORY_METADATA = "list repository metadata";
     public static final String OPERATION_LIST_PULL_REQUESTS = "list pull requests";
     public static final String OPERATION_SEARCH_PULL_REQUESTS = "search pull requests";
     public static final String OPERATION_GET_PULL_REQUEST = "get pull request";
@@ -29,6 +30,11 @@ public final class GithubClientLogConstant {
     public static final String CALL_REFUSED_NOT_CONFIGURED =
             "GitHub call refused: the integration is not configured. Operation: {}";
     public static final String REPOSITORIES_LOADED = "Loaded {} GitHub repositories of the installation";
+    public static final String REPOSITORY_METADATA_LOADED =
+            "Loaded the metadata of {} GitHub repositories of the installation";
+    public static final String REPOSITORY_LIST_TRUNCATED =
+            "GitHub lists {} repositories of the installation, more than the {} one list may hold";
+    public static final String REPOSITORY_OWNER_ABSENT = "GitHub listed a repository without its owner; left out";
     public static final String CONTRIBUTORS_LOADED = "Loaded {} GitHub contributors of {}";
     public static final String TOKEN_REJECTED_RETRYING =
             "GitHub rejected the installation token; fetching a new one and retrying once. Operation: {}";

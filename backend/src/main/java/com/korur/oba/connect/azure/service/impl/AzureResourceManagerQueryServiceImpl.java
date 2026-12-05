@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -14,10 +15,12 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.azure.client.AzureResourceManagerClient;
 import com.korur.oba.connect.azure.constant.AzureConnectionConstant;
+import com.korur.oba.connect.azure.dto.AzureGraphResourcePayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerBackupsPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
+import com.korur.oba.connect.azure.dto.AzureResourceInventoryPayload;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
 import com.korur.oba.connect.azure.entity.AzureConnection;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
@@ -74,6 +77,25 @@ public class AzureResourceManagerQueryServiceImpl implements AzureResourceManage
                 .listPostgresFlexibleBackups(connection, server)
                 .orElseThrow(() -> postgresServerNotFound(connectionId));
         return new AzurePostgresServerBackupsPayload(serverPayload, backups);
+    }
+
+    @Override
+    public AzureResourceInventoryPayload listResourceInventory(UUID organizationId, UUID connectionId,
+                                                               List<String> resourceTypes) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LISTING_RESOURCE_INVENTORY, connectionId, organizationId);
+        AzureConnection connection = connectionValidator.ensureConnectionExists(organizationId, connectionId);
+        connectionValidator.ensureConnected(connection);
+        List<AzureSubscriptionPayload> subscriptions = azureResourceManagerClient.listSubscriptions(connection);
+        if (subscriptions.isEmpty()) {
+            return new AzureResourceInventoryPayload(List.of(), List.of());
+        }
+        List<UUID> subscriptionIds = new ArrayList<>();
+        for (AzureSubscriptionPayload subscription : subscriptions) {
+            subscriptionIds.add(subscription.subscriptionId());
+        }
+        List<AzureGraphResourcePayload> resources =
+                azureResourceManagerClient.listResources(connection, subscriptionIds, resourceTypes);
+        return new AzureResourceInventoryPayload(subscriptions, resources);
     }
 
     /**

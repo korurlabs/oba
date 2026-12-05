@@ -20,6 +20,10 @@ import com.korur.oba.connect.github.constant.GithubConstant;
  */
 public enum GithubTokenScope {
 
+    // The repositories of the installation and their metadata only, for the compliance inventory.
+    METADATA(Map.of(
+            GithubConstant.PERMISSION_METADATA, GithubConstant.PERMISSION_READ)),
+
     // The repositories of the installation and their pull requests: sharing a pull request, and its
     // reviews, review and conversation comments, commits and changed files.
     PULL_REQUESTS(Map.of(

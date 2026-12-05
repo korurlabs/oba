@@ -12,12 +12,14 @@ import org.springframework.web.client.RestClient;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 // 2. Third-party
+import org.hamcrest.Matchers;
 
 // 3. Java SDK
 import java.io.IOException;
@@ -28,6 +30,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.azure.dto.AzureGraphResourcePayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
 import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
 import com.korur.oba.connect.azure.dto.AzureResourceId;
@@ -286,5 +289,105 @@ class AzureResourceManagerClientUnitTest {
 
         assertThat(exception.getErrorCode())
                 .isEqualTo(ExceptionDomainAzureError.UPS_AZURE_ARM_CREDENTIALS_REFUSED.getCode());
+    }
+
+    private static final String GRAPH_URL =
+            "https://management.azure.com/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01";
+    private static final List<String> VAULT_TYPES = List.of("microsoft.keyvault/vaults");
+
+    private static String graphRow(String id, String name, String subscriptionId, String tags) {
+        return "{\"id\":\"" + id + "\",\"name\":\"" + name + "\",\"type\":\"microsoft.keyvault/vaults\","
+                + "\"location\":\"westeurope\",\"resourceGroup\":\"Sensey-Prod-RG\",\"subscriptionId\":\""
+                + subscriptionId + "\",\"tags\":" + tags + "}";
+    }
+
+    private static String graphPage(String skipToken, String truncated, String... rows) {
+        StringBuilder page = new StringBuilder("{\"totalRecords\":2,\"count\":1,\"resultTruncated\":\"")
+                .append(truncated).append("\"");
+        if (skipToken != null) {
+            page.append(",\"$skipToken\":\"").append(skipToken).append("\"");
+        }
+        return page.append(",\"data\":[").append(String.join(",", rows)).append("]}").toString();
+    }
+
+    @Test
+    void listResources_twoPages_followsTheSkipTokenAndKeepsTags() {
+        UUID subscription = AzureConnectionMocks.POSTGRES_SUBSCRIPTION_ID;
+        server.expect(requestTo(GRAPH_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("Authorization", "Bearer " + AzureConnectionMocks.TOKEN))
+                .andExpect(jsonPath("$.subscriptions[0]").value(subscription.toString()))
+                .andExpect(jsonPath("$.query").value(Matchers.containsString(
+                        "where type in~ ('microsoft.keyvault/vaults')")))
+                .andExpect(jsonPath("$.options['$top']").value(1000))
+                .andExpect(jsonPath("$.options.resultFormat").value("objectArray"))
+                .andExpect(jsonPath("$.options['$skipToken']").doesNotExist())
+                .andRespond(withSuccess(graphPage("page2", "false",
+                        graphRow("/subscriptions/" + subscription + "/resourceGroups/Sensey-Prod-RG/providers/"
+                                + "Microsoft.KeyVault/vaults/kagi-prod-kv", "kagi-prod-kv", subscription.toString(),
+                                "{\"kazan-asset\":\"BM-11\"}")), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(GRAPH_URL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(jsonPath("$.options['$skipToken']").value("page2"))
+                .andRespond(withSuccess(graphPage(null, "false",
+                        graphRow("/subscriptions/" + subscription + "/resourceGroups/Sensey-Prod-RG/providers/"
+                                + "Microsoft.KeyVault/vaults/sensey-prod-kv", "sensey-prod-kv",
+                                subscription.toString(), "null")), MediaType.APPLICATION_JSON));
+
+        List<AzureGraphResourcePayload> result = client.listResources(connection, List.of(subscription), VAULT_TYPES);
+
+        assertThat(result).extracting(AzureGraphResourcePayload::name).containsExactly("kagi-prod-kv", "sensey-prod-kv");
+        assertThat(result.get(0).tags()).containsEntry("kazan-asset", "BM-11");
+        assertThat(result.get(0).resourceGroup()).isEqualTo("Sensey-Prod-RG");
+        assertThat(result.get(0).location()).isEqualTo("westeurope");
+        assertThat(result.get(0).subscriptionId()).isEqualTo(subscription);
+        assertThat(result.get(1).tags()).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void listResources_rowWithoutValidSubscription_isLeftOut() {
+        UUID subscription = AzureConnectionMocks.POSTGRES_SUBSCRIPTION_ID;
+        server.expect(requestTo(GRAPH_URL)).andRespond(withSuccess(graphPage(null, "false",
+                graphRow("/subscriptions/x/vaults/broken", "broken", "not-a-uuid", "null"),
+                graphRow("/subscriptions/" + subscription + "/vaults/kept", "kept", subscription.toString(), "null")),
+                MediaType.APPLICATION_JSON));
+
+        List<AzureGraphResourcePayload> result = client.listResources(connection, List.of(subscription), VAULT_TYPES);
+
+        assertThat(result).extracting(AzureGraphResourcePayload::name).containsExactly("kept");
+    }
+
+    @Test
+    void listResources_truncatedWithoutSkipToken_isRefused() {
+        server.expect(requestTo(GRAPH_URL)).andRespond(withSuccess(graphPage(null, "true"),
+                MediaType.APPLICATION_JSON));
+
+        ApplicationException exception = assertThrows(ApplicationException.class,
+                () -> client.listResources(connection, List.of(UUID.randomUUID()), VAULT_TYPES));
+
+        assertThat(exception.getErrorCode())
+                .isEqualTo(ExceptionDomainAzureError.UPS_AZURE_ARM_UNEXPECTED_RESPONSE.getCode());
+    }
+
+    @Test
+    void listResources_forbidden_isCredentialsRefused() {
+        server.expect(requestTo(GRAPH_URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+        ApplicationException exception = assertThrows(ApplicationException.class,
+                () -> client.listResources(connection, List.of(UUID.randomUUID()), VAULT_TYPES));
+
+        assertThat(exception.getErrorCode())
+                .isEqualTo(ExceptionDomainAzureError.UPS_AZURE_ARM_CREDENTIALS_REFUSED.getCode());
+    }
+
+    @Test
+    void listResources_typeThatCouldChangeTheQuery_isRefusedWithoutACall() {
+        List<UUID> subscriptions = List.of(UUID.randomUUID());
+        List<String> types = List.of("microsoft.keyvault/vaults') | project secrets //");
+
+        assertThrows(IllegalArgumentException.class, () -> client.listResources(connection, subscriptions, types));
+
+        server.verify();
     }
 }

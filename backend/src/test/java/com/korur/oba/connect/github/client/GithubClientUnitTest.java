@@ -11,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
@@ -21,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.springframework.test.web.client.ExpectedCount.never;
 import static org.springframework.test.web.client.ExpectedCount.once;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
@@ -46,6 +48,7 @@ import com.korur.oba.connect.github.dto.GithubPullRequestFilter;
 import com.korur.oba.connect.github.dto.GithubPullRequestPagePayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.connect.github.dto.GithubPullRequestSummaryPayload;
+import com.korur.oba.connect.github.dto.GithubRepositoryMetadataPayload;
 import com.korur.oba.connect.github.dto.GithubRepositoryPayload;
 import com.korur.oba.connect.github.enums.GithubPullRequestState;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
@@ -257,6 +260,120 @@ class GithubClientUnitTest {
 
             // Assert
             assertThat(result).map(GithubRepositoryPayload::fullName).contains("a/b");
+        }
+    }
+
+    @Nested
+    class RepositoryMetadata {
+
+        private static final String PAGE_1 = API + "/installation/repositories?per_page=100&page=1";
+
+        private static String metadataRepo(long id, String fullName, boolean archived, String topics,
+                                           long ownerId, String ownerType) {
+            return "{\"id\":" + id + ",\"full_name\":\"" + fullName + "\",\"private\":true,\"archived\":" + archived
+                    + ",\"topics\":[" + topics + "],\"owner\":{\"id\":" + ownerId
+                    + ",\"login\":\"korurlabs\",\"type\":\"" + ownerType + "\"}}";
+        }
+
+        private void expectMetadataToken() {
+            server.expect(requestTo(TOKEN_URL)).andExpect(method(HttpMethod.POST))
+                    .andExpect(content().json("{\"permissions\":{\"metadata\":\"read\"}}", JsonCompareMode.STRICT))
+                    .andRespond(withSuccess(TOKEN_BODY, MediaType.APPLICATION_JSON));
+        }
+
+        @Test
+        void listRepositoryMetadata_keepsArchivedTopicsAndOwnerWithAMetadataOnlyToken() {
+            // Arrange
+            expectMetadataToken();
+            expectGet(PAGE_1, repositories(2,
+                    metadataRepo(2, "korurlabs/zeta", true, "\"legacy\"", 9L, "Organization"),
+                    metadataRepo(1, "korurlabs/Alpha", false, "", 9L, "Organization")));
+
+            // Act
+            List<GithubRepositoryMetadataPayload> result = client.listRepositoryMetadata();
+
+            // Assert
+            assertThat(result).extracting(GithubRepositoryMetadataPayload::fullName)
+                    .containsExactly("korurlabs/Alpha", "korurlabs/zeta");
+            GithubRepositoryMetadataPayload zeta = result.get(1);
+            assertThat(zeta.archived()).isTrue();
+            assertThat(zeta.topics()).containsExactly("legacy");
+            assertThat(zeta.ownerId()).isEqualTo(9L);
+            assertThat(zeta.ownerLogin()).isEqualTo("korurlabs");
+            assertThat(zeta.ownerType()).isEqualTo("Organization");
+            server.verify();
+        }
+
+        @Test
+        void listRepositoryMetadata_isNotCached() {
+            // Arrange
+            expectMetadataToken();
+            expectGet(PAGE_1, repositories(1, metadataRepo(1, "a/b", false, "", 9L, "Organization")));
+            expectGet(PAGE_1, repositories(1, metadataRepo(1, "a/b", false, "", 9L, "Organization")));
+
+            // Act
+            client.listRepositoryMetadata();
+            client.listRepositoryMetadata();
+
+            // Assert
+            server.verify();
+        }
+
+        @Test
+        void listRepositoryMetadata_fullLastPageAtTheCap_throwsInsteadOfCutting() {
+            // Arrange
+            expectMetadataToken();
+            for (int page = 1; page <= 3; page++) {
+                String[] items = new String[100];
+                for (int index = 0; index < 100; index++) {
+                    long id = page * 1000L + index;
+                    items[index] = metadataRepo(id, "o/r" + id, false, "", 9L, "Organization");
+                }
+                expectGet(API + "/installation/repositories?per_page=100&page=" + page, repositories(301, items));
+            }
+
+            // Act
+            BadGatewayException exception = assertThrows(BadGatewayException.class,
+                    () -> client.listRepositoryMetadata());
+
+            // Assert
+            assertThat(exception.getErrorCode())
+                    .isEqualTo(ExceptionDomainGithubError.UPS_GITHUB_REPOSITORY_LIST_TRUNCATED.getCode());
+            server.verify();
+        }
+
+        @Test
+        void listRepositoryMetadata_exactlyThreeFullPages_isComplete() {
+            // Arrange
+            expectMetadataToken();
+            for (int page = 1; page <= 3; page++) {
+                String[] items = new String[100];
+                for (int index = 0; index < 100; index++) {
+                    long id = page * 1000L + index;
+                    items[index] = metadataRepo(id, "o/r" + id, false, "", 9L, "Organization");
+                }
+                expectGet(API + "/installation/repositories?per_page=100&page=" + page, repositories(300, items));
+            }
+
+            // Act
+            List<GithubRepositoryMetadataPayload> result = client.listRepositoryMetadata();
+
+            // Assert
+            assertThat(result).hasSize(300);
+        }
+
+        @Test
+        void listRepositoryMetadata_repositoryWithoutOwner_isLeftOut() {
+            // Arrange
+            expectMetadataToken();
+            expectGet(PAGE_1, repositories(2, repo(1, "a/no-owner"),
+                    metadataRepo(2, "a/kept", false, "", 9L, "Organization")));
+
+            // Act
+            List<GithubRepositoryMetadataPayload> result = client.listRepositoryMetadata();
+
+            // Assert
+            assertThat(result).extracting(GithubRepositoryMetadataPayload::fullName).containsExactly("a/kept");
         }
     }
 
