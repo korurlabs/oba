@@ -32,7 +32,8 @@ func newMappingImportCmd() *cobra.Command {
 			"KCTL-51,A.8.13,high. Every row is checked first: a control key no control has, an id that is no " +
 			"requirement of the framework, or a link already on an earlier line refuses the whole file, with every " +
 			"bad row listed, before any write. Clause ids (4 to 10) are skipped with a warning, since the catalogue " +
-			"holds Annex A only. confidence is not sent.\n\n" +
+			"holds Annex A only; a control named only on such rows is skipped too and keeps its links. confidence " +
+			"is not sent.\n\n" +
 			"The import then prints the plan per control and replaces the links of each control the file names " +
 			"whose links differ, with one call per control: a control gets exactly the links of its rows in the " +
 			"framework, so a link the file lacks is removed. Controls the file does not name are left alone, and a " +

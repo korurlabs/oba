@@ -110,14 +110,21 @@ func TestValidateMappingLeavesUnnamedControlsAlone(t *testing.T) {
 	}
 }
 
-func TestValidateMappingControlOnlyOnClauseRowsLosesItsLinks(t *testing.T) {
-	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-03", "9.2")}, iso, testControls, testRequirements)
+func TestValidateMappingControlOnlyOnClauseRowsIsSkipped(t *testing.T) {
+	rows := []MappingRow{row(2, "KCTL-03", "9.2"), row(3, "kctl-03", "7.5"), row(4, "KCTL-02", "A.8.13"), row(5, "KCTL-02", "6.1.3")}
+	plan, err := ValidateMapping(rows, iso, testControls, testRequirements)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Controls) != 1 || !reflect.DeepEqual(plan.Controls[0].Removed, []string{"A.8.15"}) ||
-		len(plan.Controls[0].RequirementIDs) != 0 {
-		t.Errorf("plan = %+v", plan)
+	// KCTL-03 keeps its link to A.8.15: only KCTL-02, named on an accepted row, gets a plan.
+	if len(plan.Controls) != 1 || plan.Controls[0].ControlKey != "KCTL-02" {
+		t.Errorf("controls = %+v", plan.Controls)
+	}
+	if !reflect.DeepEqual(plan.SkippedControls, []SkippedControl{{ControlID: "c3", ControlKey: "KCTL-03", ControlName: "Logging"}}) {
+		t.Errorf("skipped controls = %+v", plan.SkippedControls)
+	}
+	if n := plan.Counts(); n.SkippedControls != 1 || n.Skipped != 3 {
+		t.Errorf("counts = %+v", n)
 	}
 }
 

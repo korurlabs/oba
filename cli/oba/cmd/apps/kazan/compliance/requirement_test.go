@@ -169,7 +169,7 @@ func TestMappingImportDryRunWritesNothing(t *testing.T) {
 		"  add:    A.5.16\n" +
 		"KCTL-02 \"Backups tested\": unchanged\n" +
 		"  keep:   A.8.13\n" +
-		"2 control(s), 1 to change: 1 link(s) to add, 0 to remove, 1 unchanged; 1 row(s) skipped.\n" +
+		"2 control(s), 1 to change: 1 link(s) to add, 0 to remove, 1 unchanged; 0 control(s) and 1 row(s) skipped.\n" +
 		"Dry run: nothing was changed.\n"
 	if out != want {
 		t.Errorf("out =\n%s", out)
@@ -207,7 +207,7 @@ func TestMappingImportRerunWritesNothing(t *testing.T) {
 	linked := strings.Replace(a516JSON, `"controls":[]`, `"controls":[{"id":"`+idMFA+`","key":"KCTL-01","name":"MFA enforced","outcome":"PASS"}]`, 1)
 	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, `{"data":[`+linked+`,`+a813JSON+`]}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "mapping", "import", writeCSV(t, mappingCSV))
-	if err != nil || !strings.HasSuffix(out, "0 to change: 0 link(s) to add, 0 to remove, 2 unchanged; 1 row(s) skipped.\nNothing to change.\n") {
+	if err != nil || !strings.HasSuffix(out, "0 to change: 0 link(s) to add, 0 to remove, 2 unchanged; 0 control(s) and 1 row(s) skipped.\nNothing to change.\n") {
 		t.Errorf("out %q err %v", out, err)
 	}
 	if calls := api.Calls(); len(calls) != 2 {
@@ -254,5 +254,41 @@ func TestMappingImportAsksOnATerminal(t *testing.T) {
 	}
 	if calls := api.Calls(); len(calls) != 2 {
 		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestMappingImportLeavesControlWithOnlyClauseRowsAlone(t *testing.T) {
+	mappingAPI(t)
+	csv := "control_key,iso_id,confidence\nKCTL-01,A.5.16,high\nKCTL-02,7.5,medium\nKCTL-02,9.2,low\n"
+	out, errOut, err := runCLI(t, "", "kazan", "compliance", "mapping", "import", writeCSV(t, csv), "--dry-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "KCTL-01 \"MFA enforced\": change\n" +
+		"  add:    A.5.16\n" +
+		"KCTL-02 \"Backups tested\": skipped (clause ids only, links left alone)\n" +
+		"1 control(s), 1 to change: 1 link(s) to add, 0 to remove, 0 unchanged; 1 control(s) and 2 row(s) skipped.\n" +
+		"Dry run: nothing was changed.\n"
+	if out != want {
+		t.Errorf("out =\n%s", out)
+	}
+	if !strings.HasSuffix(errOut, "Warning: KCTL-02 skipped: all its rows are clause ids, so its links are left alone\n") {
+		t.Errorf("stderr = %q", errOut)
+	}
+}
+
+func TestMappingImportNeverClearsASkippedControl(t *testing.T) {
+	api, put := mappingAPI(t)
+	api.Respond(put, http.StatusOK, `{"data":[]}`)
+	csv := "control_key,iso_id,confidence\nKCTL-01,A.5.16,high\nKCTL-02,7.5,medium\n"
+	out, err := runJSON(t, "kazan", "compliance", "mapping", "import", writeCSV(t, csv), "--yes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + requirementsURL, "GET " + controlsURL, put}) {
+		t.Errorf("calls = %v", calls)
+	}
+	if !strings.Contains(out, `"skippedControls": 1`) || !strings.Contains(out, `"controlKey": "KCTL-02"`) {
+		t.Errorf("json:\n%s", out)
 	}
 }

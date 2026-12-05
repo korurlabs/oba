@@ -123,23 +123,34 @@ func (p ControlPlan) Changed() bool {
 	return len(p.Added) > 0 || len(p.Removed) > 0
 }
 
+// SkippedControl is a control the file names only on skipped rows: the import leaves its links
+// alone rather than clearing them.
+type SkippedControl struct {
+	ControlID   string `json:"controlId"`
+	ControlKey  string `json:"controlKey"`
+	ControlName string `json:"controlName"`
+}
+
 // MappingPlan is the import of one file: one plan per control the file names, in the order of the
-// file, and the rows left out.
+// file, the controls left alone and the rows left out.
 type MappingPlan struct {
-	FrameworkKey string        `json:"frameworkKey"`
-	Controls     []ControlPlan `json:"controls"`
-	Skipped      []SkippedRow  `json:"skipped"`
+	FrameworkKey    string           `json:"frameworkKey"`
+	Controls        []ControlPlan    `json:"controls"`
+	SkippedControls []SkippedControl `json:"skippedControls"`
+	Skipped         []SkippedRow     `json:"skipped"`
 }
 
 // ValidateMapping checks every row against the organization's controls and the framework's
 // requirements, and returns the plan. A row with an unknown or malformed control key, an id that
 // is no requirement of the framework, or a link already on an earlier line refuses the whole file
 // with every problem listed. A clause id (4 to 10) is skipped and reported. Each control the file
-// names gets exactly the links of its rows, so a link it has now and the file lacks is removed;
+// names on an accepted row gets exactly the links of its accepted rows, so a link it has now and
+// the file lacks is removed. A control named only on skipped rows is skipped too and reported, and
 // controls the file does not name are left alone.
 func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.ComplianceControl,
 	requirements []client.ComplianceRequirement) (MappingPlan, error) {
-	plan := MappingPlan{FrameworkKey: frameworkKey, Controls: []ControlPlan{}, Skipped: []SkippedRow{}}
+	plan := MappingPlan{FrameworkKey: frameworkKey, Controls: []ControlPlan{}, SkippedControls: []SkippedControl{},
+		Skipped: []SkippedRow{}}
 	controlByKey := map[string]client.ComplianceControl{}
 	for _, ch := range controls {
 		controlByKey[strings.ToUpper(ch.Key)] = ch
@@ -204,12 +215,14 @@ func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.C
 		}
 		wanted[ch.ID][r.ID] = true
 	}
-	// A control named only on skipped rows is still named by the file, so it gets no links of this
-	// framework.
+	// A control named only on skipped rows keeps its links: clearing them would undo a mapping the
+	// file never meant to change.
+	skippedSeen := map[string]bool{}
 	for _, s := range plan.Skipped {
-		if ch, ok := controlByKey[s.ControlKey]; ok && wanted[ch.ID] == nil {
-			wanted[ch.ID] = map[string]bool{}
-			order = append(order, ch)
+		if ch, ok := controlByKey[s.ControlKey]; ok && wanted[ch.ID] == nil && !skippedSeen[ch.ID] {
+			skippedSeen[ch.ID] = true
+			plan.SkippedControls = append(plan.SkippedControls,
+				SkippedControl{ControlID: ch.ID, ControlKey: ch.Key, ControlName: ch.Name})
 		}
 	}
 	if len(problems) > 0 {
@@ -249,12 +262,13 @@ type MappingCounts struct {
 	Added           int `json:"added"`
 	Removed         int `json:"removed"`
 	Unchanged       int `json:"unchanged"`
+	SkippedControls int `json:"skippedControls"`
 	Skipped         int `json:"skipped"`
 }
 
 // Counts sums the plan's links per kind of change.
 func (p MappingPlan) Counts() MappingCounts {
-	n := MappingCounts{Controls: len(p.Controls), Skipped: len(p.Skipped)}
+	n := MappingCounts{Controls: len(p.Controls), SkippedControls: len(p.SkippedControls), Skipped: len(p.Skipped)}
 	for _, c := range p.Controls {
 		if c.Changed() {
 			n.ChangedControls++
@@ -268,18 +282,19 @@ func (p MappingPlan) Counts() MappingCounts {
 
 // MappingReport is the --json result of mapping import.
 type MappingReport struct {
-	FrameworkKey string        `json:"frameworkKey"`
-	DryRun       bool          `json:"dryRun"`
-	Applied      int           `json:"applied"`
-	Counts       MappingCounts `json:"counts"`
-	Controls     []ControlPlan `json:"controls"`
-	Skipped      []SkippedRow  `json:"skipped"`
+	FrameworkKey    string           `json:"frameworkKey"`
+	DryRun          bool             `json:"dryRun"`
+	Applied         int              `json:"applied"`
+	Counts          MappingCounts    `json:"counts"`
+	Controls        []ControlPlan    `json:"controls"`
+	SkippedControls []SkippedControl `json:"skippedControls"`
+	Skipped         []SkippedRow     `json:"skipped"`
 }
 
 // Report is the --json result of the plan; applied is the number of controls written.
 func (p MappingPlan) Report(dryRun bool, applied int) MappingReport {
 	return MappingReport{FrameworkKey: p.FrameworkKey, DryRun: dryRun, Applied: applied, Counts: p.Counts(),
-		Controls: p.Controls, Skipped: p.Skipped}
+		Controls: p.Controls, SkippedControls: p.SkippedControls, Skipped: p.Skipped}
 }
 
 // LoadMapping reads the organization's controls and the framework's requirements once each, out of
@@ -323,11 +338,16 @@ func ApplyMapping(c *client.Client, plan MappingPlan) (int, error) {
 	return applied, nil
 }
 
-// PrintMappingPlan writes the skipped rows as warnings to errOut and the plan per control to out.
+// PrintMappingPlan writes the skipped rows and controls as warnings to errOut and the plan per
+// control to out.
 func PrintMappingPlan(out, errOut io.Writer, plan MappingPlan) {
 	for _, s := range plan.Skipped {
 		_, _ = fmt.Fprintf(errOut, "Warning: line %d: %s %s skipped: clauses 4 to 10 are not in the catalogue yet\n",
 			s.Line, s.ControlKey, guardrail.OneLine(s.ISOID))
+	}
+	for _, s := range plan.SkippedControls {
+		_, _ = fmt.Fprintf(errOut, "Warning: %s skipped: all its rows are clause ids, so its links are left alone\n",
+			guardrail.OneLine(s.ControlKey))
 	}
 	for _, p := range plan.Controls {
 		state := "unchanged"
@@ -344,7 +364,12 @@ func PrintMappingPlan(out, errOut io.Writer, plan MappingPlan) {
 			}
 		}
 	}
+	for _, s := range plan.SkippedControls {
+		_, _ = fmt.Fprintf(out, "%s %q: skipped (clause ids only, links left alone)\n",
+			guardrail.OneLine(s.ControlKey), guardrail.OneLine(s.ControlName))
+	}
 	n := plan.Counts()
-	_, _ = fmt.Fprintf(out, "%d control(s), %d to change: %d link(s) to add, %d to remove, %d unchanged; %d row(s) skipped.\n",
-		n.Controls, n.ChangedControls, n.Added, n.Removed, n.Unchanged, n.Skipped)
+	_, _ = fmt.Fprintf(out, "%d control(s), %d to change: %d link(s) to add, %d to remove, %d unchanged; "+
+		"%d control(s) and %d row(s) skipped.\n",
+		n.Controls, n.ChangedControls, n.Added, n.Removed, n.Unchanged, n.SkippedControls, n.Skipped)
 }
