@@ -11,4 +11,7 @@ export const APP_SETTING_KEYS = {
   all: ["appSettings"] as const,
   organization: (orgId: string) => [...APP_SETTING_KEYS.all, orgId] as const,
   kazan: (orgId: string) => [...APP_SETTING_KEYS.organization(orgId), "kazan"] as const,
+  // A sibling of `kazan`, not under it: the compliance settings have their own endpoint.
+  kazanCompliance: (orgId: string) =>
+    [...APP_SETTING_KEYS.organization(orgId), "kazanCompliance"] as const,
 };

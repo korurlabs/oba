@@ -1,9 +1,11 @@
 import { z } from "zod";
 
 /**
- * Kazan's settings of an organization, read and set through
- * `/kazan/vulnerability-settings` with the organization in
- * `X-Organization-ID`. Reading needs the Kazan app; setting also needs ADMIN.
+ * Kazan's settings of an organization, read and set with the organization in
+ * `X-Organization-ID`: the vulnerability key prefix through
+ * `/kazan/vulnerability-settings`, the control key prefix through
+ * `/kazan/compliance/settings`. Reading needs the Kazan app; setting also needs
+ * ADMIN.
  */
 
 // ── Field rules ─────────────────────────────────────────────────────
@@ -18,6 +20,12 @@ export const VULNERABILITY_KEY_PREFIX_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
 /** The prefix in force for an organization that never set one. */
 export const DEFAULT_VULNERABILITY_KEY_PREFIX = "KVE";
 
+/** The backend's rule for a control key prefix, the same as for a vulnerability key prefix. */
+export const CONTROL_KEY_PREFIX_PATTERN = /^[A-Z][A-Z0-9]{1,9}$/;
+
+/** The control key prefix in force for an organization that never set one. */
+export const DEFAULT_CONTROL_KEY_PREFIX = "KCTL";
+
 /** The API's answer to a caller who cannot open the app whose settings it asked for. */
 export const APP_ACCESS_DENIED = "APP_SEC_001";
 
@@ -26,6 +34,11 @@ export const APP_ACCESS_DENIED = "APP_SEC_001";
 /** Body of PUT /kazan/vulnerability-settings. */
 export const kazanSettingsUpdateRequestSchema = z.object({
   vulnerabilityKeyPrefix: z.string(),
+});
+
+/** Body of PUT /kazan/compliance/settings. */
+export const complianceSettingsUpdateRequestSchema = z.object({
+  controlKeyPrefix: z.string(),
 });
 
 // ── Form Schema ─────────────────────────────────────────────────────
@@ -43,10 +56,24 @@ export const createKazanSettingsFormSchema = (t: (key: string) => string) =>
       .regex(VULNERABILITY_KEY_PREFIX_PATTERN, t("vulnerabilityKeyPrefixInvalid")),
   });
 
+/** The control key prefix as typed, trimmed and upper-cased as the vulnerability one is. */
+export const createComplianceSettingsFormSchema = (t: (key: string) => string) =>
+  z.object({
+    controlKeyPrefix: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(CONTROL_KEY_PREFIX_PATTERN, t("controlKeyPrefixInvalid")),
+  });
+
 // ── Response Schemas ────────────────────────────────────────────────
 
 export const kazanSettingsSchema = z.object({
   vulnerabilityKeyPrefix: z.string(),
+});
+
+export const complianceSettingsSchema = z.object({
+  controlKeyPrefix: z.string(),
 });
 
 // ── Inferred Types ──────────────────────────────────────────────────
@@ -54,3 +81,8 @@ export const kazanSettingsSchema = z.object({
 export type KazanSettings = z.infer<typeof kazanSettingsSchema>;
 export type KazanSettingsUpdateRequest = z.infer<typeof kazanSettingsUpdateRequestSchema>;
 export type KazanSettingsFormValues = z.infer<ReturnType<typeof createKazanSettingsFormSchema>>;
+export type ComplianceSettings = z.infer<typeof complianceSettingsSchema>;
+export type ComplianceSettingsUpdateRequest = z.infer<typeof complianceSettingsUpdateRequestSchema>;
+export type ComplianceSettingsFormValues = z.infer<
+  ReturnType<typeof createComplianceSettingsFormSchema>
+>;

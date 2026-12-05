@@ -714,6 +714,11 @@
       "vulnerabilityKeyPrefixInvalid": "This prefix does not follow the rule above.",
       "example": "Next key looks like",
       "existingKeys": "Existing vulnerabilities keep their keys, such as KVE-07. Only new vulnerabilities get the new prefix, and their numbers continue.",
+      "controlKeysTitle": "Control keys",
+      "controlKeyPrefix": "Control key prefix",
+      "controlKeyPrefixRule": "2 to 10 letters or digits, starting with a letter. Saved in capitals.",
+      "controlKeyPrefixInvalid": "This prefix does not follow the rule above.",
+      "controlExistingKeys": "Existing controls keep their keys, such as KCTL-07. Only new controls get the new prefix, and their numbers continue.",
       "updateSuccess": "Kazan settings saved.",
       "updateError": "The Kazan settings could not be saved."
     }
