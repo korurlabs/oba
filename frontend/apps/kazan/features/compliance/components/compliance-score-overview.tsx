@@ -15,6 +15,7 @@ import { ComplianceScoreBreakdown } from "./compliance-score-breakdown";
 import { ComplianceScoreGauge } from "./compliance-score-gauge";
 import { ComplianceLoadError } from "./compliance-load-error";
 import { ComplianceScoreTrend } from "./compliance-score-trend";
+import { IsoReadinessTile } from "./iso-readiness-tile";
 
 const PANEL_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col gap-4 p-4 sm:p-5";
 
@@ -149,6 +150,7 @@ export function ComplianceScoreOverview() {
         </Button>
       </PageHeader>
       {body}
+      <IsoReadinessTile />
     </div>
   );
 }

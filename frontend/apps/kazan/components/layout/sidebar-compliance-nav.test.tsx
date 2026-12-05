@@ -45,24 +45,42 @@ beforeEach(() => {
 });
 
 describe("ComplianceNavItem", () => {
-  test.each(["/compliance", "/compliance/controls", "/compliance/soa"])(
-    "starts open on %s, showing its three pages",
+  test.each(["/compliance", "/compliance/controls", "/compliance/requirements"])(
+    "starts open on %s, showing its pages",
     (path) => {
       pathname = path;
       const html = markup();
       expect(html).toContain('aria-expanded="true"');
       expect(html).toContain('href="/compliance/controls"');
-      expect(html).toContain('href="/compliance/soa"');
-      expect(html).toContain(`<span>${sidebar.complianceIso27001}</span>`);
+      expect(html).toContain('href="/compliance/requirements"');
+      expect(html).toContain(`<span>${sidebar.complianceRequirements}</span>`);
     }
   );
+
+  test("every page has its label and hint in EN, TR and NL", async () => {
+    const keys = [
+      "complianceField",
+      "complianceFieldHint",
+      "complianceRequirements",
+      "complianceRequirementsHint",
+      "complianceControls",
+      "complianceControlsHint",
+    ];
+    for (const locale of ["en", "tr", "nl"]) {
+      const messages = (await import(`@/locales/${locale}.json`)).default as {
+        sidebar: Record<string, string>;
+      };
+      for (const key of keys) expect(messages.sidebar[key]?.length ?? 0).toBeGreaterThan(0);
+    }
+    expect(sidebar.complianceRequirementsHint).toContain("SoA");
+  });
 
   test("starts closed elsewhere, with only the group row", () => {
     const html = markup();
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain(`<span>${sidebar.compliance}</span>`);
     expect(html).not.toContain('href="/compliance/controls"');
-    expect(html).not.toContain('href="/compliance/soa"');
+    expect(html).not.toContain('href="/compliance/requirements"');
   });
 
   test("a path that only starts with the same letters does not open it", () => {
@@ -72,15 +90,19 @@ describe("ComplianceNavItem", () => {
 });
 
 describe("isComplianceChildActive", () => {
-  test("Score is active only on its own route", () => {
+  test("Field is active only on its own route", () => {
     expect(isComplianceChildActive("/compliance", "/compliance")).toBe(true);
-    expect(isComplianceChildActive("/compliance/soa", "/compliance")).toBe(false);
+    expect(isComplianceChildActive("/compliance/requirements", "/compliance")).toBe(false);
   });
 
-  test("Controls and ISO 27001 are active on their route and below it", () => {
+  test("Requirements and Controls are active on their route and below it", () => {
     expect(isComplianceChildActive("/compliance/controls", "/compliance/controls")).toBe(true);
-    expect(isComplianceChildActive("/compliance/soa", "/compliance/soa")).toBe(true);
-    expect(isComplianceChildActive("/compliance/soa/x", "/compliance/soa")).toBe(true);
-    expect(isComplianceChildActive("/compliance/soa", "/compliance/controls")).toBe(false);
+    expect(isComplianceChildActive("/compliance/requirements", "/compliance/requirements")).toBe(
+      true
+    );
+    expect(isComplianceChildActive("/compliance/requirements/x", "/compliance/requirements")).toBe(
+      true
+    );
+    expect(isComplianceChildActive("/compliance/requirements", "/compliance/controls")).toBe(false);
   });
 });

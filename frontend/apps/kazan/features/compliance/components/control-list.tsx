@@ -363,7 +363,7 @@ export function ControlList() {
         </Link>
       </Button>
 
-      <PageHeader title={t("controls.title")} description={t("controls.description")}>
+      <PageHeader title={t("controls.title")} description={t("controls.subtitle")}>
         {/* Its own row under the heading, search first as on the ticket lists. */}
         <div className="flex w-full flex-wrap items-center gap-2">
           <SenseySearchInput

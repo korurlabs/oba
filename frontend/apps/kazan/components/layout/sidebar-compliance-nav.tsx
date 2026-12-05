@@ -17,17 +17,39 @@ import {
   SidebarMenuSubItem,
 } from "@oba/ui/sky/sidebar";
 import { cn } from "@oba/ui/lib/utils";
+import { COMPLIANCE_ROUTES } from "@/features/compliance/lib/compliance-routes";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { useSidebarContext } from "./sidebar-context";
 import { SIDEBAR_ROW_CLASS } from "./sidebar-item";
 
-const COMPLIANCE_PATH = "/compliance";
+const COMPLIANCE_PATH = COMPLIANCE_ROUTES.field;
 
-/** The pages of the Compliance group, in the menu's order. */
+/**
+ * The built pages of the Compliance group, in the order of the audit chain:
+ * asset, risk, requirement, control, evidence. Assets, Risks and Evidence take
+ * their places in this list once they exist. Each page has a one-line hint,
+ * shown as its tooltip here and as its page's subtitle.
+ */
 const COMPLIANCE_CHILDREN = [
-  { id: "score", href: COMPLIANCE_PATH, labelKey: "complianceScore" },
-  { id: "controls", href: `${COMPLIANCE_PATH}/controls`, labelKey: "complianceControls" },
-  { id: "iso27001", href: `${COMPLIANCE_PATH}/soa`, labelKey: "complianceIso27001" },
+  {
+    id: "field",
+    href: COMPLIANCE_PATH,
+    labelKey: "complianceField",
+    hintKey: "complianceFieldHint",
+  },
+  {
+    id: "requirements",
+    href: COMPLIANCE_ROUTES.requirements,
+    labelKey: "complianceRequirements",
+    hintKey: "complianceRequirementsHint",
+  },
+  {
+    id: "controls",
+    href: COMPLIANCE_ROUTES.controls,
+    labelKey: "complianceControls",
+    hintKey: "complianceControlsHint",
+  },
 ] as const;
 
 /** True on `path` itself and on any route nested under it. */
@@ -36,21 +58,21 @@ function isOnPath(pathname: string, path: string): boolean {
 }
 
 /**
- * True when `href` is the active child: the score page only on its own
- * route, the other pages on their route and anything under it.
+ * True when `href` is the active child: Field only on its own route, the
+ * other pages on their route and anything under it.
  */
 export function isComplianceChildActive(pathname: string, href: string): boolean {
   return href === COMPLIANCE_PATH ? pathname === COMPLIANCE_PATH : isOnPath(pathname, href);
 }
 
 /**
- * The "Compliance" group: a row that folds open and shut, with Score,
- * Controls and ISO 27001 under it, built from the menu primitives as the
+ * The "Compliance" group: a row that folds open and shut, with Field,
+ * Requirements and Controls under it, built from the menu primitives as the
  * Chats row is. It starts open on a compliance route and closed elsewhere;
  * once the reader folds it, that choice holds for the visit. The active
  * child is highlighted, and so is the row while it is folded over the
  * active page. The collapsed rail hides the children, so there the row is a
- * link to the score page instead of a toggle.
+ * link to Field instead of a toggle.
  */
 export function ComplianceNavItem() {
   const t = useTranslations("sidebar");
@@ -92,14 +114,19 @@ export function ComplianceNavItem() {
           <SidebarMenuSub aria-label={label} className="mr-px pr-0">
             {COMPLIANCE_CHILDREN.map((child) => (
               <SidebarMenuSubItem key={child.id}>
-                <SidebarMenuSubButton
-                  asChild
-                  isActive={isComplianceChildActive(pathname, child.href)}
-                >
-                  <HoverPrefetchLink href={child.href} onClick={closeMobile}>
-                    <span>{t(child.labelKey)}</span>
-                  </HoverPrefetchLink>
-                </SidebarMenuSubButton>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <SidebarMenuSubButton
+                      asChild
+                      isActive={isComplianceChildActive(pathname, child.href)}
+                    >
+                      <HoverPrefetchLink href={child.href} onClick={closeMobile}>
+                        <span>{t(child.labelKey)}</span>
+                      </HoverPrefetchLink>
+                    </SidebarMenuSubButton>
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{t(child.hintKey)}</TooltipContent>
+                </Tooltip>
               </SidebarMenuSubItem>
             ))}
           </SidebarMenuSub>

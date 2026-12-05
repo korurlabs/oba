@@ -165,6 +165,15 @@ describe("StatementOfApplicability rows", () => {
     expect(html).toContain(soa.noControls);
   });
 
+  test("is titled Requirements with the SoA named in its subtitle", () => {
+    const html = markup();
+    expect(html).toContain(soa.title);
+    expect(soa.title).toBe("Requirements");
+    expect(html).toContain(soa.description);
+    expect(soa.description).toContain("Statement of Applicability (SoA)");
+    expect(html).toContain('href="/compliance"');
+  });
+
   test("a MEMBER reads without edit buttons and sees the read-only note", () => {
     const html = markup();
     expect(html).toContain(soa.readOnly);
