@@ -69,4 +69,9 @@ public final class OidcConstant {
                     + "and differs from the signing key id";
     public static final String PUBLISHED_KEY_INVALID_MESSAGE =
             "oba.oidc.published-public-key is not an RSA X.509 public key, base64 DER or PEM";
+
+    // --- Properties text: the signing key is masked ---
+    public static final String PROPERTIES_MASKED_VALUE = "*****";
+    public static final String PROPERTIES_TO_STRING_FORMAT = "OidcIssuerProperties[issuerUrl=%s, signingKey=%s, "
+            + "signingKeyId=%s, publishedPublicKey=%s, publishedKeyId=%s]";
 }

@@ -9,17 +9,21 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.response.AzureConnectionResponse;
 import com.korur.oba.connect.azure.entity.AzureConnection;
 import com.korur.oba.connect.azure.entity.AzureConnectionSubscription;
 import com.korur.oba.connect.azure.enums.AzureConnectionStatus;
+import com.korur.oba.connect.azure.helper.AzureResourceIdParser;
 import com.korur.oba.connect.azure.mapper.AzureConnectionMapper;
 import com.korur.oba.connect.azure.repository.AzureConnectionRepository;
 import com.korur.oba.connect.azure.repository.AzureConnectionSubscriptionRepository;
@@ -30,8 +34,11 @@ import com.korur.oba.connect.oidc.service.OidcAssertionService;
 /**
  * Reads an organization's Azure connections. Every read for a user loads the connection by id and
  * organization through {@link AzureConnectionValidator#ensureConnectionExists}, so another
- * organization's connection answers 404; the reads by id alone serve background jobs that already
- * hold a connection id from a row of the same organization.
+ * organization's connection answers 404. The yes/no reads for background jobs also take the
+ * organization, so another organization's connection reads as not connected and not listed. The
+ * check before a server is bound to a connection and the name lookup for other domains' lists take
+ * the organization as well; only
+ * {@link #listCheckableConnectionIds} spans every organization, for the daily check.
  */
 @Service
 @RequiredArgsConstructor
@@ -87,13 +94,38 @@ public class AzureConnectionQueryServiceImpl implements AzureConnectionQueryServ
     }
 
     @Override
-    public boolean isConnected(UUID connectionId) {
-        Optional<AzureConnection> connection = connectionRepository.findById(connectionId);
+    public AzureResourceId getReadablePostgresFlexibleServer(UUID organizationId, UUID connectionId,
+                                                             String resourceId) {
+        AzureConnection connection = connectionValidator.ensureConnectionExists(organizationId, connectionId);
+        connectionValidator.ensureConnected(connection);
+        // A malformed id parses to null, which the validator refuses as VAL_AZURE_RESOURCE_ID_INVALID.
+        AzureResourceId server = AzureResourceIdParser.parse(resourceId).orElse(null);
+        connectionValidator.ensurePostgresFlexibleServer(connection, server);
+        connectionValidator.ensureSubscriptionListed(connection, server.subscriptionId());
+        return server;
+    }
+
+    @Override
+    public Map<UUID, String> getConnectionNames(UUID organizationId, Collection<UUID> connectionIds) {
+        if (connectionIds.isEmpty()) {
+            return Map.of();
+        }
+        return connectionRepository.findAllByOrganizationIdAndIdIn(organizationId, connectionIds).stream()
+                .collect(Collectors.toMap(AzureConnection::getId, AzureConnection::getName));
+    }
+
+    @Override
+    public boolean isConnected(UUID organizationId, UUID connectionId) {
+        Optional<AzureConnection> connection =
+                connectionRepository.findByIdAndOrganizationId(connectionId, organizationId);
         return connection.isPresent() && connection.get().getStatus() == AzureConnectionStatus.CONNECTED;
     }
 
     @Override
-    public boolean isSubscriptionListed(UUID connectionId, UUID subscriptionId) {
+    public boolean isSubscriptionListed(UUID organizationId, UUID connectionId, UUID subscriptionId) {
+        if (connectionRepository.findByIdAndOrganizationId(connectionId, organizationId).isEmpty()) {
+            return false;
+        }
         return subscriptionRepository.existsByConnectionIdAndSubscriptionId(connectionId, subscriptionId);
     }
 

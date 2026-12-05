@@ -14,11 +14,13 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.entity.AzureConnection;
 import com.korur.oba.connect.azure.enums.AzureConnectionStatus;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.connect.azure.mock_data.AzureConnectionMocks;
 import com.korur.oba.connect.azure.repository.AzureConnectionRepository;
+import com.korur.oba.connect.azure.repository.AzureConnectionSubscriptionRepository;
 import com.korur.oba.connect.oidc.service.OidcAssertionService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -39,9 +41,11 @@ class AzureConnectionValidatorUnitTest {
     private final UUID clientId = UUID.randomUUID();
 
     private final AzureConnectionRepository repository = mock(AzureConnectionRepository.class);
+    private final AzureConnectionSubscriptionRepository subscriptionRepository =
+            mock(AzureConnectionSubscriptionRepository.class);
     private final OidcAssertionService oidcAssertionService = mock(OidcAssertionService.class);
-    private final AzureConnectionValidator validator =
-            new AzureConnectionValidator(repository, oidcAssertionService, mock(LoggingService.class));
+    private final AzureConnectionValidator validator = new AzureConnectionValidator(repository,
+            subscriptionRepository, oidcAssertionService, mock(LoggingService.class));
 
     @Test
     void ensureIssuerConfigured_issuerSet_passes() {
@@ -195,5 +199,74 @@ class AzureConnectionValidatorUnitTest {
         assertThatThrownBy(() -> validator.ensureConnected(failing))
                 .isInstanceOfSatisfying(ConflictException.class, exception -> assertThat(exception.getErrorCode())
                         .isEqualTo(ExceptionDomainAzureError.STA_AZURE_CONNECTION_NOT_CONNECTED.getCode()));
+    }
+
+    @Test
+    void ensureSubscriptionListed_listed_passes() {
+        AzureConnection connection = AzureConnectionMocks.connection();
+        UUID subscriptionId = UUID.randomUUID();
+        when(subscriptionRepository.existsByConnectionIdAndSubscriptionId(connection.getId(), subscriptionId))
+                .thenReturn(true);
+
+        assertThatCode(() -> validator.ensureSubscriptionListed(connection, subscriptionId))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void ensureSubscriptionListed_notListed_isConflict() {
+        AzureConnection connection = AzureConnectionMocks.connection();
+
+        assertThatThrownBy(() -> validator.ensureSubscriptionListed(connection, UUID.randomUUID()))
+                .isInstanceOfSatisfying(ConflictException.class, exception -> assertThat(exception.getErrorCode())
+                        .isEqualTo(ExceptionDomainAzureError.STA_AZURE_SUBSCRIPTION_NOT_LISTED.getCode()));
+    }
+
+    @Test
+    void ensurePostgresFlexibleServer_flexibleServerInAnyCase_passes() {
+        AzureConnection connection = AzureConnectionMocks.connection();
+        AzureResourceId server = new AzureResourceId(UUID.randomUUID(), "rg-data", "microsoft.dbforpostgresql",
+                "FLEXIBLESERVERS", "pg-main", null);
+
+        assertThatCode(() -> validator.ensurePostgresFlexibleServer(connection, server)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void ensurePostgresFlexibleServer_otherType_isValidation() {
+        AzureConnection connection = AzureConnectionMocks.connection();
+        AzureResourceId singleServer = new AzureResourceId(UUID.randomUUID(), "rg", "Microsoft.DBforPostgreSQL",
+                "servers", "pg", null);
+        AzureResourceId vault = new AzureResourceId(UUID.randomUUID(), "rg", "Microsoft.DataProtection",
+                "flexibleServers", "pg", null);
+
+        assertThatThrownBy(() -> validator.ensurePostgresFlexibleServer(connection, singleServer))
+                .isInstanceOfSatisfying(ValidationException.class, exception -> assertThat(exception.getErrorCode())
+                        .isEqualTo(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER.getCode()));
+        assertThatThrownBy(() -> validator.ensurePostgresFlexibleServer(connection, vault))
+                .isInstanceOfSatisfying(ValidationException.class, exception -> assertThat(exception.getErrorCode())
+                        .isEqualTo(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER.getCode()));
+    }
+
+    @Test
+    void ensurePostgresFlexibleServer_traversalOrChildOrMissingPart_isInvalidId() {
+        AzureConnection connection = AzureConnectionMocks.connection();
+        UUID subscriptionId = UUID.randomUUID();
+        String provider = "Microsoft.DBforPostgreSQL";
+        String type = "flexibleServers";
+        AzureResourceId[] invalid = {
+                null,
+                new AzureResourceId(null, "rg", provider, type, "pg", null),
+                new AzureResourceId(subscriptionId, "..", provider, type, "pg", null),
+                new AzureResourceId(subscriptionId, "rg", provider, type, ".", null),
+                new AzureResourceId(subscriptionId, "rg", provider, type, "pg/../../other", null),
+                new AzureResourceId(subscriptionId, "rg", provider, type, "pg?api-version=1", null),
+                new AzureResourceId(subscriptionId, "rg", provider, type, "pg", "parent"),
+                new AzureResourceId(subscriptionId, "rg", provider, type, null, null)
+        };
+
+        for (AzureResourceId resource : invalid) {
+            assertThatThrownBy(() -> validator.ensurePostgresFlexibleServer(connection, resource))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> assertThat(exception.getErrorCode())
+                            .isEqualTo(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_ID_INVALID.getCode()));
+        }
     }
 }

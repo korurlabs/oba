@@ -1535,9 +1535,106 @@
   },
   "backupRuns": {
     "title": "Backup Runs",
-    "description": "Each backup of your systems, with its time, size and whether it succeeded.",
-    "emptyTitle": "No backup runs yet",
-    "emptyDescription": "Backup runs you track will appear here."
+    "description": "The backups of your Azure PostgreSQL servers: whether they are recent, and each backup Azure took.",
+    "noAccess": {
+      "title": "No access to backups",
+      "description": "Guests of {organization} cannot see its backups. Ask an owner or admin for a member role."
+    },
+    "statuses": {
+      "PENDING": "Pending",
+      "HEALTHY": "Healthy",
+      "STALE": "Stale",
+      "FAILING": "Failing"
+    },
+    "kinds": {
+      "FULL": "Full",
+      "ON_DEMAND": "On demand",
+      "OTHER": "Other"
+    },
+    "sources": {
+      "title": "Sources",
+      "columns": {
+        "name": "Name",
+        "status": "Status",
+        "lastBackup": "Last backup",
+        "earliestRestore": "Earliest restore point",
+        "retention": "Retention",
+        "geoRedundant": "Geo-redundant",
+        "lastSynced": "Last synced",
+        "actions": "Actions"
+      },
+      "never": "Never",
+      "retentionDays": "{count, plural, one {# day} other {# days}}",
+      "yes": "Yes",
+      "no": "No",
+      "sync": "Sync now",
+      "delete": "Delete",
+      "deleteTitle": "Delete backup source?",
+      "deleteConfirm": "\"{name}\" and the backup runs recorded for it will be removed from Kazan. The backups in Azure stay untouched.",
+      "emptyTitle": "No backup sources yet",
+      "emptyAdmin": "Add an Azure PostgreSQL server to see whether its backups are recent.",
+      "emptyMember": "An owner or admin of your organization can add the servers whose backups Kazan tracks."
+    },
+    "runs": {
+      "title": "Runs",
+      "columns": {
+        "completedAt": "Completed",
+        "source": "Source",
+        "kind": "Kind",
+        "name": "Backup name"
+      },
+      "unknownSource": "Removed source",
+      "emptyTitle": "No backup runs yet",
+      "emptyDescription": "Backups appear here after a source is synced.",
+      "emptyFiltered": "No backup runs match these filters",
+      "clearFilters": "Clear filters",
+      "filterSource": "Filter by source",
+      "filterKind": "Filter by kind",
+      "allSources": "All sources",
+      "allKinds": "All kinds"
+    },
+    "add": {
+      "open": "Add source",
+      "title": "Add backup source",
+      "description": "Track the backups of an Azure Database for PostgreSQL flexible server.",
+      "connection": "Azure connection",
+      "resourceId": "Resource ID",
+      "resourceIdHint": "In the Azure portal, open the server and copy the Resource ID from its Properties page, or from \"JSON View\" on its Overview page.",
+      "name": "Display name",
+      "nameHint": "Optional. Without one, the server's name is used.",
+      "submit": "Add source",
+      "submitting": "Adding…",
+      "noConnection": "There is no connected Azure connection yet. An owner or admin sets one up in Ulak first.",
+      "openAzureConnections": "Open Azure connections",
+      "subscriptionNotListed": "\"{connection}\" did not list this subscription at its last check. Kazan may not be able to read the server."
+    },
+    "errors": {
+      "connectionRequired": "Choose an Azure connection.",
+      "resourceIdRequired": "Enter the server's resource ID.",
+      "resourceIdFormat": "This is not the resource ID of a PostgreSQL flexible server. It looks like /subscriptions/…/resourceGroups/…/providers/Microsoft.DBforPostgreSQL/flexibleServers/….",
+      "nameTooLong": "The name is too long.",
+      "notAllowed": "Only an owner or admin of the organization can change backup sources.",
+      "connectionNotFound": "This Azure connection no longer exists.",
+      "connectionNotConnected": "This Azure connection is not connected. Verify it in Ulak first.",
+      "azureRefused": "Azure refused the connection's identity. Check that it has the Reader role on the subscription.",
+      "tokenRefused": "Entra ID refused the connection's sign-in. Check its federated credential.",
+      "azureUnreachable": "Azure could not be reached or gave an unreadable answer. Try again later.",
+      "azureRateLimited": "Azure is limiting requests. Wait a minute and try again.",
+      "duplicate": "Your organization already tracks the backups of this server.",
+      "invalidResourceId": "Enter the resource ID of an Azure Database for PostgreSQL flexible server.",
+      "sourceNotFound": "This backup source no longer exists.",
+      "subscriptionNotListed": "The Azure connection cannot read the subscription of this server. Give its identity the Reader role there and verify the connection in Ulak.",
+      "nameDuplicate": "Another backup source already has this name.",
+      "serverNotFound": "Azure has no such PostgreSQL server, or the connection cannot see it."
+    },
+    "toast": {
+      "created": "\"{name}\" added",
+      "synced": "\"{name}\" synced: {status}",
+      "syncError": "Could not sync the backup source",
+      "deleted": "Backup source deleted",
+      "deleteError": "Could not delete the backup source",
+      "saveError": "Could not add the backup source"
+    }
   },
   "chaosEngineering": {
     "title": "Chaos Engineering",

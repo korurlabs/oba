@@ -42,6 +42,9 @@ public final class AzureConnectionConstant {
     // --- Check results ---
     // lastError of a refused token exchange: Oba's error code, then Entra's AADSTS code when Entra sent one.
     public static final String LAST_ERROR_WITH_DETAIL_FORMAT = "%s:%s";
+    // Longest lastError the shared helper builds, so it fits the narrowest last_error column that
+    // stores it (kazan.backup_sources, VARCHAR(255)).
+    public static final int LAST_ERROR_STORED_MAX_LENGTH = 255;
 
     // --- Constraints ---
     // Back the name and identity checks against a concurrent write.

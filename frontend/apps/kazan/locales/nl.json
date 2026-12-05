@@ -1535,9 +1535,106 @@
   },
   "backupRuns": {
     "title": "Back-upruns",
-    "description": "Elke back-up van je systemen, met tijdstip, omvang en of hij geslaagd is.",
-    "emptyTitle": "Nog geen back-upruns",
-    "emptyDescription": "Back-upruns die je bijhoudt verschijnen hier."
+    "description": "De back-ups van je Azure PostgreSQL-servers: of ze recent zijn, en elke back-up die Azure maakte.",
+    "noAccess": {
+      "title": "Geen toegang tot back-ups",
+      "description": "Gasten van {organization} kunnen de back-ups niet zien. Vraag een eigenaar of beheerder om een ledenrol."
+    },
+    "statuses": {
+      "PENDING": "In afwachting",
+      "HEALTHY": "Gezond",
+      "STALE": "Verouderd",
+      "FAILING": "Mislukt"
+    },
+    "kinds": {
+      "FULL": "Volledig",
+      "ON_DEMAND": "Op aanvraag",
+      "OTHER": "Overig"
+    },
+    "sources": {
+      "title": "Bronnen",
+      "columns": {
+        "name": "Naam",
+        "status": "Status",
+        "lastBackup": "Laatste back-up",
+        "earliestRestore": "Vroegste herstelpunt",
+        "retention": "Bewaartermijn",
+        "geoRedundant": "Geo-redundant",
+        "lastSynced": "Laatst gesynchroniseerd",
+        "actions": "Acties"
+      },
+      "never": "Nooit",
+      "retentionDays": "{count, plural, one {# dag} other {# dagen}}",
+      "yes": "Ja",
+      "no": "Nee",
+      "sync": "Nu synchroniseren",
+      "delete": "Verwijderen",
+      "deleteTitle": "Back-upbron verwijderen?",
+      "deleteConfirm": "\"{name}\" en de back-upruns die ervoor zijn vastgelegd, worden uit Kazan verwijderd. De back-ups in Azure blijven ongewijzigd.",
+      "emptyTitle": "Nog geen back-upbronnen",
+      "emptyAdmin": "Voeg een Azure PostgreSQL-server toe om te zien of de back-ups recent zijn.",
+      "emptyMember": "Een eigenaar of beheerder van je organisatie kan de servers toevoegen waarvan Kazan de back-ups bijhoudt."
+    },
+    "runs": {
+      "title": "Runs",
+      "columns": {
+        "completedAt": "Voltooid",
+        "source": "Bron",
+        "kind": "Soort",
+        "name": "Naam back-up"
+      },
+      "unknownSource": "Verwijderde bron",
+      "emptyTitle": "Nog geen back-upruns",
+      "emptyDescription": "Back-ups verschijnen hier nadat een bron is gesynchroniseerd.",
+      "emptyFiltered": "Geen back-upruns die aan deze filters voldoen",
+      "clearFilters": "Filters wissen",
+      "filterSource": "Filteren op bron",
+      "filterKind": "Filteren op soort",
+      "allSources": "Alle bronnen",
+      "allKinds": "Alle soorten"
+    },
+    "add": {
+      "open": "Bron toevoegen",
+      "title": "Back-upbron toevoegen",
+      "description": "Houd de back-ups bij van een Azure Database for PostgreSQL flexible server.",
+      "connection": "Azure-verbinding",
+      "resourceId": "Resource-ID",
+      "resourceIdHint": "Open de server in de Azure-portal en kopieer de resource-ID van de pagina Eigenschappen, of via \"JSON-weergave\" op de pagina Overzicht.",
+      "name": "Weergavenaam",
+      "nameHint": "Optioneel. Zonder naam wordt de naam van de server gebruikt.",
+      "submit": "Bron toevoegen",
+      "submitting": "Toevoegen…",
+      "noConnection": "Er is nog geen verbonden Azure-verbinding. Een eigenaar of beheerder richt die eerst in Ulak in.",
+      "openAzureConnections": "Azure-verbindingen openen",
+      "subscriptionNotListed": "\"{connection}\" vermeldde dit abonnement niet bij de laatste controle. Kazan kan de server mogelijk niet lezen."
+    },
+    "errors": {
+      "connectionRequired": "Kies een Azure-verbinding.",
+      "resourceIdRequired": "Vul de resource-ID van de server in.",
+      "resourceIdFormat": "Dit is geen resource-ID van een PostgreSQL flexible server. Die ziet eruit als /subscriptions/…/resourceGroups/…/providers/Microsoft.DBforPostgreSQL/flexibleServers/….",
+      "nameTooLong": "De naam is te lang.",
+      "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan back-upbronnen wijzigen.",
+      "connectionNotFound": "Deze Azure-verbinding bestaat niet meer.",
+      "connectionNotConnected": "Deze Azure-verbinding is niet verbonden. Controleer deze eerst in Ulak.",
+      "azureRefused": "Azure weigerde de identiteit van de verbinding. Controleer of die de rol Lezer op het abonnement heeft.",
+      "tokenRefused": "Entra ID weigerde de aanmelding van de verbinding. Controleer de federatieve referentie.",
+      "azureUnreachable": "Azure was niet bereikbaar of gaf een onleesbaar antwoord. Probeer het later opnieuw.",
+      "azureRateLimited": "Azure beperkt het aantal verzoeken. Wacht een minuut en probeer het opnieuw.",
+      "duplicate": "Je organisatie houdt de back-ups van deze server al bij.",
+      "invalidResourceId": "Vul de resource-ID in van een Azure Database for PostgreSQL flexible server.",
+      "sourceNotFound": "Deze back-upbron bestaat niet meer.",
+      "subscriptionNotListed": "De Azure-verbinding kan het abonnement van deze server niet lezen. Geef de identiteit daar de rol Lezer en controleer de verbinding in Ulak.",
+      "nameDuplicate": "Een andere back-upbron heeft al deze naam.",
+      "serverNotFound": "Azure kent deze PostgreSQL-server niet, of de verbinding kan hem niet zien."
+    },
+    "toast": {
+      "created": "\"{name}\" toegevoegd",
+      "synced": "\"{name}\" gesynchroniseerd: {status}",
+      "syncError": "Kon de back-upbron niet synchroniseren",
+      "deleted": "Back-upbron verwijderd",
+      "deleteError": "Kon de back-upbron niet verwijderen",
+      "saveError": "Kon de back-upbron niet toevoegen"
+    }
   },
   "chaosEngineering": {
     "title": "Chaos Engineering",

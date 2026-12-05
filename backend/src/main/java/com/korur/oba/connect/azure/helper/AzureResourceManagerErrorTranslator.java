@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 
 // 4. Internal
+import com.korur.oba.connect.azure.constant.AzureConnectionConstant;
 import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
@@ -36,6 +37,9 @@ import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableEx
  *   identifiers of the organization's tenant.
  *
  * No error value carries an Azure or Entra message, a token or an assertion.
+ *
+ * {@link #toLastError} builds the error a failed read stores, so a connection check and every app
+ * that reads Azure through a connection store the same text.
  */
 public final class AzureResourceManagerErrorTranslator {
 
@@ -106,6 +110,30 @@ public final class AzureResourceManagerErrorTranslator {
             return new BadGatewayException(ExceptionDomainAzureError.UPS_AZURE_TOKEN_EXCHANGE_REFUSED);
         }
         return unreachable();
+    }
+
+    /**
+     * The error stored for a failed read: Oba's code, followed by Entra's AADSTS code when Entra
+     * refused the token exchange and named one, so the admin can look up which part of the
+     * federated credential does not match. Entra's message itself is never kept. The result is cut
+     * to {@link AzureConnectionConstant#LAST_ERROR_STORED_MAX_LENGTH} characters, so it fits every
+     * last_error column that stores it.
+     *
+     * @param exception the refusal of a read
+     * @return the error to store
+     */
+    public static String toLastError(ApplicationException exception) {
+        Object aadstsCode = exception.getErrorValues() == null
+                ? null
+                : exception.getErrorValues().get(AzureResourceManagerConstant.FIELD_AADSTS_CODE);
+        String lastError = aadstsCode == null
+                ? exception.getErrorCode()
+                : String.format(AzureConnectionConstant.LAST_ERROR_WITH_DETAIL_FORMAT, exception.getErrorCode(),
+                        aadstsCode);
+        if (lastError.length() > AzureConnectionConstant.LAST_ERROR_STORED_MAX_LENGTH) {
+            return lastError.substring(0, AzureConnectionConstant.LAST_ERROR_STORED_MAX_LENGTH);
+        }
+        return lastError;
     }
 
     /**

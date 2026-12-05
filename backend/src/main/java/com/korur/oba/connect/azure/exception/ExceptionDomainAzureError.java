@@ -22,6 +22,9 @@ public enum ExceptionDomainAzureError implements ExceptionDomainError {
     NOT_AZURE_CONNECTIONS_UNAVAILABLE("AZR_NOT_002",
             "Azure connections are not available: this deployment has no OpenID Connect issuer configured.",
             ExceptionCategory.NOT),
+    NOT_AZURE_POSTGRES_SERVER_FOUND("AZR_NOT_003",
+            "Azure has no such PostgreSQL flexible server, or the identity of the connection cannot see it.",
+            ExceptionCategory.NOT),
 
     // ── State (AZR_STA) ─────────────────────────────────────────────────────
     STA_AZURE_CONNECTION_NOT_CONNECTED("AZR_STA_001",
@@ -35,10 +38,18 @@ public enum ExceptionDomainAzureError implements ExceptionDomainError {
     STA_AZURE_CONNECTION_NO_SUBSCRIPTION("AZR_STA_005",
             "The Azure identity can read no subscription. Give it the Reader role on a subscription.",
             ExceptionCategory.STA),
+    STA_AZURE_SUBSCRIPTION_NOT_LISTED("AZR_STA_006",
+            "The Azure identity could not read this subscription at the last check of the connection. "
+                    + "Give it the Reader role there and verify the connection.",
+            ExceptionCategory.STA),
 
     // ── Validation (AZR_VAL) ────────────────────────────────────────────────
     VAL_AZURE_CONNECTION_CLIENT_ID_MISSING("AZR_VAL_001",
             "Enter the client id of the Azure identity before verifying the connection.", ExceptionCategory.VAL),
+    VAL_AZURE_RESOURCE_ID_INVALID("AZR_VAL_002",
+            "The Azure resource id is not valid.", ExceptionCategory.VAL),
+    VAL_AZURE_RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER("AZR_VAL_003",
+            "The Azure resource is not a PostgreSQL flexible server.", ExceptionCategory.VAL),
 
     // ── Upstream (AZR_UPS) ──────────────────────────────────────────────────
     UPS_AZURE_BLOB_UPLOAD("AZR_UPS_001", "Failed to upload file to Azure Blob Storage.", ExceptionCategory.UPS),

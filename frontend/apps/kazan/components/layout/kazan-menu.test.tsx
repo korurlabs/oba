@@ -269,6 +269,28 @@ describe("KazanMenu", () => {
     });
   });
 
+  describe("the Backup Runs row", () => {
+    for (const role of ["OWNER", "ADMIN", "MEMBER"]) {
+      test(`shows for a ${role} of the organization`, () => {
+        meRole = role;
+        expect(markup()).toContain('href="/backup-runs"');
+      });
+    }
+
+    test("is left out for a GUEST, whom the API refuses the backups", () => {
+      meRole = "GUEST";
+      const html = markup();
+      expect(html).not.toContain('href="/backup-runs"');
+      expect(html).not.toContain(`<span>${sidebar.backupRuns}</span>`);
+      expect(html).toContain('href="/incidents"');
+    });
+
+    test("shows while the role in the organization is not known", () => {
+      meRole = undefined;
+      expect(markup()).toContain('href="/backup-runs"');
+    });
+  });
+
   describe("the Updates and PR rows", () => {
     test("show only once their channel exists", () => {
       channels = [];

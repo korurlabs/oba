@@ -61,6 +61,16 @@ public interface AzureConnectionRepository extends JpaRepository<AzureConnection
     List<AzureConnection> findAllByOrganizationIdOrderByNameAsc(UUID organizationId);
 
     /**
+     * Finds the connections of one organization among the given IDs, in one query.
+     *
+     * @param organizationId ID of the organization
+     * @param ids            IDs of the connections
+     * @return the connections of the organization with one of the IDs; an ID of another
+     *         organization or an unknown ID has no row
+     */
+    List<AzureConnection> findAllByOrganizationIdAndIdIn(UUID organizationId, Collection<UUID> ids);
+
+    /**
      * Tells whether the organization has a connection with the name.
      *
      * @param organizationId ID of the organization

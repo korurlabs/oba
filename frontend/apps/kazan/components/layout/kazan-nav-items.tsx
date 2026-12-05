@@ -17,6 +17,7 @@ import {
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { useChatChannelListRealtime } from "@/features/chat/hooks/use-chat-realtime";
 import { ChatChannelPurpose } from "@/features/chat/schemas";
+import { isBackupsClosed } from "@/features/backups/lib/backup-access";
 import { isComplianceClosed } from "@/features/compliance/lib/compliance-access";
 import { isVulnerabilitiesClosed } from "@/features/vulnerabilities/lib/vulnerability-access";
 import { BoardsNavItem } from "./sidebar-boards-nav";
@@ -38,8 +39,8 @@ export interface KazanNavGroups {
 
 /**
  * The rows of Kazan's navigation, in the two labelled sections of the menu. The
- * Vulnerabilities and Compliance Score rows are left out for a guest of the
- * organization, whom the API refuses both; each channel row shows only once its channel
+ * Vulnerabilities, Backup Runs and Compliance Score rows are left out for a
+ * guest of the organization, whom the API refuses all three; each channel row shows only once its channel
  * exists. The chat rows follow channel changes on every page, not only in
  * the chat view.
  */
@@ -50,6 +51,7 @@ export function useKazanNavGroups(): KazanNavGroups {
   const currentUserId = me?.id;
   const complianceClosed = isComplianceClosed(me, me?.defaultOrganizationId);
   const vulnerabilitiesClosed = isVulnerabilitiesClosed(me, me?.defaultOrganizationId);
+  const backupsClosed = isBackupsClosed(me, me?.defaultOrganizationId);
   useChatChannelListRealtime();
 
   const operations: KazanNavRow[] = [
@@ -76,10 +78,14 @@ export function useKazanNavGroups(): KazanNavGroups {
       id: "disasterDrills",
       node: <SidebarItem href="/disaster-drills" label={t("disasterDrills")} icon={LifeBuoy} />,
     },
-    {
-      id: "backupRuns",
-      node: <SidebarItem href="/backup-runs" label={t("backupRuns")} icon={DatabaseBackup} />,
-    },
+    ...(backupsClosed
+      ? []
+      : [
+          {
+            id: "backupRuns",
+            node: <SidebarItem href="/backup-runs" label={t("backupRuns")} icon={DatabaseBackup} />,
+          },
+        ]),
     {
       id: "chaosEngineering",
       node: <SidebarItem href="/chaos-engineering" label={t("chaosEngineering")} icon={Tornado} />,

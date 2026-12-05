@@ -21,8 +21,12 @@ import com.korur.oba.connect.azure.dto.AzureResourceId;
  * - /subscriptions/{uuid}/resourceGroups/{group}/providers/{namespace}/{type}/{parent}/{childType}/{name}
  *
  * The keywords subscriptions, resourceGroups and providers match ignoring case, as Azure treats
- * resource ids. Every other form, an empty segment, a trailing slash and a subscription that is not
- * a UUID give an empty result rather than an error, so the caller chooses its own error code.
+ * resource ids. Every other segment, the resource group, the namespace, the types and the names,
+ * may hold only ASCII letters, digits and the characters . _ ( ) -, which covers Azure's naming
+ * rules for resource groups (Unicode letters aside) and for PostgreSQL flexible servers; the
+ * segments . and .. are refused, so no part of a parsed id can walk up a path built from it.
+ * Every other form, an empty segment, a trailing slash and a subscription that is not a UUID give
+ * an empty result rather than an error, so the caller chooses its own error code.
  */
 public final class AzureResourceIdParser {
 
@@ -64,6 +68,11 @@ public final class AzureResourceIdParser {
                 return Optional.empty();
             }
         }
+        for (int index = RESOURCE_GROUP_INDEX; index < segments.length; index++) {
+            if (index != PROVIDERS_INDEX && !isValidSegment(segments[index])) {
+                return Optional.empty();
+            }
+        }
         if (!segments[SUBSCRIPTIONS_INDEX].equalsIgnoreCase(AzureResourceManagerConstant.SEGMENT_SUBSCRIPTIONS)
                 || !segments[RESOURCE_GROUPS_INDEX].equalsIgnoreCase(AzureResourceManagerConstant.SEGMENT_RESOURCE_GROUPS)
                 || !segments[PROVIDERS_INDEX].equalsIgnoreCase(AzureResourceManagerConstant.SEGMENT_PROVIDERS)) {
@@ -82,5 +91,21 @@ public final class AzureResourceIdParser {
                 + segments[CHILD_TYPE_INDEX];
         return Optional.of(new AzureResourceId(subscription, segments[RESOURCE_GROUP_INDEX],
                 segments[NAMESPACE_INDEX], childType, segments[CHILD_NAME_INDEX], segments[NAME_INDEX]));
+    }
+
+    /**
+     * Tells whether a free segment of a resource id, such as a resource group or a name, may be put
+     * in a Resource Manager path: only the allowed characters, and neither . nor ..
+     *
+     * @param segment the segment, possibly null
+     * @return true when the segment is allowed
+     */
+    public static boolean isValidSegment(String segment) {
+        if (segment == null
+                || AzureResourceManagerConstant.CURRENT_PATH_SEGMENT.equals(segment)
+                || AzureResourceManagerConstant.PARENT_PATH_SEGMENT.equals(segment)) {
+            return false;
+        }
+        return AzureResourceManagerConstant.RESOURCE_ID_SEGMENT_PATTERN.matcher(segment).matches();
     }
 }

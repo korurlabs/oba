@@ -12,10 +12,24 @@ public final class AzureResourceManagerClientLogConstant {
     }
 
     public static final String OPERATION_LIST_SUBSCRIPTIONS = "list subscriptions";
+    public static final String OPERATION_GET_POSTGRES_SERVER = "get PostgreSQL flexible server";
+    public static final String OPERATION_LIST_POSTGRES_BACKUPS = "list PostgreSQL flexible server backups";
 
     public static final String SUBSCRIPTIONS_LOADED = "Loaded {} Azure subscriptions of connection {}";
     public static final String SUBSCRIPTION_INCOMPLETE =
             "Azure listed a subscription without its id, name or state; left out. Connection: {}";
+    public static final String POSTGRES_SERVER_LOADED =
+            "Loaded the backup settings of a PostgreSQL flexible server. Connection: {}";
+    public static final String POSTGRES_BACKUP_SETTINGS_ABSENT =
+            "Azure returned a PostgreSQL flexible server without its backup retention. Connection: {}";
+    public static final String POSTGRES_BACKUPS_LOADED =
+            "Loaded {} backups of a PostgreSQL flexible server. Connection: {}";
+    public static final String POSTGRES_BACKUP_INCOMPLETE =
+            "Azure listed a PostgreSQL backup without its name, type or completion time; left out. Connection: {}";
+    public static final String NEXT_PAGE_ABSENT =
+            "Azure Resource Manager answered 404 to a next page link. Operation: {}, Connection: {}";
+    public static final String CALL_REDIRECT_REFUSED =
+            "Azure Resource Manager answered with a redirect; not followed. Operation: {}, Connection: {}, Status: {}";
     public static final String RESOURCE_ABSENT = "Azure Resource Manager has no such resource. Operation: {}, Connection: {}";
     public static final String SUBSCRIPTIONS_ABSENT =
             "Azure Resource Manager answered 404 to the subscription list. Connection: {}";

@@ -1,0 +1,199 @@
+package com.korur.oba.apps.kazan.backup.controller;
+
+// 1. Framework-level
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+
+import jakarta.validation.Valid;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.backup.constant.controller.BackupSourceControllerLogConstant;
+import com.korur.oba.apps.kazan.backup.constant.controller.BackupSourceControllerResponseConstant;
+import com.korur.oba.apps.kazan.backup.dto.request.BackupSourceQueryRequest;
+import com.korur.oba.apps.kazan.backup.dto.request.BackupSourceRequest;
+import com.korur.oba.apps.kazan.backup.dto.response.BackupSourceResponse;
+import com.korur.oba.apps.kazan.backup.service.BackupSourceQueryService;
+import com.korur.oba.apps.kazan.backup.service.BackupSourceService;
+import com.korur.oba.apps.kazan.backup.service.BackupSourceSyncService;
+import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.dto.CustomResponse;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.security.annotation.GetUser;
+import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
+import com.korur.oba.dojo.util.ResponseUtil;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+
+/**
+ * REST controller for the databases whose backups an organization follows. Members and above may
+ * read them, guests may not; only organization admins may add, sync or remove them. Everything is
+ * read from Azure; Oba never changes a backup.
+ */
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/kazan/backup-sources")
+@Tag(name = "Backup sources", description = "Databases whose Azure backups the organization follows")
+public class BackupSourceController {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(BackupSourceController.class);
+
+    private final BackupSourceService sourceService;
+    private final BackupSourceSyncService sourceSyncService;
+    private final BackupSourceQueryService sourceQueryService;
+    private final LoggingService loggingService;
+
+    /**
+     * Lists the sources by name, optionally narrowed by search, status, connection and system.
+     */
+    @GetMapping
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "List backup sources", description = "Every backup source of the organization, by name. "
+            + "Optional filters, combined: search matches the name or the server name, partial and case ignored; "
+            + "status; connectionId, exact; system")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "GUEST role (ORG_SEC_003), no access to Kazan "
+                    + "(APP_SEC_001), not a member, or membership or organization disabled (ORG_SEC_001, "
+                    + "ORG_SEC_005)"),
+            @ApiResponse(responseCode = "422", description = "Unknown status or system, malformed connection id, "
+                    + "or search too long (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<List<BackupSourceResponse>>> listSources(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @Valid @ModelAttribute @ParameterObject BackupSourceQueryRequest query) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, BackupSourceControllerLogConstant.SOURCE_LIST_REQUEST);
+
+        List<BackupSourceResponse> response = sourceQueryService.listSources(organizationId, query);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                BackupSourceControllerLogConstant.SOURCE_LIST_COMPLETED);
+
+        return ResponseUtil.ok(BackupSourceControllerResponseConstant.RESPONSE_SOURCE_LIST_RETRIEVED, response);
+    }
+
+    /**
+     * Adds a source and runs its first sync.
+     */
+    @PostMapping
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Create backup source", description = "Follows the backups of an Azure PostgreSQL "
+            + "flexible server through a CONNECTED Azure connection of the organization, then syncs it once; the "
+            + "answer carries the result of that sync, FAILING with the error code when Azure refused. "
+            + "Organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Resource created successfully"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), no "
+                    + "access to Kazan (APP_SEC_001), not a member, or membership or organization disabled "
+                    + "(ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Azure connection not found or of another "
+                    + "organization (AZR_NOT_001)"),
+            @ApiResponse(responseCode = "409", description = "The connection is not CONNECTED (AZR_STA_001), did "
+                    + "not list the resource's subscription at its last check (AZR_STA_006), or the organization "
+                    + "already follows the resource (KAZ_STA_024) or has a source with this name (KAZ_STA_025)"),
+            @ApiResponse(responseCode = "422", description = "Malformed resource id (AZR_VAL_002), not a "
+                    + "PostgreSQL flexible server (AZR_VAL_003), or invalid request (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<BackupSourceResponse>> createSource(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @RequestBody @Valid BackupSourceRequest request) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                BackupSourceControllerLogConstant.SOURCE_CREATE_REQUEST);
+
+        BackupSourceResponse response = sourceSyncService.createAndSyncSource(user, organizationId, request);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                BackupSourceControllerLogConstant.SOURCE_CREATE_COMPLETED);
+
+        return ResponseUtil.created(BackupSourceControllerResponseConstant.RESPONSE_SOURCE_CREATED, response);
+    }
+
+    /**
+     * Syncs a source with Azure now.
+     */
+    @PostMapping("/{sourceId}/sync")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Sync backup source", description = "Reads the server and its backups from Azure now and "
+            + "returns the source with the stored result: 200 also when Azure refused, with status FAILING and "
+            + "the error code in lastError. Organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Sync ran; see status and lastError"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), no "
+                    + "access to Kazan (APP_SEC_001), not a member, or membership or organization disabled "
+                    + "(ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Backup source not found or of another organization "
+                    + "(KAZ_NOT_023)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<BackupSourceResponse>> syncSource(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID sourceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, BackupSourceControllerLogConstant.SOURCE_SYNC_REQUEST);
+
+        BackupSourceResponse response = sourceSyncService.syncSourceNow(organizationId, sourceId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                BackupSourceControllerLogConstant.SOURCE_SYNC_COMPLETED);
+
+        return ResponseUtil.ok(BackupSourceControllerResponseConstant.RESPONSE_SOURCE_SYNCED, response);
+    }
+
+    /**
+     * Stops following a source; its runs are deleted with it.
+     */
+    @DeleteMapping("/{sourceId}")
+    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
+    @Operation(summary = "Delete backup source", description = "Stops following the backups of the server and "
+            + "deletes the runs Oba stored; nothing changes in Azure. Organization admins only")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), no "
+                    + "access to Kazan (APP_SEC_001), not a member, or membership or organization disabled "
+                    + "(ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Backup source not found or of another organization "
+                    + "(KAZ_NOT_023)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<Void>> deleteSource(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID sourceId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                BackupSourceControllerLogConstant.SOURCE_DELETE_REQUEST);
+
+        sourceService.deleteSource(organizationId, sourceId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                BackupSourceControllerLogConstant.SOURCE_DELETE_COMPLETED);
+
+        return ResponseUtil.ok(BackupSourceControllerResponseConstant.RESPONSE_SOURCE_DELETED);
+    }
+}

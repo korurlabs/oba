@@ -1535,9 +1535,106 @@
   },
   "backupRuns": {
     "title": "Yedekleme Çalıştırmaları",
-    "description": "Sistemlerinizin her yedeklemesi; zamanı, boyutu ve başarılı olup olmadığıyla.",
-    "emptyTitle": "Henüz yedekleme çalıştırması yok",
-    "emptyDescription": "Takip ettiğiniz yedekleme çalıştırmaları burada görünecek."
+    "description": "Azure PostgreSQL sunucularınızın yedekleri: güncel olup olmadıkları ve Azure'un aldığı her yedek.",
+    "noAccess": {
+      "title": "Yedeklere erişim yok",
+      "description": "{organization} kuruluşunun misafirleri yedekleri göremez. Bir sahip veya yöneticiden üye rolü isteyin."
+    },
+    "statuses": {
+      "PENDING": "Bekliyor",
+      "HEALTHY": "Sağlıklı",
+      "STALE": "Eskimiş",
+      "FAILING": "Başarısız"
+    },
+    "kinds": {
+      "FULL": "Tam",
+      "ON_DEMAND": "İsteğe bağlı",
+      "OTHER": "Diğer"
+    },
+    "sources": {
+      "title": "Kaynaklar",
+      "columns": {
+        "name": "Ad",
+        "status": "Durum",
+        "lastBackup": "Son yedek",
+        "earliestRestore": "En erken geri yükleme noktası",
+        "retention": "Saklama süresi",
+        "geoRedundant": "Coğrafi yedekli",
+        "lastSynced": "Son eşitleme",
+        "actions": "İşlemler"
+      },
+      "never": "Hiç",
+      "retentionDays": "{count, plural, one {# gün} other {# gün}}",
+      "yes": "Evet",
+      "no": "Hayır",
+      "sync": "Şimdi eşitle",
+      "delete": "Sil",
+      "deleteTitle": "Yedekleme kaynağı silinsin mi?",
+      "deleteConfirm": "\"{name}\" ve onun için kaydedilen yedekleme çalıştırmaları Kazan'dan kaldırılacak. Azure'daki yedeklere dokunulmaz.",
+      "emptyTitle": "Henüz yedekleme kaynağı yok",
+      "emptyAdmin": "Yedeklerinin güncel olup olmadığını görmek için bir Azure PostgreSQL sunucusu ekleyin.",
+      "emptyMember": "Kazan'ın yedeklerini takip ettiği sunucuları kuruluşunuzun bir sahibi veya yöneticisi ekleyebilir."
+    },
+    "runs": {
+      "title": "Çalıştırmalar",
+      "columns": {
+        "completedAt": "Tamamlanma",
+        "source": "Kaynak",
+        "kind": "Tür",
+        "name": "Yedek adı"
+      },
+      "unknownSource": "Kaldırılmış kaynak",
+      "emptyTitle": "Henüz yedekleme çalıştırması yok",
+      "emptyDescription": "Bir kaynak eşitlendikten sonra yedekler burada görünür.",
+      "emptyFiltered": "Bu filtrelere uyan yedekleme çalıştırması yok",
+      "clearFilters": "Filtreleri temizle",
+      "filterSource": "Kaynağa göre filtrele",
+      "filterKind": "Türe göre filtrele",
+      "allSources": "Tüm kaynaklar",
+      "allKinds": "Tüm türler"
+    },
+    "add": {
+      "open": "Kaynak ekle",
+      "title": "Yedekleme kaynağı ekle",
+      "description": "Bir Azure Database for PostgreSQL esnek sunucusunun yedeklerini takip edin.",
+      "connection": "Azure bağlantısı",
+      "resourceId": "Kaynak kimliği",
+      "resourceIdHint": "Azure portalında sunucuyu açın ve Kaynak Kimliği'ni Özellikler sayfasından ya da Genel Bakış sayfasındaki \"JSON Görünümü\"nden kopyalayın.",
+      "name": "Görünen ad",
+      "nameHint": "İsteğe bağlı. Boş bırakılırsa sunucunun adı kullanılır.",
+      "submit": "Kaynak ekle",
+      "submitting": "Ekleniyor…",
+      "noConnection": "Henüz bağlı bir Azure bağlantısı yok. Önce bir sahip veya yönetici Ulak'ta bağlantı kurmalı.",
+      "openAzureConnections": "Azure bağlantılarını aç",
+      "subscriptionNotListed": "\"{connection}\" son kontrolünde bu aboneliği listelemedi. Kazan sunucuyu okuyamayabilir."
+    },
+    "errors": {
+      "connectionRequired": "Bir Azure bağlantısı seçin.",
+      "resourceIdRequired": "Sunucunun kaynak kimliğini girin.",
+      "resourceIdFormat": "Bu bir PostgreSQL esnek sunucusunun kaynak kimliği değil. Kaynak kimliği /subscriptions/…/resourceGroups/…/providers/Microsoft.DBforPostgreSQL/flexibleServers/… biçimindedir.",
+      "nameTooLong": "Ad çok uzun.",
+      "notAllowed": "Yedekleme kaynaklarını yalnızca kuruluşun bir sahibi veya yöneticisi değiştirebilir.",
+      "connectionNotFound": "Bu Azure bağlantısı artık yok.",
+      "connectionNotConnected": "Bu Azure bağlantısı bağlı değil. Önce Ulak'ta doğrulayın.",
+      "azureRefused": "Azure bağlantının kimliğini reddetti. Abonelikte Okuyucu rolüne sahip olduğunu kontrol edin.",
+      "tokenRefused": "Entra ID bağlantının oturum açmasını reddetti. Federe kimlik bilgisini kontrol edin.",
+      "azureUnreachable": "Azure'a ulaşılamadı ya da okunamayan bir yanıt verdi. Daha sonra tekrar deneyin.",
+      "azureRateLimited": "Azure istekleri sınırlıyor. Bir dakika bekleyip tekrar deneyin.",
+      "duplicate": "Kuruluşunuz bu sunucunun yedeklerini zaten takip ediyor.",
+      "invalidResourceId": "Bir Azure Database for PostgreSQL esnek sunucusunun kaynak kimliğini girin.",
+      "sourceNotFound": "Bu yedekleme kaynağı artık yok.",
+      "subscriptionNotListed": "Azure bağlantısı bu sunucunun aboneliğini okuyamıyor. Kimliğine orada Okuyucu rolü verin ve bağlantıyı Ulak'ta doğrulayın.",
+      "nameDuplicate": "Başka bir yedekleme kaynağı zaten bu adı kullanıyor.",
+      "serverNotFound": "Azure'da böyle bir PostgreSQL sunucusu yok ya da bağlantı onu göremiyor."
+    },
+    "toast": {
+      "created": "\"{name}\" eklendi",
+      "synced": "\"{name}\" eşitlendi: {status}",
+      "syncError": "Yedekleme kaynağı eşitlenemedi",
+      "deleted": "Yedekleme kaynağı silindi",
+      "deleteError": "Yedekleme kaynağı silinemedi",
+      "saveError": "Yedekleme kaynağı eklenemedi"
+    }
   },
   "chaosEngineering": {
     "title": "Kaos Mühendisliği",
