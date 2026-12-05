@@ -1,0 +1,59 @@
+package com.korur.oba.apps.kazan.backup.dto.request;
+
+// 1. Framework-level
+import org.springframework.format.annotation.DateTimeFormat;
+
+// 2. Third-party
+import io.swagger.v3.oas.annotations.media.Schema;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.backup.enums.BackupRunKind;
+import com.korur.oba.dojo.dto.QueryRequest;
+
+/**
+ * Query parameters for the backup run list of an organization.
+ *
+ * The list is always newest first, by completion time; sortBy and sortDirection are not offered
+ * and are ignored.
+ */
+@Getter
+@Setter
+@NoArgsConstructor
+public class BackupRunQueryRequest extends QueryRequest {
+
+    /**
+     * Filter by backup source, exact. Null means the runs of every source.
+     */
+    @Schema(description = "Filter by backup source id, exact", nullable = true,
+            example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
+    private UUID sourceId;
+
+    /**
+     * Filter by kind. Null means every kind.
+     */
+    @Schema(description = "Filter by kind", nullable = true, example = "FULL")
+    private BackupRunKind kind;
+
+    /**
+     * Keep runs that completed at or after this instant. Null means no lower bound.
+     */
+    @Schema(description = "Keep runs completed at or after this ISO-8601 instant", nullable = true,
+            example = "2026-12-01T00:00:00Z")
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+    private Instant completedFrom;
+
+    /**
+     * Keep runs that completed before this instant. Null means no upper bound.
+     */
+    @Schema(description = "Keep runs completed before this ISO-8601 instant", nullable = true,
+            example = "2026-12-05T00:00:00Z")
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+    private Instant completedTo;
+}

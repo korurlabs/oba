@@ -106,6 +106,14 @@ export const API_ROUTES = {
     detail: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}`,
     status: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}/status`,
   },
+  backups: {
+    sources: "/kazan/backup-sources",
+    source: (sourceId: string) => `/kazan/backup-sources/${sourceId}`,
+    sourceSync: (sourceId: string) => `/kazan/backup-sources/${sourceId}/sync`,
+    runs: "/kazan/backup-runs",
+    /** Served by the API itself, not under /kazan; admins only. */
+    azureConnections: "/azure/connections",
+  },
   allTickets: {
     list: "/kazan/tickets",
     byKey: (key: string) => `/kazan/tickets/by-key/${encodeURIComponent(key)}`,
