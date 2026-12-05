@@ -123,7 +123,8 @@ public class OrganizationMemberController {
      */
     @DeleteMapping("/{userId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Remove organization member")
+    @Operation(summary = "Remove organization member",
+            description = "Only an OWNER removes an OWNER (ORG_SEC_006); the last active OWNER is never removed (409 ORG_STA_008).")
     public ResponseEntity<CustomResponse<Void>> removeMember(
             @Parameter(hidden = true) @GetUser User user,
             @PathVariable UUID organizationId,
@@ -148,11 +149,25 @@ public class OrganizationMemberController {
     }
 
     /**
-     * Changes a member's role in an organization.
+     * Changes a member's role in an organization. An ADMIN changes the roles below OWNER; only an OWNER
+     * grants OWNER or changes another OWNER's role, so an organization can have several owners. The last
+     * active OWNER is never demoted, and nobody changes their own role.
      */
     @PatchMapping("/{userId}/role")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Change organization member role")
+    @Operation(summary = "Change organization member role",
+            description = "Sets the member's role to OWNER, ADMIN, MEMBER or GUEST. Only an OWNER grants OWNER or "
+                    + "changes another OWNER's role; the last active OWNER is never demoted; nobody changes their "
+                    + "own role; an agent's role is managed on the Agents page.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Malformed request body or unknown role"),
+            @ApiResponse(responseCode = "403", description = "The caller is below ADMIN (GEN_SEC_003), changes their own role (ORG_SEC_004), is an ADMIN acting on an OWNER (ORG_SEC_006) or an ADMIN granting OWNER (ORG_SEC_007)"),
+            @ApiResponse(responseCode = "404", description = "Member not found in the organization"),
+            @ApiResponse(responseCode = "409", description = "The member is the last active owner (ORG_STA_008)"),
+            @ApiResponse(responseCode = "422", description = "The member is an agent (AGT_VAL_001)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
     public ResponseEntity<CustomResponse<OrganizationMemberResponse>> changeMemberRole(
             @Parameter(hidden = true) @GetUser User user,
             @PathVariable UUID organizationId,
@@ -256,7 +271,8 @@ public class OrganizationMemberController {
      */
     @PatchMapping("/{userId}/status")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Update organization member status (enable/disable)")
+    @Operation(summary = "Update organization member status (enable/disable)",
+            description = "Only an OWNER disables an OWNER (ORG_SEC_006); the last active OWNER is never disabled (409 ORG_STA_008).")
     public ResponseEntity<CustomResponse<Void>> updateMemberStatus(
             @Parameter(hidden = true) @GetUser User user,
             @PathVariable UUID organizationId,

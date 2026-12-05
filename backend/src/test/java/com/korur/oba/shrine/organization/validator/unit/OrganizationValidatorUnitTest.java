@@ -4,6 +4,7 @@ package com.korur.oba.shrine.organization.validator.unit;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -15,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -38,6 +40,7 @@ import com.korur.oba.shrine.organization.constant.exception.OrganizationExceptio
 import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.repository.OrganizationMemberRepository;
 import com.korur.oba.shrine.organization.repository.OrganizationRepository;
 import com.korur.oba.shrine.organization.validator.OrganizationValidator;
@@ -163,6 +166,90 @@ class OrganizationValidatorUnitTest {
             verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
                     eq(OrganizationExceptionLogConstant.MEMBER_ROLE_BELOW_REQUIRED), eq(organizationId), eq(userId),
                     eq(OrganizationMemberRole.MEMBER), eq(OrganizationMemberRole.ADMIN));
+        }
+    }
+
+    @Nested
+    class EnsureOnlyOwnerGrantsOwner {
+
+        @Test
+        void ownerGrantsOwner_passes() {
+            assertDoesNotThrow(() -> organizationValidator.ensureOnlyOwnerGrantsOwner(
+                    OrganizationMemberRole.OWNER, OrganizationMemberRole.OWNER));
+        }
+
+        @Test
+        void adminGrantsAdmin_passes() {
+            assertDoesNotThrow(() -> organizationValidator.ensureOnlyOwnerGrantsOwner(
+                    OrganizationMemberRole.ADMIN, OrganizationMemberRole.ADMIN));
+        }
+
+        @Test
+        void adminGrantsOwner_throwsForbiddenOnlyOwnerCanGrantOwnerAndLogsWarn() {
+            ForbiddenException exception = assertThrows(ForbiddenException.class,
+                    () -> organizationValidator.ensureOnlyOwnerGrantsOwner(
+                            OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER));
+
+            assertEquals("ORG_SEC_007", exception.getErrorCode());
+            assertEquals("OWNER", exception.getErrorValues().get(OrganizationConstant.FIELD_REQUIRED_ROLE));
+            assertEquals("ADMIN", exception.getErrorValues().get(OrganizationConstant.FIELD_ACTUAL_ROLE));
+            verify(loggingService).warn(any(), eq(LogLayer.VALIDATOR),
+                    eq(OrganizationExceptionLogConstant.ORG_OWNER_ROLE_GRANT_REFUSED), eq(OrganizationMemberRole.ADMIN));
+        }
+    }
+
+    @Nested
+    class EnsureNotLastOwner {
+
+        private final UUID organizationId = UUID.randomUUID();
+
+        private OrganizationMember member(OrganizationMemberRole role, OrganizationMemberStatus status) {
+            OrganizationMember member = OrganizationMember.builder().role(role).status(status).build();
+            member.setId(UUID.randomUUID());
+            return member;
+        }
+
+        @Test
+        void notAnOwner_passesWithoutLockOrCount() {
+            organizationValidator.ensureNotLastOwner(organizationId,
+                    member(OrganizationMemberRole.ADMIN, OrganizationMemberStatus.ACTIVE));
+
+            verify(organizationRepository, never()).lockById(any());
+            verify(organizationMemberRepository, never()).countActiveOwners(any());
+        }
+
+        @Test
+        void disabledOwner_passesWithoutLockOrCount() {
+            organizationValidator.ensureNotLastOwner(organizationId,
+                    member(OrganizationMemberRole.OWNER, OrganizationMemberStatus.DISABLED));
+
+            verify(organizationRepository, never()).lockById(any());
+            verify(organizationMemberRepository, never()).countActiveOwners(any());
+        }
+
+        @Test
+        void activeOwnerWithAnotherActiveOwner_locksTheOrganizationThenPasses() {
+            when(organizationMemberRepository.countActiveOwners(organizationId)).thenReturn(2L);
+
+            organizationValidator.ensureNotLastOwner(organizationId,
+                    member(OrganizationMemberRole.OWNER, OrganizationMemberStatus.ACTIVE));
+
+            InOrder order = inOrder(organizationRepository, organizationMemberRepository);
+            order.verify(organizationRepository).lockById(organizationId);
+            order.verify(organizationMemberRepository).countActiveOwners(organizationId);
+        }
+
+        @Test
+        void lastActiveOwner_throwsConflictLastOwnerAndLogsError() {
+            OrganizationMember owner = member(OrganizationMemberRole.OWNER, OrganizationMemberStatus.ACTIVE);
+            when(organizationMemberRepository.countActiveOwners(organizationId)).thenReturn(1L);
+
+            ConflictException exception = assertThrows(ConflictException.class,
+                    () -> organizationValidator.ensureNotLastOwner(organizationId, owner));
+
+            assertEquals("ORG_STA_008", exception.getErrorCode());
+            verify(loggingService).error(any(), eq(LogLayer.VALIDATOR),
+                    eq(OrganizationExceptionLogConstant.MEMBER_LAST_OWNER), eq(organizationId), eq(owner.getId()));
         }
     }
 
