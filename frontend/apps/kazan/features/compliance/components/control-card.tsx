@@ -79,9 +79,14 @@ export function ControlCard({
       )}
     >
       <header className="flex items-start justify-between gap-3">
-        <h3 className="text-foreground min-w-0 text-base leading-snug font-semibold break-words">
-          {control.name}
-        </h3>
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.08em]">
+            {control.key}
+          </span>
+          <h3 className="text-foreground text-base leading-snug font-semibold break-words">
+            {control.name}
+          </h3>
+        </div>
         {canManage && (
           <div className="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
             <Button

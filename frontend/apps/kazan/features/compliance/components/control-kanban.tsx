@@ -65,7 +65,7 @@ interface ControlKanbanCardProps {
 }
 
 /**
- * A control on the board, compact: name, category, weight and outcome, on the
+ * A control on the board, compact: key, category, name, weight and outcome, on the
  * surface and blue hover edge of Kazan's ticket card. A card that can move is
  * picked up with the pointer or, from keyboard focus, with Space or Enter and
  * moved with the arrow keys.
@@ -98,9 +98,14 @@ function ControlKanbanCard({ control, canDrag, isOverlay = false }: ControlKanba
         isDragging && "opacity-50 shadow-xl"
       )}
     >
-      <span className="kazan-grid-label truncate">
-        {t(`categories.${control.category ?? "NONE"}`)}
-      </span>
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <span className="text-foreground shrink-0 font-mono text-xs font-semibold tracking-[0.08em]">
+          {control.key}
+        </span>
+        <span className="kazan-grid-label truncate">
+          {t(`categories.${control.category ?? "NONE"}`)}
+        </span>
+      </div>
       <h4 className="text-foreground line-clamp-3 text-sm leading-snug font-medium break-words">
         {control.name}
       </h4>

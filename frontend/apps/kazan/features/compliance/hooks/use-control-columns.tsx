@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ControlOutcomeChip } from "../components/control-outcome-chip";
 import { ControlOutcomeSelect, ControlStatusSelect } from "../components/control-row-selects";
-import { splitControlName } from "../lib/control-name";
 import type { Control, ControlOutcome, ControlStatus } from "../schemas";
 
 /** A control row, or a category heading row that holds the controls of its category. */
@@ -50,7 +49,12 @@ function ControlTextPopover({ control }: { control: Control }) {
         align="start"
         className="flex max-h-[min(28rem,70vh)] w-[min(36rem,90vw)] flex-col gap-4 overflow-y-auto rounded-none"
       >
-        <p className="text-foreground text-sm font-semibold break-words">{control.name}</p>
+        <div className="flex flex-col gap-1">
+          <span className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.08em]">
+            {control.key}
+          </span>
+          <p className="text-foreground text-sm font-semibold break-words">{control.name}</p>
+        </div>
         {control.description && (
           <div className="flex flex-col gap-1.5">
             <span className="kazan-grid-label">{t("controls.fields.description")}</span>
@@ -71,9 +75,11 @@ function ControlTextPopover({ control }: { control: Control }) {
 }
 
 /**
- * Columns of the control list view. The name column takes the free width and
- * cuts the name and description to one line each, with the full text one
- * click away; every other column has a fixed width so the rows line up.
+ * Columns of the control list view. The key column leads and sorts by the
+ * control's number, so KCTL-09 comes before KCTL-10. The name column takes
+ * the free width and cuts the name and description to one line each, with
+ * the full text one click away; every other column has a fixed width so the
+ * rows line up.
  * Outcome and status are selects for an organization admin and read-only
  * chips for every other reader, who may not change them.
  */
@@ -91,36 +97,40 @@ export function useControlColumns({
   return useMemo<ColumnDef<ControlTableRow, unknown>[]>(
     () => [
       {
+        id: "key",
+        accessorKey: "number",
+        header: t("controls.columns.key"),
+        size: 110,
+        sortingFn: "basic",
+        cell: ({ row }) => (
+          <span className="text-foreground font-mono text-xs font-semibold tracking-[0.08em] whitespace-nowrap">
+            {row.original.key}
+          </span>
+        ),
+      },
+      {
         id: "name",
         accessorKey: "name",
         header: t("controls.columns.name"),
         meta: { flex: true },
         sortingFn: "alphanumeric",
-        cell: ({ row }) => {
-          const { reference, title } = splitControlName(row.original.name);
-          return (
-            <div className="flex min-w-0 items-center gap-2">
-              {/* The text sits out of flow, so a long name cannot widen the
-                  column; the column takes the table's free width instead. */}
-              <div className="relative h-10 min-w-0 flex-1">
-                <div className="absolute inset-0 flex min-w-0 flex-col justify-center gap-0.5">
-                  <span className="flex min-w-0 items-center gap-2">
-                    {reference && (
-                      <span className="text-muted-foreground shrink-0 font-mono text-xs font-semibold tracking-[0.08em] uppercase">
-                        {reference}
-                      </span>
-                    )}
-                    <span className="text-foreground truncate text-sm font-medium">{title}</span>
-                  </span>
-                  <span className="text-muted-foreground truncate text-xs">
-                    {row.original.description ?? row.original.expected}
-                  </span>
-                </div>
+        cell: ({ row }) => (
+          <div className="flex min-w-0 items-center gap-2">
+            {/* The text sits out of flow, so a long name cannot widen the
+                column; the column takes the table's free width instead. */}
+            <div className="relative h-10 min-w-0 flex-1">
+              <div className="absolute inset-0 flex min-w-0 flex-col justify-center gap-0.5">
+                <span className="text-foreground truncate text-sm font-medium">
+                  {row.original.name}
+                </span>
+                <span className="text-muted-foreground truncate text-xs">
+                  {row.original.description ?? row.original.expected}
+                </span>
               </div>
-              <ControlTextPopover control={row.original} />
             </div>
-          );
-        },
+            <ControlTextPopover control={row.original} />
+          </div>
+        ),
       },
       {
         id: "category",

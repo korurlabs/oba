@@ -60,7 +60,6 @@ interface ControlDialogProps {
 export function ControlDialog({ control, open, onOpenChange }: ControlDialogProps) {
   const t = useTranslations("compliance");
   const tCommon = useTranslations("common");
-  const isEdit = !!control;
   const schema = useMemo(() => createControlFormSchema(t), [t]);
   const createControl = useCreateControl();
   const updateControl = useUpdateControl();
@@ -120,7 +119,9 @@ export function ControlDialog({ control, open, onOpenChange }: ControlDialogProp
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[640px]">
         <DialogHeader>
           {/* No icon: the title then leads with Kazan's bow and arrow, as the other form dialogs. */}
-          <DialogTitle>{isEdit ? t("controls.edit") : t("controls.add")}</DialogTitle>
+          <DialogTitle>
+            {control ? t("controls.editTitle", { key: control.key }) : t("controls.add")}
+          </DialogTitle>
           <DialogDescription>{t("controls.description")}</DialogDescription>
         </DialogHeader>
 
