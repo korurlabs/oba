@@ -160,7 +160,7 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         // repositories the pack reaches, either before or after this change, never half.
         releaseService.lockOwner(packId);
         Pack pack = packQueryService.getLiveEntityById(organizationId, packId);
-        if (Boolean.valueOf(required).equals(pack.getRequired())) {
+        if (required == pack.isRequired()) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_REQUIRED_UNCHANGED,
                     packId, organizationId, required);
             return releaseMapper.toPackRequiredResponse(packId, required, 0);

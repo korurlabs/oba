@@ -183,7 +183,7 @@ public class PackServiceImpl implements PackService {
         // child's creation take for this pack, so none of them reads it as alive after this delete.
         releaseService.lockOwner(packId);
         Pack pack = packQueryService.getLiveEntityById(organizationId, packId);
-        if (Boolean.TRUE.equals(pack.getRequired())) {
+        if (pack.isRequired()) {
             throw deleteBlocked(organizationId, pack, PackConstant.CONDITION_REQUIRED, List.of(pack.getName()));
         }
         List<String> children = packQueryService.getChildren(organizationId, packId).stream()
@@ -234,7 +234,7 @@ public class PackServiceImpl implements PackService {
         packIds.add(pack.getId());
         packIds.addAll(packQueryService.getDescendantIds(organizationId, pack.getId()));
         List<Pack> packs = packIds.size() == 1 ? List.of(pack) : packQueryService.getEntitiesByIds(organizationId, packIds);
-        if (packs.stream().anyMatch(candidate -> Boolean.TRUE.equals(candidate.getRequired()))) {
+        if (packs.stream().anyMatch(candidate -> candidate.isRequired())) {
             return Optional.of(PackConstant.CONDITION_REQUIRED);
         }
         if (packIds.stream().anyMatch(id -> !repositoryPackQueryService.getRepositoryIdsOfPack(organizationId, id).isEmpty())) {

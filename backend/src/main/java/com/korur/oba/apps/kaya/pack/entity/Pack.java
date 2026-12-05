@@ -76,7 +76,7 @@ public class Pack extends BaseEntity {
 
     @Builder.Default
     @Column(name = "required", nullable = false)
-    private Boolean required = false;
+    private boolean required = false;
 
     // Null while the pack is in use; set once by a delete, after which only history reads load it.
     @Column(name = "deleted_at")

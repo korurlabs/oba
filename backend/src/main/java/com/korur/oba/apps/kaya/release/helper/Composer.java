@@ -267,7 +267,7 @@ public class Composer {
                         continue;
                     }
                     Pack ancestor = tree.pack(giver);
-                    boolean required = Boolean.TRUE.equals(ancestor.getRequired());
+                    boolean required = ancestor.isRequired();
                     if (PathRules.isLocked(entry.getKey(), required)) {
                         violations.add(lockViolation(repositoryId, entry.getKey(), ancestor, required, other));
                     }

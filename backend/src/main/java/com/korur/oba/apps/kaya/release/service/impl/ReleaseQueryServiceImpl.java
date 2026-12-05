@@ -177,7 +177,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
         reaching.add(packQueryService.getEntityById(organizationId, packId).getId());
         reaching.addAll(packQueryService.getDescendantIds(organizationId, packId));
         boolean required = packQueryService.getEntitiesByIds(organizationId, reaching).stream()
-                .anyMatch(pack -> Boolean.TRUE.equals(pack.getRequired()));
+                .anyMatch(pack -> pack.isRequired());
         if (required) {
             return getActiveRepositoryIds(organizationId);
         }
@@ -205,7 +205,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
         Set<String> items = paths.stream().map(PathRules::itemOf).collect(Collectors.toCollection(LinkedHashSet::new));
         List<Violation> violations = new ArrayList<>();
         for (Pack ancestor : chain.subList(0, chain.size() - 1)) {
-            boolean required = Boolean.TRUE.equals(ancestor.getRequired());
+            boolean required = ancestor.isRequired();
             Set<String> given = currentItems(organizationId, ancestor);
             for (String item : items) {
                 if (given.contains(item) && PathRules.isLocked(item, required)) {
@@ -307,7 +307,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
                 continue;
             }
             Version current = versionQueryService.getEntityById(organizationId, ancestor.getCurrentVersionId());
-            boolean required = Boolean.TRUE.equals(ancestor.getRequired());
+            boolean required = ancestor.isRequired();
             itemsOf(versionQueryService.render(organizationId, current)).forEach((item, files) -> {
                 nearest.put(item, new InheritedItem(ancestor.getId(), current.getId(), kindOf(item, files)));
                 if (PathRules.isLocked(item, required)) {
