@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
@@ -60,9 +61,11 @@ import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.signing.dto.embedded.SignedManifest;
 import com.korur.oba.apps.kaya.signing.helper.SignedManifestWriter;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
+import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.validation.helper.MountCandidate;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
 import com.korur.oba.apps.kaya.validation.service.ValidationQueryService;
+import com.korur.oba.apps.kaya.version.dto.embedded.ItemSource;
 import com.korur.oba.apps.kaya.version.entity.ItemOverride;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.ItemOverrideQueryService;
@@ -165,11 +168,16 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
 
     @Override
     public List<UUID> getComposingRepositoryIds(UUID organizationId, Version version) {
+        return getComposingRepositoryIds(organizationId, version.getPackId());
+    }
+
+    @Override
+    public List<UUID> getComposingRepositoryIds(UUID organizationId, UUID packId) {
         Set<UUID> reaching = new LinkedHashSet<>();
-        reaching.add(packQueryService.getEntityById(organizationId, version.getPackId()).getId());
-        reaching.addAll(packQueryService.getDescendantIds(organizationId, version.getPackId()));
+        reaching.add(packQueryService.getEntityById(organizationId, packId).getId());
+        reaching.addAll(packQueryService.getDescendantIds(organizationId, packId));
         boolean required = packQueryService.getEntitiesByIds(organizationId, reaching).stream()
-                .anyMatch(pack -> Boolean.TRUE.equals(pack.getRequired()));
+                .anyMatch(pack -> pack.isRequired());
         if (required) {
             return getActiveRepositoryIds(organizationId);
         }
@@ -197,7 +205,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
         Set<String> items = paths.stream().map(PathRules::itemOf).collect(Collectors.toCollection(LinkedHashSet::new));
         List<Violation> violations = new ArrayList<>();
         for (Pack ancestor : chain.subList(0, chain.size() - 1)) {
-            boolean required = Boolean.TRUE.equals(ancestor.getRequired());
+            boolean required = ancestor.isRequired();
             Set<String> given = currentItems(organizationId, ancestor);
             for (String item : items) {
                 if (given.contains(item) && PathRules.isLocked(item, required)) {
@@ -207,6 +215,37 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
         }
         if (!violations.isEmpty()) {
             loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.ITEMS_LOCKED,
+                    packId, organizationId, violations.size());
+        }
+        return violations;
+    }
+
+    @Override
+    public List<Violation> getChainViolations(UUID organizationId, UUID packId) {
+        List<UUID> packIds = new ArrayList<>();
+        packIds.add(packQueryService.getEntityById(organizationId, packId).getId());
+        packIds.addAll(packQueryService.getDescendantIds(organizationId, packId));
+        Map<UUID, Pack> packs = packQueryService.getEntitiesByIds(organizationId, packIds).stream()
+                .collect(Collectors.toMap(Pack::getId, Function.identity()));
+        List<Violation> violations = new ArrayList<>();
+        for (UUID id : packIds) {
+            Pack pack = packs.get(id);
+            if (pack.getCurrentVersionId() == null) {
+                continue;
+            }
+            Map<String, ItemSource> inherited = itemOverrideQueryService.getInheritedSources(organizationId, id);
+            List<ItemOverride> overrides = itemOverrideQueryService.getEntitiesByVersionId(organizationId, pack.getCurrentVersionId());
+            for (ItemOverride override : overrides) {
+                if (!inherited.containsKey(override.getPath())) {
+                    violations.add(new Violation(override.getPath(), ViolationRule.OVERRIDE_BASE_MISSING,
+                            String.format(ReleaseConstant.OVERRIDE_BASE_MISSING_MESSAGE, pack.getName(), override.getPath()),
+                            null, List.of(id)));
+                }
+            }
+            violations.addAll(getLockViolations(organizationId, id, currentItems(organizationId, pack)));
+        }
+        if (!violations.isEmpty()) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.CHAIN_VIOLATIONS,
                     packId, organizationId, violations.size());
         }
         return violations;
@@ -268,7 +307,7 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
                 continue;
             }
             Version current = versionQueryService.getEntityById(organizationId, ancestor.getCurrentVersionId());
-            boolean required = Boolean.TRUE.equals(ancestor.getRequired());
+            boolean required = ancestor.isRequired();
             itemsOf(versionQueryService.render(organizationId, current)).forEach((item, files) -> {
                 nearest.put(item, new InheritedItem(ancestor.getId(), current.getId(), kindOf(item, files)));
                 if (PathRules.isLocked(item, required)) {

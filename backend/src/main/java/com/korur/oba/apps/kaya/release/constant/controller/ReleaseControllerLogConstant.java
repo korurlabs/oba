@@ -24,6 +24,8 @@ public final class ReleaseControllerLogConstant {
     public static final String PACKS_UPDATE_COMPLETED = "Repository {} of organization {} now composes {} packs";
     public static final String PACK_REQUIRED_REQUEST = "Received request to set pack {} of organization {} required {}";
     public static final String PACK_REQUIRED_COMPLETED = "Pack {} of organization {} is required {}; {} releases";
+    public static final String PACK_PARENT_REQUEST = "Received request to move pack {} of organization {} under parent {}";
+    public static final String PACK_PARENT_COMPLETED = "Pack {} of organization {} has parent {}; {} releases";
     public static final String RELEASE_LIST_REQUEST = "Received request to list the releases of repository {} of organization {}";
     public static final String RELEASE_LIST_COMPLETED = "Listed {} releases of repository {} of organization {}";
     public static final String RELEASE_GET_REQUEST = "Received request to read release {} of repository {} of organization {}";

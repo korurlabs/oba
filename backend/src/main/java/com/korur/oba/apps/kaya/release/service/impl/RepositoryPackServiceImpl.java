@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -35,8 +37,10 @@ import com.korur.oba.apps.kaya.pack.service.PackService;
 import com.korur.oba.apps.kaya.release.constant.ReleaseConstant;
 import com.korur.oba.apps.kaya.release.constant.service.ReleaseServiceLogConstant;
 import com.korur.oba.apps.kaya.release.dto.embedded.PackVersionEntry;
+import com.korur.oba.apps.kaya.release.dto.request.PackParentRequest;
 import com.korur.oba.apps.kaya.release.dto.request.PackRequiredRequest;
 import com.korur.oba.apps.kaya.release.dto.request.RepositoryPackUpdateRequest;
+import com.korur.oba.apps.kaya.release.dto.response.PackParentResponse;
 import com.korur.oba.apps.kaya.release.dto.response.PackRequiredResponse;
 import com.korur.oba.apps.kaya.release.dto.response.RepositoryPackResponse;
 import com.korur.oba.apps.kaya.release.entity.Release;
@@ -59,8 +63,10 @@ import com.korur.oba.apps.kaya.version.entity.Version;
 
 /**
  * Implements {@link RepositoryPackService}: replaces a repository's pack rows under its release lock
- * and releases the repository when the composed order changed, and sets a pack's required flag
- * under the release locks of every active repository, releasing each whose composition changed.
+ * and releases the repository when the composed order changed, sets a pack's required flag under
+ * the release locks of every active repository, and moves a pack under another parent under the
+ * release locks of every repository that composes it or a pack below it, releasing each whose
+ * composition changed.
  */
 @Service
 @RequiredArgsConstructor
@@ -153,8 +159,8 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         // The lock an approval of the pack's versions takes, so an approval reads the flag, and the
         // repositories the pack reaches, either before or after this change, never half.
         releaseService.lockOwner(packId);
-        Pack pack = packQueryService.getEntityById(organizationId, packId);
-        if (Boolean.valueOf(required).equals(pack.getRequired())) {
+        Pack pack = packQueryService.getLiveEntityById(organizationId, packId);
+        if (required == pack.isRequired()) {
             loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_REQUIRED_UNCHANGED,
                     packId, organizationId, required);
             return releaseMapper.toPackRequiredResponse(packId, required, 0);
@@ -204,6 +210,78 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_REQUIRED_RELEASED,
                 packId, organizationId, required, releaseCount, repositoryIds.size());
         return releaseMapper.toPackRequiredResponse(packId, required, releaseCount);
+    }
+
+    @Override
+    @Transactional
+    public PackParentResponse setPackParent(User actor, UUID organizationId, UUID packId, PackParentRequest request) {
+        UUID parentId = request.parentPackId();
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.SETTING_PACK_PARENT,
+                actor.getId(), packId, organizationId, parentId);
+        // The locks an approval of the pack, of a pack below it or of the new parent takes, and a
+        // delete of the new parent, in id order as a pack list change takes them: an approval then
+        // composes the chain and the repositories either before or after the move, never half, and
+        // the new parent cannot be deleted under the pack.
+        Set<UUID> owners = new TreeSet<>(packQueryService.getDescendantIds(organizationId, packId));
+        owners.add(packId);
+        if (parentId != null) {
+            owners.add(parentId);
+        }
+        owners.forEach(releaseService::lockOwner);
+        Pack pack = packQueryService.getLiveEntityById(organizationId, packId);
+        UUID previousParentId = pack.getParentPackId();
+        if (Objects.equals(previousParentId, parentId)) {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_PARENT_UNCHANGED,
+                    packId, organizationId, parentId);
+            return releaseMapper.toPackParentResponse(packId, parentId, 0);
+        }
+        if (parentId != null) {
+            packQueryService.getLiveEntityById(organizationId, parentId);
+            // Read under the locks, so a pack that moved below this one meanwhile is seen.
+            if (parentId.equals(packId) || packQueryService.getDescendantIds(organizationId, packId).contains(parentId)) {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_PARENT_CYCLE,
+                        packId, organizationId, parentId);
+                throw new ConflictException(ExceptionDomainKayaError.PACK_PARENT_CYCLE, Map.of(
+                        ReleaseConstant.FIELD_PACK_ID, packId.toString(), ReleaseConstant.FIELD_PARENT_PACK_ID, parentId.toString()));
+            }
+        }
+        // The move changes no repository list, only the chains in them, so the same repositories
+        // compose the pack before and after. Locked in the order every multi-repository release takes
+        // them, and before any composition is read.
+        List<UUID> repositoryIds = releaseQueryService.getComposingRepositoryIds(organizationId, packId);
+        repositoryIds.forEach(releaseService::lockReleases);
+        Map<UUID, Composition> before = new LinkedHashMap<>();
+        for (UUID repositoryId : repositoryIds) {
+            before.put(repositoryId, composer.compose(organizationId, repositoryId, Map.of()));
+        }
+        // Written before the chains and compositions after the move are read, which see it in this
+        // transaction; a refusal below rolls it back with everything else.
+        packService.setParent(organizationId, packId, parentId);
+
+        List<Violation> violations = new ArrayList<>(releaseQueryService.getChainViolations(organizationId, packId));
+        Map<UUID, Composition> changed = new LinkedHashMap<>();
+        for (UUID repositoryId : repositoryIds) {
+            Composition old = before.get(repositoryId);
+            Composition next = composer.compose(organizationId, repositoryId, Map.of());
+            if (next.files().equals(old.files()) && next.conflicts().equals(old.conflicts())) {
+                continue;
+            }
+            violations.addAll(validationQueryService.validateComposition(next.toCandidate()));
+            changed.put(repositoryId, next);
+        }
+        validationQueryService.requireValid(violations);
+
+        int releaseCount = 0;
+        for (Map.Entry<UUID, Composition> entry : changed.entrySet()) {
+            Optional<Release> release = causeOf(entry.getValue())
+                    .flatMap(causeVersionId -> releaseService.releaseRepository(organizationId, entry.getKey(), causeVersionId));
+            if (release.isPresent()) {
+                releaseCount++;
+            }
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_PARENT_RELEASED,
+                packId, organizationId, previousParentId, parentId, releaseCount, repositoryIds.size());
+        return releaseMapper.toPackParentResponse(packId, parentId, releaseCount);
     }
 
     private List<RepositoryPack> writeRows(UUID repositoryId, List<PackMount> mounts) {
@@ -284,7 +362,8 @@ public class RepositoryPackServiceImpl implements RepositoryPackService {
         List<Pack> packs = new ArrayList<>();
         for (UUID packId : packIds) {
             Pack pack = found.get(packId);
-            if (pack == null) {
+            // A deleted pack is kept only as history, so it is composed nowhere and answers like an unknown id.
+            if (pack == null || pack.getDeletedAt() != null) {
                 loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.PACK_NOT_FOUND, packId, organizationId);
                 throw new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
                         Map.of(ReleaseConstant.FIELD_PACK_ID, packId.toString()));

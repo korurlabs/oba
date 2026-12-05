@@ -86,7 +86,7 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
         // Resolving the pack first gives the 404 for one of another organization.
         Pack pack = packQueryService.getEntityById(organizationId, packId);
         // Every active repository composes a required pack whether it lists it or not.
-        Set<UUID> composingIds = new HashSet<>(Boolean.TRUE.equals(pack.getRequired())
+        Set<UUID> composingIds = new HashSet<>(pack.isRequired()
                 ? releaseQueryService.getActiveRepositoryIds(organizationId)
                 : repositoryPackRepository.findRepositoryIdsByPackId(packId));
         List<RepositoryResponse> organizationRepositories = repositoryQueryService.getRepositories(organizationId);
@@ -151,7 +151,7 @@ public class RepositoryPackQueryServiceImpl implements RepositoryPackQueryServic
         Pack pack = packQueryService.getEntityById(organizationId, packId);
         // Every active repository composes a required pack whether it lists it or not, so a new
         // version of one reaches them all, as an approval of that version does.
-        if (Boolean.TRUE.equals(pack.getRequired())) {
+        if (pack.isRequired()) {
             return releaseQueryService.getActiveRepositoryIds(organizationId);
         }
         return repositoryPackRepository.findRepositoryIdsByPackId(packId);

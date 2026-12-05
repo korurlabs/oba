@@ -47,6 +47,7 @@ public interface PackMapper {
     @Mapping(target = "parentPackId", ignore = true)
     @Mapping(target = "currentVersionId", ignore = true)
     @Mapping(target = "required", ignore = true)
+    @Mapping(target = "deletedAt", ignore = true)
     void updateEntity(@MappingTarget Pack pack, PackUpdateRequest request);
 
     @Mapping(target = "rootPath", source = "rootPath")

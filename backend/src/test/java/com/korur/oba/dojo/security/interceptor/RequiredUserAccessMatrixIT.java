@@ -524,4 +524,26 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceSettingController#updateComplianceSetting", OrganizationMemberRole.ADMIN))),
                 "The compliance score handlers in the matrix differ from the expected roles: " + pinned);
     }
+
+    @Test
+    void kayaPackHandlers_joinTheMatrixWithMemberReadsAndOwnerChanges() {
+        Set<String> controllers = Set.of("PackController", "PackParentController", "PackRequiredController");
+        Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
+        for (Target target : annotatedHandlers()) {
+            String controller = target.handler().getBeanType().getSimpleName();
+            if (controllers.contains(controller)) {
+                pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
+            }
+        }
+
+        assertTrue(pinned.equals(Map.ofEntries(
+                Map.entry("PackController#getPacks", OrganizationMemberRole.MEMBER),
+                Map.entry("PackController#getPack", OrganizationMemberRole.MEMBER),
+                Map.entry("PackController#createPack", OrganizationMemberRole.OWNER),
+                Map.entry("PackController#updatePack", OrganizationMemberRole.OWNER),
+                Map.entry("PackController#deletePack", OrganizationMemberRole.OWNER),
+                Map.entry("PackParentController#setParent", OrganizationMemberRole.OWNER),
+                Map.entry("PackRequiredController#setRequired", OrganizationMemberRole.OWNER))),
+                "The Kaya pack handlers in the matrix differ from the expected roles: " + pinned);
+    }
 }

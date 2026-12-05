@@ -24,7 +24,7 @@ import com.korur.oba.apps.kaya.pack.entity.Pack;
 public interface PackQueryService {
 
     /**
-     * Lists every pack of the organization, ordered by name.
+     * Lists every pack of the organization that is not deleted, ordered by name.
      *
      * @param organizationId the organization of the request
      * @return the packs, with their current version ids
@@ -32,7 +32,7 @@ public interface PackQueryService {
     List<PackResponse> getPacks(UUID organizationId);
 
     /**
-     * Loads a pack of the organization.
+     * Loads a pack of the organization, a deleted one included, for reads of its history.
      *
      * A pack of another organization answers the same 404 as an unknown id, so its existence is
      * not revealed.
@@ -44,6 +44,18 @@ public interface PackQueryService {
      *         the organization has no such pack
      */
     Pack getEntityById(UUID organizationId, UUID packId);
+
+    /**
+     * Loads a pack of the organization that is not deleted, for a change that names it: a deleted
+     * pack is kept only as history, so it answers the same 404 as an unknown id.
+     *
+     * @param organizationId the organization of the request
+     * @param packId         the pack
+     * @return the pack
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when
+     *         the organization has no such pack, or deleted it
+     */
+    Pack getLiveEntityById(UUID organizationId, UUID packId);
 
     /**
      * Loads the packs of the organization among the given ids; an id of another organization or
@@ -78,8 +90,9 @@ public interface PackQueryService {
     List<Pack> getChain(UUID organizationId, UUID packId);
 
     /**
-     * The ids of every pack below a pack: its children, their children and so on, the pack itself
-     * left out. The walk stops after as many packs as the organization has.
+     * The ids of every pack below a pack that is not deleted: its children, their children and so
+     * on, the pack itself left out. A deleted pack has no child that is not deleted, so leaving
+     * deleted packs out cuts off no live pack. The walk stops after as many packs as the organization has.
      *
      * @param organizationId the organization of the request
      * @param packId         the pack
@@ -88,7 +101,17 @@ public interface PackQueryService {
     List<UUID> getDescendantIds(UUID organizationId, UUID packId);
 
     /**
-     * Finds a pack of the organization by its name.
+     * The children of a pack that are not deleted: the packs whose parent it is.
+     *
+     * @param organizationId the organization of the request
+     * @param packId         the pack
+     * @return the children, in no particular order; empty for a pack without children
+     */
+    List<Pack> getChildren(UUID organizationId, UUID packId);
+
+    /**
+     * Finds a pack of the organization that is not deleted by its name; a deleted pack's name is
+     * free again.
      *
      * @param organizationId the organization
      * @param name           the pack name

@@ -17,7 +17,7 @@ import com.korur.oba.apps.kaya.pack.constant.PackConstant;
 
 /**
  * The body of a pack creation: its name, an optional description and, for a child pack, its parent. A new pack has no
- * version, and its parent cannot be changed later.
+ * version; its parent changes later only through PUT /kaya/packs/{id}/parent.
  */
 @Schema(description = "A new pack of the organization, without versions")
 public record PackCreateRequest(
@@ -34,7 +34,7 @@ public record PackCreateRequest(
         String description,
 
         @Schema(description = "The parent pack of a child pack, of the same organization; null for a root pack. "
-                + "Fixed at creation", nullable = true, example = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f")
+                + "Moved later through PUT /kaya/packs/{id}/parent", nullable = true, example = "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f")
         UUID parentPackId
 ) {
 }

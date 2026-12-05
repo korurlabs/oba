@@ -163,6 +163,34 @@ public interface ReleaseQueryService {
     List<UUID> getComposingRepositoryIds(UUID organizationId, Version version);
 
     /**
+     * The repositories that compose a pack, at the root or as an ancestor of a pack they list, as
+     * {@link #getComposingRepositoryIds(UUID, Version)} finds them for a version of the pack.
+     *
+     * @param organizationId the organization of the pack
+     * @param packId         the pack
+     * @return the repository ids, in the order their release locks are taken
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     *         organization has no such pack
+     */
+    List<UUID> getComposingRepositoryIds(UUID organizationId, UUID packId);
+
+    /**
+     * Checks a pack and its descendants against their ancestor chains as they stand, as a move to
+     * another parent must leave them: each override recorded in a current version whose item no
+     * ancestor gives (OVERRIDE_BASE_MISSING), and each item a current version gives that an
+     * ancestor locks (OVERRIDE_LOCKED, see {@link #getLockViolations}).
+     *
+     * @param organizationId the organization of the pack
+     * @param packId         the pack
+     * @return the violations, without a repository, the pack first and then its descendants in
+     *         {@link com.korur.oba.apps.kaya.pack.service.PackQueryService#getDescendantIds} order;
+     *         empty when every override still has its item and no item is locked
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
+     *         organization has no such pack
+     */
+    List<Violation> getChainViolations(UUID organizationId, UUID packId);
+
+    /**
      * The active repositories of an organization, which every required pack reaches. An archived
      * repository takes no new release from a required pack.
      *
