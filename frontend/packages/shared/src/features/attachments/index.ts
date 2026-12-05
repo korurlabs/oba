@@ -2,7 +2,7 @@ export * from "./components";
 export * from "./hooks";
 export * from "./schemas";
 export { ATTACHMENT_ROUTES } from "./constants/api-routes";
-export { checkAttachmentExists } from "./api";
+export { checkAttachmentExists, uploadAttachments } from "./api";
 
 // ── Library helpers (pure, no React) ─────────────────────────────────
 export { parseAttachmentIds } from "./lib/parse-description-images";

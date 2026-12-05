@@ -1,0 +1,216 @@
+import {
+  AssetCategory,
+  AssetStatus,
+  CiaLevel,
+  EvidenceType,
+  RiskApproval,
+  RiskStatus,
+  RiskTreatment,
+  pullRequestIdFromInput,
+  todayDateOnly,
+  type Asset,
+  type AssetFormInput,
+  type AssetFormValues,
+  type AssetRequest,
+  type Evidence,
+  type EvidenceFormInput,
+  type EvidenceFormValues,
+  type EvidenceRequest,
+  type Risk,
+  type RiskFormInput,
+  type RiskFormValues,
+  type RiskRequest,
+} from "../schemas";
+
+/*
+ * Defaults and request bodies of the asset, risk and evidence dialogs. Text
+ * fields hold "" for no value; the request sends null for it, which clears
+ * the stored value.
+ */
+
+function orNull(value: string): string | null {
+  return value === "" ? null : value;
+}
+
+// ── Asset ───────────────────────────────────────────────────────────
+
+/** Form values of the create dialog, or of the edit dialog for `asset`. */
+export function assetFormDefaults(asset?: Asset): AssetFormInput {
+  if (!asset) {
+    return {
+      name: "",
+      category: AssetCategory.SOFTWARE,
+      ownerRole: "",
+      location: "",
+      confidentiality: CiaLevel.MEDIUM,
+      integrity: CiaLevel.MEDIUM,
+      availability: CiaLevel.MEDIUM,
+      description: "",
+      status: AssetStatus.ACTIVE,
+      retirementReason: "",
+    };
+  }
+  return {
+    name: asset.name,
+    category: asset.category,
+    ownerRole: asset.ownerRole,
+    location: asset.location ?? "",
+    confidentiality: asset.confidentiality,
+    integrity: asset.integrity,
+    availability: asset.availability,
+    description: asset.description ?? "",
+    status: asset.status,
+    retirementReason: asset.retirementReason ?? "",
+  };
+}
+
+/** The request body; an active asset sends no retirement reason. */
+export function assetFormToRequest(values: AssetFormValues): AssetRequest {
+  return {
+    name: values.name,
+    category: values.category,
+    ownerRole: values.ownerRole,
+    location: orNull(values.location),
+    confidentiality: values.confidentiality,
+    integrity: values.integrity,
+    availability: values.availability,
+    description: orNull(values.description),
+    status: values.status,
+    retirementReason:
+      values.status === AssetStatus.RETIRED ? orNull(values.retirementReason) : null,
+  };
+}
+
+// ── Risk ────────────────────────────────────────────────────────────
+
+/** Owner role a new risk starts with: Kalkan's register gives every risk to the CISO. */
+export const RISK_DEFAULT_OWNER_ROLE = "CISO";
+
+/**
+ * Form values of the create dialog, or of the edit dialog for `risk`. A new
+ * risk may start on an asset, as when it is added from that asset's panel.
+ */
+export function riskFormDefaults(risk?: Risk, assetIds: string[] = []): RiskFormInput {
+  if (!risk) {
+    return {
+      title: "",
+      category: "",
+      description: "",
+      ownerRole: RISK_DEFAULT_OWNER_ROLE,
+      likelihood: "3",
+      impact: "3",
+      treatment: RiskTreatment.REDUCTION,
+      treatmentPlan: "",
+      residualLevel: null,
+      status: RiskStatus.OPEN,
+      approval: RiskApproval.DRAFT,
+      approvedOn: "",
+      approvedBy: "",
+      acceptanceJustification: "",
+      assetIds,
+      requirementIds: [],
+      vulnerabilityIds: [],
+    };
+  }
+  return {
+    title: risk.title,
+    category: risk.category ?? "",
+    description: risk.description ?? "",
+    ownerRole: risk.ownerRole,
+    likelihood: String(risk.likelihood),
+    impact: String(risk.impact),
+    treatment: risk.treatment,
+    treatmentPlan: risk.treatmentPlan ?? "",
+    residualLevel: risk.residualLevel,
+    status: risk.status,
+    approval: risk.approval,
+    approvedOn: risk.approvedOn ?? "",
+    approvedBy: risk.approvedBy ?? "",
+    acceptanceJustification: risk.acceptanceJustification ?? "",
+    assetIds: risk.assets.map((asset) => asset.id),
+    requirementIds: risk.requirements.map((requirement) => requirement.id),
+    vulnerabilityIds: risk.vulnerabilities.map((vulnerability) => vulnerability.id),
+  };
+}
+
+/**
+ * The request body. A draft sends no approval date or approvers, which the
+ * server refuses on a draft. The justification is always sent, so switching
+ * the treatment back and forth loses nothing.
+ */
+export function riskFormToRequest(values: RiskFormValues): RiskRequest {
+  const approved = values.approval === RiskApproval.APPROVED;
+  return {
+    title: values.title,
+    category: orNull(values.category),
+    description: orNull(values.description),
+    ownerRole: values.ownerRole,
+    likelihood: values.likelihood,
+    impact: values.impact,
+    treatment: values.treatment,
+    treatmentPlan: orNull(values.treatmentPlan),
+    residualLevel: values.residualLevel,
+    status: values.status,
+    approval: values.approval,
+    approvedOn: approved ? orNull(values.approvedOn) : null,
+    approvedBy: approved ? orNull(values.approvedBy) : null,
+    acceptanceJustification: orNull(values.acceptanceJustification),
+    assetIds: values.assetIds,
+    vulnerabilityIds: values.vulnerabilityIds,
+  };
+}
+
+/** True when two id lists hold the same ids, in any order. */
+export function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const set = new Set(a);
+  return b.every((id) => set.has(id));
+}
+
+// ── Evidence ────────────────────────────────────────────────────────
+
+/** Form values of the create dialog, or of the edit dialog for `evidence`. */
+export function evidenceFormDefaults(evidence?: Evidence): EvidenceFormInput {
+  if (!evidence) {
+    return {
+      title: "",
+      description: "",
+      type: EvidenceType.PULL_REQUEST,
+      pullRequest: "",
+      ticketId: "",
+      backupRunId: "",
+      stagedFileCount: 0,
+      collectedAt: todayDateOnly(),
+      validUntil: "",
+      controlIds: [],
+    };
+  }
+  return {
+    title: evidence.title,
+    description: evidence.description ?? "",
+    type: evidence.type,
+    pullRequest: evidence.pullRequest?.id ?? "",
+    ticketId: evidence.ticket?.id ?? "",
+    backupRunId: evidence.backupRunId ?? "",
+    stagedFileCount: 0,
+    collectedAt: evidence.collectedAt,
+    validUntil: evidence.validUntil ?? "",
+    controlIds: evidence.controls.map((control) => control.id),
+  };
+}
+
+/** The request body: only the source of the chosen type is set, the others are null. */
+export function evidenceFormToRequest(values: EvidenceFormValues): EvidenceRequest {
+  return {
+    title: values.title,
+    description: orNull(values.description),
+    type: values.type,
+    pullRequestId:
+      values.type === EvidenceType.PULL_REQUEST ? pullRequestIdFromInput(values.pullRequest) : null,
+    ticketId: values.type === EvidenceType.TICKET ? orNull(values.ticketId) : null,
+    backupRunId: values.type === EvidenceType.BACKUP_RUN ? orNull(values.backupRunId) : null,
+    collectedAt: values.collectedAt,
+    validUntil: orNull(values.validUntil),
+    controlIds: values.controlIds,
+  };
+}

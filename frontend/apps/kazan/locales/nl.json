@@ -1035,10 +1035,16 @@
     "compliance": "Compliance",
     "complianceField": "Veld",
     "complianceFieldHint": "Overzicht: compliancescore en gereedheid per framework",
+    "complianceAssets": "Assets",
+    "complianceAssetsHint": "Wat we beschermen",
+    "complianceRisks": "Risico's",
+    "complianceRisksHint": "Wat er mis kan gaan",
     "complianceRequirements": "Eisen",
     "complianceRequirementsHint": "Wat ISO vraagt en wat van toepassing is (SoA)",
     "complianceControls": "Controls",
     "complianceControlsHint": "Wat we eraan doen",
+    "complianceEvidence": "Bewijs",
+    "complianceEvidenceHint": "Bewijs dat het werkt",
     "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
@@ -1873,6 +1879,308 @@
       "toast": {
         "saved": "Toepasselijkheid opgeslagen",
         "saveError": "De toepasselijkheid kon niet worden opgeslagen."
+      }
+    },
+    "register": {
+      "loadError": "Deze lijst kon niet worden geladen.",
+      "notAvailable": "Dit register is nog niet beschikbaar op de server. Probeer het opnieuw zodra het is ingeschakeld."
+    },
+    "assets": {
+      "title": "Assets",
+      "subtitle": "Wat we beschermen.",
+      "back": "Terug naar Compliance",
+      "empty": "Nog geen assets",
+      "emptyDescription": "Voeg de informatie, software en diensten toe die de organisatie beschermt.",
+      "emptyFiltered": "Geen assets voor deze filters",
+      "readOnly": "Alleen organisatiebeheerders kunnen assets wijzigen.",
+      "add": "Asset toevoegen",
+      "edit": "Asset bewerken",
+      "editTitle": "{key} bewerken",
+      "deleteTitle": "{key} verwijderen?",
+      "deleteConfirm": "{key} {name} wordt verwijderd. Het nummer wordt nooit opnieuw uitgegeven.",
+      "dialogDescription": "Een asset is iets wat de organisatie beschermt. De kriticiteit volgt uit vertrouwelijkheid, integriteit en beschikbaarheid.",
+      "ciaLabel": "Vertrouwelijkheid {confidentiality}, integriteit {integrity}, beschikbaarheid {availability}",
+      "columns": {
+        "key": "Sleutel",
+        "name": "Asset",
+        "category": "Categorie",
+        "owner": "Eigenaar",
+        "cia": "V · I · B",
+        "criticality": "Kriticiteit",
+        "status": "Status",
+        "actions": "Acties"
+      },
+      "filter": {
+        "search": "Assets zoeken",
+        "categoryAll": "Alle categorieën",
+        "statusAll": "Alle statussen",
+        "clear": "Filters wissen"
+      },
+      "fields": {
+        "name": "Naam",
+        "category": "Categorie",
+        "ownerRole": "Eigenaar",
+        "ownerRoleHint": "Een rol, geen persoon, zoals CISO.",
+        "location": "Locatie",
+        "confidentiality": "Vertrouwelijkheid",
+        "integrity": "Integriteit",
+        "availability": "Beschikbaarheid",
+        "criticality": "Kriticiteit",
+        "criticalityHint": "De mediaan van de drie niveaus.",
+        "description": "Beschrijving",
+        "markdownHint": "Markdown wordt ondersteund.",
+        "status": "Status",
+        "retirementReason": "Reden van uitfasering"
+      },
+      "detail": {
+        "risks": "Risico's op deze asset",
+        "noRisks": "Nog geen risico's op deze asset."
+      },
+      "categories": {
+        "SOFTWARE": "Software",
+        "THIRD_PARTY_SERVICE": "Dienst van derden",
+        "INFORMATION": "Informatie",
+        "INFRASTRUCTURE": "Infrastructuur",
+        "HARDWARE": "Hardware",
+        "PHYSICAL": "Fysiek",
+        "ACCOUNT": "Account"
+      },
+      "cia": {
+        "LOW": "Laag",
+        "MEDIUM": "Middel",
+        "HIGH": "Hoog"
+      },
+      "ciaShort": {
+        "LOW": "L",
+        "MEDIUM": "M",
+        "HIGH": "H"
+      },
+      "statuses": {
+        "ACTIVE": "Actief",
+        "RETIRED": "Uitgefaseerd"
+      },
+      "errors": {
+        "nameRequired": "Vul een naam in.",
+        "ownerRoleRequired": "Vul de eigenaarsrol in.",
+        "retirementReasonRequired": "Geef aan waarom de asset is uitgefaseerd.",
+        "tooLong": "Deze tekst is te lang."
+      },
+      "toast": {
+        "created": "Asset toegevoegd",
+        "updated": "Asset opgeslagen",
+        "deleted": "Asset verwijderd",
+        "saveError": "De asset kon niet worden opgeslagen.",
+        "deleteError": "De asset kon niet worden verwijderd."
+      }
+    },
+    "risks": {
+      "title": "Risico's",
+      "subtitle": "Wat er mis kan gaan.",
+      "back": "Terug naar Compliance",
+      "empty": "Nog geen risico's",
+      "emptyDescription": "Voeg een risico toe als scenario op een of meer assets.",
+      "emptyFiltered": "Geen risico's voor deze filters",
+      "readOnly": "Alleen organisatiebeheerders kunnen risico's wijzigen.",
+      "add": "Risico toevoegen",
+      "edit": "Risico bewerken",
+      "editTitle": "{key} bewerken",
+      "deleteTitle": "{key} verwijderen?",
+      "deleteConfirm": "{key} wordt met zijn koppelingen verwijderd. Het nummer wordt nooit opnieuw uitgegeven.",
+      "dialogDescription": "Een risico is een scenario op een of meer assets, beoordeeld vóór de eigen maatregelen van de organisatie.",
+      "noCategory": "Geen categorie",
+      "scoreFormula": "{likelihood} × {impact} = {score}",
+      "residualNotAssessed": "Nog niet beoordeeld",
+      "approvedOnBy": "Goedgekeurd op {date} door {by}",
+      "columns": {
+        "key": "Sleutel",
+        "title": "Risico",
+        "assets": "Assets",
+        "level": "Niveau",
+        "treatment": "Behandeling",
+        "status": "Status",
+        "owner": "Eigenaar",
+        "actions": "Acties"
+      },
+      "filter": {
+        "search": "Risico's zoeken",
+        "statusAll": "Alle statussen",
+        "treatmentAll": "Alle behandelingen",
+        "assetAll": "Alle assets",
+        "cell": "Kans {likelihood} × impact {impact}",
+        "clear": "Filters wissen"
+      },
+      "heatMap": {
+        "title": "Heatmap",
+        "likelihood": "Kans",
+        "impact": "Impact",
+        "cell": "Kans {likelihood}, impact {impact}: {count, plural, =0 {geen risico's} one {# risico} other {# risico's}}, {level}"
+      },
+      "fields": {
+        "title": "Titel",
+        "category": "Categorie",
+        "ownerRole": "Eigenaar",
+        "ownerRoleHint": "Een rol, geen persoon, zoals CISO.",
+        "assets": "Assets",
+        "assetsHint": "Elk risico is een scenario op minstens één asset.",
+        "assetsPlaceholder": "Kies assets",
+        "description": "Beschrijving",
+        "markdownHint": "Markdown wordt ondersteund.",
+        "likelihood": "Kans (1–5)",
+        "impact": "Impact (1–5)",
+        "score": "Score",
+        "inherentHint": "Inherent: vóór de eigen maatregelen van de organisatie.",
+        "treatment": "Behandeling",
+        "status": "Status",
+        "acceptanceJustification": "Onderbouwing van acceptatie",
+        "acceptanceHint": "Alleen het topmanagement accepteert een risico.",
+        "treatmentPlan": "Behandelplan",
+        "residualLevel": "Restrisiconiveau",
+        "residualPlaceholder": "Nog niet beoordeeld",
+        "residualHint": "Middel of hoog restrisico gaat naar het topmanagement.",
+        "approval": "Goedkeuring",
+        "approvedOn": "Goedgekeurd op",
+        "approvedBy": "Goedgekeurd door",
+        "approvedByHint": "Namen en rollen, zoals de CISO en de CEO.",
+        "requirements": "ISO 27001-eisen",
+        "requirementsHint": "De Kazan-maatregelen van het risico volgen hieruit.",
+        "requirementsPlaceholder": "Kies eisen uit bijlage A",
+        "derivedControls": "Afgeleide maatregelen",
+        "vulnerabilities": "Kwetsbaarheden",
+        "vulnerabilitiesHint": "Kwetsbaarheden die dit risico waarschijnlijker maken.",
+        "vulnerabilitiesPlaceholder": "Kies kwetsbaarheden"
+      },
+      "detail": {
+        "assets": "Assets",
+        "noAssets": "Geen assets gekoppeld.",
+        "requirements": "ISO 27001-eisen",
+        "noRequirements": "Nog geen eisen gekoppeld.",
+        "controls": "Afgeleide maatregelen",
+        "controlsHint": "De maatregelen die aan de eisen van het risico gekoppeld zijn. Wijzig ze via de eisen.",
+        "noControls": "Er volgen geen maatregelen uit de gekoppelde eisen.",
+        "vulnerabilities": "Kwetsbaarheden",
+        "noVulnerabilities": "Geen kwetsbaarheden gekoppeld."
+      },
+      "linked": {
+        "title": "Gekoppelde risico's",
+        "empty": "Er zijn geen risico's aan deze kwetsbaarheid gekoppeld."
+      },
+      "levels": {
+        "LOW": "Laag",
+        "MEDIUM": "Middel",
+        "HIGH": "Hoog",
+        "CRITICAL": "Kritiek"
+      },
+      "treatments": {
+        "REDUCTION": "Verminderen",
+        "AVOIDANCE": "Vermijden",
+        "TRANSFER": "Overdragen",
+        "ACCEPTANCE": "Accepteren"
+      },
+      "statuses": {
+        "OPEN": "Open",
+        "IN_TREATMENT": "In behandeling",
+        "CONTROLLED": "Beheerst",
+        "ACCEPTED": "Geaccepteerd"
+      },
+      "approvals": {
+        "DRAFT": "Concept",
+        "APPROVED": "Goedgekeurd"
+      },
+      "errors": {
+        "titleRequired": "Vul een titel in.",
+        "ownerRoleRequired": "Vul de eigenaarsrol in.",
+        "ratingRange": "Kies een waarde van 1 tot 5.",
+        "assetRequired": "Kies minstens één asset.",
+        "tooManyLinks": "Er zijn te veel items gekoppeld.",
+        "approvedOnRequired": "Vul de goedkeuringsdatum in.",
+        "approvedOnFuture": "De goedkeuringsdatum kan niet in de toekomst liggen.",
+        "approvedByRequired": "Vul in wie het risico heeft goedgekeurd.",
+        "justificationRequired": "Leg uit waarom het risico wordt geaccepteerd.",
+        "tooLong": "Deze tekst is te lang."
+      },
+      "toast": {
+        "created": "Risico toegevoegd",
+        "updated": "Risico opgeslagen",
+        "deleted": "Risico verwijderd",
+        "saveError": "Het risico kon niet worden opgeslagen.",
+        "deleteError": "Het risico kon niet worden verwijderd."
+      }
+    },
+    "evidence": {
+      "title": "Bewijs",
+      "subtitle": "Bewijs dat het werkt.",
+      "back": "Terug naar Compliance",
+      "empty": "Nog geen bewijs",
+      "emptyDescription": "Voeg een pull request, ticket, back-uprun of bestand toe dat bewijst dat een maatregel werkt.",
+      "emptyFiltered": "Geen bewijs voor deze filters",
+      "readOnly": "Alleen organisatiebeheerders kunnen bewijs wijzigen.",
+      "add": "Bewijs toevoegen",
+      "editTitle": "{key} bewerken",
+      "deleteTitle": "{key} verwijderen?",
+      "deleteConfirm": "{key} wordt met zijn koppelingen verwijderd. Het nummer wordt nooit opnieuw uitgegeven.",
+      "dialogDescription": "Bewijs toont aan dat een maatregel werkt. Beschrijf wat het laat zien en waar het bewijs vandaan komt.",
+      "expired": "Niet meer geldig",
+      "noControls": "Geen maatregelen",
+      "columns": {
+        "key": "Sleutel",
+        "title": "Bewijs",
+        "type": "Type",
+        "source": "Bron",
+        "collectedAt": "Verzameld",
+        "validUntil": "Geldig tot",
+        "controls": "Maatregelen",
+        "actions": "Acties"
+      },
+      "filter": {
+        "search": "Bewijs zoeken",
+        "typeAll": "Alle typen",
+        "clear": "Filters wissen"
+      },
+      "source": {
+        "backupRun": "Back-uprun",
+        "files": "Bijgevoegde bestanden"
+      },
+      "fields": {
+        "title": "Titel",
+        "description": "Beschrijving",
+        "descriptionHint": "Wat dit bewijs aantoont.",
+        "type": "Type",
+        "pullRequest": "Pull request",
+        "pullRequestHint": "Plak de link of id van de pull request in Kazan.",
+        "ticket": "Ticket",
+        "ticketPlaceholder": "Zoek op sleutel of titel",
+        "backupRun": "Back-uprun",
+        "backupRunPlaceholder": "Kies een back-uprun",
+        "files": "Bestanden",
+        "collectedAt": "Verzameld op",
+        "validUntil": "Geldig tot",
+        "validUntilHint": "Voor periodiek bewijs, zoals een toegangsreview.",
+        "controls": "Maatregelen",
+        "controlsPlaceholder": "Kies de maatregelen die het ondersteunt"
+      },
+      "types": {
+        "PULL_REQUEST": "Pull request",
+        "TICKET": "Ticket",
+        "BACKUP_RUN": "Back-uprun",
+        "FILE": "Bestand"
+      },
+      "errors": {
+        "titleRequired": "Vul een titel in.",
+        "collectedAtRequired": "Vul de verzameldatum in.",
+        "validUntilBeforeCollected": "Geldig tot kan niet vóór de verzameldatum liggen.",
+        "pullRequestRequired": "Plak een link of id van een Kazan-pull request.",
+        "ticketRequired": "Kies een ticket.",
+        "backupRunRequired": "Kies een back-uprun.",
+        "fileRequired": "Voeg minstens één bestand toe.",
+        "tooManyControls": "Er zijn te veel maatregelen gekoppeld.",
+        "tooLong": "Deze tekst is te lang."
+      },
+      "toast": {
+        "created": "Bewijs toegevoegd",
+        "updated": "Bewijs opgeslagen",
+        "deleted": "Bewijs verwijderd",
+        "saveError": "Het bewijs kon niet worden opgeslagen.",
+        "deleteError": "Het bewijs kon niet worden verwijderd."
       }
     }
   },

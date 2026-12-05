@@ -375,3 +375,9 @@ export type RequirementListParams = z.infer<typeof requirementListParamsSchema>;
 export type ApplicabilityRequest = z.infer<typeof applicabilityRequestSchema>;
 export type ApplicabilityFormInput = z.input<ReturnType<typeof createApplicabilityFormSchema>>;
 export type ApplicabilityFormValues = z.output<ReturnType<typeof createApplicabilityFormSchema>>;
+
+// ── Assets, risks and evidence ──────────────────────────────────────
+
+export * from "./assets";
+export * from "./risks";
+export * from "./evidence";

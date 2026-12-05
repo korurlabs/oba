@@ -9,6 +9,7 @@ export const StorageEntityTypeSchema = z.enum([
   "MAIL",
   "RELATION",
   "CAMPAIGN_CONTENT",
+  "EVIDENCE",
 ]);
 export type StorageEntityType = z.infer<typeof StorageEntityTypeSchema>;
 export const StorageEntityType = StorageEntityTypeSchema.enum;

@@ -102,6 +102,13 @@ export const API_ROUTES = {
     requirements: "/kazan/compliance/requirements",
     requirementApplicability: (requirementId: string) =>
       `/kazan/compliance/requirements/${requirementId}/applicability`,
+    assets: "/kazan/compliance/assets",
+    assetDetail: (assetId: string) => `/kazan/compliance/assets/${assetId}`,
+    risks: "/kazan/compliance/risks",
+    riskDetail: (riskId: string) => `/kazan/compliance/risks/${riskId}`,
+    riskRequirements: (riskId: string) => `/kazan/compliance/risks/${riskId}/requirements`,
+    evidence: "/kazan/compliance/evidence",
+    evidenceDetail: (evidenceId: string) => `/kazan/compliance/evidence/${evidenceId}`,
   },
   vulnerabilities: {
     list: "/kazan/vulnerabilities",
