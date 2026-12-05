@@ -4,11 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
+	"net/http"
 	"strconv"
 	"strings"
 	"text/tabwriter"
 
+	"github.com/korurlabs/oba-cli/internal/apps/kazan/vulnerability"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/dates"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
@@ -36,33 +37,37 @@ func ResolveRisk(c *client.Client, arg string) (client.ComplianceRisk, error) {
 }
 
 // ResolveVulnerability finds the vulnerability key names, such as KVE-03, through the exact key
-// filter of the vulnerability list, case ignored. The read stays out of --json.
+// filter of the vulnerability list; a key no vulnerability has exits 2 with KAZ_NOT_021. The read
+// stays out of --json.
 func ResolveVulnerability(c *client.Client, key string) (client.Vulnerability, error) {
-	k := keyed[client.Vulnerability]{
-		kind: "vulnerability", example: "KVE-03",
-		list: func(q client.ComplianceListQuery) ([]client.Vulnerability, error) {
-			query := url.Values{}
-			if q.Filters["key"] != "" {
-				query.Set("key", q.Filters["key"])
-			}
-			return c.Unrecorded().ListVulnerabilities(query)
-		},
-		id:  func(v client.Vulnerability) string { return v.ID },
-		key: func(v client.Vulnerability) string { return v.Key },
-		label: func(v client.Vulnerability) string {
-			return fmt.Sprintf("%s %q (%s)", guardrail.OneLine(v.Key), guardrail.OneLine(v.Title), v.ID)
-		},
+	return vulnerability.Resolve(c, key)
+}
+
+// frameworkRequirements reads the requirements of framework once, out of --json. A framework with
+// no requirements is refused as not found (exit 2).
+func frameworkRequirements(c *client.Client, framework string) ([]client.ComplianceRequirement, error) {
+	framework = strings.TrimSpace(framework)
+	if framework == "" {
+		return nil, errors.New("--framework cannot be empty")
 	}
-	return k.resolve(key)
+	requirements, err := c.Unrecorded().ListComplianceRequirements(client.ComplianceRequirementQuery{FrameworkKey: framework})
+	if err != nil {
+		return nil, err
+	}
+	if len(requirements) == 0 {
+		return nil, &client.APIError{Status: http.StatusNotFound, Code: client.CodeComplianceFrameworkNotFound,
+			Message: fmt.Sprintf("framework %s not found", framework)}
+	}
+	return requirements, nil
 }
 
 // RiskFilter is what risk list narrows the register to; an empty field filters nothing. Asset,
-// Requirement and Vulnerability are keys or codes, resolved exactly to the id the API filters by.
+// Requirement and Vulnerability are keys or codes, resolved exactly to the id the API filters by;
+// Requirement is a code of Framework.
 type RiskFilter struct {
 	Search, Key, Status, Treatment, Approval, Level, Owner string
-	Asset, Requirement, Vulnerability                      string
-	Sort                                                   string
-	Desc                                                   bool
+	Asset, Requirement, Vulnerability, Framework           string
+	SortBy, SortDir                                        string
 }
 
 // Check refuses a malformed filter before any call.
@@ -97,7 +102,7 @@ func (f RiskFilter) query() (client.ComplianceListQuery, error) {
 		return q, err
 	}
 	q.Filters["ownerRole"] = owner
-	q.SortBy, q.SortDirection, err = ParseSort(f.Sort, f.Desc)
+	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir)
 	return q, err
 }
 
@@ -116,7 +121,11 @@ func (f RiskFilter) Query(c *client.Client) (client.ComplianceListQuery, error) 
 		q.Filters["assetId"] = a.ID
 	}
 	if strings.TrimSpace(f.Requirement) != "" {
-		r, err := ResolveRequirement(c, f.Requirement)
+		catalogue, err := frameworkRequirements(c, f.Framework)
+		if err != nil {
+			return q, err
+		}
+		r, err := matchRequirement(catalogue, strings.TrimSpace(f.Requirement))
 		if err != nil {
 			return q, err
 		}
@@ -288,9 +297,9 @@ func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 		approval = "DRAFT"
 	}
 	req.Approval = enum("--approval", approval, RiskApprovals)
-	approvedOn, err := ParseDate("--approved-on", in.ApprovedOn)
+	approvedOn, err := optionalDate("--approved-on", in.ApprovedOn)
 	add(err)
-	req.ApprovedOn = optionalTrimmed(approvedOn)
+	req.ApprovedOn = approvedOn
 	add(checkLength("--approved-by", deref(req.ApprovedBy), maxApprovedByLength))
 	add(checkLength("--acceptance-justification", deref(req.AcceptanceJustification), maxReasonLength))
 	switch req.Approval {
@@ -333,6 +342,21 @@ func riskInput(r client.ComplianceRisk) RiskInput {
 		ApprovedOn: deref(r.ApprovedOn), ApprovedBy: deref(r.ApprovedBy),
 		AcceptanceJustification: deref(r.AcceptanceJustification), Assets: keys,
 	}
+}
+
+// riskRequest is the stored risk as the API body, as it is, with its asset ids: what an import
+// compares the file with.
+func riskRequest(r client.ComplianceRisk) client.ComplianceRiskRequest {
+	req := client.ComplianceRiskRequest{
+		Title: r.Title, Category: r.Category, Description: r.Description, OwnerRole: r.OwnerRole,
+		Likelihood: r.Likelihood, Impact: r.Impact, Treatment: r.Treatment, TreatmentPlan: r.TreatmentPlan,
+		ResidualLevel: r.ResidualLevel, Status: r.Status, Approval: r.Approval, ApprovedOn: r.ApprovedOn,
+		ApprovedBy: r.ApprovedBy, AcceptanceJustification: r.AcceptanceJustification, AssetIDs: []string{},
+	}
+	for _, a := range r.Assets {
+		req.AssetIDs = append(req.AssetIDs, a.ID)
+	}
+	return req
 }
 
 // resolveAssetIDs resolves asset keys to ids, each through the exact key filter.

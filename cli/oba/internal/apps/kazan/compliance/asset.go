@@ -35,12 +35,11 @@ func ResolveAsset(c *client.Client, arg string) (client.ComplianceAsset, error) 
 
 // AssetFilter is what asset list narrows the inventory to; an empty field filters nothing.
 type AssetFilter struct {
-	Search   string
-	Key      string
-	Category string
-	Status   string
-	Sort     string
-	Desc     bool
+	Search          string
+	Key             string
+	Category        string
+	Status          string
+	SortBy, SortDir string
 }
 
 // Query checks the filter before any call and returns the API's query for it.
@@ -60,7 +59,7 @@ func (f AssetFilter) Query() (client.ComplianceListQuery, error) {
 	if err := enumFilter(q.Filters, "status", f.Status, AssetStatuses); err != nil {
 		return q, err
 	}
-	q.SortBy, q.SortDirection, err = ParseSort(f.Sort, f.Desc)
+	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir)
 	return q, err
 }
 
@@ -246,6 +245,16 @@ func assetInput(a client.ComplianceAsset) AssetInput {
 		Name: a.Name, Category: a.Category, OwnerRole: a.OwnerRole, Location: deref(a.Location),
 		Confidentiality: a.Confidentiality, Integrity: a.Integrity, Availability: a.Availability,
 		Description: deref(a.Description), Status: a.Status, RetiredReason: deref(a.RetiredReason),
+	}
+}
+
+// assetRequest is the stored asset as the API body, as it is: what an import compares the file
+// with.
+func assetRequest(a client.ComplianceAsset) client.ComplianceAssetRequest {
+	return client.ComplianceAssetRequest{
+		Name: a.Name, Category: a.Category, OwnerRole: a.OwnerRole, Location: a.Location,
+		Confidentiality: a.Confidentiality, Integrity: a.Integrity, Availability: a.Availability,
+		Description: a.Description, Status: a.Status, RetiredReason: a.RetiredReason,
 	}
 }
 

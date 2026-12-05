@@ -33,9 +33,8 @@ func NewCmd() *cobra.Command {
 			"against frameworks such as ISO/IEC 27001 with its Statement of Applicability. It belongs to the " +
 			"organization, not to a board, so --board does not apply; --org selects another organization.\n\n" +
 			"Every member may read the score, the controls, the settings and the requirements; only an owner or " +
-			"admin may change the controls, the settings, applicability and the links.\n\n" +
-			"The asset inventory, the risk register and the evidence (asset, risk, evidence) need a server that " +
-			"serves them; until then those commands say they are not available yet.",
+			"admin may change the controls, the settings, applicability, the links, the assets, the risks and the " +
+			"evidence.",
 	}
 	cmd.AddCommand(newShowCmd(), newTrendCmd(), newControlCmd(), newSettingsCmd(),
 		newFrameworkCmd(), newRequirementCmd(), newMappingCmd(), newAssetCmd(), newRiskCmd(), newEvidenceCmd())

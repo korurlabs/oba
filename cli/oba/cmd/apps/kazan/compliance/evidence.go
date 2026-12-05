@@ -26,7 +26,7 @@ func newEvidenceCmd() *cobra.Command {
 	}
 	cmd.AddCommand(newEvidenceListCmd(), newEvidenceGetCmd(), newEvidenceCreateCmd(), newEvidenceUpdateCmd(),
 		newEvidenceDeleteCmd(), newEvidenceLinkCmd(true), newEvidenceLinkCmd(false))
-	return notYetAvailable(cmd)
+	return cmd
 }
 
 func newEvidenceListCmd() *cobra.Command {
@@ -36,7 +36,7 @@ func newEvidenceListCmd() *cobra.Command {
 		Short: "List the evidence",
 		Long: "Lists the evidence items with their controls. --search matches part of the key or the title; --key " +
 			"the one item with exactly that key; --control the items linked to that control, resolved exactly " +
-			"first. --sort takes a field such as key, collected-at or valid-until; --desc reverses it.\n\n" +
+			"first. --sort-by takes a field such as key, collectedAt or validUntil; --sort-dir is ASC or DESC.\n\n" +
 			"  oba kazan compliance evidence list --type pull-request\n" +
 			"  oba kazan compliance evidence list --control KCTL-07 --json",
 		Args: cobra.NoArgs,
@@ -64,8 +64,8 @@ func newEvidenceListCmd() *cobra.Command {
 	fl.StringVar(&f.Key, "key", "", "list the item with exactly this key, such as BW-03, case ignored")
 	fl.StringVar(&f.Type, "type", "", "filter by type: "+strings.Join(compliance.EvidenceTypes, ", "))
 	fl.StringVar(&f.Control, "control", "", "list the items linked to this control, such as KCTL-07")
-	fl.StringVar(&f.Sort, "sort", "", "sort by this field, such as key or collected-at")
-	fl.BoolVar(&f.Desc, "desc", false, "sort in descending order")
+	fl.StringVar(&f.SortBy, "sort-by", "", "sort field, such as key or collected-at")
+	fl.StringVar(&f.SortDir, "sort-dir", "", "sort direction: ASC or DESC")
 	return cmd
 }
 

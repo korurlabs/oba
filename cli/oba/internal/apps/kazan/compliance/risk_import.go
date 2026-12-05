@@ -59,10 +59,11 @@ type RiskRow struct {
 }
 
 // ParseRiskFile reads a risk import file (RFC 4180, Markdown fields quoted and newlines allowed)
-// with the columns of PHASE3_RISK_SPEC section 8.1, assets in place of asset_refs: kalkan_id,
+// with the columns kalkan_id,
 // title, category, owner_role, likelihood, impact, score, treatment, status, residual_level,
-// approval, approved_on, approved_by, acceptance_justification, assets, requirements, optionally
-// vulnerabilities, description and treatment_plan. Lists are ;-separated. It checks the layout
+// approval, approved_on, approved_by, acceptance_justification, assets (or asset_keys),
+// requirements (or requirement_codes), optionally vulnerabilities, description and treatment_plan.
+// Lists are ;-separated. It checks the layout
 // only; ValidateRiskImport checks the values.
 func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 	records, err := readCSV(r, "risk", riskColumns)
@@ -261,11 +262,7 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		var currentRequirements, currentVulnerabilities []string
 		if exists {
 			it.ID = current.ID
-			currentReq, _ := riskInput(current).Request()
-			for _, a := range current.Assets {
-				currentReq.AssetIDs = append(currentReq.AssetIDs, a.ID)
-			}
-			it.Changed = riskChanges(currentReq, req)
+			it.Changed = riskChanges(riskRequest(current), req)
 			it.fieldsChanged = len(it.Changed) > 0
 			for _, r := range current.Requirements {
 				currentRequirements = append(currentRequirements, r.ID)
@@ -395,10 +392,11 @@ func riskChanges(have, want client.ComplianceRiskRequest) []string {
 // the framework once each, and every vulnerability the file names through the exact key filter,
 // and validates rows against them. A framework with no requirements is refused as not found.
 func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (RiskImportPlan, error) {
-	frameworkKey = strings.TrimSpace(frameworkKey)
-	if frameworkKey == "" {
-		return RiskImportPlan{}, errors.New("--framework cannot be empty")
+	requirements, err := frameworkRequirements(c, frameworkKey)
+	if err != nil {
+		return RiskImportPlan{}, err
 	}
+	frameworkKey = strings.TrimSpace(frameworkKey)
 	lookup := c.Unrecorded()
 	settings, err := lookup.GetComplianceSettings()
 	if err != nil {
@@ -411,14 +409,6 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 	allAssets, err := lookup.ListComplianceAssets(client.ComplianceListQuery{})
 	if err != nil {
 		return RiskImportPlan{}, err
-	}
-	requirements, err := lookup.ListComplianceRequirements(client.ComplianceRequirementQuery{FrameworkKey: frameworkKey})
-	if err != nil {
-		return RiskImportPlan{}, err
-	}
-	if len(requirements) == 0 {
-		return RiskImportPlan{}, &client.APIError{Status: http.StatusNotFound, Code: client.CodeComplianceFrameworkNotFound,
-			Message: fmt.Sprintf("framework %s not found", frameworkKey)}
 	}
 	vulns := map[string]client.Vulnerability{}
 	for _, row := range rows {

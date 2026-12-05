@@ -194,8 +194,7 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset, pre
 		item := ImportItem{Line: row.Line, Key: row.Key, Name: req.Name, Changed: []string{}, number: number}
 		if current, ok := byKey[row.Key]; ok {
 			item.ID = current.ID
-			currentReq, _ := assetInput(current).Request()
-			item.Changed = assetChanges(currentReq, req)
+			item.Changed = assetChanges(assetRequest(current), req)
 			item.Action = ActionUnchanged
 			if len(item.Changed) > 0 {
 				item.Action = ActionUpdate

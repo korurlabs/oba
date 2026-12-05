@@ -1,7 +1,6 @@
 package compliance
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -9,24 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/korurlabs/oba-cli/cmd/jsonresult"
-	"github.com/korurlabs/oba-cli/internal/apps/kazan/compliance"
-	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 )
-
-// notYetAvailable wraps the RunE of cmd and its subcommands so that a 501 from the API, which the
-// asset, risk and evidence endpoints answer until the backend serves them, reads as "not available
-// yet" rather than as a bare status.
-func notYetAvailable(cmd *cobra.Command) *cobra.Command {
-	if run := cmd.RunE; run != nil {
-		cmd.RunE = func(c *cobra.Command, args []string) error {
-			return compliance.Unavailable(run(c, args))
-		}
-	}
-	for _, sub := range cmd.Commands() {
-		notYetAvailable(sub)
-	}
-	return cmd
-}
 
 // textOrFile is the value of a text flag, or the content of its file flag (- reads stdin), and
 // whether either was given. Both at once are refused.
@@ -70,71 +52,4 @@ func confirmDelete(cmd *cobra.Command, yes bool, question string) (bool, error) 
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Cancelled.")
 	}
 	return confirmed, nil
-}
-
-// importRun is one import: its plan's number of writes, how to print it, its --json report and
-// how to apply it.
-type importRun struct {
-	what   string
-	writes int
-	print  func()
-	report func(dryRun bool, applied int) any
-	apply  func() (int, error)
-}
-
-// runImport prints the plan, then writes it unless --dry-run or nothing changes, asking first on a
-// terminal unless --yes, as mapping import does.
-func runImport(cmd *cobra.Command, r importRun, dryRun, yes bool) error {
-	out := cmd.OutOrStdout()
-	if !jsonout.Enabled() {
-		r.print()
-	}
-	if dryRun || r.writes == 0 {
-		if !jsonout.Enabled() {
-			if dryRun {
-				_, _ = fmt.Fprintln(out, "Dry run: nothing was changed.")
-			} else {
-				_, _ = fmt.Fprintln(out, "Nothing to change.")
-			}
-		}
-		return jsonresult.SetValue(r.report(dryRun, 0))
-	}
-	if !yes && interactive() {
-		confirmed, err := confirm(cmd, fmt.Sprintf("Write %d %s(s)?", r.writes, r.what))
-		if err != nil {
-			return err
-		}
-		if !confirmed {
-			jsonresult.Nothing()
-			_, _ = fmt.Fprintln(out, "Cancelled.")
-			return nil
-		}
-	}
-	applied, err := r.apply()
-	if err != nil {
-		// The items written before the failure stay written; the report says how many.
-		encoded, encErr := json.Marshal(r.report(false, applied))
-		if encErr != nil {
-			return fmt.Errorf("failed to encode the JSON output: %w", encErr)
-		}
-		if setErr := jsonresult.SetPartial(encoded); setErr != nil {
-			return setErr
-		}
-		return fmt.Errorf("%w (%d %s(s) were written before the failure)", compliance.Unavailable(err), applied, r.what)
-	}
-	if !jsonout.Enabled() {
-		_, _ = fmt.Fprintf(out, "Wrote %d %s(s).\n", applied, r.what)
-	}
-	return jsonresult.SetValue(r.report(false, applied))
-}
-
-// openImport opens an import file for its parser.
-func openImport[T any](path, what string, parse func(*os.File) (T, error)) (T, error) {
-	var zero T
-	f, err := os.Open(path)
-	if err != nil {
-		return zero, fmt.Errorf("failed to open the %s file: %w", what, err)
-	}
-	defer func() { _ = f.Close() }()
-	return parse(f)
 }

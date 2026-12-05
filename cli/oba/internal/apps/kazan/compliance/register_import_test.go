@@ -2,7 +2,6 @@ package compliance
 
 import (
 	"errors"
-	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -291,33 +290,18 @@ func TestValidateRiskImportUsesThePrefixAndTheCreateOrder(t *testing.T) {
 
 func TestParseSort(t *testing.T) {
 	for _, tc := range []struct {
-		in        string
-		desc      bool
-		by, dir   string
-		wantError bool
+		by, dir, wantBy, wantDir string
+		wantError                bool
 	}{
-		{"", false, "", "", false},
-		{"score", true, "score", "desc", false},
-		{"updated-at", false, "updatedAt", "asc", false},
-		{"updatedAt", false, "updatedAt", "asc", false},
-		{"", true, "", "", true},
-		{"a;b", false, "", "", true},
+		{"", "", "", "", false},
+		{"score", "desc", "score", "DESC", false},
+		{" updatedAt ", "ASC", "updatedAt", "ASC", false},
+		{"key", "down", "", "", true},
 	} {
-		by, dir, err := ParseSort(tc.in, tc.desc)
-		if (err != nil) != tc.wantError || by != tc.by || dir != tc.dir {
-			t.Errorf("ParseSort(%q, %v) = %q %q %v", tc.in, tc.desc, by, dir, err)
+		by, dir, err := ParseSort(tc.by, tc.dir)
+		if (err != nil) != tc.wantError || by != tc.wantBy || dir != tc.wantDir {
+			t.Errorf("ParseSort(%q, %q) = %q %q %v", tc.by, tc.dir, by, dir, err)
 		}
-	}
-}
-
-func TestUnavailableNamesA501(t *testing.T) {
-	err := Unavailable(&client.APIError{Status: http.StatusNotImplemented, Message: "Not implemented"})
-	if err == nil || !strings.HasPrefix(err.Error(), "not available yet") || client.ExitCode(err) != 1 {
-		t.Errorf("err = %v", err)
-	}
-	other := &client.APIError{Status: http.StatusNotFound}
-	if Unavailable(other) != other || Unavailable(nil) != nil {
-		t.Error("other errors must pass through")
 	}
 }
 
@@ -353,9 +337,11 @@ func TestEvidenceInputSource(t *testing.T) {
 		!strings.Contains(err.Error(), "a FILE item takes no --source") {
 		t.Errorf("err = %v", err)
 	}
-	if _, err := (EvidenceInput{Title: "Logs", Type: "ticket", Source: id, ValidUntil: "31.03.2027"}).Request(); err == nil ||
-		!strings.Contains(err.Error(), "--valid-until must be a date as YYYY-MM-DD") {
-		t.Errorf("err = %v", err)
+	for _, day := range []string{"31.03.2027", "2026-13-45"} {
+		if _, err := (EvidenceInput{Title: "Logs", Type: "ticket", Source: id, ValidUntil: day}).Request(); err == nil ||
+			!strings.Contains(err.Error(), "--valid-until: invalid date") {
+			t.Errorf("%s: err = %v", day, err)
+		}
 	}
 }
 

@@ -1,6 +1,7 @@
 package compliance
 
 import (
+	"bytes"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
+	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 )
 
 const (
@@ -51,10 +53,10 @@ func writeFile(t *testing.T, name, content string) string {
 
 func TestAssetListSendsFiltersAndSort(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+assetsURL+"?category=THIRD_PARTY_SERVICE&sortBy=updatedAt&sortDirection=desc&status=ACTIVE",
+	api.Respond("GET "+assetsURL+"?category=THIRD_PARTY_SERVICE&sortBy=updatedAt&sortDirection=DESC&status=ACTIVE",
 		http.StatusOK, data(bm04JSON))
 	out, _, err := runCLI(t, "", "kazan", "compliance", "asset", "list", "--category", "third-party service",
-		"--status", "active", "--sort", "updated-at", "--desc")
+		"--status", "active", "--sort-by", "updatedAt", "--sort-dir", "desc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,15 +91,6 @@ func TestAssetGetMissingKeyExits2(t *testing.T) {
 	api.Respond("GET "+assetsURL+"?key=BM-3", http.StatusOK, data())
 	_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "get", "BM-3")
 	if err == nil || client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "such as BM-03") {
-		t.Errorf("err = %v", err)
-	}
-}
-
-func TestNotImplementedReadsAsNotAvailableYet(t *testing.T) {
-	api := newAPI(t)
-	api.Respond("GET "+risksURL, http.StatusNotImplemented, `{"error":{"code":"GEN_501","message":"Not implemented"}}`)
-	_, _, err := runCLI(t, "", "kazan", "compliance", "risk", "list")
-	if err == nil || !strings.HasPrefix(err.Error(), "not available yet") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -306,4 +299,51 @@ func TestEvidenceListResolvesTheControl(t *testing.T) {
 	if !strings.Contains(out, "BW-01  FILE  2026-12-05  -            -         Logs outside the cluster") {
 		t.Errorf("out =\n%s", out)
 	}
+}
+
+func TestRiskListRequirementNeedsAKnownFramework(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+requirementsURL+"?frameworkKey=NIS2", http.StatusOK, data())
+	_, _, err := runCLI(t, "", "kazan", "compliance", "risk", "list", "--requirement", "A.8.13", "--framework", "NIS2")
+	if err == nil || client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "framework NIS2 not found") {
+		t.Errorf("err = %v", err)
+	}
+	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
+	api.Respond("GET "+risksURL+"?requirementId="+idA813, http.StatusOK, data(rsk01JSON))
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "risk", "list", "--requirement", "a.8.13"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRiskLinkReportsWhatWasWrittenBeforeAFailure(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+risksURL+"?key=RSK-01", http.StatusOK, data(rsk01JSON))
+	api.Respond("GET "+assetsURL+"?key=BM-04", http.StatusOK, data(bm04JSON))
+	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
+	api.Respond("PUT "+risksURL+"/"+idRSK01+"/assets", http.StatusOK, `{"data":`+rsk01JSON+`}`)
+	api.Respond("PUT "+risksURL+"/"+idRSK01+"/requirements", http.StatusInternalServerError,
+		`{"error":{"code":"GEN_500","message":"boom"}}`)
+	out, err := runJSONResult(t, "kazan", "compliance", "risk", "link", "RSK-01", "--asset", "BM-04", "--requirement", "A.8.13")
+	if err == nil || !strings.Contains(err.Error(), "assets BM-04 were written before the failure") {
+		t.Errorf("err = %v", err)
+	}
+	if !strings.Contains(out, `"key": "RSK-01"`) {
+		t.Errorf("partial json = %s", out)
+	}
+}
+
+// runJSONResult runs the command with --json and returns the error and what it would print,
+// which a failed run prints only when it kept a partial result.
+func runJSONResult(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	var buf bytes.Buffer
+	jsonout.Start(&buf)
+	t.Cleanup(jsonout.Stop)
+	_, _, runErr := runCLI(t, "", args...)
+	if runErr == nil || jsonout.KeptOnFailure() {
+		if err := jsonout.Flush(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return buf.String(), runErr
 }

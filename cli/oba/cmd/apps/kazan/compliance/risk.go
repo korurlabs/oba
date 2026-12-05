@@ -29,7 +29,7 @@ func newRiskCmd() *cobra.Command {
 	}
 	cmd.AddCommand(newRiskListCmd(), newRiskGetCmd(), newRiskCreateCmd(), newRiskUpdateCmd(), newRiskDeleteCmd(),
 		newRiskLinkCmd(true), newRiskLinkCmd(false), newRiskImportCmd())
-	return notYetAvailable(cmd)
+	return cmd
 }
 
 func newRiskListCmd() *cobra.Command {
@@ -40,11 +40,11 @@ func newRiskListCmd() *cobra.Command {
 		Long: "Lists the risks, by default the highest score first. The filters combine: --search matches part of " +
 			"the key, the title or the category; --key the one risk with exactly that key; --owner a role exactly, " +
 			"case ignored; --asset, --requirement and --vulnerability the risks linked to that asset, requirement " +
-			"or vulnerability, each resolved exactly first. --sort takes key, title, score, likelihood, impact, " +
-			"status, treatment or updated-at; --desc reverses it.\n\n" +
+			"or vulnerability, each resolved exactly first. --sort-by takes key, title, score, likelihood, " +
+			"impact, status, treatment or updatedAt; --sort-dir is ASC or DESC. --requirement is a code of --framework.\n\n" +
 			"  oba kazan compliance risk list --level critical\n" +
 			"  oba kazan compliance risk list --asset BM-03 --status open\n" +
-			"  oba kazan compliance risk list --requirement A.8.13 --sort key --json",
+			"  oba kazan compliance risk list --requirement A.8.13 --sort-by key --sort-dir ASC --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := f.Check(); err != nil {
@@ -76,8 +76,9 @@ func newRiskListCmd() *cobra.Command {
 	fl.StringVar(&f.Asset, "asset", "", "list the risks on this asset, such as BM-03")
 	fl.StringVar(&f.Requirement, "requirement", "", "list the risks linked to this requirement, such as A.8.13")
 	fl.StringVar(&f.Vulnerability, "vulnerability", "", "list the risks linked to this vulnerability, such as KVE-03")
-	fl.StringVar(&f.Sort, "sort", "", "sort by this field, such as score, key or updated-at")
-	fl.BoolVar(&f.Desc, "desc", false, "sort in descending order")
+	fl.StringVar(&f.Framework, "framework", compliance.DefaultFrameworkKey, "key of the framework the --requirement code belongs to")
+	fl.StringVar(&f.SortBy, "sort-by", "", "sort field, such as score, key or updated-at")
+	fl.StringVar(&f.SortDir, "sort-dir", "", "sort direction: ASC or DESC")
 	return cmd
 }
 
@@ -316,7 +317,14 @@ func newRiskLinkCmd(add bool) *cobra.Command {
 			}
 			res, err := compliance.LinkRisk(c, args[0], l, add)
 			if err != nil {
-				return err
+				if !res.Changed {
+					return err
+				}
+				// The links written before the failure stay written; the result says which.
+				if setErr := jsonresult.SetPartial(res.Risk.Raw); setErr != nil {
+					return setErr
+				}
+				return fmt.Errorf("%w (%s were written before the failure)", err, res.Written())
 			}
 			if err := jsonresult.Set(res.Risk.Raw); err != nil {
 				return err

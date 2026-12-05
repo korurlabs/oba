@@ -26,7 +26,7 @@ func newAssetCmd() *cobra.Command {
 	}
 	cmd.AddCommand(newAssetListCmd(), newAssetGetCmd(), newAssetCreateCmd(), newAssetUpdateCmd(),
 		newAssetDeleteCmd(), newAssetImportCmd())
-	return notYetAvailable(cmd)
+	return cmd
 }
 
 func newAssetListCmd() *cobra.Command {
@@ -36,9 +36,9 @@ func newAssetListCmd() *cobra.Command {
 		Short: "List the assets",
 		Long: "Lists the assets with their C/I/A and criticality. --search matches part of the key or the name, " +
 			"case ignored; --key lists the one asset with exactly that key, or none. --sort takes a field such as " +
-			"key, name or updated-at; --desc reverses it.\n\n" +
+			"key, name or updatedAt; --sort-dir is ASC or DESC.\n\n" +
 			"  oba kazan compliance asset list --status active\n" +
-			"  oba kazan compliance asset list --category software --sort name\n" +
+			"  oba kazan compliance asset list --category software --sort-by name\n" +
 			"  oba kazan compliance asset list --key BM-03 --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -62,8 +62,8 @@ func newAssetListCmd() *cobra.Command {
 	fl.StringVar(&f.Key, "key", "", "list the asset with exactly this key, such as BM-03, case ignored")
 	fl.StringVar(&f.Category, "category", "", "filter by category: "+strings.Join(compliance.AssetCategories, ", "))
 	fl.StringVar(&f.Status, "status", "", "filter by status: "+strings.Join(compliance.AssetStatuses, ", "))
-	fl.StringVar(&f.Sort, "sort", "", "sort by this field, such as key, name or updated-at")
-	fl.BoolVar(&f.Desc, "desc", false, "sort in descending order")
+	fl.StringVar(&f.SortBy, "sort-by", "", "sort field, such as key, name or updated-at")
+	fl.StringVar(&f.SortDir, "sort-dir", "", "sort direction: ASC or DESC")
 	return cmd
 }
 
@@ -167,7 +167,7 @@ func newAssetUpdateCmd() *cobra.Command {
 		Long: "Reads the asset, lays the given fields over it and sends every field in one PUT, so the others keep " +
 			"their values. --location \"\" and --description \"\" clear them. --status active clears the retirement " +
 			"reason.\n\n" + assetRefHelp + "\n\n" +
-			"  oba kazan compliance asset update BM-20 --status retired --retired-reason \"Outline was removed (CP-06)\"\n" +
+			"  oba kazan compliance asset update BM-20 --status retired --retired-reason \"Outline was removed\"\n" +
 			"  oba kazan compliance asset update BM-03 --availability medium",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

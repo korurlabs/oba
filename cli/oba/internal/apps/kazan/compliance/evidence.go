@@ -38,8 +38,7 @@ func ResolveEvidence(c *client.Client, arg string) (client.ComplianceEvidence, e
 // Control is a control key, resolved exactly to the id the API filters by.
 type EvidenceFilter struct {
 	Search, Key, Type, Control string
-	Sort                       string
-	Desc                       bool
+	SortBy, SortDir            string
 }
 
 func (f EvidenceFilter) query() (client.ComplianceListQuery, error) {
@@ -55,7 +54,7 @@ func (f EvidenceFilter) query() (client.ComplianceListQuery, error) {
 	if err := enumFilter(q.Filters, "type", f.Type, EvidenceTypes); err != nil {
 		return q, err
 	}
-	q.SortBy, q.SortDirection, err = ParseSort(f.Sort, f.Desc)
+	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir)
 	return q, err
 }
 
@@ -194,12 +193,11 @@ func (in EvidenceInput) Request() (client.ComplianceEvidenceRequest, error) {
 		problems = append(problems, fmt.Sprintf("type %s needs --source with the id of the %s", req.Type,
 			strings.ToLower(strings.ReplaceAll(req.Type, "_", " "))))
 	}
-	collected, err := ParseDate("--collected-at", in.CollectedAt)
+	var err error
+	req.CollectedAt, err = optionalDate("--collected-at", in.CollectedAt)
 	add(err)
-	req.CollectedAt = optionalTrimmed(collected)
-	valid, err := ParseDate("--valid-until", in.ValidUntil)
+	req.ValidUntil, err = optionalDate("--valid-until", in.ValidUntil)
 	add(err)
-	req.ValidUntil = optionalTrimmed(valid)
 	if len(problems) > 0 {
 		return client.ComplianceEvidenceRequest{}, errors.New(strings.Join(problems, "; "))
 	}

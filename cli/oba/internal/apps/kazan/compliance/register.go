@@ -1,14 +1,12 @@
 package compliance
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
-	"regexp"
 	"strings"
-	"unicode"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
+	"github.com/korurlabs/oba-cli/internal/dojo/dates"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 	"github.com/korurlabs/oba-cli/internal/dojo/userinput"
 )
@@ -27,7 +25,6 @@ var (
 	RiskLevels     = []string{"LOW", "MEDIUM", "HIGH", "CRITICAL"}
 	EvidenceTypes  = []string{"PULL_REQUEST", "TICKET", "BACKUP_RUN", "FILE"}
 	sortDirections = []string{"ASC", "DESC"}
-	datePattern    = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 )
 
 // The limits of the asset, risk and evidence fields, checked before any call.
@@ -44,72 +41,34 @@ const (
 	maxDescriptionLength = 20000
 )
 
-// NotAvailableError is a 501 from the API: the server knows the endpoint but does not serve it
-// yet. Its message says so instead of the bare status.
-type NotAvailableError struct {
-	Err *client.APIError
-}
-
-func (e *NotAvailableError) Error() string {
-	return "not available yet: this Oba server does not serve assets, risks and evidence yet (HTTP 501 Not " +
-		"Implemented); they arrive with a later backend release"
-}
-
-func (e *NotAvailableError) Unwrap() error { return e.Err }
-
-// Unavailable turns a 501 from the API into a NotAvailableError and returns any other error as it
-// is.
-func Unavailable(err error) error {
-	var apiErr *client.APIError
-	if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotImplemented {
-		return &NotAvailableError{Err: apiErr}
-	}
-	return err
-}
-
-// ParseSort reads a --sort value, such as score, updated-at or updatedAt, as the API's sortBy, and
-// --desc as its direction. An empty sort sends neither, so the API's default order applies.
-func ParseSort(sortBy string, desc bool) (string, string, error) {
+// ParseSort checks the --sort-by and --sort-dir values: the field is sent as given, such as score
+// or updatedAt, and the direction is ASC or DESC, case ignored. Empty values are not sent, so the
+// API's default order applies.
+func ParseSort(sortBy, sortDir string) (string, string, error) {
 	sortBy = strings.TrimSpace(sortBy)
-	if sortBy == "" {
-		if desc {
-			return "", "", errors.New("--desc needs --sort")
-		}
-		return "", "", nil
+	if err := checkLength("--sort-by", sortBy, maxSearchLen); err != nil {
+		return "", "", err
 	}
-	var b strings.Builder
-	upper := false
-	for _, r := range sortBy {
-		switch {
-		case r == '-' || r == '_' || r == ' ':
-			upper = true
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			if upper {
-				r = unicode.ToUpper(r)
-				upper = false
-			}
-			b.WriteRune(r)
-		default:
-			return "", "", fmt.Errorf("invalid --sort %q: use a field name, such as key or updated-at", sortBy)
-		}
+	if strings.TrimSpace(sortDir) == "" {
+		return sortBy, "", nil
 	}
-	direction := "asc"
-	if desc {
-		direction = "desc"
+	dir, err := parseEnum("sort-dir", sortDir, sortDirections)
+	if err != nil {
+		return "", "", err
 	}
-	return b.String(), direction, nil
+	return sortBy, dir, nil
 }
 
-// ParseDate checks a YYYY-MM-DD date; empty stays empty.
-func ParseDate(flag, value string) (string, error) {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return "", nil
+// optionalDate checks a calendar day typed as YYYY-MM-DD with dates.ToAPIDate; empty stays empty.
+func optionalDate(flag, value string) (*string, error) {
+	if strings.TrimSpace(value) == "" {
+		return nil, nil
 	}
-	if !datePattern.MatchString(value) {
-		return "", fmt.Errorf("%s must be a date as YYYY-MM-DD, got %q", flag, value)
+	day, err := dates.ToAPIDate(value)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", flag, err)
 	}
-	return value, nil
+	return &day, nil
 }
 
 // keyed reads the id and the key of an item of one of the compliance lists.

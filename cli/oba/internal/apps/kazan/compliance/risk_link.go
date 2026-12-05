@@ -31,14 +31,16 @@ func (l RiskLinks) Check() error {
 	return nil
 }
 
-// LinkResult is what risk link or unlink changed: the keys or codes per kind, and the risk after
-// the last write. Risk is the zero value when nothing changed.
+// LinkResult is what risk link or unlink changed: the keys or codes per kind, the risk after the
+// last write (the stored risk when nothing changed) and the kinds written. When a later write
+// fails, Changed tells whether an earlier one went through, and Written names what it wrote.
 type LinkResult struct {
 	Assets          []string
 	Requirements    []string
 	Vulnerabilities []string
 	Risk            client.ComplianceRisk
 	Changed         bool
+	written         []string
 }
 
 // newLinks is the link set after adding or removing ids: current in its order, then the added ones.
@@ -114,7 +116,7 @@ func LinkRisk(c *client.Client, arg string, l RiskLinks, add bool) (LinkResult, 
 	requirementsChanged := false
 	framework := strings.TrimSpace(l.Framework)
 	if len(l.Requirements) > 0 {
-		catalogue, err := c.Unrecorded().ListComplianceRequirements(client.ComplianceRequirementQuery{FrameworkKey: framework})
+		catalogue, err := frameworkRequirements(c, framework)
 		if err != nil {
 			return LinkResult{}, err
 		}
@@ -165,25 +167,33 @@ func LinkRisk(c *client.Client, arg string, l RiskLinks, add bool) (LinkResult, 
 		}
 	}
 
-	if assetsChanged {
-		if res.Risk, err = c.SetComplianceRiskAssets(risk.ID, client.ComplianceRiskAssetsRequest{AssetIDs: assetIDs}); err != nil {
-			return LinkResult{}, err
-		}
+	wrote := func(updated client.ComplianceRisk, label string, keys []string) {
+		res.Risk = updated
 		res.Changed = true
+		res.written = append(res.written, label+" "+strings.Join(keys, ", "))
+	}
+	if assetsChanged {
+		updated, err := c.SetComplianceRiskAssets(risk.ID, client.ComplianceRiskAssetsRequest{AssetIDs: assetIDs})
+		if err != nil {
+			return res, err
+		}
+		wrote(updated, "assets", res.Assets)
 	}
 	if requirementsChanged {
-		if res.Risk, err = c.SetComplianceRiskRequirements(risk.ID, client.ComplianceControlRequirementsRequest{
-			FrameworkKey: framework, RequirementIDs: requirementIDs}); err != nil {
+		updated, err := c.SetComplianceRiskRequirements(risk.ID, client.ComplianceControlRequirementsRequest{
+			FrameworkKey: framework, RequirementIDs: requirementIDs})
+		if err != nil {
 			return res, err
 		}
-		res.Changed = true
+		wrote(updated, "requirements", res.Requirements)
 	}
 	if vulnerabilitiesChanged {
-		if res.Risk, err = c.SetComplianceRiskVulnerabilities(risk.ID, client.ComplianceRiskVulnerabilitiesRequest{
-			VulnerabilityIDs: vulnerabilityIDs}); err != nil {
+		updated, err := c.SetComplianceRiskVulnerabilities(risk.ID, client.ComplianceRiskVulnerabilitiesRequest{
+			VulnerabilityIDs: vulnerabilityIDs})
+		if err != nil {
 			return res, err
 		}
-		res.Changed = true
+		wrote(updated, "vulnerabilities", res.Vulnerabilities)
 	}
 	if !res.Changed {
 		res.Risk = risk
@@ -203,6 +213,11 @@ func (r LinkResult) Summary() string {
 		}
 	}
 	return guardrail.OneLine(strings.Join(parts, "; "))
+}
+
+// Written describes the links written before a failure, such as "assets BM-03".
+func (r LinkResult) Written() string {
+	return guardrail.OneLine(strings.Join(r.written, "; "))
 }
 
 func upper(values []string) []string {
