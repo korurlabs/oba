@@ -14,7 +14,7 @@ import java.util.Base64;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.connect.azure.client.AzureResourceManagerClient;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;

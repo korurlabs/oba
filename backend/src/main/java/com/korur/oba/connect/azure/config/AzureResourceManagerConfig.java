@@ -2,7 +2,7 @@ package com.korur.oba.connect.azure.config;
 
 // 1. Framework-level
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
-import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
+import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -65,7 +65,7 @@ public class AzureResourceManagerConfig {
     }
 
     private RestClient armRestClient(RestClient.Builder restClientBuilder) {
-        ClientHttpRequestFactorySettings settings = ClientHttpRequestFactorySettings.defaults()
+        HttpClientSettings settings = HttpClientSettings.defaults()
                 .withConnectTimeout(AzureResourceManagerConstant.CONNECT_TIMEOUT)
                 .withReadTimeout(AzureResourceManagerConstant.READ_TIMEOUT);
         return restClientBuilder
