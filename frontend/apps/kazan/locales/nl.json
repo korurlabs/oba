@@ -1804,6 +1804,7 @@
       "empty": "Nog geen eisen",
       "emptyFiltered": "Geen eisen voldoen aan deze filters",
       "noControls": "Geen gekoppelde control",
+      "decidedBy": "Ingesteld door {name}",
       "editApplicability": "Toepasselijkheid van {code} wijzigen",
       "columns": {
         "code": "Code",
@@ -1861,7 +1862,8 @@
         "justificationRequired": "Geef aan waarom deze eis niet van toepassing is.",
         "justificationTooLong": "Gebruik maximaal 2000 tekens.",
         "notFound": "Deze eis bestaat niet meer.",
-        "notAllowed": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen."
+        "notAllowed": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen.",
+        "invalid": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw."
       },
       "toast": {
         "saved": "Toepasselijkheid opgeslagen",

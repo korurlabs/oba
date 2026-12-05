@@ -75,6 +75,7 @@ describe("applicabilityErrorKey", () => {
     ["KAZ_NOT_024", "notFound"],
     ["KAZ_VAL_067", "justificationRequired"],
     ["ORG_SEC_003", "notAllowed"],
+    ["GEN_VAL_001", "invalid"],
   ])("%s maps to %s", (code, key) => {
     expect(applicabilityErrorKey(new ApiError("refused", { code }))).toBe(key as "notFound");
   });

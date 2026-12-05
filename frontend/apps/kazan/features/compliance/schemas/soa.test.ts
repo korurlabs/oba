@@ -31,23 +31,49 @@ describe("applicability form schema", () => {
 });
 
 describe("Statement of Applicability responses", () => {
-  test("a requirement row and a framework parse as the server sends them", () => {
+  // The example row of PHASE2_API.md.
+  const apiRow = {
+    id: "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+    key: "ISO27001:2022/A.8.13",
+    frameworkKey: "ISO27001:2022",
+    code: "A.8.13",
+    title: "Information backup",
+    theme: "TECHNOLOGICAL",
+    sortOrder: 72,
+    applicable: true,
+    justification: null,
+    applicabilityUpdatedAt: null,
+    applicabilityUpdatedById: null,
+    applicabilityUpdatedByFirstName: null,
+    applicabilityUpdatedByLastName: null,
+    status: "PARTIAL",
+    controls: [
+      { id: "6f7a", key: "KCTL-51", name: "Immutable database backups", outcome: "PASS" },
+      { id: "7a8b", key: "KCTL-52", name: "Restore drill", outcome: "TODO" },
+    ],
+  };
+
+  test("a requirement row parses as the contract shows it, also with a decision and no theme", () => {
+    expect(complianceRequirementSchema.safeParse(apiRow).success).toBe(true);
     expect(
       complianceRequirementSchema.safeParse({
-        id: "r-1",
-        key: "ISO27001:2022/A.8.13",
-        frameworkKey: "ISO27001:2022",
-        code: "A.8.13",
-        title: "Information backup",
-        theme: "TECHNOLOGICAL",
-        sortOrder: 80,
-        applicable: true,
-        justification: null,
-        applicabilityUpdatedAt: null,
-        status: "MET",
-        controls: [{ id: "c-1", key: "KCTL-51", name: "Backups", outcome: "PASS" }],
+        ...apiRow,
+        theme: null,
+        applicable: false,
+        justification: "No physical premises",
+        applicabilityUpdatedAt: "2026-12-06T09:00:00Z",
+        applicabilityUpdatedById: "u-1",
+        applicabilityUpdatedByFirstName: "Ayla",
+        applicabilityUpdatedByLastName: "Demir",
+        status: "NOT_APPLICABLE",
       }).success
     ).toBe(true);
+    expect(complianceRequirementSchema.safeParse({ ...apiRow, theme: "OTHER" }).success).toBe(
+      false
+    );
+  });
+
+  test("a framework parses as the server sends it", () => {
     expect(
       complianceFrameworkSchema.safeParse({
         id: "f-1",

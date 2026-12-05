@@ -15,6 +15,24 @@ export function controlSearchHref(controlKey: string): string {
   return `/compliance/controls?search=${encodeURIComponent(controlKey)}`;
 }
 
+/** Shown for a missing value, such as the theme of a framework without themes. */
+const NO_VALUE = "–";
+
+/**
+ * The name of whoever last set the requirement's applicability, or null
+ * without a decision or once that user is deleted.
+ */
+export function applicabilityDeciderName(requirement: ComplianceRequirement): string | null {
+  const name = [
+    requirement.applicabilityUpdatedByFirstName,
+    requirement.applicabilityUpdatedByLastName,
+  ]
+    .filter((part): part is string => !!part && part.trim() !== "")
+    .join(" ")
+    .trim();
+  return name === "" ? null : name;
+}
+
 interface RequirementColumnsOptions {
   /** True for an organization OWNER or ADMIN, the only roles the server lets set applicability. */
   canManage: boolean;
@@ -65,7 +83,9 @@ export function useRequirementColumns({
         size: 140,
         enableSorting: false,
         cell: ({ row }) => (
-          <span className="text-muted-foreground text-sm">{t(`themes.${row.original.theme}`)}</span>
+          <span className="text-muted-foreground text-sm">
+            {row.original.theme ? t(`themes.${row.original.theme}`) : NO_VALUE}
+          </span>
         ),
       },
       {
@@ -76,6 +96,7 @@ export function useRequirementColumns({
         enableSorting: false,
         cell: ({ row }) => {
           const requirement = row.original;
+          const decidedBy = applicabilityDeciderName(requirement);
           return (
             <div className="flex min-w-0 flex-col items-start gap-1 py-1">
               <span
@@ -89,6 +110,11 @@ export function useRequirementColumns({
               {requirement.justification && (
                 <span className="text-muted-foreground line-clamp-2 text-xs break-words whitespace-pre-line">
                   {requirement.justification}
+                </span>
+              )}
+              {decidedBy && (
+                <span className="text-muted-foreground text-xs">
+                  {t("decidedBy", { name: decidedBy })}
                 </span>
               )}
             </div>

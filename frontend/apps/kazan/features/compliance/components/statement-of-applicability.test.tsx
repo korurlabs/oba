@@ -29,6 +29,9 @@ function makeRequirement(
     applicable: true,
     justification: null,
     applicabilityUpdatedAt: null,
+    applicabilityUpdatedById: null,
+    applicabilityUpdatedByFirstName: null,
+    applicabilityUpdatedByLastName: null,
     status: "MET",
     controls: [],
     ...overrides,
@@ -141,8 +144,13 @@ beforeEach(() => {
       theme: "PHYSICAL",
       applicable: false,
       justification: "Fully remote, no offices",
+      applicabilityUpdatedAt: "2026-12-06T09:00:00Z",
+      applicabilityUpdatedById: "u-1",
+      applicabilityUpdatedByFirstName: "Ayla",
+      applicabilityUpdatedByLastName: "Demir",
       status: "NOT_APPLICABLE",
     }),
+    makeRequirement("X.1", "A requirement without a theme", { theme: null }),
   ];
   requirementsState = { isPending: false, isError: false };
   frameworks = [makeFramework()];
@@ -160,6 +168,9 @@ describe("StatementOfApplicability rows", () => {
     expect(html).toContain(soa.applicable.yes);
     expect(html).toContain(soa.applicable.no);
     expect(html).toContain("Fully remote, no offices");
+    expect(html).toContain("Set by Ayla Demir");
+    expect(html.match(/Set by/g)).toHaveLength(1);
+    expect(html).toContain("A requirement without a theme");
     expect(html).toContain('href="/compliance/controls?search=KCTL-51"');
     expect(html).toContain(soa.statuses.MET);
     expect(html).toContain(soa.noControls);

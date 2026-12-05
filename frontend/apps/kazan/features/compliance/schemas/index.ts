@@ -41,6 +41,8 @@ export const APPLICABILITY_ERROR_CODES = {
   justificationRequired: "KAZ_VAL_067",
   /** The member is not an organization admin (403). */
   notAllowed: "ORG_SEC_003",
+  /** A field broke a limit the form did not catch (422). */
+  invalid: "GEN_VAL_001",
 } as const;
 
 // ── Enum Schemas ────────────────────────────────────────────────────
@@ -326,8 +328,10 @@ export const requirementControlSchema = z.object({
 
 /**
  * One row of the Statement of Applicability. Without an applicability
- * decision the requirement is applicable, with no justification and a null
- * `applicabilityUpdatedAt`. Titles are ISO's short English titles.
+ * decision the requirement is applicable, with no justification and null
+ * `applicabilityUpdated*` fields; the user fields are also null once the
+ * user who decided is deleted. `theme` is null for a framework without
+ * themes. Titles are ISO's short English titles.
  */
 export const complianceRequirementSchema = z.object({
   id: z.string(),
@@ -335,11 +339,14 @@ export const complianceRequirementSchema = z.object({
   frameworkKey: z.string(),
   code: z.string(),
   title: z.string(),
-  theme: ComplianceRequirementThemeSchema,
+  theme: ComplianceRequirementThemeSchema.nullable(),
   sortOrder: z.number().int(),
   applicable: z.boolean(),
   justification: z.string().nullable(),
   applicabilityUpdatedAt: instantSchema.nullable(),
+  applicabilityUpdatedById: z.string().nullable(),
+  applicabilityUpdatedByFirstName: z.string().nullable(),
+  applicabilityUpdatedByLastName: z.string().nullable(),
   status: ComplianceRequirementStatusSchema,
   controls: z.array(requirementControlSchema),
 });

@@ -1804,6 +1804,7 @@
       "empty": "No requirements yet",
       "emptyFiltered": "No requirements match these filters",
       "noControls": "No linked control",
+      "decidedBy": "Set by {name}",
       "editApplicability": "Change applicability of {code}",
       "columns": {
         "code": "Code",
@@ -1861,7 +1862,8 @@
         "justificationRequired": "Enter why this requirement does not apply.",
         "justificationTooLong": "Use at most 2000 characters.",
         "notFound": "This requirement no longer exists.",
-        "notAllowed": "Only organization admins can change applicability."
+        "notAllowed": "Only organization admins can change applicability.",
+        "invalid": "Some fields are not valid. Check them and try again."
       },
       "toast": {
         "saved": "Applicability saved",

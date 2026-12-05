@@ -1804,6 +1804,7 @@
       "empty": "Henüz gereksinim yok",
       "emptyFiltered": "Bu filtrelere uyan gereksinim yok",
       "noControls": "Bağlı kontrol yok",
+      "decidedBy": "{name} tarafından belirlendi",
       "editApplicability": "{code} uygulanabilirliğini değiştir",
       "columns": {
         "code": "Kod",
@@ -1861,7 +1862,8 @@
         "justificationRequired": "Bu gereksinimin neden uygulanmadığını yazın.",
         "justificationTooLong": "En fazla 2000 karakter kullanın.",
         "notFound": "Bu gereksinim artık mevcut değil.",
-        "notAllowed": "Uygulanabilirliği yalnızca organizasyon yöneticileri değiştirebilir."
+        "notAllowed": "Uygulanabilirliği yalnızca organizasyon yöneticileri değiştirebilir.",
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin."
       },
       "toast": {
         "saved": "Uygulanabilirlik kaydedildi",
