@@ -2,9 +2,7 @@ package com.korur.oba.apps.otak.outreach.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,7 +30,6 @@ import com.korur.oba.apps.otak.mail.service.MailQueryService;
 import com.korur.oba.apps.otak.mailsender.dto.response.MailSenderListResponse;
 import com.korur.oba.apps.otak.mailsender.service.MailSenderQueryService;
 import com.korur.oba.apps.otak.mailsender.validator.MailSenderValidator;
-import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachQueryRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachContactResponse;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachDetailResponse;
@@ -45,6 +42,7 @@ import com.korur.oba.apps.otak.outreach.service.OutreachQueryService;
 import com.korur.oba.apps.otak.outreach.specification.OutreachSpecification;
 import com.korur.oba.apps.otak.outreach.validator.OutreachValidator;
 import com.korur.oba.apps.otak.relation.service.RelationQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -80,14 +78,6 @@ public class OutreachQueryServiceImpl implements OutreachQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(OutreachQueryServiceImpl.class);
 
-    /**
-     * Order of the outreach list: newest first, with the id as tie-breaker. A fixed order
-     * keeps pages stable when two outreaches share a creation time, and keeps arbitrary
-     * sortBy values of the request from reaching the query.
-     */
-    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, OutreachConstant.FIELD_CREATED_AT)
-            .and(Sort.by(Sort.Direction.DESC, OutreachConstant.FIELD_ID));
-
     private final OutreachRepository outreachRepository;
     private final OutreachMapper outreachMapper;
     private final OutreachValidator outreachValidator;
@@ -98,6 +88,7 @@ public class OutreachQueryServiceImpl implements OutreachQueryService {
     private final MailSenderValidator mailSenderValidator;
     private final MailQueryService mailQueryService;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     /**
      * Lists one page of the organization's outreaches.
@@ -125,8 +116,7 @@ public class OutreachQueryServiceImpl implements OutreachQueryService {
             relationQueryService.getEntity(organizationId, request.getRelationId());
         }
 
-        // The request counts pages from 1, Spring Data from 0.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(), NEWEST_FIRST);
+        Pageable pageable = sortResolver.toPageable(request);
         Page<Outreach> page = outreachRepository.findAll(OutreachSpecification.filterBy(organizationId, request),
                 pageable);
 

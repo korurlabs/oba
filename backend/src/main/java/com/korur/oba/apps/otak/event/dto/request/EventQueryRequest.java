@@ -1,6 +1,7 @@
 package com.korur.oba.apps.otak.event.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,6 +15,7 @@ import java.time.LocalDate;
 
 // 4. Internal
 import com.korur.oba.apps.otak.event.constant.EventConstant;
+import com.korur.oba.apps.otak.event.entity.Event;
 import com.korur.oba.apps.otak.event.enums.EventPeriod;
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
 import com.korur.oba.dojo.dto.QueryRequest;
@@ -42,4 +44,32 @@ public class EventQueryRequest extends QueryRequest {
     @NullOrNotBlank(message = EventConstant.SEARCH_BLANK_MESSAGE)
     @Size(max = EventConstant.SEARCH_MAX_LENGTH, message = EventConstant.SEARCH_SIZE_MESSAGE)
     private String search;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Event.class;
+    }
+
+    /**
+     * Upcoming events soonest first, then by name; past and all events most recent start first. The
+     * id is the tie-breaker of both.
+     */
+    @Override
+    protected Sort defaultSort() {
+        if (period == EventPeriod.UPCOMING) {
+            return Sort.by(Sort.Direction.ASC, EventConstant.FIELD_START_DATE)
+                    .and(Sort.by(Sort.Direction.ASC, EventConstant.FIELD_NAME))
+                    .and(Sort.by(Sort.Direction.ASC, EventConstant.FIELD_ID));
+        }
+        return Sort.by(Sort.Direction.DESC, EventConstant.FIELD_START_DATE)
+                .and(Sort.by(Sort.Direction.DESC, EventConstant.FIELD_ID));
+    }
+
+    /**
+     * The list keeps the order of its period, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }

@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -76,8 +77,8 @@ import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 public class LessonQueryServiceImpl implements LessonQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(LessonQueryServiceImpl.class);
-    // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-    // values from reaching the query.
+    // The fixed order of the CLI delivery, whose request is not a query request; the web list takes
+    // the same order from LessonQueryRequest. The id is the tie-breaker, so pages stay stable.
     private static final Sort NEWEST_FIRST =
             Sort.by(Sort.Direction.DESC, LessonConstant.FIELD_CREATED_AT).and(Sort.by(Sort.Direction.DESC, LessonConstant.FIELD_ID));
 
@@ -89,6 +90,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     private final LessonDeliveryRateLimiter lessonDeliveryRateLimiter;
     private final LessonMapper lessonMapper;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     /**
      * A page of the web list, above all one with a search, passes over the lessons of the
@@ -101,7 +103,8 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         lessonRepository.limitStatementTime(LessonConstant.DELIVERY_STATEMENT_TIMEOUT);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.LISTING_LESSONS, organizationId, request);
 
-        Pageable pageable = newestFirst(organizationId, request.getPage(), request.getAmount(), LessonConstant.LIST_MAX_AMOUNT);
+        Pageable pageable = checkedPage(organizationId, request.getPage(), request.getAmount(),
+                LessonConstant.LIST_MAX_AMOUNT, sortResolver.toSort(request));
         Page<Lesson> lessons = lessonRepository.findAll(LessonSpecification.filterBy(organizationId, request), pageable);
 
         // The names, the sessions and the role come once for the whole page instead of once per lesson.
@@ -210,7 +213,8 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         Instant seenAt = parseSince(principal, request.getSince());
         boolean paged = request.getPage() != null;
         int page = paged ? request.getPage() : LessonConstant.DELIVERY_FIRST_PAGE;
-        Pageable pageable = newestFirst(organizationId, page, request.getAmount(), LessonConstant.DELIVERY_MAX_AMOUNT);
+        Pageable pageable = checkedPage(organizationId, page, request.getAmount(), LessonConstant.DELIVERY_MAX_AMOUNT,
+                NEWEST_FIRST);
         Optional<RepositoryResponse> repository = findCheckoutRepository(organizationId, request.getRemoteUrl());
         UUID repositoryId = repository.map(RepositoryResponse::id).orElse(null);
         String repositoryName = repository.map(RepositoryResponse::name).orElse(null);
@@ -321,12 +325,12 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     }
 
     /**
-     * A page of lessons, newest first. The request already checks the page and its size, but the
+     * A page of lessons in the given order. The request already checks the page and its size, but the
      * page number is subtracted from here, so it is checked again where it is used: a page below the
      * first can never turn into a negative page index, whatever reaches the service, and a page or a
      * size out of range is refused with the field and message of that request check.
      */
-    private Pageable newestFirst(UUID organizationId, int page, int amount, int maxAmount) {
+    private Pageable checkedPage(UUID organizationId, int page, int amount, int maxAmount, Sort sort) {
         if (page < LessonConstant.MIN_PAGE) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.PAGE_OUT_OF_RANGE, page, amount, organizationId);
             throw new ValidationException(ExceptionValidationError.VALIDATION,
@@ -338,7 +342,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
                     Map.of(LessonConstant.FIELD_AMOUNT,
                             amount < LessonConstant.MIN_AMOUNT ? CommonConstant.AMOUNT_MIN_MESSAGE : LessonConstant.AMOUNT_MAX_MESSAGE));
         }
-        return PageRequest.of(page - 1, amount, NEWEST_FIRST);
+        return PageRequest.of(page - 1, amount, sort);
     }
 
     private Instant parseSince(MachinePrincipal principal, String since) {

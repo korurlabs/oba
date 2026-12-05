@@ -43,6 +43,7 @@ import com.korur.oba.shrine.document.repository.document.DocumentRepository;
 import com.korur.oba.shrine.document.validator.document.DocumentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentQueryServiceImplUnitTest {
@@ -71,7 +72,7 @@ class DocumentQueryServiceImplUnitTest {
     void setUp() {
         service = new DocumentQueryServiceImpl(documentRepository,
                 new DocumentValidator(documentRepository, loggingService), documentMapperHelper,
-                resourceAccessQueryService, organizationAccessService, loggingService);
+                resourceAccessQueryService, organizationAccessService, loggingService, new SortResolver(new LoggingService()));
         user = User.builder().build();
         user.setId(UUID.randomUUID());
     }

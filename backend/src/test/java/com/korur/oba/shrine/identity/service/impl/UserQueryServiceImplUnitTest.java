@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -36,6 +37,8 @@ import com.korur.oba.shrine.identity.exception.ExceptionDomainIdentityError;
 import com.korur.oba.shrine.identity.mapper.UserMapper;
 import com.korur.oba.shrine.identity.repository.UserRepository;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 @ExtendWith(MockitoExtension.class)
 class UserQueryServiceImplUnitTest {
@@ -48,6 +51,9 @@ class UserQueryServiceImplUnitTest {
 
     @Mock
     private OrganizationMemberQueryService organizationMemberQueryService;
+
+    @Spy
+    private SortResolver sortResolver = new SortResolver(new LoggingService());
 
     @InjectMocks
     private UserQueryServiceImpl userQueryService;

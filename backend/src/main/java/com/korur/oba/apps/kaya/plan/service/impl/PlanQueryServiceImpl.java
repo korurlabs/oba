@@ -3,9 +3,7 @@ package com.korur.oba.apps.kaya.plan.service.impl;
 // 1. Framework-level
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,7 +30,7 @@ import java.util.stream.Collectors;
 // 4. Internal
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
-import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -102,16 +100,14 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private final DeliveryProposalProperties deliveryProposalProperties;
     private final PlanMapper planMapper;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     @Override
     public Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.LISTING_PLANS, organizationId, request);
         UUID sessionRowId = request.getSessionId() == null ? null
                 : sessionQueryService.getEntityBySessionId(organizationId, request.getSessionId()).getId();
-        // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-        // values from reaching the query.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(),
-                Sort.by(Sort.Direction.DESC, PlanConstant.FIELD_LAST_CHANGED_AT).and(Sort.by(Sort.Direction.DESC, CommonConstant.ID)));
+        Pageable pageable = sortResolver.toPageable(request);
         // The AGENT plans a reader may not see are left out by the query itself, so the page size and
         // the total count stay right.
         Page<Plan> plans = planRepository.findAll(readablePlans(user, organizationId)

@@ -51,6 +51,7 @@ import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class OutreachQueryServiceImplUnitTest {
@@ -92,7 +93,7 @@ class OutreachQueryServiceImplUnitTest {
         service = new OutreachQueryServiceImpl(outreachRepository, new OutreachMapperImpl(),
                 new OutreachValidator(outreachRepository, loggingService), relationQueryService,
                 contactQueryService, contactValidator, mailSenderQueryService, mailSenderValidator,
-                mailQueryService, loggingService);
+                mailQueryService, loggingService, new SortResolver(new LoggingService()));
     }
 
     private Outreach outreach(OutreachStatus status, UUID mailSenderId, UUID outreachContactId) {

@@ -41,6 +41,7 @@ import com.korur.oba.apps.kaya.version.entity.ItemOverride;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.service.ItemOverrideQueryService;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -88,7 +89,7 @@ class ReleaseQueryServiceImplUnitTest {
     void setUp() {
         service = new ReleaseQueryServiceImpl(releaseRepository, repositoryPackRepository, composer, repositoryQueryService,
                 packQueryService, validationQueryService, versionQueryService, itemOverrideQueryService, releaseMapper,
-                loggingService);
+                loggingService, new SortResolver(new LoggingService()));
         when(packQueryService.getChain(eq(ORGANIZATION), any()))
                 .thenAnswer(invocation -> chainOf(invocation.getArgument(1)));
         when(packQueryService.getEntitiesByIds(eq(ORGANIZATION), anyCollection()))

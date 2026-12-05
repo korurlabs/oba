@@ -76,6 +76,7 @@ import com.korur.oba.apps.kaya.lesson.service.impl.LessonQueryServiceImpl;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.rows;
 import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.stateOf;
@@ -144,7 +145,7 @@ class LessonDeliveryControllerUnitTest {
         bulkhead = new LessonDeliveryBulkhead(loggingService);
         LessonQueryServiceImpl lessonQueryService = new LessonQueryServiceImpl(lessonRepository, sessionQueryService,
                 kayaUserQueryService, repositoryQueryService, organizationAccessQueryService,
-                rateLimiter, new LessonMapperImpl(), loggingService);
+                rateLimiter, new LessonMapperImpl(), loggingService, new SortResolver(new LoggingService()));
         controller = new LessonDeliveryController(lessonQueryService, lessonService, bulkhead, loggingService);
     }
 

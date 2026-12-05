@@ -36,6 +36,7 @@ import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.board.service.BoardQueryService;
 import com.korur.oba.apps.kazan.board.specification.BoardSpecification;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -63,6 +64,7 @@ public class BoardQueryServiceImpl implements BoardQueryService {
     private final BoardMapper boardMapper;
     private final BoardHelper boardHelper;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     @Override
     public Page<BoardListWithChildrenResponse> listBoards(User user, UUID organizationId, BoardQueryRequest request) {
@@ -127,7 +129,7 @@ public class BoardQueryServiceImpl implements BoardQueryService {
      */
     private Page<BoardListWithChildrenResponse> paginateList(
             List<BoardListWithChildrenResponse> items, BoardQueryRequest request) {
-        Pageable pageable = request.toPageable();
+        Pageable pageable = sortResolver.toPageable(request);
         int start = (int) pageable.getOffset();
         int end = Math.min(start + pageable.getPageSize(), items.size());
         List<BoardListWithChildrenResponse> pageContent = start >= items.size()

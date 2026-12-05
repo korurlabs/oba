@@ -35,6 +35,8 @@ import com.korur.oba.apps.kazan.backup.mapper.BackupSourceMapper;
 import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.validator.BackupSourceValidator;
 import com.korur.oba.connect.azure.service.AzureConnectionQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * The sort whitelist of the backup source query service: only the offered fields reach the database sort, the
@@ -63,7 +65,7 @@ class BackupSourceQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new BackupSourceQueryServiceImpl(sourceRepository, sourceMapper, sourceValidator,
-                connectionQueryService);
+                connectionQueryService, new SortResolver(new LoggingService()));
     }
 
     @SuppressWarnings("unchecked")

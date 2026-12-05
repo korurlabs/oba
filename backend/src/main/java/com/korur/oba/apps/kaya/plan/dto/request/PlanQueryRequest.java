@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.plan.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -17,6 +18,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.apps.kaya.plan.constant.PlanConstant;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
@@ -71,5 +73,27 @@ public class PlanQueryRequest extends QueryRequest {
     @Override
     public void setAmount(int amount) {
         this.amount = amount;
+    }
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Plan.class;
+    }
+
+    /**
+     * Last changed first, with the id as tie-breaker.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.DESC, PlanConstant.FIELD_LAST_CHANGED_AT)
+                .and(Sort.by(Sort.Direction.DESC, CommonConstant.ID));
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
     }
 }

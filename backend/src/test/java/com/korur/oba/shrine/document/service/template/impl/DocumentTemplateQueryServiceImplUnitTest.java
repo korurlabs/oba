@@ -45,6 +45,7 @@ import com.korur.oba.shrine.document.validator.template.DocumentTemplateValidato
 import com.korur.oba.shrine.legalentity.dto.response.LegalEntityListResponse;
 import com.korur.oba.shrine.legalentity.entity.LegalEntity;
 import com.korur.oba.shrine.legalentity.service.LegalEntityQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentTemplateQueryServiceImplUnitTest {
@@ -73,7 +74,7 @@ class DocumentTemplateQueryServiceImplUnitTest {
         service = new DocumentTemplateQueryServiceImpl(documentTemplateRepository,
                 new DocumentTemplateMapperImpl(blobUrlRewriterMapper),
                 new DocumentTemplateValidator(documentTemplateRepository, loggingService), documentFileStorage,
-                legalEntityQueryService, loggingService);
+                legalEntityQueryService, loggingService, new SortResolver(new LoggingService()));
     }
 
     @Test

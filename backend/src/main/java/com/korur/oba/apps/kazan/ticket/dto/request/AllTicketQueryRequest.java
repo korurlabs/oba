@@ -17,6 +17,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.dojo.dto.QuerySortRequest;
 
 /**
@@ -118,4 +119,9 @@ public class AllTicketQueryRequest extends QuerySortRequest {
      */
     @Schema(description = "Filter tickets with due date on or before this date (inclusive)")
     private LocalDate dueDateEnd;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Ticket.class;
+    }
 }

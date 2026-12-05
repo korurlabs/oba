@@ -31,6 +31,8 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.backup.dto.request.BackupRunQueryRequest;
 import com.korur.oba.apps.kazan.backup.mapper.BackupRunMapperImpl;
 import com.korur.oba.apps.kazan.backup.repository.BackupRunRepository;
+import com.korur.oba.dojo.dto.SortResolver;
+import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * The sort whitelist of the backup run query service: only the offered fields reach the database sort, the
@@ -48,7 +50,7 @@ class BackupRunQueryServiceImplUnitTest {
 
     @BeforeEach
     void setUp() {
-        service = new BackupRunQueryServiceImpl(runRepository, new BackupRunMapperImpl());
+        service = new BackupRunQueryServiceImpl(runRepository, new BackupRunMapperImpl(), new SortResolver(new LoggingService()));
     }
 
     @SuppressWarnings("unchecked")

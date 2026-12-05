@@ -82,6 +82,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.validator.AppAccessValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 /**
  * Real validator, mapper and helper around mocked repositories and a mocked GitHub client, so the
@@ -120,7 +121,7 @@ class PullRequestShareQueryServiceImplUnitTest {
         PullRequestShareMapperHelper helper = new PullRequestShareMapperHelper(mapper, ticketQueryService,
                 new PullRequestShareSummaryRenderer(), chatChannelQueryService, validator);
         service = new PullRequestShareQueryServiceImpl(pullRequestShareRepository, validator, mapper, helper,
-                githubClient);
+                githubClient, new SortResolver(new LoggingService()));
 
         lenient().when(ticketQueryService.getAccessibleTicketsByKeys(any(), eq(organizationId), any())).thenReturn(List.of());
     }
@@ -464,7 +465,8 @@ class PullRequestShareQueryServiceImplUnitTest {
                     pageable.capture());
             assertThat(pageable.getValue().getPageNumber()).isEqualTo(1);
             assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
-            assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "createdAt"));
+            assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "createdAt")
+                    .and(Sort.by(Sort.Direction.ASC, "id")));
         }
 
         @Test

@@ -2,9 +2,7 @@ package com.korur.oba.apps.kaya.release.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +27,7 @@ import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -92,14 +91,14 @@ public class ReleaseQueryServiceImpl implements ReleaseQueryService {
     private final ItemOverrideQueryService itemOverrideQueryService;
     private final ReleaseMapper releaseMapper;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     @Override
     public Page<ReleaseResponse> getReleases(UUID organizationId, UUID repositoryId, ReleaseQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReleaseServiceLogConstant.LISTING_RELEASES,
                 repositoryId, organizationId, request);
         repositoryQueryService.getEntityById(organizationId, repositoryId);
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(),
-                Sort.by(Sort.Direction.DESC, ReleaseConstant.FIELD_NUMBER));
+        Pageable pageable = sortResolver.toPageable(request);
         return releaseRepository.findByRepositoryId(repositoryId, pageable).map(releaseMapper::toResponse);
     }
 

@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.pullrequest.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,6 +15,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.pullrequest.enums.PullRequestShareStatus;
+import com.korur.oba.apps.kazan.pullrequest.constant.PullRequestShareConstant;
+import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.dojo.dto.QueryRequest;
 
 /**
@@ -47,4 +50,25 @@ public class PullRequestShareQueryRequest extends QueryRequest {
     @Schema(description = "True keeps shares where the caller is a reviewer who has not approved and the status "
             + "is not MERGED", nullable = true, example = "true")
     private Boolean awaitingMyReview;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return PullRequestShare.class;
+    }
+
+    /**
+     * Newest first: the list reads as the channel's timeline, and an edit does not move a share.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.DESC, PullRequestShareConstant.FIELD_CREATED_AT);
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }

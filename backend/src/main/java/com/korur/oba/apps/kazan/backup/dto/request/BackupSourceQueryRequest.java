@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.backup.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -10,12 +11,14 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 // 3. Java SDK
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.constant.BackupSourceConstant;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.dojo.dto.QuerySortRequest;
 
 /**
@@ -28,6 +31,12 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
 @Setter
 @NoArgsConstructor
 public class BackupSourceQueryRequest extends QuerySortRequest {
+
+    /** The fields a client may sort by. */
+    private static final Set<String> SORTABLE_FIELDS = Set.of(BackupSourceConstant.FIELD_NAME, BackupSourceConstant.FIELD_STATUS,
+            BackupSourceConstant.FIELD_LAST_BACKUP_AT, BackupSourceConstant.FIELD_LAST_SYNCED_AT,
+            BackupSourceConstant.FIELD_RETENTION_DAYS, BackupSourceConstant.FIELD_CREATED_AT);
+
 
     /**
      * Matches the name or the server name, partial and case ignored. Null or blank means no search.
@@ -55,4 +64,34 @@ public class BackupSourceQueryRequest extends QuerySortRequest {
      */
     @Schema(description = "Filter by system", nullable = true, example = "AZURE_POSTGRESQL_FLEXIBLE")
     private BackupSystem system;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return BackupSource.class;
+    }
+
+    /**
+     * By name.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.ASC, BackupSourceConstant.FIELD_NAME);
+    }
+
+    /**
+     * Only the offered fields sort, so a sortBy cannot reach an attribute the list does not offer,
+     * such as the organization.
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return SORTABLE_FIELDS.contains(requestedSortBy) ? requestedSortBy : null;
+    }
+
+    /**
+     * Name then id, so sources with equal values keep one order; name is skipped when the sort has it.
+     */
+    @Override
+    protected Sort tieBreakSort() {
+        return Sort.by(Sort.Order.asc(BackupSourceConstant.FIELD_NAME), Sort.Order.asc(BackupSourceConstant.FIELD_ID));
+    }
 }
