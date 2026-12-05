@@ -11,7 +11,7 @@ func TestControlOutcomeValueLast(t *testing.T) {
 	api.Respond(controlRoute("PUT", idBackup, "/outcome"), http.StatusOK,
 		`{"data":`+strings.Replace(strings.Replace(backupJSON, `"TODO"`, `"FAIL"`, 1), `"NOT_STARTED"`, `"DONE"`, 1)+`}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "control", "outcome", "backups", "tested", "fail")
-	if err != nil || out != `Control "Backups tested" (`+idBackup+"): outcome FAIL, status DONE\n" {
+	if err != nil || out != `Control KCTL-02 "Backups tested" (`+idBackup+"): outcome FAIL, status DONE\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	if body := api.Request(controlRoute("PUT", idBackup, "/outcome")).Body; body != `{"outcome":"FAIL"}` {

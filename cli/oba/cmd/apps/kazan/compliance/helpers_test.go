@@ -16,9 +16,9 @@ const (
 	idMFA       = "c0000000-0000-4000-8000-000000000001"
 	idBackup    = "c0000000-0000-4000-8000-000000000002"
 	controlsURL = "/kazan/compliance/controls"
-	mfaJSON     = `{"id":"` + idMFA + `","name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA",` +
+	mfaJSON     = `{"id":"` + idMFA + `","key":"KCTL-01","number":1,"name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA",` +
 		`"weight":10,"sortOrder":1,"category":"IDENTITY","outcome":"PASS","status":"DONE","updatedAt":"2026-11-25T10:00:00Z"}`
-	backupJSON = `{"id":"` + idBackup + `","name":"Backups tested","description":null,"expected":"A restore ran this quarter",` +
+	backupJSON = `{"id":"` + idBackup + `","key":"KCTL-02","number":2,"name":"Backups tested","description":null,"expected":"A restore ran this quarter",` +
 		`"weight":5,"sortOrder":0,"category":null,"outcome":"TODO","status":"NOT_STARTED","updatedAt":"2026-11-25T10:00:00Z"}`
 	controlsJSON = `{"data":[` + mfaJSON + `,` + backupJSON + `]}`
 )

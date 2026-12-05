@@ -22,11 +22,14 @@ type ComplianceScoreTrendPoint struct {
 	ScoreLevel      string `json:"scoreLevel"`
 }
 
-// ComplianceControl is one control behind the score (ComplianceControlResponse). Description and
-// Category are nil when the control has none. Raw keeps the control as the API sent it, for the
+// ComplianceControl is one control behind the score (ComplianceControlResponse). Key, such as
+// KCTL-07, is handed out by the API on create and never changes. Description and Category are nil
+// when the control has none. Raw keeps the control as the API sent it, for the
 // --json result of a control picked from the list.
 type ComplianceControl struct {
 	ID          string          `json:"id"`
+	Key         string          `json:"key"`
+	Number      int             `json:"number"`
 	Name        string          `json:"name"`
 	Description *string         `json:"description"`
 	Expected    string          `json:"expected"`
@@ -74,4 +77,10 @@ type ComplianceControlOutcomeRequest struct {
 // ComplianceControlStatusRequest is the body of PUT /kazan/compliance/controls/{id}/status.
 type ComplianceControlStatusRequest struct {
 	Status string `json:"status"`
+}
+
+// ComplianceSettings is the compliance settings of the organization (ComplianceSettingResponse),
+// also the body of PUT /kazan/compliance/settings (ComplianceSettingUpdateRequest).
+type ComplianceSettings struct {
+	ControlKeyPrefix string `json:"controlKeyPrefix"`
 }
