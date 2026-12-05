@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.lesson.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -17,6 +18,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.apps.kaya.lesson.entity.Lesson;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
@@ -64,5 +66,27 @@ public class LessonQueryRequest extends QueryRequest {
     @Override
     public void setAmount(int amount) {
         this.amount = amount;
+    }
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Lesson.class;
+    }
+
+    /**
+     * Newest first, with the id as tie-breaker.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.DESC, LessonConstant.FIELD_CREATED_AT)
+                .and(Sort.by(Sort.Direction.DESC, LessonConstant.FIELD_ID));
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
     }
 }

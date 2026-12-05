@@ -68,6 +68,7 @@ import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 /**
  * Unit tests for the home dashboard reads of the ticket query service: stale backlog,
@@ -120,7 +121,7 @@ class TicketQueryServiceImplUnitHomeDashboardTest {
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         return new TicketQueryServiceImpl(ticketRepository, ticketAssigneeRepository, ticketValidator, ticketMapper,
                 boardHelper, boardAccessService, boardMemberQueryService, sprintQueryService, userQueryService,
-                new LoggingService(), clock, new BusinessCalendar(clock));
+                new LoggingService(), clock, new BusinessCalendar(clock), new SortResolver(new LoggingService()));
     }
 
     private static Board board(String name, Board parent) {

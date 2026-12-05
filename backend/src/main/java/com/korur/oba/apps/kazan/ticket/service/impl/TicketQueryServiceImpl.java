@@ -77,6 +77,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.specification.TicketSpecification;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -126,6 +127,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private final LoggingService loggingService;
     private final Clock clock;
     private final BusinessCalendar businessCalendar;
+    private final SortResolver sortResolver;
 
     @Override
     public TicketDetailResponse getTicket(User user, UUID organizationId, UUID boardId, UUID ticketId) {
@@ -182,7 +184,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         // Use specification-based filtering for dynamic queries.
         final Specification<Ticket> spec = TicketSpecification.filterBy(boardIds,
                 backlogIds, queryRequest);
-        List<Ticket> tickets = ticketRepository.findAll(spec, queryRequest.toSort());
+        List<Ticket> tickets = ticketRepository.findAll(spec, sortResolver.toSort(queryRequest));
         return tickets.stream().map(ticketMapper::toListResponse).toList();
     }
 
@@ -207,7 +209,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
 
         // Build specification and query tickets.
         final Specification<Ticket> spec = TicketSpecification.filterByBoards(effectiveBoardIds, queryRequest);
-        List<Ticket> tickets = ticketRepository.findAll(spec, queryRequest.toSort());
+        List<Ticket> tickets = ticketRepository.findAll(spec, sortResolver.toSort(queryRequest));
         return tickets.stream().map(ticketMapper::toAllTicketListResponse).toList();
     }
 

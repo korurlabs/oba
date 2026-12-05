@@ -36,6 +36,7 @@ import com.korur.oba.apps.otak.icp.repository.IcpRepository;
 import com.korur.oba.apps.otak.icp.validator.IcpValidator;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class IcpQueryServiceImplUnitTest {
@@ -53,7 +54,7 @@ class IcpQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new IcpQueryServiceImpl(icpRepository, new IcpMapperImpl(),
-                new IcpValidator(icpRepository, loggingService), loggingService);
+                new IcpValidator(icpRepository, loggingService), loggingService, new SortResolver(new LoggingService()));
     }
 
     private Icp icp(String name) {

@@ -12,6 +12,7 @@ import lombok.Setter;
 import java.util.List;
 
 // 4. Internal
+import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.shrine.identity.enums.UserGender;
 import com.korur.oba.shrine.identity.enums.UserPosition;
@@ -37,4 +38,9 @@ public class UserQueryRequest extends QueryRequest {
 
     @Schema(description = "Search keyword")
     private String search;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return User.class;
+    }
 }

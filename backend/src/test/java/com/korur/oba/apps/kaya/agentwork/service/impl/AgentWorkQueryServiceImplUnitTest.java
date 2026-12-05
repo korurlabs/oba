@@ -81,6 +81,7 @@ import com.korur.oba.shrine.identity.service.UserQueryService;
 import com.korur.oba.shrine.organization.entity.OrganizationMember;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class AgentWorkQueryServiceImplUnitTest {
@@ -128,7 +129,7 @@ class AgentWorkQueryServiceImplUnitTest {
         service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
                 agentRunQueryService, new AgentRunMapperImpl(), agentTicketReader, agentRunValidator,
                 userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
-                agentRunSessionLinker, runAgentReader);
+                agentRunSessionLinker, runAgentReader, new SortResolver(new LoggingService()));
         lenient().when(agentTicketReader.findLiveOnBoard(organizationId, boardId, ticketId))
                 .thenReturn(Optional.of(ticket()));
     }

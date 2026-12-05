@@ -39,7 +39,6 @@ import com.korur.oba.apps.kaya.version.dto.embedded.FileHistoryEntry;
 import com.korur.oba.apps.kaya.version.dto.request.VersionQueryRequest;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.Version;
-import com.korur.oba.apps.kaya.version.enums.VersionOrder;
 import com.korur.oba.apps.kaya.version.enums.VersionStatus;
 import com.korur.oba.apps.kaya.version.mapper.VersionMapper;
 import com.korur.oba.apps.kaya.version.service.VersionQueryService;
@@ -69,11 +68,10 @@ public class ReviewQueryServiceImpl implements ReviewQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ReviewServiceLogConstant.LISTING_CHANGES,
                 organizationId, request.getPackId(), request.getStatus());
         VersionQueryRequest filter = new VersionQueryRequest();
-        filter.setPage(request.getPage());
-        filter.setAmount(request.getAmount());
         filter.setPackId(request.getPackId());
         filter.setStatus(request.getStatus());
-        Page<VersionResponse> versions = versionQueryService.getVersions(organizationId, filter, VersionOrder.RECENTLY_CHANGED);
+        // The request pages and orders the list: most recently changed first.
+        Page<VersionResponse> versions = versionQueryService.getVersions(organizationId, filter, request);
 
         // One read of the reviews for the whole page, not one per version.
         List<UUID> versionIds = versions.getContent().stream().map(VersionResponse::id).toList();

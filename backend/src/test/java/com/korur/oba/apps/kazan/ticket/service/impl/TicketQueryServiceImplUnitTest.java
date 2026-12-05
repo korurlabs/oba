@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -75,6 +76,7 @@ import com.korur.oba.dojo.exception.enums.ExceptionNotFoundError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class TicketQueryServiceImplUnitTest {
@@ -107,6 +109,9 @@ class TicketQueryServiceImplUnitTest {
 
     @Mock
     private LoggingService loggingService;
+
+    @Spy
+    private SortResolver sortResolver = new SortResolver(new LoggingService());
 
     @InjectMocks
     private TicketQueryServiceImpl ticketQueryServiceImpl;

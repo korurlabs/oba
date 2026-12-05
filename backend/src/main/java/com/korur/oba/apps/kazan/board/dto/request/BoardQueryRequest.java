@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 // 3. Java SDK
 
 // 4. Internal
+import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.dojo.dto.QueryRequest;
 
 /**
@@ -37,4 +38,9 @@ public class BoardQueryRequest extends QueryRequest {
      */
     @Schema(description = "Include child boards", nullable = true)
     private Boolean includeChildren;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Board.class;
+    }
 }

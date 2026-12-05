@@ -59,6 +59,7 @@ import com.korur.oba.shrine.organization.entity.Organization;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationStatus;
+import com.korur.oba.dojo.dto.SortResolver;
 
 /**
  * Who reads an AGENT plan through {@link PlanQueryServiceImpl}: the plan is written from a ticket, so the
@@ -102,7 +103,7 @@ class PlanQueryServiceImplUnitAgentPlanAccessTest {
         planQueryService = new PlanQueryServiceImpl(planRepository, planVersionRepository, planFeedbackRepository,
                 sessionQueryService, kayaUserQueryService, repositoryQueryService, packQueryService,
                 organizationAccessQueryService, userAccessHelper, deliveryProposalProperties, planMapper,
-                new LoggingService());
+                new LoggingService(), new SortResolver(new LoggingService()));
         organization = IdentityMocks.organization(OrganizationStatus.ACTIVE);
         reader = IdentityMocks.user("ada@example.com");
     }
