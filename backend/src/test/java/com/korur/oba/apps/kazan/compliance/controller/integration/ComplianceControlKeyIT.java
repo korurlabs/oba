@@ -316,8 +316,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
                 "{\"name\":\"box none\",\"expected\":\"e\",\"weight\":5}",
                 "{\"name\":\"box compliance\",\"expected\":\"e\",\"weight\":5,\"category\":\"COMPLIANCE\"}",
                 "{\"name\":\"box identity b\",\"expected\":\"e\",\"weight\":5,\"category\":\"IDENTITY\"}",
-                "{\"name\":\"box identity a\",\"expected\":\"e\",\"weight\":5,\"category\":\"IDENTITY\","
-                        + "\"sortOrder\":1}",
+                "{\"name\":\"box identity a\",\"expected\":\"e\",\"weight\":5,\"category\":\"IDENTITY\"}",
                 "{\"name\":\"other\",\"expected\":\"e\",\"weight\":5,\"category\":\"IDENTITY\"}")) {
             mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(tenant.admin().getUser()), json))
                     .andExpect(status().isCreated());

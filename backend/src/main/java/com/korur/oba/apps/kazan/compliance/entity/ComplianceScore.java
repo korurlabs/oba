@@ -55,7 +55,7 @@ public class ComplianceScore extends BaseEntity {
     // From 0 to 100; the database checks the range.
     @Builder.Default
     @Column(name = "score_percentage", nullable = false)
-    private Integer scorePercentage = 0;
+    private int scorePercentage = 0;
 
     // Null until the first calculation.
     @Column(name = "last_calculated_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)

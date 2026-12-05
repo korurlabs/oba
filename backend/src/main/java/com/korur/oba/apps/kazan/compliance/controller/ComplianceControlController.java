@@ -73,7 +73,7 @@ public class ComplianceControlController {
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List controls", description = "Every control of the organization, by category (uncategorized "
-            + "last), sort order and name. Optional filters, combined: status; key keeps the one control with "
+            + "last), then number. Optional filters, combined: status; key keeps the one control with "
             + "exactly that key, case ignored; search matches the key or the name, partial and case ignored")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),

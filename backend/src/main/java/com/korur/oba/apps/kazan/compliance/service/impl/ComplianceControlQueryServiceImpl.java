@@ -1,7 +1,6 @@
 package com.korur.oba.apps.kazan.compliance.service.impl;
 
 // 1. Framework-level
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,7 +12,6 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
@@ -21,6 +19,7 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecification;
+import com.korur.oba.dojo.dto.SortResolver;
 
 /**
  * Implementation of control read operations.
@@ -33,18 +32,14 @@ import com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecif
 @Transactional(readOnly = true)
 public class ComplianceControlQueryServiceImpl implements ComplianceControlQueryService {
 
-    // The display order of findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc: PostgreSQL orders
-    // the category enum as declared, and an ascending sort puts null, the uncategorized controls, last.
-    private static final Sort LIST_SORT = Sort.by(ComplianceControlConstant.FIELD_CATEGORY,
-            ComplianceControlConstant.FIELD_SORT_ORDER, ComplianceControlConstant.FIELD_NAME);
-
     private final ComplianceControlRepository controlRepository;
     private final ComplianceControlMapper controlMapper;
+    private final SortResolver sortResolver;
 
     @Override
     public List<ComplianceControlResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query) {
         List<ComplianceControl> controls = controlRepository.findAll(
-                ComplianceControlSpecification.filterBy(organizationId, query), LIST_SORT);
+                ComplianceControlSpecification.filterBy(organizationId, query), sortResolver.toSort(query));
         return controlMapper.toResponses(controls);
     }
 }

@@ -12,7 +12,6 @@ import org.mapstruct.MappingTarget;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
@@ -39,12 +38,11 @@ public interface ComplianceControlMapper {
     @Mapping(target = "key", ignore = true)
     @Mapping(target = "outcome", ignore = true)
     @Mapping(target = "status", ignore = true)
-    @Mapping(target = "sortOrder", defaultValue = ComplianceControlConstant.DEFAULT_SORT_ORDER)
     ComplianceControl toEntity(ComplianceControlRequest request);
 
     /**
      * Replaces the descriptive and scoring fields of a control. A null description
-     * or category clears it, and a null sort order resets it to 0.
+     * or category clears it.
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
@@ -54,7 +52,6 @@ public interface ComplianceControlMapper {
     @Mapping(target = "key", ignore = true)
     @Mapping(target = "outcome", ignore = true)
     @Mapping(target = "status", ignore = true)
-    @Mapping(target = "sortOrder", defaultValue = ComplianceControlConstant.DEFAULT_SORT_ORDER)
     void updateEntity(@MappingTarget ComplianceControl control, ComplianceControlRequest request);
 
     /**

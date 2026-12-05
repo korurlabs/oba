@@ -49,7 +49,7 @@ public class ComplianceScoreSnapshot extends BaseEntity {
     private UUID organizationId;
 
     @Column(name = "score_percentage", nullable = false, updatable = false)
-    private Integer scorePercentage;
+    private int scorePercentage;
 
     /**
      * User whose change caused the snapshot. Null for a system change, and

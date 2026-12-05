@@ -16,7 +16,7 @@ func TestControlUpdateSendsMergedBody(t *testing.T) {
 	if err != nil || out != `Updated control KCTL-01 "MFA enforced" (`+idMFA+")\n" {
 		t.Fatalf("out %q err %v", out, err)
 	}
-	want := `{"name":"MFA enforced","expected":"Every account signs in with MFA","weight":20,"sortOrder":1,` +
+	want := `{"name":"MFA enforced","expected":"Every account signs in with MFA","weight":20,` +
 		`"category":"IDENTITY","outcome":"PASS"}`
 	if body := api.Request(controlRoute("PUT", idMFA, "")).Body; body != want {
 		t.Errorf("body = %s", body)

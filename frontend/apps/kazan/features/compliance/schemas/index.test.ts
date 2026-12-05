@@ -57,7 +57,6 @@ describe("controlRequestSchema", () => {
     const result = controlRequestSchema.safeParse({
       ...validRequest,
       description: null,
-      sortOrder: null,
       category: null,
       outcome: null,
       status: null,
@@ -73,8 +72,6 @@ describe("controlRequestSchema", () => {
     ["weight 0", { weight: 0 }],
     ["weight 101", { weight: 101 }],
     ["fractional weight", { weight: 1.5 }],
-    ["sort order -1", { sortOrder: -1 }],
-    ["sort order 10000", { sortOrder: 10000 }],
     ["unknown category", { category: "OTHER" }],
     ["unknown outcome", { outcome: "MAYBE" }],
     ["unknown status", { status: "LATER" }],
@@ -88,7 +85,6 @@ describe("controlRequestSchema", () => {
         name: "a".repeat(CONTROL_NAME_MAX_LENGTH),
         expected: "a".repeat(CONTROL_TEXT_MAX_LENGTH),
         weight: 100,
-        sortOrder: 9999,
       }).success
     ).toBe(true);
   });
@@ -122,7 +118,6 @@ describe("createControlFormSchema", () => {
     description: "",
     expected: "Every admin uses MFA",
     weight: "10",
-    sortOrder: "0",
     category: null,
     outcome: ControlOutcome.TODO,
     status: ControlStatus.NOT_STARTED,
@@ -134,7 +129,6 @@ describe("createControlFormSchema", () => {
     if (result.success) {
       expect(result.data.name).toBe("MFA on");
       expect(result.data.weight).toBe(10);
-      expect(result.data.sortOrder).toBe(0);
     }
   });
 
@@ -150,8 +144,6 @@ describe("createControlFormSchema", () => {
     ["weight high", { weight: "101" }, "errors.weightRange"],
     ["weight low", { weight: "0" }, "errors.weightRange"],
     ["weight fraction", { weight: "2.5" }, "errors.weightRange"],
-    ["sort order high", { sortOrder: "10000" }, "errors.sortOrderRange"],
-    ["sort order low", { sortOrder: "-1" }, "errors.sortOrderRange"],
   ])("reports %s with its translated message", (_label, patch, message) => {
     const result = form.safeParse({ ...valid, ...patch });
     expect(result.success).toBe(false);
@@ -225,7 +217,6 @@ describe("response schemas", () => {
     description: null,
     expected: "MFA everywhere",
     weight: 10,
-    sortOrder: 0,
     category: null,
     outcome: "TODO",
     status: "NOT_STARTED",

@@ -94,7 +94,7 @@ class ComplianceScoreOrganizationIsolationIT extends ObaIntegrationTest {
         ComplianceControl controlB = saveControl(orgB, NAME, ComplianceControlStatus.IN_PROGRESS);
 
         assertEquals(List.of(controlA.getId()), controlRepository
-                .findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(orgA).stream().map(ComplianceControl::getId).toList());
+                .findByOrganizationIdOrderByCategoryAscNumberAsc(orgA).stream().map(ComplianceControl::getId).toList());
         ComplianceControlQueryRequest query = new ComplianceControlQueryRequest();
         query.setStatus(ComplianceControlStatus.IN_PROGRESS);
         query.setSearch(NAME);

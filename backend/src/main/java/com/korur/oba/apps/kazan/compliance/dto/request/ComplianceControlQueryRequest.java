@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kazan.compliance.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -13,15 +14,21 @@ import lombok.Setter;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
+import com.korur.oba.dojo.dto.QuerySortRequest;
 
 /**
  * Query parameters for listing the controls of an organization.
+ *
+ * The list keeps one fixed order, category then number, so a sortBy is not
+ * offered and falls back to it. PostgreSQL orders the category enum as declared,
+ * and an ascending sort puts null, the uncategorized controls, last.
  */
 @Getter
 @Setter
 @NoArgsConstructor
-public class ComplianceControlQueryRequest {
+public class ComplianceControlQueryRequest extends QuerySortRequest {
 
     /**
      * Matches the key or the name, partial and case ignored. Null or blank means
@@ -44,4 +51,26 @@ public class ComplianceControlQueryRequest {
      */
     @Schema(description = "Filter by workflow status", nullable = true, example = "IN_PROGRESS")
     private ComplianceControlStatus status;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return ComplianceControl.class;
+    }
+
+    /**
+     * Category, then number, the order of the repository's
+     * findByOrganizationIdOrderByCategoryAscNumberAsc.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(ComplianceControlConstant.FIELD_CATEGORY, ComplianceControlConstant.FIELD_NUMBER);
+    }
+
+    /**
+     * No field is offered: the list keeps its one fixed order.
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }
