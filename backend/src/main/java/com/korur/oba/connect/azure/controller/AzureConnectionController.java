@@ -79,7 +79,6 @@ public class AzureConnectionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<AzureConnectionResponse>>> listConnections(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 AzureConnectionControllerLogConstant.CONNECTION_LIST_REQUEST);
@@ -109,7 +108,6 @@ public class AzureConnectionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AzureConnectionResponse>> getConnection(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID connectionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -180,7 +178,6 @@ public class AzureConnectionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AzureConnectionResponse>> updateConnection(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID connectionId,
             @RequestBody @Valid AzureConnectionRequest request) {
@@ -213,7 +210,6 @@ public class AzureConnectionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<Void>> deleteConnection(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID connectionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
@@ -249,7 +245,6 @@ public class AzureConnectionController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<AzureConnectionResponse>> verifyConnection(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID connectionId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
