@@ -1,0 +1,623 @@
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import type { PlanFeedbackResponse } from "@/features/plans/schemas";
+import { KayaApiError } from "@/lib/api/errors";
+import type { ApiResponse } from "@/types/api";
+
+import type {
+  AgentPlanResponse,
+  AgentPullRequestResponse,
+  AgentRunResponse,
+  AgentWorkResponse,
+} from "../schemas";
+
+// The agent work and the writes are stand-ins; the page, its rules and the
+// error words are real.
+const NOW = Date.parse("2026-12-01T12:00:00Z");
+const HEAD_SHA = "0123456789abcdef0123456789abcdef01234567";
+
+type WriteState = {
+  isPending: boolean;
+  isError: boolean;
+  error: Error | null;
+  variables: unknown;
+  mutate: (variables?: unknown, options?: unknown) => void;
+  reset: () => void;
+};
+
+let workState: {
+  data: ApiResponse<AgentWorkResponse> | undefined;
+  error: Error | null;
+  dataUpdatedAt: number;
+  refetch: () => Promise<unknown>;
+};
+let writes: Record<"start" | "retry" | "cancel", WriteState>;
+
+function idle(): WriteState {
+  return {
+    isPending: false,
+    isError: false,
+    error: null,
+    variables: undefined,
+    mutate: () => undefined,
+    reset: () => undefined,
+  };
+}
+
+// Copies, not the namespaces: mock.module rewrites a loaded module in place, so the
+// afterAll restore would otherwise put the mocks back for the files that run later.
+const actualHooks = { ...(await import("../hooks/use-agent-runs")) };
+const actualPlans = { ...(await import("@/features/plans/hooks/use-plans")) };
+const actualIdentity = { ...(await import("@/lib/identity/identity-context")) };
+
+/** The ticket's plan in Plans, read for the feedback on each version. */
+let planState: {
+  data: { data: { feedback: PlanFeedbackResponse[] } } | undefined;
+  error: Error | null;
+};
+
+mock.module("../hooks/use-agent-runs", () => ({
+  ...actualHooks,
+  useAgentWork: () => workState,
+  useStartAgentRun: () => writes.start,
+  useRetryAgentRun: () => writes.retry,
+  useCancelAgentRun: () => writes.cancel,
+}));
+
+mock.module("@/features/plans/hooks/use-plans", () => ({
+  ...actualPlans,
+  usePlan: () => planState,
+  useWithdrawFeedback: () => idle(),
+}));
+mock.module("@/lib/identity/identity-context", () => ({
+  ...actualIdentity,
+  useIdentity: () => ({ me: { id: "user-me" }, organization: { organizationId: "org-1" } }),
+}));
+
+afterAll(() => {
+  mock.module("../hooks/use-agent-runs", () => actualHooks);
+  mock.module("@/features/plans/hooks/use-plans", () => actualPlans);
+  mock.module("@/lib/identity/identity-context", () => actualIdentity);
+});
+
+const { TicketRuns } = await import("./ticket-runs");
+
+/** Text as `renderToStaticMarkup` escapes it. */
+function escaped(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#x27;");
+}
+
+function run(overrides: Partial<AgentRunResponse> = {}): AgentRunResponse {
+  return {
+    id: "run-1",
+    ticketId: "ticket-1",
+    agentUserId: "agent-1",
+    agentName: "Builder Bot",
+    kind: "PLAN",
+    state: "SUCCEEDED",
+    planId: null,
+    sessionUrl: null,
+    kayaSessionId: null,
+    waiting: false,
+    failureReason: null,
+    workflowPath: ".agents/workflows/agent-run-plan.md",
+    releaseNumber: null,
+    createdAt: new Date(NOW - 60 * 60 * 1000).toISOString(),
+    startedAt: null,
+    deadlineAt: null,
+    finishedAt: null,
+    ...overrides,
+  };
+}
+
+function plan(
+  versionNumber: number,
+  reviewState: AgentPlanResponse["reviewState"],
+  overrides: Partial<AgentPlanResponse> = {}
+): AgentPlanResponse {
+  return {
+    id: `version-${versionNumber}`,
+    planId: "plan-1",
+    versionNumber,
+    sha256: "0".repeat(64),
+    reviewState,
+    repositoryFullName: "acme/api",
+    content: `Plan text v${versionNumber}`,
+    fileScope: ["src/app.ts"],
+    createdAt: new Date(NOW).toISOString(),
+    decidedByFirstName: null,
+    decidedByLastName: null,
+    decidedAt: null,
+    decisionComment: null,
+    ticketChanged: false,
+    servedTitle: null,
+    servedDescription: null,
+    ...overrides,
+  };
+}
+
+function pullRequest(overrides: Partial<AgentPullRequestResponse> = {}): AgentPullRequestResponse {
+  return {
+    repositoryFullName: "acme/api",
+    number: 7,
+    url: "https://github.com/acme/api/pull/7",
+    headBranch: "agent/ticket-1",
+    headSha: HEAD_SHA,
+    authorLogin: "agent-bot",
+    state: "OPEN",
+    ciState: "GREEN",
+    ...overrides,
+  };
+}
+
+function render(work: Partial<AgentWorkResponse>): string {
+  workState.data = {
+    success: true,
+    data: {
+      runs: [],
+      plans: [],
+      pullRequest: null,
+      startableAgents: [{ id: "agent-1", name: "Builder Bot" }],
+      ...work,
+    },
+  };
+  return renderToStaticMarkup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
+}
+
+beforeEach(() => {
+  workState = {
+    data: undefined,
+    error: null,
+    dataUpdatedAt: NOW,
+    refetch: () => Promise.resolve(),
+  };
+  writes = { start: idle(), retry: idle(), cancel: idle() };
+  planState = { data: undefined, error: null };
+});
+
+describe("TicketRuns", () => {
+  /**
+   * A read refused with a code that a reload cannot change, an unknown ticket or a reader who may
+   * not see the ticket's agent work, shows the "cannot be shown" title with the words for that
+   * code.
+   */
+  test.each([
+    [
+      "a ticket Kaya does not know on the board",
+      new KayaApiError("Ticket not found.", 404, "KAY_AGW_039"),
+      "Kaya does not know this ticket on this board.",
+    ],
+    [
+      "a reader who is neither an admin or owner nor the owner of the ticket's agents",
+      new KayaApiError("Forbidden", 403, "GEN_SEC_003", {
+        requiredRole: "ADMIN",
+        actualRole: "MEMBER",
+      }),
+      "Only an admin or owner of the organization, or the agent's owner, may see or act on this agent work.",
+    ],
+  ] as const)("shows a read refused for %s as runs that cannot be shown", (_name, error, words) => {
+    workState.error = error;
+    const html = renderToStaticMarkup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
+    expect(html).toContain(escaped("This ticket's runs cannot be shown"));
+    expect(html).toContain(escaped(words));
+  });
+
+  /**
+   * Any other failed read, here a 500, shows the generic load error with the server's own message.
+   */
+  test("shows any other failed read with the server's message", () => {
+    workState.error = new KayaApiError("The server says no", 500, "GEN_INT_001");
+    const html = renderToStaticMarkup(<TicketRuns boardId="board-1" ticketId="ticket-1" />);
+    expect(html).toContain("Could not load the agent runs");
+    expect(html).toContain("The server says no");
+  });
+
+  /**
+   * Each run state shows its badge label, next to the run's kind and its agent's name.
+   */
+  test.each([
+    ["QUEUED", "Queued"],
+    ["RUNNING", "Running"],
+    ["SUCCEEDED", "Succeeded"],
+    ["FAILED", "Failed"],
+    ["TIMED_OUT", "Timed out"],
+    ["CANCELLED", "Cancelled"],
+  ] as const)("renders a %s run", (state, label) => {
+    const html = render({ runs: [run({ state })] });
+    expect(html).toContain(`>${label}<`);
+    expect(html).toContain(">Plan<");
+    expect(html).toContain("Builder Bot");
+  });
+
+  /**
+   * Each review state of the newest version shows its badge, an older version without a state shows
+   * as superseded, and the plan text shows.
+   */
+  test.each([
+    ["OPEN", "Open"],
+    ["APPROVED", "Approved"],
+    ["CHANGES_REQUESTED", "Changes requested"],
+    [null, "Superseded"],
+  ] as const)("renders a %s plan version", (state, label) => {
+    const html = render({ plans: [plan(1, state)] });
+    expect(html).toContain(`>${label}<`);
+    expect(html).toContain("Plan text v1");
+  });
+
+  /**
+   * While the newest version waits for review, the page links to the ticket's plan in Plans and
+   * names that version.
+   */
+  test("links the newest waiting version to its review in Plans", () => {
+    const html = render({ plans: [plan(1, null), plan(2, "OPEN")] });
+    expect(html).toContain('href="/plans/plan-1"');
+    expect(html).toContain("Review plan v2");
+  });
+
+  /**
+   * Without a Kaya plan id, the link falls back to the list of AGENT plans in Plans.
+   */
+  test("links to the agent plans when the server names no Kaya plan", () => {
+    const html = render({ plans: [plan(1, "APPROVED", { planId: null })] });
+    expect(html).toContain('href="/plans?kind=AGENT&amp;reviewState=ALL"');
+    expect(html).toContain("Open in Plans");
+  });
+
+  /**
+   * Markup in an agent's plan is escaped, so it cannot add an element to the page.
+   */
+  test("renders an agent's plan as text, never as HTML", () => {
+    const html = render({
+      plans: [plan(1, "OPEN", { content: '<img src="x" onerror="alert(1)">' })],
+    });
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;img");
+  });
+
+  /**
+   * A version whose ticket changed after the plan run says so, and shows the title and description
+   * that run read.
+   */
+  test("says when the ticket changed after the plan and shows what the plan used", () => {
+    const html = render({
+      plans: [
+        plan(1, "OPEN", {
+          ticketChanged: true,
+          servedTitle: "Old title",
+          servedDescription: "Old description",
+        }),
+      ],
+    });
+    expect(html).toContain("The ticket changed after this plan");
+    expect(html).toContain("Old title");
+    expect(html).toContain("Old description");
+  });
+
+  /**
+   * A decided version names its decider, and gives only the time when the server sends no name.
+   */
+  test("names the decider, or only the time when the decider has no name", () => {
+    const decidedAt = new Date(NOW).toISOString();
+    const named = render({
+      plans: [
+        plan(1, "APPROVED", {
+          decidedAt,
+          decidedByFirstName: "Ada",
+          decidedByLastName: "Lovelace",
+        }),
+      ],
+    });
+    expect(named).toContain("Decided by Ada Lovelace on");
+    const unnamed = render({ plans: [plan(1, "APPROVED", { decidedAt })] });
+    expect(unnamed).toContain("Decided on");
+    expect(unnamed).not.toContain("Decided by");
+  });
+
+  /**
+   * With the plan's feedback read from Plans, each version shows only its own feedback, quoted
+   * lines and requested changes included, in place of the single decision line.
+   */
+  test("shows every version's feedback from Plans instead of only the decision", () => {
+    const feedback = (
+      id: string,
+      versionNumber: number,
+      decision: PlanFeedbackResponse["decision"],
+      comment: string | null,
+      lines: Partial<PlanFeedbackResponse> = {}
+    ): PlanFeedbackResponse => ({
+      id,
+      versionNumber,
+      reviewer: { id: "user-ada", name: "Ada Lovelace" },
+      decision,
+      comment,
+      createdAt: new Date(NOW).toISOString(),
+      ...lines,
+    });
+    planState.data = {
+      data: {
+        feedback: [
+          feedback("f-1", 1, "COMMENT", "Keep the old lookup", {
+            lineStart: 2,
+            lineEnd: 3,
+            quote: "Drop the lookup",
+          }),
+          feedback("f-2", 1, "REQUEST_CHANGES", "Split the migration"),
+          feedback("f-3", 2, "COMMENT", "Looks better"),
+        ],
+      },
+    };
+    const html = render({
+      plans: [
+        plan(1, null, {
+          decidedAt: new Date(NOW).toISOString(),
+          decidedByFirstName: "Ada",
+          decisionComment: "Split the migration",
+        }),
+        plan(2, "OPEN"),
+      ],
+    });
+    expect(html).toContain("Keep the old lookup");
+    expect(html).toContain("Drop the lookup");
+    expect(html).toContain("Lines 2");
+    expect(html).toContain("Requested changes");
+    expect(html).toContain("Split the migration");
+    expect(html).toContain("Looks better");
+    // The feedback list names the decision, so the decision line goes.
+    expect(html).not.toContain("Decided by");
+    // Each version shows only its own feedback.
+    expect(html.indexOf("Looks better")).toBeLessThan(html.indexOf("Keep the old lookup"));
+    expect(html).not.toContain("on version");
+  });
+
+  /**
+   * When Plans cannot be read, the version falls back to its decision and comment and says why the
+   * feedback is missing.
+   */
+  test("shows the decision and why the feedback is missing when Plans cannot be read", () => {
+    planState.error = new KayaApiError("The server says no", 500, "GEN_INT_001");
+    const html = render({
+      plans: [
+        plan(1, "CHANGES_REQUESTED", {
+          decidedAt: new Date(NOW).toISOString(),
+          decisionComment: "Split the migration",
+        }),
+      ],
+    });
+    expect(html).toContain("The feedback could not be loaded");
+    expect(html).toContain("The server says no");
+    expect(html).toContain("Decided on");
+    expect(html).toContain("Split the migration");
+  });
+
+  /**
+   * A running run whose session waits for a person shows the "Waiting for you" badge; a running run
+   * that does not wait shows none.
+   */
+  test("marks a running run whose session waits for a person as a waiting session is marked", () => {
+    const html = render({
+      runs: [run({ state: "RUNNING", kayaSessionId: "session-1", waiting: true })],
+    });
+    expect(html).toContain("Waiting for you");
+    expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Waiting for you");
+  });
+
+  /**
+   * Each run shows the workflow path it follows and the release its session reported, or that none
+   * was reported. The release is plain text, not a link, and a run without a workflow shows no
+   * workflow line.
+   */
+  test("shows each run's workflow path and the release its session reported, or that none was reported", () => {
+    const html = render({
+      runs: [
+        run({
+          id: "run-2",
+          kind: "BUILD",
+          workflowPath: ".agents/workflows/agent-run-build.md",
+          releaseNumber: 12,
+        }),
+        run({ id: "run-1" }),
+      ],
+    });
+    expect(html).toContain(".agents/workflows/agent-run-build.md");
+    expect(html).toContain(".agents/workflows/agent-run-plan.md");
+    expect(html).toContain("Release 12");
+    expect(html).toContain("Release not reported");
+    // No release page link: the run names no repository, and release numbers count one repository's releases.
+    expect(html).not.toContain("release=12");
+    expect(render({ runs: [run({ workflowPath: null })] })).not.toContain("Workflow:");
+  });
+
+  /**
+   * Start lists only the agents the server says the reader may start, in the server's order, and
+   * never an agent that only has a run on the ticket.
+   */
+  test("offers Start with only the agents the server says the reader may start, in its order", () => {
+    const runOnly = "9f8e7d6c-0000-4000-8000-000000000003";
+    const html = render({
+      startableAgents: [
+        { id: "agent-2", name: "Alpha Bot" },
+        { id: "agent-1", name: "Builder Bot" },
+      ],
+      runs: [run({ agentUserId: runOnly, agentName: "Retired Bot" })],
+    });
+    expect(html).toContain("Start a plan run");
+    expect(html).toContain('value="agent-2"');
+    expect(html).toContain('value="agent-1"');
+    expect(html.indexOf(">Alpha Bot<")).toBeLessThan(html.indexOf(">Builder Bot<"));
+    // An agent with only a run on the ticket is no option.
+    expect(html).not.toContain(`value="${runOnly}"`);
+    expect(html).not.toContain(">Retired Bot</option>");
+    expect(html).toContain(">Start<");
+  });
+
+  /**
+   * Each run names its agent by the name sent with the run, also an agent the reader may not start,
+   * and never falls back to a short id while a name exists.
+   */
+  test("names each run's agent by the name the server sent, also one the reader may not start", () => {
+    const html = render({
+      startableAgents: [],
+      runs: [
+        run({
+          id: "run-2",
+          agentUserId: "9f8e7d6c-0000-4000-8000-000000000003",
+          agentName: "Retired Bot",
+        }),
+        run({ id: "run-1" }),
+      ],
+    });
+    expect(html).toContain(">Retired Bot<");
+    expect(html).toContain(">Builder Bot<");
+    expect(html).not.toContain("Agent 9f8e7d6c");
+    expect(html).not.toContain("Agent agent-1");
+  });
+
+  /**
+   * A run whose agent name is null or missing names its agent by the first eight characters of the
+   * agent's id.
+   */
+  test.each([
+    ["null", null],
+    ["missing", undefined],
+  ] as const)(
+    "shows a short form of the agent's id when the run's agent name is %s",
+    (_name, agentName) => {
+      const html = render({
+        runs: [run({ agentUserId: "9f8e7d6c-0000-4000-8000-000000000003", agentName })],
+      });
+      expect(html).toContain(">Agent 9f8e7d6c<");
+    }
+  );
+
+  /**
+   * Without an agent the reader may start, Start shows no picker and no button, says who may start
+   * an agent, and does not point to Kazan.
+   */
+  test("says no assigned agent is one the reader may start when the server offers none", () => {
+    const html = render({ startableAgents: [] });
+    expect(html).toContain("Start a plan run");
+    expect(html).toContain("No agent assigned to this ticket is one you may start.");
+    expect(html).toContain(
+      escaped(
+        "Only an admin or owner of the organization, or the agent's owner, may start an agent."
+      )
+    );
+    expect(html).not.toContain("<select");
+    expect(html).not.toContain(">Start<");
+    expect(html).not.toContain("Kazan");
+  });
+
+  /**
+   * Three plan runs within 24 hours replace Start with the plan run cap notice.
+   */
+  test("names the plan run cap when three plan runs started in 24 hours", () => {
+    const html = render({ runs: [run({ id: "a" }), run({ id: "b" }), run({ id: "c" })] });
+    expect(html).toContain("an agent makes at most 3 plans for a ticket in");
+    expect(html).not.toContain("Start a plan run");
+  });
+
+  /**
+   * An approved plan replaces Start with its notice, and an open run hides Start.
+   */
+  test("offers no Start after an approved plan or while a run is open", () => {
+    const approved = render({ plans: [plan(1, "APPROVED")] });
+    expect(approved).toContain("The plan is approved, so no new plan run starts.");
+    expect(approved).not.toContain("Start a plan run");
+    expect(render({ runs: [run({ state: "RUNNING" })] })).not.toContain("Start a plan run");
+  });
+
+  /**
+   * An open run offers Cancel; a failed newest run offers Retry and shows its failure reason
+   * escaped, as text.
+   */
+  test("offers Cancel on an open run and Retry on the newest failed run", () => {
+    expect(render({ runs: [run({ state: "RUNNING" })] })).toContain(">Cancel run<");
+    const failed = render({ runs: [run({ state: "FAILED", failureReason: "Tests <failed>" })] });
+    expect(failed).toContain(">Retry<");
+    expect(failed).toContain("Tests &lt;failed&gt;");
+  });
+
+  /**
+   * A run's web session gets a link only over https; a `javascript:` URL gets none.
+   */
+  test("links a run to its session only over https", () => {
+    const linked = render({ runs: [run({ sessionUrl: "https://claude.ai/code/session_1" })] });
+    expect(linked).toContain('href="https://claude.ai/code/session_1"');
+    expect(linked).toContain("Open session");
+    const unsafe = render({ runs: [run({ sessionUrl: "javascript:alert(1)" })] });
+    expect(unsafe).not.toContain("Open session");
+  });
+
+  /**
+   * A run whose session Kaya recorded links to its Kaya session page in the same tab, in place of
+   * the web session.
+   */
+  test("links a run Kaya recorded to its Kaya session page in the same tab", () => {
+    const html = render({
+      runs: [
+        run({
+          sessionUrl: "https://claude.ai/code/session_1",
+          kayaSessionId: "3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60",
+        }),
+      ],
+    });
+    expect(html).toContain('href="/sessions/3f1c2a9e-1b7d-4c55-9f0a-2d7e8c1b4a60"');
+    expect(html).toContain("Open session");
+    expect(html).not.toContain('href="https://claude.ai/code/session_1"');
+    expect(html).not.toContain('target="_blank"');
+  });
+
+  /**
+   * The pull request section shows the repository and number, the state and CI badges and the
+   * GitHub link. Only an open pull request tells the reader to review on GitHub, and no control
+   * sends a review from Kaya.
+   */
+  test("shows the pull request's state and CI, and the way to review only while it is open", () => {
+    const open = render({ pullRequest: pullRequest() });
+    expect(open).toContain("acme/api #7");
+    expect(open).toContain(">Open<");
+    expect(open).toContain(">CI passed<");
+    expect(open).toContain('href="https://github.com/acme/api/pull/7"');
+    expect(open).toContain("Review it on GitHub");
+    expect(open).not.toContain("Send review");
+    for (const [state, label] of [
+      ["MERGED", "Merged"],
+      ["CLOSED", "Closed"],
+    ] as const) {
+      const html = render({ pullRequest: pullRequest({ state, ciState: "RED" }) });
+      expect(html).toContain(`>${label}<`);
+      expect(html).toContain(">CI failed<");
+      expect(html).not.toContain("Review it on GitHub");
+    }
+  });
+
+  /**
+   * A refused start shows its words under Start: the plan run cap, a ticket outside TODO, an agent
+   * that cannot start, and an agent caller.
+   */
+  test.each([
+    ["a 429 at the cap", new KayaApiError("Too many", 429, "GEN_API_004"), "Too many agent runs"],
+    [
+      "a 409 outside TODO",
+      new KayaApiError("Conflict", 409, "KAY_AGW_031"),
+      "the ticket is not in TODO",
+    ],
+    [
+      "a 422 for an agent that cannot start",
+      new KayaApiError("Invalid", 422, "KAY_AGW_011"),
+      "not assigned to the ticket",
+    ],
+    ["a 403 for an agent", new KayaApiError("Forbidden", 403, "AGT_SEC_002"), "only a person can"],
+  ] as const)("shows %s next to Start", (_name, error, text) => {
+    writes.start = { ...idle(), isError: true, error };
+    const html = render({});
+    expect(html).toContain("The run was not started.");
+    expect(html).toContain(text);
+  });
+});

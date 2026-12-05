@@ -5,7 +5,8 @@ export const SessionLinkKindSchema = z.enum(["PULL_REQUEST", "KAZAN_TICKET"]);
 export type SessionLinkKind = z.infer<typeof SessionLinkKindSchema>;
 export const SessionLinkKind = SessionLinkKindSchema.enum;
 
-export const SessionLinkSourceSchema = z.enum(["RECORDER", "MANUAL"]);
+/** AGENT_RUN: Kaya added the ticket of the agent run the session records. */
+export const SessionLinkSourceSchema = z.enum(["RECORDER", "MANUAL", "AGENT_RUN"]);
 export type SessionLinkSource = z.infer<typeof SessionLinkSourceSchema>;
 export const SessionLinkSource = SessionLinkSourceSchema.enum;
 

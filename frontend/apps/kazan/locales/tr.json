@@ -187,6 +187,7 @@
     "typeField": "Tür",
     "priorityField": "Öncelik",
     "assigneeField": "Atanan",
+    "agentRunsInKaya": "Kaya'da ajan çalıştırmaları",
     "statusField": "Durum",
     "placementField": "Konum",
     "backlogStatusHint": "Backlog'daki biletler her zaman Yapılacak durumundadır.",
