@@ -1,6 +1,7 @@
 package com.korur.oba.apps.otak.relation.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -18,6 +19,7 @@ import com.korur.oba.apps.otak.relation.constant.RelationConstant;
 import com.korur.oba.apps.otak.relation.enums.PipelineStage;
 import com.korur.oba.apps.otak.relation.enums.RelationType;
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
+import com.korur.oba.apps.otak.relation.entity.Relation;
 import com.korur.oba.dojo.dto.QueryRequest;
 
 /**
@@ -66,4 +68,26 @@ public class RelationQueryRequest extends QueryRequest {
     @Schema(description = "Only relations linked to this campaign", nullable = true,
             example = "3b7c9d1e-4f5a-4b6c-8d7e-9f0a1b2c3d4e")
     private UUID campaignId;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Relation.class;
+    }
+
+    /**
+     * Last changed first, with the id as tie-breaker.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.DESC, RelationConstant.FIELD_UPDATED_AT)
+                .and(Sort.by(Sort.Direction.DESC, RelationConstant.FIELD_ID));
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }

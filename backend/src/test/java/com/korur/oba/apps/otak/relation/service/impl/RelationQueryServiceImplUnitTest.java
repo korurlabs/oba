@@ -45,6 +45,7 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
 import com.korur.oba.shrine.organization.dto.projection.OrganizationMemberKindSummaryProjection;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class RelationQueryServiceImplUnitTest {
@@ -78,7 +79,7 @@ class RelationQueryServiceImplUnitTest {
         // The real mapper runs, so the mapped fields and the role conversion are the production ones.
         service = new RelationQueryServiceImpl(relationRepository, new RelationMapperImpl(), relationValidator,
                 relationOwnerHelper, organizationMemberQueryService, appAccessQueryService, loggingService,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), new SortResolver(new LoggingService()));
     }
 
     private static OrganizationMemberKindSummaryProjection summary(UUID userId, String email, String firstName,

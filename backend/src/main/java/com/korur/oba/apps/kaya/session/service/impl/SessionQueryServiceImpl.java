@@ -2,9 +2,7 @@ package com.korur.oba.apps.kaya.session.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,7 +23,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -79,15 +77,13 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     private final ReleaseQueryService releaseQueryService;
     private final SessionMapper sessionMapper;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     @Override
     public Page<SessionListResponse> listSessions(UUID organizationId, SessionQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.LISTING_SESSIONS, organizationId, request);
 
-        // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-        // values from reaching the query.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(),
-                Sort.by(Sort.Direction.DESC, SessionConstant.FIELD_LAST_EVENT_AT).and(Sort.by(Sort.Direction.DESC, CommonConstant.ID)));
+        Pageable pageable = sortResolver.toPageable(request);
         Page<Session> sessions = sessionRepository.findAll(SessionSpecification.filterBy(organizationId, request), pageable);
 
         // The names and links of the whole page come in a few queries instead of a few per session.

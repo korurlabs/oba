@@ -3,9 +3,7 @@ package com.korur.oba.shrine.document.service.document.impl;
 // 1. Framework-level
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,13 +16,13 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.shrine.document.constant.service.document.DocumentServiceLogConstant.*;
 
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.access.enums.ResourceAccessAction;
 import com.korur.oba.shrine.access.enums.ResourceAccessType;
 import com.korur.oba.shrine.access.service.ResourceAccessQueryService;
-import com.korur.oba.shrine.document.constant.document.DocumentConstant;
 import com.korur.oba.shrine.document.dto.request.document.DocumentQueryRequest;
 import com.korur.oba.shrine.document.dto.response.document.DocumentDetailResponse;
 import com.korur.oba.shrine.document.dto.response.document.DocumentListResponse;
@@ -50,17 +48,13 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DocumentQueryServiceImpl.class);
 
-    // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-    // values from reaching the query.
-    private static final Sort LAST_CHANGE_FIRST = Sort.by(Sort.Direction.DESC, DocumentConstant.FIELD_UPDATED_AT)
-            .and(Sort.by(Sort.Direction.DESC, DocumentConstant.FIELD_ID));
-
     private final DocumentRepository documentRepository;
     private final DocumentValidator documentValidator;
     private final DocumentMapperHelper documentMapperHelper;
     private final ResourceAccessQueryService resourceAccessQueryService;
     private final OrganizationAccessService organizationAccessService;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     /**
      * {@inheritDoc}
@@ -82,7 +76,7 @@ public class DocumentQueryServiceImpl implements DocumentQueryService {
                     ownerAccess.minimumRole(ResourceAccessAction.READ), ownerAccess.getApp());
         }
 
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(), LAST_CHANGE_FIRST);
+        Pageable pageable = sortResolver.toPageable(request);
         Page<Document> documents = documentRepository.findAll(DocumentSpecification.filterBy(organizationId, request),
                 pageable);
         // Mapped as a whole page, so names and counts are read once per page, not per row.

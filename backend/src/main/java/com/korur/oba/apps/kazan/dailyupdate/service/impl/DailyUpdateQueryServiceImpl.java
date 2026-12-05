@@ -2,9 +2,7 @@ package com.korur.oba.apps.kazan.dailyupdate.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,6 +49,7 @@ import com.korur.oba.apps.kazan.dailyupdate.validator.DailyUpdateValidator;
 import com.korur.oba.apps.kazan.ticket.dto.response.AllTicketListResponse;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.time.BusinessCalendar;
 import com.korur.oba.shrine.access.enums.App;
 import com.korur.oba.shrine.access.service.AppAccessQueryService;
@@ -100,6 +99,7 @@ public class DailyUpdateQueryServiceImpl implements DailyUpdateQueryService {
     private final OrganizationAccessService organizationAccessService;
     private final AppAccessQueryService appAccessQueryService;
     private final BusinessCalendar businessCalendar;
+    private final SortResolver sortResolver;
 
     @Override
     public DailyUpdatePreviewResponse previewDailyUpdate(User user, UUID organizationId,
@@ -173,10 +173,8 @@ public class DailyUpdateQueryServiceImpl implements DailyUpdateQueryService {
     public Page<DailyUpdateResponse> listDailyUpdates(User user, DailyUpdateQueryRequest request) {
         dailyUpdateValidator.ensureDateRangeValid(request.getFrom(), request.getTo());
 
-        // Always newest first: the feed reads as a timeline, so the request's
-        // sort fields are ignored, and an edit does not move an update.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(),
-                Sort.by(Sort.Direction.DESC, DailyUpdateConstant.FIELD_CREATED_AT));
+        // Always newest first: the request keeps one fixed order, so an edit does not move an update.
+        Pageable pageable = sortResolver.toPageable(request);
         Page<DailyUpdate> page = dailyUpdateRepository.findAll(
                 DailyUpdateSpecification.filterBy(
                         organizationMemberQueryService.getColleagueUserIds(user.getId()), request,

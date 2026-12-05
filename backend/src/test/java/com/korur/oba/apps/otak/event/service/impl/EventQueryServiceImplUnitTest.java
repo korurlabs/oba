@@ -41,6 +41,7 @@ import com.korur.oba.apps.otak.exception.ExceptionDomainOtakError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class EventQueryServiceImplUnitTest {
@@ -59,7 +60,7 @@ class EventQueryServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new EventQueryServiceImpl(eventRepository, new EventMapperImpl(),
-                new EventValidator(eventRepository, loggingService), loggingService);
+                new EventValidator(eventRepository, loggingService), loggingService, new SortResolver(new LoggingService()));
     }
 
     private Event event(String name) {

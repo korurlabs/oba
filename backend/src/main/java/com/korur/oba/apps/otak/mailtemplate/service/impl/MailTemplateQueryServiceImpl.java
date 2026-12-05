@@ -2,9 +2,7 @@ package com.korur.oba.apps.otak.mailtemplate.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,7 +15,6 @@ import java.util.UUID;
 // 4. Internal
 import static com.korur.oba.apps.otak.mailtemplate.constant.service.MailTemplateServiceLogConstant.*;
 
-import com.korur.oba.apps.otak.mailtemplate.constant.MailTemplateConstant;
 import com.korur.oba.apps.otak.mailtemplate.dto.request.MailTemplateQueryRequest;
 import com.korur.oba.apps.otak.mailtemplate.dto.response.MailTemplateDetailResponse;
 import com.korur.oba.apps.otak.mailtemplate.dto.response.MailTemplateListResponse;
@@ -27,6 +24,7 @@ import com.korur.oba.apps.otak.mailtemplate.repository.MailTemplateRepository;
 import com.korur.oba.apps.otak.mailtemplate.service.MailTemplateQueryService;
 import com.korur.oba.apps.otak.mailtemplate.specification.MailTemplateSpecification;
 import com.korur.oba.apps.otak.mailtemplate.validator.MailTemplateValidator;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -49,22 +47,17 @@ public class MailTemplateQueryServiceImpl implements MailTemplateQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailTemplateQueryServiceImpl.class);
 
-    // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-    // values from reaching the query. The language groups the translations of one name.
-    private static final Sort BY_NAME = Sort.by(Sort.Direction.ASC, MailTemplateConstant.FIELD_NAME)
-            .and(Sort.by(Sort.Direction.ASC, MailTemplateConstant.FIELD_LANGUAGE))
-            .and(Sort.by(Sort.Direction.ASC, MailTemplateConstant.FIELD_ID));
-
     private final MailTemplateRepository mailTemplateRepository;
     private final MailTemplateMapper mailTemplateMapper;
     private final MailTemplateValidator mailTemplateValidator;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     /**
      * {@inheritDoc}
      *
-     * Builds a page request from the one-based page of the request and the fixed BY_NAME
-     * order, runs {@link MailTemplateRepository#findAll} with
+     * Builds a page request from the request, whose fixed order is by name then language,
+     * runs {@link MailTemplateRepository#findAll} with
      * {@link MailTemplateSpecification#filterBy}, and maps each row with
      * {@link MailTemplateMapper#toListResponse}.
      */
@@ -72,8 +65,7 @@ public class MailTemplateQueryServiceImpl implements MailTemplateQueryService {
     public Page<MailTemplateListResponse> list(UUID organizationId, MailTemplateQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LISTING_MAIL_TEMPLATES, organizationId, request);
 
-        // The request counts pages from 1, Spring Data from 0.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(), BY_NAME);
+        Pageable pageable = sortResolver.toPageable(request);
         return mailTemplateRepository
                 .findAll(MailTemplateSpecification.filterBy(organizationId, request), pageable)
                 .map(mailTemplateMapper::toListResponse);

@@ -1,6 +1,7 @@
 package com.korur.oba.apps.otak.mailtemplate.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,6 +15,7 @@ import lombok.Setter;
 // 4. Internal
 import com.korur.oba.apps.otak.mailtemplate.constant.MailTemplateConstant;
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
+import com.korur.oba.apps.otak.mailtemplate.entity.MailTemplate;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 
@@ -54,4 +56,27 @@ public class MailTemplateQueryRequest extends QueryRequest {
     @Schema(description = "Only mail templates in this language; null for every language", nullable = true,
             example = "NL")
     private DocumentLanguage language;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return MailTemplate.class;
+    }
+
+    /**
+     * By name, then language, with the id as tie-breaker.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.ASC, MailTemplateConstant.FIELD_NAME)
+                .and(Sort.by(Sort.Direction.ASC, MailTemplateConstant.FIELD_LANGUAGE))
+                .and(Sort.by(Sort.Direction.ASC, MailTemplateConstant.FIELD_ID));
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }

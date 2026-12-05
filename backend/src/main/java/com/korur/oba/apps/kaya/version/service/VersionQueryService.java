@@ -21,7 +21,6 @@ import com.korur.oba.apps.kaya.version.dto.response.VersionDetailResponse;
 import com.korur.oba.apps.kaya.version.dto.response.VersionFileContentResponse;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.Version;
-import com.korur.oba.apps.kaya.version.enums.VersionOrder;
 
 /**
  * Reads the {@link Version}s of an organization and the files they render: the history of a pack, one
@@ -47,15 +46,15 @@ public interface VersionQueryService {
     Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest request);
 
     /**
-     * Lists the versions of the organization in the given order, optionally of one pack or
-     * one status. The version id breaks ties, so pages stay stable.
+     * Lists the versions of the organization, optionally of one pack or one status, paged and
+     * ordered by another request, such as the change list of the review.
      *
      * @param organizationId the organization of the request
-     * @param request        the paging and the filters
-     * @param order          the order of the list
+     * @param filter         the filters; its paging and sort are not read
+     * @param page           the paging and the order of the list
      * @return one page of versions
      */
-    Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest request, VersionOrder order);
+    Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest filter, QueryRequest page);
 
     /**
      * Reads one version with its rendered file list.
@@ -109,7 +108,7 @@ public interface VersionQueryService {
      * @param organizationId the organization of the request
      * @param versionId      any version of the pack
      * @param path           the path of the file relative to the repository root
-     * @param page           the paging over the owner's versions
+     * @param page           the paging and the order over the owner's versions
      * @return one page of entries, each a {@link FileHistoryEntry}
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException KAY_NF_001 when the
      *         organization has no such version

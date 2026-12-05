@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.shrine.identity.dto.UserQueryRequest;
 import com.korur.oba.shrine.identity.dto.response.UserListResponse;
@@ -45,12 +46,13 @@ public class UserQueryServiceImpl implements UserQueryService {
     private final UserMapper userMapper;
     private final OrganizationMemberQueryService organizationMemberQueryService;
     private final EntityManager entityManager;
+    private final SortResolver sortResolver;
 
     @Override
     public Page<UserListResponse> getAllUsers(UUID actorUserId, UserQueryRequest query) {
         Set<UUID> visibleUserIds = organizationMemberQueryService.getColleagueUserIds(actorUserId);
         Specification<User> spec = UserSpecification.filterBy(visibleUserIds, query);
-        Page<User> users = userRepository.findAll(spec, query.toPageable());
+        Page<User> users = userRepository.findAll(spec, sortResolver.toPageable(query));
         return users.map(userMapper::toListResponse);
     }
 

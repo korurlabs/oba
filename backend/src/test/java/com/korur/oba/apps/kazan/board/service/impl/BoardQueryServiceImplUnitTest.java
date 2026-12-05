@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +37,7 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class BoardQueryServiceImplUnitTest {
@@ -59,6 +61,9 @@ class BoardQueryServiceImplUnitTest {
 
     @Mock
     private LoggingService loggingService;
+
+    @Spy
+    private SortResolver sortResolver = new SortResolver(new LoggingService());
 
     @InjectMocks
     private BoardQueryServiceImpl boardQueryServiceImpl;
