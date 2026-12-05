@@ -20,7 +20,14 @@ import { homeKeys } from "@/hooks/queries/home";
 import { OPEN_TICKET_STATUSES } from "@/hooks/queries/ticketParams";
 import { invalidateTicketViews, ticketKeys } from "@/hooks/queries/tickets";
 import { translate } from "@/i18n";
-import { api, isValidationError, readData, readPage, toApiError } from "@/lib/api";
+import {
+  api,
+  isValidationError,
+  readData,
+  readExactMatch,
+  readPage,
+  toApiError,
+} from "@/lib/api";
 import { API_ROUTES } from "@/lib/apiRoutes";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
 import {
@@ -175,8 +182,8 @@ const BOARD_SLUG_STALE_MS = 5 * 60_000;
 /**
  * Resolves a board slug to its id, for links that carry slugs (Home's sprint
  * and deadline rows). The board tree answers when it is cached; otherwise
- * `GET /kazan/boards/by-slug?slug=` does. A failed read rejects, and the
- * caller surfaces it.
+ * `GET /kazan/boards?slug=` does. A failed read, or no board (a not-found
+ * ApiError), rejects, and the caller surfaces it.
  */
 export function useResolveBoardSlug(): (slug: string) => Promise<string> {
   const queryClient = useQueryClient();
@@ -190,8 +197,13 @@ export function useResolveBoardSlug(): (slug: string) => Promise<string> {
       const board: BoardListItem = await queryClient.fetchQuery({
         queryKey: boardKeys.bySlug(orgId, slug),
         queryFn: async () => {
-          const response = await api.get(API_ROUTES.boards.bySlug(slug));
-          return readData(boardListItemSchema, response.data);
+          const response = await api.get(API_ROUTES.boards.withSlug(slug));
+          return readExactMatch(
+            readPage(boardListItemSchema, response.data).items,
+            slug,
+            (board) => board.slug,
+            `Board ${slug}`
+          );
         },
         staleTime: BOARD_SLUG_STALE_MS,
       });

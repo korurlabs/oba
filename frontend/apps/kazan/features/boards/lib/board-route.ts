@@ -11,7 +11,6 @@
 
 import { cache } from "react";
 import { notFound } from "next/navigation";
-import type { ApiResponse } from "@oba/shared/schema";
 import { isApiError } from "@oba/shared/api/axios";
 import { getBoard, getBoardBySlug } from "../api";
 import type { BoardListResponse } from "../schemas";
@@ -101,8 +100,8 @@ export interface BoardRouteResolution {
 export const findBoardRoute = cache(
   async (routeValue: string): Promise<BoardRouteResolution | null> => {
     const legacy = isUuid(routeValue);
-    const board = await findBoard(() =>
-      legacy ? getBoard(routeValue) : getBoardBySlug(routeValue)
+    const board = await findBoard(async () =>
+      legacy ? (await getBoard(routeValue)).data : getBoardBySlug(routeValue)
     );
     return board ? { board, legacy } : null;
   }
@@ -120,16 +119,15 @@ export async function resolveBoardRoute(routeValue: string): Promise<BoardRouteR
 }
 
 /**
- * Runs one board lookup and reads a 404 as "no such board". Every other
- * failure is re-thrown so that the route's error boundary shows it instead
- * of a misleading not-found page.
+ * Runs one board lookup and reads no board, or a 404 of the id lookup, as
+ * "no such board". Every other failure is re-thrown so that the route's error
+ * boundary shows it instead of a misleading not-found page.
  */
 async function findBoard(
-  load: () => Promise<ApiResponse<BoardListResponse>>
+  load: () => Promise<BoardListResponse | null | undefined>
 ): Promise<BoardListResponse | null> {
   try {
-    const response = await load();
-    return response.data ?? null;
+    return (await load()) ?? null;
   } catch (error) {
     if (isApiError(error) && error.status === 404) return null;
     throw error;

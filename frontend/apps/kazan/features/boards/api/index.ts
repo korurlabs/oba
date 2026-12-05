@@ -1,5 +1,6 @@
 import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
+import { exactMatch } from "@/lib/exact-match";
 import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
@@ -29,15 +30,14 @@ export async function listBoards(params?: Record<string, unknown>) {
 }
 
 /**
- * Resolves a board by its URL slug among the caller's member boards. Answers
- * 404 both for an unknown slug and for a board the caller is not a member of,
- * so a link does not reveal whether a board exists.
+ * Resolves a board by its URL slug among the caller's member boards, through
+ * the exact `slug` filter of the board list. Null both for an unknown slug and
+ * for a board the caller is not a member of, so a link does not reveal whether
+ * a board exists.
  */
-export async function getBoardBySlug(slug: string) {
-  const res = await api.get<ApiResponse<BoardListResponse>>(
-    API_ROUTES.boards.bySlug(slug),
-  );
-  return res.data;
+export async function getBoardBySlug(slug: string): Promise<BoardListResponse | null> {
+  const res = await listBoards({ slug });
+  return exactMatch(res.data, slug, (board) => board.slug);
 }
 
 /** Reads one member board by id; 404 when it is gone or the caller is not a member. */

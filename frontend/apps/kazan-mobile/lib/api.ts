@@ -182,6 +182,28 @@ export function readData<T extends z.ZodType>(dataSchema: T, body: unknown): z.i
   return dataSchema.parse(envelopeSchema.parse(body).data);
 }
 
+/**
+ * The one item of a list read through an exact filter (`?key=` of the
+ * tickets, `?slug=` of the boards). An empty list throws a not-found ApiError,
+ * the same error a missing record or one the reader may not see gave before
+ * the filters replaced the by-key and by-slug reads. The filters ignore case,
+ * so of several items the one spelled as asked wins; with none such the value
+ * is ambiguous and reads as not found too, rather than as a guess.
+ */
+export function readExactMatch<T>(
+  items: readonly T[],
+  value: string,
+  valueOf: (item: T) => string,
+  what: string
+): T {
+  const match: T | undefined =
+    items.length === 1 ? items[0] : items.find((item: T) => valueOf(item) === value);
+  if (match === undefined) {
+    throw new ApiError(`${what} not found`, { status: 404, kind: "not-found" });
+  }
+  return match;
+}
+
 /** The `data` and `pagination` of a paged CustomResponse body. */
 export function readPage<T extends z.ZodType>(
   itemSchema: T,
