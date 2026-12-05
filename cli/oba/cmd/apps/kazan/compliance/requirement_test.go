@@ -24,7 +24,8 @@ const (
 	a516JSON = `{"id":"` + idA516 + `","key":"ISO27001:2022/A.5.16","frameworkKey":"ISO27001:2022","code":"A.5.16",` +
 		`"title":"Identity management","theme":"ORGANIZATIONAL","applicable":true,"justification":null,"status":"NOT_IMPLEMENTED","controls":[]}`
 	a813JSON = `{"id":"` + idA813 + `","key":"ISO27001:2022/A.8.13","frameworkKey":"ISO27001:2022","code":"A.8.13",` +
-		`"title":"Information backup","theme":"TECHNOLOGICAL","applicable":true,"justification":null,"status":"PARTIALLY_IMPLEMENTED",` +
+		`"title":"Information backup","description":"Keep restorable copies.","guidance":"Run a restore drill each quarter.",` +
+		`"theme":"TECHNOLOGICAL","applicable":true,"justification":null,"status":"PARTIALLY_IMPLEMENTED",` +
 		`"controls":[{"id":"` + idBackup + `","key":"KCTL-02","name":"Backups tested","outcome":"TODO"}]}`
 	a8130JSON = `{"id":"` + idA8130 + `","key":"ISO27001:2022/A.8.130","frameworkKey":"ISO27001:2022","code":"A.8.130",` +
 		`"title":"Not a real one","theme":"TECHNOLOGICAL","applicable":false,"justification":"No","status":"NOT_APPLICABLE","controls":[]}`
@@ -290,5 +291,65 @@ func TestMappingImportNeverClearsASkippedControl(t *testing.T) {
 	}
 	if !strings.Contains(out, `"skippedControls": 1`) || !strings.Contains(out, `"controlKey": "KCTL-02"`) {
 		t.Errorf("json:\n%s", out)
+	}
+}
+
+func TestRequirementGet(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+requirementsURL, http.StatusOK, requirementsJSON)
+	out, _, err := runCLI(t, "", "kazan", "compliance", "requirement", "get", "a.8.13")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Code:          A.8.13\n" +
+		"Title:         Information backup\n" +
+		"Framework:     ISO27001:2022\n" +
+		"Theme:         TECHNOLOGICAL\n" +
+		"Applicable:    yes\n" +
+		"Status:        PARTIALLY_IMPLEMENTED\n" +
+		"Controls:      KCTL-02 Backups tested (TODO)\n" +
+		"\nWhat it asks:\n  Keep restorable copies.\n" +
+		"\nIn practice:\n  Run a restore drill each quarter.\n"
+	if out != want {
+		t.Errorf("out =\n%s", out)
+	}
+	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + requirementsURL}) {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestRequirementGetJSONIsTheRow(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+requirementsURL, http.StatusOK, requirementsJSON)
+	out, err := runJSON(t, "kazan", "compliance", "requirement", "get", "A.8.13")
+	if err != nil || !strings.HasPrefix(out, "{\n  \"id\": \""+idA813+"\"") ||
+		!strings.Contains(out, `"guidance": "Run a restore drill each quarter."`) || strings.Contains(out, "A.5.16") {
+		t.Errorf("out %s err %v", out, err)
+	}
+}
+
+func TestRequirementGetIsExact(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+requirementsURL, http.StatusOK, requirementsJSON)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "requirement", "get", "A.8.1")
+	if err == nil || err.Error() != "KAZ_NOT_024: requirement A.8.1 not found" {
+		t.Errorf("err = %v", err)
+	}
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "requirement", "get"); err == nil {
+		t.Error("no code: want a usage error")
+	}
+}
+
+func TestRequirementListJSONHasDescriptionAndGuidance(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+requirementsURL, http.StatusOK, requirementsJSON)
+	out, err := runJSON(t, "kazan", "compliance", "requirement", "list")
+	if err != nil || !strings.Contains(out, `"description": "Keep restorable copies."`) ||
+		!strings.Contains(out, `"guidance": "Run a restore drill each quarter."`) {
+		t.Errorf("out %s err %v", out, err)
+	}
+	table, _, err := runCLI(t, "", "kazan", "compliance", "requirement", "list")
+	if err != nil || strings.Contains(table, "restore drill") || strings.Contains(table, "GUIDANCE") {
+		t.Errorf("table %s err %v", table, err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/korurlabs/oba-cli/cmd/jsonresult"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/compliance"
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
@@ -23,7 +24,7 @@ func newRequirementCmd() *cobra.Command {
 			"Statement of Applicability shows whether it applies to the organization, the status derived from its " +
 			"linked controls and those controls. A requirement applies until it is set otherwise.\n\n" + requirementRefHelp,
 	}
-	cmd.AddCommand(newRequirementListCmd(), newRequirementApplicabilityCmd())
+	cmd.AddCommand(newRequirementListCmd(), newRequirementGetCmd(), newRequirementApplicabilityCmd())
 	return cmd
 }
 
@@ -63,6 +64,35 @@ func newRequirementListCmd() *cobra.Command {
 	cmd.Flags().StringVar(&search, "search", "", "list the requirements whose code or title contains this text, case ignored")
 	cmd.Flags().BoolVar(&applicable, "applicable", false, "list only applicable requirements; --applicable=false lists only excluded ones")
 	return cmd
+}
+
+func newRequirementGetCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "get <code>",
+		Short: "Show a requirement with its controls, what it asks and what it means in practice",
+		Long: "Shows one requirement: code, title, theme, applicability and justification, status, the linked " +
+			"controls with their outcomes, what it asks and what it means in practice (both in Korur's own " +
+			"words). A code no requirement has exits 2.\n\n" +
+			"  oba kazan compliance requirement get A.8.13\n" +
+			"  oba kazan compliance requirement get A.8.13 --json\n\n" + requirementRefHelp,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := session.OrganizationClient()
+			if err != nil {
+				return err
+			}
+			r, err := compliance.ResolveRequirement(c, args[0])
+			if err != nil {
+				return err
+			}
+			// The requirement comes from a list read kept out of --json, so its row is the result.
+			if err := jsonresult.Set(r.Raw); err != nil {
+				return err
+			}
+			compliance.PrintRequirement(cmd.OutOrStdout(), r)
+			return nil
+		},
+	}
 }
 
 func newRequirementApplicabilityCmd() *cobra.Command {

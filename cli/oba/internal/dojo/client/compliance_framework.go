@@ -56,19 +56,37 @@ type ComplianceRequirementControl struct {
 // linked controls, and those controls. Key is the framework key, a slash and the code, such as
 // ISO27001:2022/A.8.13. Theme is ORGANIZATIONAL, PEOPLE, PHYSICAL or TECHNOLOGICAL, nil for a
 // framework without themes. Status is one of the ISO SoA values IMPLEMENTED, PARTIALLY_IMPLEMENTED,
-// NOT_IMPLEMENTED and NOT_APPLICABLE, never empty. Justification is nil when there is none.
+// NOT_IMPLEMENTED and NOT_APPLICABLE, never empty. Description (what the requirement asks) and
+// Guidance (what it means in practice) are Korur's own words, never the standard's text; they,
+// like Justification, are nil when there is none. Raw keeps the row as the API sent it, for the
+// --json result of a requirement picked from the list.
 type ComplianceRequirement struct {
 	ID            string                         `json:"id"`
 	Key           string                         `json:"key"`
 	FrameworkKey  string                         `json:"frameworkKey"`
 	Code          string                         `json:"code"`
 	Title         string                         `json:"title"`
+	Description   *string                        `json:"description"`
+	Guidance      *string                        `json:"guidance"`
 	Theme         *string                        `json:"theme"`
 	SortOrder     int                            `json:"sortOrder"`
 	Applicable    bool                           `json:"applicable"`
 	Justification *string                        `json:"justification"`
 	Status        string                         `json:"status"`
 	Controls      []ComplianceRequirementControl `json:"controls"`
+	Raw           json.RawMessage                `json:"-"`
+}
+
+// UnmarshalJSON reads the typed fields and keeps the whole object in Raw.
+func (r *ComplianceRequirement) UnmarshalJSON(data []byte) error {
+	type plain ComplianceRequirement
+	var typed plain
+	if err := json.Unmarshal(data, &typed); err != nil {
+		return err
+	}
+	typed.Raw = append(json.RawMessage(nil), data...)
+	*r = ComplianceRequirement(typed)
+	return nil
 }
 
 // CodeComplianceFrameworkNotFound is the API's code for a framework that is not in the catalogue.

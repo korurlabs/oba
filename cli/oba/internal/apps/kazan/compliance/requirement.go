@@ -61,6 +61,40 @@ func PrintRequirements(out io.Writer, requirements []client.ComplianceRequiremen
 	return w.Flush()
 }
 
+// PrintRequirement writes one requirement as labelled lines: code, title, theme, applicability with
+// its justification, status, linked controls with their outcomes, and what it asks and means in
+// practice when the API has them.
+func PrintRequirement(out io.Writer, r client.ComplianceRequirement) {
+	line := func(label, value string) {
+		_, _ = fmt.Fprintf(out, "%-14s %s\n", label, value)
+	}
+	line("Code:", guardrail.OneLine(r.Code))
+	line("Title:", guardrail.OneLine(r.Title))
+	line("Framework:", guardrail.OneLine(r.FrameworkKey))
+	line("Theme:", orDash(r.Theme))
+	line("Applicable:", yesNo(r.Applicable))
+	if r.Justification != nil && *r.Justification != "" {
+		line("Justification:", guardrail.OneLine(*r.Justification))
+	}
+	line("Status:", orDash(&r.Status))
+	if len(r.Controls) == 0 {
+		line("Controls:", "-")
+	}
+	for i, ct := range r.Controls {
+		label := ""
+		if i == 0 {
+			label = "Controls:"
+		}
+		line(label, fmt.Sprintf("%s %s (%s)", guardrail.OneLine(ct.Key), guardrail.OneLine(ct.Name), guardrail.OneLine(ct.Outcome)))
+	}
+	if r.Description != nil && *r.Description != "" {
+		_, _ = fmt.Fprintf(out, "\nWhat it asks:\n  %s\n", guardrail.OneLine(*r.Description))
+	}
+	if r.Guidance != nil && *r.Guidance != "" {
+		_, _ = fmt.Fprintf(out, "\nIn practice:\n  %s\n", guardrail.OneLine(*r.Guidance))
+	}
+}
+
 // RequirementLabel names a requirement in command output by its code and title.
 func RequirementLabel(r client.ComplianceRequirement) string {
 	return guardrail.OneLine(r.Code) + " " + guardrail.OneLine(r.Title)
