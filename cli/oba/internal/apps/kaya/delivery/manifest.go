@@ -27,6 +27,11 @@ const (
 // the deny rules of the release's guardrails are merged into its permissions.deny.
 const SettingsPath = ".claude/settings.json"
 
+// RootAgentsPath is the root AGENTS.md. A release may deliver it; when the active one does not, it
+// is the repository's own file, kept in git: the exclude block does not hide it and the sync never
+// removes it while git tracks it.
+const RootAgentsPath = "AGENTS.md"
+
 // Manifest is the signed document of a release.
 type Manifest struct {
 	Organization string         `json:"organization"`

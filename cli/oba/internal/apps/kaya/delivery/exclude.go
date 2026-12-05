@@ -73,8 +73,10 @@ func excludePattern(path string) (string, error) {
 // WriteExcludes adds the paths of manifest to Kaya's block in info/exclude of the repository's
 // git common directory, which the main checkout and every linked worktree read, so that neither
 // git status nor git add sees what Kaya delivers. Entries are only added: a path a later release
-// no longer delivers may still be placed in another worktree that has not switched yet. No
-// .gitignore and no tracked file is written.
+// no longer delivers may still be placed in another worktree that has not switched yet. The one
+// exception is the root AGENTS.md: a release that does not deliver it leaves it to the repository,
+// so its entry is dropped and git sees the repository's own file. No .gitignore and no tracked
+// file is written.
 func (c *Checkout) WriteExcludes(manifest Manifest) error {
 	entries, err := ExcludeEntries(manifest)
 	if err != nil {
@@ -102,7 +104,11 @@ func (c *Checkout) WriteExcludes(manifest Manifest) error {
 	if err != nil {
 		return err
 	}
-	merged, err := MergeExcludeBlock(content, entries)
+	var dropped []string
+	if _, ok := manifest.ByPath()[RootAgentsPath]; !ok {
+		dropped = append(dropped, "/"+RootAgentsPath)
+	}
+	merged, err := mergeExcludeBlock(content, entries, dropped)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
@@ -137,6 +143,11 @@ func readExclude(path string) ([]byte, fs.FileMode, error) {
 // block stays where it was, or is appended when content has none; blocks repeated by hand are
 // merged into the first. Every line outside the block is kept byte for byte.
 func MergeExcludeBlock(content []byte, entries []string) ([]byte, error) {
+	return mergeExcludeBlock(content, entries, nil)
+}
+
+// mergeExcludeBlock is MergeExcludeBlock with the earlier entries in dropped left out of the block.
+func mergeExcludeBlock(content []byte, entries, dropped []string) ([]byte, error) {
 	lines := strings.SplitAfter(string(content), "\n")
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
@@ -167,6 +178,9 @@ func MergeExcludeBlock(content []byte, entries []string) ([]byte, error) {
 	}
 	if inBlock {
 		return nil, fmt.Errorf("the line %q has no %q after it; remove Kaya's block and sync again", ExcludeBegin, ExcludeEnd)
+	}
+	for _, entry := range dropped {
+		delete(present, entry)
 	}
 	for _, entry := range entries {
 		present[entry] = true
@@ -255,6 +269,15 @@ func (c *Checkout) refuseTracked(manifest Manifest) error {
 	}
 	slices.Sort(tracked)
 	return &TrackedError{Root: c.Root, Paths: slices.Compact(tracked)}
+}
+
+// tracks reports whether git tracks path in the checkout; the pathspec is literal.
+func (c *Checkout) tracks(path string) (bool, error) {
+	out, err := runGit(c.Root, "--literal-pathspecs", "ls-files", "-z", "--", path)
+	if err != nil {
+		return false, fmt.Errorf("list the files git tracks in %s: %w", c.Root, err)
+	}
+	return len(out) > 0, nil
 }
 
 // runGit runs git in root with the variables that point git at another repository dropped, such

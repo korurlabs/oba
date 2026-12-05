@@ -159,7 +159,8 @@ func (c *Checkout) activate(manifest Manifest, prev *Manifest, release client.De
 }
 
 // removeStale removes the paths prev delivered and next does not: only links and the settings
-// file the CLI wrote, never a regular file or directory someone else put there.
+// file the CLI wrote, never a regular file or directory someone else put there, and never a root
+// AGENTS.md git tracks, which is the repository's own once next does not deliver it.
 func (c *Checkout) removeStale(prev, next Manifest) error {
 	keep := next.ByPath()
 	for _, file := range prev.Files {
@@ -176,6 +177,15 @@ func (c *Checkout) removeStale(prev, next Manifest) error {
 		}
 		if info.Mode()&fs.ModeSymlink == 0 && file.Path != SettingsPath {
 			continue
+		}
+		if file.Path == RootAgentsPath {
+			tracked, err := c.tracks(file.Path)
+			if err != nil {
+				return err
+			}
+			if tracked {
+				continue
+			}
 		}
 		if err := os.Remove(abs); err != nil {
 			return fmt.Errorf("remove %s, which release %d no longer delivers: %w", file.Path, next.Number, err)

@@ -350,6 +350,73 @@ func TestSync_aTrackedPathInANewerReleaseKeepsTheActiveOnePlaced(t *testing.T) {
 	}
 }
 
+func TestSync_aReleaseWithoutTheRootAGENTSmdLetsGitSeeTheRepositorysOwn(t *testing.T) {
+	f := newFixture(t)
+	f.release(1, filesWith("v1\n", spec{path: "services/api/AGENTS.md", content: "api\n"}))
+	f.sync(Pin)
+	f.release(2, baseFiles("v2\n")[1:])
+
+	out := f.sync(Pin)
+
+	if out.Active != 2 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if _, err := os.Lstat(filepath.Join(f.root, "AGENTS.md")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the AGENTS.md link release 2 no longer delivers is still there (err %v)", err)
+	}
+	want := []string{"/.agents", "/.claude", "/.kaya", "/services/api/AGENTS.md"}
+	if got := f.excludeBlock(); !slices.Equal(got, want) {
+		t.Fatalf("exclude block = %q, want %q", got, want)
+	}
+	if err := os.WriteFile(filepath.Join(f.root, "AGENTS.md"), []byte("# Our repository\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status := gitOutput(t, f.root, "status", "--porcelain"); status != "?? AGENTS.md\n" {
+		t.Fatalf("git status --porcelain:\n%s", status)
+	}
+	f.commit(map[string]string{"AGENTS.md": "# Our repository\n"})
+	f.release(3, baseFiles("v3\n")[1:])
+	f.sync(Pin)
+	if got := f.read("AGENTS.md"); got != "# Our repository\n" {
+		t.Fatalf("AGENTS.md = %q", got)
+	}
+	assertGitSeesNothing(t, f.root)
+}
+
+func TestSync_keepsATrackedRootAGENTSmdThatTheReleaseNoLongerDelivers(t *testing.T) {
+	f := newFixture(t)
+	f.release(1, baseFiles("v1\n"))
+	f.sync(Pin)
+	gitIn(t, f.root, "add", "-f", "--", "AGENTS.md")
+	f.release(2, baseFiles("v2\n")[1:])
+
+	out := f.sync(Pin)
+
+	if out.Active != 2 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if info, err := os.Lstat(filepath.Join(f.root, "AGENTS.md")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the tracked AGENTS.md link was removed or replaced (err %v)", err)
+	}
+	if status := gitOutput(t, f.root, "status", "--porcelain", "--untracked-files=no"); status != "A  AGENTS.md\n" {
+		t.Fatalf("git status --porcelain:\n%s", status)
+	}
+}
+
+func TestSync_dropsNoExcludeEntryOfARootAGENTSmdTheReleaseDelivers(t *testing.T) {
+	f := newFixture(t)
+	f.release(1, baseFiles("v1\n")[1:])
+	f.sync(Pin)
+	f.release(2, baseFiles("v2\n"))
+
+	f.sync(Pin)
+
+	if got := f.excludeBlock(); !slices.Contains(got, "/AGENTS.md") {
+		t.Fatalf("exclude block = %q, want /AGENTS.md", got)
+	}
+	assertGitSeesNothing(t, f.root)
+}
+
 func TestMergeExcludeBlock(t *testing.T) {
 	block := func(entries ...string) string {
 		return ExcludeBegin + "\n" + excludeNote + "\n" + strings.Join(entries, "\n") + "\n" + ExcludeEnd + "\n"

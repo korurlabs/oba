@@ -720,6 +720,60 @@ func TestDoctor_namesEachCheckoutProblemOnItsOwn(t *testing.T) {
 	}
 }
 
+func TestDoctor_treatsATrackedRootAGENTSmdByWhetherTheReleaseDeliversIt(t *testing.T) {
+	withoutAgentsMD := maps.Clone(doctorRelease)
+	delete(withoutAgentsMD, "AGENTS.md")
+	for name, tc := range map[string]struct {
+		delivered, tracked bool
+		failed             []string
+	}{
+		"tracked and not delivered": {tracked: true},
+		"tracked and delivered":     {delivered: true, tracked: true, failed: []string{"tracked paths"}},
+		"not tracked and delivered": {delivered: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setupDelivered(t)
+			if !tc.delivered {
+				e.kaya.Publish(t, 2, withoutAgentsMD)
+				if out, err := run(t, "", "sync"); err != nil {
+					t.Fatalf("sync: %s, %v", out, err)
+				}
+				writeTestFile(t, filepath.Join(e.root, "AGENTS.md"), "# Our repository\n")
+			}
+			switch {
+			case tc.tracked && tc.delivered:
+				kayatest.Git(t, e.root, "add", "--force", "--", "AGENTS.md")
+			case tc.tracked:
+				// No --force: the exclude block no longer hides the repository's own AGENTS.md.
+				kayatest.Git(t, e.root, "add", "--", "AGENTS.md")
+			}
+
+			report, err := e.doctor(t)
+
+			e.wantFailed(t, report, err, tc.failed...)
+			own := slices.IndexFunc(report.Checks, func(c doctorCheck) bool { return c.Name == "own AGENTS.md" })
+			if tc.delivered {
+				if own >= 0 {
+					t.Fatalf("own AGENTS.md reported for a delivered AGENTS.md: %+v", report.Checks[own])
+				}
+				return
+			}
+			if own < 0 || report.Checks[own].Status != checkInfo || !strings.Contains(report.Checks[own].Detail, "the sync leaves it alone") {
+				t.Fatalf("own AGENTS.md missing or not info:\n%s", describe(report))
+			}
+			if check := checkNamed(t, report, "tracked paths"); check.Status != checkOK {
+				t.Fatalf("tracked paths: %+v", check)
+			}
+			if !e.oldGit {
+				out, err := run(t, "", "doctor")
+				if err != nil || !strings.Contains(out, "  info own AGENTS.md: git tracks the root AGENTS.md") {
+					t.Fatalf("doctor: %s, %v", out, err)
+				}
+			}
+		})
+	}
+}
+
 func TestDoctor_aCheckoutKayaDoesNotListRunsOnlyTheMachineChecks(t *testing.T) {
 	e := setupDelivered(t)
 	kayatest.Git(t, e.root, "remote", "set-url", "origin", "git@github.com:example/unlisted.git")

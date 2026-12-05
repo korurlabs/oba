@@ -41,6 +41,8 @@ const (
 	checkOK      = "ok"
 	checkFailed  = "fail"
 	checkSkipped = "skipped"
+	// checkInfo names something doctor found that is fine as it is.
+	checkInfo = "info"
 )
 
 // Scopes of a doctor check, in the order doctor prints them.
@@ -82,9 +84,10 @@ const (
 var agentsMDLine = regexp.MustCompile(`^\S+ \[[A-Z]+\] \[cc-plugin-agents-md\] .*?no CLAUDE\.md found; AGENTS\.md loaded: (.*)$`)
 
 // cutoverPaths are what a repository stops tracking when Kaya delivers to it, besides every path
-// its releases deliver: the agent config folders, the root AGENTS.md, the file that named the
-// repository to Kaya before recognition by remotes, and the GitHub Actions file of the earlier sync.
-var cutoverPaths = []string{".agents", ".claude", ".kaya", "AGENTS.md", delivery.ConfigFile, ".github/workflows/agents-sync.yml"}
+// its releases deliver: the agent config folders, the file that named the repository to Kaya
+// before recognition by remotes, and the GitHub Actions file of the earlier sync. The root
+// AGENTS.md is not among them: a release that does not deliver it leaves it to the repository.
+var cutoverPaths = []string{".agents", ".claude", ".kaya", delivery.ConfigFile, ".github/workflows/agents-sync.yml"}
 
 // kayaRoots are the top-level folders that belong to Kaya entirely once a repository is cut over.
 var kayaRoots = []string{".agents", ".claude", ".kaya"}
@@ -171,7 +174,8 @@ func newDoctorCmd() *cobra.Command {
 			"signed in with oba login, Kaya signs releases with a key this oba trusts (skipped without a sign-in).\n\n" +
 			"Checkout checks, when run in a checkout Kaya delivers to: the remote that names it; the active release " +
 			"verifies and is Kaya's current one; every delivered path is in place; the exclude block covers them; git " +
-			"tracks none of them; git runs Kaya's hooks there; and Claude Code loads instruction files from its folder. " +
+			"tracks none of them, nor anything below .agents/, .claude/ or .kaya/ (a root AGENTS.md git tracks and the release " +
+			"does not deliver is the repository's own and shows as info); git runs Kaya's hooks there; and Claude Code loads instruction files from its folder. " +
 			"In a checkout not cut over yet, which still syncs its agent config from .agents/.managed.json, doctor lists " +
 			"every tracked path the cutover pull request deletes and prints the git rm line; that list does not fail " +
 			"doctor, so the exit code there is the one of the machine checks.\n\n" +
@@ -734,6 +738,24 @@ func (d *doctor) checkTracked(manifest delivery.Manifest) {
 			"untrack them, keeping the files, with %s", len(paths), strings.Join(paths, ", "), cutoverCommand(paths, true)))
 	default:
 		d.report.add(scopeCheckout, name, checkOK, "git tracks no delivered path and nothing below .agents/, .claude/ or .kaya/")
+	}
+	d.checkOwnAgentsMD(manifest)
+}
+
+// checkOwnAgentsMD names a root AGENTS.md that git tracks and the active release does not deliver:
+// it is the repository's own, which the sync leaves alone. One the release delivers is a tracked
+// delivered path, which checkTracked fails.
+func (d *doctor) checkOwnAgentsMD(manifest delivery.Manifest) {
+	if _, delivered := manifest.ByPath()[delivery.RootAgentsPath]; delivered {
+		return
+	}
+	out, err := gitOutput(d.ctx, d.checkout.Root, "--literal-pathspecs", "ls-files", "-z", "--", delivery.RootAgentsPath)
+	switch {
+	case err != nil:
+		d.report.add(scopeCheckout, "own AGENTS.md", checkFailed, err.Error())
+	case out != "":
+		d.report.add(scopeCheckout, "own AGENTS.md", checkInfo, "git tracks the root AGENTS.md and the active release does not deliver it, "+
+			"so it is the repository's own: the sync leaves it alone and the exclude block does not hide it")
 	}
 }
 
@@ -1432,7 +1454,7 @@ func (r doctorReport) print(w io.Writer) {
 	if r.Checkout != nil {
 		titles[scopeCheckout] = "Checkout " + r.Checkout.Root
 	}
-	labels := map[string]string{checkOK: "ok", checkFailed: "FAIL", checkSkipped: "skip"}
+	labels := map[string]string{checkOK: "ok", checkFailed: "FAIL", checkSkipped: "skip", checkInfo: "info"}
 	failed := 0
 	for _, scope := range []string{scopeMachine, scopeCheckout, scopeProbe} {
 		printed := false

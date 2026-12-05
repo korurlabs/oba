@@ -102,7 +102,8 @@ func HexSum(data []byte) string {
 }
 
 // Publish makes release number current, with the files AGENTS.md and the demo skill first and
-// the paths in alwaysOn marked always-on.
+// the paths in alwaysOn marked always-on. AGENTS.md is left out of a release whose files do not
+// hold it; the demo skill is always delivered.
 func (k *FakeKaya) Publish(t *testing.T, number int, files map[string]string, alwaysOn ...string) {
 	t.Helper()
 	type entry struct {
@@ -120,6 +121,9 @@ func (k *FakeKaya) Publish(t *testing.T, number int, files map[string]string, al
 		}
 	}
 	sort.Strings(extra)
+	if _, ok := files[paths[0]]; !ok {
+		paths = paths[1:]
+	}
 	for _, path := range append(paths, extra...) {
 		content := []byte(files[path])
 		k.blobs[HexSum(content)] = content
