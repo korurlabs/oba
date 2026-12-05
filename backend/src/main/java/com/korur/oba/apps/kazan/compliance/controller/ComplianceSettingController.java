@@ -73,7 +73,6 @@ public class ComplianceSettingController {
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceSettingResponse>> getComplianceSetting(
-            @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceSettingControllerLogConstant.COMPLIANCE_SETTING_GET_REQUEST);
