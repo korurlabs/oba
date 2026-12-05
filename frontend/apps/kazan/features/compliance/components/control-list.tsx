@@ -41,6 +41,7 @@ import { ControlDialog } from "./control-dialog";
 import { ControlFilterPanel } from "./control-filter-panel";
 import { ControlKanban } from "./control-kanban";
 import { ControlTable } from "./control-table";
+import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import { ComplianceLoadError } from "./compliance-load-error";
 
 /**
@@ -357,7 +358,7 @@ export function ControlList() {
       )}
     >
       <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 self-start" asChild>
-        <Link href="/compliance">
+        <Link href={COMPLIANCE_ROUTES.field}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {t("controls.back")}
         </Link>

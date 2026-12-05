@@ -13,14 +13,12 @@ import { useComplianceScore, useComplianceScoreTrend } from "../hooks/use-compli
 import { ComplianceScoreLevel } from "../schemas";
 import { ComplianceScoreBreakdown } from "./compliance-score-breakdown";
 import { ComplianceScoreGauge } from "./compliance-score-gauge";
+import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import { ComplianceLoadError } from "./compliance-load-error";
 import { ComplianceScoreTrend } from "./compliance-score-trend";
 import { IsoReadinessTile } from "./iso-readiness-tile";
 
 const PANEL_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col gap-4 p-4 sm:p-5";
-
-/** The route of the control list, which the overview links to. */
-const CONTROLS_HREF = "/compliance/controls";
 
 /** One instrument of the overview: a grid frame whose heading leads with Korur's bow and arrow. */
 function Panel({
@@ -143,7 +141,7 @@ export function ComplianceScoreOverview() {
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <PageHeader title={t("title")} description={t("description")}>
         <Button asChild variant="outline" size="sm" className="gap-2">
-          <Link href={CONTROLS_HREF}>
+          <Link href={COMPLIANCE_ROUTES.controls}>
             <ListChecks aria-hidden className="size-4" />
             {t("viewControls")}
           </Link>
