@@ -22,15 +22,18 @@ const (
 table: NAME, EMAIL, ROLE, STATUS, USER ID. Owners come first, then ADMIN, MEMBER and GUEST, each
 by e-mail. Any member may list them. People invited but not yet accepted are in
 'oba ulak invite list'.`
-	memberRoleHelp = `Gives a member of the current organization another role: ADMIN, MEMBER or GUEST, case ignored.
-The member is named by user id or by e-mail, as 'oba ulak member list' shows them. OWNER is
-never assigned. Only an admin or owner may change a role; nobody changes their own, and an
-admin never changes an owner's.
+	memberRoleHelp = `Gives a member of the current organization another role: OWNER, ADMIN, MEMBER or GUEST, case
+ignored. The member is named by exactly their user id or e-mail (case ignored), as
+'oba ulak member list' shows them. Only an admin or owner may change a role. OWNER only by an
+owner; the last owner is never demoted. Only an owner changes another owner's role, and nobody
+changes their own.
 
-  oba ulak member role ana@example.com ADMIN`
+  oba ulak member role ana@example.com ADMIN
+  oba ulak member role ana@example.com OWNER`
 	memberRemoveHelp = `Removes a member from the current organization after asking for confirmation. The member is
 named by user id or by e-mail, as 'oba ulak member list' shows them. Without a terminal to ask
-on, pass --yes. Only an admin or owner may remove a member, and an admin never removes an owner.`
+on, pass --yes. Only an admin or owner may remove a member, an admin never removes an owner, and
+the last owner is never removed.`
 )
 
 // stdinIsTerminal is a variable so that tests can stand in for a terminal.
@@ -53,7 +56,7 @@ func NewCmd() *cobra.Command {
 
 	roleCmd := &cobra.Command{
 		Use:   "role <email|userId> <ROLE>",
-		Short: "Change a member's role to ADMIN, MEMBER or GUEST; needs the ADMIN role",
+		Short: "Change a member's role to OWNER, ADMIN, MEMBER or GUEST; needs ADMIN, OWNER needs OWNER",
 		Long:  memberRoleHelp,
 		Args:  cobra.ExactArgs(2),
 		RunE:  runMemberRole,
@@ -87,9 +90,9 @@ func runMemberList(cmd *cobra.Command, _ []string) error {
 	return member.PrintList(cmd.OutOrStdout(), members)
 }
 
-// runMemberRole refuses OWNER and unknown roles before any call.
+// runMemberRole refuses unknown roles before any call; who may give OWNER is the API's rule.
 func runMemberRole(cmd *cobra.Command, args []string) error {
-	newRole, err := role.ParseRole(args[1])
+	newRole, err := role.ParseMemberRole(args[1])
 	if err != nil {
 		return err
 	}
