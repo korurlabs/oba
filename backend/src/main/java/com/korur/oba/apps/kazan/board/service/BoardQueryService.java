@@ -45,22 +45,6 @@ public interface BoardQueryService {
     List<BoardListResponse> listRelatedBoards(User user, UUID organizationId, UUID boardId);
 
     /**
-     * Resolves a live board by its URL slug among the boards of the organization the user is a
-     * member of.
-     *
-     * A board the user is not a member of reads as not found, so a caller cannot tell an
-     * existing board from a missing one.
-     *
-     * @param user the authenticated user
-     * @param organizationId the organization of the request; boards of other organizations read as not found
-     * @param slug the exact slug of the board
-     * @return the board
-     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
-     *         NOT_BOARD_FOUND when no live board has the slug or the user is not a member of it
-     */
-    BoardListResponse getBoardBySlug(User user, UUID organizationId, String slug);
-
-    /**
      * Returns a live board the user is a member of.
      *
      * A board the user is not a member of reads as not found, so a caller cannot tell an

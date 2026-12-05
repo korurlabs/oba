@@ -154,18 +154,6 @@ public class BoardQueryServiceImpl implements BoardQueryService {
     }
 
     @Override
-    public BoardListResponse getBoardBySlug(User user, UUID organizationId, String slug) {
-        // A board the user is not a member of, or one of another organization, reads as not
-        // found, so its slug reveals nothing.
-        List<UUID> memberBoardIds = boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId);
-        Board board = boardRepository.findBySlug(slug)
-                .filter(candidate -> memberBoardIds.contains(candidate.getId()))
-                .orElseThrow(() -> boardNotFound(BoardConstant.FIELD_SLUG, slug));
-
-        return boardMapper.toListResponse(board);
-    }
-
-    @Override
     public BoardListResponse getBoard(User user, UUID organizationId, UUID boardId) {
         // A non-member, or a board of another organization, gets the same not found as for a
         // missing board, so the id of a board the user may not see reveals nothing.

@@ -4,9 +4,11 @@ package com.korur.oba.apps.kazan.board.specification;
 import org.springframework.data.jpa.domain.Specification;
 
 // 3. Java SDK
+import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.board.constant.BoardConstant;
 import com.korur.oba.apps.kazan.board.dto.request.BoardQueryRequest;
 import com.korur.oba.apps.kazan.board.entity.Board;
 
@@ -35,18 +37,34 @@ public class BoardSpecification {
     }
 
     /**
-     * Case-insensitive keyword search across board name, description, and prefix.
+     * Case-insensitive keyword search across board name, description, and prefix. The
+     * wildcards of LIKE are escaped, so a search for "100%" matches only that text.
      * Returns no-op if {@code keyword} is null or blank.
      */
     private static Specification<Board> searchSpecification(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
-        String pattern = "%" + keyword.toLowerCase() + "%";
+        String escaped = keyword.trim().toLowerCase(Locale.ROOT)
+                .replaceAll(BoardConstant.LIKE_SPECIAL_CHARACTERS_PATTERN, BoardConstant.LIKE_ESCAPED_REPLACEMENT);
+        String pattern = BoardConstant.LIKE_WILDCARD + escaped + BoardConstant.LIKE_WILDCARD;
         return (root, query, cb) -> cb.or(
-                cb.like(cb.lower(root.get("name")), pattern),
-                cb.like(cb.lower(root.get("description")), pattern),
-                cb.like(cb.lower(root.get("prefix")), pattern));
+                cb.like(cb.lower(root.get("name")), pattern, BoardConstant.LIKE_ESCAPE),
+                cb.like(cb.lower(root.get("description")), pattern, BoardConstant.LIKE_ESCAPE),
+                cb.like(cb.lower(root.get("prefix")), pattern, BoardConstant.LIKE_ESCAPE));
+    }
+
+    /**
+     * Keeps the board with this URL slug, case ignored: a slug is stored in lower case and
+     * unique among live boards, so at most one board matches.
+     * Returns no-op if slug is null or blank.
+     */
+    private static Specification<Board> bySlug(String slug) {
+        if (slug == null || slug.isBlank()) {
+            return noOp();
+        }
+        String storedSlug = slug.strip().toLowerCase(Locale.ROOT);
+        return (root, query, cb) -> cb.equal(root.get(BoardConstant.FIELD_SLUG), storedSlug);
     }
 
     /**
@@ -91,7 +109,7 @@ public class BoardSpecification {
      * The parent-only filter is NOT applied here so that child boards assigned
      * directly to the user are included in the results.
      *
-     * @param request the query request containing filter criteria
+     * @param request the query request containing filter criteria (search, slug)
      * @param userId         the user id to filter boards the user is a member of
      * @param organizationId the organization whose boards are returned
      * @return combined specification with all applicable filters
@@ -103,6 +121,7 @@ public class BoardSpecification {
         }
         return hasMember(userId)
                 .and(belongsToOrganization(organizationId))
+                .and(bySlug(request.getSlug()))
                 .and(searchSpecification(request.getSearch()));
     }
 }

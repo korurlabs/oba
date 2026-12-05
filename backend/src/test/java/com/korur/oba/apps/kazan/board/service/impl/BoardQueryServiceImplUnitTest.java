@@ -246,59 +246,6 @@ class BoardQueryServiceImplUnitTest {
     }
 
     @Nested
-    class GetBoardBySlug {
-
-        @Test
-        void memberBoard_returnsMappedBoard() {
-            // Arrange
-            User user = userWithId();
-            Board board = boardWithId();
-            BoardListResponse response = org.mockito.Mockito.mock(BoardListResponse.class);
-            when(boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId)).thenReturn(List.of(board.getId()));
-            when(boardRepository.findBySlug("my-board")).thenReturn(Optional.of(board));
-            when(boardMapper.toListResponse(board)).thenReturn(response);
-
-            // Act
-            BoardListResponse result = boardQueryServiceImpl.getBoardBySlug(user, organizationId, "my-board");
-
-            // Assert
-            assertSame(response, result);
-        }
-
-        @Test
-        void slugOfNonMemberBoard_throwsNotBoardFound() {
-            // Arrange
-            User user = userWithId();
-            Board board = boardWithId();
-            when(boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId)).thenReturn(List.of(UUID.randomUUID()));
-            when(boardRepository.findBySlug("secret")).thenReturn(Optional.of(board));
-
-            // Act
-            NotFoundException exception = assertThrows(NotFoundException.class,
-                    () -> boardQueryServiceImpl.getBoardBySlug(user, organizationId, "secret"));
-
-            // Assert
-            assertEquals(ExceptionDomainKazanError.NOT_BOARD_FOUND.getCode(), exception.getErrorCode());
-            verify(boardMapper, never()).toListResponse(any());
-        }
-
-        @Test
-        void unknownSlug_throwsSameNotBoardFound() {
-            // Arrange
-            User user = userWithId();
-            when(boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId)).thenReturn(List.of(UUID.randomUUID()));
-            when(boardRepository.findBySlug("missing")).thenReturn(Optional.empty());
-
-            // Act
-            NotFoundException exception = assertThrows(NotFoundException.class,
-                    () -> boardQueryServiceImpl.getBoardBySlug(user, organizationId, "missing"));
-
-            // Assert
-            assertEquals(ExceptionDomainKazanError.NOT_BOARD_FOUND.getCode(), exception.getErrorCode());
-        }
-    }
-
-    @Nested
     class GetBoard {
 
         @Test

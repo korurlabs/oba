@@ -21,8 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * The board list says the reader's role on every board, children included, so the sidebar needs no
- * member list per board; and a board resolves by its slug given as a query parameter, which no board
- * sub-resource route can take for a board id.
+ * member list per board. The slug filter of the list is covered by {@link BoardSlugFilterIT}.
  */
 class BoardSlugAndCurrentRoleIT extends AbstractTenantIT {
 
@@ -78,23 +77,6 @@ class BoardSlugAndCurrentRoleIT extends AbstractTenantIT {
                 .andExpect(status().isOk()).andReturn();
         assertThat(roleOf(asViewer, parentId)).isEqualTo("VIEWER");
         assertThat(roleOf(asViewer, childId)).isEqualTo("VIEWER");
-    }
-
-    @Test
-    void slugAsQueryParameter_resolvesTheBoard() throws Exception {
-        MvcResult result = mockMvc.perform(in(tenant, get("/kazan/boards/by-slug?slug=" + parentSlug), owner.jwt(), null))
-                .andExpect(status().isOk()).andReturn();
-        assertThat((String) read(result, "$.data.id")).isEqualTo(parentId);
-    }
-
-    @Test
-    void slugNamedAfterABoardSubResource_asQueryParameter_isLookedUpAsASlug() throws Exception {
-        // In the path, "projects" matches /kazan/boards/{boardId}/projects and fails as a board id.
-        for (String slug : new String[] {"projects", "members", "labels"}) {
-            MvcResult result = mockMvc.perform(in(tenant, get("/kazan/boards/by-slug?slug=" + slug), owner.jwt(), null))
-                    .andExpect(status().isNotFound()).andReturn();
-            assertThat(result.getResponse().getContentAsString()).as(slug).contains("KAZ_NOT_001");
-        }
     }
 
     private static String roleOf(MvcResult result, String boardId) throws Exception {
