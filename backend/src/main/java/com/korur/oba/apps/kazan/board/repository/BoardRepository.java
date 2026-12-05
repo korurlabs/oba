@@ -75,15 +75,6 @@ public interface BoardRepository extends SoftDeleteRepository<Board, UUID>,
     boolean existsBySlugAndIdNot(String slug, UUID id);
 
     /**
-     * Finds the live board with the given slug. Live slugs are unique, so at most one
-     * board matches; a soft-deleted board with the slug is never returned.
-     *
-     * @param slug the slug to look up, matched exactly
-     * @return the live board with the slug, if any
-     */
-    Optional<Board> findBySlug(String slug);
-
-    /**
      * Sets the slug of a board, deleted or not. Uses a native update because a restore
      * must change the slug of a soft-deleted board, which the Hibernate @SoftDelete filter
      * hides from entity updates, before the board becomes live again.

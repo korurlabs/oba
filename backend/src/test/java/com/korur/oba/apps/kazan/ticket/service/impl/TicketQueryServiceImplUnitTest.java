@@ -478,62 +478,6 @@ class TicketQueryServiceImplUnitTest {
     }
 
     @Nested
-    class GetTicketByKey {
-
-        @Test
-        void userIsNotBoardMember_throwsNotFoundException() {
-            // Arrange
-            UUID userId = UUID.randomUUID();
-
-            when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(List.of(UUID.randomUUID()));
-            when(ticketRepository.findAll(any(Specification.class))).thenReturn(Collections.emptyList());
-
-            // Act & Assert
-            assertThrows(NotFoundException.class, () ->
-                    ticketQueryServiceImpl.getTicketByKey(userId, organizationId, "KAGI-40"));
-            verifyNoInteractions(ticketMapper);
-        }
-
-        @Test
-        void userIsBoardMember_returnsTicket() {
-            // Arrange
-            UUID userId = UUID.randomUUID();
-            UUID boardId = UUID.randomUUID();
-            Ticket ticket = Ticket.builder()
-                    .title("Fix bug")
-                    .key("KAGI-40")
-                    .type(TicketType.FEATURE)
-                    .build();
-            AllTicketListResponse expectedResponse = mock(AllTicketListResponse.class);
-
-            when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(List.of(boardId));
-            when(ticketRepository.findAll(any(Specification.class))).thenReturn(List.of(ticket));
-            when(ticketMapper.toAllTicketListResponse(ticket)).thenReturn(expectedResponse);
-
-            // Act
-            AllTicketListResponse result = ticketQueryServiceImpl.getTicketByKey(userId, organizationId, "KAGI-40");
-
-            // Assert
-            assertSame(expectedResponse, result);
-            verify(boardMemberQueryService).getMemberBoardIds(userId, organizationId);
-        }
-
-        @Test
-        void userMemberOfNoBoard_throwsNotFoundException() {
-            // Arrange
-            UUID userId = UUID.randomUUID();
-
-            when(boardMemberQueryService.getMemberBoardIds(userId, organizationId)).thenReturn(Collections.emptyList());
-            when(ticketRepository.findAll(any(Specification.class))).thenReturn(Collections.emptyList());
-
-            // Act & Assert
-            NotFoundException exception = assertThrows(NotFoundException.class, () ->
-                    ticketQueryServiceImpl.getTicketByKey(userId, organizationId, "KAGI-40"));
-            assertEquals(ExceptionDomainKazanError.NOT_TICKET_FOUND.getCode(), exception.getErrorCode());
-        }
-    }
-
-    @Nested
     class ListTicketsBoardIds {
 
         private User user;

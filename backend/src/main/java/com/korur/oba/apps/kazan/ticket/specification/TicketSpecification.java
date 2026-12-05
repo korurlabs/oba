@@ -19,11 +19,13 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.backlog.entity.Backlog;
 import com.korur.oba.apps.kazan.sprint.entity.Sprint;
+import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.dto.request.AllTicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
@@ -210,23 +212,28 @@ public class TicketSpecification {
      * backlogs and no sprint (backlog list), or anywhere (all-tickets list). The match is an
      * EXISTS subquery per level, so a ticket with several matching sub-tickets is listed once.
      *
-     * With a milestone filter every ticket is listed on its own row, sub-tickets included, so
-     * the search matches each row by its own text only.
+     * With a milestone or key filter every ticket is listed on its own row, sub-tickets
+     * included, so the search matches each row by its own text only.
      *
-     * @param keyword     the search text; null or blank matches every ticket
-     * @param boardIds    the boards a nested sub-ticket must be on
-     * @param milestoneId the milestone filter; when set, sub-tickets are not searched through
-     * @param sprintId    the sprint of a sprint list; null otherwise
-     * @param backlogIds  the backlogs of a backlog list; null or empty otherwise
+     * The wildcards of LIKE are escaped, so a search for "100%" matches only that text.
+     *
+     * @param keyword    the search text; null or blank matches every ticket
+     * @param boardIds   the boards a nested sub-ticket must be on
+     * @param ownRows    true when every ticket is listed on its own row; sub-tickets are then
+     *                   not searched through
+     * @param sprintId   the sprint of a sprint list; null otherwise
+     * @param backlogIds the backlogs of a backlog list; null or empty otherwise
      */
     private static Specification<Ticket> searchSpecification(String keyword, List<UUID> boardIds,
-                                                             UUID milestoneId, UUID sprintId,
+                                                             boolean ownRows, UUID sprintId,
                                                              List<UUID> backlogIds) {
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
-        String pattern = "%" + keyword.toLowerCase() + "%";
-        int depth = milestoneId != null ? 0 : SEARCH_SUB_TICKET_DEPTH;
+        String escaped = keyword.trim().toLowerCase(Locale.ROOT)
+                .replaceAll(TicketConstant.LIKE_SPECIAL_CHARACTERS_PATTERN, TicketConstant.LIKE_ESCAPED_REPLACEMENT);
+        String pattern = TicketConstant.LIKE_WILDCARD + escaped + TicketConstant.LIKE_WILDCARD;
+        int depth = ownRows ? 0 : SEARCH_SUB_TICKET_DEPTH;
         return (root, query, cb) -> matchesSelfOrSubTicket(root, query, cb, pattern, depth,
                 boardIds, sprintId, backlogIds);
     }
@@ -240,8 +247,8 @@ public class TicketSpecification {
                                                     List<UUID> boardIds, UUID sprintId,
                                                     List<UUID> backlogIds) {
         Predicate self = cb.or(
-                cb.like(cb.lower(ticket.get("title")), pattern),
-                cb.like(cb.lower(ticket.get("key")), pattern));
+                cb.like(cb.lower(ticket.get("title")), pattern, TicketConstant.LIKE_ESCAPE),
+                cb.like(cb.lower(ticket.get("key")), pattern, TicketConstant.LIKE_ESCAPE));
         if (depth == 0 || boardIds == null || boardIds.isEmpty()) {
             return self;
         }
@@ -287,12 +294,13 @@ public class TicketSpecification {
     }
 
     /**
-     * Filters by tickets that have no parent, unless a milestone filter is set:
-     * sub-tickets attach to milestones individually and count towards their
-     * progress, so a milestone's list includes them to match its counts.
+     * Filters by tickets that have no parent, unless every ticket is listed on its own
+     * row: with a milestone filter, because sub-tickets attach to milestones individually
+     * and count towards their progress, so a milestone's list includes them to match its
+     * counts; with a key filter, because a key names one ticket, sub-ticket or not.
      */
-    private static Specification<Ticket> byOnlyParentTickets(UUID milestoneId) {
-        if (milestoneId != null) {
+    private static Specification<Ticket> byOnlyParentTickets(boolean ownRows) {
+        if (ownRows) {
             return noOp();
         }
         return (root, query, cb) -> cb.isNull(root.get("parentTicket"));
@@ -337,15 +345,49 @@ public class TicketSpecification {
     }
 
     /**
-     * Filters by an exact, case-sensitive ticket key match.
-     * Returns a disjunction (SQL FALSE / match-nothing) if {@code key} is null or
-     * blank, so a missing key resolves to no result rather than matching all tickets.
+     * Keeps the ticket with this key, case ignored: a board prefix keeps the case it was
+     * given, so the stored key is compared in lower case.
+     * Returns no-op if key is null or blank.
      */
-    private static Specification<Ticket> byExactKey(String key) {
+    private static Specification<Ticket> byKey(String key) {
         if (key == null || key.isBlank()) {
-            return (root, query, cb) -> cb.disjunction();
+            return noOp();
         }
-        return (root, query, cb) -> cb.equal(root.get("key"), key);
+        String lowerKey = key.strip().toLowerCase(Locale.ROOT);
+        return (root, query, cb) -> cb.equal(cb.lower(root.get("key")), lowerKey);
+    }
+
+    /**
+     * Keeps the tickets with one of these keys, each exact and case ignored.
+     * Returns no-op if keys is null or holds no key that is not blank.
+     */
+    private static Specification<Ticket> byKeys(List<String> keys) {
+        List<String> lowerKeys = lowerKeys(keys);
+        if (lowerKeys.isEmpty()) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.lower(root.get("key")).in(lowerKeys);
+    }
+
+    /**
+     * The keys that are not blank, stripped, lower-cased and without repeats.
+     */
+    private static List<String> lowerKeys(List<String> keys) {
+        if (keys == null) {
+            return List.of();
+        }
+        return keys.stream()
+                .filter(key -> key != null && !key.isBlank())
+                .map(key -> key.strip().toLowerCase(Locale.ROOT))
+                .distinct()
+                .toList();
+    }
+
+    /**
+     * True when the request narrows the list to the tickets of named keys.
+     */
+    private static boolean hasKeyFilter(AllTicketQueryRequest request) {
+        return (request.getKey() != null && !request.getKey().isBlank()) || !lowerKeys(request.getKeys()).isEmpty();
     }
 
     /**
@@ -444,7 +486,11 @@ public class TicketSpecification {
         if (request == null) {
             return spec;
         }
+        // A milestone or key filter lists every ticket on its own row, sub-tickets included.
+        boolean ownRows = request.getMilestoneId() != null || hasKeyFilter(request);
         return spec
+                .and(byKey(request.getKey()))
+                .and(byKeys(request.getKeys()))
                 .and(byStatuses(request.getStatuses()))
                 .and(byTypes(request.getTypes()))
                 .and(byPriorities(request.getPriorities()))
@@ -453,24 +499,9 @@ public class TicketSpecification {
                 .and(byCreatedByIds(request.getCreatedByIds()))
                 .and(byLabelIds(request.getLabelIds()))
                 .and(byMilestoneId(request.getMilestoneId()))
-                .and(byOnlyParentTickets(request.getMilestoneId()))
-                .and(searchSpecification(request.getSearch(), boardIds, request.getMilestoneId(), null, null))
+                .and(byOnlyParentTickets(ownRows))
+                .and(searchSpecification(request.getSearch(), boardIds, ownRows, null, null))
                 .and(byDueDateRange(request.getDueDateStart(), request.getDueDateEnd()));
-    }
-
-    /**
-     * Builds a {@link Specification} that resolves a single ticket by its exact key,
-     * scoped to the supplied boards.
-     * <p>
-     * Unlike {@link #filterByBoards}, this intentionally omits the parent-only
-     * restriction so sub-tickets are resolvable by key as well.
-     *
-     * @param boardIds the board IDs the ticket must belong to (user's accessible boards)
-     * @param key      the exact ticket key to match
-     * @return specification matching at most one ticket on an accessible board
-     */
-    public static Specification<Ticket> filterByBoardsAndKey(List<UUID> boardIds, String key) {
-        return byBoardIds(boardIds).and(byExactKey(key));
     }
 
     /**
@@ -551,7 +582,7 @@ public class TicketSpecification {
                 .and(byLabelIds(request.getLabelIds()))
                 .and(byMilestoneId(request.getMilestoneId()))
                 .and(byListRoots(request.getMilestoneId(), request.getSprintId(), backlogIds))
-                .and(searchSpecification(request.getSearch(), boardIds, request.getMilestoneId(),
+                .and(searchSpecification(request.getSearch(), boardIds, request.getMilestoneId() != null,
                         request.getSprintId(), backlogIds))
                 .and(byDueDateRange(request.getDueDateStart(), request.getDueDateEnd()));
     }
