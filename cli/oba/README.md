@@ -818,6 +818,21 @@ Each control has a key such as `KCTL-07`: the organization's prefix and a number
 - `control get <KEY|id|name>`, and `update`, `outcome`, `status` and `delete`, name a control the same way. An argument shaped like a key (`<PREFIX>-<digits>`, case ignored) is read through the exact `key` filter of the list, never through `search` and never through a by-key endpoint. An empty answer exits 2 with `KAZ_NOT_020: control <KEY> not found in this organization` (a one-digit number such as `KCTL-7` adds that keys have at least two digits); more than one control is refused as ambiguous with their ids. An id or a name is found among the listed controls, since the API has no read of one control: an id that is not listed exits 2; a name matches exactly, else with case ignored, never in part. A bare number is refused before any call: pass the whole key. `--json` of `get` prints the control the API sent.
 - `settings` prints `Control key prefix: <P>` and the keys new controls get; `--json` prints the API data. `settings set --prefix <P>` checks the prefix as the API does (`^[A-Z][A-Z0-9]{1,9}$`: 2 to 10 capitals and digits starting with a capital), before any call and without upper-casing it, and sends `PUT /kazan/compliance/settings`. New controls get the new prefix; existing keys keep theirs, and the number keeps counting across prefixes.
 
+### Frameworks and the Statement of Applicability
+
+```sh
+oba kazan compliance framework list                         # readiness per framework
+oba kazan compliance requirement list --search backup       # the SoA rows
+oba kazan compliance requirement list --applicable=false --json
+oba kazan compliance requirement applicability set A.7.5 --applicable=false --justification "No own premises"
+oba kazan compliance mapping import ISO27001_MAPPING.csv --dry-run
+```
+
+- `framework list` prints `KEY  NAME  VERSION  READINESS  APPLICABLE  MET  PARTIAL  NOT MET  UNKNOWN  GAPS`. Readiness is derived by the API on every read; it shows `-` when no requirement applies. `--json` prints the array.
+- `requirement list` prints `CODE  TITLE  THEME  APPLICABLE  STATUS  CONTROLS  JUSTIFICATION` in the API's order. `--search` is part of the code or the title; `--applicable` lists the applicable requirements and `--applicable=false` the excluded ones. `--json` prints the array.
+- `requirement applicability set <code>` needs `--applicable=true|false`; `--applicable=false` without `--justification` is refused before any call. The code is matched exactly with case ignored among the listed requirements, never in part (`A.8.1` never finds `A.8.13`); none exits 2. `--json` prints the row the API sent.
+- `mapping import <file.csv>` reads the header `control_key,iso_id,confidence` and one link per line (`confidence` is not sent). It reads the controls and the requirements of `--framework` (default `ISO27001:2022`) once each and checks every row before any write: an unknown or malformed control key, an id that is no requirement of the framework and a link repeated on a later line refuse the whole file, every bad row listed. Clause ids (4 to 10) are skipped with a warning, since the catalogue holds Annex A only. It prints the plan per control (add, remove, keep), then sends one `PUT /kazan/compliance/controls/{id}/requirements` per control whose links differ: each control the file names gets exactly the links of its rows in that framework; controls it does not name are left alone. A second run changes nothing. `--dry-run` prints the plan and writes nothing; on a terminal it asks first unless `--yes`. `--json` prints the counts and the plan.
+
 ## Kazan comments in a cloud run
 
 Of the `kazan` commands, a cloud session runs `comment list` and `comment add`. In a cloud run (a Claude Code session on the web) the VM holds no credential: they send no `Authorization` header and rely on the egress proxy of the cloud environment, which adds the agent's token to every request to the API host. They ignore `OBA_TOKEN` with a warning, read the agent's organization from `GET /users/me`, call `OBA_API_URL`, else `https://api.korur.com`, only over https or to a loopback address, and follow no redirect: a 3xx answer is itself the refusal, with exit 1. A 401 names the network secret to fix in the environment's settings. On a laptop they sign in as every other command does.
