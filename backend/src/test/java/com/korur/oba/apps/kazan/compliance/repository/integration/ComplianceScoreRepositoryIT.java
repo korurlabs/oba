@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceScore;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceScoreSnapshot;
@@ -34,6 +35,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventTyp
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceScoreRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceScoreSnapshotRepository;
+import com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecification;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
@@ -79,9 +81,14 @@ class ComplianceScoreRepositoryIT extends ObaIntegrationTest {
         return new TransactionTemplate(transactionManager).execute(status -> action.get());
     }
 
+    // Numbers stay distinct within an organization, as the unique key on (organization_id, number) requires.
+    private int lastNumber;
+
     private ComplianceControl saveControl(String name, ComplianceControlCategory category, int sortOrder, ComplianceControlStatus status) {
-        return controlRepository.saveAndFlush(ComplianceControl.builder().organizationId(organizationId).name(name)
-                .expected("expected").weight(5).sortOrder(sortOrder).category(category).status(status).build());
+        int number = ++lastNumber;
+        return controlRepository.saveAndFlush(ComplianceControl.builder().organizationId(organizationId)
+                .number(number).key("KCTL-" + number).name(name).expected("expected").weight(5).sortOrder(sortOrder)
+                .category(category).status(status).build());
     }
 
     @Test
@@ -148,8 +155,10 @@ class ComplianceScoreRepositoryIT extends ObaIntegrationTest {
         saveControl("one", ComplianceControlCategory.DEVICES, 0, ComplianceControlStatus.IN_PROGRESS);
         saveControl("two", ComplianceControlCategory.DEVICES, 1, ComplianceControlStatus.DONE);
 
+        ComplianceControlQueryRequest query = new ComplianceControlQueryRequest();
+        query.setStatus(ComplianceControlStatus.IN_PROGRESS);
         List<ComplianceControl> inProgress = controlRepository
-                .findByOrganizationIdAndStatusOrderByCategoryAscSortOrderAscNameAsc(organizationId, ComplianceControlStatus.IN_PROGRESS);
+                .findAll(ComplianceControlSpecification.filterBy(organizationId, query));
 
         assertEquals(List.of("one"), inProgress.stream().map(ComplianceControl::getName).toList());
     }

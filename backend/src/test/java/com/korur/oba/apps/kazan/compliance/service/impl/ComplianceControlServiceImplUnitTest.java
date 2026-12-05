@@ -44,6 +44,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventTyp
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -65,6 +67,12 @@ class ComplianceControlServiceImplUnitTest {
     private ComplianceScoreService complianceScoreService;
 
     @Mock
+    private ComplianceSettingService settingService;
+
+    @Mock
+    private ComplianceSettingQueryService settingQueryService;
+
+    @Mock
     private LoggingService loggingService;
 
     private ComplianceControlServiceImpl service;
@@ -75,9 +83,11 @@ class ComplianceControlServiceImplUnitTest {
         // The real mapper and validator run over the mocked repository, so mapping rules and error codes are the production ones.
         ComplianceControlValidator validator = new ComplianceControlValidator(controlRepository, loggingService);
         service = new ComplianceControlServiceImpl(controlRepository, Mappers.getMapper(ComplianceControlMapper.class), validator,
-                complianceScoreService, loggingService);
+                complianceScoreService, settingService, settingQueryService, loggingService);
         user = User.builder().id(userId).build();
         lenient().when(controlRepository.saveAndFlush(any(ComplianceControl.class))).thenAnswer(call -> call.getArgument(0));
+        lenient().when(settingService.nextControlNumber(organizationId)).thenReturn(89);
+        lenient().when(settingQueryService.getControlKeyPrefix(organizationId)).thenReturn("KCTL");
     }
 
     private static ComplianceControlRequest request(String name, int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome,
@@ -109,6 +119,20 @@ class ComplianceControlServiceImplUnitTest {
             order.verify(complianceScoreService).lockScore(organizationId);
             order.verify(controlRepository).saveAndFlush(any(ComplianceControl.class));
             order.verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_CREATED, userId);
+        }
+
+        @Test
+        void keyIsThePrefixInForceAndTheNextNumberWithoutPadding() {
+            ComplianceControlResponse response = service.createControl(user, organizationId,
+                    request("n", 5, null, null, null));
+
+            assertThat(response.key()).isEqualTo("KCTL-89");
+            assertThat(response.number()).isEqualTo(89);
+            InOrder order = inOrder(complianceScoreService, settingService, settingQueryService, controlRepository);
+            order.verify(complianceScoreService).lockScore(organizationId);
+            order.verify(settingService).nextControlNumber(organizationId);
+            order.verify(settingQueryService).getControlKeyPrefix(organizationId);
+            order.verify(controlRepository).saveAndFlush(any(ComplianceControl.class));
         }
 
         @Test

@@ -14,13 +14,14 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 
 /**
  * Repository interface for {@link ComplianceControl} entity database operations.
  *
  * Every lookup takes the organization of the request, so a control of another
- * organization reads as absent. The list queries sort in the database:
+ * organization reads as absent. The list of the controls API goes through
+ * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecification}
+ * with the same order. The list queries sort in the database:
  * category is a PostgreSQL enum, which sorts in declaration order, and an
  * ascending sort puts null, the uncategorized controls, last.
  */
@@ -45,16 +46,6 @@ public interface ComplianceControlRepository
      * @return the organization's controls
      */
     List<ComplianceControl> findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(UUID organizationId);
-
-    /**
-     * Finds the controls of the organization with the given status, in display order.
-     *
-     * @param organizationId ID of the organization
-     * @param status         workflow status to filter by
-     * @return the matching controls
-     */
-    List<ComplianceControl> findByOrganizationIdAndStatusOrderByCategoryAscSortOrderAscNameAsc(
-            UUID organizationId, ComplianceControlStatus status);
 
     /**
      * Checks whether the organization already has a control with this name.

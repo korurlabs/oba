@@ -11,7 +11,6 @@ public final class ComplianceControlConstant {
         // Private constructor to prevent instantiation
     }
 
-
     /**
      * Field name constant for the control ID.
      */
@@ -21,6 +20,29 @@ public final class ComplianceControlConstant {
      * Field name constant for the control name.
      */
     public static final String FIELD_NAME = "name";
+
+    /**
+     * Field name constants of the list query: its filters and its sort.
+     */
+    public static final String FIELD_ORGANIZATION_ID = "organizationId";
+    public static final String FIELD_KEY = "key";
+    public static final String FIELD_STATUS = "status";
+    public static final String FIELD_CATEGORY = "category";
+    public static final String FIELD_SORT_ORDER = "sortOrder";
+
+    /**
+     * Longest key; the column uses the same limit.
+     */
+    public static final int KEY_MAX_LENGTH = 32;
+
+    public static final String KEY_FILTER_SIZE_MESSAGE = "Key filter must be at most 32 characters";
+
+    /**
+     * Format of a key: the prefix in force at creation, a hyphen and the number
+     * with at least two digits, as in vulnerability keys, so the first key is
+     * KCTL-01 and the hundredth KCTL-100.
+     */
+    public static final String KEY_FORMAT = "%s-%02d";
 
     /**
      * Unique constraint on organization and name, which backs the name check
@@ -64,6 +86,20 @@ public final class ComplianceControlConstant {
      */
     public static final String DEFAULT_SORT_ORDER = "0";
 
+    /**
+     * Longest search text; nothing longer than a name can match one.
+     */
+    public static final int SEARCH_MAX_LENGTH = 255;
+
+    // --- Search ---
+
+    public static final String LIKE_WILDCARD = "%";
+    public static final char LIKE_ESCAPE = '\\';
+    public static final String LIKE_SPECIAL_CHARACTERS_PATTERN = "([\\\\%_])";
+    public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
+
+    // --- Validation messages ---
+
     public static final String NAME_REQUIRED_MESSAGE = "Name is required";
     public static final String NAME_SIZE_MESSAGE = "Name must not exceed 255 characters";
     public static final String DESCRIPTION_SIZE_MESSAGE = "Description must not exceed 5000 characters";
@@ -74,4 +110,5 @@ public final class ComplianceControlConstant {
     public static final String SORT_ORDER_RANGE_MESSAGE = "Sort order must be between 0 and 9999";
     public static final String OUTCOME_REQUIRED_MESSAGE = "Outcome is required";
     public static final String STATUS_REQUIRED_MESSAGE = "Status is required";
+    public static final String SEARCH_SIZE_MESSAGE = "Search must not exceed 255 characters";
 }

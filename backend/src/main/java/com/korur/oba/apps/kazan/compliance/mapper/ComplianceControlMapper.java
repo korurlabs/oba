@@ -22,7 +22,8 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
  *
  * Outcome and status are left to the service, which defaults the outcome and
  * derives the status from it; the organization comes from the checked request
- * header, never from a body.
+ * header, and number and key from the organization's counter and prefix, never
+ * from a body. An update leaves number and key as they are.
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceControlMapper {
@@ -34,6 +35,8 @@ public interface ComplianceControlMapper {
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
+    @Mapping(target = "number", ignore = true)
+    @Mapping(target = "key", ignore = true)
     @Mapping(target = "outcome", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "sortOrder", defaultValue = ComplianceControlConstant.DEFAULT_SORT_ORDER)
@@ -47,6 +50,8 @@ public interface ComplianceControlMapper {
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
+    @Mapping(target = "number", ignore = true)
+    @Mapping(target = "key", ignore = true)
     @Mapping(target = "outcome", ignore = true)
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "sortOrder", defaultValue = ComplianceControlConstant.DEFAULT_SORT_ORDER)

@@ -23,7 +23,8 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Validator for control lookups and the one-name-per-organization rule.
+ * Validator for control lookups by ID and by key, and the one-name-per-organization
+ * rule.
  */
 @Component
 @RequiredArgsConstructor
@@ -55,7 +56,7 @@ public class ComplianceControlValidator {
 
     /**
      * Ensures no control of the organization has the name yet. The unique
-     * constraint on (organization_id, name) backs this control against a
+     * constraint on (organization_id, name) backs this check against a
      * concurrent write.
      *
      * @param organizationId organization of the request

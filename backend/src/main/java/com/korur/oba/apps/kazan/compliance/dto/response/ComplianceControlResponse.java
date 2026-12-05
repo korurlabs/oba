@@ -23,6 +23,12 @@ public record ComplianceControlResponse(
         @Schema(description = "Control id", example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
         UUID id,
 
+        @Schema(description = "Key, unique in the organization and never reused", example = "KCTL-23")
+        String key,
+
+        @Schema(description = "Number within the organization, from 1", example = "23")
+        int number,
+
         @Schema(description = "Control name", example = "Multi-factor sign-in for every account")
         String name,
 

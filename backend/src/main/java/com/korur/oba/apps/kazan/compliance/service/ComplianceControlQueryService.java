@@ -23,8 +23,9 @@ public interface ComplianceControlQueryService {
      * is not paged, because an organization has tens of controls.
      *
      * @param organizationId the organization of the request
-     * @param query          the optional status filter
+     * @param query          the optional status and key filters and search
      * @return the matching controls
      */
     List<ComplianceControlResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query);
+
 }

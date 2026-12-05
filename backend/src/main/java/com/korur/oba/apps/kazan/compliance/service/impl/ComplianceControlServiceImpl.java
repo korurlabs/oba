@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -32,6 +33,8 @@ import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -54,6 +57,13 @@ import com.korur.oba.shrine.identity.entity.User;
  * recalculate and may write a snapshot; text, sort order and status changes do
  * not.
  *
+ * A create takes the next number from the organization's counter after the name
+ * check, and the counter's upsert holds the settings row lock until the
+ * transaction ends. The prefix is read only after that lock, so a prefix change
+ * that committed first is used, and a create that fails rolls its number back.
+ * The key is fixed at creation, so a later prefix change leaves it as it is, and
+ * the counter never goes down, so a delete never frees a number.
+ *
  * The organization ADMIN role is checked once per request by the access
  * interceptor, and a control of another organization reads as missing.
  */
@@ -67,6 +77,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     private final ComplianceControlMapper controlMapper;
     private final ComplianceControlValidator controlValidator;
     private final ComplianceScoreService complianceScoreService;
+    private final ComplianceSettingService settingService;
+    private final ComplianceSettingQueryService settingQueryService;
     private final LoggingService loggingService;
 
     @Override
@@ -75,6 +87,11 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         complianceScoreService.lockScore(organizationId);
         controlValidator.ensureNameIsUnique(organizationId, request.name());
 
+        int number = settingService.nextControlNumber(organizationId);
+        String prefix = settingQueryService.getControlKeyPrefix(organizationId);
+        // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
+        String key = String.format(Locale.ROOT, ComplianceControlConstant.KEY_FORMAT, prefix, number);
+
         ComplianceControlOutcome outcome = request.outcome() != null ? request.outcome() : ComplianceControlOutcome.TODO;
         ComplianceControlStatus status = request.status() != null
                 ? request.status()
@@ -82,13 +99,15 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
 
         ComplianceControl control = controlMapper.toEntity(request);
         control.setOrganizationId(organizationId);
+        control.setNumber(number);
+        control.setKey(key);
         control.setOutcome(outcome);
         control.setStatus(status);
         control = saveControl(control, organizationId);
 
         complianceScoreService.recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_CREATED, user.getId());
 
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_CREATED, control.getId(), organizationId,
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_CREATED, control.getId(), organizationId, key,
                 control.getWeight(), control.getCategory(), outcome, status);
 
         return controlMapper.toResponse(control);

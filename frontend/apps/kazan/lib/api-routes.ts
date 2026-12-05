@@ -103,7 +103,6 @@ export const API_ROUTES = {
   },
   vulnerabilities: {
     list: "/kazan/vulnerabilities",
-    byKey: (key: string) => `/kazan/vulnerabilities/by-key/${encodeURIComponent(key)}`,
     detail: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}`,
     status: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}/status`,
   },
