@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/install"
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/seed"
 	"github.com/korurlabs/oba-cli/internal/dojo/exitcode"
 )
 
@@ -762,12 +764,41 @@ func sessionEnd(ctx context.Context, in hookInput) error {
 	return errors.Join(problems...)
 }
 
-// preToolUse is the guard: in a delivered checkout it refuses guarded tools without a verified
-// release and edits of delivered paths. It then runs the checkout's dispatcher where neither the
-// project settings nor the user-level launcher do, except in a cloud run in a checkout Kaya did
-// not deliver. Kaya itself refuses nothing in a checkout that is not cut over; on a laptop the
-// checkout's own guards still can.
+// preToolUse is the guard: in a cloud run it first asks Kaya before every git push (see
+// pushRefusal) and refuses the tools of the Claude Code Remote server that the session does not
+// need (see remoteToolRefused), in any checkout. In a delivered checkout it then refuses guarded
+// tools without a verified release and edits of delivered paths. It then runs the checkout's
+// dispatcher where neither the project settings nor the user-level launcher do, except in a cloud
+// run in a checkout Kaya did not deliver. Kaya itself refuses nothing else in a checkout that is
+// not cut over; on a laptop the checkout's own guards still can.
 func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writer) error {
+	// In an environment whose setup script wrote the cloud marker, every tool call first leaves the
+	// policy sentinel. oba kaya agent-run start refuses a run where it is missing: a session that
+	// never ran this hook did not load Kaya's cloud policy, so it would work without the deny rules
+	// and without the push check below.
+	if machine.CloudMarked() {
+		if err := machine.MarkPolicyLoaded(); err != nil {
+			// The call goes on, because the start refuses the run and names the missing file; this
+			// line on stderr says why the file is missing.
+			_ = hookFailed(stderr, err)
+		}
+	}
+	// An agent's cloud session keeps pushing fixes to its pull request after the run finished, and
+	// only Kaya knows how many pushes that pull request has used, so the push waits for Kaya's
+	// answer. This comes before the checkout is recognised: an agent pushes to repositories that
+	// are not on the organization's list too. A laptop is not checked: a person pushes there.
+	if machine.Cloud() && in.ToolName == "Bash" {
+		if command, _ := in.ToolInput["command"].(string); isGitPush(command) {
+			if reason := pushRefusal(ctx, in.Cwd, command); reason != "" {
+				return refuse(w, stderr, reason)
+			}
+		}
+	}
+	// The control plane's Claude Code Remote server also starts and steers other cloud sessions,
+	// under tool names that are not documented and may grow, so the hook refuses by what it keeps.
+	if machine.Cloud() && remoteToolRefused(in.ToolName) {
+		return refuse(w, stderr, remoteToolRefusal)
+	}
 	checkout, err := hookCheckout(ctx, in)
 	if err != nil {
 		// On a laptop the checkout's own hooks still run when only its recognition failed.
@@ -786,10 +817,430 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 	}
 	if checkout.Kind == delivery.Delivered {
 		if reason := guardReason(ctx, checkout, in, stderr); reason != "" {
-			return hookFailed(stderr, deny(w, reason))
+			return refuse(w, stderr, reason)
 		}
 	}
 	return runDispatcher(checkout, in, raw, w, stderr)
+}
+
+// remoteToolsKept are the tools of the Claude Code Remote server that a cloud session keeps: the
+// session follows its pull request with the two subscribe tools, and the other two only read which
+// repositories the session can reach.
+var remoteToolsKept = map[string]bool{
+	"subscribe_pr_activity": true, "unsubscribe_pr_activity": true, "check_repo_access": true, "list_repos": true,
+}
+
+// remoteToolRefusal is the reason the hook gives for a tool of the Claude Code Remote server that
+// a cloud session does not keep.
+const remoteToolRefusal = "A Kaya agent session may use the Claude Code Remote server only to follow its own pull " +
+	"request (subscribe_pr_activity, unsubscribe_pr_activity) and to read which repositories it can reach " +
+	"(check_repo_access, list_repos), so this tool is refused."
+
+// remoteToolRefused reports whether tool belongs to the Claude Code Remote server, under any of
+// the names install.RemoteServerNames lists, and is not one of remoteToolsKept.
+func remoteToolRefused(tool string) bool {
+	for _, server := range install.RemoteServerNames {
+		if name, ok := strings.CutPrefix(tool, "mcp__"+server+"__"); ok {
+			return !remoteToolsKept[name]
+		}
+	}
+	return false
+}
+
+// gitPushCommand finds git push in a Bash command: git at the start, after a shell separator, a
+// space, a quote or the slash of a path such as /usr/bin/git, then any options of git itself
+// (-C <dir> and -c <name=value> take a value), then push as a word of its own, ended by a space, a
+// separator, a quote or the end. It matches command text only, so a push from a script that Bash
+// starts is not seen; Kaya still counts that push when GitHub reports it.
+var gitPushCommand = regexp.MustCompile("(^|[;&|(`\\s\"'/])git(\\s+-[cC]\\s+\\S+|\\s+-\\S+)*\\s+push([;&|)`\\s\"']|$)")
+
+// isGitPush reports whether the Bash command runs git push.
+func isGitPush(command string) bool {
+	return gitPushCommand.MatchString(command)
+}
+
+// pushCheckTimeout bounds the push check, the git reads and Kaya's answer together, well within
+// the 60 seconds Claude Code gives the hook. A check that runs out refuses the push.
+const pushCheckTimeout = 15 * time.Second
+
+// pushAllowance asks Kaya whether the agent of this cloud run may push to branch of repository. It
+// is a variable so that a test can point it elsewhere; the hook tests answer through a fake Kaya.
+var pushAllowance = func(ctx context.Context, repository, branch string) (client.PushAllowance, error) {
+	kaya, err := machine.Client(ctx, pushCheckTimeout)
+	if err != nil {
+		return client.PushAllowance{}, err
+	}
+	return kaya.PushAllowance(ctx, repository, branch)
+}
+
+// pushRefusal checks a git push of command, run in dir, and answers why it is refused, or "" when
+// Kaya allows it. Kaya knows an agent's branches by repository and branch name, so the hook first
+// makes sure that the push can only send the branch checked out in dir to the repository of its
+// origin remote, and that its commits change no agent configuration, and then asks Kaya about that
+// branch. Every failure refuses the push: a push the
+// hook could not check may be one to another branch, or one past the pull request's limit.
+func pushRefusal(ctx context.Context, dir, command string) string {
+	// Only a push that is the whole call can be checked, so anything else that holds git push is
+	// refused before git is read: a push placed among other commands, and a call that only names git
+	// push, such as a grep or a commit message, which the hook cannot tell apart from a push.
+	if !pushAlone(command) {
+		return pushMentionRefusal
+	}
+	ctx, cancel := context.WithTimeout(ctx, pushCheckTimeout)
+	defer cancel()
+	// Kaya knows an agent's pull request by its repository and head branch, so the hook reads both
+	// from git before it asks. Without either it cannot ask, and the push is refused.
+	repository, err := originRepository(ctx, dir)
+	if err != nil {
+		return "This push could not be checked with Kaya, so it is refused: " + err.Error()
+	}
+	branch, err := currentBranch(ctx, dir)
+	if err != nil {
+		return "This push could not be checked with Kaya, so it is refused: " + err.Error()
+	}
+	if branch == "" {
+		// A detached HEAD names no branch, so no pull request can be looked up for it.
+		return "This push could not be checked with Kaya, so it is refused: no branch is checked out in " + dir
+	}
+	// Kaya is asked about the branch checked out, so a push that could send anything else, by its
+	// arguments or by git config, is refused before Kaya is asked: Kaya's answer would be about
+	// another branch than the one the push changes.
+	if reason := pushFormRefusal(command, branch); reason != "" {
+		return "This push is refused before Kaya is asked: " + reason + ". " + plainPushForms(branch)
+	}
+	reason, err := pushConfigRefusal(ctx, dir, branch)
+	if err != nil {
+		return "This push could not be checked with Kaya, so it is refused: " + err.Error()
+	}
+	if reason != "" {
+		return "This push is refused before Kaya is asked: " + reason
+	}
+	// An agent never changes what steers the next agent. The deny rules stop the file tools only,
+	// so a script could still write such a file; the commits of the push are checked here, before
+	// they leave the session.
+	paths, err := agentConfigChanges(ctx, dir)
+	if err != nil {
+		// Kaya was not asked, so this must not read as Kaya being unreachable: a second try finds
+		// the same missing merge base.
+		return "This push is refused before Kaya is asked: the hook cannot tell what its commits change: " + err.Error()
+	}
+	if len(paths) > 0 {
+		return "This push is refused before Kaya is asked: its commits change agent configuration, which only a person may change: " +
+			strings.Join(paths, ", ")
+	}
+	allowance, err := pushAllowance(ctx, repository, branch)
+	if err != nil {
+		// Kaya could not be reached or refused the question itself. Letting the push through would
+		// let an agent push without limit whenever Kaya is down, so the hook fails closed.
+		return fmt.Sprintf("Kaya could not be asked whether this push to %s of %s is allowed, so it is refused: %v",
+			branch, repository, err)
+	}
+	return allowanceRefusal(allowance, branch, repository)
+}
+
+// allowanceRefusal turns Kaya's answer into the hook's: "" when Kaya allows the push for a reason
+// this oba knows, else one sentence that names the cause.
+func allowanceRefusal(allowance client.PushAllowance, branch, repository string) string {
+	// The code goes into the sentence as Kaya sent it, so that a session that acts on refusals can
+	// tell them apart by the code rather than by the wording.
+	refused := fmt.Sprintf("Kaya refuses this push to %s of %s with the code %s: ", branch, repository, allowance.Reason)
+	switch {
+	case allowance.Allowed && (allowance.Reason == client.PushReasonNotAnAgent ||
+		allowance.Reason == client.PushReasonOwnRun || allowance.Reason == client.PushReasonOwnPullRequest):
+		// A person's machine, or this agent's own running run or open pull request with pushes left:
+		// the push goes on.
+		return ""
+	case allowance.Allowed:
+		// An allowance without a reason this oba knows is an answer it cannot vouch for: a newer
+		// Kaya may mean something this hook does not check, so the push is refused below.
+	case allowance.Reason == client.PushReasonPushesUsed:
+		// The open agent pull request on this branch has used every push Kaya allows it, so a person
+		// takes the pull request over from here.
+		return refused + fmt.Sprintf("the open agent pull request on this branch used %d of its %d pushes, "+
+			"so a person takes it over from here", allowance.PushesUsed, allowance.MaxPushes)
+	case allowance.Reason == client.PushReasonAgentConfiguration:
+		// Kaya found agent configuration among the pull request's changes after an earlier push; what
+		// steers the next agent is a person's change, so the agent stops pushing.
+		return refused + "the open agent pull request on this branch changes agent configuration, which only a person may change"
+	case allowance.Reason == client.PushReasonHeadNotChecked:
+		// Kaya counts and checks every head of an agent pull request; a head it could not read on
+		// GitHub yet would leave this push neither counted nor checked. The refusal passes once a sweep
+		// has read that head, so the agent waits rather than look for a push the hook does not see.
+		return refused + "Kaya has not yet checked the newest head of the open agent pull request on this branch " +
+			"and checks it on its next sweep, every five minutes, so wait and push again later, and do not try another way to push"
+	case allowance.Reason == client.PushReasonOtherAgent:
+		// Another agent's pull request uses the branch, whose work this push would change.
+		return refused + "the branch is the head of another agent's open pull request, or of one whose run Kaya cannot find"
+	case allowance.Reason == client.PushReasonNotOwnBranch:
+		// An agent pushes only to the branch of its own running run or open pull request.
+		return refused + "the branch is neither the branch of a running run of this agent nor the head of its open pull request"
+	}
+	// A missing reason, one this oba does not know, or an allowance that does not fit its reason:
+	// the hook cannot tell what Kaya decided, so it fails closed.
+	return fmt.Sprintf("Kaya answered this push to %s of %s with allowed %t and the reason %q, "+
+		"which this oba cannot act on, so it is refused", branch, repository, allowance.Allowed, allowance.Reason)
+}
+
+// plainPushForms tells the session how to push branch so that the hook can check the push.
+func plainPushForms(branch string) string {
+	return "Push the branch checked out with git push, git push origin, git push -u origin " + branch +
+		", git push origin HEAD or git push origin HEAD:" + branch + ", with nothing else in its arguments"
+}
+
+// pushMentionRefusal refuses a call that holds git push without being a git push alone. Such a call
+// is either a push among other commands, or a command that only names git push, such as a grep or
+// a commit message; the hook cannot tell the two apart, so it says how to write each.
+const pushMentionRefusal = "This call mentions git push but is not a push of its own, so it is refused. " +
+	"A push goes in a Bash call of its own, as git push origin HEAD with nothing before or after it. " +
+	"Write every other call without the words git push."
+
+// callSeparators are the characters that let one Bash call run more than one command, or one
+// command inside another: ; & | and a line break separate commands, ( opens a subshell and, as $(,
+// a command substitution, and a backtick is the older form of a command substitution.
+const callSeparators = ";&|\n(`"
+
+// pushPrefix is what may stand before git in a push: nothing, or the folder of a git binary, such
+// as /usr/bin/.
+var pushPrefix = regexp.MustCompile(`^[A-Za-z0-9._/-]*/$`)
+
+// pushAlone reports whether command is one git push and nothing else: no other command runs before,
+// after or around it, and nothing stands before git but the folder of a git binary.
+func pushAlone(command string) bool {
+	// The hook reads the branch, the git config and the remote before the call runs. Another
+	// command in the same call, such as a git checkout, a git config, an export or a cd, would change
+	// them after that read and before the push, so the hook would vouch for a push it never saw.
+	if strings.ContainsAny(command, callSeparators) {
+		return false
+	}
+	match := gitPushCommand.FindStringSubmatchIndex(command)
+	if match == nil {
+		// No git push at all: the caller asks only about a command that isGitPush matched, so this
+		// is not a push the hook can read.
+		return false
+	}
+	// Without a separator the call is one command, so git must be its first word. Anything else in
+	// front, such as bash -c ", env, a variable, grep or echo, either runs the push in a way the
+	// hook cannot read or only names it. Group 1 of the match is the character before git, so git
+	// starts where that group ends.
+	if before := strings.TrimSpace(command[:match[3]]); before != "" && !pushPrefix.MatchString(before) {
+		return false
+	}
+	// A second git push can only stand among the arguments of the first, as text such as a quoted
+	// message, so the call is no plain push either. Group 3 starts right after the word push.
+	return !gitPushCommand.MatchString(command[match[6]:])
+}
+
+// pushRedirection is an output redirection of a command, such as >/dev/null, 2>/dev/null or
+// > log.txt. It changes where the push's output goes, not what is pushed, so the form check skips
+// it. The forms with an &, such as 2>&1, never get here: pushAlone refuses every &.
+var pushRedirection = regexp.MustCompile("(^|\\s)\\d*>>?\\s*[^\\s;&|()<>`]+")
+
+// pushArgument is an argument the form check can read as written: no quotes left, no variable, no
+// command substitution, no glob and no escape, so the shell passes it to git unchanged.
+var pushArgument = regexp.MustCompile(`^[A-Za-z0-9._/@:+=-]+$`)
+
+// pushFormRefusal reads the git push of command, a call that pushAlone found to be one push and
+// nothing else, and answers why it could send something other than branch to origin, or "" when it
+// is one of the forms plainPushForms names. It refuses what it cannot read as plain text, since
+// only the shell knows what that becomes.
+func pushFormRefusal(command, branch string) string {
+	match := gitPushCommand.FindStringSubmatchIndex(command)
+	if match == nil {
+		return ""
+	}
+	// git's own options before push, such as -C <dir> or -c remote.origin.push=<refspec>, can push
+	// another checkout or set what is pushed. Group 2 of the match is set when git has any.
+	if match[4] != -1 {
+		return "it sets options of git before push, which can change the checkout or what it pushes"
+	}
+	// The arguments run from the word push to the end of the call, with the redirections of its
+	// output left out. Group 3 of the match starts right after the word push.
+	rest := pushRedirection.ReplaceAllString(command[match[6]:], " ")
+	var positional []string
+	for _, field := range strings.Fields(rest) {
+		// A plain argument in a pair of quotes is still plain: the shell only removes the quotes.
+		if len(field) >= 2 && (field[0] == '"' || field[0] == '\'') && field[len(field)-1] == field[0] {
+			field = field[1 : len(field)-1]
+		}
+		switch {
+		case !pushArgument.MatchString(field):
+			// A variable, a command substitution, a glob or an escape is known only once the shell
+			// runs it, so the hook cannot check where the push goes.
+			return "an argument of the push holds shell syntax, so the hook cannot tell what it names"
+		case field == "-u" || field == "--set-upstream":
+			// Recording the upstream changes nothing about what is pushed or where.
+			continue
+		case strings.HasPrefix(field, "-"):
+			// Every other option is refused, among them --all, --mirror, --tags, --repo, --force,
+			// --delete and --receive-pack: each changes what is pushed, where, or how.
+			option, _, _ := strings.Cut(field, "=")
+			return "it sets the option " + option + " of git push"
+		}
+		positional = append(positional, field)
+	}
+	switch {
+	case len(positional) == 0:
+		// git push alone: git config decides the remote and the refs, and pushConfigRefusal reads it.
+		return ""
+	case positional[0] != "origin":
+		// Kaya is asked about the repository of origin, so another remote or a URL is refused.
+		return "it pushes to a remote other than origin, or to a URL"
+	case len(positional) > 2:
+		// One push may update several branches, while Kaya is asked about one.
+		return "it names more than one refspec"
+	case len(positional) == 1:
+		// git push origin: git config decides the refs, and pushConfigRefusal reads it.
+		return ""
+	}
+	return refspecRefusal(positional[1], branch)
+}
+
+// refspecRefusal answers why refspec could change anything but branch, or "" when it sends the
+// commits of the branch checked out to the branch of the same name.
+func refspecRefusal(refspec, branch string) string {
+	ownRef := func(ref string) bool { return ref == branch || ref == "refs/heads/"+branch }
+	source, destination, named := strings.Cut(refspec, ":")
+	switch {
+	case strings.HasPrefix(refspec, "+"):
+		// A leading + forces the update and can drop commits on the remote.
+		return "its refspec forces the push"
+	case source != "HEAD" && !ownRef(source):
+		// Another source sends other commits, or with an empty source deletes the remote branch.
+		return "its refspec sends something other than the branch checked out, " + branch
+	case named && !ownRef(destination):
+		// The commits of this branch would land on a branch Kaya was not asked about.
+		return "its refspec sends the commits to a branch other than " + branch
+	}
+	return ""
+}
+
+// pushConfigRefusal reads the git config of dir that decides what a push sends without naming it,
+// and where, and answers why a push of branch could send something else, or "" when it cannot.
+// It refuses on what the command text does not show: a planted remote.origin.push makes git push
+// send any refspec, a second push URL sends the push to another repository as well, and the other
+// keys send the push to another remote or push other branches.
+func pushConfigRefusal(ctx context.Context, dir, branch string) (string, error) {
+	// origin may have more than one push URL, from several remote.origin.pushurl values or, without
+	// any, several remote.origin.url values, and git push then pushes to every one of them. Kaya is
+	// asked about the repository of the first URL only, so a second one would get the push unasked.
+	urls, err := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "--push", "--all", "origin").Output() // #nosec G204 -- fixed git subcommand on the session's directory
+	if err != nil {
+		return "", fmt.Errorf("read the push URLs of origin in %s: %w", dir, err)
+	}
+	if count := len(strings.Split(strings.TrimSpace(string(urls)), "\n")); count > 1 {
+		// The URLs are not repeated, since one may carry a token.
+		return fmt.Sprintf("git config gives origin %d push URLs, and git push pushes to all of them while Kaya is asked about the first", count), nil
+	}
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "config", "-z", "--get-regexp", // #nosec G204 -- fixed git subcommand on the session's directory
+		`^(remote\.origin\.(push|mirror)|remote\.pushdefault|push\.default|branch\..*\.(remote|pushremote))$`).Output()
+	var exitErr *exec.ExitError
+	switch {
+	case errors.As(err, &exitErr) && exitErr.ExitCode() == 1:
+		// git config exits 1 when no key matches: nothing in the config changes the push.
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("read the git config of %s: %w", dir, err)
+	}
+	// Each entry is the key, a newline and the value, ended by a NUL. git gives the section and
+	// the variable in lower case and the branch name as it is.
+	for _, entry := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		key, value, _ := strings.Cut(entry, "\n")
+		switch {
+		case key == "remote.origin.push":
+			return "git config sets remote.origin.push, which makes git push send refs the command does not name", nil
+		case key == "remote.origin.mirror" && value != "false":
+			return "git config sets remote.origin.mirror, which makes git push mirror every ref", nil
+		case key == "push.default" && value != "simple" && value != "current":
+			// simple and current push the branch checked out to the branch of the same name; the
+			// others may push other branches or to another name.
+			return "git config sets push.default to " + value + ", which may push other branches than " + branch, nil
+		case (key == "remote.pushdefault" || key == "branch."+branch+".pushremote" || key == "branch."+branch+".remote") &&
+			value != "origin":
+			// These choose the remote of a push that names none. The value is not repeated, since a
+			// remote may be a URL that carries a token.
+			return "git config sends a push of " + branch + " to a remote other than origin", nil
+		}
+	}
+	return "", nil
+}
+
+// defaultBranchRef is the remote-tracking ref of origin's default branch that a clone records. It is
+// named in full, because a local branch or tag named origin/HEAD would take precedence over the
+// short name.
+const defaultBranchRef = "refs/remotes/origin/HEAD"
+
+// agentConfigChanges lists the paths that the commits of HEAD change since it left origin's default
+// branch, the merge base of the two, and that are agent configuration. Without a merge base the
+// changes cannot be told apart from the default branch's own, so that is an error.
+func agentConfigChanges(ctx context.Context, dir string) ([]string, error) {
+	// --no-renames lists both paths of a rename, since moving a file away also changes what an
+	// agent reads; -z keeps git from quoting a path with other than ASCII letters, which would hide
+	// a folder such as .claude behind a quote.
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "diff", "-z", "--no-renames", "--name-only", // #nosec G204 -- fixed git subcommand on the session's directory
+		defaultBranchRef+"...HEAD", "--").Output()
+	if err != nil {
+		return nil, fmt.Errorf("list the changes of this branch against the default branch of origin (%s) in %s: %w",
+			defaultBranchRef, dir, err)
+	}
+	var paths []string
+	for _, path := range strings.Split(string(out), "\x00") {
+		if isAgentConfigPath(path) {
+			paths = append(paths, path)
+		}
+	}
+	return paths, nil
+}
+
+// agentConfigDirectories are the folders that are agent configuration at any depth, with every
+// file in them, and agentConfigFileNames the file names that are agent configuration in any
+// folder, both in lower case. They are the lists of AgentConfigPathMatcher in the API, which lists
+// these paths for the person who approves a pull request.
+var (
+	agentConfigDirectories = map[string]bool{".agents": true, ".claude": true, ".kaya": true}
+	agentConfigFileNames   = map[string]bool{"agents.md": true, "claude.md": true, "claude.local.md": true, ".mcp.json": true}
+)
+
+// isAgentConfigPath reports whether path, relative to the repository root, is agent configuration,
+// as AgentConfigPathMatcher of the API decides it: the top-level .github folder, a folder of
+// agentConfigDirectories at any depth, or a file of agentConfigFileNames, compared ignoring case,
+// because a checkout on a file system that ignores case reads a differently cased file as the
+// same one.
+func isAgentConfigPath(path string) bool {
+	if path == "" {
+		return false
+	}
+	segments := strings.Split(strings.ToLower(path), "/")
+	// Only the top-level .github holds the workflows and the repository's GitHub settings.
+	if segments[0] == ".github" {
+		return true
+	}
+	// A folder of agent configuration counts at any depth, the folder itself included, since a
+	// link of that name makes every file it points at agent configuration.
+	for _, segment := range segments {
+		if agentConfigDirectories[segment] {
+			return true
+		}
+	}
+	return agentConfigFileNames[segments[len(segments)-1]]
+}
+
+// originRepository is the GitHub repository, owner/name in lower case, that a push from dir goes
+// to: the push URL of its origin remote. The URL itself never leaves this function, because it may
+// carry a token as its user or password.
+func originRepository(ctx context.Context, dir string) (string, error) {
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "--push", "origin").Output() // #nosec G204 -- fixed git subcommand on the session's directory
+	if err != nil {
+		return "", fmt.Errorf("read the origin remote of %s: %w", dir, err)
+	}
+	// NormalizeRemote drops the user, the password, the port and ".git", and answers host/path,
+	// or "" for a remote Kaya would not accept.
+	segments := strings.Split(seed.NormalizeRemote(string(out)), "/")
+	if len(segments) < 3 {
+		return "", fmt.Errorf("the origin remote of %s names no repository", dir)
+	}
+	// GitHub names a repository by its last two path segments, owner and name. A clone through a
+	// local git proxy may put a prefix of its own before them, which this leaves out.
+	return strings.Join(segments[len(segments)-2:], "/"), nil
 }
 
 func guardReason(ctx context.Context, checkout *delivery.Checkout, in hookInput, stderr io.Writer) string {
@@ -871,6 +1322,19 @@ func resolved(path string) string {
 
 func samePath(a, b string) bool {
 	return filepath.Clean(a) == filepath.Clean(b) || resolved(a) == resolved(b)
+}
+
+// refuse refuses the tool call for reason. The refusal is the JSON decision on w; when that write
+// fails, Claude Code would read no decision and run the call, so the hook then names the reason on
+// stderr and exits 2, which blocks the call as well.
+func refuse(w, stderr io.Writer, reason string) error {
+	if err := deny(w, reason); err != nil {
+		// Exit status 2 blocks the call whether or not stderr takes the line, so a failure to write
+		// it changes nothing.
+		_, _ = fmt.Fprintf(stderr, "oba kaya hook: %s (the refusal could not be written: %v)\n", reason, err)
+		return &exitcode.Error{Code: 2}
+	}
+	return nil
 }
 
 func deny(w io.Writer, reason string) error {

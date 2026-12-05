@@ -401,3 +401,66 @@ func TestProxyCredential_isNoValueAnEnvironmentVariableCanHold(t *testing.T) {
 		t.Fatal("an environment variable took the proxy credential")
 	}
 }
+
+// TestMarkPolicyLoaded_leavesARegularFileOnceAndPolicyLoadedTakesOnlyThat checks the policy
+// sentinel: absent, it is not loaded; MarkPolicyLoaded leaves a regular file that PolicyLoaded takes,
+// and a second call keeps it. A link placed at the path is neither followed nor taken as proof, a
+// folder is no proof either, and a path that cannot be read is an error.
+func TestMarkPolicyLoaded_leavesARegularFileOnceAndPolicyLoadedTakesOnlyThat(t *testing.T) {
+	dir := t.TempDir()
+	useSentinel := func(t *testing.T, path string) { t.Cleanup(cloudmarker.MoveSentinel(path)) }
+
+	t.Run("left by the hook", func(t *testing.T) {
+		useSentinel(t, filepath.Join(dir, "left"))
+		if loaded, err := PolicyLoaded(); loaded || err != nil {
+			t.Fatalf("before: PolicyLoaded() = %v, %v; want false, nil", loaded, err)
+		}
+		for range 2 {
+			if err := MarkPolicyLoaded(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if loaded, err := PolicyLoaded(); !loaded || err != nil {
+			t.Fatalf("after: PolicyLoaded() = %v, %v; want true, nil", loaded, err)
+		}
+	})
+	t.Run("a link at the path", func(t *testing.T) {
+		target := filepath.Join(dir, "target")
+		if err := os.WriteFile(target, []byte("kept\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		link := filepath.Join(dir, "link")
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+		useSentinel(t, link)
+		if err := MarkPolicyLoaded(); err != nil {
+			t.Fatal(err)
+		}
+		if content, err := os.ReadFile(target); err != nil || string(content) != "kept\n" {
+			t.Fatalf("the link's target holds %q, %v; want it untouched", content, err)
+		}
+		if loaded, err := PolicyLoaded(); loaded || err != nil {
+			t.Fatalf("PolicyLoaded() = %v, %v; want false, nil", loaded, err)
+		}
+	})
+	t.Run("a folder at the path", func(t *testing.T) {
+		useSentinel(t, t.TempDir())
+		if loaded, err := PolicyLoaded(); loaded || err != nil {
+			t.Fatalf("PolicyLoaded() = %v, %v; want false, nil", loaded, err)
+		}
+	})
+	t.Run("a path below a file", func(t *testing.T) {
+		file := filepath.Join(dir, "file")
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		useSentinel(t, filepath.Join(file, "sentinel"))
+		if loaded, err := PolicyLoaded(); loaded || err == nil {
+			t.Fatalf("PolicyLoaded() = %v, %v; want false and an error", loaded, err)
+		}
+		if err := MarkPolicyLoaded(); err == nil {
+			t.Fatal("MarkPolicyLoaded() = nil, want an error")
+		}
+	})
+}

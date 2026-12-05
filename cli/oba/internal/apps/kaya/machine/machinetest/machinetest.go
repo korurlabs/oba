@@ -37,6 +37,10 @@ func AsLaptop(run func() int) int {
 	}()
 	restoreMarker := cloudmarker.Move(filepath.Join(dir, "absent"))
 	defer restoreMarker()
+	// A test of a cloud run that runs the PreToolUse hook leaves the policy sentinel, which lands
+	// here and never in the machine's own temp folder, where a later run would find it.
+	restoreSentinel := cloudmarker.MoveSentinel(filepath.Join(dir, "policy-loaded"))
+	defer restoreSentinel()
 
 	for _, name := range []string{machine.EnvRemote, machine.EnvRemoteSessionID} {
 		restore, err := unset(name)
@@ -68,13 +72,16 @@ func unset(name string) (restore func(), err error) {
 // Cloud makes the test a cloud run by its cloud marker, a file that holds marker as the setup
 // script of a cloud environment writes it, and returns the marker's path. The marker alone turns
 // cloud mode on, and a line kaya_host=<host> in it chooses the Kaya host. Package machine reads one
-// marker per process, so Cloud is not for parallel tests.
+// marker per process, so Cloud is not for parallel tests. The test also gets a policy sentinel path
+// of its own, where no earlier test left one (see machine.MarkPolicyLoaded).
 func Cloud(t testing.TB, marker string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "cloud")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cloud")
 	if err := os.WriteFile(path, []byte(marker), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(cloudmarker.Move(path))
+	t.Cleanup(cloudmarker.MoveSentinel(filepath.Join(dir, "policy-loaded")))
 	return path
 }
