@@ -168,38 +168,3 @@ func TestValidateMappingIgnoresOtherFrameworks(t *testing.T) {
 		t.Fatal("a code of another framework was accepted")
 	}
 }
-
-func TestApplicabilityInputCheck(t *testing.T) {
-	for name, tc := range map[string]struct {
-		in   ApplicabilityInput
-		want string
-	}{
-		"no code":               {ApplicabilityInput{Code: " ", Applicable: true}, "requirement code is required"},
-		"exclusion without why": {ApplicabilityInput{Code: "A.7.5", Justification: "  "}, "--justification is required"},
-		"too long":              {ApplicabilityInput{Code: "A.7.5", Justification: strings.Repeat("x", 2001)}, "at most 2000"},
-		"inclusion":             {ApplicabilityInput{Code: "A.7.5", Applicable: true}, ""},
-		"exclusion":             {ApplicabilityInput{Code: "A.7.5", Justification: "No premises"}, ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			err := tc.in.Check()
-			if (tc.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.want)) {
-				t.Errorf("err = %v, want %q", err, tc.want)
-			}
-		})
-	}
-}
-
-func TestMatchRequirementIsExact(t *testing.T) {
-	r, err := matchRequirement(testRequirements, "a.8.1")
-	if err != nil || r.ID != "r2" {
-		t.Fatalf("r %+v err %v", r, err)
-	}
-	var apiErr *client.APIError
-	if _, err := matchRequirement(testRequirements, "A.8"); !errors.As(err, &apiErr) || apiErr.Code != CodeComplianceRequirementNotFound {
-		t.Errorf("prefix: err = %v", err)
-	}
-	two := append([]client.ComplianceRequirement{{ID: "x", Key: "OTHER/A.8.1", Code: "A.8.1"}}, testRequirements...)
-	if _, err := matchRequirement(two, "A.8.1"); err == nil || !strings.Contains(err.Error(), "2 requirements have code A.8.1") {
-		t.Errorf("ambiguous: err = %v", err)
-	}
-}

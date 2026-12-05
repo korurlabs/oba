@@ -89,6 +89,9 @@ func (r *ComplianceRequirement) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// CodeComplianceRequirementNotFound is the API's code for a requirement that is not in the catalogue.
+const CodeComplianceRequirementNotFound = "KAZ_NOT_024"
+
 // CodeComplianceFrameworkNotFound is the API's code for a framework that is not in the catalogue.
 const CodeComplianceFrameworkNotFound = "KAZ_NOT_025"
 

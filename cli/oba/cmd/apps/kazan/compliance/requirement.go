@@ -11,8 +11,12 @@ import (
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
-const requirementRefHelp = "A requirement is named by its code, such as A.8.13, matched exactly with case ignored and " +
-	"never in part: A.8.1 never finds A.8.13."
+const requirementRefHelp = "A requirement is named by its id, its key (such as ISO27001:2022/A.8.13) or its code " +
+	"(such as A.8.13), matched exactly with case ignored and never in part: A.8.1 never finds A.8.13. --framework " +
+	"narrows the lookup to one framework, so that a code several frameworks share names one requirement; an " +
+	"ambiguous code is refused with the candidates' ids."
+
+const frameworkFlagHelp = "look the requirement up only in the framework with exactly this key, such as ISO27001:2022"
 
 var errApplicableRequired = errors.New("--applicable is required: --applicable=true or --applicable=false")
 
@@ -67,12 +71,13 @@ func newRequirementListCmd() *cobra.Command {
 }
 
 func newRequirementGetCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "get <code>",
+	var framework string
+	cmd := &cobra.Command{
+		Use:   "get <code|key|id> [--framework <key>]",
 		Short: "Show a requirement with its controls, what it asks and what it means in practice",
 		Long: "Shows one requirement: code, title, theme, applicability and justification, status, the linked " +
 			"controls with their outcomes, what it asks and what it means in practice (both in Korur's own " +
-			"words). A code no requirement has exits 2.\n\n" +
+			"words). A requirement that is not found exits 2.\n\n" +
 			"  oba kazan compliance requirement get A.8.13\n" +
 			"  oba kazan compliance requirement get A.8.13 --json\n\n" + requirementRefHelp,
 		Args: cobra.ExactArgs(1),
@@ -81,7 +86,7 @@ func newRequirementGetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			r, err := compliance.ResolveRequirement(c, args[0])
+			r, err := compliance.ResolveRequirement(c, args[0], framework)
 			if err != nil {
 				return err
 			}
@@ -93,6 +98,8 @@ func newRequirementGetCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&framework, "framework", "", frameworkFlagHelp)
+	return cmd
 }
 
 func newRequirementApplicabilityCmd() *cobra.Command {
@@ -107,7 +114,7 @@ func newRequirementApplicabilityCmd() *cobra.Command {
 func newRequirementApplicabilitySetCmd() *cobra.Command {
 	var in compliance.ApplicabilityInput
 	cmd := &cobra.Command{
-		Use:   "set <code> --applicable=true|false [--justification <text>]",
+		Use:   "set <code|key|id> --applicable=true|false [--justification <text>] [--framework <key>]",
 		Short: "Set whether a requirement applies, with the reason for an exclusion",
 		Long: "Records whether a requirement applies to the organization. Excluding one needs --justification, " +
 			"checked before any call; including one needs none. Only an owner or admin may change it.\n\n" +
@@ -118,7 +125,7 @@ func newRequirementApplicabilitySetCmd() *cobra.Command {
 			if !cmd.Flags().Changed("applicable") {
 				return errApplicableRequired
 			}
-			in.Code = args[0]
+			in.Requirement = args[0]
 			if err := in.Check(); err != nil {
 				return err
 			}
@@ -130,7 +137,7 @@ func newRequirementApplicabilitySetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			line := fmt.Sprintf("Requirement %s: applicable %s", compliance.RequirementLabel(r), yesNo(r.Applicable))
+			line := fmt.Sprintf("Requirement %s: applicable %s", compliance.RequirementLabel(r), compliance.YesNo(r.Applicable))
 			if !r.Applicable && r.Justification != nil {
 				line += fmt.Sprintf(" (%s)", *r.Justification)
 			}
@@ -140,12 +147,6 @@ func newRequirementApplicabilitySetCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&in.Applicable, "applicable", true, "whether the requirement applies (required)")
 	cmd.Flags().StringVar(&in.Justification, "justification", "", "why the requirement does not apply; required with --applicable=false")
+	cmd.Flags().StringVar(&in.FrameworkKey, "framework", "", frameworkFlagHelp)
 	return cmd
-}
-
-func yesNo(b bool) string {
-	if b {
-		return "yes"
-	}
-	return "no"
 }

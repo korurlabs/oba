@@ -1,15 +1,11 @@
 package compliance
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
 
-	"github.com/korurlabs/oba-cli/cmd/jsonresult"
 	"github.com/korurlabs/oba-cli/internal/apps/kazan/compliance"
-	"github.com/korurlabs/oba-cli/internal/dojo/jsonout"
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
@@ -53,12 +49,9 @@ func newMappingImportCmd() *cobra.Command {
 }
 
 func runMappingImport(cmd *cobra.Command, path, framework string, dryRun, yes bool) error {
-	f, err := os.Open(path)
-	if err != nil {
-		return fmt.Errorf("failed to open the mapping file: %w", err)
-	}
-	rows, err := compliance.ParseMapping(f)
-	_ = f.Close()
+	rows, err := openImport(path, "mapping", func(f *os.File) ([]compliance.MappingRow, error) {
+		return compliance.ParseMapping(f)
+	})
 	if err != nil {
 		return err
 	}
@@ -70,47 +63,11 @@ func runMappingImport(cmd *cobra.Command, path, framework string, dryRun, yes bo
 	if err != nil {
 		return err
 	}
-	out := cmd.OutOrStdout()
-	if !jsonout.Enabled() {
-		compliance.PrintMappingPlan(out, cmd.ErrOrStderr(), plan)
-	}
-	changed := plan.Counts().ChangedControls
-	if dryRun || changed == 0 {
-		if !jsonout.Enabled() {
-			if dryRun {
-				_, _ = fmt.Fprintln(out, "Dry run: nothing was changed.")
-			} else {
-				_, _ = fmt.Fprintln(out, "Nothing to change.")
-			}
-		}
-		return jsonresult.SetValue(plan.Report(dryRun, 0))
-	}
-	if !yes && interactive() {
-		confirmed, err := confirm(cmd, fmt.Sprintf("Replace the %s links of %d control(s)?", plan.FrameworkKey, changed))
-		if err != nil {
-			return err
-		}
-		if !confirmed {
-			// The lookups before the question are not the result of a cancelled run.
-			jsonresult.Nothing()
-			_, _ = fmt.Fprintln(out, "Cancelled.")
-			return nil
-		}
-	}
-	applied, err := compliance.ApplyMapping(c, plan)
-	if err != nil {
-		// The controls written before the failure stay written; the report says how many.
-		encoded, encErr := json.Marshal(plan.Report(false, applied))
-		if encErr != nil {
-			return fmt.Errorf("failed to encode the JSON output: %w", encErr)
-		}
-		if setErr := jsonresult.SetPartial(encoded); setErr != nil {
-			return setErr
-		}
-		return fmt.Errorf("%w (%d control(s) were updated before the failure)", err, applied)
-	}
-	if !jsonout.Enabled() {
-		_, _ = fmt.Fprintf(out, "Updated the links of %d control(s).\n", applied)
-	}
-	return jsonresult.SetValue(plan.Report(false, applied))
+	return runImport(cmd, importRun{
+		what:   "control",
+		writes: plan.Counts().ChangedControls,
+		print:  func() { compliance.PrintMappingPlan(cmd.OutOrStdout(), cmd.ErrOrStderr(), plan) },
+		report: func(dryRun bool, applied int) any { return plan.Report(dryRun, applied) },
+		apply:  func() (int, error) { return compliance.ApplyMapping(c, plan) },
+	}, dryRun, yes)
 }
