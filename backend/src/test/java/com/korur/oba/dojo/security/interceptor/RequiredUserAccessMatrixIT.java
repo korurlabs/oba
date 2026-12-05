@@ -31,7 +31,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.dojo.security.annotation.RequiredUserAccess;
 import com.korur.oba.dojo.security.constant.SecurityConstant;
 import com.korur.oba.dojo.security.token.enums.ApiTokenKind;

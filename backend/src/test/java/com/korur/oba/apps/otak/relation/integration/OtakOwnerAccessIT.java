@@ -19,7 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // 3. Java SDK
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 
 /**
  * Otak tells which members of an organization can open it and refuses to make one who cannot the owner

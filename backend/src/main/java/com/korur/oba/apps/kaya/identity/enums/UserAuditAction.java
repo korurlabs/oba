@@ -29,5 +29,9 @@ public enum UserAuditAction {
     TOKEN_REVOKED,
     ALL_REVOKED,
     MERGED_INTO,
-    MERGED_FROM
+    MERGED_FROM,
+    /**
+     * A session started one of the agent's Kazan agent runs; the details name the run and the session.
+     */
+    AGENT_RUN_STARTED
 }

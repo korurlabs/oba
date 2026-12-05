@@ -3,8 +3,12 @@ package com.korur.oba.shrine.agent.support;
 // 1. Framework-level
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+// 3. Java SDK
+import java.util.UUID;
+
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.apps.kaya.agentwork.support.AgentWorkflowFixture;
+import com.korur.oba.support.AbstractTenantIT;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -53,6 +57,15 @@ public abstract class AbstractAgentIT extends AbstractTenantIT {
         return read(mockMvc.perform(in(tenant, post("/organizations/" + tenant.id() + "/agents/" + agentId + "/token"),
                         ownerJwt(tenant), null))
                 .andExpect(status().isCreated()).andReturn(), "$.data.token");
+    }
+
+    /**
+     * Puts every loop workflow into the tenant's required pack as its OWNER proposed it, so its agent runs
+     * are fired and started; a run whose workflow no required pack delivers fails instead.
+     */
+    protected void publishAgentWorkflows(Tenant tenant) {
+        AgentWorkflowFixture.publishAll(jdbcTemplate, UUID.fromString(tenant.id()),
+                UUID.fromString(ownerUserId(tenant)));
     }
 
     protected static String uniqueAgentName() {

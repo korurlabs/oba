@@ -44,8 +44,10 @@ import com.korur.oba.connect.github.constant.GithubConstant;
 import com.korur.oba.connect.github.constant.client.GithubApprovalsClientLogConstant;
 import com.korur.oba.connect.github.dto.GithubApprovalCheckRunListPayload;
 import com.korur.oba.connect.github.dto.GithubApprovalCheckRunPayload;
+import com.korur.oba.connect.github.dto.GithubComparisonPayload;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.connect.github.exception.GithubOutcomeUnknownException;
+import com.korur.oba.connect.github.mapper.GithubPayloadMapperImpl;
 import com.korur.oba.connect.github.mock_data.GithubMocks;
 import com.korur.oba.connect.github.properties.GithubApprovalsProperties;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
@@ -87,7 +89,8 @@ class GithubApprovalsClientUnitTest {
         RestClient restClient = builder.build();
         GithubAppTokenProvider tokenProvider =
                 new GithubAppTokenProvider(restClient, properties, GithubMocks.clock(), loggingService);
-        client = new GithubApprovalsClient(restClient, tokenProvider, properties, loggingService);
+        client = new GithubApprovalsClient(restClient, tokenProvider, properties, new GithubPayloadMapperImpl(),
+                loggingService);
         externalId = UUID.randomUUID().toString();
     }
 
@@ -336,6 +339,286 @@ class GithubApprovalsClientUnitTest {
                     () -> client.createApprovalCheckRun("no-slash", HEAD_SHA, externalId));
 
             // Assert
+            server.verify();
+        }
+    }
+
+    @Nested
+    class CreateConflictCheckRun {
+
+        /**
+         * The merge conflict check is posted finished with conclusion failure on the head, under its own
+         * name, title and summary and with the agent pull request's ID as external ID, through the same
+         * Checks token as the approval check; GitHub's ID of the new check run is returned.
+         */
+        @Test
+        void validInput_postsCompletedFailureCheckOnTheHeadWithAChecksTokenAndReturnsItsId() {
+            // Arrange
+            expectToken();
+            String expectedBody = "{\"name\":\"" + GithubConstant.CONFLICT_CHECK_RUN_NAME + "\","
+                    + "\"head_sha\":\"" + HEAD_SHA + "\","
+                    + "\"status\":\"completed\","
+                    + "\"conclusion\":\"failure\","
+                    + "\"external_id\":\"" + externalId + "\","
+                    + "\"output\":{\"title\":\"" + GithubConstant.CONFLICT_CHECK_RUN_TITLE + "\","
+                    + "\"summary\":\"" + GithubConstant.CONFLICT_CHECK_RUN_SUMMARY + "\"}}";
+            server.expect(requestTo(CHECK_RUNS_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"id\":4343,\"name\":\"Kaya merge conflict\",\"head_sha\":\"" + HEAD_SHA
+                                    + "\",\"status\":\"completed\",\"conclusion\":\"failure\"}"));
+
+            // Act
+            long checkRunId = client.createConflictCheckRun(FULL_NAME, HEAD_SHA, externalId);
+
+            // Assert
+            assertThat(checkRunId).isEqualTo(4343L);
+            server.verify();
+        }
+
+        /**
+         * A server error may come after GitHub created the check, so the merge conflict post throws the
+         * unknown outcome rather than an error that would prove no check was created.
+         */
+        @Test
+        void serverError_throwsOutcomeUnknown() {
+            // Arrange
+            expectToken();
+            server.expect(requestTo(CHECK_RUNS_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act and Assert
+            assertThrows(GithubOutcomeUnknownException.class,
+                    () -> client.createConflictCheckRun(FULL_NAME, HEAD_SHA, externalId));
+            server.verify();
+        }
+    }
+
+    @Nested
+    class CreateAgentConfigurationCheckRun {
+
+        /**
+         * The agent configuration check is posted finished with conclusion failure on the head, under its own
+         * name, title and summary and with the agent pull request's ID as external ID, through the same
+         * Checks token as the approval check; GitHub's ID of the new check run is returned.
+         */
+        @Test
+        void validInput_postsCompletedFailureCheckOnTheHeadWithAChecksTokenAndReturnsItsId() {
+            // Arrange
+            expectToken();
+            String expectedBody = "{\"name\":\"" + GithubConstant.AGENT_CONFIGURATION_CHECK_RUN_NAME + "\","
+                    + "\"head_sha\":\"" + HEAD_SHA + "\","
+                    + "\"status\":\"completed\","
+                    + "\"conclusion\":\"failure\","
+                    + "\"external_id\":\"" + externalId + "\","
+                    + "\"output\":{\"title\":\"" + GithubConstant.AGENT_CONFIGURATION_CHECK_RUN_TITLE + "\","
+                    + "\"summary\":\"" + GithubConstant.AGENT_CONFIGURATION_CHECK_RUN_SUMMARY + "\"}}";
+            server.expect(requestTo(CHECK_RUNS_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"id\":4545,\"name\":\"Kaya agent configuration\",\"head_sha\":\"" + HEAD_SHA
+                                    + "\",\"status\":\"completed\",\"conclusion\":\"failure\"}"));
+
+            // Act
+            long checkRunId = client.createAgentConfigurationCheckRun(FULL_NAME, HEAD_SHA, externalId);
+
+            // Assert
+            assertThat(checkRunId).isEqualTo(4545L);
+            server.verify();
+        }
+
+        /**
+         * A server error may come after GitHub created the check, so the agent configuration post throws the
+         * unknown outcome rather than an error that would prove no check was created.
+         */
+        @Test
+        void serverError_throwsOutcomeUnknown() {
+            // Arrange
+            expectToken();
+            server.expect(requestTo(CHECK_RUNS_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act and Assert
+            assertThrows(GithubOutcomeUnknownException.class,
+                    () -> client.createAgentConfigurationCheckRun(FULL_NAME, HEAD_SHA, externalId));
+            server.verify();
+        }
+    }
+
+    @Nested
+    class CreatePushCheckRun {
+
+        /**
+         * The push check is posted finished with conclusion failure on the head, under its own name, title and
+         * summary and with the agent pull request's ID as external ID, through the Checks token; GitHub's ID of
+         * the new check run is returned.
+         */
+        @Test
+        void validInput_postsCompletedFailureCheckOnTheHeadWithAChecksTokenAndReturnsItsId() {
+            // Arrange
+            expectToken();
+            String expectedBody = "{\"name\":\"" + GithubConstant.PUSH_CHECK_RUN_NAME + "\","
+                    + "\"head_sha\":\"" + HEAD_SHA + "\","
+                    + "\"status\":\"completed\","
+                    + "\"conclusion\":\"failure\","
+                    + "\"external_id\":\"" + externalId + "\","
+                    + "\"output\":{\"title\":\"" + GithubConstant.PUSH_CHECK_RUN_TITLE + "\","
+                    + "\"summary\":\"" + GithubConstant.PUSH_CHECK_RUN_SUMMARY + "\"}}";
+            server.expect(requestTo(CHECK_RUNS_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andExpect(content().json(expectedBody, JsonCompareMode.STRICT))
+                    .andRespond(withStatus(HttpStatus.CREATED).contentType(MediaType.APPLICATION_JSON)
+                            .body("{\"id\":4646}"));
+
+            // Act
+            long checkRunId = client.createPushCheckRun(FULL_NAME, HEAD_SHA, externalId);
+
+            // Assert
+            assertThat(checkRunId).isEqualTo(4646L);
+            server.verify();
+        }
+
+        /**
+         * A server error may come after GitHub created the check, so the push check post throws the unknown
+         * outcome rather than an error that would prove no check was created.
+         */
+        @Test
+        void serverError_throwsOutcomeUnknown() {
+            // Arrange
+            expectToken();
+            server.expect(requestTo(CHECK_RUNS_URL)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act and Assert
+            assertThrows(GithubOutcomeUnknownException.class,
+                    () -> client.createPushCheckRun(FULL_NAME, HEAD_SHA, externalId));
+            server.verify();
+        }
+    }
+
+    @Nested
+    class CompareCommits {
+
+        private static final String CONTENTS_PERMISSIONS =
+                "{\"permissions\":{\"contents\":\"read\",\"metadata\":\"read\"}}";
+
+        private void expectContentsToken() {
+            server.expect(requestTo(TOKEN_URL))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(content().json(CONTENTS_PERMISSIONS, JsonCompareMode.STRICT))
+                    .andRespond(withSuccess(TOKEN_BODY, MediaType.APPLICATION_JSON));
+        }
+
+        /**
+         * The comparison asks GitHub for base...head of the repository with a token narrowed to Contents read,
+         * asks for one commit per page (the files come on the first page whatever its size), encodes the slash
+         * of a branch name so it stays one path segment, and returns the status and the files, complete while
+         * fewer than 300 files came.
+         */
+        @Test
+        void branchNameWithSlash_isEncodedAndFilesAndStatusAreReturned() {
+            // Arrange
+            expectContentsToken();
+            server.expect(requestTo(API + "/repos/korurlabs/sandbox/compare/main...feature%2Fkaya-1?per_page=1"))
+                    .andExpect(method(HttpMethod.GET))
+                    .andExpect(header("Authorization", "Bearer " + TOKEN))
+                    .andRespond(withSuccess("{\"status\":\"ahead\",\"files\":["
+                            + "{\"filename\":\"a.txt\",\"status\":\"added\"},"
+                            + "{\"filename\":\"b.txt\",\"previous_filename\":\"c.txt\",\"status\":\"renamed\"}]}",
+                            MediaType.APPLICATION_JSON));
+
+            // Act
+            Optional<GithubComparisonPayload> comparison = client.compareCommits(FULL_NAME, "main", "feature/kaya-1");
+
+            // Assert
+            assertThat(comparison).isPresent();
+            assertThat(comparison.get().status()).isEqualTo("ahead");
+            assertThat(comparison.get().complete()).isTrue();
+            assertThat(comparison.get().files()).extracting("filename").containsExactly("a.txt", "b.txt");
+            assertThat(comparison.get().files().get(1).previousFilename()).isEqualTo("c.txt");
+            server.verify();
+        }
+
+        /**
+         * A list of exactly 300 files is GitHub's cut-off, so the comparison is marked incomplete and the
+         * caller can treat it as unreadable instead of trusting a list that may miss files.
+         */
+        @Test
+        void threeHundredFiles_areMarkedIncomplete() {
+            // Arrange
+            expectContentsToken();
+            List<String> files = new ArrayList<>();
+            for (int index = 0; index < GithubConstant.COMPARE_FILES_MAX; index++) {
+                files.add("{\"filename\":\"f" + index + ".txt\",\"status\":\"added\"}");
+            }
+            server.expect(requestTo(API + "/repos/korurlabs/sandbox/compare/main...dev?per_page=1"))
+                    .andRespond(withSuccess("{\"status\":\"ahead\",\"files\":[" + String.join(",", files) + "]}",
+                            MediaType.APPLICATION_JSON));
+
+            // Act
+            Optional<GithubComparisonPayload> comparison = client.compareCommits(FULL_NAME, "main", "dev");
+
+            // Assert
+            assertThat(comparison).isPresent();
+            assertThat(comparison.get().files()).hasSize(GithubConstant.COMPARE_FILES_MAX);
+            assertThat(comparison.get().complete()).isFalse();
+            server.verify();
+        }
+
+        /**
+         * A 404 means GitHub does not know the branch or commit in this repository. That is an answer, not a
+         * failure, so the comparison is empty and the caller decides what it means.
+         */
+        @Test
+        void notFound_returnsEmpty() {
+            // Arrange
+            expectContentsToken();
+            server.expect(requestTo(API + "/repos/korurlabs/sandbox/compare/main...gone?per_page=1"))
+                    .andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+            // Act
+            Optional<GithubComparisonPayload> comparison = client.compareCommits(FULL_NAME, "main", "gone");
+
+            // Assert
+            assertThat(comparison).isEmpty();
+            server.verify();
+        }
+
+        /**
+         * An answer without a files list (an identical comparison) is a complete comparison with no files.
+         */
+        @Test
+        void answerWithoutFiles_isCompleteWithNoFiles() {
+            // Arrange
+            expectContentsToken();
+            server.expect(requestTo(API + "/repos/korurlabs/sandbox/compare/main...dev?per_page=1"))
+                    .andRespond(withSuccess("{\"status\":\"identical\"}", MediaType.APPLICATION_JSON));
+
+            // Act
+            Optional<GithubComparisonPayload> comparison = client.compareCommits(FULL_NAME, "main", "dev");
+
+            // Assert
+            assertThat(comparison.get().status()).isEqualTo("identical");
+            assertThat(comparison.get().files()).isEmpty();
+            assertThat(comparison.get().complete()).isTrue();
+            server.verify();
+        }
+
+        /**
+         * A server error is a failure, not an answer: the comparison throws instead of returning empty, so a
+         * head is never judged clean on a read that did not happen.
+         */
+        @Test
+        void serverError_throwsUnreachable() {
+            // Arrange
+            expectContentsToken();
+            server.expect(requestTo(API + "/repos/korurlabs/sandbox/compare/main...dev?per_page=1"))
+                    .andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+
+            // Act and Assert
+            assertThrows(ApplicationException.class, () -> client.compareCommits(FULL_NAME, "main", "dev"));
             server.verify();
         }
     }

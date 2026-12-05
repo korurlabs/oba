@@ -39,7 +39,7 @@ import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.enums.RepositoryStatus;
 import com.korur.oba.apps.kaya.repository.mock_data.RepositoryMocks;
 import com.korur.oba.apps.kaya.repository.repository.RepositoryRepository;
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;

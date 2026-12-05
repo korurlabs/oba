@@ -21,8 +21,12 @@ import java.util.UUID;
  * request and a later run that pushed to it, and after the last run, so each
  * of those people is refused.
  *
+ * Built by {@link com.korur.oba.apps.kazan.pullrequestapproval.service.impl.PullRequestRunLinkQueryServiceImpl}
+ * from the owners agent work reports through {@link com.korur.oba.shrine.agent.service.AgentPullRequestRunReader}
+ * and the ticket's key from Kazan's own rows.
+ *
  * @param ticketId          the pull request's ticket
- * @param ticketKey         the ticket's key, for the approval view
+ * @param ticketKey         the ticket's key, for the approval view; null when the ticket's row was removed for good
  * @param agentOwnerUserIds every person who owned the agent of one of the runs when that run was created or owns
  *                          it now; never empty, since every run records its agent's owner
  */

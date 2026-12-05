@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.apps.otak.relation.dto.projection.RelationMainContactProjection;
 import com.korur.oba.apps.otak.relation.repository.RelationRepository;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;

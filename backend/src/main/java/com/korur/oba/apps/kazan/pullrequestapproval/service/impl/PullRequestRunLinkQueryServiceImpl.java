@@ -9,53 +9,46 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.agentrun.dto.projection.AgentRunOfPullRequestProjection;
-import com.korur.oba.apps.kazan.agentrun.service.AgentRunQueryService;
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.PullRequestRunLink;
 import com.korur.oba.apps.kazan.pullrequestapproval.service.PullRequestRunLinkQueryService;
+import com.korur.oba.shrine.agent.dto.AgentPullRequestRunOwners;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.service.AgentPullRequestRunReader;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
 
 /**
  * Implementation of the agent run lookup of a pull request.
  *
- * The runs are the one the agent's pull request record names, so the owner
- * check refuses the owner of the agent that opened the pull request also when
- * that agent is not the one that made the plan, and every other run of the
- * ticket, so a later fix that pushed to the pull request counts as well. Of
- * every run it keeps the owner the run recorded when it was created and the
- * agent's current owner, so giving an agent to another person does not let
- * any of them approve. An agent without a current owner adds no one from
- * that side. A pull request no agent run opened has no link: the owner check
- * then has nothing to compare, while the author, pusher and commit author
- * checks still apply.
+ * Agent work answers who owned the agents of the runs on the pull request, through
+ * {@link AgentPullRequestRunReader}, so Kazan keeps no copy of those runs. Kazan adds the key of the pull
+ * request's ticket from its own rows, through {@link AgentTicketReader#findAllByIds}, which still reads a ticket
+ * deleted since, so the approval view names the ticket the agent worked on. A ticket whose row was removed for
+ * good has no key, and its runs still refuse their owners. A pull request no agent run opened has no link: the
+ * owner check then has nothing to compare, while the author, pusher and commit author checks still apply.
+ *
+ * Both reads run in one read-only transaction, so the owners and the key come from the same moment.
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class PullRequestRunLinkQueryServiceImpl implements PullRequestRunLinkQueryService {
 
-    private final AgentRunQueryService agentRunQueryService;
+    private final AgentPullRequestRunReader agentPullRequestRunReader;
+    private final AgentTicketReader agentTicketReader;
 
     @Override
     public Optional<PullRequestRunLink> findRunLink(UUID organizationId, String repositoryFullName, int number) {
-        List<AgentRunOfPullRequestProjection> runs = agentRunQueryService.findRunsOfPullRequest(organizationId,
-                repositoryFullName, number);
-        if (runs.isEmpty()) {
-            return Optional.empty();
-        }
-        Set<UUID> agentOwnerUserIds = runs.stream()
-                .flatMap((AgentRunOfPullRequestProjection run) -> Stream.of(run.getRunAgentOwnerUserId(),
-                        run.getCurrentAgentOwnerUserId()))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toUnmodifiableSet());
-        AgentRunOfPullRequestProjection first = runs.getFirst();
-        return Optional.of(new PullRequestRunLink(first.getTicketId(), first.getTicketKey(), agentOwnerUserIds));
+        return agentPullRequestRunReader.findRunOwners(organizationId, repositoryFullName, number)
+                .map((AgentPullRequestRunOwners runs) -> new PullRequestRunLink(runs.ticketId(),
+                        findTicketKey(organizationId, runs.ticketId()), runs.agentOwnerUserIds()));
+    }
+
+    private String findTicketKey(UUID organizationId, UUID ticketId) {
+        AgentTicketView ticket = agentTicketReader.findAllByIds(organizationId, List.of(ticketId)).get(ticketId);
+        return ticket == null ? null : ticket.key();
     }
 }

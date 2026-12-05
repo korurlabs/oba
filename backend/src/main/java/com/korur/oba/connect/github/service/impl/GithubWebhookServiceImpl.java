@@ -112,7 +112,8 @@ public class GithubWebhookServiceImpl implements GithubWebhookService {
         GithubApiPullRequest pullRequest = requirePullRequest(delivery, GithubConstant.EVENT_PULL_REQUEST, context);
         return new GithubPullRequestEvent(context, pullRequest.number(), pullRequest.head().sha(),
                 pullRequest.head().ref(), pullRequest.base().ref(),
-                pullRequest.user() == null ? null : pullRequest.user().login(), pullRequest.mergedAt() != null);
+                pullRequest.user() == null ? null : pullRequest.user().login(), pullRequest.mergedAt() != null,
+                delivery.before());
     }
 
     private GithubPullRequestReviewEvent reviewEvent(GithubDeliveryContext context, GithubApiDelivery delivery) {

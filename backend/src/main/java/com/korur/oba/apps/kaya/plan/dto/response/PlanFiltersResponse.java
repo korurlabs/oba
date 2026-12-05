@@ -11,7 +11,8 @@ import java.util.List;
 // 4. Internal
 import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
 
-@Schema(description = "The options of the plans list filters: the values the organization's plans hold")
+@Schema(description = "The options of the plans list filters: the values the organization's plans hold, "
+        + "taken only from the plans the list shows the caller")
 public record PlanFiltersResponse(
         @Schema(description = "Repositories that have plans, by name")
         List<PlanReferenceResponse> repositories,

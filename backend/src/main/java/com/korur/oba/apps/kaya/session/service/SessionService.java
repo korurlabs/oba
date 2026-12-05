@@ -49,6 +49,18 @@ public interface SessionService {
     void removeLink(User user, UUID organizationId, String sessionId, UUID linkId);
 
     /**
+     * Links the ticket of an agent run to the session that records the run, so the session names the
+     * ticket although the run's session on the web never reported one. The link takes the key and the
+     * URL rule of the recorder's ticket links. Adding a link the session already has changes nothing, so
+     * each update of the session may ask for it again; only a new link is announced to the live stream.
+     *
+     * @param organizationId the organization of the session
+     * @param sessionId      the Claude Code session id
+     * @param ticketKey      the key of the run's ticket
+     */
+    void linkAgentRunTicket(UUID organizationId, String sessionId, String ticketKey);
+
+    /**
      * Deletes a session with its events, subagents, skills, handoffs and links. Allowed to the
      * session's own user and to admins.
      *

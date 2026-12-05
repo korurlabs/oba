@@ -129,7 +129,8 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
         GithubPullRequestPayload open = PullRequestApprovalMocks.pullRequest(PullRequestApprovalMocks.AUTHOR_LOGIN,
                 headSha);
         return new GithubPullRequestPayload(open.number(), open.title(), GithubPullRequestState.MERGED,
-                open.authorLogin(), open.updatedAt(), open.url(), open.headRef(), open.baseRef(), headSha);
+                open.authorLogin(), open.updatedAt(), open.url(), open.headRef(), open.baseRef(), headSha,
+                open.headRepository(), open.mergeable());
     }
 
     /**
@@ -412,6 +413,10 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
             verifyNoInteractions(pullRequestApprovalCheckAlertRepository, obaIncidentReporter);
         }
 
+        /**
+         * Two open pull requests with the same head commit lead to one read of that commit's approval check runs,
+         * because check runs belong to a commit, not to a pull request.
+         */
         @Test
         void headSharedByTwoPullRequests_isReadOnce() {
             // Arrange
@@ -419,7 +424,7 @@ class PullRequestApprovalCheckAlertServiceImplUnitTest {
                     PullRequestApprovalMocks.AUTHOR_LOGIN, HEAD_SHA);
             GithubPullRequestPayload second = new GithubPullRequestPayload(first.number() + 1, first.title(),
                     first.state(), first.authorLogin(), first.updatedAt(), first.url(), first.headRef(),
-                    first.baseRef(), HEAD_SHA);
+                    first.baseRef(), HEAD_SHA, first.headRepository(), first.mergeable());
             openPullRequests(first, second);
             checkRunsOn(HEAD_SHA);
 

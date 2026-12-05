@@ -114,6 +114,8 @@ public interface GithubPayloadMapper {
     @Mapping(target = "headRef", source = "pullRequest.head.ref")
     @Mapping(target = "baseRef", source = "pullRequest.base.ref")
     @Mapping(target = "headSha", source = "pullRequest.head.sha")
+    @Mapping(target = "headRepository", source = "pullRequest.head.repo.fullName")
+    @Mapping(target = "mergeable", source = "pullRequest.mergeable")
     GithubPullRequestPayload toPullRequestPayload(GithubApiPullRequest pullRequest, @Context String fullName);
 
     /**
@@ -207,6 +209,7 @@ public interface GithubPayloadMapper {
     @Mapping(target = "conclusion", source = "conclusion")
     @Mapping(target = "headSha", source = "headSha")
     @Mapping(target = "headBranch", source = "headBranch")
+    @Mapping(target = "headRepositoryFullName", source = "headRepository.fullName")
     @Mapping(target = "runAttempt", source = "runAttempt")
     @Mapping(target = "pullRequestNumbers", source = "pullRequests", qualifiedByName = "pullRequestNumbers")
     @Mapping(target = "htmlUrl", source = "htmlUrl")

@@ -18,6 +18,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.ticket.entity.TicketAssignee;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.dojo.repository.SoftDeleteRepository;
+import com.korur.oba.shrine.identity.enums.UserKind;
 
 /**
  * Repository interface for TicketAssignee entity database operations.
@@ -110,4 +111,25 @@ public interface TicketAssigneeRepository extends SoftDeleteRepository<TicketAss
             @Param("boardIds") Collection<UUID> boardIds,
             @Param("sprintIds") Collection<UUID> sprintIds,
             @Param("status") TicketStatus status);
+
+    /**
+     * Finds the users of one kind among a ticket's live assignees whose ticket and account both belong to
+     * the organization, such as the agents agent work may run on the ticket. The kind is bound as a
+     * parameter because Hibernate renders an enum literal as a cast to the Java type name.
+     *
+     * @param ticketId       ID of the ticket
+     * @param organizationId the organization of the ticket's board and of the agents
+     * @param kind           the kind of the assignees, {@link UserKind#AGENT} for agents
+     * @return IDs of the matching assignees; empty for a ticket of another organization
+     */
+    @Query("""
+            SELECT ta.user.id FROM TicketAssignee ta
+            WHERE ta.ticket.id = :ticketId
+              AND ta.ticket.board.organizationId = :organizationId
+              AND ta.user.kind = :kind
+              AND ta.user.agentDetail.organizationId = :organizationId
+            """)
+    List<UUID> findUserIdsOfKind(@Param("ticketId") UUID ticketId,
+                                 @Param("organizationId") UUID organizationId,
+                                 @Param("kind") UserKind kind);
 }

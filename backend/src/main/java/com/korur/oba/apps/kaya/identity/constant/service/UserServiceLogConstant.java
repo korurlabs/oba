@@ -23,6 +23,7 @@ public final class UserServiceLogConstant {
 
     // --- Access ---
     public static final String ADMIN_OR_SELF_REQUIRED = "Refused: user {} with role {} is neither ADMIN nor user {}";
+    public static final String ADMIN_REQUIRED = "Refused: user {} with role {} is not an ADMIN of organization {}";
 
     // --- Audit ---
     public static final String AUDIT_RECORDED = "Audit: {} on user {} of organization {} by {} {}";

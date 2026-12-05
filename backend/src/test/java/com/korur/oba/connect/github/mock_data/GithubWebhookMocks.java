@@ -128,6 +128,7 @@ public final class GithubWebhookMocks {
                 "workflow_run":{"id":30433642,"name":"CI","path":".github/workflows/ci.yml","event":"pull_request",
                  "status":"completed","conclusion":"failure","head_sha":"head-sha-1",
                  "head_branch":"fix/ACME-17-menu","run_attempt":2,
+                 "head_repository":{"id":1296269,"full_name":"acme/shop","private":true},
                  "pull_requests":[{"number":17,"head":{"ref":"fix/ACME-17-menu","sha":"head-sha-1"}}],
                  "html_url":"https://github.com/acme/shop/actions/runs/30433642",
                  "created_at":"2026-11-29T09:00:00Z","updated_at":"2026-11-29T09:20:00Z"},

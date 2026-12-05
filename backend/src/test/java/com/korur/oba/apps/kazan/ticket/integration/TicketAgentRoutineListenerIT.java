@@ -76,6 +76,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
                 .andExpect(status().isOk());
         doReturn(new RoutineFireResult(RoutineFireStatus.FIRED, 200, SESSION_URL))
                 .when(anthropicRoutineClient).fire(eq(ROUTINE_ID), eq(SECRET), anyString());
+        publishAgentWorkflows(tenant);
     }
 
     private String ticketBody(String field, String userId, String status) {
@@ -108,6 +109,12 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
                 "SELECT last_fire_status::text FROM shrine.agent_routines WHERE user_id = ?::uuid", String.class, agentId);
     }
 
+    /**
+     * A ticket created with an agent as assignee fires the agent's routine with JSON input that names only the input
+     * version, the run, the PLAN kind and the ticket key, so the ticket's text cannot steer it. The run records its
+     * agent's owner, whom pull request approval refuses, and the routine records the FIRED status, the session URL
+     * and HTTP status 200.
+     */
     @Test
     void createTicket_agentAssignee_firesTheRoutineAfterCommitWithTheRunAndTicketKeyAndRecordsTheResult()
             throws Exception {
@@ -115,12 +122,15 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
 
         ArgumentCaptor<String> text = ArgumentCaptor.forClass(String.class);
         verify(anthropicRoutineClient, timeout(10_000)).fire(eq(ROUTINE_ID), eq(SECRET), text.capture());
-        String runId = jdbcTemplate.queryForObject("SELECT r.id::text FROM kazan.ticket_agent_runs r "
+        String runId = jdbcTemplate.queryForObject("SELECT r.id::text FROM kaya.agent_runs r "
                 + "JOIN kazan.tickets t ON t.id = r.ticket_id WHERE t.key = ? AND r.agent_user_id = ?::uuid",
                 String.class, key, agentId);
         Map<String, Object> input = JsonPath.read(text.getValue(), "$");
         assertEquals(Map.of("v", 1, "runId", runId, "kind", "PLAN", "ticket", key), input,
                 "The routine input is JSON naming the run and the ticket: " + text.getValue());
+        assertEquals(1L, count("SELECT count(*) FROM kaya.agent_runs r JOIN shrine.users u ON u.id = r.agent_user_id "
+                        + "WHERE r.id = ?::uuid AND r.agent_owner_user_id = u.agent_owner_user_id", runId),
+                "The run records its agent's owner at the run, whom pull request approval refuses");
         Awaitility.await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertEquals("FIRED", lastFireStatus()));
         assertEquals(SESSION_URL, jdbcTemplate.queryForObject(
                 "SELECT last_session_url FROM shrine.agent_routines WHERE user_id = ?::uuid", String.class, agentId));
@@ -166,6 +176,10 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
     }
 
+    /**
+     * A ticket assigned to an agent without an owner is still created, but no run is queued for the agent and its
+     * routine never fires.
+     */
     @Test
     void createTicket_agentWithoutAnOwner_isCreatedAndQueuesAndFiresNothing() throws Exception {
         jdbcTemplate.update("UPDATE shrine.users SET agent_owner_user_id = NULL WHERE id = ?::uuid", agentId);
@@ -173,7 +187,7 @@ class TicketAgentRoutineListenerIT extends AbstractAgentIT {
         createTicketKey("assigneeIds", agentId);
 
         verify(anthropicRoutineClient, after(1500).never()).fire(any(), any(), any());
-        assertEquals(0L, count("SELECT count(*) FROM kazan.ticket_agent_runs WHERE agent_user_id = ?::uuid", agentId));
+        assertEquals(0L, count("SELECT count(*) FROM kaya.agent_runs WHERE agent_user_id = ?::uuid", agentId));
     }
 
     @Test
