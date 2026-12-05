@@ -55,29 +55,8 @@ public class ComplianceControlValidator {
     }
 
     /**
-     * Ensures the organization has a control with the key and returns it. Keys are
-     * stored in upper case, so the caller upper-cases the key first. A control of
-     * another organization is a missing one, so neither its existence nor its key
-     * leaks.
-     *
-     * @param organizationId organization of the request
-     * @param key            the key in upper case, such as KCTL-23
-     * @return the control
-     * @throws NotFoundException if the organization has no control with the key
-     */
-    public ComplianceControl ensureControlExistsByKey(UUID organizationId, String key) {
-        return controlRepository.findByKeyAndOrganizationId(key, organizationId)
-                .orElseThrow(() -> {
-                    loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                            ComplianceControlExceptionLogConstant.CONTROL_KEY_NOT_FOUND, key, organizationId);
-                    return new NotFoundException(ExceptionDomainKazanError.NOT_CONTROL_FOUND,
-                            Map.of(ComplianceControlConstant.FIELD_KEY, key));
-                });
-    }
-
-    /**
      * Ensures no control of the organization has the name yet. The unique
-     * constraint on (organization_id, name) backs this control against a
+     * constraint on (organization_id, name) backs this check against a
      * concurrent write.
      *
      * @param organizationId organization of the request

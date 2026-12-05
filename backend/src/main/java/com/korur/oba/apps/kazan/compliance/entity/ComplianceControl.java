@@ -64,7 +64,7 @@ public class ComplianceControl extends BaseEntity {
      * Number within the organization, from 1, taken from the organization's counter.
      */
     @Column(name = "number", nullable = false, updatable = false)
-    private Integer number;
+    private int number;
 
     /**
      * Key as prefix, hyphen and number without padding, fixed at creation.

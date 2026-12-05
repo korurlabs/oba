@@ -27,7 +27,7 @@ public record ComplianceControlResponse(
         String key,
 
         @Schema(description = "Number within the organization, from 1", example = "23")
-        Integer number,
+        int number,
 
         @Schema(description = "Control name", example = "Multi-factor sign-in for every account")
         String name,

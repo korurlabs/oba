@@ -11,7 +11,6 @@ public final class ComplianceControlControllerResponseConstant {
     }
 
     public static final String RESPONSE_CONTROL_LIST_RETRIEVED = "Controls retrieved successfully";
-    public static final String RESPONSE_CONTROL_RETRIEVED = "Control retrieved successfully";
     public static final String RESPONSE_CONTROL_CREATED = "Control created successfully";
     public static final String RESPONSE_CONTROL_UPDATED = "Control updated successfully";
     public static final String RESPONSE_CONTROL_OUTCOME_UPDATED = "Control outcome updated successfully";

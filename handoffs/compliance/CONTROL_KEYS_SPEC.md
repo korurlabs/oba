@@ -71,8 +71,7 @@ Checked against production on 2026-12-05: all 88 names start with a code, no cod
 
 | Method | Path | Change |
 |---|---|---|
-| GET | `/kazan/compliance/controls` | each control gets `key` and `number`, as a vulnerability does; the list keeps its order (category, sort order, name) |
-| GET | `/kazan/compliance/controls/by-key/{key}` | **new**, like `/kazan/vulnerabilities/by-key/{key}` |
+| GET | `/kazan/compliance/controls` | each control gets `key` and `number`; new optional `key` filter (exact, case ignored); the list keeps its order (category, sort order, name) |
 | POST | `/kazan/compliance/controls` | hands out the next key; the request has no key field |
 | PUT | `/kazan/compliance/controls/{id}`, `/{id}/outcome`, `/{id}/status` | key unchanged; the requests have no key field |
 | GET | `/kazan/compliance/settings` | **new**, `{ controlKeyPrefix }`, members |
@@ -82,7 +81,9 @@ Key allocation works as for KVE: an atomic upsert raises the counter and holds t
 
 The settings code sits beside the control and score code in the layers of `apps/kazan/compliance` (`ComplianceSetting`, `ComplianceSettingRepository`, `ComplianceSettingService`, `ComplianceSettingController` …), as `VulnerabilitySetting` does in `apps/kazan/vulnerability`.
 
-Error codes: a missing key returns the existing `KAZ_NOT_020`. A bad prefix returns a validation error with the same message style as the KVE prefix. Both new handlers join `RequiredUserAccessMatrixIT`.
+Lookup by key goes through the query request of the list, as every other filter does: `GET /kazan/compliance/controls?key=KCTL-23` (exact, case ignored, combinable with `status`) answers a list with at most one control, and an empty list when the organization has no such key. There is no dedicated by-key endpoint.
+
+Error codes: a bad prefix returns a validation error with the same message style as the KVE prefix. Both new settings handlers join `RequiredUserAccessMatrixIT`.
 
 ### 3.4 Tests
 
@@ -90,7 +91,7 @@ Error codes: a missing key returns the existing `KAZ_NOT_020`. A bad prefix retu
 - Create hands out `KCTL-89`, then a delete and a create hand out `KCTL-90`, not `KCTL-89` again.
 - A prefix change: new controls get the new prefix, old ones keep theirs.
 - Concurrent creates get distinct numbers.
-- By-key lookup in another organization returns `KAZ_NOT_020`.
+- The key filter ignores case, combines with `status`, and answers an empty list for a key of another organization.
 
 ## 4. Later PRs
 

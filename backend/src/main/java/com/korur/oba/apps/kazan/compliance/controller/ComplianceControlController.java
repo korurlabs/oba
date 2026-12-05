@@ -72,7 +72,7 @@ public class ComplianceControlController {
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "List controls", description = "Every control of the organization, by category (uncategorized "
-            + "last), sort order and name; optionally of one status")
+            + "last), sort order and name; optionally of one status, or the one control with a key, case ignored")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -93,36 +93,6 @@ public class ComplianceControlController {
                 ComplianceControlControllerLogConstant.CONTROL_LIST_COMPLETED);
 
         return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_LIST_RETRIEVED, response);
-    }
-
-    /**
-     * Retrieves one control of the organization by its key, case ignored.
-     */
-    @GetMapping("/by-key/{key}")
-    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "Get control by key", description = "The control with the key, such as KCTL-23; case "
-            + "ignored")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), not a "
-                    + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
-                    + "(KAZ_NOT_020)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<ComplianceControlResponse>> getControlByKey(
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable String key) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceControlControllerLogConstant.CONTROL_GET_BY_KEY_REQUEST);
-
-        ComplianceControlResponse response = controlQueryService.getControlByKey(organizationId, key);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceControlControllerLogConstant.CONTROL_GET_BY_KEY_COMPLETED);
-
-        return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_RETRIEVED, response);
     }
 
     /**

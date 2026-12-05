@@ -19,7 +19,6 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
-import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 
 /**
  * Implementation of control read operations.
@@ -34,10 +33,18 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
 
     private final ComplianceControlRepository controlRepository;
     private final ComplianceControlMapper controlMapper;
-    private final ComplianceControlValidator controlValidator;
 
     @Override
     public List<ComplianceControlResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query) {
+        if (query.getKey() != null && !query.getKey().isBlank()) {
+            // Keys are stored in upper case and unique per organization, so the
+            // filter answers at most one control; the status filter still applies.
+            String key = query.getKey().strip().toUpperCase(Locale.ROOT);
+            return controlRepository.findByKeyAndOrganizationId(key, organizationId)
+                    .filter(control -> query.getStatus() == null || control.getStatus() == query.getStatus())
+                    .map(control -> List.of(controlMapper.toResponse(control)))
+                    .orElseGet(List::of);
+        }
         List<ComplianceControl> controls = query.getStatus() == null
                 ? controlRepository.findByOrganizationIdOrderByCategoryAscSortOrderAscNameAsc(organizationId)
                 : controlRepository.findByOrganizationIdAndStatusOrderByCategoryAscSortOrderAscNameAsc(
@@ -45,10 +52,4 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
         return controlMapper.toResponses(controls);
     }
 
-    @Override
-    public ComplianceControlResponse getControlByKey(UUID organizationId, String key) {
-        String storedKey = key.strip().toUpperCase(Locale.ROOT);
-        ComplianceControl control = controlValidator.ensureControlExistsByKey(organizationId, storedKey);
-        return controlMapper.toResponse(control);
-    }
 }

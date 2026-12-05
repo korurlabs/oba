@@ -29,7 +29,7 @@ import com.korur.oba.support.AbstractTenantIT;
 /**
  * The keys of compliance controls against the Flyway-migrated database: a create hands out the next number
  * with the prefix in force, a deleted number is never handed out again, a prefix change affects new controls
- * only, concurrent creates get distinct numbers, an edit keeps the key, and the by-key lookup ignores case
+ * only, concurrent creates get distinct numbers, an edit keeps the key, and the key filter of the list ignores case
  * and never finds a control of another organization.
  */
 class ComplianceControlKeyIT extends AbstractTenantIT {
@@ -96,8 +96,8 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
                 .andExpect(status().isOk());
 
         assertThat(createKey(tenant, "ninety")).isEqualTo("KCTL-90");
-        mockMvc.perform(in(tenant, get(CONTROLS + "/by-key/KCTL-89"), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAZ_NOT_020"));
+        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-89"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
     }
 
     @Test
@@ -172,35 +172,57 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
     }
 
     @Test
-    void getControlByKey_anyCase_answersTheControlToAMember() throws Exception {
+    void listControls_keyFilterInAnyCase_answersOnlyThatControlToAMember() throws Exception {
         Tenant tenant = newTenant();
         createKey(tenant, "one");
         String id = read(create(tenant, "two"), "$.data.id");
 
-        mockMvc.perform(in(tenant, get(CONTROLS + "/by-key/kctl-2"), jwtOf(tenant.member().getUser()), null))
+        mockMvc.perform(in(tenant, get(CONTROLS).param("key", " kctl-2 "), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(id))
-                .andExpect(jsonPath("$.data.key").value("KCTL-2"))
-                .andExpect(jsonPath("$.data.name").value("two"));
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(id))
+                .andExpect(jsonPath("$.data[0].key").value("KCTL-2"))
+                .andExpect(jsonPath("$.data[0].name").value("two"));
     }
 
     @Test
-    void getControlByKey_unknownKey_answers404WithTheControlCode() throws Exception {
+    void listControls_keyAndStatusFilters_bothApply() throws Exception {
         Tenant tenant = newTenant();
         createKey(tenant, "one");
 
-        mockMvc.perform(in(tenant, get(CONTROLS + "/by-key/KCTL-2"), jwtOf(tenant.member().getUser()), null))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAZ_NOT_020"));
+        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-1").param("status", "DONE"),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-1").param("status", "NOT_STARTED"),
+                        jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1));
     }
 
     @Test
-    void getControlByKey_controlOfAnotherOrganization_answers404() throws Exception {
+    void listControls_keyFilterLongerThan32_answers422() throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "K".repeat(33)), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void listControls_unknownKey_answersAnEmptyList() throws Exception {
+        Tenant tenant = newTenant();
+        createKey(tenant, "one");
+
+        mockMvc.perform(in(tenant, get(CONTROLS).param("key", "KCTL-2"), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+    }
+
+    @Test
+    void listControls_keyOfAnotherOrganization_answersAnEmptyList() throws Exception {
         Tenant tenantA = newTenant();
         Tenant tenantB = newTenant();
         createKey(tenantA, "private");
 
-        mockMvc.perform(in(tenantB, get(CONTROLS + "/by-key/KCTL-1"), jwtOf(tenantB.member().getUser()), null))
-                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAZ_NOT_020"));
+        mockMvc.perform(in(tenantB, get(CONTROLS).param("key", "KCTL-1"), jwtOf(tenantB.member().getUser()), null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
     }
 
     @Test
@@ -211,7 +233,7 @@ class ComplianceControlKeyIT extends AbstractTenantIT {
         createKey(tenantA, "a2");
 
         assertThat(createKey(tenantB, "b1")).isEqualTo("KCTL-1");
-        mockMvc.perform(in(tenantB, get(CONTROLS + "/by-key/KCTL-1"), jwtOf(tenantB.member().getUser()), null))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.name").value("b1"));
+        mockMvc.perform(in(tenantB, get(CONTROLS).param("key", "KCTL-1"), jwtOf(tenantB.member().getUser()), null))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].name").value("b1"));
     }
 }

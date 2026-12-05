@@ -41,7 +41,7 @@
 --   compliance_controls_organization_id_number_uk and
 --     compliance_controls_organization_id_key_uk enforce the unique number and key
 --     per organization; leading with organization_id the key one also serves the
---     by-key lookup.
+--     key filter of the control list.
 --   compliance_settings_created_by_idx and compliance_settings_updated_by_idx serve
 --     the user foreign keys (SET NULL on user delete).
 --   The primary key of compliance_settings covers organization_id.

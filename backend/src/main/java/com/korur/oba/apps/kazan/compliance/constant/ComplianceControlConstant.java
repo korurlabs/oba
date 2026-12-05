@@ -22,9 +22,11 @@ public final class ComplianceControlConstant {
     public static final String FIELD_NAME = "name";
 
     /**
-     * Field name constant for the control key.
+     * Longest key; the column uses the same limit.
      */
-    public static final String FIELD_KEY = "key";
+    public static final int KEY_MAX_LENGTH = 32;
+
+    public static final String KEY_FILTER_SIZE_MESSAGE = "Key filter must be at most 32 characters";
 
     /**
      * Format of a key: the prefix in force at creation, a hyphen and the number
