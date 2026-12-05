@@ -1,0 +1,258 @@
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import en from "@/locales/en.json";
+import type {
+  ComplianceFramework,
+  ComplianceRequirement,
+  ComplianceRequirementStatus,
+} from "../schemas";
+
+// The reader, the framework and the rows are stand-ins; the page, its
+// columns, the access rule and the messages are real.
+let role: "OWNER" | "ADMIN" | "MEMBER";
+const ORGANIZATION_ID = "org-1";
+
+function makeRequirement(
+  code: string,
+  title: string,
+  overrides: Partial<ComplianceRequirement> = {}
+): ComplianceRequirement {
+  return {
+    id: `r-${code}`,
+    key: `ISO27001:2022/${code}`,
+    frameworkKey: "ISO27001:2022",
+    code,
+    title,
+    theme: "TECHNOLOGICAL",
+    sortOrder: 1,
+    applicable: true,
+    justification: null,
+    applicabilityUpdatedAt: null,
+    status: "MET",
+    controls: [],
+    ...overrides,
+  };
+}
+
+function makeFramework(
+  readiness: Partial<ComplianceFramework["readiness"]> = {}
+): ComplianceFramework {
+  return {
+    id: "f-1",
+    key: "ISO27001:2022",
+    name: "ISO/IEC 27001",
+    version: "2022",
+    publisher: "ISO/IEC",
+    description: null,
+    readiness: {
+      requirementCount: 10,
+      applicableCount: 9,
+      notApplicableCount: 1,
+      metCount: 4,
+      partialCount: 2,
+      notMetCount: 1,
+      unknownCount: 0,
+      gapCount: 2,
+      readinessPercentage: 56,
+      ...readiness,
+    },
+  };
+}
+
+let requirements: ComplianceRequirement[];
+let requirementsState: { isPending: boolean; isError: boolean };
+let frameworks: ComplianceFramework[];
+let frameworkState: { isPending: boolean; isError: boolean };
+let filters: {
+  search: string | null;
+  applicable: "yes" | "no" | null;
+  sortBy: "sortOrder" | "title";
+  sortDirection: "asc" | "desc";
+};
+
+const actualGetMe = { ...(await import("@oba/shared/features/users/hooks/use-get-me")) };
+const actualSoa = { ...(await import("../hooks/use-statement-of-applicability")) };
+const actualNavigation = { ...(await import("@oba/shared/libs/i18n/navigation")) };
+
+mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
+  ...actualGetMe,
+  useGetMe: () => ({
+    data: {
+      data: {
+        defaultOrganizationId: ORGANIZATION_ID,
+        organizations: [{ id: ORGANIZATION_ID, name: "Org", role }],
+      },
+    },
+  }),
+}));
+mock.module("../hooks/use-statement-of-applicability", () => ({
+  ...actualSoa,
+  useSoaFilterParams: () => [filters, () => Promise.resolve(new URLSearchParams())],
+  useFramework: () => ({
+    data: frameworkState.isPending || frameworkState.isError ? undefined : { data: frameworks },
+    ...frameworkState,
+    isFetching: false,
+    refetch: () => Promise.resolve(),
+  }),
+  useRequirements: () => ({
+    data:
+      requirementsState.isPending || requirementsState.isError ? undefined : { data: requirements },
+    ...requirementsState,
+    isFetching: false,
+    refetch: () => Promise.resolve(),
+  }),
+  useSetRequirementApplicability: () => ({ isPending: false, mutate: () => undefined }),
+}));
+mock.module("@oba/shared/libs/i18n/navigation", () => ({
+  ...actualNavigation,
+  Link: ({ children, href }: { children: React.ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+afterAll(() => {
+  mock.module("@oba/shared/features/users/hooks/use-get-me", () => actualGetMe);
+  mock.module("../hooks/use-statement-of-applicability", () => actualSoa);
+  mock.module("@oba/shared/libs/i18n/navigation", () => actualNavigation);
+});
+
+const { StatementOfApplicability } = await import("./statement-of-applicability");
+const { RequirementStatusChip } = await import("./requirement-status-chip");
+
+function render(node: React.ReactNode): string {
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+      {node}
+    </NextIntlClientProvider>
+  );
+}
+
+const markup = () => render(<StatementOfApplicability />);
+const soa = en.compliance.soa;
+
+beforeEach(() => {
+  role = "MEMBER";
+  requirements = [
+    makeRequirement("A.8.13", "Information backup", {
+      controls: [{ id: "c-51", key: "KCTL-51", name: "Backups", outcome: "PASS" }],
+    }),
+    makeRequirement("A.7.1", "Physical security perimeters", {
+      theme: "PHYSICAL",
+      applicable: false,
+      justification: "Fully remote, no offices",
+      status: "NOT_APPLICABLE",
+    }),
+  ];
+  requirementsState = { isPending: false, isError: false };
+  frameworks = [makeFramework()];
+  frameworkState = { isPending: false, isError: false };
+  filters = { search: null, applicable: null, sortBy: "sortOrder", sortDirection: "asc" };
+});
+
+describe("StatementOfApplicability rows", () => {
+  test("shows code, title, theme, applicability, justification, linked controls and status", () => {
+    const html = markup();
+    expect(html).toContain("A.8.13");
+    expect(html).toContain("Information backup");
+    expect(html).toContain(soa.themes.TECHNOLOGICAL);
+    expect(html).toContain(soa.themes.PHYSICAL);
+    expect(html).toContain(soa.applicable.yes);
+    expect(html).toContain(soa.applicable.no);
+    expect(html).toContain("Fully remote, no offices");
+    expect(html).toContain('href="/compliance/controls?search=KCTL-51"');
+    expect(html).toContain(soa.statuses.MET);
+    expect(html).toContain(soa.noControls);
+  });
+
+  test("a MEMBER reads without edit buttons and sees the read-only note", () => {
+    const html = markup();
+    expect(html).toContain(soa.readOnly);
+    expect(html).not.toContain("Change applicability of");
+  });
+
+  test.each(["ADMIN", "OWNER"] as const)("an %s gets an edit button per row", (value) => {
+    role = value;
+    const html = markup();
+    expect(html).not.toContain(soa.readOnly);
+    expect(html).toContain("Change applicability of A.8.13");
+    expect(html).toContain("Change applicability of A.7.1");
+  });
+});
+
+describe("StatementOfApplicability readiness", () => {
+  test("shows the percentage, the applicable count and the gaps", () => {
+    const html = markup();
+    expect(html).toContain("56%");
+    expect(html).toContain("9 of 10 applicable");
+    expect(html).toContain("2 gaps");
+  });
+
+  test("shows a dash, not 0 %, when nothing is applicable", () => {
+    frameworks = [
+      makeFramework({
+        applicableCount: 0,
+        notApplicableCount: 10,
+        metCount: 0,
+        partialCount: 0,
+        notMetCount: 0,
+        gapCount: 0,
+        readinessPercentage: 0,
+      }),
+    ];
+    const html = markup();
+    expect(html).toContain(">–<");
+    expect(html).not.toContain(">0%<");
+    expect(html).toContain(soa.readiness.noneApplicable);
+  });
+
+  test("a failed framework read shows an error with retry and keeps the table", () => {
+    frameworkState = { isPending: false, isError: true };
+    const html = markup();
+    expect(html).toContain(soa.readiness.loadError);
+    expect(html).toContain("Information backup");
+  });
+
+  test("a missing framework says so", () => {
+    frameworks = [];
+    expect(markup()).toContain(soa.readiness.missingTitle);
+  });
+
+  test("a loading framework shows a busy tile", () => {
+    frameworkState = { isPending: true, isError: false };
+    expect(markup()).toContain('aria-busy="true"');
+  });
+});
+
+describe("StatementOfApplicability states", () => {
+  test("no requirement at all shows the empty state", () => {
+    requirements = [];
+    const html = markup();
+    expect(html).toContain(soa.empty);
+    expect(html).not.toContain(soa.filter.clear);
+  });
+
+  test("no match under a filter offers to clear the filters", () => {
+    requirements = [];
+    filters = { ...filters, applicable: "no" };
+    const html = markup();
+    expect(html).toContain(soa.emptyFiltered);
+    expect(html).toContain(soa.filter.clear);
+  });
+
+  test("a failed list read shows an error with retry", () => {
+    requirementsState = { isPending: false, isError: true };
+    const html = markup();
+    expect(html).toContain(en.errors.somethingWentWrong);
+    expect(html).toContain(en.errors.tryAgain);
+  });
+});
+
+describe("RequirementStatusChip", () => {
+  test.each(["MET", "PARTIAL", "NOT_MET", "UNKNOWN", "GAP", "NOT_APPLICABLE"] as const)(
+    "%s shows its own label",
+    (status: ComplianceRequirementStatus) => {
+      expect(render(<RequirementStatusChip status={status} />)).toContain(soa.statuses[status]);
+    }
+  );
+});

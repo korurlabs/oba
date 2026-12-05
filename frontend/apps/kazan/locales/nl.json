@@ -1653,6 +1653,7 @@
       "description": "Je bent gast in {organization}, en gasten zien de compliancescore niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
     },
     "viewControls": "Alle beheersmaatregelen bekijken",
+    "viewSoa": "Verklaring van toepasselijkheid",
     "gauge": {
       "title": "Huidige score",
       "description": "Gewogen over elke beheersmaatregel met een uitkomst die meetelt.",
@@ -1781,6 +1782,78 @@
       "deleted": "Beheersmaatregel verwijderd",
       "saveError": "De beheersmaatregel kon niet worden opgeslagen.",
       "deleteError": "De beheersmaatregel kon niet worden verwijderd."
+    },
+    "soa": {
+      "title": "Verklaring van toepasselijkheid",
+      "description": "De Annex A-maatregelen van ISO/IEC 27001:2022: of elke maatregel op u van toepassing is, welke controls hem dekken en in hoeverre hij is vervuld.",
+      "back": "Terug naar Compliancescore",
+      "readOnly": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen.",
+      "empty": "Nog geen eisen",
+      "emptyFiltered": "Geen eisen voldoen aan deze filters",
+      "noControls": "Geen gekoppelde control",
+      "editApplicability": "Toepasselijkheid van {code} wijzigen",
+      "columns": {
+        "code": "Code",
+        "title": "Eis",
+        "theme": "Thema",
+        "applicable": "Van toepassing",
+        "controls": "Gekoppelde controls",
+        "status": "Status",
+        "actions": "Acties"
+      },
+      "themes": {
+        "ORGANIZATIONAL": "Organisatorisch",
+        "PEOPLE": "Mensen",
+        "PHYSICAL": "Fysiek",
+        "TECHNOLOGICAL": "Technologisch"
+      },
+      "applicable": {
+        "yes": "Van toepassing",
+        "no": "Niet van toepassing"
+      },
+      "statuses": {
+        "MET": "Vervuld",
+        "PARTIAL": "Gedeeltelijk",
+        "NOT_MET": "Niet vervuld",
+        "UNKNOWN": "Onbekend",
+        "GAP": "Hiaat",
+        "NOT_APPLICABLE": "Niet van toepassing"
+      },
+      "filter": {
+        "search": "Zoek op code of titel",
+        "applicableAll": "Alle eisen",
+        "clear": "Filters wissen"
+      },
+      "readiness": {
+        "title": "Gereedheid {framework}",
+        "description": "Vervulde eisen tellen volledig en gedeeltelijke voor de helft, over alle eisen die van toepassing zijn.",
+        "ariaLabel": "Gereedheid is {percentage} procent",
+        "noneApplicable": "Geen eis is van toepassing, dus er is geen gereedheid",
+        "applicable": "{applicable} van {total} van toepassing",
+        "gaps": "{count, plural, one {# hiaat} other {# hiaten}}",
+        "loadError": "De gereedheid kon niet worden geladen.",
+        "missingTitle": "Framework niet beschikbaar",
+        "missingDescription": "ISO/IEC 27001:2022 is op deze server nog niet ingericht."
+      },
+      "dialog": {
+        "title": "Toepasselijkheid van {code}",
+        "titleEmpty": "Toepasselijkheid",
+        "description": "Bepaal of deze eis op uw organisatie van toepassing is.",
+        "applicable": "Is hij van toepassing?",
+        "justification": "Onderbouwing",
+        "justificationRequiredHint": "Verplicht: waarom deze eis niet op u van toepassing is.",
+        "justificationOptionalHint": "Optioneel voor een eis die van toepassing is."
+      },
+      "errors": {
+        "justificationRequired": "Geef aan waarom deze eis niet van toepassing is.",
+        "justificationTooLong": "Gebruik maximaal 2000 tekens.",
+        "notFound": "Deze eis bestaat niet meer.",
+        "notAllowed": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen."
+      },
+      "toast": {
+        "saved": "Toepasselijkheid opgeslagen",
+        "saveError": "De toepasselijkheid kon niet worden opgeslagen."
+      }
     }
   },
   "metadata": {

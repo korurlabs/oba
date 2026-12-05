@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
-import { ListChecks, ShieldCheck } from "lucide-react";
+import { FileCheck, ListChecks, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,9 @@ const PANEL_CLASS = "kazan-grid-frame bg-card text-card-foreground flex flex-col
 
 /** The route of the control list, which the overview links to. */
 const CONTROLS_HREF = "/compliance/controls";
+
+/** The route of the Statement of Applicability, which the overview links to. */
+const SOA_HREF = "/compliance/soa";
 
 /** One instrument of the overview: a grid frame whose heading leads with Korur's bow and arrow. */
 function Panel({
@@ -141,12 +144,20 @@ export function ComplianceScoreOverview() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
       <PageHeader title={t("title")} description={t("description")}>
-        <Button asChild variant="outline" size="sm" className="gap-2">
-          <Link href={CONTROLS_HREF}>
-            <ListChecks aria-hidden className="size-4" />
-            {t("viewControls")}
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="sm" className="gap-2">
+            <Link href={SOA_HREF}>
+              <FileCheck aria-hidden className="size-4" />
+              {t("viewSoa")}
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm" className="gap-2">
+            <Link href={CONTROLS_HREF}>
+              <ListChecks aria-hidden className="size-4" />
+              {t("viewControls")}
+            </Link>
+          </Button>
+        </div>
       </PageHeader>
       {body}
     </div>

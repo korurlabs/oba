@@ -1653,6 +1653,7 @@
       "description": "You are a guest in {organization}, and guests do not see the compliance score. An owner or admin of the organization can make you a member in Ulak."
     },
     "viewControls": "View all controls",
+    "viewSoa": "Statement of Applicability",
     "gauge": {
       "title": "Current score",
       "description": "Weighted over every control with a scorable outcome.",
@@ -1781,6 +1782,78 @@
       "deleted": "Control deleted",
       "saveError": "Could not save the control.",
       "deleteError": "Could not delete the control."
+    },
+    "soa": {
+      "title": "Statement of Applicability",
+      "description": "The Annex A controls of ISO/IEC 27001:2022: whether each applies to you, the controls that cover it and how far it is met.",
+      "back": "Back to Compliance Score",
+      "readOnly": "Only organization admins can change applicability.",
+      "empty": "No requirements yet",
+      "emptyFiltered": "No requirements match these filters",
+      "noControls": "No linked control",
+      "editApplicability": "Change applicability of {code}",
+      "columns": {
+        "code": "Code",
+        "title": "Requirement",
+        "theme": "Theme",
+        "applicable": "Applicable",
+        "controls": "Linked controls",
+        "status": "Status",
+        "actions": "Actions"
+      },
+      "themes": {
+        "ORGANIZATIONAL": "Organizational",
+        "PEOPLE": "People",
+        "PHYSICAL": "Physical",
+        "TECHNOLOGICAL": "Technological"
+      },
+      "applicable": {
+        "yes": "Applicable",
+        "no": "Not applicable"
+      },
+      "statuses": {
+        "MET": "Met",
+        "PARTIAL": "Partial",
+        "NOT_MET": "Not met",
+        "UNKNOWN": "Unknown",
+        "GAP": "Gap",
+        "NOT_APPLICABLE": "Not applicable"
+      },
+      "filter": {
+        "search": "Search code or title",
+        "applicableAll": "All requirements",
+        "clear": "Clear filters"
+      },
+      "readiness": {
+        "title": "{framework} readiness",
+        "description": "Met requirements count fully and partial ones half, over every applicable requirement.",
+        "ariaLabel": "Readiness is {percentage} percent",
+        "noneApplicable": "No requirement is applicable, so there is no readiness",
+        "applicable": "{applicable} of {total} applicable",
+        "gaps": "{count, plural, one {# gap} other {# gaps}}",
+        "loadError": "Could not load the readiness.",
+        "missingTitle": "Framework not available",
+        "missingDescription": "ISO/IEC 27001:2022 is not set up on this server yet."
+      },
+      "dialog": {
+        "title": "Applicability of {code}",
+        "titleEmpty": "Applicability",
+        "description": "Decide whether this requirement applies to your organization.",
+        "applicable": "Does it apply?",
+        "justification": "Justification",
+        "justificationRequiredHint": "Required: why this requirement does not apply to you.",
+        "justificationOptionalHint": "Optional for an applicable requirement."
+      },
+      "errors": {
+        "justificationRequired": "Enter why this requirement does not apply.",
+        "justificationTooLong": "Use at most 2000 characters.",
+        "notFound": "This requirement no longer exists.",
+        "notAllowed": "Only organization admins can change applicability."
+      },
+      "toast": {
+        "saved": "Applicability saved",
+        "saveError": "Could not save the applicability."
+      }
     }
   },
   "metadata": {

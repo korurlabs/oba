@@ -1,7 +1,13 @@
 import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
+import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
+  ApplicabilityRequest,
+  ComplianceFramework,
+  ComplianceRequirement,
+  FrameworkListParams,
+  RequirementListParams,
   Control,
   ControlListParams,
   ControlOutcomeRequest,
@@ -61,4 +67,33 @@ export async function setControlStatus(controlId: string, data: ControlStatusReq
 
 export async function deleteControl(controlId: string): Promise<void> {
   await api.delete(API_ROUTES.compliance.controlDetail(controlId));
+}
+
+/** The frameworks, each with the organization's readiness; `key` narrows them to 0 or 1. */
+export async function listFrameworks(params?: FrameworkListParams) {
+  const res = await api.get<ApiResponse<ComplianceFramework[]>>(API_ROUTES.compliance.frameworks, {
+    params: filterEmptyValues(params) ?? {},
+  });
+  return res.data;
+}
+
+/** The Statement of Applicability rows of one framework, in the order asked for. */
+export async function listRequirements(params: RequirementListParams) {
+  const res = await api.get<ApiResponse<ComplianceRequirement[]>>(
+    API_ROUTES.compliance.requirements,
+    { params: filterEmptyValues(params) ?? {} }
+  );
+  return res.data;
+}
+
+/** Sets whether a requirement applies; the server answers with the recomputed row. */
+export async function setRequirementApplicability(
+  requirementId: string,
+  data: ApplicabilityRequest
+) {
+  const res = await api.put<ApiResponse<ComplianceRequirement>>(
+    API_ROUTES.compliance.requirementApplicability(requirementId),
+    data
+  );
+  return res.data;
 }
