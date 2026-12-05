@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ColumnDef } from "@tanstack/react-table";
+import type { OrganizationRole } from "@oba/shared/features/organizations/schemas";
 import type { OrganizationMemberRow } from "../schemas";
 
 // A static render cannot click. The button is replaced by one that records its
@@ -51,14 +52,22 @@ function member(overrides: Partial<OrganizationMemberRow>): OrganizationMemberRo
 
 const opened: OrganizationMemberRow[] = [];
 
-function columns(canEdit: boolean): ColumnDef<OrganizationMemberRow, unknown>[] {
+interface Viewer {
+  currentUserRole?: OrganizationRole;
+  editingUserId?: string | null;
+}
+
+function columns(
+  canEdit: boolean,
+  { currentUserRole = "ADMIN", editingUserId = null }: Viewer = {}
+): ColumnDef<OrganizationMemberRow, unknown>[] {
   let result: ColumnDef<OrganizationMemberRow, unknown>[] | undefined;
   function Probe() {
     result = useMemberColumns({
       canEdit,
       currentUserId: "u-ada",
-      currentUserRole: "ADMIN",
-      editingUserId: null,
+      currentUserRole,
+      editingUserId,
       onEdit: () => undefined,
       onRoleChange: () => undefined,
       onStatusChange: () => undefined,
@@ -73,8 +82,8 @@ function columns(canEdit: boolean): ColumnDef<OrganizationMemberRow, unknown>[] 
   return result!;
 }
 
-function renderCell(columnId: string, row: OrganizationMemberRow): string {
-  const column = columns(true).find((candidate) => candidate.id === columnId)!;
+function renderCell(columnId: string, row: OrganizationMemberRow, viewer: Viewer = {}): string {
+  const column = columns(true, viewer).find((candidate) => candidate.id === columnId)!;
   const Cell = column.cell as (context: { row: { original: OrganizationMemberRow } }) => ReactNode;
   return renderToStaticMarkup(<>{Cell({ row: { original: row } })}</>);
 }
@@ -144,5 +153,37 @@ describe("useMemberColumns markup in member data", () => {
       expect(html).not.toContain("<b>");
       expect(html).not.toContain("<script");
     }
+  });
+});
+
+describe("useMemberColumns role picker", () => {
+  // The picker shows as a combobox; a row the viewer cannot change keeps its badge.
+  const picker = 'role="combobox"';
+  const grace = (role: OrganizationRole) =>
+    member({ id: "m-grace", userId: "u-grace", email: "grace@example.com", role });
+
+  test("an OWNER editing another OWNER gets the picker, so one owner demotes another", () => {
+    expect(renderCell("role", grace("OWNER"), { currentUserRole: "OWNER", editingUserId: "u-grace" }))
+      .toContain(picker);
+  });
+
+  test("an OWNER editing an ADMIN gets the picker", () => {
+    expect(renderCell("role", grace("ADMIN"), { currentUserRole: "OWNER", editingUserId: "u-grace" }))
+      .toContain(picker);
+  });
+
+  test("an ADMIN editing an ADMIN gets the picker", () => {
+    expect(renderCell("role", grace("ADMIN"), { currentUserRole: "ADMIN", editingUserId: "u-grace" }))
+      .toContain(picker);
+  });
+
+  test("an ADMIN never gets a picker on an OWNER row", () => {
+    expect(renderCell("role", grace("OWNER"), { currentUserRole: "ADMIN", editingUserId: "u-grace" }))
+      .not.toContain(picker);
+  });
+
+  test("a row that is not being edited shows the badge", () => {
+    expect(renderCell("role", grace("ADMIN"), { currentUserRole: "OWNER", editingUserId: null }))
+      .not.toContain(picker);
   });
 });

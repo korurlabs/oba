@@ -102,7 +102,7 @@ function renderMembers(canEdit: boolean, searchParams = ""): string {
 
 function renderInvitations(canEdit: boolean, searchParams = ""): string {
   return wrap(
-    <InvitationsTab organizationId="org-1" canEdit={canEdit} currentUserRole="ADMIN" />,
+    <InvitationsTab organizationId="org-1" canEdit={canEdit} />,
     searchParams
   );
 }
