@@ -8,7 +8,9 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceRequirementControlLink;
@@ -82,6 +84,26 @@ public interface ComplianceFrameworkMapper {
                                                                 User updatedBy,
                                                                 ComplianceRequirementStatus status,
                                                                 List<ComplianceRequirementControlLink> links) {
+        boolean applicable = true;
+        String justification = null;
+        Instant applicabilityUpdatedAt = null;
+        if (applicability != null) {
+            applicable = applicability.isApplicable();
+            justification = applicability.getJustification();
+            applicabilityUpdatedAt = applicability.getUpdatedAt();
+        }
+
+        UUID updatedById = null;
+        String updatedByFirstName = null;
+        String updatedByLastName = null;
+        if (updatedBy != null) {
+            updatedById = updatedBy.getId();
+            if (updatedBy.getProfile() != null) {
+                updatedByFirstName = updatedBy.getProfile().getFirstName();
+                updatedByLastName = updatedBy.getProfile().getLastName();
+            }
+        }
+
         return new ComplianceRequirementResponse(
                 requirement.getId(),
                 requirement.getKey(),
@@ -90,12 +112,12 @@ public interface ComplianceFrameworkMapper {
                 requirement.getTitle(),
                 requirement.getTheme(),
                 requirement.getSortOrder(),
-                applicability == null || applicability.isApplicable(),
-                applicability == null ? null : applicability.getJustification(),
-                applicability == null ? null : applicability.getUpdatedAt(),
-                updatedBy == null ? null : updatedBy.getId(),
-                updatedBy == null || updatedBy.getProfile() == null ? null : updatedBy.getProfile().getFirstName(),
-                updatedBy == null || updatedBy.getProfile() == null ? null : updatedBy.getProfile().getLastName(),
+                applicable,
+                justification,
+                applicabilityUpdatedAt,
+                updatedById,
+                updatedByFirstName,
+                updatedByLastName,
                 status,
                 toControlResponses(links));
     }

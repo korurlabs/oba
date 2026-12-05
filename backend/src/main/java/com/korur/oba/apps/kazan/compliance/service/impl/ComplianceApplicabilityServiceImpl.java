@@ -52,9 +52,10 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
         ComplianceRequirement requirement = frameworkValidator.ensureRequirementExists(requirementId);
 
         boolean applicable = request.applicable();
-        String justification = request.justification() == null || request.justification().isBlank()
-                ? null
-                : request.justification().strip();
+        String justification = null;
+        if (request.justification() != null && !request.justification().isBlank()) {
+            justification = request.justification().strip();
+        }
         if (!applicable && justification == null) {
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
                     ComplianceFrameworkExceptionLogConstant.JUSTIFICATION_REQUIRED, requirementId, organizationId);

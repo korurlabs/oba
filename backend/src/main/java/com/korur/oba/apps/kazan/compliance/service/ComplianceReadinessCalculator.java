@@ -6,9 +6,6 @@ package com.korur.oba.apps.kazan.compliance.service;
 
 // 3. Java SDK
 import java.util.Collection;
-import java.util.EnumMap;
-import java.util.List;
-import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
@@ -25,18 +22,19 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
  * the first matching rule wins:
  * <ol>
  *   <li>NOT_APPLICABLE: the organization set the requirement as not applicable.</li>
- *   <li>GAP: no control counts, because none is linked or only controls with
- *       outcome NOT_APPLICABLE are.</li>
- *   <li>NOT_MET: any counted control is FAIL or NO_LICENSE.</li>
- *   <li>MET: every counted control is PASS.</li>
- *   <li>PARTIAL: any counted control is PASS or PARTIAL.</li>
- *   <li>UNKNOWN: every counted control is TODO.</li>
+ *   <li>NOT_IMPLEMENTED: no control counts, because none is linked or only controls
+ *       with outcome NOT_APPLICABLE are.</li>
+ *   <li>NOT_IMPLEMENTED: any counted control is FAIL or NO_LICENSE.</li>
+ *   <li>IMPLEMENTED: every counted control is PASS.</li>
+ *   <li>PARTIALLY_IMPLEMENTED: any counted control is PASS or PARTIAL.</li>
+ *   <li>NOT_IMPLEMENTED: every counted control is TODO.</li>
  * </ol>
  *
- * Readiness of a set of requirements is (2 MET + PARTIAL) * 100 / (2 applicable),
- * rounded half up as the compliance score rounds, where applicable is every
- * requirement but the NOT_APPLICABLE ones; zero applicable gives 0. GAP, NOT_MET
- * and UNKNOWN stay in the denominator and add nothing.
+ * Readiness of a set of requirements is
+ * (2 IMPLEMENTED + PARTIALLY_IMPLEMENTED) * 100 / (2 applicable), rounded half up
+ * as the compliance score rounds, where applicable is every requirement but the
+ * NOT_APPLICABLE ones; zero applicable gives 0. NOT_IMPLEMENTED stays in the
+ * denominator and adds nothing.
  */
 public final class ComplianceReadinessCalculator {
 
@@ -55,24 +53,35 @@ public final class ComplianceReadinessCalculator {
         if (!applicable) {
             return ComplianceRequirementStatus.NOT_APPLICABLE;
         }
-        List<ComplianceControlOutcome> counted = outcomes.stream()
-                .filter(outcome -> outcome != ComplianceControlOutcome.NOT_APPLICABLE)
-                .toList();
-        if (counted.isEmpty()) {
-            return ComplianceRequirementStatus.GAP;
+
+        int counted = 0;
+        int passed = 0;
+        boolean anyFailed = false;
+        boolean anyPassedInPart = false;
+        for (ComplianceControlOutcome outcome : outcomes) {
+            if (outcome == ComplianceControlOutcome.NOT_APPLICABLE) {
+                continue;
+            }
+            counted++;
+            if (outcome == ComplianceControlOutcome.FAIL || outcome == ComplianceControlOutcome.NO_LICENSE) {
+                anyFailed = true;
+            } else if (outcome == ComplianceControlOutcome.PASS) {
+                passed++;
+            } else if (outcome == ComplianceControlOutcome.PARTIAL) {
+                anyPassedInPart = true;
+            }
         }
-        if (counted.stream().anyMatch(outcome -> outcome == ComplianceControlOutcome.FAIL
-                || outcome == ComplianceControlOutcome.NO_LICENSE)) {
-            return ComplianceRequirementStatus.NOT_MET;
+
+        if (counted == 0 || anyFailed) {
+            return ComplianceRequirementStatus.NOT_IMPLEMENTED;
         }
-        if (counted.stream().allMatch(outcome -> outcome == ComplianceControlOutcome.PASS)) {
-            return ComplianceRequirementStatus.MET;
+        if (passed == counted) {
+            return ComplianceRequirementStatus.IMPLEMENTED;
         }
-        if (counted.stream().anyMatch(outcome -> outcome == ComplianceControlOutcome.PASS
-                || outcome == ComplianceControlOutcome.PARTIAL)) {
-            return ComplianceRequirementStatus.PARTIAL;
+        if (passed > 0 || anyPassedInPart) {
+            return ComplianceRequirementStatus.PARTIALLY_IMPLEMENTED;
         }
-        return ComplianceRequirementStatus.UNKNOWN;
+        return ComplianceRequirementStatus.NOT_IMPLEMENTED;
     }
 
     /**
@@ -82,26 +91,32 @@ public final class ComplianceReadinessCalculator {
      * @return the counts and the readiness percentage
      */
     public static ComplianceReadinessResponse readiness(Collection<ComplianceRequirementStatus> statuses) {
-        Map<ComplianceRequirementStatus, Integer> counts = new EnumMap<>(ComplianceRequirementStatus.class);
+        int implemented = 0;
+        int partiallyImplemented = 0;
+        int notImplemented = 0;
+        int notApplicable = 0;
         for (ComplianceRequirementStatus status : statuses) {
-            counts.merge(status, 1, Integer::sum);
+            switch (status) {
+                case IMPLEMENTED -> implemented++;
+                case PARTIALLY_IMPLEMENTED -> partiallyImplemented++;
+                case NOT_IMPLEMENTED -> notImplemented++;
+                case NOT_APPLICABLE -> notApplicable++;
+            }
         }
-        int met = counts.getOrDefault(ComplianceRequirementStatus.MET, 0);
-        int partial = counts.getOrDefault(ComplianceRequirementStatus.PARTIAL, 0);
-        int notApplicable = counts.getOrDefault(ComplianceRequirementStatus.NOT_APPLICABLE, 0);
+
         int applicable = statuses.size() - notApplicable;
-        int percentage = applicable == 0
-                ? 0
-                : (int) Math.round((2.0 * met + partial) * ComplianceFrameworkConstant.PERCENT / (2.0 * applicable));
+        int percentage = 0;
+        if (applicable > 0) {
+            double achieved = 2.0 * implemented + partiallyImplemented;
+            percentage = (int) Math.round(achieved * ComplianceFrameworkConstant.PERCENT / (2.0 * applicable));
+        }
         return new ComplianceReadinessResponse(
                 statuses.size(),
                 applicable,
                 notApplicable,
-                met,
-                partial,
-                counts.getOrDefault(ComplianceRequirementStatus.NOT_MET, 0),
-                counts.getOrDefault(ComplianceRequirementStatus.UNKNOWN, 0),
-                counts.getOrDefault(ComplianceRequirementStatus.GAP, 0),
+                implemented,
+                partiallyImplemented,
+                notImplemented,
                 percentage);
     }
 }

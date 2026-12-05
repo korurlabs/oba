@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -45,13 +46,14 @@ public class ComplianceFrameworkValidator {
      * @throws NotFoundException if no framework has the key
      */
     public ComplianceFramework ensureFrameworkExists(String frameworkKey) {
-        return frameworkRepository.findByKeyIgnoreCase(frameworkKey.strip())
-                .orElseThrow(() -> {
-                    loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                            ComplianceFrameworkExceptionLogConstant.FRAMEWORK_NOT_FOUND, frameworkKey);
-                    return new NotFoundException(ExceptionDomainKazanError.NOT_COMPLIANCE_FRAMEWORK_FOUND,
-                            Map.of(ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY_VALUE, frameworkKey));
-                });
+        Optional<ComplianceFramework> framework = frameworkRepository.findByKeyIgnoreCase(frameworkKey.strip());
+        if (framework.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ComplianceFrameworkExceptionLogConstant.FRAMEWORK_NOT_FOUND, frameworkKey);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_COMPLIANCE_FRAMEWORK_FOUND,
+                    Map.of(ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY_VALUE, frameworkKey));
+        }
+        return framework.get();
     }
 
     /**
@@ -62,12 +64,13 @@ public class ComplianceFrameworkValidator {
      * @throws NotFoundException if no requirement has the ID
      */
     public ComplianceRequirement ensureRequirementExists(UUID requirementId) {
-        return requirementRepository.findById(requirementId)
-                .orElseThrow(() -> {
-                    loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                            ComplianceFrameworkExceptionLogConstant.REQUIREMENT_NOT_FOUND, requirementId);
-                    return new NotFoundException(ExceptionDomainKazanError.NOT_COMPLIANCE_REQUIREMENT_FOUND,
-                            Map.of(ComplianceFrameworkConstant.FIELD_REQUIREMENT_ID, requirementId));
-                });
+        Optional<ComplianceRequirement> requirement = requirementRepository.findById(requirementId);
+        if (requirement.isEmpty()) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ComplianceFrameworkExceptionLogConstant.REQUIREMENT_NOT_FOUND, requirementId);
+            throw new NotFoundException(ExceptionDomainKazanError.NOT_COMPLIANCE_REQUIREMENT_FOUND,
+                    Map.of(ComplianceFrameworkConstant.FIELD_REQUIREMENT_ID, requirementId));
+        }
+        return requirement.get();
     }
 }

@@ -70,7 +70,7 @@ public record ComplianceRequirementResponse(
         String applicabilityUpdatedByLastName,
 
         @Schema(description = "Status derived from the applicability and the linked controls' outcomes",
-                example = "MET")
+                example = "IMPLEMENTED")
         ComplianceRequirementStatus status,
 
         @Schema(description = "Controls of the organization linked to the requirement, by control number")

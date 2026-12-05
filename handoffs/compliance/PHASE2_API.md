@@ -21,7 +21,7 @@ client; there are 93 rows).
 | Enum | Values |
 |---|---|
 | `ComplianceRequirementTheme` | `ORGANIZATIONAL`, `PEOPLE`, `PHYSICAL`, `TECHNOLOGICAL` (A.5, A.6, A.7, A.8); may be `null` for a future framework without themes |
-| `ComplianceRequirementStatus` | `MET`, `PARTIAL`, `NOT_MET`, `UNKNOWN`, `GAP`, `NOT_APPLICABLE` |
+| `ComplianceRequirementStatus` | `IMPLEMENTED`, `PARTIALLY_IMPLEMENTED`, `NOT_IMPLEMENTED`, `NOT_APPLICABLE` (the four values of an ISO Statement of Applicability) |
 | `ComplianceControlOutcome` (existing) | `TODO`, `PASS`, `PARTIAL`, `FAIL`, `NO_LICENSE`, `NOT_APPLICABLE` |
 
 ## Seed
@@ -37,22 +37,23 @@ One framework: key `ISO27001:2022`, name `ISO/IEC 27001`, version `2022`, publis
 is not `NOT_APPLICABLE` (a control's workflow `status` never counts). First matching rule wins:
 
 1. `NOT_APPLICABLE`: the organization set the requirement as not applicable.
-2. `GAP`: no counted control (nothing linked, or only controls with outcome `NOT_APPLICABLE`).
-3. `NOT_MET`: any counted control is `FAIL` or `NO_LICENSE`.
-4. `MET`: every counted control is `PASS`.
-5. `PARTIAL`: any counted control is `PASS` or `PARTIAL`.
-6. `UNKNOWN`: every counted control is `TODO`.
+2. `NOT_IMPLEMENTED`: no counted control (nothing linked, or only controls with outcome `NOT_APPLICABLE`).
+3. `NOT_IMPLEMENTED`: any counted control is `FAIL` or `NO_LICENSE`.
+4. `IMPLEMENTED`: every counted control is `PASS`.
+5. `PARTIALLY_IMPLEMENTED`: any counted control is `PASS` or `PARTIAL`.
+6. `NOT_IMPLEMENTED`: every counted control is `TODO`.
 
 **Readiness** of a framework, over all its requirements (filters never change it):
 
 ```
 applicableCount     = requirementCount − notApplicableCount
 readinessPercentage = 0                                                            if applicableCount = 0
-                    = round((2·metCount + partialCount) · 100 / (2·applicableCount))  otherwise (half up)
+                    = round((2·implementedCount + partiallyImplementedCount) · 100 / (2·applicableCount))  otherwise (half up)
 ```
 
-Show "–" instead of 0 % when `applicableCount` is 0. Gaps are the rows with `status = GAP` (filter on
-the client).
+IMPLEMENTED counts 2, PARTIALLY_IMPLEMENTED 1, NOT_IMPLEMENTED 0; NOT_APPLICABLE leaves both sides.
+Show "–" instead of 0 % when `applicableCount` is 0. Gaps are the rows with `status = NOT_IMPLEMENTED`
+and an empty `controls` array (filter on the client).
 
 ## GET /frameworks (MEMBER)
 
@@ -79,11 +80,9 @@ Response `data`: array of
     "requirementCount": 93,
     "applicableCount": 88,
     "notApplicableCount": 5,
-    "metCount": 40,
-    "partialCount": 12,
-    "notMetCount": 6,
-    "unknownCount": 10,
-    "gapCount": 20,
+    "implementedCount": 40,
+    "partiallyImplementedCount": 12,
+    "notImplementedCount": 36,
     "readinessPercentage": 52
   }
 }
@@ -120,7 +119,7 @@ Response `data`: array of `ComplianceRequirementResponse`:
   "applicabilityUpdatedById": null,
   "applicabilityUpdatedByFirstName": null,
   "applicabilityUpdatedByLastName": null,
-  "status": "PARTIAL",
+  "status": "PARTIALLY_IMPLEMENTED",
   "controls": [
     { "id": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c", "key": "KCTL-51", "name": "Immutable database backups", "outcome": "PASS" },
     { "id": "7a8b9c0d-1e2f-4a3b-9c4d-5e6f7a8b9c0d", "key": "KCTL-52", "name": "Restore drill", "outcome": "TODO" }

@@ -6,9 +6,9 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 
 // 4. Internal
 import com.korur.oba.support.ObaIntegrationTest;
@@ -78,7 +78,11 @@ class ComplianceFrameworkSeedMigrationIT extends ObaIntegrationTest {
                 WHERE f.key = ? ORDER BY r.sort_order
                 """, Integer.class, FRAMEWORK);
 
-        assertThat(orders).isEqualTo(IntStream.rangeClosed(1, 93).boxed().toList());
+        List<Integer> expectedOrders = new ArrayList<>();
+        for (int order = 1; order <= 93; order++) {
+            expectedOrders.add(order);
+        }
+        assertThat(orders).isEqualTo(expectedOrders);
         assertThat(codes.getFirst()).isEqualTo("A.5.1");
         assertThat(codes.get(36)).isEqualTo("A.5.37");
         assertThat(codes.get(37)).isEqualTo("A.6.1");

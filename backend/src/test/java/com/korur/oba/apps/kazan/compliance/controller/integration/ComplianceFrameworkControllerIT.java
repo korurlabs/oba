@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -54,7 +55,11 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     }
 
     private static String linksBody(String frameworkKey, String... requirementIds) {
-        String ids = String.join(",", java.util.Arrays.stream(requirementIds).map(id -> "\"" + id + "\"").toList());
+        List<String> quoted = new ArrayList<>();
+        for (String id : requirementIds) {
+            quoted.add("\"" + id + "\"");
+        }
+        String ids = String.join(",", quoted);
         return "{\"frameworkKey\":\"%s\",\"requirementIds\":[%s]}".formatted(frameworkKey, ids);
     }
 
@@ -103,7 +108,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     // --- Lists ---
 
     @Test
-    void listRequirements_freshOrganization_93RowsInDocumentOrderAllApplicableAndGap() throws Exception {
+    void listRequirements_freshOrganization_93RowsInDocumentOrderAllApplicableAndNotImplemented() throws Exception {
         Tenant tenant = newTenant();
 
         String json = listJson(tenant, "?frameworkKey=iso27001:2022");
@@ -113,7 +118,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         assertThat(codes.getFirst()).isEqualTo("A.5.1");
         assertThat(codes.getLast()).isEqualTo("A.8.34");
         assertThat(JsonPath.<List<Boolean>>read(json, "$.data[*].applicable")).containsOnly(true);
-        assertThat(JsonPath.<List<String>>read(json, "$.data[*].status")).containsOnly("GAP");
+        assertThat(JsonPath.<List<String>>read(json, "$.data[*].status")).containsOnly("NOT_IMPLEMENTED");
         assertThat(JsonPath.<String>read(json, "$.data[71].key")).isEqualTo(ISO + "/A.8.13");
         assertThat(JsonPath.<String>read(json, "$.data[71].frameworkKey")).isEqualTo(ISO);
         assertThat(JsonPath.<String>read(json, "$.data[71].theme")).isEqualTo("TECHNOLOGICAL");
@@ -134,7 +139,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data[0].name").value("ISO/IEC 27001"))
                 .andExpect(jsonPath("$.data[0].readiness.requirementCount").value(93))
                 .andExpect(jsonPath("$.data[0].readiness.applicableCount").value(93))
-                .andExpect(jsonPath("$.data[0].readiness.gapCount").value(93))
+                .andExpect(jsonPath("$.data[0].readiness.notImplementedCount").value(93))
                 .andExpect(jsonPath("$.data[0].readiness.readinessPercentage").value(0));
         mockMvc.perform(in(tenant, get(FRAMEWORKS).param("key", "ISO27001"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
@@ -219,7 +224,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.applicable").value(true))
                 .andExpect(jsonPath("$.data.justification").doesNotExist())
-                .andExpect(jsonPath("$.data.status").value("GAP"))
+                .andExpect(jsonPath("$.data.status").value("NOT_IMPLEMENTED"))
                 .andExpect(jsonPath("$.data.applicabilityUpdatedById").value(tenant.owner().getUser().getId().toString()));
 
         assertThat(count("SELECT count(*) FROM kazan.compliance_applicabilities WHERE organization_id = ? "
@@ -274,7 +279,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         assertThat(linkCount(passing)).isEqualTo(2);
 
         String json = listJson(tenant, "?frameworkKey=" + ISO + "&search=A.8.13");
-        assertThat(JsonPath.<String>read(json, "$.data[0].status")).isEqualTo("MET");
+        assertThat(JsonPath.<String>read(json, "$.data[0].status")).isEqualTo("IMPLEMENTED");
         assertThat(JsonPath.<List<String>>read(json, "$.data[0].controls[*].id")).containsExactly(passing);
         assertThat(JsonPath.<String>read(json, "$.data[0].controls[0].outcome")).isEqualTo("PASS");
         assertThat(JsonPath.<String>read(json, "$.data[0].controls[0].name")).isEqualTo("Backups");
@@ -282,11 +287,11 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         assertThat(link(tenant, failing, linksBody(ISO, backup)).getResponse().getStatus()).isEqualTo(200);
 
         json = listJson(tenant, "?frameworkKey=" + ISO + "&search=A.8.13");
-        assertThat(JsonPath.<String>read(json, "$.data[0].status")).isEqualTo("NOT_MET");
+        assertThat(JsonPath.<String>read(json, "$.data[0].status")).isEqualTo("NOT_IMPLEMENTED");
         assertThat(JsonPath.<List<String>>read(json, "$.data[0].controls[*].id")).containsExactly(passing, failing);
-        assertThat(isoReadiness(tenant, "metCount")).isEqualTo("1");
-        assertThat(isoReadiness(tenant, "notMetCount")).isEqualTo("1");
-        assertThat(isoReadiness(tenant, "gapCount")).isEqualTo("91");
+        assertThat(isoReadiness(tenant, "implementedCount")).isEqualTo("1");
+        assertThat(isoReadiness(tenant, "partiallyImplementedCount")).isEqualTo("0");
+        assertThat(isoReadiness(tenant, "notImplementedCount")).isEqualTo("92");
         assertThat(isoReadiness(tenant, "readinessPercentage")).isEqualTo("1");
     }
 
@@ -395,8 +400,8 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         String json = listJson(a, "?frameworkKey=" + ISO + "&search=A.8.13");
 
         assertThat(JsonPath.<List<Object>>read(json, "$.data[0].controls")).isEmpty();
-        assertThat(JsonPath.<String>read(json, "$.data[0].status")).isEqualTo("GAP");
-        assertThat(isoReadiness(a, "metCount")).isEqualTo("0");
-        assertThat(isoReadiness(b, "metCount")).isEqualTo("1");
+        assertThat(JsonPath.<String>read(json, "$.data[0].status")).isEqualTo("NOT_IMPLEMENTED");
+        assertThat(isoReadiness(a, "implementedCount")).isEqualTo("0");
+        assertThat(isoReadiness(b, "implementedCount")).isEqualTo("1");
     }
 }

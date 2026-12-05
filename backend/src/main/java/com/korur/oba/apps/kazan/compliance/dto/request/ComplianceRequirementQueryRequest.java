@@ -76,6 +76,9 @@ public class ComplianceRequirementQueryRequest extends QuerySortRequest {
      */
     @Override
     protected String toSortProperty(String requestedSortBy) {
-        return SORTABLE.contains(requestedSortBy) ? requestedSortBy : null;
+        if (SORTABLE.contains(requestedSortBy)) {
+            return requestedSortBy;
+        }
+        return null;
     }
 }

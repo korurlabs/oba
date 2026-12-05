@@ -17,6 +17,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceFrameworkQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceReadinessResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
@@ -48,22 +49,39 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
     public List<ComplianceFrameworkResponse> listFrameworks(UUID organizationId, ComplianceFrameworkQueryRequest query) {
         List<ComplianceFramework> frameworks = frameworkRepository.findAll(
                 ComplianceFrameworkSpecification.filterBy(query), sortResolver.toSort(query));
+        List<ComplianceFrameworkResponse> responses = new ArrayList<>();
         if (frameworks.isEmpty()) {
-            return List.of();
+            return responses;
         }
-        List<ComplianceRequirement> requirements = requirementRepository.findByFrameworkIdIn(
-                frameworks.stream().map(ComplianceFramework::getId).toList());
+
+        List<UUID> frameworkIds = new ArrayList<>();
+        for (ComplianceFramework framework : frameworks) {
+            frameworkIds.add(framework.getId());
+        }
+        List<ComplianceRequirement> requirements = requirementRepository.findByFrameworkIdIn(frameworkIds);
         List<ComplianceRequirementStatus> statuses = requirementQueryService.deriveStatuses(organizationId,
                 requirements);
 
+        // deriveStatuses returns one status per requirement, in the same order.
         Map<UUID, List<ComplianceRequirementStatus>> statusesByFramework = new HashMap<>();
         for (int i = 0; i < requirements.size(); i++) {
-            statusesByFramework.computeIfAbsent(requirements.get(i).getFramework().getId(), id -> new ArrayList<>())
-                    .add(statuses.get(i));
+            UUID frameworkId = requirements.get(i).getFramework().getId();
+            List<ComplianceRequirementStatus> frameworkStatuses = statusesByFramework.get(frameworkId);
+            if (frameworkStatuses == null) {
+                frameworkStatuses = new ArrayList<>();
+                statusesByFramework.put(frameworkId, frameworkStatuses);
+            }
+            frameworkStatuses.add(statuses.get(i));
         }
-        return frameworks.stream()
-                .map(framework -> frameworkMapper.toResponse(framework, ComplianceReadinessCalculator.readiness(
-                        statusesByFramework.getOrDefault(framework.getId(), List.of()))))
-                .toList();
+
+        for (ComplianceFramework framework : frameworks) {
+            List<ComplianceRequirementStatus> frameworkStatuses = statusesByFramework.get(framework.getId());
+            if (frameworkStatuses == null) {
+                frameworkStatuses = new ArrayList<>();
+            }
+            ComplianceReadinessResponse readiness = ComplianceReadinessCalculator.readiness(frameworkStatuses);
+            responses.add(frameworkMapper.toResponse(framework, readiness));
+        }
+        return responses;
     }
 }

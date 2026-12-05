@@ -8,13 +8,14 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.derived.ComplianceRequirementControlLink;
@@ -57,25 +58,33 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
     private final SortResolver sortResolver;
 
     /**
-     * The organization's applicability rows and links of a set of requirements.
+     * The organization's applicability rows and links of a set of requirements, each
+     * keyed by requirement ID.
      */
     private record State(Map<UUID, ComplianceApplicability> applicabilities,
                          Map<UUID, List<ComplianceRequirementControlLink>> links) {
 
-        boolean applicable(UUID requirementId) {
-            ComplianceApplicability row = applicabilities.get(requirementId);
-            return row == null || row.isApplicable();
+        ComplianceApplicability applicabilityOf(UUID requirementId) {
+            return applicabilities.get(requirementId);
         }
 
         List<ComplianceRequirementControlLink> linksOf(UUID requirementId) {
-            return links.getOrDefault(requirementId, List.of());
+            List<ComplianceRequirementControlLink> requirementLinks = links.get(requirementId);
+            if (requirementLinks == null) {
+                return List.of();
+            }
+            return requirementLinks;
         }
 
         ComplianceRequirementStatus status(UUID requirementId) {
-            List<ComplianceControlOutcome> outcomes = linksOf(requirementId).stream()
-                    .map(ComplianceRequirementControlLink::outcome)
-                    .toList();
-            return ComplianceReadinessCalculator.status(applicable(requirementId), outcomes);
+            ComplianceApplicability row = applicabilityOf(requirementId);
+            boolean applicable = row == null || row.isApplicable();
+
+            List<ComplianceControlOutcome> outcomes = new ArrayList<>();
+            for (ComplianceRequirementControlLink link : linksOf(requirementId)) {
+                outcomes.add(link.outcome());
+            }
+            return ComplianceReadinessCalculator.status(applicable, outcomes);
         }
     }
 
@@ -96,45 +105,82 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
     public List<ComplianceRequirementStatus> deriveStatuses(UUID organizationId,
                                                             Collection<ComplianceRequirement> requirements) {
         State state = load(organizationId, requirements);
-        return requirements.stream().map(requirement -> state.status(requirement.getId())).toList();
+        List<ComplianceRequirementStatus> statuses = new ArrayList<>();
+        for (ComplianceRequirement requirement : requirements) {
+            statuses.add(state.status(requirement.getId()));
+        }
+        return statuses;
     }
 
     private List<ComplianceRequirementResponse> toRows(UUID organizationId, List<ComplianceRequirement> requirements) {
+        List<ComplianceRequirementResponse> rows = new ArrayList<>();
         if (requirements.isEmpty()) {
-            return List.of();
+            return rows;
         }
         State state = load(organizationId, requirements);
-        List<UUID> userIds = state.applicabilities().values().stream()
-                .map(ComplianceApplicability::getUpdatedBy)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        Map<UUID, User> users = userIds.isEmpty()
-                ? Map.of()
-                : userRepository.findAllById(userIds).stream()
-                        .collect(Collectors.toMap(User::getId, Function.identity()));
-        return requirements.stream()
-                .map(requirement -> {
-                    ComplianceApplicability row = state.applicabilities().get(requirement.getId());
-                    User updatedBy = row == null || row.getUpdatedBy() == null ? null : users.get(row.getUpdatedBy());
-                    return frameworkMapper.toRequirementResponse(requirement, row, updatedBy,
-                            state.status(requirement.getId()), state.linksOf(requirement.getId()));
-                })
-                .toList();
+        Map<UUID, User> users = loadDeciders(state);
+
+        for (ComplianceRequirement requirement : requirements) {
+            UUID requirementId = requirement.getId();
+            ComplianceApplicability row = state.applicabilityOf(requirementId);
+            User updatedBy = null;
+            if (row != null && row.getUpdatedBy() != null) {
+                updatedBy = users.get(row.getUpdatedBy());
+            }
+            rows.add(frameworkMapper.toRequirementResponse(requirement, row, updatedBy, state.status(requirementId),
+                    state.linksOf(requirementId)));
+        }
+        return rows;
+    }
+
+    /**
+     * Loads the members who last set an applicability, keyed by user ID. A deleted
+     * user is not found and so stays out of the map.
+     */
+    private Map<UUID, User> loadDeciders(State state) {
+        Set<UUID> userIds = new LinkedHashSet<>();
+        for (ComplianceApplicability row : state.applicabilities().values()) {
+            if (row.getUpdatedBy() != null) {
+                userIds.add(row.getUpdatedBy());
+            }
+        }
+
+        Map<UUID, User> users = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return users;
+        }
+        for (User user : userRepository.findAllById(userIds)) {
+            users.put(user.getId(), user);
+        }
+        return users;
     }
 
     private State load(UUID organizationId, Collection<ComplianceRequirement> requirements) {
+        Map<UUID, ComplianceApplicability> applicabilities = new HashMap<>();
+        Map<UUID, List<ComplianceRequirementControlLink>> links = new HashMap<>();
         if (requirements.isEmpty()) {
-            return new State(Map.of(), Map.of());
+            return new State(applicabilities, links);
         }
-        List<UUID> ids = requirements.stream().map(ComplianceRequirement::getId).toList();
-        Map<UUID, ComplianceApplicability> applicabilities = applicabilityRepository
-                .findByOrganizationIdAndRequirementIdIn(organizationId, ids).stream()
-                .collect(Collectors.toMap(ComplianceApplicability::getRequirementId, Function.identity()));
-        // groupingBy keeps the query's control order within each requirement.
-        Map<UUID, List<ComplianceRequirementControlLink>> links = controlRequirementRepository
-                .findControlLinks(organizationId, ids).stream()
-                .collect(Collectors.groupingBy(ComplianceRequirementControlLink::requirementId));
+
+        List<UUID> ids = new ArrayList<>();
+        for (ComplianceRequirement requirement : requirements) {
+            ids.add(requirement.getId());
+        }
+
+        for (ComplianceApplicability row : applicabilityRepository.findByOrganizationIdAndRequirementIdIn(
+                organizationId, ids)) {
+            applicabilities.put(row.getRequirementId(), row);
+        }
+
+        // The query orders by control number, and appending keeps that order per requirement.
+        for (ComplianceRequirementControlLink link : controlRequirementRepository.findControlLinks(organizationId, ids)) {
+            List<ComplianceRequirementControlLink> requirementLinks = links.get(link.requirementId());
+            if (requirementLinks == null) {
+                requirementLinks = new ArrayList<>();
+                links.put(link.requirementId(), requirementLinks);
+            }
+            requirementLinks.add(link);
+        }
         return new State(applicabilities, links);
     }
 }

@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -67,12 +68,15 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
         ComplianceFramework framework = frameworkValidator.ensureFrameworkExists(request.frameworkKey());
 
         Set<UUID> wanted = new LinkedHashSet<>(request.requirementIds());
-        List<ComplianceRequirement> requirements = wanted.isEmpty()
-                ? List.of()
-                : requirementRepository.findByFrameworkIdAndIdInOrderBySortOrderAsc(framework.getId(), wanted);
+        List<ComplianceRequirement> requirements = new ArrayList<>();
+        if (!wanted.isEmpty()) {
+            requirements = requirementRepository.findByFrameworkIdAndIdInOrderBySortOrderAsc(framework.getId(), wanted);
+        }
         if (requirements.size() != wanted.size()) {
             Set<UUID> unknown = new LinkedHashSet<>(wanted);
-            requirements.forEach(requirement -> unknown.remove(requirement.getId()));
+            for (ComplianceRequirement requirement : requirements) {
+                unknown.remove(requirement.getId());
+            }
             loggingService.error(LOG_PREFIX, LogLayer.SERVICE,
                     ComplianceFrameworkExceptionLogConstant.REQUIREMENTS_NOT_IN_FRAMEWORK, framework.getKey(), unknown,
                     controlId, organizationId);

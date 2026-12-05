@@ -79,7 +79,10 @@ public final class ComplianceRequirementSpecification {
             return noOp();
         }
         if (organizationId == null) {
-            return applicable ? noOp() : (root, query, cb) -> cb.disjunction();
+            if (applicable) {
+                return noOp();
+            }
+            return (root, query, cb) -> cb.disjunction();
         }
         return (root, query, cb) -> {
             Subquery<Integer> excluded = query.subquery(Integer.class);
@@ -89,7 +92,10 @@ public final class ComplianceRequirementSpecification {
                     cb.equal(row.get(ComplianceFrameworkConstant.FIELD_REQUIREMENT_ID),
                             root.get(ComplianceFrameworkConstant.FIELD_ID)),
                     cb.isFalse(row.get(ComplianceFrameworkConstant.FIELD_APPLICABLE)));
-            return applicable ? cb.not(cb.exists(excluded)) : cb.exists(excluded);
+            if (applicable) {
+                return cb.not(cb.exists(excluded));
+            }
+            return cb.exists(excluded);
         };
     }
 
