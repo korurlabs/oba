@@ -13,7 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class OidcIssuerPropertiesUnitTest {
 
-    private static final String SIGNING_KEY = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC-secret";
+    private static final String SIGNING_KEY = "test-signing-key-not-a-real-key";
     private static final String PUBLIC_KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA-public";
 
     @Test
@@ -23,7 +23,7 @@ class OidcIssuerPropertiesUnitTest {
 
         String text = properties.toString();
 
-        assertThat(text).doesNotContain(SIGNING_KEY).doesNotContain("secret");
+        assertThat(text).doesNotContain(SIGNING_KEY);
         assertThat(text).contains("signingKey=*****");
         assertThat(text).contains("https://api.example.com", "key-1", PUBLIC_KEY, "key-0");
     }

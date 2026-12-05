@@ -21,3 +21,7 @@ bf4a2f4d18cdd6d42162c95f00accb4f1bdc0069:frontend/apps/ulak/features/agents/hook
 # OidcConstant.PEM_PRIVATE_BEGIN is the PEM header line "-----BEGIN PRIVATE KEY-----"
 # that the code uses to recognise a key, not a key.
 2ef996e7104b7522cc446be6005fa3d68be5a273:backend/src/main/java/com/korur/oba/connect/oidc/constant/OidcConstant.java:private-key:37
+
+# OidcIssuerPropertiesUnitTest.SIGNING_KEY was a made-up string ending in "-secret" that only
+# looked like a PKCS#8 key; a later commit replaced it with a plain placeholder.
+f4b476fb0092e804a5e535f99ae812622b4553c0:backend/src/test/java/com/korur/oba/connect/oidc/properties/OidcIssuerPropertiesUnitTest.java:generic-api-key:16
