@@ -11,6 +11,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.connect.azure.constant.AzureConnectionConstant;
+import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.entity.AzureConnection;
 
 /**
@@ -22,6 +23,12 @@ public final class AzureConnectionMocks {
     public static final String TOKEN = "arm-access-token";
     public static final String SUBSCRIPTIONS_URL =
             "https://management.azure.com/subscriptions?api-version=2022-12-01";
+    public static final UUID POSTGRES_SUBSCRIPTION_ID = UUID.fromString("291bba3f-e0a5-47bc-a099-3bdcb2a50a05");
+    public static final String POSTGRES_SERVER_PATH = "https://management.azure.com/subscriptions/"
+            + POSTGRES_SUBSCRIPTION_ID + "/resourceGroups/rg-data/providers/Microsoft.DBforPostgreSQL/"
+            + "flexibleServers/pg-main";
+    public static final String POSTGRES_SERVER_URL = POSTGRES_SERVER_PATH + "?api-version=2026-10-01";
+    public static final String POSTGRES_BACKUPS_URL = POSTGRES_SERVER_PATH + "/backups?api-version=2026-10-01";
 
     private AzureConnectionMocks() {
         throw new UnsupportedOperationException("Mock class should not be instantiated");
@@ -58,5 +65,27 @@ public final class AzureConnectionMocks {
     public static String subscriptionPage(String nextLink, String... subscriptions) {
         String next = nextLink == null ? "" : ",\"nextLink\":\"" + nextLink + "\"";
         return "{\"value\":[" + String.join(",", subscriptions) + "]" + next + "}";
+    }
+
+    public static AzureResourceId postgresServer() {
+        return new AzureResourceId(POSTGRES_SUBSCRIPTION_ID, "rg-data", "Microsoft.DBforPostgreSQL",
+                "flexibleServers", "pg-main", null);
+    }
+
+    public static String postgresServerBody(String backup) {
+        return "{\"name\":\"pg-main\",\"type\":\"Microsoft.DBforPostgreSQL/flexibleServers\","
+                + "\"location\":\"westeurope\",\"properties\":{\"administratorLogin\":\"admin\","
+                + "\"state\":\"Ready\"" + (backup == null ? "" : ",\"backup\":" + backup) + "}}";
+    }
+
+    public static String postgresBackup(String name, String backupType, String completedTime) {
+        return "{\"name\":\"" + name + "\",\"type\":\"Microsoft.DBforPostgreSQL/flexibleServers/backups\","
+                + "\"properties\":{\"backupType\":\"" + backupType + "\",\"completedTime\":\""
+                + completedTime + "\",\"source\":\"Automatic\"}}";
+    }
+
+    public static String postgresBackupPage(String nextLink, String... backups) {
+        String next = nextLink == null ? "" : ",\"nextLink\":\"" + nextLink + "\"";
+        return "{\"value\":[" + String.join(",", backups) + "]" + next + "}";
     }
 }

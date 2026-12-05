@@ -124,13 +124,52 @@ class AzureConnectionQueryServiceImplUnitTest {
         connected.setStatus(AzureConnectionStatus.CONNECTED);
         AzureConnection pending = AzureConnectionMocks.connection();
         UUID missing = UUID.randomUUID();
-        when(connectionRepository.findById(connected.getId())).thenReturn(Optional.of(connected));
-        when(connectionRepository.findById(pending.getId())).thenReturn(Optional.of(pending));
-        when(connectionRepository.findById(missing)).thenReturn(Optional.empty());
+        when(connectionRepository.findByIdAndOrganizationId(connected.getId(), organizationId))
+                .thenReturn(Optional.of(connected));
+        when(connectionRepository.findByIdAndOrganizationId(pending.getId(), organizationId))
+                .thenReturn(Optional.of(pending));
+        when(connectionRepository.findByIdAndOrganizationId(missing, organizationId)).thenReturn(Optional.empty());
 
-        assertThat(service.isConnected(connected.getId())).isTrue();
-        assertThat(service.isConnected(pending.getId())).isFalse();
-        assertThat(service.isConnected(missing)).isFalse();
+        assertThat(service.isConnected(organizationId, connected.getId())).isTrue();
+        assertThat(service.isConnected(organizationId, pending.getId())).isFalse();
+        assertThat(service.isConnected(organizationId, missing)).isFalse();
+    }
+
+    @Test
+    void isConnected_connectionOfAnotherOrganization_isFalse() {
+        AzureConnection connected = AzureConnectionMocks.connection();
+        connected.setStatus(AzureConnectionStatus.CONNECTED);
+        UUID otherOrganizationId = UUID.randomUUID();
+        when(connectionRepository.findByIdAndOrganizationId(connected.getId(), otherOrganizationId))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.isConnected(otherOrganizationId, connected.getId())).isFalse();
+        verify(connectionRepository, never()).findById(connected.getId());
+    }
+
+    @Test
+    void isSubscriptionListed_ownConnection_asksForTheSubscription() {
+        AzureConnection connection = AzureConnectionMocks.connection();
+        UUID subscriptionId = UUID.randomUUID();
+        when(connectionRepository.findByIdAndOrganizationId(connection.getId(), organizationId))
+                .thenReturn(Optional.of(connection));
+        when(subscriptionRepository.existsByConnectionIdAndSubscriptionId(connection.getId(), subscriptionId))
+                .thenReturn(true);
+
+        assertThat(service.isSubscriptionListed(organizationId, connection.getId(), subscriptionId)).isTrue();
+    }
+
+    @Test
+    void isSubscriptionListed_connectionOfAnotherOrganization_isFalseWithoutSubscriptionQuery() {
+        AzureConnection connection = AzureConnectionMocks.connection();
+        UUID subscriptionId = UUID.randomUUID();
+        UUID otherOrganizationId = UUID.randomUUID();
+        when(connectionRepository.findByIdAndOrganizationId(connection.getId(), otherOrganizationId))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.isSubscriptionListed(otherOrganizationId, connection.getId(), subscriptionId)).isFalse();
+        verify(subscriptionRepository, never()).existsByConnectionIdAndSubscriptionId(connection.getId(),
+                subscriptionId);
     }
 
     @Test

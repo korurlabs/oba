@@ -31,6 +31,12 @@ public final class AzureResourceManagerConstant {
 
     // --- Paths ---
     public static final String SUBSCRIPTIONS_PATH = "/subscriptions";
+    // A PostgreSQL flexible server is read at
+    // /subscriptions/{id}/resourceGroups/{group}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{name},
+    // its backups one segment further. Each segment is encoded on its own, never concatenated.
+    public static final String POSTGRES_PROVIDER = "Microsoft.DBforPostgreSQL";
+    public static final String POSTGRES_FLEXIBLE_SERVERS_TYPE = "flexibleServers";
+    public static final String SEGMENT_BACKUPS = "backups";
 
     // --- Query parameters ---
     public static final String PARAM_API_VERSION = "api-version";
@@ -38,6 +44,13 @@ public final class AzureResourceManagerConstant {
     // --- API versions ---
     // The GA version of Subscriptions - List, the only one Microsoft documents for this operation.
     public static final String SUBSCRIPTIONS_API_VERSION = "2022-12-01";
+    // The newest stable (GA) version of Azure Database for PostgreSQL flexible server, for Servers - Get
+    // and Backups Automatic And On Demand - List By Server.
+    public static final String POSTGRES_API_VERSION = "2026-10-01";
+
+    // --- Values ---
+    // How Azure spells a switched-on setting, such as geoRedundantBackup; matched ignoring case.
+    public static final String VALUE_ENABLED = "Enabled";
 
     // --- Paging ---
     // Bounds the pages read for one list, so a link that keeps pointing on cannot loop forever.
@@ -53,6 +66,13 @@ public final class AzureResourceManagerConstant {
     public static final int TOP_LEVEL_RESOURCE_SEGMENTS = 9;
     // A child resource adds its type and name, as a backup instance inside its backup vault.
     public static final int CHILD_RESOURCE_SEGMENTS = 11;
+    // Characters allowed in a free segment of a resource id: the resource group, namespace, types
+    // and names. Azure allows letters, digits, . _ ( ) - in resource group names (plus Unicode
+    // letters, not accepted here) and letters, digits and - in PostgreSQL flexible server names.
+    public static final Pattern RESOURCE_ID_SEGMENT_PATTERN = Pattern.compile("[A-Za-z0-9._()-]+");
+    // Segments refused whatever the pattern says, so a parsed id never walks up a path.
+    public static final String CURRENT_PATH_SEGMENT = ".";
+    public static final String PARENT_PATH_SEGMENT = "..";
     public static final Pattern UUID_PATTERN = Pattern.compile(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
@@ -65,6 +85,8 @@ public final class AzureResourceManagerConstant {
 
     // --- Error fields ---
     public static final String FIELD_AADSTS_CODE = "aadstsCode";
+    public static final String FIELD_PROVIDER = "provider";
+    public static final String FIELD_RESOURCE_TYPE = "resourceType";
 
     // --- Timeouts ---
     public static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);

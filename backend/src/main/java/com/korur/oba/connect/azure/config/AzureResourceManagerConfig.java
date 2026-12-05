@@ -3,6 +3,7 @@ package com.korur.oba.connect.azure.config;
 // 1. Framework-level
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
@@ -29,7 +30,9 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  * The beans exist whether or not the deployment has an OpenID Connect issuer; without one no
  * connection can be created, so no token is ever asked for. The REST client is built here rather
  * than taken from the application's shared one, because Resource Manager calls need their own
- * connect and read timeouts, and it is not a bean, so no other code picks it up by type.
+ * connect and read timeouts, and it is not a bean, so no other code picks it up by type. It follows
+ * no redirect, so the bearer token of a connection never travels to another host; Resource Manager
+ * does not redirect a read, and a 3xx counts as an unexpected answer.
  */
 @Configuration
 @RequiredArgsConstructor
@@ -67,7 +70,8 @@ public class AzureResourceManagerConfig {
     private RestClient armRestClient(RestClient.Builder restClientBuilder) {
         HttpClientSettings settings = HttpClientSettings.defaults()
                 .withConnectTimeout(AzureResourceManagerConstant.CONNECT_TIMEOUT)
-                .withReadTimeout(AzureResourceManagerConstant.READ_TIMEOUT);
+                .withReadTimeout(AzureResourceManagerConstant.READ_TIMEOUT)
+                .withRedirects(HttpRedirects.DONT_FOLLOW);
         return restClientBuilder
                 .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
                 .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)

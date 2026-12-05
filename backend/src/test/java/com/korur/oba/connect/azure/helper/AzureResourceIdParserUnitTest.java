@@ -59,6 +59,50 @@ class AzureResourceIdParserUnitTest {
         assertThat(AzureResourceIdParser.parse(resourceId)).isEmpty();
     }
 
+    @Test
+    void parse_azureNamingCharacters_areAccepted() {
+        String resourceId = "/subscriptions/" + SUBSCRIPTION_ID
+                + "/resourceGroups/rg_data.(prod)-1/providers/Microsoft.DBforPostgreSQL/flexibleServers/pg-main-01";
+
+        Optional<AzureResourceId> result = AzureResourceIdParser.parse(resourceId);
+
+        assertThat(result).contains(new AzureResourceId(SUBSCRIPTION_ID, "rg_data.(prod)-1",
+                "Microsoft.DBforPostgreSQL", "flexibleServers", "pg-main-01", null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/../providers/A.B/type/name",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/./providers/A.B/type/name",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/rg/providers/A.B/type/..",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/rg/providers/A.B/type/.",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/rg/providers/../type/name",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/rg/providers/A.B/../name",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/rg/providers/A.B/t/../c/n",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/rg/providers/A.B/t/p/c/..",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/rg/providers/A.B/type/%2e%2e",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/rg/providers/A.B/type/name?x=1",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/rg/providers/A.B/type/na#me",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/rg/providers/A.B/type/na me",
+            "/subscriptions/291bba3f-e0a5-47bc-a099-3bdcb2a50a05/resourceGroups/r\\g/providers/A.B/type/name"
+    })
+    void parse_traversalOrForbiddenCharacter_isEmpty(String resourceId) {
+        assertThat(AzureResourceIdParser.parse(resourceId)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", ".", "..", "a/b", "a b", "a%2Fb", "ä"})
+    void isValidSegment_forbidden_isFalse(String segment) {
+        assertThat(AzureResourceIdParser.isValidSegment(segment)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"rg", "rg.prod", "rg_(1)-x", "...", "Microsoft.DBforPostgreSQL", "pg-main"})
+    void isValidSegment_allowed_isTrue(String segment) {
+        assertThat(AzureResourceIdParser.isValidSegment(segment)).isTrue();
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {

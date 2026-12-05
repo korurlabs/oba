@@ -28,4 +28,10 @@ public final class AzureConnectionExceptionLogConstant {
             "Azure connection name taken by a concurrent write: organizationId={}, name={}";
     public static final String CONNECTION_IDENTITY_RACE_LOST =
             "Azure connection identity taken by a concurrent write: organizationId={}, tenantId={}, clientId={}";
+    public static final String SUBSCRIPTION_NOT_LISTED =
+            "Azure subscription not listed for the connection: connectionId={}, subscriptionId={}";
+    public static final String RESOURCE_ID_INVALID =
+            "Azure resource id refused, a segment is not allowed: connectionId={}";
+    public static final String RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER =
+            "Azure resource is not a PostgreSQL flexible server: connectionId={}, provider={}, resourceType={}";
 }

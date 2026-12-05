@@ -45,23 +45,26 @@ public interface AzureConnectionQueryService {
     AzureConnectionResponse getConnectedConnection(UUID organizationId, UUID connectionId);
 
     /**
-     * Tells whether the connection exists and is CONNECTED, for a background job that holds only
-     * its id.
+     * Tells whether the organization has the connection and it is CONNECTED, for a background job
+     * that holds the ids from a row of that organization. A connection of another organization
+     * reads as not connected.
      *
-     * @param connectionId ID of the connection
-     * @return true when the connection is CONNECTED
+     * @param organizationId organization the connection must belong to
+     * @param connectionId   ID of the connection
+     * @return true when the organization has the connection and it is CONNECTED
      */
-    boolean isConnected(UUID connectionId);
+    boolean isConnected(UUID organizationId, UUID connectionId);
 
     /**
-     * Tells whether the identity of the connection could read the subscription at the last
-     * successful check.
+     * Tells whether the identity of the organization's connection could read the subscription at
+     * the last successful check. A connection of another organization lists no subscription.
      *
+     * @param organizationId organization the connection must belong to
      * @param connectionId   ID of the connection
      * @param subscriptionId the Azure subscription id
-     * @return true when the subscription is listed
+     * @return true when the organization has the connection and the subscription is listed for it
      */
-    boolean isSubscriptionListed(UUID connectionId, UUID subscriptionId);
+    boolean isSubscriptionListed(UUID organizationId, UUID connectionId, UUID subscriptionId);
 
     /**
      * Lists the IDs of the connections the daily check re-verifies: every CONNECTED and FAILING

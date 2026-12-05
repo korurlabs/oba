@@ -30,8 +30,9 @@ import com.korur.oba.connect.oidc.service.OidcAssertionService;
 /**
  * Reads an organization's Azure connections. Every read for a user loads the connection by id and
  * organization through {@link AzureConnectionValidator#ensureConnectionExists}, so another
- * organization's connection answers 404; the reads by id alone serve background jobs that already
- * hold a connection id from a row of the same organization.
+ * organization's connection answers 404. The yes/no reads for background jobs also take the
+ * organization, so another organization's connection reads as not connected and not listed; only
+ * {@link #listCheckableConnectionIds} spans every organization, for the daily check.
  */
 @Service
 @RequiredArgsConstructor
@@ -87,13 +88,17 @@ public class AzureConnectionQueryServiceImpl implements AzureConnectionQueryServ
     }
 
     @Override
-    public boolean isConnected(UUID connectionId) {
-        Optional<AzureConnection> connection = connectionRepository.findById(connectionId);
+    public boolean isConnected(UUID organizationId, UUID connectionId) {
+        Optional<AzureConnection> connection =
+                connectionRepository.findByIdAndOrganizationId(connectionId, organizationId);
         return connection.isPresent() && connection.get().getStatus() == AzureConnectionStatus.CONNECTED;
     }
 
     @Override
-    public boolean isSubscriptionListed(UUID connectionId, UUID subscriptionId) {
+    public boolean isSubscriptionListed(UUID organizationId, UUID connectionId, UUID subscriptionId) {
+        if (connectionRepository.findByIdAndOrganizationId(connectionId, organizationId).isEmpty()) {
+            return false;
+        }
         return subscriptionRepository.existsByConnectionIdAndSubscriptionId(connectionId, subscriptionId);
     }
 

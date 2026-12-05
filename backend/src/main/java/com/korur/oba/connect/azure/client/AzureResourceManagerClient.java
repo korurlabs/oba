@@ -1,6 +1,7 @@
 package com.korur.oba.connect.azure.client;
 
 // 1. Framework-level
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -18,7 +19,14 @@ import java.util.Optional;
 
 // 4. Internal
 import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
+import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
+import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
+import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
+import com.korur.oba.connect.azure.dto.api.AzureApiPostgresBackup;
+import com.korur.oba.connect.azure.dto.api.AzureApiPostgresBackupList;
+import com.korur.oba.connect.azure.dto.api.AzureApiPostgresBackupSettings;
+import com.korur.oba.connect.azure.dto.api.AzureApiPostgresServer;
 import com.korur.oba.connect.azure.dto.api.AzureApiSubscription;
 import com.korur.oba.connect.azure.dto.api.AzureApiSubscriptionList;
 import com.korur.oba.connect.azure.entity.AzureConnection;
@@ -38,8 +46,10 @@ import static com.korur.oba.connect.azure.constant.client.AzureResourceManagerCl
  * Calls are synchronous, with the connect and read timeouts of the client this class is given,
  * and are not retried: the next check or poll tries again. A 404 is an empty result; every other
  * failure is logged with its status and thrown as an AZR error (see
- * {@link AzureResourceManagerErrorTranslator}). The Authorization header, the token and the body of
- * an error answer are never logged.
+ * {@link AzureResourceManagerErrorTranslator}). A redirect is never followed and counts as an
+ * unexpected answer. The Authorization header, the token and the body of an answer are never
+ * logged. Every path is built segment by segment with each segment encoded on its own, so no part
+ * of a resource id can change the path it is put in.
  */
 public class AzureResourceManagerClient {
 
@@ -105,6 +115,112 @@ public class AzureResourceManagerClient {
         return List.copyOf(subscriptions);
     }
 
+    /**
+     * Reads the backup settings of a PostgreSQL flexible server.
+     *
+     * @param connection the connection, loaded by the caller; it must have a client id
+     * @param server     the server, which the caller checked is a flexible server in a subscription
+     *                   the connection lists
+     * @return the settings, empty when Azure has no such server or the identity cannot see it
+     */
+    public Optional<AzurePostgresServerPayload> getPostgresFlexibleServer(AzureConnection connection,
+                                                                          AzureResourceId server) {
+        URI uri = postgresServerPath(server)
+                .queryParam(AzureResourceManagerConstant.PARAM_API_VERSION,
+                        AzureResourceManagerConstant.POSTGRES_API_VERSION)
+                .build()
+                .encode()
+                .toUri();
+        Optional<AzureApiPostgresServer> answer =
+                get(OPERATION_GET_POSTGRES_SERVER, connection, uri, AzureApiPostgresServer.class);
+        if (answer.isEmpty()) {
+            return Optional.empty();
+        }
+        AzureApiPostgresBackupSettings backup =
+                answer.get().properties() == null ? null : answer.get().properties().backup();
+        if (backup == null || backup.backupRetentionDays() == null) {
+            loggingService.error(LOG_PREFIX, LogLayer.CLIENT, POSTGRES_BACKUP_SETTINGS_ABSENT, connection.getId());
+            throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, POSTGRES_SERVER_LOADED, connection.getId());
+        return Optional.of(payloadMapper.toPostgresServerPayload(backup));
+    }
+
+    /**
+     * Lists the backups of a PostgreSQL flexible server, automatic and on-demand, following the
+     * next page links within Resource Manager. A backup Azure lists without its name, type or
+     * completion time is left out with a warn line.
+     *
+     * @param connection the connection, loaded by the caller; it must have a client id
+     * @param server     the server, which the caller checked is a flexible server in a subscription
+     *                   the connection lists
+     * @return the backups in Azure's order, empty when Azure has no such server or the identity
+     *         cannot see it
+     */
+    public Optional<List<AzurePostgresBackupPayload>> listPostgresFlexibleBackups(AzureConnection connection,
+                                                                                  AzureResourceId server) {
+        List<AzurePostgresBackupPayload> backups = new ArrayList<>();
+        URI pageUri = postgresServerPath(server)
+                .pathSegment(AzureResourceManagerConstant.SEGMENT_BACKUPS)
+                .queryParam(AzureResourceManagerConstant.PARAM_API_VERSION,
+                        AzureResourceManagerConstant.POSTGRES_API_VERSION)
+                .build()
+                .encode()
+                .toUri();
+        int pages = 0;
+        while (pageUri != null) {
+            if (pages == AzureResourceManagerConstant.MAX_PAGES) {
+                loggingService.error(LOG_PREFIX, LogLayer.CLIENT, PAGE_LIMIT_REACHED,
+                        AzureResourceManagerConstant.MAX_PAGES, OPERATION_LIST_POSTGRES_BACKUPS, connection.getId());
+                throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+            }
+            Optional<AzureApiPostgresBackupList> page =
+                    get(OPERATION_LIST_POSTGRES_BACKUPS, connection, pageUri, AzureApiPostgresBackupList.class);
+            if (page.isEmpty()) {
+                if (pages == 0) {
+                    return Optional.empty();
+                }
+                // The server answered the first page, so a later 404 means the answer is not what it seems.
+                loggingService.error(LOG_PREFIX, LogLayer.CLIENT, NEXT_PAGE_ABSENT, OPERATION_LIST_POSTGRES_BACKUPS,
+                        connection.getId());
+                throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+            }
+            addCompleteBackups(connection, page.get().value(), backups);
+            pageUri = nextPage(OPERATION_LIST_POSTGRES_BACKUPS, connection, page.get().nextLink());
+            pages++;
+        }
+        loggingService.info(LOG_PREFIX, LogLayer.CLIENT, POSTGRES_BACKUPS_LOADED, backups.size(), connection.getId());
+        return Optional.of(List.copyOf(backups));
+    }
+
+    /**
+     * Starts the path of a PostgreSQL flexible server. The provider and type are Oba's own
+     * constants, not the caller's spelling; the subscription, resource group and name each go into
+     * a segment of their own and are encoded when the URI is built.
+     */
+    private UriComponentsBuilder postgresServerPath(AzureResourceId server) {
+        return UriComponentsBuilder.fromUriString(AzureResourceManagerConstant.BASE_URL)
+                .pathSegment(AzureResourceManagerConstant.SEGMENT_SUBSCRIPTIONS, server.subscriptionId().toString(),
+                        AzureResourceManagerConstant.SEGMENT_RESOURCE_GROUPS, server.resourceGroup(),
+                        AzureResourceManagerConstant.SEGMENT_PROVIDERS, AzureResourceManagerConstant.POSTGRES_PROVIDER,
+                        AzureResourceManagerConstant.POSTGRES_FLEXIBLE_SERVERS_TYPE, server.name());
+    }
+
+    private void addCompleteBackups(AzureConnection connection, List<AzureApiPostgresBackup> pageItems,
+                                    List<AzurePostgresBackupPayload> backups) {
+        if (pageItems == null) {
+            return;
+        }
+        for (AzureApiPostgresBackup item : pageItems) {
+            if (item == null || item.name() == null || item.properties() == null
+                    || item.properties().backupType() == null || item.properties().completedTime() == null) {
+                loggingService.warn(LOG_PREFIX, LogLayer.CLIENT, POSTGRES_BACKUP_INCOMPLETE, connection.getId());
+                continue;
+            }
+            backups.add(payloadMapper.toPostgresBackupPayload(item));
+        }
+    }
+
     private void addCompleteSubscriptions(AzureConnection connection, List<AzureApiSubscription> pageItems,
                                           List<AzureSubscriptionPayload> subscriptions) {
         if (pageItems == null) {
@@ -144,7 +260,8 @@ public class AzureResourceManagerClient {
     }
 
     /**
-     * Runs one GET as the connection's identity.
+     * Runs one GET as the connection's identity. A 3xx answer is refused as unexpected, as the
+     * REST client follows no redirect.
      *
      * The exception of an error answer is not attached to the log line, because its message holds
      * the answer's body, which can name the identity and the organization's resources. A body that
@@ -157,6 +274,12 @@ public class AzureResourceManagerClient {
                     .uri(uri)
                     .headers(headers -> headers.setBearerAuth(token))
                     .retrieve()
+                    .onStatus(HttpStatusCode::is3xxRedirection, (request, response) -> {
+                        // Not followed: the token must not travel on, and a read never redirects.
+                        loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_REDIRECT_REFUSED, operation,
+                                connection.getId(), response.getStatusCode().value());
+                        throw AzureResourceManagerErrorTranslator.unexpectedResponse();
+                    })
                     .body(type);
             if (body == null) {
                 loggingService.error(LOG_PREFIX, LogLayer.CLIENT, CALL_RESPONSE_UNREADABLE, operation,

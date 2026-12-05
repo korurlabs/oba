@@ -13,10 +13,14 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.azure.constant.AzureConnectionConstant;
 import com.korur.oba.connect.azure.constant.AzureConnectionExceptionLogConstant;
+import com.korur.oba.connect.azure.constant.AzureResourceManagerConstant;
+import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.entity.AzureConnection;
 import com.korur.oba.connect.azure.enums.AzureConnectionStatus;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
+import com.korur.oba.connect.azure.helper.AzureResourceIdParser;
 import com.korur.oba.connect.azure.repository.AzureConnectionRepository;
+import com.korur.oba.connect.azure.repository.AzureConnectionSubscriptionRepository;
 import com.korur.oba.connect.oidc.service.OidcAssertionService;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -28,7 +32,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Validator for the rules of an organization's Azure connections that a request annotation cannot
  * express: an issuer to sign with, the connection's organization, one name and one identity per
- * organization, a client id before a check, and a connected state before a connection is used.
+ * organization, a client id before a check, a connected state before a connection is used, and a
+ * listed subscription and the right type of resource before a Resource Manager read.
  *
  * Each refusal logs a warn line and throws, so services call these methods first and never inline
  * a check.
@@ -40,6 +45,7 @@ public class AzureConnectionValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AzureConnectionValidator.class);
 
     private final AzureConnectionRepository connectionRepository;
+    private final AzureConnectionSubscriptionRepository subscriptionRepository;
     private final OidcAssertionService oidcAssertionService;
     private final LoggingService loggingService;
 
@@ -175,6 +181,57 @@ public class AzureConnectionValidator {
             throw new ConflictException(ExceptionDomainAzureError.STA_AZURE_CONNECTION_NOT_CONNECTED,
                     Map.of(AzureConnectionConstant.FIELD_CONNECTION_ID, connection.getId(),
                             AzureConnectionConstant.FIELD_STATUS, connection.getStatus()));
+        }
+    }
+
+    /**
+     * Ensures the identity of the connection could read the subscription at its last successful
+     * check, so a read never reaches a subscription the admin did not give the identity.
+     *
+     * @param connection     the connection, loaded for the organization of the request
+     * @param subscriptionId the Azure subscription id of the resource to read
+     * @throws ConflictException STA_AZURE_SUBSCRIPTION_NOT_LISTED if the subscription is not listed
+     */
+    public void ensureSubscriptionListed(AzureConnection connection, UUID subscriptionId) {
+        if (!subscriptionRepository.existsByConnectionIdAndSubscriptionId(connection.getId(), subscriptionId)) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AzureConnectionExceptionLogConstant.SUBSCRIPTION_NOT_LISTED, connection.getId(), subscriptionId);
+            throw new ConflictException(ExceptionDomainAzureError.STA_AZURE_SUBSCRIPTION_NOT_LISTED,
+                    Map.of(AzureConnectionConstant.FIELD_CONNECTION_ID, connection.getId(),
+                            AzureConnectionConstant.FIELD_SUBSCRIPTION_ID, subscriptionId));
+        }
+    }
+
+    /**
+     * Ensures the resource is a top-level PostgreSQL flexible server whose parts may go into a
+     * Resource Manager path. The provider and type match ignoring case, as Azure
+     * treats resource ids. The segments are checked again here, because a caller may build the
+     * resource id without {@link AzureResourceIdParser}.
+     *
+     * @param connection the connection the read goes through, for the log line
+     * @param resource   the parts of the resource id
+     * @throws ValidationException VAL_AZURE_RESOURCE_ID_INVALID if a part is missing or not allowed,
+     *                             VAL_AZURE_RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER if it names another
+     *                             type of resource
+     */
+    public void ensurePostgresFlexibleServer(AzureConnection connection, AzureResourceId resource) {
+        if (resource == null || resource.subscriptionId() == null || resource.parentName() != null
+                || !AzureResourceIdParser.isValidSegment(resource.resourceGroup())
+                || !AzureResourceIdParser.isValidSegment(resource.provider())
+                || !AzureResourceIdParser.isValidSegment(resource.resourceType())
+                || !AzureResourceIdParser.isValidSegment(resource.name())) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AzureConnectionExceptionLogConstant.RESOURCE_ID_INVALID, connection.getId());
+            throw new ValidationException(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_ID_INVALID);
+        }
+        if (!AzureResourceManagerConstant.POSTGRES_PROVIDER.equalsIgnoreCase(resource.provider())
+                || !AzureResourceManagerConstant.POSTGRES_FLEXIBLE_SERVERS_TYPE.equalsIgnoreCase(resource.resourceType())) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    AzureConnectionExceptionLogConstant.RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER, connection.getId(),
+                    resource.provider(), resource.resourceType());
+            throw new ValidationException(ExceptionDomainAzureError.VAL_AZURE_RESOURCE_NOT_POSTGRES_FLEXIBLE_SERVER,
+                    Map.of(AzureResourceManagerConstant.FIELD_PROVIDER, resource.provider(),
+                            AzureResourceManagerConstant.FIELD_RESOURCE_TYPE, resource.resourceType()));
         }
     }
 

@@ -21,10 +21,16 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 // 3. Java SDK
 import java.io.IOException;
+import java.net.URI;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.connect.azure.dto.AzurePostgresBackupPayload;
+import com.korur.oba.connect.azure.dto.AzurePostgresServerPayload;
+import com.korur.oba.connect.azure.dto.AzureResourceId;
 import com.korur.oba.connect.azure.dto.AzureSubscriptionPayload;
 import com.korur.oba.connect.azure.entity.AzureConnection;
 import com.korur.oba.connect.azure.exception.ExceptionDomainAzureError;
@@ -39,6 +45,7 @@ import static org.mockito.Mockito.when;
 
 class AzureResourceManagerClientUnitTest {
 
+    private static final String BACKUPS_NEXT_URL = AzureConnectionMocks.POSTGRES_BACKUPS_URL + "&%24skiptoken=page2";
     private static final String NEXT_URL =
             "https://management.azure.com/subscriptions?api-version=2022-12-01&%24skiptoken=page2";
 
@@ -156,5 +163,128 @@ class AzureResourceManagerClientUnitTest {
         });
 
         assertThat(listFails().getErrorCode()).isEqualTo(ExceptionDomainAzureError.UPS_AZURE_ARM_UNREACHABLE.getCode());
+    }
+
+    @Test
+    void listSubscriptions_redirect_isUnexpectedResponseAndNotFollowed() {
+        server.expect(requestTo(AzureConnectionMocks.SUBSCRIPTIONS_URL))
+                .andRespond(withStatus(HttpStatus.FOUND).location(URI.create("https://evil.example/subscriptions"))
+                        .contentType(MediaType.APPLICATION_JSON).body(AzureConnectionMocks.subscriptionPage(null)));
+
+        assertThat(listFails().getErrorCode())
+                .isEqualTo(ExceptionDomainAzureError.UPS_AZURE_ARM_UNEXPECTED_RESPONSE.getCode());
+        server.verify();
+    }
+
+    @Test
+    void getPostgresFlexibleServer_backupSettings_areMapped() {
+        expectPage(AzureConnectionMocks.POSTGRES_SERVER_URL, AzureConnectionMocks.postgresServerBody(
+                "{\"backupRetentionDays\":14,\"immutableBackup\":\"Enabled\","
+                        + "\"earliestRestoreDate\":\"2025-06-01T18:35:22.123456Z\",\"geoRedundantBackup\":\"Enabled\"}"));
+
+        Optional<AzurePostgresServerPayload> result =
+                client.getPostgresFlexibleServer(connection, AzureConnectionMocks.postgresServer());
+
+        assertThat(result).contains(new AzurePostgresServerPayload(14, true,
+                Instant.parse("2025-06-01T18:35:22.123456Z")));
+        server.verify();
+    }
+
+    @Test
+    void getPostgresFlexibleServer_geoDisabledWithoutRestoreDate_isFalseAndNull() {
+        expectPage(AzureConnectionMocks.POSTGRES_SERVER_URL, AzureConnectionMocks.postgresServerBody(
+                "{\"backupRetentionDays\":7,\"geoRedundantBackup\":\"Disabled\"}"));
+
+        assertThat(client.getPostgresFlexibleServer(connection, AzureConnectionMocks.postgresServer()))
+                .contains(new AzurePostgresServerPayload(7, false, null));
+    }
+
+    @Test
+    void getPostgresFlexibleServer_withoutBackupSettings_isUnexpectedResponse() {
+        expectPage(AzureConnectionMocks.POSTGRES_SERVER_URL, AzureConnectionMocks.postgresServerBody(null));
+
+        ApplicationException exception = assertThrows(ApplicationException.class,
+                () -> client.getPostgresFlexibleServer(connection, AzureConnectionMocks.postgresServer()));
+
+        assertThat(exception.getErrorCode())
+                .isEqualTo(ExceptionDomainAzureError.UPS_AZURE_ARM_UNEXPECTED_RESPONSE.getCode());
+    }
+
+    @Test
+    void getPostgresFlexibleServer_notFound_isEmpty() {
+        server.expect(requestTo(AzureConnectionMocks.POSTGRES_SERVER_URL)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThat(client.getPostgresFlexibleServer(connection, AzureConnectionMocks.postgresServer())).isEmpty();
+    }
+
+    @Test
+    void getPostgresFlexibleServer_resourceGroupWithParentheses_isEncodedSegmentBySegment() {
+        AzureResourceId resource = new AzureResourceId(AzureConnectionMocks.POSTGRES_SUBSCRIPTION_ID, "rg (prod)",
+                "Microsoft.DBforPostgreSQL", "flexibleServers", "pg-main", null);
+        expectPage("https://management.azure.com/subscriptions/" + AzureConnectionMocks.POSTGRES_SUBSCRIPTION_ID
+                        + "/resourceGroups/rg%20(prod)/providers/Microsoft.DBforPostgreSQL/flexibleServers/pg-main"
+                        + "?api-version=2026-10-01",
+                AzureConnectionMocks.postgresServerBody("{\"backupRetentionDays\":7}"));
+
+        assertThat(client.getPostgresFlexibleServer(connection, resource)).isPresent();
+        server.verify();
+    }
+
+    @Test
+    void listPostgresFlexibleBackups_twoPages_followsTheNextLinkAndLeavesOutIncompleteItems() {
+        expectPage(AzureConnectionMocks.POSTGRES_BACKUPS_URL, AzureConnectionMocks.postgresBackupPage(BACKUPS_NEXT_URL,
+                AzureConnectionMocks.postgresBackup("backup_1", "Full", "2025-06-01T14:30:22.123456+00:00"),
+                "{\"name\":\"in-progress\",\"properties\":{\"backupType\":\"Full\"}}"));
+        expectPage(BACKUPS_NEXT_URL, AzureConnectionMocks.postgresBackupPage(null,
+                AzureConnectionMocks.postgresBackup("ondemand-1", "Customer On-Demand", "2025-06-01T18:30:22Z")));
+
+        Optional<List<AzurePostgresBackupPayload>> result =
+                client.listPostgresFlexibleBackups(connection, AzureConnectionMocks.postgresServer());
+
+        assertThat(result).isPresent();
+        assertThat(result.get()).containsExactly(
+                new AzurePostgresBackupPayload("backup_1", "Full", Instant.parse("2025-06-01T14:30:22.123456Z")),
+                new AzurePostgresBackupPayload("ondemand-1", "Customer On-Demand",
+                        Instant.parse("2025-06-01T18:30:22Z")));
+        server.verify();
+    }
+
+    @Test
+    void listPostgresFlexibleBackups_none_isEmptyList() {
+        expectPage(AzureConnectionMocks.POSTGRES_BACKUPS_URL, AzureConnectionMocks.postgresBackupPage(null));
+
+        assertThat(client.listPostgresFlexibleBackups(connection, AzureConnectionMocks.postgresServer()))
+                .contains(List.of());
+    }
+
+    @Test
+    void listPostgresFlexibleBackups_serverNotFound_isEmpty() {
+        server.expect(requestTo(AzureConnectionMocks.POSTGRES_BACKUPS_URL)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+
+        assertThat(client.listPostgresFlexibleBackups(connection, AzureConnectionMocks.postgresServer())).isEmpty();
+    }
+
+    @Test
+    void listPostgresFlexibleBackups_nextLinkToAnotherHost_isRefused() {
+        expectPage(AzureConnectionMocks.POSTGRES_BACKUPS_URL,
+                AzureConnectionMocks.postgresBackupPage("https://evil.example/backups"));
+
+        ApplicationException exception = assertThrows(ApplicationException.class,
+                () -> client.listPostgresFlexibleBackups(connection, AzureConnectionMocks.postgresServer()));
+
+        assertThat(exception.getErrorCode())
+                .isEqualTo(ExceptionDomainAzureError.UPS_AZURE_ARM_UNEXPECTED_RESPONSE.getCode());
+        server.verify();
+    }
+
+    @Test
+    void listPostgresFlexibleBackups_forbidden_isCredentialsRefused() {
+        server.expect(requestTo(AzureConnectionMocks.POSTGRES_BACKUPS_URL)).andRespond(withStatus(HttpStatus.FORBIDDEN));
+
+        ApplicationException exception = assertThrows(ApplicationException.class,
+                () -> client.listPostgresFlexibleBackups(connection, AzureConnectionMocks.postgresServer()));
+
+        assertThat(exception.getErrorCode())
+                .isEqualTo(ExceptionDomainAzureError.UPS_AZURE_ARM_CREDENTIALS_REFUSED.getCode());
     }
 }
