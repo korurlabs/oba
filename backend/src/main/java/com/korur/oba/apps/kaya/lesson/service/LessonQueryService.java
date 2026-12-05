@@ -15,7 +15,6 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonQueryRequest;
-import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliverySearchResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonFiltersResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonListResponse;
@@ -118,6 +117,11 @@ public interface LessonQueryService {
      * answer carries the same digest under the unpaged form. An ETag stored next to the newest 100
      * then never answers 304 to a CLI that reads every page, and etag accepts only the paged form.
      *
+     * With search, the page holds only the lessons whose title or text holds it, case ignored and
+     * with the wildcards of LIKE taken literally, each with its text. Such a page carries no ETag:
+     * it is never answered 304, never stored as the lessons of the checkout, and its later pages need
+     * no etag; an etag it is sent is still compared.
+     *
      * The request is checked and charged first by {@link #admitListForCheckout}, which the caller
      * runs before the read takes its place among the reads that run at once.
      *
@@ -126,9 +130,10 @@ public interface LessonQueryService {
      *                  organization-wide lessons only); since, an ISO-8601 instant or null, after
      *                  which a created or updated lesson is marked changed; the page (1-based, null
      *                  when the request names none) and amount (100 by default and at most); and
-     *                  etag, the paged ETag of page 1, required from page 2 on
+     *                  etag, the paged ETag of page 1, required from page 2 on unless searched; and
+     *                  search, the text to find, null or blank for none
      * @return the page and the ETag, of the paged form when the request names a page and of the
-     *         unpaged form otherwise
+     *         unpaged form otherwise; null for a searched page
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 for an
      *         archived repository
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException KAY_VAL_017 when etag
@@ -149,7 +154,7 @@ public interface LessonQueryService {
      * @param principal the machine token
      * @param request   the request of {@link #listForCheckout}
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException GEN_VAL_001 for an
-     *         unreadable since or a later page without etag; such a request is not charged
+     *         unreadable since or a later page without etag and search; such a request is not charged
      * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException KAY_SEC_004
      *         when the token made more lesson reads in a minute than
      *         {@link com.korur.oba.apps.kaya.lesson.constant.LessonConstant#DELIVERY_READS_PER_MINUTE},
@@ -159,35 +164,6 @@ public interface LessonQueryService {
      *         {@link com.korur.oba.apps.kaya.lesson.constant.LessonConstant#DELIVERY_ORGANIZATION_READS_PER_MINUTE}
      */
     void admitListForCheckout(MachinePrincipal principal, LessonDeliveryQueryRequest request);
-
-    /**
-     * Searches the lessons of a checkout by title and text, newest first, at most 100.
-     *
-     * The search is charged first by {@link #admitSearchForCheckout}, which the caller runs before
-     * the search takes its place among the reads that run at once.
-     *
-     * @param principal the machine token
-     * @param remoteUrl the checkout's git remote, raw; an unknown or unreadable one searches the
-     *                  organization-wide lessons only
-     * @param search    the text to find
-     * @return the matching lessons with their text
-     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_VAL_002 for
-     *         an archived repository
-     * @throws org.springframework.dao.QueryTimeoutException when the search runs past
-     *         {@link com.korur.oba.apps.kaya.lesson.constant.LessonConstant#DELIVERY_READ_TIMEOUT_SECONDS},
-     *         answered 503 GEN_UPS_004
-     */
-    List<LessonDeliverySearchResponse> searchForCheckout(MachinePrincipal principal, String remoteUrl, String search);
-
-    /**
-     * Admits a search like {@link #admitListForCheckout} admits a page: a search counts as a read
-     * like a page of the list and is charged to the same budgets, outside any transaction.
-     *
-     * @param principal the machine token
-     * @throws com.korur.oba.dojo.exception.internal.business.TooManyRequestsException KAY_SEC_004
-     *         on the budgets named by {@link #admitListForCheckout}
-     */
-    void admitSearchForCheckout(MachinePrincipal principal);
 
     /**
      * Reads one lesson for the CLI.

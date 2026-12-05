@@ -80,8 +80,6 @@ public final class LessonConstant {
     public static final String BODY_SIZE_MESSAGE = "body must be 1 to 4000 characters";
 
     // --- Machine delivery ---
-    // Caps the results of one search, so a broad search stays cheap however many lessons match.
-    public static final int DELIVERY_ITEMS_MAX = 100;
     // One page of titles at session start. The default is the cap, so a CLI that sends no paging
     // still gets the newest 100 it always got.
     public static final int DELIVERY_DEFAULT_AMOUNT = 100;
@@ -191,7 +189,6 @@ public final class LessonConstant {
     public static final String REMOTE_URL_REQUIRED_MESSAGE = "remoteUrl is required";
     public static final String REMOTE_URL_SIZE_MESSAGE = "Remote URL must not exceed 500 characters";
     public static final String REMOTE_URL_UNKNOWN_MESSAGE = "The organization has no repository with this remote";
-    public static final String SEARCH_REQUIRED_MESSAGE = "search is required";
     public static final String CLAUDE_SESSION_ID_INVALID_MESSAGE = "claudeSessionId must be a Claude Code session id";
     public static final String SINCE_INVALID_MESSAGE = "since must be an ISO-8601 instant";
     // The web app's page of a lesson, after the web app's origin.

@@ -50,7 +50,6 @@ import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryStateProjecti
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
-import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliverySearchResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonFiltersResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonListResponse;
@@ -215,6 +214,9 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         Optional<RepositoryResponse> repository = findCheckoutRepository(organizationId, request.getRemoteUrl());
         UUID repositoryId = repository.map(RepositoryResponse::id).orElse(null);
         String repositoryName = repository.map(RepositoryResponse::name).orElse(null);
+        if (isSearch(request.getSearch())) {
+            return searchForCheckout(principal, request, seenAt, pageable, repositoryId, repositoryName);
+        }
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.READING_DELIVERY, repositoryId, organizationId);
 
         LessonDeliveryStateProjection state = lessonRepository.findDeliveryState(organizationId, repositoryId);
@@ -250,38 +252,40 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     public void admitListForCheckout(MachinePrincipal principal, LessonDeliveryQueryRequest request) {
         parseSince(principal, request.getSince());
         int page = request.getPage() != null ? request.getPage() : LessonConstant.DELIVERY_FIRST_PAGE;
-        requireEtagAfterFirstPage(principal, page, request.getEtag());
+        if (!isSearch(request.getSearch())) {
+            requireEtagAfterFirstPage(principal, page, request.getEtag());
+        }
         chargeRead(principal);
     }
 
     /**
-     * A search matches the title and text of every applicable lesson, so it ends at the same time
-     * limit as a page of the list, in the transaction and in PostgreSQL.
+     * A page of the lessons of the checkout whose title or text holds the search, with their text.
+     * It passes over every applicable lesson like a page of the list, within the same time limits. An
+     * etag that was sent is still compared, so a client that holds one never mixes two states; the
+     * answer itself carries none, so a search is never answered 304 nor stored as the list.
      */
-    @Override
-    @Transactional(readOnly = true, timeout = LessonConstant.DELIVERY_READ_TIMEOUT_SECONDS)
-    public List<LessonDeliverySearchResponse> searchForCheckout(MachinePrincipal principal, String remoteUrl, String search) {
-        lessonRepository.limitStatementTime(LessonConstant.DELIVERY_STATEMENT_TIMEOUT);
+    private LessonDelivery searchForCheckout(MachinePrincipal principal, LessonDeliveryQueryRequest request,
+            Instant seenAt, Pageable pageable, UUID repositoryId, String repositoryName) {
         UUID organizationId = principal.organizationId();
-        Optional<RepositoryResponse> repository = findCheckoutRepository(organizationId, remoteUrl);
-        UUID repositoryId = repository.map(RepositoryResponse::id).orElse(null);
-        String repositoryName = repository.map(RepositoryResponse::name).orElse(null);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.SEARCHING_DELIVERY, repositoryId, organizationId);
-
-        Pageable capped = PageRequest.of(0, LessonConstant.DELIVERY_ITEMS_MAX, NEWEST_FIRST);
-        return lessonRepository.findAll(
-                        LessonSpecification.applicableTo(organizationId, repositoryId).and(LessonSpecification.searchSpecification(search)),
-                        capped)
-                .map(lesson -> lessonMapper.toDeliverySearchResponse(lesson,
-                        lesson.getRepositoryId() == null ? null : repositoryName))
-                .getContent();
+        if (request.getEtag() != null && !LessonEtagHelper.matches(request.getEtag(),
+                LessonEtagHelper.pagedEtagOf(lessonRepository.findDeliveryState(organizationId, repositoryId)))) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_LESSONS_CHANGED,
+                    repositoryId, organizationId, pageable.getPageNumber() + 1, principal.machineId());
+            throw new ConflictException(ExceptionDomainKayaError.VAL_LESSONS_CHANGED);
+        }
+        Page<LessonDeliveryResponse> lessons = lessonRepository.findAll(
+                        LessonSpecification.applicableTo(organizationId, repositoryId)
+                                .and(LessonSpecification.searchSpecification(request.getSearch())),
+                        pageable)
+                .map(lesson -> lessonMapper.toDeliveryResponse(lesson,
+                        lesson.getRepositoryId() == null ? null : repositoryName,
+                        seenAt != null && lesson.getUpdatedAt().isAfter(seenAt)));
+        return lessonMapper.toDelivery(lessons, null);
     }
 
-    /** Without a transaction, for the reasons of {@link #admitListForCheckout}. */
-    @Override
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void admitSearchForCheckout(MachinePrincipal principal) {
-        chargeRead(principal);
+    private static boolean isSearch(String search) {
+        return search != null && !search.isBlank();
     }
 
     @Override

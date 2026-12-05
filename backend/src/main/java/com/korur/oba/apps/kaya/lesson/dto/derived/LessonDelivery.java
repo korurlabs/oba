@@ -15,7 +15,8 @@ import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
  * controller can answer 304 to a CLI that already holds them.
  *
  * @param lessons the page, the response body with its pagination
- * @param etag    the unquoted ETag value of every applicable lesson, the same on every page
+ * @param etag    the unquoted ETag value of every applicable lesson, the same on every page; null for
+ *                a searched list, which is never answered 304
  */
 public record LessonDelivery(Page<LessonDeliveryResponse> lessons, String etag) {
 }
