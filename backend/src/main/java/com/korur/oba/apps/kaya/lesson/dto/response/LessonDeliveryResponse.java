@@ -3,6 +3,7 @@ package com.korur.oba.apps.kaya.lesson.dto.response;
 // 1. Framework-level
 
 // 2. Third-party
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 // 3. Java SDK
@@ -19,7 +20,9 @@ public record LessonDeliveryResponse(
         @Schema(description = "The rule as a sentence", example = "Run the migration before the entity change")
         String title,
 
-        @Schema(description = "What went wrong, why, and the correct approach, as markdown; null unless the list "
+        // Left out of an unsearched list, so the titles read at session start stay as small as before.
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(description = "What went wrong, why, and the correct approach, as markdown; absent unless the list "
                 + "was searched", nullable = true,
                 example = "The context failed schema validation because the entity landed first.")
         String body,
