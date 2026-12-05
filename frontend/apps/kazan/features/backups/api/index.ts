@@ -16,8 +16,8 @@ import type {
  * on every call, so none of these name it.
  */
 
-/** The organization's backup sources. Empty filters are left out. */
-export async function listBackupSources(params: BackupSourceListParams = {}) {
+/** The organization's backup sources, in the order asked for. Empty filters are left out. */
+export async function listBackupSources(params: BackupSourceListParams) {
   const res = await api.get<ApiResponse<BackupSource[]>>(API_ROUTES.backups.sources, {
     params: filterEmptyValues(params) ?? {},
   });
@@ -43,7 +43,7 @@ export async function syncBackupSource(sourceId: string) {
   return res.data;
 }
 
-/** One page of backup runs, newest first. Empty filters are left out. */
+/** One page of backup runs, in the order asked for. Empty filters are left out. */
 export async function listBackupRuns(params: BackupRunListParams) {
   const res = await api.get<ApiResponse<BackupRun[]>>(API_ROUTES.backups.runs, {
     params: filterEmptyValues(params) ?? {},

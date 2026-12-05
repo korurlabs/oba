@@ -9,7 +9,8 @@ import { useDateFormat } from "@oba/shared/i18n/use-date-format";
 import { Button } from "@/components/ui/button";
 import { backupErrorKeyOfCode } from "../lib/backup-errors";
 import { geoRedundantKey } from "../lib/backup-status";
-import { BackupSourceStatus, type BackupSource } from "../schemas";
+import { useServerSorting, type BackupSortChangeHandler } from "../hooks/use-server-sorting";
+import { BackupSourceStatus, type BackupSortDirection, type BackupSource } from "../schemas";
 import { BackupStatusChip } from "./backup-status-chip";
 import { BackupTime } from "./backup-time";
 
@@ -22,6 +23,10 @@ interface BackupSourceTableProps {
   syncingIds: ReadonlySet<string>;
   /** The source the runs below are filtered to, highlighted. */
   selectedSourceId: string | null;
+  sortBy: string;
+  sortDirection: BackupSortDirection;
+  /** A null column restores the default order, by name. */
+  onSortChange: BackupSortChangeHandler;
   emptyMessage: ReactNode;
   onSelect: (source: BackupSource) => void;
   onSync: (source: BackupSource) => void;
@@ -31,7 +36,9 @@ interface BackupSourceTableProps {
 /**
  * The organization's backup sources, a row each. Clicking a row filters the
  * runs below to that source. The last error of a failing source is a code
- * from the server and shows as plain text.
+ * from the server and shows as plain text. A column's id is the server's
+ * `sortBy` value, so a header click asks the server for the new order; the
+ * earliest restore and geo-redundancy columns have no server sort.
  */
 export function BackupSourceTable({
   sources,
@@ -39,6 +46,9 @@ export function BackupSourceTable({
   canManage,
   syncingIds,
   selectedSourceId,
+  sortBy,
+  sortDirection,
+  onSortChange,
   emptyMessage,
   onSelect,
   onSync,
@@ -46,6 +56,7 @@ export function BackupSourceTable({
 }: BackupSourceTableProps) {
   const t = useTranslations("backupRuns");
   const dates = useDateFormat();
+  const { sorting, onSortingChange } = useServerSorting(sortBy, sortDirection, onSortChange);
   // The last error is a code; a known one gets its sentence on hover.
   const lastErrorHint = useCallback(
     (code: string) => {
@@ -59,9 +70,9 @@ export function BackupSourceTable({
     const base: ColumnDef<BackupSource, unknown>[] = [
       {
         id: "name",
+        accessorKey: "name",
         header: t("sources.columns.name"),
         meta: { flex: true },
-        enableSorting: false,
         cell: ({ row }) => (
           <div className="flex min-w-0 flex-col gap-0.5 py-1">
             <span className="text-foreground truncate text-sm font-medium">
@@ -75,9 +86,9 @@ export function BackupSourceTable({
       },
       {
         id: "status",
+        accessorKey: "status",
         header: t("sources.columns.status"),
         size: 170,
-        enableSorting: false,
         cell: ({ row }) => (
           <div className="flex min-w-0 flex-col items-start gap-1 py-1">
             <BackupStatusChip status={row.original.status} />
@@ -94,9 +105,9 @@ export function BackupSourceTable({
       },
       {
         id: "lastBackupAt",
+        accessorKey: "lastBackupAt",
         header: t("sources.columns.lastBackup"),
         size: 130,
-        enableSorting: false,
         cell: ({ row }) => (
           <BackupTime value={row.original.lastBackupAt} emptyLabel={t("sources.never")} />
         ),
@@ -117,9 +128,9 @@ export function BackupSourceTable({
       },
       {
         id: "retentionDays",
+        accessorKey: "retentionDays",
         header: t("sources.columns.retention"),
         size: 100,
-        enableSorting: false,
         cell: ({ row }) => (
           <span className="text-muted-foreground text-xs whitespace-nowrap">
             {row.original.retentionDays === null
@@ -142,9 +153,9 @@ export function BackupSourceTable({
       },
       {
         id: "lastSyncedAt",
+        accessorKey: "lastSyncedAt",
         header: t("sources.columns.lastChecked"),
         size: 120,
-        enableSorting: false,
         cell: ({ row }) => (
           <BackupTime value={row.original.lastSyncedAt} emptyLabel={t("sources.never")} />
         ),
@@ -202,6 +213,8 @@ export function BackupSourceTable({
     <SenseyTable<BackupSource>
       columns={columns}
       data={sources}
+      sorting={sorting}
+      onSortingChange={onSortingChange}
       isLoading={isLoading}
       emptyMessage={emptyMessage}
       virtualized={false}

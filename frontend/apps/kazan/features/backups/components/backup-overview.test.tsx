@@ -2,13 +2,20 @@ import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import en from "@/locales/en.json";
-import type { BackupRun, BackupSource } from "../schemas";
+import type {
+  BackupRun,
+  BackupRunListParams,
+  BackupSource,
+  BackupSourceListParams,
+} from "../schemas";
 
 // Who the reader is and what the server answers are stand-ins; the page, its
 // tables, the access rule and the messages are real.
 let role: "OWNER" | "ADMIN" | "MEMBER" | "GUEST";
 let sources: BackupSource[];
 let runs: BackupRun[];
+let sourceParams: BackupSourceListParams | undefined;
+let runParams: BackupRunListParams | undefined;
 
 const ORGANIZATION_ID = "org-1";
 
@@ -76,22 +83,28 @@ mock.module("@oba/shared/features/users/hooks/use-get-me", () => ({
 mock.module("../hooks/use-backups", () => ({
   ...actualBackups,
   useBackupOrganizationId: () => ORGANIZATION_ID,
-  useBackupSources: () => ({ ...idleQuery, data: { data: sources } }),
-  useBackupRuns: () => ({
-    ...idleQuery,
-    data: {
-      data: runs,
-      pagination: {
-        totalElements: runs.length,
-        totalPages: runs.length ? 1 : 0,
-        currentPage: 1,
-        pageSize: 25,
-        first: true,
-        last: true,
-        empty: runs.length === 0,
+  useBackupSources: (params: BackupSourceListParams) => {
+    sourceParams = params;
+    return { ...idleQuery, data: { data: sources } };
+  },
+  useBackupRuns: (params: BackupRunListParams) => {
+    runParams = params;
+    return {
+      ...idleQuery,
+      data: {
+        data: runs,
+        pagination: {
+          totalElements: runs.length,
+          totalPages: runs.length ? 1 : 0,
+          currentPage: 1,
+          pageSize: 25,
+          first: true,
+          last: true,
+          empty: runs.length === 0,
+        },
       },
-    },
-  }),
+    };
+  },
   useAzureConnections: () => ({ ...idleQuery, data: { data: [] } }),
   useSyncBackupSource: () => idleMutation,
   useCreateBackupSource: () => idleMutation,
@@ -197,6 +210,48 @@ describe("BackupOverview with sources", () => {
     const html = markup();
     expect(html).toContain(t.statuses.STALE);
     expect(html).not.toContain("AZR_UPS_005");
+  });
+});
+
+describe("BackupOverview sorting", () => {
+  /** The header cells of the page, in order: the sources table, then the runs table. */
+  function headers(html: string): string[] {
+    return [...html.matchAll(/<th[^>]*>.*?<\/th>/g)].map((match) => match[0]);
+  }
+
+  test("both lists ask the server for their default order", () => {
+    markup();
+    expect(sourceParams).toEqual({ sortBy: "name", sortDirection: "asc" });
+    expect(runParams).toEqual({
+      page: 1,
+      amount: 25,
+      sortBy: "completedAt",
+      sortDirection: "desc",
+    });
+  });
+
+  test("the columns the server sorts by have sortable headers, the default one marked", () => {
+    const sortable = headers(markup())
+      .filter((cell) => cell.includes("group/sortable"))
+      .map((cell) => ({ sorted: cell.includes("text-primary"), html: cell }));
+    const columns = t.sources.columns;
+    const runColumns = t.runs.columns;
+    const labels = [
+      columns.name,
+      columns.status,
+      columns.lastBackup,
+      columns.retention,
+      columns.lastChecked,
+      runColumns.completedAt,
+      runColumns.kind,
+      runColumns.name,
+    ];
+    expect(sortable).toHaveLength(labels.length);
+    labels.forEach((label, index) => expect(sortable[index]?.html).toContain(label));
+    expect(sortable.filter((cell) => cell.sorted).map((cell) => cell.html)).toEqual([
+      expect.stringContaining(columns.name),
+      expect.stringContaining(runColumns.completedAt),
+    ]);
   });
 });
 

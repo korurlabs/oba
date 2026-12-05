@@ -16,14 +16,18 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.backup.constant.BackupSourceConstant;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatus;
 import com.korur.oba.apps.kazan.backup.enums.BackupSystem;
+import com.korur.oba.dojo.dto.QuerySortRequest;
 
 /**
  * Query parameters for listing the backup sources of an organization.
+ *
+ * Extends QuerySortRequest for sortBy and sortDirection; the list is not paged. sortBy takes name,
+ * status, lastBackupAt, lastSyncedAt, retentionDays or createdAt; any other value sorts by name.
  */
 @Getter
 @Setter
 @NoArgsConstructor
-public class BackupSourceQueryRequest {
+public class BackupSourceQueryRequest extends QuerySortRequest {
 
     /**
      * Matches the name or the server name, partial and case ignored. Null or blank means no search.

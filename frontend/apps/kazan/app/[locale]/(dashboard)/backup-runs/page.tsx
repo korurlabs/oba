@@ -11,6 +11,10 @@ import {
   DEFAULT_BACKUP_RUN_FILTERS,
   toBackupRunListParams,
 } from "@/features/backups/lib/backup-run-params";
+import {
+  DEFAULT_BACKUP_SOURCE_SORT,
+  toBackupSourceListParams,
+} from "@/features/backups/lib/backup-source-params";
 import { backupPrefetchOrganizationId } from "@/features/backups/lib/backup-access-server";
 import { BackupAccessGate } from "@/features/backups/components/backup-access-gate";
 import { BackupOverview } from "@/features/backups/components/backup-overview";
@@ -24,7 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
  * Backup Runs: the organization's backup sources (Azure PostgreSQL flexible
  * servers) with their health, and the backups Azure took of them, newest
  * first. Server-prefetches the "me" query, which decides whether the add,
- * sync and delete controls show, the sources and the first page of runs, so
+ * sync and delete controls show, the sources and the first page of runs in
+ * their default order, so
  * the page renders with data in the first HTML payload. The dashboard layout
  * already gates auth; a guest of the organization, whom the API refuses the
  * backups, gets the gate's no-access state instead.
@@ -41,13 +46,14 @@ export default async function BackupRunsPage() {
   // refuse it, and a no-access state takes the page.
   const orgId = (await isKazanClosedOnServer()) ? null : await backupPrefetchOrganizationId();
   if (orgId) {
+    const sourceParams = toBackupSourceListParams(DEFAULT_BACKUP_SOURCE_SORT);
     const runParams = toBackupRunListParams(DEFAULT_BACKUP_RUN_FILTERS);
     const [sources, runs] = await Promise.allSettled([
-      listBackupSources(),
+      listBackupSources(sourceParams),
       listBackupRuns(runParams),
     ]);
     if (sources.status === "fulfilled") {
-      queryClient.setQueryData(BACKUP_KEYS.sources(orgId), sources.value);
+      queryClient.setQueryData(BACKUP_KEYS.sources(orgId, sourceParams), sources.value);
     } else {
       logPrefetchFailure("sources", sources.reason);
     }

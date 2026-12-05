@@ -83,6 +83,25 @@ export const BackupRunKindSchema = z.enum(["FULL", "ON_DEMAND", "OTHER"]);
 export type BackupRunKind = z.infer<typeof BackupRunKindSchema>;
 export const BACKUP_RUN_KINDS: readonly BackupRunKind[] = BackupRunKindSchema.options;
 
+/** The directions the server sorts a list in. */
+export const BackupSortDirectionSchema = z.enum(["asc", "desc"]);
+export type BackupSortDirection = z.infer<typeof BackupSortDirectionSchema>;
+
+/** The `sortBy` values the source list accepts; any other value sorts by name. */
+export const BackupSourceSortBySchema = z.enum([
+  "name",
+  "status",
+  "lastBackupAt",
+  "lastSyncedAt",
+  "retentionDays",
+  "createdAt",
+]);
+export type BackupSourceSortBy = z.infer<typeof BackupSourceSortBySchema>;
+
+/** The `sortBy` values the run list accepts; any other value sorts newest first. */
+export const BackupRunSortBySchema = z.enum(["completedAt", "kind", "externalName", "syncedAt"]);
+export type BackupRunSortBy = z.infer<typeof BackupRunSortBySchema>;
+
 /** Status of an Azure connection; only a CONNECTED one can hold a backup source. */
 export const AzureConnectionStatusSchema = z.enum(["PENDING", "CONNECTED", "FAILING"]);
 export type AzureConnectionStatus = z.infer<typeof AzureConnectionStatusSchema>;
@@ -96,8 +115,13 @@ export const backupSourceRequestSchema = z.object({
   name: z.string().max(BACKUP_SOURCE_NAME_MAX_LENGTH).optional(),
 });
 
-/** Query of the source list; a missing filter does not narrow it. */
+/**
+ * Query of the source list, which is not paged. The server sorts it; a
+ * missing filter does not narrow it.
+ */
 export const backupSourceListParamsSchema = z.object({
+  sortBy: z.string(),
+  sortDirection: BackupSortDirectionSchema,
   search: z.string().optional(),
   status: BackupSourceStatusSchema.optional(),
   connectionId: z.string().optional(),
@@ -105,12 +129,15 @@ export const backupSourceListParamsSchema = z.object({
 });
 
 /**
- * Query of the run list, newest first. `page` is 1-based; `amount` is the
- * page size, as on every list that extends the server's `QueryRequest`.
+ * Query of the run list. `page` is 1-based; `amount` is the page size, and
+ * the server sorts by `sortBy` and `sortDirection`, as on every list that
+ * extends the server's `QueryRequest`.
  */
 export const backupRunListParamsSchema = z.object({
   page: z.number().int().min(1),
   amount: z.number().int().min(1).max(50),
+  sortBy: z.string(),
+  sortDirection: BackupSortDirectionSchema,
   sourceId: z.string().optional(),
   kind: BackupRunKindSchema.optional(),
   completedFrom: instantSchema.optional(),

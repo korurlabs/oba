@@ -20,14 +20,22 @@ import { isOrganizationAdmin } from "@/features/updates/lib/organization-admin";
 import { useBackupRuns, useBackupSources, useSyncBackupSource } from "../hooks/use-backups";
 import {
   DEFAULT_BACKUP_RUN_FILTERS,
+  DEFAULT_BACKUP_RUN_SORT_BY,
+  DEFAULT_BACKUP_RUN_SORT_DIRECTION,
   toBackupRunListParams,
   type BackupRunFilters,
 } from "../lib/backup-run-params";
+import {
+  DEFAULT_BACKUP_SOURCE_SORT,
+  toBackupSourceListParams,
+  type BackupSourceSort,
+} from "../lib/backup-source-params";
 import {
   BACKUP_RUN_KINDS,
   BACKUP_RUN_PAGE_SIZE_OPTIONS,
   BackupRunKindSchema,
   type BackupRun,
+  type BackupSortDirection,
   type BackupSource,
 } from "../schemas";
 import { BackupRunTable } from "./backup-run-table";
@@ -40,10 +48,11 @@ const ALL = "__all__";
 
 /**
  * Backup Runs: the organization's backup sources with their health, and the
- * backups Azure took of them, newest first. Every member reads it; only an
- * OWNER or ADMIN of the default organization adds, syncs and deletes
- * sources, which the server enforces as well. Clicking a source filters the
- * runs to it.
+ * backups Azure took of them, newest first unless the reader sorts
+ * otherwise. Both lists are sorted by the server, from the sort the page
+ * holds. Every member reads it; only an OWNER or ADMIN of the default
+ * organization adds, syncs and deletes sources, which the server enforces as
+ * well. Clicking a source filters the runs to it.
  */
 export function BackupOverview() {
   const t = useTranslations("backupRuns");
@@ -52,7 +61,15 @@ export function BackupOverview() {
   const me = meResponse?.data;
   const canManage = isOrganizationAdmin(me, me?.defaultOrganizationId);
 
-  const sourcesQuery = useBackupSources();
+  const [sourceSort, setSourceSort] = useState<BackupSourceSort>(DEFAULT_BACKUP_SOURCE_SORT);
+  const handleSourceSortChange = useCallback(
+    (sortBy: string | null, sortDirection: BackupSortDirection | null) =>
+      setSourceSort(
+        sortBy && sortDirection ? { sortBy, sortDirection } : DEFAULT_BACKUP_SOURCE_SORT
+      ),
+    []
+  );
+  const sourcesQuery = useBackupSources(toBackupSourceListParams(sourceSort));
   const sources = useMemo((): BackupSource[] => sourcesQuery.data?.data ?? [], [sourcesQuery.data]);
   const sourceNames = useMemo(
     () => new Map(sources.map((source) => [source.id, source.name])),
@@ -74,6 +91,20 @@ export function BackupOverview() {
   useEffect(() => {
     if (totalPages > 0 && filters.page > totalPages) updateFilters({ page: totalPages });
   }, [filters.page, totalPages, updateFilters]);
+
+  const handleRunSortChange = useCallback(
+    (sortBy: string | null, sortDirection: BackupSortDirection | null) =>
+      updateFilters(
+        sortBy && sortDirection
+          ? { sortBy, sortDirection, page: 1 }
+          : {
+              sortBy: DEFAULT_BACKUP_RUN_SORT_BY,
+              sortDirection: DEFAULT_BACKUP_RUN_SORT_DIRECTION,
+              page: 1,
+            }
+      ),
+    [updateFilters]
+  );
 
   const { mutateAsync: syncSource } = useSyncBackupSource();
   const [syncingIds, setSyncingIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -190,6 +221,9 @@ export function BackupOverview() {
         canManage={canManage}
         syncingIds={syncingIds}
         selectedSourceId={filters.sourceId}
+        sortBy={sourceSort.sortBy}
+        sortDirection={sourceSort.sortDirection}
+        onSortChange={handleSourceSortChange}
         emptyMessage={sourcesEmpty}
         onSelect={handleSelectSource}
         onSync={handleSync}
@@ -269,6 +303,9 @@ export function BackupOverview() {
             sourceNames={sourceNames}
             isLoading={runsQuery.isPending}
             pagination={pagination}
+            sortBy={filters.sortBy}
+            sortDirection={filters.sortDirection}
+            onSortChange={handleRunSortChange}
             emptyMessage={runsEmpty}
           />
         )}

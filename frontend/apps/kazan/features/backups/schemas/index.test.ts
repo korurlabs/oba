@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   POSTGRES_FLEXIBLE_RESOURCE_ID_PATTERN,
+  backupRunListParamsSchema,
   backupRunSchema,
+  backupSourceListParamsSchema,
   backupSourceSchema,
   createBackupSourceFormSchema,
   subscriptionIdOf,
@@ -124,5 +126,25 @@ describe("response schemas", () => {
     };
     expect(backupRunSchema.safeParse(run).success).toBe(true);
     expect(backupRunSchema.safeParse({ ...run, kind: "INCREMENTAL" }).success).toBe(false);
+  });
+});
+
+describe("list params", () => {
+  test("the run list takes a sort with asc or desc only", () => {
+    const base = { page: 1, amount: 25, sortBy: "completedAt", sortDirection: "desc" };
+    expect(backupRunListParamsSchema.safeParse(base).success).toBe(true);
+    expect(backupRunListParamsSchema.safeParse({ ...base, sortDirection: "up" }).success).toBe(
+      false
+    );
+    expect(backupRunListParamsSchema.safeParse({ page: 1, amount: 25 }).success).toBe(false);
+  });
+
+  test("the source list takes a sort with asc or desc only", () => {
+    const base = { sortBy: "name", sortDirection: "asc" };
+    expect(backupSourceListParamsSchema.safeParse(base).success).toBe(true);
+    expect(backupSourceListParamsSchema.safeParse({ ...base, sortDirection: "up" }).success).toBe(
+      false
+    );
+    expect(backupSourceListParamsSchema.safeParse({}).success).toBe(false);
   });
 });

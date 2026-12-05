@@ -20,6 +20,8 @@ public final class BackupRunConstant {
     public static final String FIELD_SOURCE_ID = "sourceId";
     public static final String FIELD_KIND = "kind";
     public static final String FIELD_COMPLETED_AT = "completedAt";
+    public static final String FIELD_EXTERNAL_NAME = "externalName";
+    public static final String FIELD_SYNCED_AT = "syncedAt";
 
     // --- Azure backup types ---
 

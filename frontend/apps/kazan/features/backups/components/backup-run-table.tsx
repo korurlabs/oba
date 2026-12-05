@@ -5,7 +5,8 @@ import { useTranslations } from "next-intl";
 import type { ColumnDef } from "@tanstack/react-table";
 import { SenseyTable, type SenseyTablePaginationConfig } from "@oba/shared/components/sensey-table";
 import { useDateFormat } from "@oba/shared/i18n/use-date-format";
-import type { BackupRun } from "../schemas";
+import { useServerSorting, type BackupSortChangeHandler } from "../hooks/use-server-sorting";
+import type { BackupRun, BackupSortDirection } from "../schemas";
 
 interface BackupRunTableProps {
   runs: BackupRun[];
@@ -13,27 +14,39 @@ interface BackupRunTableProps {
   sourceNames: ReadonlyMap<string, string>;
   isLoading: boolean;
   pagination: SenseyTablePaginationConfig;
+  sortBy: string;
+  sortDirection: BackupSortDirection;
+  /** A null column restores the default order, newest first. */
+  onSortChange: BackupSortChangeHandler;
   emptyMessage: ReactNode;
 }
 
-/** One page of backup runs, newest first, with the pager below. */
+/**
+ * One page of backup runs with the pager below. A column's id is the
+ * server's `sortBy` value, so a header click sorts the whole list on the
+ * server, not only the page in view; the source column has no server sort.
+ */
 export function BackupRunTable({
   runs,
   sourceNames,
   isLoading,
   pagination,
+  sortBy,
+  sortDirection,
+  onSortChange,
   emptyMessage,
 }: BackupRunTableProps) {
   const t = useTranslations("backupRuns");
   const dates = useDateFormat();
+  const { sorting, onSortingChange } = useServerSorting(sortBy, sortDirection, onSortChange);
 
   const columns = useMemo<ColumnDef<BackupRun, unknown>[]>(
     () => [
       {
         id: "completedAt",
+        accessorKey: "completedAt",
         header: t("runs.columns.completedAt"),
         size: 170,
-        enableSorting: false,
         cell: ({ row }) => (
           <span className="text-foreground font-mono text-xs whitespace-nowrap tabular-nums">
             {dates.formatDateTime(row.original.completedAt)}
@@ -53,18 +66,18 @@ export function BackupRunTable({
       },
       {
         id: "kind",
+        accessorKey: "kind",
         header: t("runs.columns.kind"),
         size: 120,
-        enableSorting: false,
         cell: ({ row }) => (
           <span className="kazan-grid-chip">{t(`kinds.${row.original.kind}`)}</span>
         ),
       },
       {
         id: "externalName",
+        accessorKey: "externalName",
         header: t("runs.columns.name"),
         meta: { flex: true },
-        enableSorting: false,
         cell: ({ row }) => (
           <span
             className="text-muted-foreground block truncate font-mono text-xs"
@@ -83,6 +96,8 @@ export function BackupRunTable({
       columns={columns}
       data={runs}
       pagination={pagination}
+      sorting={sorting}
+      onSortingChange={onSortingChange}
       isLoading={isLoading}
       emptyMessage={emptyMessage}
       virtualized={false}

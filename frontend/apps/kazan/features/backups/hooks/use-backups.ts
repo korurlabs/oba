@@ -20,7 +20,7 @@ import {
 } from "../api";
 import { backupErrorKey, isBackupSourceNotFound } from "../lib/backup-errors";
 import { backupStatusTone } from "../lib/backup-status";
-import type { BackupRunListParams, BackupSourceRequest } from "../schemas";
+import type { BackupRunListParams, BackupSourceListParams, BackupSourceRequest } from "../schemas";
 import { BACKUP_KEYS } from "./query-keys";
 
 export { BACKUP_KEYS };
@@ -31,18 +31,23 @@ export function useBackupOrganizationId(): string | undefined {
   return meResponse?.data?.defaultOrganizationId ?? undefined;
 }
 
-export function useBackupSources() {
+/**
+ * The organization's backup sources in the order the server sorted them.
+ * While another sort loads, the previous list stays on screen.
+ */
+export function useBackupSources(params: BackupSourceListParams) {
   const orgId = useBackupOrganizationId();
   return useQuery({
-    queryKey: BACKUP_KEYS.sources(orgId ?? ""),
-    queryFn: () => listBackupSources(),
+    queryKey: BACKUP_KEYS.sources(orgId ?? "", params),
+    queryFn: () => listBackupSources(params),
     enabled: !!orgId,
+    placeholderData: keepPreviousData,
   });
 }
 
 /**
- * One page of backup runs. While the next page or filter loads, the previous
- * page stays on screen instead of a blank table.
+ * One page of backup runs. While the next page, filter or sort loads, the
+ * previous page stays on screen instead of a blank table.
  */
 export function useBackupRuns(params: BackupRunListParams) {
   const orgId = useBackupOrganizationId();

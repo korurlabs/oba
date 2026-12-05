@@ -16,6 +16,7 @@ public final class BackupSourceConstant {
     /**
      * Field name constants of the entity, used by the list query, its sort and the error values.
      */
+    public static final String FIELD_ID = "id";
     public static final String FIELD_SOURCE_ID = "sourceId";
     public static final String FIELD_ORGANIZATION_ID = "organizationId";
     public static final String FIELD_CONNECTION_ID = "connectionId";
@@ -25,6 +26,10 @@ public final class BackupSourceConstant {
     public static final String FIELD_STATUS = "status";
     public static final String FIELD_NAME = "name";
     public static final String FIELD_SERVER_NAME = "serverName";
+    public static final String FIELD_RETENTION_DAYS = "retentionDays";
+    public static final String FIELD_LAST_BACKUP_AT = "lastBackupAt";
+    public static final String FIELD_LAST_SYNCED_AT = "lastSyncedAt";
+    public static final String FIELD_CREATED_AT = "createdAt";
 
     // --- Limits ---
 

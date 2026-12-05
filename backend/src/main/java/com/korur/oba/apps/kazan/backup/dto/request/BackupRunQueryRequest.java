@@ -20,8 +20,8 @@ import com.korur.oba.dojo.dto.QueryRequest;
 /**
  * Query parameters for the backup run list of an organization.
  *
- * The list is always newest first, by completion time; sortBy and sortDirection are not offered
- * and are ignored.
+ * Extends QueryRequest for page, amount, sortBy and sortDirection. sortBy takes completedAt, kind,
+ * externalName or syncedAt; any other value, or none, sorts newest first by completion time.
  */
 @Getter
 @Setter

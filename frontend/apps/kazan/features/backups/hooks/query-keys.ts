@@ -1,4 +1,4 @@
-import type { BackupRunListParams } from "../schemas";
+import type { BackupRunListParams, BackupSourceListParams } from "../schemas";
 
 /*
  * Query keys of the Backup Runs page. Kept out of the "use client" hook file
@@ -14,7 +14,8 @@ import type { BackupRunListParams } from "../schemas";
  */
 export const BACKUP_KEYS = {
   all: (orgId: string) => ["backups", orgId] as const,
-  sources: (orgId: string) => [...BACKUP_KEYS.all(orgId), "sources"] as const,
+  sources: (orgId: string, params: BackupSourceListParams) =>
+    [...BACKUP_KEYS.all(orgId), "sources", params] as const,
   runs: (orgId: string, params: BackupRunListParams) =>
     [...BACKUP_KEYS.all(orgId), "runs", params] as const,
   /** The Azure connections the add dialog offers; admins only. */
