@@ -42,7 +42,7 @@ const (
 )
 
 // Lesson is one row of the lessons of a checkout: its repository's plus the organization-wide
-// ones. Repository is nil for an organization-wide lesson. Only a search carries Body, and only
+// ones. Repository is nil for an organization-wide lesson. Only a searched list carries Body, and only
 // a list with a since time sets Changed.
 type Lesson struct {
 	ID         string  `json:"id"`
@@ -179,11 +179,12 @@ func (c *Client) lessonPages(ctx context.Context, remoteURL, etag, since string)
 }
 
 // SearchLessons finds the lessons of the checkout whose title or text holds search (at most 200
-// characters, case ignored), newest first, at most 100, with their text.
+// characters, case ignored), newest first, at most LessonsPageSize, with their text. It reads the
+// first page of the list with search: a searched page carries no ETag and is never stored.
 func (c *Client) SearchLessons(ctx context.Context, remoteURL, search string) ([]Lesson, error) {
-	query := url.Values{"remoteUrl": {remoteURL}, "search": {search}}
+	query := url.Values{"remoteUrl": {remoteURL}, "search": {search}, "amount": {strconv.Itoa(LessonsPageSize)}}
 	var lessons []Lesson
-	return lessons, c.doJSON(ctx, http.MethodGet, lessonsPath+"/search?"+query.Encode(), nil, &lessons)
+	return lessons, c.doJSON(ctx, http.MethodGet, lessonsPath+"?"+query.Encode(), nil, &lessons)
 }
 
 // LessonByID reads a whole lesson of the token's organization.

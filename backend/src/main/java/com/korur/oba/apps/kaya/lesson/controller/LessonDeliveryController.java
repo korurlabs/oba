@@ -39,10 +39,8 @@ import com.korur.oba.apps.kaya.lesson.constant.controller.LessonControllerRespon
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
-import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliverySearchRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryCreatedResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
-import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliverySearchResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryBulkhead;
 import com.korur.oba.apps.kaya.lesson.service.LessonQueryService;
@@ -91,7 +89,9 @@ public class LessonDeliveryController {
                     + "back in If-None-Match with page 1 to get 304 while nothing changed, and as etag with every later "
                     + "page to get 409 KAY_VAL_017 once the lessons changed after page 1. A request without page gets "
                     + "page 1 under an ETag of the unpaged form v2u-, which matches no paged request; a request with "
-                    + "page gets the paged form v2-, the only form etag accepts")
+                    + "page gets the paged form v2-, the only form etag accepts. search keeps the lessons whose title or "
+                    + "text holds it, partial and case ignored, and gives each its body; a searched answer carries no "
+                    + "ETag, never answers 304 and needs no etag on later pages")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "One page of the lessons, possibly empty"),
             @ApiResponse(responseCode = "304", description = "If-None-Match matches the current ETag; no body"),
@@ -103,10 +103,10 @@ public class LessonDeliveryController {
             @ApiResponse(responseCode = "409", description = "KAY_VAL_017: etag no longer names the lessons; read them "
                     + "again from page 1"),
             @ApiResponse(responseCode = "422", description = "KAY_VAL_002: repository archived; GEN_VAL_001: remoteUrl "
-                    + "missing or too long, since unreadable, page or amount out of range, etag malformed or missing "
-                    + "from page 2 on"),
-            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 600 lesson reads (pages, 304s "
-                    + "and searches) of the token in a minute (errorValues.limit 600, errorValues.policy "
+                    + "missing or too long, search too long, since unreadable, page or amount out of range, etag "
+                    + "malformed or missing from page 2 on without search"),
+            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 600 lesson reads (pages "
+                    + "and 304s) of the token in a minute (errorValues.limit 600, errorValues.policy "
                     + "token-reads-per-minute), more than 1200 of its user, all tokens and the web app together (errorValues.limit "
                     + "1200, errorValues.policy user-reads-per-minute), more than 3000 of its organization, all tokens "
                     + "and the web app together (errorValues.limit 3000, errorValues.policy organization-reads-per-minute), or lesson reads already running on this instance, 2 of its user in "
@@ -132,7 +132,8 @@ public class LessonDeliveryController {
                 () -> lessonQueryService.listForCheckout(principal, request));
         // checkNotModified sets the ETag header and, on a match, the 304 status; a null return
         // then sends no body.
-        if (webRequest.checkNotModified(delivery.etag())) {
+        // A searched list has no ETag, so it is never answered 304.
+        if (delivery.etag() != null && webRequest.checkNotModified(delivery.etag())) {
             loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, LessonControllerLogConstant.DELIVERY_NOT_MODIFIED,
                     principal.machineId());
             return null;
@@ -175,45 +176,6 @@ public class LessonDeliveryController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, LessonControllerLogConstant.DELIVERY_CREATE_COMPLETED,
                 response.id(), principal.machineId());
         return ResponseUtil.created(LessonControllerResponseConstant.RESPONSE_LESSON_CREATED, response);
-    }
-
-    @GetMapping("/search")
-    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
-    @Operation(summary = "Search the lessons of a checkout",
-            description = "Bearer machine token. The lessons of the same scope as the list whose title or text holds the "
-                    + "search, case ignored, with their text; newest first, at most 100")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "The matching lessons, possibly none"),
-            @ApiResponse(responseCode = "401", description = "KAY_SEC_003: token refused"),
-            @ApiResponse(responseCode = "403", description = "GEN_SEC_002, ORG_SEC_001 or ORG_SEC_005: the user no "
-                    + "longer acts in the organization; ORG_SEC_003: the user is a GUEST; APP_SEC_001: the user has no Kaya "
-                    + "access"),
-            @ApiResponse(responseCode = "422", description = "KAY_VAL_002: repository archived; GEN_VAL_001: remoteUrl "
-                    + "or search missing or too long"),
-            @ApiResponse(responseCode = "429", description = "KAY_SEC_004: more than 600 lesson reads (pages, 304s "
-                    + "and searches) of the token in a minute (errorValues.limit 600, errorValues.policy "
-                    + "token-reads-per-minute), more than 1200 of its user, all tokens and the web app together (errorValues.limit "
-                    + "1200, errorValues.policy user-reads-per-minute), more than 3000 of its organization, all tokens "
-                    + "and the web app together (errorValues.limit 3000, errorValues.policy organization-reads-per-minute), or lesson reads already running on this instance, 2 of its user in "
-                    + "all their organizations together (errorValues.limit 2, errorValues.policy user-reads-at-once) "
-                    + "or 3 of its organization (errorValues.limit 3, errorValues.policy organization-reads-at-once); "
-                    + "Retry-After gives the seconds until the budget's window ends, or 1 for reads that run at once"),
-            @ApiResponse(responseCode = "500", description = "Internal server error"),
-            @ApiResponse(responseCode = "503", description = "GEN_UPS_004: the read ran past its time limit of 5 "
-                    + "seconds, with Retry-After 5; GEN_UPS_005: this instance already runs 4 lesson reads, with "
-                    + "Retry-After 1; try again later")
-    })
-    public ResponseEntity<CustomResponse<List<LessonDeliverySearchResponse>>> searchLessons(
-            @Parameter(hidden = true) @AuthenticationPrincipal MachinePrincipal principal,
-            @Valid @ModelAttribute @ParameterObject LessonDeliverySearchRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, LessonControllerLogConstant.DELIVERY_SEARCH_REQUEST,
-                principal.machineId());
-        lessonQueryService.admitSearchForCheckout(principal);
-        List<LessonDeliverySearchResponse> response = lessonDeliveryBulkhead.run(principal,
-                () -> lessonQueryService.searchForCheckout(principal, request.getRemoteUrl(), request.getSearch()));
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, LessonControllerLogConstant.DELIVERY_SEARCH_COMPLETED,
-                response.size(), principal.machineId());
-        return ResponseUtil.ok(LessonControllerResponseConstant.RESPONSE_LESSONS_RETRIEVED, response);
     }
 
     @GetMapping("/{lessonId}")

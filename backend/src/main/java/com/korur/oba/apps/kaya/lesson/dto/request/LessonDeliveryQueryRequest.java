@@ -29,6 +29,10 @@ import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
  *
  * page stays null when the request names none. Such a request reads page 1, but its answer holds
  * only the newest lessons, so it carries an ETag of its own form, which no paged request matches.
+ *
+ * search narrows the list to the lessons whose title or text holds it, and gives each its text. A
+ * searched answer carries no ETag and never answers 304, so it is never stored in place of the list;
+ * its later pages need no etag.
  */
 @Schema(description = "The checkout, when it last looked, and the page of its lessons")
 @Getter
@@ -46,6 +50,12 @@ public class LessonDeliveryQueryRequest {
             example = "2026-10-25T09:00:00Z")
     private String since;
 
+    @Schema(description = "Keeps the lessons whose title or text holds it, partial and case ignored, and gives each "
+            + "its text; at most 200 characters. Null or blank means no search. A searched answer carries no ETag",
+            nullable = true, example = "migration")
+    @Size(max = LessonConstant.SEARCH_MAX_LENGTH, message = LessonConstant.SEARCH_SIZE_MESSAGE)
+    private String search;
+
     @Schema(description = "Page number (1-based). Without it the answer is page 1 under an ETag of its own form, "
             + "which only a request without page matches", example = "1", nullable = true)
     @Min(value = 1, message = CommonConstant.PAGE_MIN_MESSAGE)
@@ -58,7 +68,7 @@ public class LessonDeliveryQueryRequest {
 
     @Schema(description = "The ETag header of page 1 as received, quoted and possibly weak (W/\"v2-...\", as a "
             + "compressing proxy sends it), or its bare value; required from page 2 on. A weak ETag is compared by its "
-            + "value. A set that changed since page 1 answers 409 KAY_VAL_017", nullable = true,
+            + "value. A set that changed since page 1 answers 409 KAY_VAL_017. Not required with search", nullable = true,
             example = "\"v2-9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\"")
     @Pattern(regexp = LessonConstant.ETAG_PATTERN, message = LessonConstant.ETAG_INVALID_MESSAGE)
     private String etag;
