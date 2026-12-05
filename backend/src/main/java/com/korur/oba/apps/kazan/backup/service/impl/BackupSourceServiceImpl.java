@@ -28,6 +28,7 @@ import com.korur.oba.apps.kazan.backup.constant.BackupSourceExceptionLogConstant
 import com.korur.oba.apps.kazan.backup.dto.request.BackupSourceRequest;
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.entity.BackupSource;
+import com.korur.oba.apps.kazan.backup.enums.BackupRunKind;
 import com.korur.oba.apps.kazan.backup.enums.BackupSourceStatus;
 import com.korur.oba.apps.kazan.backup.mapper.BackupRunMapper;
 import com.korur.oba.apps.kazan.backup.mapper.BackupSourceMapper;
@@ -155,16 +156,23 @@ public class BackupSourceServiceImpl implements BackupSourceService {
     /**
      * The runs to insert for the backups Azure lists: those whose name the source has not stored,
      * each name once. A backup without a name or a completion time cannot be stored and is left
-     * out.
+     * out, and so is one whose backup type Azure does not document, which is logged.
      */
     private List<BackupRun> newRuns(BackupSource source, List<AzurePostgresBackupPayload> backups, Instant now) {
         Set<String> knownNames = new HashSet<>(runRepository.findExternalNamesBySourceId(source.getId()));
         List<BackupRun> runs = new ArrayList<>();
         for (AzurePostgresBackupPayload backup : backups) {
-            if (backup.name() == null || backup.completedAt() == null || !knownNames.add(backup.name())) {
+            if (backup.name() == null || backup.completedAt() == null || knownNames.contains(backup.name())) {
                 continue;
             }
-            runs.add(runMapper.toEntity(backup, source.getOrganizationId(), source.getId(), now));
+            Optional<BackupRunKind> kind = BackupRunKind.fromAzureBackupType(backup.backupType());
+            if (kind.isEmpty()) {
+                loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, SYNC_BACKUP_TYPE_UNKNOWN, source.getId(),
+                        backup.name(), backup.backupType());
+                continue;
+            }
+            knownNames.add(backup.name());
+            runs.add(runMapper.toEntity(backup, kind.get(), source.getOrganizationId(), source.getId(), now));
         }
         return runs;
     }

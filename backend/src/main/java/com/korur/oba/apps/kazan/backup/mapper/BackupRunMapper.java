@@ -27,6 +27,7 @@ public interface BackupRunMapper {
      * Builds a new run from a backup Azure reports.
      *
      * @param backup         the backup as Azure reports it
+     * @param kind           the kind of the backup, from its Azure backup type
      * @param organizationId the organization of the source
      * @param sourceId       the source
      * @param syncedAt       when this sync saw the backup
@@ -40,8 +41,9 @@ public interface BackupRunMapper {
     @Mapping(target = "syncedAt", source = "syncedAt")
     @Mapping(target = "externalName", source = "backup.name")
     @Mapping(target = "completedAt", source = "backup.completedAt")
-    @Mapping(target = "kind", source = "backup.backupType")
-    BackupRun toEntity(AzurePostgresBackupPayload backup, UUID organizationId, UUID sourceId, Instant syncedAt);
+    @Mapping(target = "kind", source = "kind")
+    BackupRun toEntity(AzurePostgresBackupPayload backup, BackupRunKind kind, UUID organizationId, UUID sourceId,
+                       Instant syncedAt);
 
     /**
      * Maps a run to its response.
@@ -51,13 +53,4 @@ public interface BackupRunMapper {
      */
     BackupRunResponse toResponse(BackupRun run);
 
-    /**
-     * The kind of an Azure backup type.
-     *
-     * @param backupType the backup type Azure reports
-     * @return the kind
-     */
-    default BackupRunKind toKind(String backupType) {
-        return BackupRunKind.fromAzureBackupType(backupType);
-    }
 }

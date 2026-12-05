@@ -38,7 +38,7 @@ CREATE TYPE kazan_backup_system_enum AS ENUM ('AZURE_POSTGRESQL_FLEXIBLE');
 
 CREATE TYPE kazan_backup_source_status_enum AS ENUM ('PENDING', 'HEALTHY', 'STALE', 'FAILING');
 
-CREATE TYPE kazan_backup_run_kind_enum AS ENUM ('FULL', 'ON_DEMAND', 'OTHER');
+CREATE TYPE kazan_backup_run_kind_enum AS ENUM ('FULL', 'ON_DEMAND');
 
 -- =====================================================
 -- 2. Create tables

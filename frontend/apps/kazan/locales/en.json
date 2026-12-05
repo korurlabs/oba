@@ -1548,8 +1548,7 @@
     },
     "kinds": {
       "FULL": "Full",
-      "ON_DEMAND": "On demand",
-      "OTHER": "Other"
+      "ON_DEMAND": "On demand"
     },
     "sources": {
       "title": "Sources",

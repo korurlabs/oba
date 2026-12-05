@@ -158,7 +158,9 @@ class BackupSourceServiceImplUnitTest {
                     backup("new", "Customer On-Demand", newest),
                     backup("new", "Customer On-Demand", newest),
                     backup(null, "Full", newest),
-                    backup("no-time", "Full", null)));
+                    backup("no-time", "Full", null),
+                    backup("undocumented", "Incremental", newest),
+                    backup("no-type", null, newest)));
 
             ArgumentCaptor<List<BackupRun>> saved = ArgumentCaptor.forClass(List.class);
             verify(runRepository).saveAllAndFlush(saved.capture());

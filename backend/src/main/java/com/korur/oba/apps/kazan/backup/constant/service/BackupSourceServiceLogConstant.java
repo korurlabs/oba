@@ -17,4 +17,6 @@ public final class BackupSourceServiceLogConstant {
     public static final String SYNC_FAILURE_RECORDED = "Backup source sync failure recorded: id={}, errorCode={}";
     public static final String SYNC_RECORD_SKIPPED_SOURCE_GONE = "Backup source sync not recorded, the source is "
             + "gone: id={}";
+    public static final String SYNC_BACKUP_TYPE_UNKNOWN = "Backup left out, Azure reports a backup type it does "
+            + "not document: id={}, backup={}, backupType={}";
 }

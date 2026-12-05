@@ -26,7 +26,7 @@ public final class BackupRunConstant {
     // --- Azure backup types ---
 
     /**
-     * Backup type Azure reports for a scheduled full backup.
+     * Backup type Azure reports for a backup it took by itself, as part of the automatic backups.
      */
     public static final String AZURE_BACKUP_TYPE_FULL = "Full";
 

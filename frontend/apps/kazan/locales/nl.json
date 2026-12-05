@@ -1548,8 +1548,7 @@
     },
     "kinds": {
       "FULL": "Volledig",
-      "ON_DEMAND": "Op aanvraag",
-      "OTHER": "Overig"
+      "ON_DEMAND": "Op aanvraag"
     },
     "sources": {
       "title": "Bronnen",

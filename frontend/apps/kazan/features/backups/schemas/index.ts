@@ -80,7 +80,7 @@ export const BackupSourceStatus = BackupSourceStatusSchema.enum;
 export const BACKUP_SOURCE_STATUSES: readonly BackupSourceStatus[] =
   BackupSourceStatusSchema.options;
 
-export const BackupRunKindSchema = z.enum(["FULL", "ON_DEMAND", "OTHER"]);
+export const BackupRunKindSchema = z.enum(["FULL", "ON_DEMAND"]);
 export type BackupRunKind = z.infer<typeof BackupRunKindSchema>;
 export const BACKUP_RUN_KINDS: readonly BackupRunKind[] = BackupRunKindSchema.options;
 

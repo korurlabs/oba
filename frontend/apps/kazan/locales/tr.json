@@ -1548,8 +1548,7 @@
     },
     "kinds": {
       "FULL": "Tam",
-      "ON_DEMAND": "İsteğe bağlı",
-      "OTHER": "Diğer"
+      "ON_DEMAND": "İsteğe bağlı"
     },
     "sources": {
       "title": "Kaynaklar",
