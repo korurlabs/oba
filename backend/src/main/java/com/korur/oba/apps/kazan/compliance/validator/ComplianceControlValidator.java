@@ -23,7 +23,8 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Validator for control lookups and the one-name-per-organization rule.
+ * Validator for control lookups by ID and by key, and the one-name-per-organization
+ * rule.
  */
 @Component
 @RequiredArgsConstructor
@@ -50,6 +51,27 @@ public class ComplianceControlValidator {
                             ComplianceControlExceptionLogConstant.CONTROL_NOT_FOUND, controlId, organizationId);
                     return new NotFoundException(ExceptionDomainKazanError.NOT_CONTROL_FOUND,
                             Map.of(ComplianceControlConstant.FIELD_CONTROL_ID, controlId));
+                });
+    }
+
+    /**
+     * Ensures the organization has a control with the key and returns it. Keys are
+     * stored in upper case, so the caller upper-cases the key first. A control of
+     * another organization is a missing one, so neither its existence nor its key
+     * leaks.
+     *
+     * @param organizationId organization of the request
+     * @param key            the key in upper case, such as KCTL-23
+     * @return the control
+     * @throws NotFoundException if the organization has no control with the key
+     */
+    public ComplianceControl ensureControlExistsByKey(UUID organizationId, String key) {
+        return controlRepository.findByKeyAndOrganizationId(key, organizationId)
+                .orElseThrow(() -> {
+                    loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
+                            ComplianceControlExceptionLogConstant.CONTROL_KEY_NOT_FOUND, key, organizationId);
+                    return new NotFoundException(ExceptionDomainKazanError.NOT_CONTROL_FOUND,
+                            Map.of(ComplianceControlConstant.FIELD_KEY, key));
                 });
     }
 

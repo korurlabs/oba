@@ -11,7 +11,6 @@ public final class ComplianceControlConstant {
         // Private constructor to prevent instantiation
     }
 
-
     /**
      * Field name constant for the control ID.
      */
@@ -21,6 +20,17 @@ public final class ComplianceControlConstant {
      * Field name constant for the control name.
      */
     public static final String FIELD_NAME = "name";
+
+    /**
+     * Field name constant for the control key.
+     */
+    public static final String FIELD_KEY = "key";
+
+    /**
+     * Format of a key: the prefix in force at creation, a hyphen and the number
+     * without padding, so the first key is KCTL-1 and the hundredth KCTL-100.
+     */
+    public static final String KEY_FORMAT = "%s-%d";
 
     /**
      * Unique constraint on organization and name, which backs the name check

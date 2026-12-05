@@ -13,6 +13,9 @@ public final class ComplianceControlControllerLogConstant {
     public static final String CONTROL_LIST_REQUEST = "Received request to list controls";
     public static final String CONTROL_LIST_COMPLETED = "List controls request completed";
 
+    public static final String CONTROL_GET_BY_KEY_REQUEST = "Received request to get control by key";
+    public static final String CONTROL_GET_BY_KEY_COMPLETED = "Get control by key request completed";
+
     public static final String CONTROL_CREATE_REQUEST = "Received request to create control";
     public static final String CONTROL_CREATE_COMPLETED = "Create control request completed";
 

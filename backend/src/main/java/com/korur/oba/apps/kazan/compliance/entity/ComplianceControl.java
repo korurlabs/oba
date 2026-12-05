@@ -27,13 +27,20 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
- * Entity representing one security control of an organization.
+ * Entity representing one security control of an organization, known by a key
+ * such as KCTL-23.
  *
  * Weight, category and outcome feed the organization's {@link ComplianceScore};
  * the status is workflow only and never enters the score. The name is unique
  * within the organization, which a unique constraint enforces. A deleted control
  * has no history worth keeping, so rows are deleted outright: the score
  * history in {@link ComplianceScoreSnapshot} keeps no link to a control.
+ *
+ * The number comes from the organization's counter in {@link ComplianceSetting},
+ * and the key is the prefix in force at creation plus that number, so a later
+ * prefix change leaves existing keys as they are. Number and key are unique within
+ * the organization, and the counter only goes up, so a deleted control's number is
+ * never handed out again.
  */
 @Entity
 @Table(name = "compliance_controls", schema = "kazan")
@@ -52,6 +59,18 @@ public class ComplianceControl extends BaseEntity {
      */
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
+
+    /**
+     * Number within the organization, from 1, taken from the organization's counter.
+     */
+    @Column(name = "number", nullable = false, updatable = false)
+    private Integer number;
+
+    /**
+     * Key as prefix, hyphen and number without padding, fixed at creation.
+     */
+    @Column(name = "key", length = 32, nullable = false, updatable = false)
+    private String key;
 
     @Column(name = "name", length = 255, nullable = false)
     private String name;

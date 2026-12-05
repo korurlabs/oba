@@ -79,9 +79,14 @@ class ComplianceScoreRepositoryIT extends ObaIntegrationTest {
         return new TransactionTemplate(transactionManager).execute(status -> action.get());
     }
 
+    // Numbers stay distinct within an organization, as the unique key on (organization_id, number) requires.
+    private int lastNumber;
+
     private ComplianceControl saveControl(String name, ComplianceControlCategory category, int sortOrder, ComplianceControlStatus status) {
-        return controlRepository.saveAndFlush(ComplianceControl.builder().organizationId(organizationId).name(name)
-                .expected("expected").weight(5).sortOrder(sortOrder).category(category).status(status).build());
+        int number = ++lastNumber;
+        return controlRepository.saveAndFlush(ComplianceControl.builder().organizationId(organizationId)
+                .number(number).key("KCTL-" + number).name(name).expected("expected").weight(5).sortOrder(sortOrder)
+                .category(category).status(status).build());
     }
 
     @Test

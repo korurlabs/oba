@@ -16,6 +16,11 @@ public final class ComplianceControlExceptionLogConstant {
     public static final String CONTROL_NOT_FOUND = "Control not found: controlId={}, organizationId={}";
 
     /**
+     * Log message for a key the organization has no control for.
+     */
+    public static final String CONTROL_KEY_NOT_FOUND = "Control not found: key={}, organizationId={}";
+
+    /**
      * Log message for a name another control of the organization already has.
      */
     public static final String CONTROL_NAME_DUPLICATE = "Control name already taken: name={}, organizationId={}";

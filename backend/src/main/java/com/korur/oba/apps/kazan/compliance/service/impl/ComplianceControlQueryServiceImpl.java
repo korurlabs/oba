@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 // 4. Internal
@@ -18,6 +19,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 
 /**
  * Implementation of control read operations.
@@ -32,6 +34,7 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
 
     private final ComplianceControlRepository controlRepository;
     private final ComplianceControlMapper controlMapper;
+    private final ComplianceControlValidator controlValidator;
 
     @Override
     public List<ComplianceControlResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query) {
@@ -40,5 +43,12 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
                 : controlRepository.findByOrganizationIdAndStatusOrderByCategoryAscSortOrderAscNameAsc(
                         organizationId, query.getStatus());
         return controlMapper.toResponses(controls);
+    }
+
+    @Override
+    public ComplianceControlResponse getControlByKey(UUID organizationId, String key) {
+        String storedKey = key.strip().toUpperCase(Locale.ROOT);
+        ComplianceControl control = controlValidator.ensureControlExistsByKey(organizationId, storedKey);
+        return controlMapper.toResponse(control);
     }
 }

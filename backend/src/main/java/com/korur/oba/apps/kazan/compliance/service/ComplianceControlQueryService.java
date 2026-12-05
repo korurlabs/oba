@@ -27,4 +27,13 @@ public interface ComplianceControlQueryService {
      * @return the matching controls
      */
     List<ComplianceControlResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query);
+
+    /**
+     * Returns one control of the organization by its key, case ignored.
+     *
+     * @param organizationId the organization of the request
+     * @param key            the key, such as KCTL-23 or kctl-23
+     * @return the control
+     */
+    ComplianceControlResponse getControlByKey(UUID organizationId, String key);
 }

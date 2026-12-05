@@ -76,9 +76,14 @@ class ComplianceScoreOrganizationIsolationIT extends ObaIntegrationTest {
         jdbc.update("DELETE FROM shrine.organizations WHERE id IN (?, ?)", orgA, orgB);
     }
 
+    // Numbers stay distinct within an organization, as the unique key on (organization_id, number) requires.
+    private int lastNumber;
+
     private ComplianceControl saveControl(UUID organizationId, String name, ComplianceControlStatus status) {
-        return controlRepository.saveAndFlush(ComplianceControl.builder().organizationId(organizationId).name(name)
-                .expected("expected").weight(5).category(ComplianceControlCategory.DEVICES).status(status).build());
+        int number = ++lastNumber;
+        return controlRepository.saveAndFlush(ComplianceControl.builder().organizationId(organizationId)
+                .number(number).key("KCTL-" + number).name(name).expected("expected").weight(5)
+                .category(ComplianceControlCategory.DEVICES).status(status).build());
     }
 
     @Test

@@ -38,6 +38,16 @@ public interface ComplianceControlRepository
     Optional<ComplianceControl> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     /**
+     * Finds a control of the organization by key. Keys are stored in upper case, so
+     * the caller upper-cases the key it was given.
+     *
+     * @param key            the key, upper case, such as KCTL-23
+     * @param organizationId ID of the organization of the request
+     * @return the control, or empty when the organization has no control with the key
+     */
+    Optional<ComplianceControl> findByKeyAndOrganizationId(String key, UUID organizationId);
+
+    /**
      * Finds all controls of the organization in display order: category, sort
      * order, then name.
      *

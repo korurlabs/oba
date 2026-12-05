@@ -10,8 +10,8 @@ public final class ComplianceControlServiceLogConstant {
         // Private constructor to prevent instantiation
     }
 
-    public static final String CONTROL_CREATED = "Control created: id={}, organizationId={}, weight={}, category={}, "
-            + "outcome={}, status={}";
+    public static final String CONTROL_CREATED = "Control created: id={}, organizationId={}, key={}, weight={}, "
+            + "category={}, outcome={}, status={}";
     public static final String CONTROL_UPDATED = "Control updated: id={}, organizationId={}, scoreEvent={}";
     public static final String CONTROL_OUTCOME_SET = "Control outcome set: id={}, organizationId={}, outcome={}, "
             + "status={}, changed={}";
