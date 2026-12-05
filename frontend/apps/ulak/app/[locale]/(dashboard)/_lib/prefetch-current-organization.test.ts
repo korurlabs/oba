@@ -59,6 +59,7 @@ mock.module("@/features/integrations/api", () => ({
 mock.module("@/features/app-settings/api", () => ({
   ...actualAppSettingsApi,
   getKazanSettings: answer("kazanSettings"),
+  getComplianceSettings: answer("complianceSettings"),
 }));
 
 afterAll(() => {
@@ -82,8 +83,12 @@ const SECTION_KEYS: Record<OrganizationSection, readonly (readonly unknown[])[]>
   integrations: [AZURE_CONNECTION_KEYS.list("org-1")],
   azureIntegration: [AZURE_CONNECTION_KEYS.list("org-1")],
   settings: [],
-  appSettings: [APP_ACCESS_KEYS.grants("org-1"), APP_SETTING_KEYS.kazan("org-1")],
-  kazanSettings: [APP_SETTING_KEYS.kazan("org-1")],
+  appSettings: [
+    APP_ACCESS_KEYS.grants("org-1"),
+    APP_SETTING_KEYS.kazan("org-1"),
+    APP_SETTING_KEYS.kazanCompliance("org-1"),
+  ],
+  kazanSettings: [APP_SETTING_KEYS.kazan("org-1"), APP_SETTING_KEYS.kazanCompliance("org-1")],
 };
 
 /** Runs `action` with `console.error` silenced, for a path that logs a failure on purpose. */

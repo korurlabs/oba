@@ -57,4 +57,5 @@ export const API_ROUTES = {
   },
   /** Kazan's app settings of the organization in `X-Organization-ID`. */
   kazanVulnerabilitySettings: "/kazan/vulnerability-settings",
+  kazanComplianceSettings: "/kazan/compliance/settings",
 } as const;

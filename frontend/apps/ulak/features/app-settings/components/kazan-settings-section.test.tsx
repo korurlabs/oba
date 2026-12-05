@@ -6,9 +6,10 @@ import { ApiError } from "@oba/shared/api/axios";
 import { cleanup, renderLive, type Screen } from "@oba/shared/testing/live-render";
 import appEn from "@/locales/en.json";
 
-// The viewer's Kazan access, the settings query and the update mutation are
-// stand-ins the test sets; the form, its schema, the field and the messages
-// are real. `saved` records each prefix the form sends.
+// The viewer's Kazan access, the settings queries and the update mutations are
+// stand-ins the test sets; the forms, their schemas, the fields and the
+// messages are real. `saved` and `controlSaved` record each prefix the forms
+// send.
 interface Query {
   data?: unknown;
   isPending?: boolean;
@@ -21,6 +22,10 @@ let settings: Query;
 let updatePending: boolean;
 let saved: { vulnerabilityKeyPrefix: string }[];
 let refetches: number;
+let compliance: Query;
+let controlUpdatePending: boolean;
+let controlSaved: { controlKeyPrefix: string }[];
+let complianceRefetches: number;
 
 const actualCanOpen = { ...(await import("../hooks/use-can-open-app")) };
 const actualSettings = { ...(await import("../hooks/use-kazan-settings")) };
@@ -41,6 +46,16 @@ mock.module("../hooks/use-kazan-settings", () => ({
   useUpdateKazanSettings: () => ({
     isPending: updatePending,
     mutate: (body: { vulnerabilityKeyPrefix: string }) => void saved.push(body),
+  }),
+  useComplianceSettings: () => ({
+    isPending: false,
+    isError: false,
+    ...compliance,
+    refetch: () => void (complianceRefetches += 1),
+  }),
+  useUpdateComplianceSettings: () => ({
+    isPending: controlUpdatePending,
+    mutate: (body: { controlKeyPrefix: string }) => void controlSaved.push(body),
   }),
 }));
 mock.module("@oba/shared/libs/i18n/navigation", () => ({
@@ -78,8 +93,20 @@ function input(screen: Screen) {
   return field;
 }
 
+/** The vulnerability card's Save, the first submit button. */
 function saveButton(screen: Screen) {
-  return screen.byText(organization.saveChanges) ?? screen.byText(organization.saving);
+  return screen.byAttribute("type", "submit")[0] ?? null;
+}
+
+function controlInput(screen: Screen) {
+  const field = screen.byAttribute("name", "controlKeyPrefix")[0];
+  if (!field) throw new Error("no control key prefix input");
+  return field;
+}
+
+/** The control card's Save, the second submit button after the vulnerability card's. */
+function controlSaveButton(screen: Screen) {
+  return screen.byAttribute("type", "submit")[1] ?? null;
 }
 
 beforeEach(() => {
@@ -88,6 +115,10 @@ beforeEach(() => {
   updatePending = false;
   saved = [];
   refetches = 0;
+  compliance = { data: { data: { controlKeyPrefix: "KCTL" } } };
+  controlUpdatePending = false;
+  controlSaved = [];
+  complianceRefetches = 0;
 });
 
 afterEach(cleanup);
@@ -195,5 +226,97 @@ describe("KazanSettingsSection", () => {
     expect(screen.byTag("input")).toHaveLength(0);
     await screen.byText(appEn.errors.tryAgain)?.click();
     expect(refetches).toBe(1);
+  });
+});
+
+describe("KazanSettingsSection control key prefix", () => {
+  test("shows its card after the vulnerability keys, with the rule, the saved prefix, an example and the hint", async () => {
+    const screen = await show();
+    const text = screen.text();
+    expect(text.indexOf(kazan.controlKeysTitle)).toBeGreaterThan(text.indexOf(kazan.keysTitle));
+    expect(text).toContain(kazan.controlKeyPrefix);
+    expect(text).toContain(kazan.controlKeyPrefixRule);
+    expect(controlInput(screen).value).toBe("KCTL");
+    expect(text).toContain(`${kazan.example}: KCTL-01`);
+    expect(text).toContain(kazan.controlExistingKeys);
+  });
+
+  test("an invalid value shows the inline error as typed and disables its Save", async () => {
+    const screen = await show();
+    expect(screen.text()).not.toContain(kazan.controlKeyPrefixInvalid);
+    for (const bad of ["K", "1AB", "KCTL-X", "ABCDEFGHIJK"]) {
+      await controlInput(screen).change(bad);
+      expect(screen.text()).toContain(kazan.controlKeyPrefixInvalid);
+      expect(controlSaveButton(screen)?.disabled).toBe(true);
+    }
+  });
+
+  test("the example key follows a valid typed value and keeps the saved one for an invalid value", async () => {
+    const screen = await show();
+    await controlInput(screen).change("ctl");
+    expect(screen.text()).toContain(`${kazan.example}: CTL-01`);
+    await controlInput(screen).change("K");
+    expect(screen.text()).toContain(`${kazan.example}: KCTL-01`);
+  });
+
+  test("Save is disabled until the prefix changes, also for a lower-case copy of the saved one", async () => {
+    const screen = await show();
+    expect(controlSaveButton(screen)?.disabled).toBe(true);
+    await controlInput(screen).change("kctl");
+    expect(controlSaveButton(screen)?.disabled).toBe(true);
+    await controlInput(screen).change("CTL");
+    expect(controlSaveButton(screen)?.disabled).toBe(false);
+  });
+
+  test("submitting a valid prefix sends it upper-cased through its own update only", async () => {
+    const screen = await show();
+    await controlInput(screen).change(" ctl ");
+    await screen.byTag("form")[1]?.submit();
+    await screen.settle();
+    expect(controlSaved).toEqual([{ controlKeyPrefix: "CTL" }]);
+    expect(saved).toEqual([]);
+  });
+
+  test("submitting an invalid prefix sends nothing", async () => {
+    const screen = await show();
+    await controlInput(screen).change("1AB");
+    await screen.byTag("form")[1]?.submit();
+    await screen.settle();
+    expect(controlSaved).toEqual([]);
+  });
+
+  test("reads Saving... and disables the field while its update is pending", async () => {
+    controlUpdatePending = true;
+    const screen = await show();
+    expect(controlSaveButton(screen)?.text).toBe(organization.saving);
+    expect(controlSaveButton(screen)?.disabled).toBe(true);
+    expect(controlInput(screen).disabled).toBe(true);
+    expect(input(screen).disabled).toBe(false);
+  });
+
+  test("a viewer who cannot edit sees a disabled field and no Save", async () => {
+    const screen = await show(false);
+    expect(controlInput(screen).disabled).toBe(true);
+    expect(screen.byAttribute("type", "submit")).toHaveLength(0);
+    expect(screen.text().split(organization.readOnlyNote)).toHaveLength(3);
+  });
+
+  test("shows the loading outline in its card while the compliance settings load", async () => {
+    compliance = { isPending: true };
+    const screen = await show();
+    expect(screen.byAttribute("aria-label", texts.loadingSettings)).toHaveLength(1);
+    expect(input(screen).value).toBe("KVE");
+    expect(screen.byAttribute("name", "controlKeyPrefix")).toHaveLength(0);
+  });
+
+  test("a load failure stays in its card, with a retry that asks again", async () => {
+    compliance = { data: undefined, isError: true, error: new ApiError("down", { status: 500 }) };
+    const screen = await show();
+    expect(screen.text()).toContain(appEn.errors.somethingWentWrong);
+    expect(input(screen).value).toBe("KVE");
+    expect(screen.byAttribute("name", "controlKeyPrefix")).toHaveLength(0);
+    await screen.byText(appEn.errors.tryAgain)?.click();
+    expect(complianceRefetches).toBe(1);
+    expect(refetches).toBe(0);
   });
 });

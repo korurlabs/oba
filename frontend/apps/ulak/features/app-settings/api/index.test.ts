@@ -27,7 +27,8 @@ afterAll(() => {
   mock.module("@/lib/api/client", () => actualClient);
 });
 
-const { getKazanSettings, updateKazanSettings } = await import("./index");
+const { getComplianceSettings, getKazanSettings, updateComplianceSettings, updateKazanSettings } =
+  await import("./index");
 
 beforeEach(() => {
   calls.length = 0;
@@ -53,6 +54,31 @@ describe("Kazan settings API", () => {
         method: "PUT",
         url: "/kazan/vulnerability-settings",
         body: { vulnerabilityKeyPrefix: "KSE" },
+        headers: { "X-Organization-ID": "org-viewed" },
+      },
+    ]);
+  });
+});
+
+describe("Kazan compliance settings API", () => {
+  test("reads the compliance settings of the viewed organization through its header", async () => {
+    await getComplianceSettings("org-viewed");
+    expect(calls).toEqual([
+      {
+        method: "GET",
+        url: "/kazan/compliance/settings",
+        headers: { "X-Organization-ID": "org-viewed" },
+      },
+    ]);
+  });
+
+  test("puts the control key prefix with the same header", async () => {
+    await updateComplianceSettings("org-viewed", { controlKeyPrefix: "CTL" });
+    expect(calls).toEqual([
+      {
+        method: "PUT",
+        url: "/kazan/compliance/settings",
+        body: { controlKeyPrefix: "CTL" },
         headers: { "X-Organization-ID": "org-viewed" },
       },
     ]);
