@@ -126,4 +126,45 @@ public final class TicketConstant {
      * Field name constant for the lessons learned from an incident.
      */
     public static final String FIELD_LESSONS_LEARNED = "lessonsLearned";
+
+    /**
+     * The longest key the key filter of the ticket list accepts; a stored key is at most 50 characters.
+     */
+    public static final int KEY_FILTER_MAX_LENGTH = 50;
+
+    /**
+     * Validation message of a key filter longer than {@link #KEY_FILTER_MAX_LENGTH}.
+     */
+    public static final String KEY_FILTER_SIZE_MESSAGE = "Key filter must be at most 50 characters";
+
+    /**
+     * The most keys the keys filter of the ticket list takes in one request; a daily update
+     * holds at most 30 lines.
+     */
+    public static final int KEYS_FILTER_MAX_SIZE = 100;
+
+    /**
+     * Validation message of a keys filter with more than {@link #KEYS_FILTER_MAX_SIZE} keys.
+     */
+    public static final String KEYS_FILTER_SIZE_MESSAGE = "Keys filter must hold at most 100 keys";
+
+    /**
+     * The wildcard of a LIKE pattern, put around the escaped search text.
+     */
+    public static final String LIKE_WILDCARD = "%";
+
+    /**
+     * The escape character of the LIKE patterns of the ticket search.
+     */
+    public static final char LIKE_ESCAPE = '\\';
+
+    /**
+     * The characters LIKE reads as wildcards, and the escape character itself.
+     */
+    public static final String LIKE_SPECIAL_CHARACTERS_PATTERN = "([\\\\%_])";
+
+    /**
+     * Prefixes each matched special character with the escape character.
+     */
+    public static final String LIKE_ESCAPED_REPLACEMENT = "\\\\$1";
 }

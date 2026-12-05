@@ -7,7 +7,6 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -121,18 +120,20 @@ public class BoardController {
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.GUEST)
     @Operation(summary = "List boards",
-            description = "Lists the boards of the X-Organization-ID organization the caller is a member of.")
+            description = "Lists the boards of the X-Organization-ID organization the caller is a member of. "
+                    + "The slug filter narrows the list to the board with that URL slug, child boards included.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Not a member of the organization, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "422", description = "A slug filter longer than 80 characters (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<BoardListWithChildrenResponse>>> listBoards(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @ModelAttribute BoardQueryRequest request) {
+            @Valid @ModelAttribute BoardQueryRequest request) {
         // Log the incoming list request.
         loggingService.observe(
                 LOG_PREFIX,
@@ -150,50 +151,6 @@ public class BoardController {
 
         // Return a 200 OK response with list payload.
         return ResponseUtil.ok(BoardControllerResponseConstant.RESPONSE_BOARD_LIST_RETRIEVED, response);
-    }
-
-    /**
-     * Resolves a board by its URL slug among the boards the current user is a member of. The slug
-     * is a query parameter, not a path segment: {@code /by-slug/{slug}} would also match the
-     * board sub-resource routes ({@code /{boardId}/projects}, {@code /{boardId}/members}, ...),
-     * so a board named after one of them read as an invalid board id.
-     */
-    @GetMapping("/by-slug")
-    @RequiredUserAccess(OrganizationMemberRole.GUEST)
-    @Operation(summary = "Get board by slug",
-            description = "Resolves a live board by its exact URL slug, given as the slug query parameter. "
-                    + "A board the caller is not a member of reads as not found.")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing slug, or missing or malformed "
-                    + "X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not a member of the organization, or membership or "
-                    + "organization disabled (ORG_SEC_001, ORG_SEC_002, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "No live board of the organization has the slug, or the "
-                    + "caller is not a member of it (KAZ_NOT_001)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<BoardListResponse>> getBoardBySlug(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @RequestParam String slug) {
-        // Log the incoming get board by slug request.
-        loggingService.observe(
-                LOG_PREFIX,
-                LogLayer.CONTROLLER,
-                BoardControllerLogConstant.BOARD_GET_BY_SLUG_REQUEST);
-
-        // Delegate to the query service.
-        BoardListResponse response = boardQueryService.getBoardBySlug(user, organizationId, slug);
-
-        // Log the completed get board by slug operation.
-        loggingService.observe(
-                LOG_PREFIX,
-                LogLayer.CONTROLLER,
-                BoardControllerLogConstant.BOARD_GET_BY_SLUG_COMPLETED);
-
-        // Return a 200 OK response with the resolved board.
-        return ResponseUtil.ok(BoardControllerResponseConstant.RESPONSE_BOARD_RETRIEVED, response);
     }
 
     /**

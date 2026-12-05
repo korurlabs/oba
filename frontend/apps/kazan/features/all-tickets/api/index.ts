@@ -1,5 +1,6 @@
 import { api } from "@/lib/api/client";
 import { API_ROUTES } from "@/lib/api-routes";
+import { exactMatch } from "@/lib/exact-match";
 import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
 import type { AllTicketListResponse } from "../schemas";
@@ -23,24 +24,22 @@ export async function listAllTickets(params?: Record<string, unknown>) {
 }
 
 /**
- * Resolves a single ticket by its exact human-readable key (e.g.
- * "ACME-45"), including SUB-tickets, scoped to the user's accessible
- * boards. Backed by `GET /kazan/tickets/by-key/{key}`, which (unlike the
- * cross-board list endpoint) is not restricted to root tickets — so deep
- * links to sub-tickets resolve. Returns 404 when no accessible ticket has
- * that key.
+ * The tickets with the given keys, through the exact `keys` filter of the
+ * cross-board list (at most 100 keys, case ignored, sub-tickets included). A
+ * key the reader cannot read is left out; the list is in the API's order, not
+ * in the order of the keys.
  */
-/** The tickets with the given keys, in their order; a key the reader cannot read is left out. */
 export async function getTicketsByKeys(keys: readonly string[]) {
-  const res = await api.get<ApiResponse<AllTicketListResponse[]>>(
-    API_ROUTES.allTickets.byKeys(keys),
-  );
-  return res.data;
+  return listAllTickets({ keys: [...keys] });
 }
 
-export async function getTicketByKey(key: string) {
-  const res = await api.get<ApiResponse<AllTicketListResponse>>(
-    API_ROUTES.allTickets.byKey(key),
-  );
-  return res.data;
+/**
+ * Resolves a single ticket by its exact human-readable key (e.g. "ACME-45"),
+ * through the exact `key` filter of the cross-board list, which lists
+ * sub-tickets as well, so deep links to sub-tickets resolve. Null when no
+ * ticket on the user's boards has that key.
+ */
+export async function getTicketByKey(key: string): Promise<AllTicketListResponse | null> {
+  const res = await listAllTickets({ key });
+  return exactMatch(res.data, key, (ticket) => ticket.key);
 }

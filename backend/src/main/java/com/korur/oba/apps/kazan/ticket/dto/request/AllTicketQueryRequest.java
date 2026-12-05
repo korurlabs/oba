@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.ticket.dto.request;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.ticket.constant.TicketConstant;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
@@ -24,8 +26,8 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
  * Query request for filtering tickets across all boards the user is a member of.
  * <p>
  * Extends QuerySortRequest to inherit sorting fields (sortBy, sortDirection).
- * Adds ticket-specific filters for search, status, type, priority, assignees,
- * reviewers, and an optional board subset filter.
+ * Adds ticket-specific filters for search, exact key or keys, status, type,
+ * priority, assignees, reviewers, and an optional board subset filter.
  */
 @Getter
 @Setter
@@ -33,13 +35,35 @@ import com.korur.oba.dojo.dto.QuerySortRequest;
 public class AllTicketQueryRequest extends QuerySortRequest {
 
     /**
-     * Search keyword to match against ticket title or key. A listed ticket
-     * also matches when a sub-ticket nested under it does.
+     * Search keyword to match against ticket title or key, partial and case ignored;
+     * LIKE wildcards in it match literally. A listed ticket also matches when a
+     * sub-ticket nested under it does.
      * Null or blank means no search filter.
      */
-    @Schema(description = "Search keyword to match against ticket title or key; "
+    @Schema(description = "Search keyword to match against ticket title or key, partial and case ignored; "
             + "a listed ticket also matches when a sub-ticket nested under it does")
     private String search;
+
+    /**
+     * Filter by key, exact and case ignored. Sub-tickets are listed as well, so a
+     * script resolves any ticket it names. Null or blank means all keys.
+     */
+    @Schema(description = "Filter by key, exact and case ignored; sub-tickets included", nullable = true,
+            example = "OPS-42")
+    @Size(max = TicketConstant.KEY_FILTER_MAX_LENGTH, message = TicketConstant.KEY_FILTER_SIZE_MESSAGE)
+    private String key;
+
+    /**
+     * Filter by several keys, each exact and case ignored, comma separated or repeated.
+     * Sub-tickets are listed as well; a key that matches no readable ticket is simply
+     * absent from the list. Null or empty means all keys.
+     */
+    @Schema(description = "Filter by keys, each exact and case ignored, at most "
+            + TicketConstant.KEYS_FILTER_MAX_SIZE + "; sub-tickets included", nullable = true,
+            example = "OPS-42,OPS-43")
+    @Size(max = TicketConstant.KEYS_FILTER_MAX_SIZE, message = TicketConstant.KEYS_FILTER_SIZE_MESSAGE)
+    private List<@Size(max = TicketConstant.KEY_FILTER_MAX_LENGTH,
+            message = TicketConstant.KEY_FILTER_SIZE_MESSAGE) String> keys;
 
     /**
      * Filter tickets by statuses.

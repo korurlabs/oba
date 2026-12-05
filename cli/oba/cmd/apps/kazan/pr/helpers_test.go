@@ -69,7 +69,7 @@ func newAPI(t *testing.T) *clitest.MockAPI {
 	api.Respond("GET "+reposPath, http.StatusOK, reposJSON)
 	api.Respond("GET "+pullsPath+"/688", http.StatusOK, pullJSON("OPEN"))
 	api.Respond("GET /kazan/boards", http.StatusOK, treeJSON)
-	api.Respond("GET /kazan/tickets/by-key/OPS-12", http.StatusOK, ticketJSON)
+	api.RespondTicketKey("OPS-12", ticketJSON)
 	api.Respond("GET "+sharePath, http.StatusOK, shareJSON)
 	clitest.LoginTo(t, api.URL(), clitest.OrgIDAcme)
 	return api

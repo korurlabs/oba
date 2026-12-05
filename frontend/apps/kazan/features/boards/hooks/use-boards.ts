@@ -71,8 +71,8 @@ export function useBoards(
 /**
  * Resolves the board a URL names by its slug. The board tree cache holds at
  * most `BOARD_TREE_PARAMS.amount` root boards, so a slug is resolved by the
- * server rather than looked up in that cache. A slug that matches no member
- * board fails with a 404 `ApiError`.
+ * server, through the slug filter of the board list, rather than looked up in
+ * that cache. A slug that matches no member board resolves to null.
  */
 export function useBoardBySlug(slug: string | null | undefined) {
   return useQuery({

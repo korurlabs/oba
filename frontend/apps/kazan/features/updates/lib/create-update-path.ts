@@ -6,7 +6,7 @@
  * client-reference proxies there.
  *
  * The selection travels as ticket keys, not IDs: a key resolves to its
- * ticket on any board the reader can open (`GET /kazan/tickets/by-key/{key}`),
+ * ticket on any board the reader can open (`GET /kazan/tickets?key=`),
  * while a ticket ID can only be read together with the ID of its board, and
  * a board view also lists tickets of child boards and of shared sprints.
  */

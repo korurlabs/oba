@@ -20,13 +20,11 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.board.repository.BoardRepository;
 import com.korur.oba.apps.kazan.board.repository.BoardSprintRepository;
 import com.korur.oba.apps.kazan.sprint.constant.SprintConstant;
@@ -132,22 +130,18 @@ class BoardSlugRepositoryIT extends ObaIntegrationTest {
     }
 
     @Test
-    void findBySlug_liveBoard_returnsIt() {
+    void existsBySlug_liveBoard_isTrue() {
         String slug = unique("live");
-        UUID boardId = insertBoard(slug, false);
+        insertBoard(slug, false);
 
-        Optional<Board> found = boardRepository.findBySlug(slug);
-
-        assertTrue(found.isPresent());
-        assertEquals(boardId, found.get().getId());
+        assertTrue(boardRepository.existsBySlug(slug));
     }
 
     @Test
-    void findBySlug_deletedBoard_returnsEmpty() {
+    void existsBySlug_deletedBoard_isFalse() {
         String slug = unique("deleted");
         insertBoard(slug, true);
 
-        assertTrue(boardRepository.findBySlug(slug).isEmpty());
         assertFalse(boardRepository.existsBySlug(slug));
     }
 
@@ -189,7 +183,7 @@ class BoardSlugRepositoryIT extends ObaIntegrationTest {
         runInTransaction(() -> boardRepository.updateSlug(deletedBoard, freeSlug));
         runInTransaction(() -> boardRepository.restoreById(deletedBoard));
 
-        assertTrue(boardRepository.findBySlug(freeSlug).isPresent());
+        assertTrue(boardRepository.existsBySlug(freeSlug));
     }
 
     @Test

@@ -129,8 +129,8 @@ func kazanTicketJSON(id, key string) string {
 func TestJSONKazanBulkDeletePartialFailurePrintsTheResults(t *testing.T) {
 	api := signedIn(t)
 	api.Respond("GET /kazan/boards", http.StatusOK, kazanTreeJSON)
-	api.Respond("GET /kazan/tickets/by-key/OPS-42", http.StatusOK, `{"data":`+kazanTicketJSON(kazanIDT42, "OPS-42")+`}`)
-	api.Respond("GET /kazan/tickets/by-key/OPS-43", http.StatusOK, `{"data":`+kazanTicketJSON(kazanIDT43, "OPS-43")+`}`)
+	api.RespondTicketKey("OPS-42", `{"data":`+kazanTicketJSON(kazanIDT42, "OPS-42")+`}`)
+	api.RespondTicketKey("OPS-43", `{"data":`+kazanTicketJSON(kazanIDT43, "OPS-43")+`}`)
 	api.Respond("DELETE /kazan/boards/"+kazanIDOps+"/tickets/"+kazanIDT42, http.StatusOK, `{"data":null}`)
 	api.Respond("DELETE /kazan/boards/"+kazanIDOps+"/tickets/"+kazanIDT43, http.StatusForbidden, `{"message":"no access"}`)
 

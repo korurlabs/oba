@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyChar;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -21,6 +22,7 @@ import org.springframework.data.jpa.domain.Specification;
 // 2. Third-party
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
@@ -235,6 +237,7 @@ class TicketSpecificationUnitTest {
             verify(root.get("board").get("id")).in(List.of(boardId));
             verify(root.get("key")).in(keys);
             verify(cb, never()).like(any(), anyString());
+            verify(cb, never()).like(any(), anyString(), anyChar());
             verify(root, never()).get("parentTicket");
         }
 
@@ -341,9 +344,51 @@ class TicketSpecificationUnitTest {
 
             apply(TicketSpecification.filterBy(List.of(UUID.randomUUID()), null, request));
 
-            verify(cb, atLeastOnce()).like(any(), eq("%nul%"));
+            verify(cb, atLeastOnce()).like(any(), eq("%nul%"), eq('\\'));
             verify(root, atLeastOnce()).get("title");
             verify(root, never()).get("description");
+        }
+
+        @Test
+        void search_escapesTheLikeWildcards() {
+            AllTicketQueryRequest request = new AllTicketQueryRequest();
+            request.setSearch(" 100%_\\ ");
+
+            apply(TicketSpecification.filterByBoards(List.of(UUID.randomUUID()), request));
+
+            verify(cb, atLeastOnce()).like(any(), eq("%100\\%\\_\\\\%"), eq('\\'));
+        }
+
+        @Test
+        void keyFilter_matchesTheLowerCasedKeyAndListsSubTickets() {
+            AllTicketQueryRequest request = new AllTicketQueryRequest();
+            request.setKey("  ACME-1 ");
+
+            apply(TicketSpecification.filterByBoards(List.of(UUID.randomUUID()), request));
+
+            verify(cb).equal(any(), eq("acme-1"));
+            verify(root, never()).get("parentTicket");
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void keysFilter_matchesEachLowerCasedKeyOnceAndListsSubTickets() {
+            Expression<String> lowerKey = mock(Expression.class);
+            when(cb.lower(any())).thenReturn(lowerKey);
+            AllTicketQueryRequest request = new AllTicketQueryRequest();
+            request.setKeys(List.of("ACME-1", " acme-1", "Acme-2", " "));
+
+            apply(TicketSpecification.filterByBoards(List.of(UUID.randomUUID()), request));
+
+            verify(lowerKey).in(List.of("acme-1", "acme-2"));
+            verify(root, never()).get("parentTicket");
+        }
+
+        @Test
+        void noKeyFilter_listsRootTicketsOnly() {
+            apply(TicketSpecification.filterByBoards(List.of(UUID.randomUUID()), new AllTicketQueryRequest()));
+
+            verify(root, atLeastOnce()).get("parentTicket");
         }
 
         @Test
