@@ -154,6 +154,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_BACKUP_SOURCE_RESOURCE_DUPLICATE("KAZ_STA_024", "This organization already follows the backups of this resource.", ExceptionCategory.STA),
     STA_BACKUP_SOURCE_NAME_DUPLICATE("KAZ_STA_025", "This organization already has a backup source with this name.", ExceptionCategory.STA),
 
+    // A write of a compliance control names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_CONTROL_VERSION_OUTDATED("KAZ_STA_026", "The control was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),
     UPS_AI_ANALYSIS_FAILED("KAZ_UPS_002", "AI ticket analysis failed.", ExceptionCategory.UPS);

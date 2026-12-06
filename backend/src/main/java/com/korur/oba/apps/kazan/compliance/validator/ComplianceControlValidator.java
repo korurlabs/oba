@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,8 +26,8 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Checks control lookups by ID and the one-name-per-organization rule, and turns a
- * failed check into the error the client shows.
+ * Checks control lookups by ID, the one-name-per-organization rule and the version a
+ * write is based on, and turns a failed check into the error the client shows.
  *
  * Bigger picture:
  * Keeps these business rules out of the control services, which call it before
@@ -105,6 +106,40 @@ public class ComplianceControlValidator {
                     Map.of(ComplianceControlConstant.FIELD_CONTROL_ID, controlId));
         }
         return control.get();
+    }
+
+    /**
+     * Purpose:
+     * Ensures a client write of a control is based on the version stored now.
+     *
+     * Bigger picture:
+     * Two admins can open the same control and save one after the other. Every client
+     * write sends the version it read, from {@link ComplianceControl#getVersion()}; when
+     * the stored version differs, someone changed the control since, and the write is
+     * refused with 409 instead of overwriting that change unseen. The error values
+     * carry the stored version, so the client can tell the user to reload. Imports and
+     * other server-side writes do not call this check, since they read the control in
+     * the same transaction they write it in.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId organization of the request, for the log
+     * @param control the loaded control
+     * @param version the version the client sent; never null, since the request requires it
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_CONTROL_VERSION_OUTDATED} if
+     *         the version differs from the stored one
+     */
+    public void ensureVersion(UUID organizationId, ComplianceControl control, Long version) {
+        if (version.longValue() != control.getVersion()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceControlExceptionLogConstant.VERSION_OUTDATED,
+                    control.getId(), organizationId, version, control.getVersion());
+            Map<String, Object> errorValues = new HashMap<>();
+            errorValues.put(ComplianceControlConstant.FIELD_CONTROL_ID, control.getId().toString());
+            errorValues.put(ComplianceControlConstant.FIELD_VERSION, control.getVersion());
+            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_CONTROL_VERSION_OUTDATED, errorValues);
+        }
     }
 
     /**

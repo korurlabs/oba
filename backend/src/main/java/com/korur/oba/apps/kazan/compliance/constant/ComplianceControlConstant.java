@@ -22,6 +22,11 @@ public final class ComplianceControlConstant {
     public static final String FIELD_NAME = "name";
 
     /**
+     * Field name constant for the stored control version in the error values of a refused write.
+     */
+    public static final String FIELD_VERSION = "version";
+
+    /**
      * Field name constants of the list query: its filters and its sort.
      */
     public static final String FIELD_ORGANIZATION_ID = "organizationId";
@@ -93,5 +98,10 @@ public final class ComplianceControlConstant {
     public static final String WEIGHT_RANGE_MESSAGE = "Weight must be between 1 and 100";
     public static final String OUTCOME_REQUIRED_MESSAGE = "Outcome is required";
     public static final String STATUS_REQUIRED_MESSAGE = "Status is required";
+
+    /**
+     * Validation message of a write that names no control version.
+     */
+    public static final String VERSION_REQUIRED_MESSAGE = "Version is required";
     public static final String SEARCH_SIZE_MESSAGE = "Search must not exceed 255 characters";
 }

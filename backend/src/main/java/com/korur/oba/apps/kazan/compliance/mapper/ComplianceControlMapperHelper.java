@@ -29,7 +29,8 @@ import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidato
  * {@link ComplianceControlMapper} maps only the fields a client owns and ignores
  * the requirement links, which are written only through their own endpoint. This
  * helper does the relational part for that endpoint, so the service only
- * orchestrates: lock the control, resolve, apply, save. Requirements of other
+ * orchestrates: lock the control, {@link #resolveRequirements}, one
+ * {@link #replaceRequirements} call, save. Requirements of other
  * frameworks are never touched, because a link edit covers one framework only.
  * The managed set is changed in place, never replaced, so Hibernate writes only
  * the join rows that differ.
@@ -76,12 +77,44 @@ public class ComplianceControlMapperHelper {
 
     /**
      * Purpose:
+     * Replaces the control's links to the requirements of one framework with the wanted ones.
+     *
+     * Bigger picture:
+     * The one call {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}
+     * makes for a link replace. It first removes the framework's links that are not
+     * wanted ({@link #removeUnwantedRequirements}) and then adds the wanted ones the
+     * control lacks ({@link #addMissingRequirements}), so the control ends up with
+     * exactly the wanted requirements of the framework next to its links to other
+     * frameworks. Links that stay are not touched, so their join rows are not rewritten.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param control the control whose managed requirement set is changed in place
+     * @param framework the framework whose links are replaced
+     * @param requirements the wanted requirements of the framework, from {@link #resolveRequirements}
+     * @return how many links were added and removed, as a {@link ComplianceRequirementLinkChange}
+     */
+    public ComplianceRequirementLinkChange replaceRequirements(ComplianceControl control, ComplianceFramework framework,
+                                                               List<ComplianceRequirement> requirements) {
+        // 1. Remove the framework's links that are not wanted
+        int removed = removeUnwantedRequirements(control, framework, requirements);
+
+        // 2. Add the wanted links the control does not have yet
+        int added = addMissingRequirements(control, requirements);
+
+        return new ComplianceRequirementLinkChange(added, removed);
+    }
+
+    /**
+     * Purpose:
      * Removes the control's links to requirements of the framework that are not wanted.
      *
      * Bigger picture:
-     * Links to requirements of other frameworks are skipped, since a save only ever
-     * covers one framework. The wanted links stay as they are, so their join rows are
-     * not rewritten.
+     * First half of {@link #replaceRequirements}. Links to requirements of other
+     * frameworks are skipped, since a save only ever covers one framework. The wanted
+     * links stay as they are, so their join rows are not rewritten.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -92,20 +125,26 @@ public class ComplianceControlMapperHelper {
      * @param requirements the wanted requirements of the framework
      * @return how many links were removed
      */
-    public int removeUnwantedRequirements(ComplianceControl control, ComplianceFramework framework,
-                                          List<ComplianceRequirement> requirements) {
+    private int removeUnwantedRequirements(ComplianceControl control, ComplianceFramework framework,
+                                           List<ComplianceRequirement> requirements) {
         // 1. Collect the wanted IDs
         Set<UUID> wanted = toIds(requirements);
 
         // 2. Walk the current links and drop the unwanted ones of this framework
         int removed = 0;
+        // Goal: after a save the control serves exactly the requirements the admin ticked in this framework.
+        // We walk every requirement the control is linked to now, with an iterator so we can remove while walking.
         Iterator<ComplianceRequirement> current = control.getRequirements().iterator();
         while (current.hasNext()) {
             ComplianceRequirement linked = current.next();
+            // A link to a requirement of another framework is not part of this save, so we leave it alone.
             if (!linked.getFramework().getId().equals(framework.getId())) {
+                // Skip it: the admin edits one framework at a time, and the other frameworks keep their links.
                 continue;
             }
+            // A link of this framework that the admin no longer ticked must go, so the requirement stops counting it.
             if (!wanted.contains(linked.getId())) {
+                // Remove it from the managed set; Hibernate deletes its join row on flush.
                 current.remove();
                 removed++;
             }
@@ -118,8 +157,9 @@ public class ComplianceControlMapperHelper {
      * Adds the wanted requirements the control is not linked to yet.
      *
      * Bigger picture:
-     * Runs after {@link #removeUnwantedRequirements}, so the control then holds exactly
-     * the wanted requirements of the framework next to its links to other frameworks.
+     * Second half of {@link #replaceRequirements}, run after
+     * {@link #removeUnwantedRequirements}, so the control then holds exactly the
+     * wanted requirements of the framework next to its links to other frameworks.
      * A requirement already linked is matched by ID and not added again.
      *
      * @docType STANDARD
@@ -130,16 +170,19 @@ public class ComplianceControlMapperHelper {
      * @param requirements the wanted requirements of the framework
      * @return how many links were added
      */
-    public int addMissingRequirements(ComplianceControl control, List<ComplianceRequirement> requirements) {
+    private int addMissingRequirements(ComplianceControl control, List<ComplianceRequirement> requirements) {
         // 1. Collect the IDs the control is linked to now
         Set<UUID> linked = new HashSet<>();
+        // Goal: never link the same requirement twice. We note the ID of every requirement the control serves now.
         for (ComplianceRequirement requirement : control.getRequirements()) {
             linked.add(requirement.getId());
         }
 
         // 2. Add each wanted requirement that is not linked yet
         int added = 0;
+        // Goal: the control serves every requirement the admin ticked. We walk the wanted requirements in order.
         for (ComplianceRequirement requirement : requirements) {
+            // Only a requirement without a link yet is added; a kept link stays as it is, so its join row is not rewritten.
             if (!linked.contains(requirement.getId())) {
                 control.getRequirements().add(requirement);
                 linked.add(requirement.getId());
@@ -166,6 +209,7 @@ public class ComplianceControlMapperHelper {
      */
     private Set<UUID> toIds(List<ComplianceRequirement> requirements) {
         Set<UUID> ids = new HashSet<>();
+        // Goal: compare links by ID. We note the ID of every given requirement so a lookup is quick.
         for (ComplianceRequirement requirement : requirements) {
             ids.add(requirement.getId());
         }

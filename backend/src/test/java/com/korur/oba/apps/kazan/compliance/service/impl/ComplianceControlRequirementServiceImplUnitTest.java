@@ -10,6 +10,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -32,6 +33,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepositor
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -153,7 +155,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
     @Test
     void replace_swapsTheFrameworksLinksAndLeavesOtherFrameworks() {
         ComplianceControlRequirementsRequest request = new ComplianceControlRequirementsRequest(ISO,
-                List.of(kept.getId(), added.getId(), kept.getId()));
+                List.of(kept.getId(), added.getId(), kept.getId()), 5L);
         List<ComplianceControlRequirementResponse> responses = List.of();
         when(controlValidator.ensureControlExistsForUpdate(organizationId, controlId)).thenReturn(control);
         when(frameworkValidator.ensureFrameworkExists(ISO)).thenReturn(iso);
@@ -166,6 +168,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
 
         assertThat(result).isSameAs(responses);
         assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, added, otherFramework);
+        verify(controlValidator).ensureVersion(organizationId, control, 5L);
         verify(controlRepository).save(control);
     }
 
@@ -189,7 +192,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
                 .thenReturn(List.of());
 
         service.setControlRequirements(user, organizationId, controlId,
-                new ComplianceControlRequirementsRequest(ISO, List.of()));
+                new ComplianceControlRequirementsRequest(ISO, List.of(), 0L));
 
         assertThat(control.getRequirements()).containsExactly(otherFramework);
         verify(controlRepository).save(control);
@@ -213,9 +216,37 @@ class ComplianceControlRequirementServiceImplUnitTest {
                 new NotFoundException(ExceptionDomainKazanError.NOT_CONTROL_FOUND, Map.of("controlId", controlId)));
 
         assertThatThrownBy(() -> service.setControlRequirements(user, organizationId, controlId,
-                new ComplianceControlRequirementsRequest(ISO, List.of(added.getId()))))
+                new ComplianceControlRequirementsRequest(ISO, List.of(added.getId()), 0L)))
                 .isInstanceOf(NotFoundException.class);
 
+        verify(controlRepository, never()).save(any());
+    }
+
+    /**
+     * Purpose:
+     * Checks that a replace based on another version than the stored one is refused before
+     * the framework is read, and no link changes or is saved.
+     *
+     * Bigger picture:
+     * Two admins who opened the same control must not silently replace each other's links.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void staleVersion_throwsConflictAndChangesNoLink() {
+        when(controlValidator.ensureControlExistsForUpdate(organizationId, controlId)).thenReturn(control);
+        doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_CONTROL_VERSION_OUTDATED,
+                Map.of("version", 2L))).when(controlValidator).ensureVersion(organizationId, control, 1L);
+
+        assertThatThrownBy(() -> service.setControlRequirements(user, organizationId, controlId,
+                new ComplianceControlRequirementsRequest(ISO, List.of(added.getId()), 1L)))
+                .isInstanceOf(ConflictException.class);
+
+        assertThat(control.getRequirements()).containsExactlyInAnyOrder(dropped, kept, otherFramework);
+        verify(frameworkValidator, never()).ensureFrameworkExists(any());
         verify(controlRepository, never()).save(any());
     }
 

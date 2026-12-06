@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -54,6 +55,12 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * never navigates to the controls of an organization. They have no cascade, since
  * requirements are written by migrations only; deleting the control deletes its
  * join rows.
+ *
+ * The version is Hibernate's optimistic lock. Every client write names the version
+ * it read, and {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator#ensureVersion}
+ * refuses an older one, so two admins who edit the same control cannot overwrite
+ * each other unseen. A change of the requirement set bumps it too, since the
+ * control owns the join rows.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -98,6 +105,12 @@ public class ComplianceControl extends BaseEntity {
     // Share of the control in the score, from 1 to 100; the database checks the range.
     @Column(name = "weight", nullable = false)
     private int weight;
+
+    // Optimistic locking counter, bumped by every write of the control or its requirement links, so a client
+    // that edits an older version is refused instead of overwriting a newer change.
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 
     // -------------Enums-----------//
 

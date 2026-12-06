@@ -155,10 +155,12 @@ class ComplianceControlMapperHelperUnitTest {
 
     /**
      * Purpose:
-     * Checks that only the unwanted links of the framework are removed, and counted.
+     * Checks that a replace removes the unwanted links of the framework, adds the missing
+     * ones and returns both counts, while the other framework's link stays.
      *
      * Bigger picture:
-     * A link edit in one framework must never remove the evidence a control gives for another.
+     * A link edit in one framework must never remove the evidence a control gives for another,
+     * and the service logs both counts from this one call.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -166,11 +168,12 @@ class ComplianceControlMapperHelperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void removeUnwantedRequirements_dropsOnlyUnwantedLinksOfTheFramework() {
-        int removed = helper.removeUnwantedRequirements(control, iso, List.of(kept, added));
+    void replaceRequirements_swapsTheFrameworksLinksAndCountsBoth() {
+        ComplianceRequirementLinkChange change = helper.replaceRequirements(control, iso, List.of(kept, added));
 
-        assertThat(removed).isEqualTo(1);
-        assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, otherFramework);
+        assertThat(change.added()).isEqualTo(1);
+        assertThat(change.removed()).isEqualTo(1);
+        assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, added, otherFramework);
     }
 
     /**
@@ -186,16 +189,18 @@ class ComplianceControlMapperHelperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void removeUnwantedRequirements_emptyListClearsOnlyTheFramework() {
-        int removed = helper.removeUnwantedRequirements(control, iso, List.of());
+    void replaceRequirements_emptyListClearsOnlyTheFramework() {
+        ComplianceRequirementLinkChange change = helper.replaceRequirements(control, iso, List.of());
 
-        assertThat(removed).isEqualTo(2);
+        assertThat(change.added()).isZero();
+        assertThat(change.removed()).isEqualTo(2);
         assertThat(control.getRequirements()).containsExactly(otherFramework);
     }
 
     /**
      * Purpose:
-     * Checks that only requirements not linked yet are added, matched by ID, and counted.
+     * Checks that a requirement already linked is matched by ID, so it is neither added
+     * again nor counted.
      *
      * Bigger picture:
      * A requirement loaded again for the request is a separate instance of a linked one,
@@ -207,12 +212,15 @@ class ComplianceControlMapperHelperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void addMissingRequirements_addsOnlyRequirementsNotLinkedYet() {
+    void replaceRequirements_matchesKeptLinksById() {
         ComplianceRequirement keptCopy = ComplianceRequirement.builder().id(kept.getId()).framework(iso).build();
+        ComplianceRequirement droppedCopy = ComplianceRequirement.builder().id(dropped.getId()).framework(iso).build();
 
-        int count = helper.addMissingRequirements(control, List.of(keptCopy, added));
+        ComplianceRequirementLinkChange change = helper.replaceRequirements(control, iso,
+                List.of(keptCopy, droppedCopy, added));
 
-        assertThat(count).isEqualTo(1);
+        assertThat(change.added()).isEqualTo(1);
+        assertThat(change.removed()).isZero();
         assertThat(control.getRequirements()).containsExactlyInAnyOrder(dropped, kept, added, otherFramework);
     }
 

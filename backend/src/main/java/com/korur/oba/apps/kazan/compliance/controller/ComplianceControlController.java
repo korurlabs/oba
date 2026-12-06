@@ -33,9 +33,10 @@ import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControl
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControlControllerResponseConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
@@ -170,7 +171,7 @@ public class ComplianceControlController {
     public ResponseEntity<CustomResponse<ComplianceControlResponse>> createControl(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @RequestBody @Valid ComplianceControlRequest request) {
+            @RequestBody @Valid ComplianceControlCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_CREATE_REQUEST);
 
@@ -184,11 +185,12 @@ public class ComplianceControlController {
 
     /**
      * Purpose:
-     * Replaces the fields of a control.
+     * Replaces the fields of a control against the version the client read.
      *
      * Bigger picture:
      * The score is recalculated only when weight, category or outcome changed, since
-     * the other fields do not take part in it; organization admins only.
+     * the other fields do not take part in it; organization admins only. A control
+     * that changed since the client read it is refused with 409 and its stored version.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -197,7 +199,7 @@ public class ComplianceControlController {
      * @param user the admin who makes the change
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
-     * @param request the new fields of the control
+     * @param request the new fields of the control and the version they are based on
      * @return the updated control, wrapped in the standard response
      */
     @PutMapping("/{controlId}")
@@ -212,7 +214,8 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
             @ApiResponse(responseCode = "409", description = "Another control of the organization has this name "
-                    + "(KAZ_STA_020)"),
+                    + "(KAZ_STA_020), or the control changed since the client read it (KAZ_STA_026, error values "
+                    + "carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -220,7 +223,7 @@ public class ComplianceControlController {
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlRequest request) {
+            @RequestBody @Valid ComplianceControlUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_UPDATE_REQUEST);
 
@@ -238,7 +241,8 @@ public class ComplianceControlController {
      *
      * Bigger picture:
      * The outcome is what the score counts, so a changed outcome recalculates the
-     * score; organization admins only.
+     * score; organization admins only. A control that changed since the client read
+     * it is refused with 409 and its stored version.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -261,6 +265,8 @@ public class ComplianceControlController {
                     + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
+            @ApiResponse(responseCode = "409", description = "The control changed since the client read it "
+                    + "(KAZ_STA_026, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -286,7 +292,8 @@ public class ComplianceControlController {
      *
      * Bigger picture:
      * The status tracks the work on a control and never changes the compliance score;
-     * organization admins only.
+     * organization admins only. A control that changed since the client read it is
+     * refused with 409 and its stored version.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -308,6 +315,8 @@ public class ComplianceControlController {
                     + "not a member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
+            @ApiResponse(responseCode = "409", description = "The control changed since the client read it "
+                    + "(KAZ_STA_026, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -335,7 +344,8 @@ public class ComplianceControlController {
      * Bigger picture:
      * One control can serve requirements of several frameworks, and these links drive
      * the derived status of each requirement. The compliance score is not touched;
-     * organization admins only.
+     * organization admins only. A change of the links bumps the control's version, and
+     * a replace against another version is refused with 409 and the stored version.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -351,8 +361,8 @@ public class ComplianceControlController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Set control requirements", description = "Replaces the control's links to the "
             + "requirements of one framework with the given IDs; links to other frameworks stay, an empty list "
-            + "unlinks the framework and duplicate IDs collapse. The compliance score is not touched; organization "
-            + "admins only")
+            + "unlinks the framework and duplicate IDs collapse. A change of the links bumps the control's version, "
+            + "which the request names. The compliance score is not touched; organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -361,6 +371,8 @@ public class ComplianceControlController {
                     + "disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020), or framework not found (KAZ_NOT_025)"),
+            @ApiResponse(responseCode = "409", description = "The control changed since the client read it "
+                    + "(KAZ_STA_026, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an ID that is no "
                     + "requirement of the framework (KAZ_VAL_068)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

@@ -25,6 +25,12 @@ public final class ComplianceControlExceptionLogConstant {
     public static final String CONTROL_NAME_DUPLICATE = "Control name already taken: name={}, organizationId={}";
 
     /**
+     * Log message for a write that names another version than the stored one.
+     */
+    public static final String VERSION_OUTDATED = "Refused a change of control {} in organization {}: version {} "
+            + "sent, {} stored";
+
+    /**
      * Log message for a name that a concurrent write took after the name check.
      */
     public static final String CONTROL_NAME_RACE_LOST = "Control name taken by a concurrent write: name={}, "
