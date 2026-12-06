@@ -131,6 +131,11 @@ public class MsGraphClient {
                 fileAttachment.setName(att.filename());
                 fileAttachment.setContentType(att.contentType());
                 fileAttachment.setContentBytes(att.content());
+                // A content id makes it an inline picture that the HTML body shows through "cid:".
+                if (att.contentId() != null) {
+                    fileAttachment.setIsInline(true);
+                    fileAttachment.setContentId(att.contentId());
+                }
                 msGraphAttachments.add(fileAttachment);
             }
             message.setAttachments(msGraphAttachments);

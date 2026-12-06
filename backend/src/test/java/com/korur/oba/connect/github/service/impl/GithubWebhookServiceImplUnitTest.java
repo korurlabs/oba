@@ -91,6 +91,11 @@ class GithubWebhookServiceImplUnitTest {
     @Nested
     class SubscribedEvents {
 
+        /**
+         * An opened pull_request delivery is answered as published, and the event it publishes carries the
+         * delivery context, the number, the head commit, the head and base branches and the author, is not
+         * merged, and has no head before a push, since only a synchronize delivery reports one.
+         */
         @Test
         void pullRequestOpened_publishesPullRequestEvent() {
             // Act
@@ -99,7 +104,23 @@ class GithubWebhookServiceImplUnitTest {
             // Assert
             assertThat(response).isEqualTo(new GithubWebhookResponse("pull_request", true));
             assertThat(publishedEvent()).isEqualTo(new GithubPullRequestEvent(context("opened"), 17, "head-sha-1",
-                    "fix/ACME-17-menu", "main", "kazan-agent", false));
+                    "fix/ACME-17-menu", "main", "kazan-agent", false, null));
+        }
+
+        /**
+         * A synchronize delivery carries the head the push was made on top of in its top-level "before"
+         * field, and the published event passes it on next to the new head.
+         */
+        @Test
+        void pullRequestSynchronize_publishesTheHeadBeforeThePush() {
+            String body = GithubWebhookMocks.pullRequest("synchronize", null)
+                    .replace("\"number\":17,", "\"number\":17,\"before\":\"head-sha-0\",\"after\":\"head-sha-1\",");
+
+            receive("pull_request", body);
+
+            GithubPullRequestEvent event = (GithubPullRequestEvent) publishedEvent();
+            assertThat(event.before()).isEqualTo("head-sha-0");
+            assertThat(event.headSha()).isEqualTo("head-sha-1");
         }
 
         @Test
@@ -155,6 +176,11 @@ class GithubWebhookServiceImplUnitTest {
                             Instant.parse("2026-11-29T09:12:00Z"))));
         }
 
+        /**
+         * A completed workflow_run delivery is published as a workflow run event with the run as GitHub sent it: its
+         * id, name, file, trigger, status, conclusion, head commit, branch and repository, attempt, the numbers of its
+         * pull requests, its page and its creation and update times.
+         */
         @Test
         void workflowRunCompleted_publishesWorkflowRunEventWithItsPullRequests() {
             GithubWebhookResponse response = receive("workflow_run", GithubWebhookMocks.workflowRun());
@@ -162,7 +188,7 @@ class GithubWebhookServiceImplUnitTest {
             assertThat(response.published()).isTrue();
             assertThat(publishedEvent()).isEqualTo(new GithubWorkflowRunEvent(context("completed"),
                     new GithubWorkflowRunPayload(30433642L, "CI", ".github/workflows/ci.yml", "pull_request",
-                            "completed", "failure", "head-sha-1", "fix/ACME-17-menu", 2, List.of(17),
+                            "completed", "failure", "head-sha-1", "fix/ACME-17-menu", "acme/shop", 2, List.of(17),
                             "https://github.com/acme/shop/actions/runs/30433642",
                             Instant.parse("2026-11-29T09:00:00Z"), Instant.parse("2026-11-29T09:20:00Z"))));
         }

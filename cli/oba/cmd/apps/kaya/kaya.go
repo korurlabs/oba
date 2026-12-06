@@ -5,6 +5,7 @@ package kaya
 import (
 	"github.com/spf13/cobra"
 
+	"github.com/korurlabs/oba-cli/cmd/apps/kaya/agentrun"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/delivery"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/githook"
 	"github.com/korurlabs/oba-cli/cmd/apps/kaya/hook"
@@ -29,11 +30,12 @@ func NewCmd() *cobra.Command {
 			"settings of Claude Code) and delivers it to each checkout as a signed release. 'oba kaya seed' " +
 			"imports it, 'oba kaya pack required' makes every repository compose a pack, 'oba kaya install' " +
 			"sets a machine up, 'oba kaya launch' and the hooks put the release in place for every session, " +
-			"and 'oba kaya propose' sends a change of it for review.\n\n" +
+			"and 'oba kaya propose' sends a change of it for review. 'oba kaya agent-run' is what an agent's " +
+			"session works a run with.\n\n" +
 			"seed, pack and signing-keys act as you, in the current organization, with the sign-in of " +
 			"'oba login'. " +
 			"The commands that run in sessions and in the background (sync, refresh, launch, watch, hook, " +
-			"sender, lessons, propose) send the machine token instead: " + machine.EnvToken + ", else the one " +
+			"sender, lessons, propose, agent-run) send the machine token instead: " + machine.EnvToken + ", else the one " +
 			"in your Kagi personal environment. They call OBA_API_URL, else the production API.\n\n" +
 			"In a cloud run (" + machine.EnvRemote + "=true, or the marker /etc/oba-kaya/cloud) they send no token: " +
 			"the egress proxy of the cloud environment adds the environment's network secret. They call the host " +
@@ -53,6 +55,7 @@ func NewCmd() *cobra.Command {
 		lessons.NewCmd(),
 		sender.NewCmd(),
 		signingkey.NewCmd(),
+		agentrun.NewCmd(),
 	)
 	return cmd
 }

@@ -5,7 +5,7 @@ import type { SearchParams } from "nuqs/server";
 import { makeQueryClient } from "@oba/shared/providers/query-client";
 import { auth } from "@oba/shared/libs/auth";
 import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
-import { getTicketByKey } from "@/features/all-tickets/api";
+import { getTicketsByKeys } from "@/features/all-tickets/api";
 import { isKazanClosedOnServer } from "@/components/layout/kazan-access-server";
 import { UPDATE_KEYS } from "@/features/updates/hooks/query-keys";
 import {
@@ -47,11 +47,13 @@ export default async function CreateUpdatePage({ searchParams }: CreateUpdatePag
   // refuse the tickets, and the no-access panel takes the place of the page.
   if (session?.accessToken) {
     const kazanClosed = await isKazanClosedOnServer();
+    // The same keys the form asks for, so the client finds them under its query key.
+    const requestedKeys = (ticketKeys ?? []).slice(0, UPDATE_TICKETS_MAX);
     await Promise.all([
       prefetchMe(queryClient, session.accessToken, "create-update-page"),
-      ...(kazanClosed ? [] : (ticketKeys ?? []))
-        .slice(0, UPDATE_TICKETS_MAX)
-        .map((ticketKey) => prefetchSeedTicket(queryClient, ticketKey)),
+      kazanClosed || requestedKeys.length === 0
+        ? undefined
+        : prefetchSeedTickets(queryClient, requestedKeys),
     ]);
   }
 
@@ -62,14 +64,14 @@ export default async function CreateUpdatePage({ searchParams }: CreateUpdatePag
   );
 }
 
-function prefetchSeedTicket(queryClient: QueryClient, ticketKey: string): Promise<void> {
-  return getTicketByKey(ticketKey)
+function prefetchSeedTickets(queryClient: QueryClient, ticketKeys: string[]): Promise<void> {
+  return getTicketsByKeys(ticketKeys)
     .then((response) => {
-      queryClient.setQueryData(UPDATE_KEYS.seedTicket(ticketKey), response);
+      queryClient.setQueryData(UPDATE_KEYS.seedTickets(ticketKeys), response);
     })
     .catch((error: unknown) => {
       console.error(
-        `[create-update-page] ticket ${ticketKey} prefetch failed — client will refetch:`,
+        `[create-update-page] tickets prefetch failed — client will refetch:`,
         describeError(error),
       );
     });

@@ -3,7 +3,6 @@
 import { useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import type { DraggableSyntheticListeners } from "@dnd-kit/core";
 import { useParams } from "next/navigation";
-import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useTranslations } from "next-intl";
 import {
   ChevronRight,
@@ -24,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { CreateBoardDialog } from "@/features/boards/components/create-board-dialog";
 import { BoardSettingsDialog } from "@/features/boards/components/board-settings-dialog";
 import { DEFAULT_BOARD_COLOR } from "@/features/boards/lib/board-colors";
+import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { useSidebarContext } from "./sidebar-context";
 import { cn } from "@/lib/utils";
 import type { BoardListWithChildrenResponse } from "@/features/boards/schemas";
@@ -84,7 +84,8 @@ export function SidebarBoardTreeItem({
   const params = useParams();
   const { closeMobile, state } = useSidebarContext();
   const collapsed = state === "collapsed";
-  const { canManage } = useBoardRole(board.id);
+  // The board list says the reader's role, so the row reads no member list.
+  const { canManage } = useBoardRole(board.id, board.currentUserRole);
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const settingsTriggerRef = useRef<HTMLButtonElement>(null);
@@ -114,7 +115,7 @@ export function SidebarBoardTreeItem({
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <Link
+          <HoverPrefetchLink
             href={boardHref}
             onClick={closeMobile}
             className={cn(
@@ -123,7 +124,7 @@ export function SidebarBoardTreeItem({
             )}
           >
             <SquareKanban className="text-muted-foreground h-4 w-4 shrink-0" />
-          </Link>
+          </HoverPrefetchLink>
         </TooltipTrigger>
         <TooltipContent side="right">{board.name}</TooltipContent>
       </Tooltip>
@@ -194,7 +195,7 @@ export function SidebarBoardTreeItem({
           </button>
         )}
 
-        <Link
+        <HoverPrefetchLink
           href={boardHref}
           onClick={handleBoardClick}
           className="flex min-w-0 flex-1 items-center gap-1 self-stretch"
@@ -204,7 +205,7 @@ export function SidebarBoardTreeItem({
           )}
 
           <span className="min-w-0 flex-1 truncate">{board.name}</span>
-        </Link>
+        </HoverPrefetchLink>
 
         {/* Context menu */}
         <DropdownMenu>

@@ -10,9 +10,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.dto.request.SessionQueryRequest;
 import com.korur.oba.apps.kaya.session.dto.response.SessionDetailResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionFiltersResponse;
@@ -109,6 +111,44 @@ public interface SessionQueryService {
      *         id has no entry
      */
     Map<String, Session> findEntitiesBySessionIds(UUID organizationId, Collection<String> sessionIds);
+
+    /**
+     * Finds the sessions that Claude Code sessions on the web recorded, for another domain that keeps the
+     * id of a session on the web and the user that ran it. Only a session of the named user matches: the
+     * recorder reports the id as free text, so a session of another user that names the same id is never
+     * taken for it.
+     *
+     * @param organizationId   the organization the sessions must belong to
+     * @param userIds          the users that ran the sessions on the web; may be empty
+     * @param remoteSessionIds the ids of the sessions on the web, none of them null; may be empty
+     * @return at most one session per user and id of a session on the web, the earliest started one, by its
+     *         Claude Code session id; a pair Kaya has no recording of has no row
+     */
+    List<SessionRemoteLinkProjection> findRemoteLinks(UUID organizationId, Collection<UUID> userIds,
+            Collection<String> remoteSessionIds);
+
+    /**
+     * Finds the session on the web that one session recorded, for another domain that keeps the id of a
+     * session on the web: the reverse of {@link #findRemoteLinks}, read from the same first SessionStart event.
+     *
+     * @param organizationId the organization the session must belong to
+     * @param sessionId      the Claude Code session id
+     * @return the session with its user and the id of its session on the web; empty when the session did not
+     *         run on the web or the organization has no such session
+     */
+    Optional<SessionRemoteLinkProjection> findRemoteLink(UUID organizationId, String sessionId);
+
+    /**
+     * Finds which sessions wait for their user, by the rule of the waiting banner on the session page: the
+     * main session finished its turn (a Stop without a subagent) and no prompt or tool call of the main
+     * session followed, and the session has not ended.
+     *
+     * @param organizationId the organization the sessions must belong to
+     * @param sessionIds     the Claude Code session ids, none of them null; may be empty
+     * @return the Claude Code session ids of the sessions that wait; an id of another organization or an
+     *         unknown id is never in it
+     */
+    Set<String> findWaitingSessionIds(UUID organizationId, Collection<String> sessionIds);
 
     /**
      * The handoffs of a feature across the sessions of a repository: the newest snapshot of each

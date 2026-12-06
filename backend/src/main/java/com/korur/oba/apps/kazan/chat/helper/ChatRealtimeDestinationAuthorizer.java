@@ -23,7 +23,8 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
  * The realtime destinations of chat and who may use them.
  *
  * Chat claims the organization topic "/topic/organizations/{organizationId}/chat",
- * every channel topic "/topic/organizations/{organizationId}/chat/channels/{channelId}",
+ * every channel topic "/topic/organizations/{organizationId}/chat/channels/{channelId}" and its
+ * read receipt topic ".../chat/channels/{channelId}/read-receipts",
  * the user queue "/user/queue/chat" and the typing destination "/app/chat/typing".
  *
  * Every chat destination, subscribed to or sent to, first needs Kazan in the
@@ -37,9 +38,10 @@ import com.korur.oba.shrine.access.service.AppAccessQueryService;
  * checked that the topic names the session's own organization. The user queue
  * only ever reaches the session's own user. Both need no check beyond the app.
  *
- * A channel topic carries the messages of one channel, so it is allowed only
- * to a user who can read that channel: any member for a public channel, the
- * member list for a private one. The registry asks again, through the same
+ * A channel topic carries the messages of one channel, and its read receipt
+ * topic how far its readers have read, so both are allowed only to a user who
+ * can read that channel: any member for a public channel, the member list for
+ * a private one. The registry asks again, through the same
  * check, when a user loses that right while subscribed.
  */
 @Component
@@ -79,7 +81,7 @@ public class ChatRealtimeDestinationAuthorizer implements RealtimeDestinationAut
             return true;
         }
         Optional<UUID> organizationId = RealtimeDestinationUtil.organizationOf(destination);
-        Optional<UUID> channelId = parseCanonical(channelRemainder.get());
+        Optional<UUID> channelId = parseCanonical(withoutReadReceiptsSuffix(channelRemainder.get()));
         if (organizationId.isEmpty() || channelId.isEmpty()
                 || !organizationId.get().equals(principal.organizationId())) {
             return false;
@@ -123,6 +125,18 @@ public class ChatRealtimeDestinationAuthorizer implements RealtimeDestinationAut
         String prefix = RealtimeDestinationUtil.organizationTopic(organizationId.get(),
                 ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX);
         return destination.startsWith(prefix) ? Optional.of(destination.substring(prefix.length())) : Optional.empty();
+    }
+
+    /**
+     * The channel ID part of a channel topic remainder: a read receipt topic
+     * is the channel topic with "/read-receipts" appended, and is allowed to
+     * the same readers.
+     */
+    private static String withoutReadReceiptsSuffix(String remainder) {
+        return remainder.endsWith(ChatConstant.CHAT_CHANNEL_READ_RECEIPTS_TOPIC_SUFFIX)
+                ? remainder.substring(0,
+                        remainder.length() - ChatConstant.CHAT_CHANNEL_READ_RECEIPTS_TOPIC_SUFFIX.length())
+                : remainder;
     }
 
     /**

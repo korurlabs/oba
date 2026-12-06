@@ -12,6 +12,7 @@ import {
   pullRequestErrorKey,
   pullRequestFilterCount,
   pullRequestPersonOptions,
+  pullRequestReviewerOptions,
   pullRequestPickerSearch,
   pullRequestShareProblems,
   readChatPullRequestShare,
@@ -20,6 +21,7 @@ import {
   reviewerPickBlocked,
   reviewerSummaryNames,
   statusFromGithubState,
+  togglePullRequestReviewer,
   togglePullRequestStatus,
   toggleLimited,
   toShareCreateRequest,
@@ -75,9 +77,42 @@ describe("status filter", () => {
     expect(togglePullRequestStatus(["OPEN", "MERGED"], "OPEN")).toEqual(["MERGED"]);
   });
 
-  it("counts statuses and the person", () => {
+  it("counts statuses, the person and reviewers", () => {
     expect(pullRequestFilterCount(NO_PULL_REQUEST_FILTER)).toBe(0);
-    expect(pullRequestFilterCount({ statuses: ["OPEN", "DRAFT"], personId: ALICE })).toBe(3);
+    expect(
+      pullRequestFilterCount({ statuses: ["OPEN", "DRAFT"], personId: ALICE, reviewerIds: [] })
+    ).toBe(3);
+    expect(
+      pullRequestFilterCount({ statuses: [], personId: null, reviewerIds: [ALICE, BOB] })
+    ).toBe(2);
+  });
+
+  it("toggles a reviewer in and out, sorted", () => {
+    expect(togglePullRequestReviewer(["b"], "a")).toEqual(["a", "b"]);
+    expect(togglePullRequestReviewer(["a", "b"], "a")).toEqual(["b"]);
+  });
+});
+
+describe("reviewer options", () => {
+  const members: ChatMemberResponse[] = [
+    member(ALICE, "Alice", "alice@example.com"),
+    member(BOB, "Bob", "bob@example.com"),
+  ];
+  const idOf = (option: ChatMemberResponse | string): string =>
+    typeof option === "string" ? option : option.userId;
+
+  it("offers every member and searches name and email", () => {
+    expect(pullRequestReviewerOptions(members, [], "").map(idOf)).toEqual([ALICE, BOB]);
+    expect(pullRequestReviewerOptions(members, [], "bob@").map(idOf)).toEqual([BOB]);
+  });
+
+  it("keeps chosen reviewers through a search, a former member first", () => {
+    expect(pullRequestReviewerOptions(members, [ALICE], "bob").map(idOf)).toEqual([ALICE, BOB]);
+    expect(pullRequestReviewerOptions(members, ["gone"], "").map(idOf)).toEqual([
+      "gone",
+      ALICE,
+      BOB,
+    ]);
   });
 });
 

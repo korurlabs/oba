@@ -29,6 +29,7 @@ import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
@@ -50,7 +51,6 @@ import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryStateProjecti
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
-import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliverySearchResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonFiltersResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonListResponse;
@@ -77,8 +77,8 @@ import com.korur.oba.apps.kaya.session.service.SessionQueryService;
 public class LessonQueryServiceImpl implements LessonQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(LessonQueryServiceImpl.class);
-    // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-    // values from reaching the query.
+    // The fixed order of the CLI delivery, whose request is not a query request; the web list takes
+    // the same order from LessonQueryRequest. The id is the tie-breaker, so pages stay stable.
     private static final Sort NEWEST_FIRST =
             Sort.by(Sort.Direction.DESC, LessonConstant.FIELD_CREATED_AT).and(Sort.by(Sort.Direction.DESC, LessonConstant.FIELD_ID));
 
@@ -90,6 +90,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     private final LessonDeliveryRateLimiter lessonDeliveryRateLimiter;
     private final LessonMapper lessonMapper;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     /**
      * A page of the web list, above all one with a search, passes over the lessons of the
@@ -102,7 +103,8 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         lessonRepository.limitStatementTime(LessonConstant.DELIVERY_STATEMENT_TIMEOUT);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.LISTING_LESSONS, organizationId, request);
 
-        Pageable pageable = newestFirst(organizationId, request.getPage(), request.getAmount(), LessonConstant.LIST_MAX_AMOUNT);
+        Pageable pageable = checkedPage(organizationId, request.getPage(), request.getAmount(),
+                LessonConstant.LIST_MAX_AMOUNT, sortResolver.toSort(request));
         Page<Lesson> lessons = lessonRepository.findAll(LessonSpecification.filterBy(organizationId, request), pageable);
 
         // The names, the sessions and the role come once for the whole page instead of once per lesson.
@@ -211,10 +213,14 @@ public class LessonQueryServiceImpl implements LessonQueryService {
         Instant seenAt = parseSince(principal, request.getSince());
         boolean paged = request.getPage() != null;
         int page = paged ? request.getPage() : LessonConstant.DELIVERY_FIRST_PAGE;
-        Pageable pageable = newestFirst(organizationId, page, request.getAmount(), LessonConstant.DELIVERY_MAX_AMOUNT);
+        Pageable pageable = checkedPage(organizationId, page, request.getAmount(), LessonConstant.DELIVERY_MAX_AMOUNT,
+                NEWEST_FIRST);
         Optional<RepositoryResponse> repository = findCheckoutRepository(organizationId, request.getRemoteUrl());
         UUID repositoryId = repository.map(RepositoryResponse::id).orElse(null);
         String repositoryName = repository.map(RepositoryResponse::name).orElse(null);
+        if (isSearch(request.getSearch())) {
+            return searchForCheckout(principal, request, seenAt, pageable, repositoryId, repositoryName);
+        }
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.READING_DELIVERY, repositoryId, organizationId);
 
         LessonDeliveryStateProjection state = lessonRepository.findDeliveryState(organizationId, repositoryId);
@@ -250,38 +256,40 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     public void admitListForCheckout(MachinePrincipal principal, LessonDeliveryQueryRequest request) {
         parseSince(principal, request.getSince());
         int page = request.getPage() != null ? request.getPage() : LessonConstant.DELIVERY_FIRST_PAGE;
-        requireEtagAfterFirstPage(principal, page, request.getEtag());
+        if (!isSearch(request.getSearch())) {
+            requireEtagAfterFirstPage(principal, page, request.getEtag());
+        }
         chargeRead(principal);
     }
 
     /**
-     * A search matches the title and text of every applicable lesson, so it ends at the same time
-     * limit as a page of the list, in the transaction and in PostgreSQL.
+     * A page of the lessons of the checkout whose title or text holds the search, with their text.
+     * It passes over every applicable lesson like a page of the list, within the same time limits. An
+     * etag that was sent is still compared, so a client that holds one never mixes two states; the
+     * answer itself carries none, so a search is never answered 304 nor stored as the list.
      */
-    @Override
-    @Transactional(readOnly = true, timeout = LessonConstant.DELIVERY_READ_TIMEOUT_SECONDS)
-    public List<LessonDeliverySearchResponse> searchForCheckout(MachinePrincipal principal, String remoteUrl, String search) {
-        lessonRepository.limitStatementTime(LessonConstant.DELIVERY_STATEMENT_TIMEOUT);
+    private LessonDelivery searchForCheckout(MachinePrincipal principal, LessonDeliveryQueryRequest request,
+            Instant seenAt, Pageable pageable, UUID repositoryId, String repositoryName) {
         UUID organizationId = principal.organizationId();
-        Optional<RepositoryResponse> repository = findCheckoutRepository(organizationId, remoteUrl);
-        UUID repositoryId = repository.map(RepositoryResponse::id).orElse(null);
-        String repositoryName = repository.map(RepositoryResponse::name).orElse(null);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.SEARCHING_DELIVERY, repositoryId, organizationId);
-
-        Pageable capped = PageRequest.of(0, LessonConstant.DELIVERY_ITEMS_MAX, NEWEST_FIRST);
-        return lessonRepository.findAll(
-                        LessonSpecification.applicableTo(organizationId, repositoryId).and(LessonSpecification.searchSpecification(search)),
-                        capped)
-                .map(lesson -> lessonMapper.toDeliverySearchResponse(lesson,
-                        lesson.getRepositoryId() == null ? null : repositoryName))
-                .getContent();
+        if (request.getEtag() != null && !LessonEtagHelper.matches(request.getEtag(),
+                LessonEtagHelper.pagedEtagOf(lessonRepository.findDeliveryState(organizationId, repositoryId)))) {
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.DELIVERY_LESSONS_CHANGED,
+                    repositoryId, organizationId, pageable.getPageNumber() + 1, principal.machineId());
+            throw new ConflictException(ExceptionDomainKayaError.VAL_LESSONS_CHANGED);
+        }
+        Page<LessonDeliveryResponse> lessons = lessonRepository.findAll(
+                        LessonSpecification.applicableTo(organizationId, repositoryId)
+                                .and(LessonSpecification.searchSpecification(request.getSearch())),
+                        pageable)
+                .map(lesson -> lessonMapper.toDeliveryResponse(lesson,
+                        lesson.getRepositoryId() == null ? null : repositoryName,
+                        seenAt != null && lesson.getUpdatedAt().isAfter(seenAt)));
+        return lessonMapper.toDelivery(lessons, null);
     }
 
-    /** Without a transaction, for the reasons of {@link #admitListForCheckout}. */
-    @Override
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public void admitSearchForCheckout(MachinePrincipal principal) {
-        chargeRead(principal);
+    private static boolean isSearch(String search) {
+        return search != null && !search.isBlank();
     }
 
     @Override
@@ -317,12 +325,12 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     }
 
     /**
-     * A page of lessons, newest first. The request already checks the page and its size, but the
+     * A page of lessons in the given order. The request already checks the page and its size, but the
      * page number is subtracted from here, so it is checked again where it is used: a page below the
      * first can never turn into a negative page index, whatever reaches the service, and a page or a
      * size out of range is refused with the field and message of that request check.
      */
-    private Pageable newestFirst(UUID organizationId, int page, int amount, int maxAmount) {
+    private Pageable checkedPage(UUID organizationId, int page, int amount, int maxAmount, Sort sort) {
         if (page < LessonConstant.MIN_PAGE) {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, LessonServiceLogConstant.PAGE_OUT_OF_RANGE, page, amount, organizationId);
             throw new ValidationException(ExceptionValidationError.VALIDATION,
@@ -334,7 +342,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
                     Map.of(LessonConstant.FIELD_AMOUNT,
                             amount < LessonConstant.MIN_AMOUNT ? CommonConstant.AMOUNT_MIN_MESSAGE : LessonConstant.AMOUNT_MAX_MESSAGE));
         }
-        return PageRequest.of(page - 1, amount, NEWEST_FIRST);
+        return PageRequest.of(page - 1, amount, sort);
     }
 
     private Instant parseSince(MachinePrincipal principal, String since) {

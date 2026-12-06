@@ -115,7 +115,7 @@ func (r *Resolver) Ticket(ref string) (Target, error) {
 	}
 	// The board's own spelling of its prefix makes the key exact for the lookup.
 	key := owner.Prefix + "-" + number
-	found, err := r.c.GetTicketByKey(key)
+	found, err := r.c.FindTicketByKey(key)
 	if err != nil {
 		var apiErr *client.APIError
 		if errors.As(err, &apiErr) && apiErr.Status == http.StatusNotFound {

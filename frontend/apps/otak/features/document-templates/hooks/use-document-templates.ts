@@ -14,9 +14,9 @@ import {
 } from "../api";
 import { documentTemplateErrorText } from "../lib/document-template-error";
 import type {
-  DocumentTemplateFiles,
   DocumentTemplateQueryRequest,
   DocumentTemplateRequest,
+  DocumentTemplateUpload,
 } from "../schemas";
 import { DOCUMENT_TEMPLATE_KEYS } from "./query-keys";
 
@@ -107,7 +107,7 @@ export function useReplaceDocumentTemplateFiles() {
   const t = useTranslations("documentTemplates");
 
   return useMutation({
-    mutationFn: ({ templateId, files }: { templateId: string; files: DocumentTemplateFiles }) =>
+    mutationFn: ({ templateId, files }: { templateId: string; files: DocumentTemplateUpload }) =>
       replaceDocumentTemplateFiles(templateId, files),
     onSuccess: () => {
       toast.success(t("toast.filesUploaded"));

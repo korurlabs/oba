@@ -7,12 +7,15 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+// 2. Third-party
+import com.jayway.jsonpath.JsonPath;
+
 // 3. Java SDK
 import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 
@@ -86,10 +89,8 @@ class BoardOrganizationIsolationIT extends AbstractTenantIT {
         return List.of(
                 "/kazan/boards/" + boardId,
                 "/kazan/boards/" + boardId + "/related",
-                "/kazan/boards/by-slug/" + boardSlug,
                 "/kazan/boards/" + boardId + "/tickets?sprintId=" + sprintId,
                 "/kazan/boards/" + boardId + "/tickets/" + ticketId,
-                "/kazan/tickets/by-key/" + ticketKey,
                 "/kazan/boards/" + boardId + "/tickets/" + ticketId + "/comments",
                 "/kazan/boards/" + boardId + "/labels",
                 "/kazan/boards/" + boardId + "/sprints",
@@ -120,9 +121,22 @@ class BoardOrganizationIsolationIT extends AbstractTenantIT {
     }
 
     @Test
+    void exactFiltersWithHeaderOfTheOwningOrganization_listTheBoardAndTheTicket() throws Exception {
+        MvcResult boards = mockMvc.perform(in(tenantA, get("/kazan/boards").param("slug", boardSlug), user.jwt(), null))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(JsonPath.<List<String>>read(boards.getResponse().getContentAsString(), "$.data[*].id"))
+                .containsExactly(boardId);
+        MvcResult tickets = mockMvc.perform(in(tenantA, get("/kazan/tickets").param("key", ticketKey), user.jwt(), null))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(JsonPath.<List<String>>read(tickets.getResponse().getContentAsString(), "$.data[*].id"))
+                .containsExactly(ticketId);
+    }
+
+    @Test
     void listsAndHomeWithHeaderOfAnotherOrganization_showNothingOfTheBoardOfA() throws Exception {
-        for (String path : List.of("/kazan/boards", "/kazan/home/summary", "/kazan/home/stale-backlog",
-                "/kazan/home/sprint", "/kazan/home/deadlines")) {
+        for (String path : List.of("/kazan/boards", "/kazan/boards?slug=" + boardSlug, "/kazan/tickets",
+                "/kazan/tickets?key=" + ticketKey, "/kazan/tickets?keys=" + ticketKey, "/kazan/home/summary",
+                "/kazan/home/stale-backlog", "/kazan/home/sprint", "/kazan/home/deadlines")) {
             MvcResult result = mockMvc.perform(in(tenantB, get(path), user.jwt(), null))
                     .andExpect(status().isOk()).andReturn();
             String body = result.getResponse().getContentAsString();

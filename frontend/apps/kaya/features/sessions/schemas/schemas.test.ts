@@ -56,6 +56,19 @@ describe("sessionListResponseSchema", () => {
     expect(parsed.links[0]?.kind).toBe("PULL_REQUEST");
   });
 
+  /**
+   * A session link of kind KAZAN_TICKET with the source AGENT_RUN parses, and keeps that source.
+   */
+  test("reads the ticket link Kaya added for an agent run", () => {
+    const parsed = sessionListResponseSchema.parse({
+      ...SESSION,
+      links: [
+        { id: "l", kind: "KAZAN_TICKET", reference: "KAZ-7", source: "AGENT_RUN", createdAt: "t" },
+      ],
+    });
+    expect(parsed.links[0]?.source).toBe("AGENT_RUN");
+  });
+
   test("refuses a link kind the app does not know", () => {
     expect(
       sessionListResponseSchema.safeParse({

@@ -27,6 +27,7 @@ import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
 import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.helper.common.StoredDocumentFiles;
+import com.korur.oba.shrine.document.helper.template.SignatureHtmlFilter;
 import com.korur.oba.shrine.document.mapper.template.DocumentTemplateMapper;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
 import com.korur.oba.shrine.document.service.template.DocumentTemplateService;
@@ -61,7 +62,8 @@ import com.korur.oba.shrine.storage.service.attachment.AttachmentService;
  * of the fields or the files sets the last editor.
  *
  * Blob lifecycle. The HTML and PDF files of a template are stored by
- * {@link DocumentFileStorage}. Blob Storage takes no part in the database transaction, so
+ * {@link DocumentFileStorage}; the HTML of a SIGNATURE template is first reduced and cleaned
+ * by {@link SignatureHtmlFilter}. Blob Storage takes no part in the database transaction, so
  * a blob upload is not undone by a rollback and a blob delete is not restored by one.
  * Every write that touches files therefore follows a fixed order: upload the new blobs,
  * write and flush the row, delete the new blobs again if that write fails, and delete
@@ -85,6 +87,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
     private final DocumentTemplateMapper documentTemplateMapper;
     private final DocumentTemplateValidator documentTemplateValidator;
     private final DocumentFileStorage documentFileStorage;
+    private final SignatureHtmlFilter signatureHtmlFilter;
     private final AttachmentService attachmentService;
     private final LegalEntityQueryService legalEntityQueryService;
     private final LoggingService loggingService;
@@ -142,15 +145,16 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
      * {@inheritDoc}
      *
      * Steps: read the template within the organization
-     * ({@link DocumentTemplateValidator#ensureTemplateExists}), trim the name and check it is
-     * free in the language with this template excluded
+     * ({@link DocumentTemplateValidator#ensureTemplateExists}), refuse a type change into or out
+     * of SIGNATURE when files are stored ({@link DocumentTemplateValidator#ensureTypeChangeAllowed}),
+     * trim the name and check it is free in the language with this template excluded
      * ({@link DocumentTemplateValidator#ensureNameFree}), check a given legal entity
      * ({@link LegalEntityQueryService#getEntity}), write the name, type, language and legal
      * entity through {@link #applyContent}, record the caller as last editor, flush, and map
      * the row.
      *
-     * Full replace of the fields of the request; the type may change, because the content of
-     * every type is the same pair of files. The blob URLs are not touched.
+     * Full replace of the fields of the request; the type may change among the types that hold
+     * the same pair of files. The blob URLs are not touched.
      *
      * @param organizationId the organization from the checked request header
      * @param user           the authenticated user, recorded as last editor
@@ -160,6 +164,9 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
+     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_TYPE_LOCKED}
+     *         (DOC_STA_002) when files are stored and the type would change into or out of SIGNATURE
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#STA_DOCUMENT_TEMPLATE_NAME_TAKEN}
      *         (DOC_STA_001) from the name check
@@ -173,6 +180,8 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
                                                  DocumentTemplateUpdateRequest request) {
         // The organization-scoped lookup: a template of another organization is not found.
         DocumentTemplate template = documentTemplateValidator.ensureTemplateExists(organizationId, templateId);
+        // Before any write: stored files of one kind never become the files of the other.
+        documentTemplateValidator.ensureTypeChangeAllowed(template, request.type());
         String name = request.name().trim();
         // The template itself is excluded, so it may keep its own name.
         documentTemplateValidator.ensureNameFree(organizationId, name, request.language(), templateId);
@@ -196,8 +205,9 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
      *   ({@link DocumentTemplateValidator#ensureTemplateExists}) before any upload, so a
      *   refused request stores no blob;
      * - remember the old blob URLs, which the row is about to lose;
-     * - upload the new files as new blobs ({@link DocumentFileStorage#store}), which checks
-     *   both parts first and cleans up its own partial upload;
+     * - upload the new files as new blobs ({@link #storeFiles}), which checks the parts first,
+     *   reduces the HTML of a SIGNATURE template to its checked signature table, and cleans up
+     *   its own partial upload;
      * - point the row at the new blobs and flush; if that write fails, delete the new blobs
      *   again ({@link DocumentFileStorage#deleteQuietly}) and re-throw, so neither an orphan
      *   nor a half-written row stays;
@@ -213,15 +223,17 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
      * @param user           the authenticated user, recorded as last editor
      * @param templateId     the template whose files are replaced
      * @param html           the new HTML file
-     * @param pdf            the new PDF file rendered from it
+     * @param pdf            the new PDF file rendered from it; null or empty for a SIGNATURE template
+     *                       without a PDF
      * @return the updated template, with signed URLs of the new files
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
      *         (DOC_NOT_001) when the organization has no template with the id
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_FILE_NOT_HTML_OR_PDF}
-     *         (DOC_VAL_001) from {@link DocumentFileStorage#store} when a part is missing, empty or of the
-     *         wrong type
+     *         (DOC_VAL_001) when a part is missing, empty or of the wrong type, or
+     *         {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#VAL_SIGNATURE_HTML_REFUSED}
+     *         (DOC_VAL_005) when the HTML of a SIGNATURE template has no signature table
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_UPLOAD}
      *         (AZR_UPS_001) from {@link DocumentFileStorage#store} when a file can not be read or uploaded
@@ -238,7 +250,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
         String oldHtmlUrl = template.getHtmlBlobUrl();
         String oldPdfUrl = template.getPdfBlobUrl();
         // Uploads under fresh names; a failure here leaves no blob and no row change behind.
-        StoredDocumentFiles stored = documentFileStorage.store(html, pdf);
+        StoredDocumentFiles stored = storeFiles(template, html, pdf);
 
         template.setHtmlBlobUrl(stored.htmlUrl());
         template.setPdfBlobUrl(stored.pdfUrl());
@@ -320,6 +332,7 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
                                                StorageEntityType entityType, UUID entityId) {
         documentTemplateValidator.ensureAttachableEntityType(templateId, entityType);
         DocumentTemplate template = documentTemplateValidator.ensureTemplateExists(organizationId, templateId);
+        documentTemplateValidator.ensureNotSignature(template);
         documentTemplateValidator.ensureTemplateReady(template);
 
         byte[] pdf = documentFileStorage.readPdf(template.getPdfBlobUrl());
@@ -333,6 +346,26 @@ public class DocumentTemplateServiceImpl implements DocumentTemplateService {
                 entityType, entityId, attachment.id(), user.getId());
 
         return attachment;
+    }
+
+    /**
+     * Checks and uploads the new files of a template. A SIGNATURE template stores only the
+     * signature table of its HTML, reduced and cleaned by {@link SignatureHtmlFilter#filter},
+     * and its PDF is optional ({@link DocumentFileStorage#storeSignature}); every other type
+     * stores both files as given ({@link DocumentFileStorage#store}). All checks run before the
+     * first upload, so a refused request stores no blob.
+     *
+     * @param template the template whose files are replaced
+     * @param html     the HTML part
+     * @param pdf      the PDF part; null or empty is allowed only for a SIGNATURE template
+     * @return the unsigned URLs of the new blobs
+     */
+    private StoredDocumentFiles storeFiles(DocumentTemplate template, MultipartFile html, MultipartFile pdf) {
+        if (template.getType() != DocumentType.SIGNATURE) {
+            return documentFileStorage.store(html, pdf);
+        }
+        String signature = signatureHtmlFilter.filter(documentFileStorage.readHtmlPart(html));
+        return documentFileStorage.storeSignature(signature, pdf);
     }
 
     /**

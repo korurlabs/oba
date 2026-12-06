@@ -2,7 +2,6 @@ export const API_ROUTES = {
   boards: {
     list: "/kazan/boards",
     detail: (id: string) => `/kazan/boards/${id}`,
-    bySlug: (slug: string) => `/kazan/boards/by-slug/${encodeURIComponent(slug)}`,
     related: (boardId: string) => `/kazan/boards/${boardId}/related`,
     addChildren: (boardId: string) => `/kazan/boards/${boardId}/children`,
   },
@@ -92,23 +91,30 @@ export const API_ROUTES = {
     list: "/kazan/alert-routes",
     detail: (routeId: string) => `/kazan/alert-routes/${routeId}`,
   },
-  cyberscore: {
-    current: "/kazan/cyberscore",
-    trend: "/kazan/cyberscore/trend",
-    checks: "/kazan/cyberscore/checks",
-    checkDetail: (checkId: string) => `/kazan/cyberscore/checks/${checkId}`,
-    checkOutcome: (checkId: string) => `/kazan/cyberscore/checks/${checkId}/outcome`,
-    checkStatus: (checkId: string) => `/kazan/cyberscore/checks/${checkId}/status`,
+  compliance: {
+    current: "/kazan/compliance",
+    trend: "/kazan/compliance/trend",
+    controls: "/kazan/compliance/controls",
+    controlDetail: (controlId: string) => `/kazan/compliance/controls/${controlId}`,
+    controlOutcome: (controlId: string) => `/kazan/compliance/controls/${controlId}/outcome`,
+    controlStatus: (controlId: string) => `/kazan/compliance/controls/${controlId}/status`,
   },
   vulnerabilities: {
     list: "/kazan/vulnerabilities",
-    byKey: (key: string) => `/kazan/vulnerabilities/by-key/${encodeURIComponent(key)}`,
     detail: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}`,
     status: (vulnerabilityId: string) => `/kazan/vulnerabilities/${vulnerabilityId}/status`,
   },
+  backups: {
+    sources: "/kazan/backup-sources",
+    source: (sourceId: string) => `/kazan/backup-sources/${sourceId}`,
+    sourceSync: (sourceId: string) => `/kazan/backup-sources/${sourceId}/sync`,
+    runs: "/kazan/backup-runs",
+    /** Served by the API itself, not under /kazan; admins only. */
+    azureConnections: "/azure/connections",
+  },
   allTickets: {
+    /** Filters: `search` (partial), `key` and `keys` (exact, at most 100 keys), and the rest. */
     list: "/kazan/tickets",
-    byKey: (key: string) => `/kazan/tickets/by-key/${encodeURIComponent(key)}`,
   },
   updates: {
     list: "/kazan/updates",
@@ -149,6 +155,14 @@ export const API_ROUTES = {
     members: "/kazan/chat/members",
     unread: "/kazan/chat/unread",
     readState: "/kazan/chat/read-state",
+    direct: "/kazan/chat/direct",
+    directConversation: (channelId: string) => `/kazan/chat/direct/${channelId}`,
+    directGroups: "/kazan/chat/direct/groups",
+    directMembers: (channelId: string) => `/kazan/chat/direct/${channelId}/members`,
+    directMember: (channelId: string, userId: string) => `/kazan/chat/direct/${channelId}/members/${userId}`,
+    directMembership: (channelId: string) => `/kazan/chat/direct/${channelId}/membership`,
+    forward: (messageId: string) => `/kazan/chat/messages/${messageId}/forward`,
+    readReceipts: "/kazan/chat/read-receipts",
     threads: "/kazan/chat/threads",
     thread: (threadId: string) => `/kazan/chat/threads/${threadId}`,
     threadMessages: (threadId: string) => `/kazan/chat/threads/${threadId}/messages`,

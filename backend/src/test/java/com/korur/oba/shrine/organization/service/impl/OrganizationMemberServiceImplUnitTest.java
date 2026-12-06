@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -286,26 +285,123 @@ class OrganizationMemberServiceImplUnitTest {
         }
 
         @Test
-        void ownerRoleInRequest_throwsValidationException() {
+        void ownerRoleRequestedByAdmin_throwsForbiddenAndSavesNothing() {
             // Arrange
             UUID organizationId = UUID.randomUUID();
             UUID targetUserId = UUID.randomUUID();
-
-            User requestingUser = User.builder().build();
-            requestingUser.setId(UUID.randomUUID());
-
-            Organization organization = Organization.builder().name("Test Org").build();
-            organization.setId(organizationId);
-
+            User requestingUser = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            OrganizationMember targetMember = OrganizationMember.builder()
+                    .user(User.builder().id(targetUserId).kind(UserKind.HUMAN).build())
+                    .role(OrganizationMemberRole.ADMIN)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            OrganizationMember actorMember = OrganizationMember.builder()
+                    .role(OrganizationMemberRole.ADMIN)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
             OrganizationMemberRoleUpdateRequest request = new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.OWNER);
 
-            doThrow(new ValidationException())
-                    .when(organizationValidator).ensureRoleIsNotOwner(OrganizationMemberRole.OWNER);
+            when(organizationValidator.ensureMemberExists(organizationId, targetUserId)).thenReturn(targetMember);
+            when(organizationValidator.ensureMemberExists(organizationId, requestingUser.getId())).thenReturn(actorMember);
+            doThrow(new ForbiddenException())
+                    .when(organizationValidator).ensureOnlyOwnerGrantsOwner(OrganizationMemberRole.ADMIN, OrganizationMemberRole.OWNER);
 
             // Act & Assert
-            assertThrows(ValidationException.class, () ->
+            assertThrows(ForbiddenException.class, () ->
                     organizationMemberServiceImpl.changeMemberRole(
                             requestingUser, organizationId, targetUserId, request));
+            verify(organizationMemberRepository, never()).save(any());
+        }
+
+        @Test
+        void ownerDemotesOwner_checksTheLastOwnerBeforeSaving() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID targetUserId = UUID.randomUUID();
+            User requestingUser = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            OrganizationMember targetMember = OrganizationMember.builder()
+                    .user(User.builder().id(targetUserId).kind(UserKind.HUMAN).build())
+                    .role(OrganizationMemberRole.OWNER)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            OrganizationMember actorMember = OrganizationMember.builder()
+                    .role(OrganizationMemberRole.OWNER)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            OrganizationMemberRoleUpdateRequest request = new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.ADMIN);
+
+            when(organizationValidator.ensureMemberExists(organizationId, targetUserId)).thenReturn(targetMember);
+            when(organizationValidator.ensureMemberExists(organizationId, requestingUser.getId())).thenReturn(actorMember);
+            when(organizationMemberRepository.save(targetMember)).thenReturn(targetMember);
+
+            // Act
+            organizationMemberServiceImpl.changeMemberRole(requestingUser, organizationId, targetUserId, request);
+
+            // Assert
+            InOrder order = inOrder(organizationValidator, organizationMemberRepository);
+            order.verify(organizationValidator).ensureNotLastOwner(organizationId, targetMember);
+            order.verify(organizationMemberRepository).save(targetMember);
+            assertEquals(OrganizationMemberRole.ADMIN, targetMember.getRole());
+        }
+
+        @Test
+        void lastOwnerDemoted_throwsConflictAndSavesNothing() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID targetUserId = UUID.randomUUID();
+            User requestingUser = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            OrganizationMember targetMember = OrganizationMember.builder()
+                    .user(User.builder().id(targetUserId).kind(UserKind.HUMAN).build())
+                    .role(OrganizationMemberRole.OWNER)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            OrganizationMember actorMember = OrganizationMember.builder()
+                    .role(OrganizationMemberRole.OWNER)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            OrganizationMemberRoleUpdateRequest request = new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.MEMBER);
+
+            when(organizationValidator.ensureMemberExists(organizationId, targetUserId)).thenReturn(targetMember);
+            when(organizationValidator.ensureMemberExists(organizationId, requestingUser.getId())).thenReturn(actorMember);
+            doThrow(new ConflictException())
+                    .when(organizationValidator).ensureNotLastOwner(organizationId, targetMember);
+
+            // Act & Assert
+            assertThrows(ConflictException.class, () ->
+                    organizationMemberServiceImpl.changeMemberRole(
+                            requestingUser, organizationId, targetUserId, request));
+            verify(organizationMemberRepository, never()).save(any());
+            assertEquals(OrganizationMemberRole.OWNER, targetMember.getRole());
+        }
+
+        @Test
+        void ownerPromotesToOwner_skipsTheLastOwnerCheck() {
+            // Arrange
+            UUID organizationId = UUID.randomUUID();
+            UUID targetUserId = UUID.randomUUID();
+            User requestingUser = User.builder().id(UUID.randomUUID()).kind(UserKind.HUMAN).build();
+            OrganizationMember targetMember = OrganizationMember.builder()
+                    .user(User.builder().id(targetUserId).kind(UserKind.HUMAN).build())
+                    .role(OrganizationMemberRole.ADMIN)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            OrganizationMember actorMember = OrganizationMember.builder()
+                    .role(OrganizationMemberRole.OWNER)
+                    .status(OrganizationMemberStatus.ACTIVE)
+                    .build();
+            OrganizationMemberRoleUpdateRequest request = new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.OWNER);
+
+            when(organizationValidator.ensureMemberExists(organizationId, targetUserId)).thenReturn(targetMember);
+            when(organizationValidator.ensureMemberExists(organizationId, requestingUser.getId())).thenReturn(actorMember);
+            when(organizationMemberRepository.save(targetMember)).thenReturn(targetMember);
+
+            // Act
+            organizationMemberServiceImpl.changeMemberRole(requestingUser, organizationId, targetUserId, request);
+
+            // Assert
+            verify(organizationValidator).ensureOnlyOwnerGrantsOwner(OrganizationMemberRole.OWNER, OrganizationMemberRole.OWNER);
+            verify(organizationValidator, never()).ensureNotLastOwner(any(), any());
+            assertEquals(OrganizationMemberRole.OWNER, targetMember.getRole());
         }
 
         @Test
@@ -322,7 +418,6 @@ class OrganizationMemberServiceImplUnitTest {
 
             OrganizationMemberRoleUpdateRequest request = new OrganizationMemberRoleUpdateRequest(OrganizationMemberRole.ADMIN);
 
-            doNothing().when(organizationValidator).ensureRoleIsNotOwner(OrganizationMemberRole.ADMIN);
             doThrow(new ForbiddenException())
                     .when(organizationValidator).ensureNotSelfRoleUpdate(sameUserId, sameUserId);
 

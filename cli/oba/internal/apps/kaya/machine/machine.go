@@ -68,8 +68,54 @@ func Cloud() bool {
 	if strings.EqualFold(strings.TrimSpace(os.Getenv(EnvRemote)), "true") {
 		return true
 	}
+	return CloudMarked()
+}
+
+// CloudMarked reports whether the cloud marker (cloudmarker.DefaultPath) is present: the setup
+// script of a cloud environment wrote it after it installed Kaya's cloud policy, so the policy is
+// meant to hold here. A marker whose presence cannot be checked counts as present.
+func CloudMarked() bool {
 	_, err := os.Lstat(cloudmarker.Path())
 	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// PolicySentinel is the file the PreToolUse hook leaves in a marked cloud environment (see
+// MarkPolicyLoaded); only the hook entries of Kaya's managed settings run that hook there.
+func PolicySentinel() string {
+	return cloudmarker.SentinelPath()
+}
+
+// MarkPolicyLoaded leaves the policy sentinel. It creates the file once and never opens one that
+// is there already, so a link placed at that path in the shared temp folder is never followed
+// into another file.
+func MarkPolicyLoaded() error {
+	file, err := os.OpenFile(PolicySentinel(), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		// An earlier tool call of the session left it. Whether it is the hook's own file is decided
+		// where it is read: PolicyLoaded takes a regular file only.
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("leave the policy sentinel: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("leave the policy sentinel: %w", err)
+	}
+	return nil
+}
+
+// PolicyLoaded reports whether the policy sentinel is there as a regular file, as MarkPolicyLoaded
+// leaves it. A link or a folder at that path is no proof, and a path that cannot be read is an
+// error.
+func PolicyLoaded() (bool, error) {
+	info, err := os.Lstat(PolicySentinel())
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("read the policy sentinel: %w", err)
+	}
+	return info.Mode().IsRegular(), nil
 }
 
 // APIURL is the API the machine calls go to: OBA_API_URL, else production. It reads no stored
@@ -201,12 +247,12 @@ func warnIgnoredToken() {
 }
 
 // NewClient returns a client of apiURL that sends token, or, for ProxyCredential, one that sends
-// no Authorization header.
-func NewClient(apiURL, token string) *client.Client {
+// no Authorization header and refuses an apiURL it would call in clear text.
+func NewClient(apiURL, token string) (*client.Client, error) {
 	if token == ProxyCredential {
 		return client.NewProxied(apiURL)
 	}
-	return client.New(apiURL, "", func(context.Context) (string, error) { return token, nil })
+	return client.New(apiURL, "", func(context.Context) (string, error) { return token, nil }), nil
 }
 
 // Client returns a client of the API that sends the machine token, read once within
@@ -223,7 +269,7 @@ func Client(ctx context.Context, tokenTimeout time.Duration) (*client.Client, er
 	if err != nil {
 		return nil, err
 	}
-	return NewClient(apiURL, token), nil
+	return NewClient(apiURL, token)
 }
 
 // IsLoopback reports whether the API URL names this machine.

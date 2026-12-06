@@ -15,8 +15,8 @@ import { useKazanNavGroups, type KazanNavRow } from "./kazan-nav-items";
  * sections like the other sky apps: Operations holds the security operations
  * pages, Work the tickets and the team's conversations. The daily updates and
  * pull requests channels sit in Work, next to the Chats and Boards rows; each
- * channel row shows only once its channel exists. The Cyberscore row is left
- * out for a guest of the organization, whom the API refuses the cyberscore.
+ * channel row shows only once its channel exists. The Compliance Score row is left
+ * out for a guest of the organization, whom the API refuses the compliance score.
  * Settings sits apart at the panel's foot, drawn by the shell. When the rows
  * do not fit, the panel scrolls.
  *

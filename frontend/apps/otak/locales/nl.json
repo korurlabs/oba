@@ -692,6 +692,7 @@
     "previewNoFiles": "Dit sjabloon heeft nog geen bestanden. Een beheerder uploadt het HTML- en PDF-bestand.",
     "previewFrameTitle": "PDF van {name}",
     "openPdf": "De PDF openen in een nieuw tabblad",
+    "downloadPdf": "De PDF downloaden",
     "types": {
       "PROPOSAL": "Offerte",
       "NDA": "Geheimhoudingsverklaring",
@@ -700,7 +701,8 @@
       "SERVICE_SHEET": "Dienstenblad",
       "PRESENTATION": "Presentatie",
       "OTHER": "Overig",
-      "CONTRACT": "Contract"
+      "CONTRACT": "Contract",
+      "SIGNATURE": "Handtekening"
     },
     "languages": {
       "NL": "Nederlands",
@@ -765,7 +767,9 @@
         "htmlFileRequired": "Kies ook het HTML-bestand; beide bestanden worden samen geüpload",
         "pdfFileRequired": "Kies ook het PDF-bestand; beide bestanden worden samen geüpload",
         "filesTooLarge": "De twee bestanden samen mogen maximaal 12 MB zijn"
-      }
+      },
+      "signatureHint": "Een handtekening is de HTML-tabel die onder een mail komt; er is geen PDF voor nodig.",
+      "pdfFileOptional": "PDF-bestand (optioneel)"
     },
     "toast": {
       "created": "Sjabloon aangemaakt",
@@ -784,9 +788,13 @@
       "forbidden": "Je hebt geen toestemming om dit te doen.",
       "validation": "Controleer de gemarkeerde velden.",
       "loadHint": "Controleer je verbinding en probeer het opnieuw.",
-      "legalEntityNotFound": "Deze rechtspersoon bestaat niet meer."
+      "legalEntityNotFound": "Deze rechtspersoon bestaat niet meer.",
+      "signatureRefused": "De HTML heeft geen handtekeningtabel (een tabel met id \"signature\").",
+      "signatureTypeLocked": "Het type kan niet van of naar Handtekening veranderen zolang er bestanden zijn opgeslagen. Maak in plaats daarvan een nieuw sjabloon."
     },
-    "legalEntityAll": "Alle"
+    "legalEntityAll": "Alle",
+    "previewHtmlOnly": "Deze handtekening heeft geen PDF. Download de HTML en open die in een browser om haar te bekijken.",
+    "downloadHtml": "De HTML downloaden"
   },
   "mailPage": {
     "title": "Mail",
@@ -973,7 +981,12 @@
       },
       "campaign": "Campagne",
       "campaignPlaceholder": "Geen campagne",
-      "campaignsLoadError": "De campagnes konden niet worden geladen."
+      "campaignsLoadError": "De campagnes konden niet worden geladen.",
+      "signature": "Handtekening",
+      "signaturePlaceholder": "Geen handtekening",
+      "signatureHint": "Komt onder de mail. Alleen handtekeningen in de taal van de mail staan in de lijst.",
+      "signaturesLoadError": "De handtekeningen konden niet worden geladen.",
+      "signatureUnavailable": "Handtekening (niet beschikbaar)"
     },
     "attachments": {
       "filesLegend": "Bestanden bijvoegen",
@@ -1009,7 +1022,10 @@
       "actionNotForType": "Deze actie past niet bij het kanaal van de benadering.",
       "contactWithoutPhone": "De contactpersoon heeft geen telefoonnummer. Voeg er een toe in de kaart Contactpersonen.",
       "attachmentDuplicate": "Dit bestand is hier al bijgevoegd.",
-      "campaignNotFound": "Deze campagne bestaat niet meer."
+      "campaignNotFound": "Deze campagne bestaat niet meer.",
+      "signatureNotUsable": "Deze handtekening kan niet worden gebruikt, want er is geen HTML van opgeslagen. Kies een andere.",
+      "signatureLanguageMismatch": "De handtekening is in een andere taal dan de mail. Kies er een in de taal van de mail.",
+      "signatureNotFound": "Deze handtekening bestaat niet meer. Kies een andere."
     },
     "sendDialog": {
       "title": "{title} versturen",

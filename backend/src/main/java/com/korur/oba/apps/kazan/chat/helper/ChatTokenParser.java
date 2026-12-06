@@ -148,6 +148,30 @@ public class ChatTokenParser {
     }
 
     /**
+     * Writes the user tokens outside code as plain text ("@Ada Lovelace",
+     * "@everyone", "@here") and keeps every ticket token, for a forwarded copy
+     * of a message: it shows who was named, yet notifies nobody.
+     *
+     * @param content message text; null reads as empty
+     * @param users   users by ID; a missing user renders as unknown
+     * @return the text without user tokens
+     */
+    public String renderUsersPlain(String content, Map<UUID, ChatUserResponse> users) {
+        String text = content == null ? "" : content;
+        String masked = maskCode(text);
+        StringBuilder rendered = new StringBuilder(text.length());
+        Matcher matcher = ChatConstant.USER_TOKEN_PATTERN.matcher(masked);
+        int position = 0;
+        while (matcher.find()) {
+            rendered.append(text, position, matcher.start());
+            rendered.append(renderUser(matcher.group(1), users));
+            position = matcher.end();
+        }
+        rendered.append(text, position, text.length());
+        return rendered.toString();
+    }
+
+    /**
      * Cuts a text to at most maxLength characters and appends the suffix when
      * it was cut. A surrogate pair is never split.
      *

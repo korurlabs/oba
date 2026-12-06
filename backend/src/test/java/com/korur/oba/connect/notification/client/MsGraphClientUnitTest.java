@@ -18,12 +18,16 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 2. Third-party
+import com.microsoft.graph.models.Attachment;
+import com.microsoft.graph.models.FileAttachment;
 import com.microsoft.graph.models.User;
 import com.microsoft.graph.models.UserCollectionResponse;
 import com.microsoft.graph.models.odataerrors.ODataError;
 import com.microsoft.graph.serviceclient.GraphServiceClient;
 import com.microsoft.graph.users.UsersRequestBuilder;
 import com.microsoft.graph.users.item.UserItemRequestBuilder;
+import com.microsoft.graph.users.item.sendmail.SendMailPostRequestBody;
+import com.microsoft.graph.users.item.sendmail.SendMailRequestBuilder;
 
 // 3. Java SDK
 import java.util.List;
@@ -33,8 +37,10 @@ import java.util.function.Consumer;
 
 // 4. Internal
 import com.korur.oba.connect.notification.constant.client.MsGraphClientLogConstant;
+import com.korur.oba.connect.notification.dto.AttachmentEmail;
 import com.korur.oba.connect.notification.dto.GraphMailbox;
 import com.korur.oba.connect.notification.dto.GraphMailboxLookup;
+import com.korur.oba.connect.notification.dto.Mail;
 import com.korur.oba.connect.notification.exception.ExceptionDomainNotificationError;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -277,6 +283,36 @@ class MsGraphClientUnitTest {
                     .isInstanceOfSatisfying(BadGatewayException.class, (BadGatewayException exception) ->
                             assertThat(exception.getErrorCode()).isEqualTo(
                                     ExceptionDomainNotificationError.UPS_MS_GRAPH_COMMUNICATION.getCode()));
+        }
+    }
+
+    @Nested
+    class SendEmail {
+
+        @Test
+        void attachmentWithContentId_isSentInlineAndOthersAsOrdinaryFiles() {
+            // Arrange
+            SendMailRequestBuilder sendMailRequestBuilder = mock(SendMailRequestBuilder.class);
+            when(usersRequestBuilder.byUserId(MAIL_ADDRESS)).thenReturn(userItemRequestBuilder);
+            when(userItemRequestBuilder.sendMail()).thenReturn(sendMailRequestBuilder);
+            Mail mail = new Mail(MAIL_ADDRESS, List.of("jan@example.com"), "Hello", "<p>Hi</p>", List.of(
+                    new AttachmentEmail("Offer.pdf", new byte[] {1}, "application/pdf", null),
+                    new AttachmentEmail("signature-1.png", new byte[] {2}, "image/png", "logo-id")));
+
+            // Act
+            client.sendEmail(mail);
+
+            // Assert
+            ArgumentCaptor<SendMailPostRequestBody> captor = ArgumentCaptor.forClass(SendMailPostRequestBody.class);
+            verify(sendMailRequestBuilder).post(captor.capture());
+            List<Attachment> attachments = captor.getValue().getMessage().getAttachments();
+            FileAttachment file = (FileAttachment) attachments.get(0);
+            FileAttachment inline = (FileAttachment) attachments.get(1);
+            assertThat(file.getIsInline()).isNull();
+            assertThat(file.getContentId()).isNull();
+            assertThat(inline.getIsInline()).isTrue();
+            assertThat(inline.getContentId()).isEqualTo("logo-id");
+            assertThat(inline.getContentType()).isEqualTo("image/png");
         }
     }
 }

@@ -18,8 +18,11 @@ import com.korur.oba.apps.kaya.pack.service.PackQueryService;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
 
+import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -32,7 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * pack with the repositories that compose it, and creation by an OWNER with its name rules, unique
  * within one organization only, and an optional description, as a root pack or as the child of a
  * pack of the same organization; the update of a pack's description at any time and of its name
- * only while nothing uses it; and the chain and descendant reads of the pack tree.
+ * only while nothing uses it; the delete of a pack nothing uses, which keeps its history readable and
+ * refuses every later change; and the chain and descendant reads of the pack tree.
  */
 class PackIT extends AbstractVersionIT {
 
@@ -451,6 +455,167 @@ class PackIT extends AbstractVersionIT {
                     .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
         }
         assertEquals(0, packCount());
+    }
+
+    // --- DELETE /packs/{id} ---
+
+    private Object deletedAtOf(UUID packId) {
+        return jdbcTemplate.queryForObject("SELECT deleted_at FROM kaya.packs WHERE id = ?", Object.class, packId);
+    }
+
+    private void expectDeleteBlocked(UUID packId, String condition, String... blockers) throws Exception {
+        mockMvc.perform(in(tenant, delete("/kaya/packs/" + packId), owner, null))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAY_CFG_036"))
+                .andExpect(jsonPath("$.error.errorValues.packId").value(packId.toString()))
+                .andExpect(jsonPath("$.error.errorValues.condition").value(condition))
+                .andExpect(jsonPath("$.error.errorValues.blockers.length()").value(blockers.length))
+                .andExpect(jsonPath("$.error.errorValues.blockers").value(contains(blockers)));
+        assertNull(deletedAtOf(packId));
+    }
+
+    @Test
+    void deletePack_requiredPack_answers409RequiredNamingThePack() throws Exception {
+        UUID pack = packWith("required", "AGENTS.md", "# Required\n");
+        jdbcTemplate.update("UPDATE kaya.packs SET required = true WHERE id = ?", pack);
+
+        expectDeleteBlocked(pack, "REQUIRED", "required");
+    }
+
+    @Test
+    void deletePack_withChildPacks_answers409ChildPacksNamingThemByName() throws Exception {
+        UUID parent = insertPack(tenant.organization(), "java-backend");
+        insertChildPack(tenant.organization(), "kagi", parent);
+        insertChildPack(tenant.organization(), "fepatex", parent);
+
+        expectDeleteBlocked(parent, "CHILD_PACKS", "fepatex", "kagi");
+    }
+
+    @Test
+    void deletePack_composedByRepositories_answers409ComposedNamingThemByName() throws Exception {
+        UUID pack = packWith("village", "AGENTS.md", "# Village\n");
+        composePacks(repositoryNamed("village"), pack);
+        composePacks(repositoryNamed("archive"), pack);
+        jdbcTemplate.update("UPDATE kaya.repositories SET status = 'ARCHIVED'::repository_repository_status_enum WHERE name = 'archive' "
+                + "AND organization_id = ?", tenant.organization().getId());
+
+        expectDeleteBlocked(pack, "COMPOSED", "archive", "village");
+    }
+
+    @Test
+    void deletePack_releasedPackNoLongerComposed_marksItDeletedAndKeepsItsHistoryReadable() throws Exception {
+        UUID old = packWith("old", "AGENTS.md", "# Old\n");
+        UUID version = currentVersionOf(old);
+        UUID next = packWith("next", "AGENTS.md", "# Next\n");
+        Repository repository = repositoryNamed("village");
+        mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(old))).andExpect(status().isOk());
+        mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(next))).andExpect(status().isOk());
+
+        mockMvc.perform(in(tenant, delete("/kaya/packs/" + old), owner, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        assertNotNull(deletedAtOf(old));
+        assertEquals(version, currentVersionOf(old));
+        mockMvc.perform(in(tenant, get("/kaya/packs"), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(next.toString()))
+                .andExpect(jsonPath("$.data[0].deletedAt").doesNotExist());
+        mockMvc.perform(in(tenant, get("/kaya/packs/" + old), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("old"))
+                .andExpect(jsonPath("$.data.deletedAt").exists())
+                .andExpect(jsonPath("$.data.repositories.length()").value(0));
+        mockMvc.perform(in(tenant, get("/kaya/versions").param("packId", old.toString()), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(version.toString()));
+        mockMvc.perform(in(tenant, get("/kaya/versions/" + version), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.files[0].path").value("AGENTS.md"));
+        mockMvc.perform(in(tenant, get("/kaya/repositories/" + repository.getId() + "/releases/1"), member, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.causeVersionId").value(version.toString()));
+    }
+
+    @Test
+    void deletePack_deletedPack_freesItsNameAndRefusesEveryLaterChange() throws Exception {
+        UUID pack = packWith("village", "AGENTS.md", "# Village\n");
+        Repository repository = saveRepository(tenant.organization());
+        mockMvc.perform(in(tenant, delete("/kaya/packs/" + pack), owner, null)).andExpect(status().isOk());
+
+        mockMvc.perform(in(tenant, delete("/kaya/packs/" + pack), owner, null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+        mockMvc.perform(in(tenant, patch("/kaya/packs/" + pack), owner, nameBody("village")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(pack)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(in(tenant, post("/kaya/drafts"), owner, draftBody(pack)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(in(tenant, put("/kaya/packs/" + pack + "/required"), owner, "{\"required\":true}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(in(tenant, put("/kaya/packs/" + pack + "/parent"), owner, "{\"parentPackId\":null}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, "{\"name\":\"child\",\"parentPackId\":\"" + pack + "\"}"))
+                .andExpect(status().isNotFound());
+        assertEquals(0, count("SELECT count(*) FROM kaya.repository_packs WHERE repository_id = ?", repository.getId()));
+
+        mockMvc.perform(in(tenant, post("/kaya/packs"), owner, nameBody("village")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.name").value("village"));
+        assertEquals(2, count("SELECT count(*) FROM kaya.packs WHERE organization_id = ? AND name = 'village'",
+                tenant.organization().getId()));
+    }
+
+    @Test
+    void deletePack_draftOfADeletedPack_isKeptButNoLongerEdited() throws Exception {
+        UUID pack = packWith("old", "AGENTS.md", "# Old\n");
+        UUID draft = startDraft(pack, owner);
+        mockMvc.perform(in(tenant, delete("/kaya/packs/" + pack), owner, null)).andExpect(status().isOk());
+
+        mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner,
+                        "{\"path\":\"AGENTS.md\",\"content\":\"# Changed\\n\"}"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(in(tenant, get("/kaya/versions/" + draft), owner, null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("DRAFT"));
+    }
+
+    @Test
+    void deletePack_childDeletedFirst_letsTheParentBeDeletedAndLeavesTheChildOutOfTheTree() throws Exception {
+        UUID parent = insertPack(tenant.organization(), "nextjs");
+        UUID child = insertChildPack(tenant.organization(), "kalkan-isms", parent);
+
+        mockMvc.perform(in(tenant, delete("/kaya/packs/" + child), owner, null)).andExpect(status().isOk());
+        assertEquals(List.of(), packQueryService.getDescendantIds(tenant.organization().getId(), parent));
+        mockMvc.perform(in(tenant, delete("/kaya/packs/" + parent), owner, null)).andExpect(status().isOk());
+
+        assertNotNull(deletedAtOf(parent));
+        assertEquals(List.of(parent, child), packQueryService.getChain(tenant.organization().getId(), child).stream()
+                .map(Pack::getId).toList());
+    }
+
+    @Test
+    void deletePack_packOfAnotherOrganizationOrUnknownId_answers404() throws Exception {
+        UUID foreign = insertPack(newTenant().organization(), "foreign");
+
+        for (UUID id : List.of(foreign, UUID.randomUUID())) {
+            mockMvc.perform(in(tenant, delete("/kaya/packs/" + id), owner, null))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.error.code").value("KAY_NF_001"));
+        }
+        assertNull(deletedAtOf(foreign));
+    }
+
+    @Test
+    void deletePack_memberOrAdmin_answers403AndKeepsThePack() throws Exception {
+        UUID pack = insertPack(tenant.organization(), "fresh");
+
+        mockMvc.perform(in(tenant, delete("/kaya/packs/" + pack), member, null)).andExpect(status().isForbidden());
+        mockMvc.perform(in(tenant, delete("/kaya/packs/" + pack), admin, null)).andExpect(status().isForbidden());
+        assertNull(deletedAtOf(pack));
     }
 
     // --- Chain and descendants ---

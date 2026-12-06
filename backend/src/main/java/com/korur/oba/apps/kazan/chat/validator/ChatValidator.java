@@ -591,6 +591,43 @@ public class ChatValidator {
     }
 
     /**
+     * Refuses a change to a system message of a group chat: an edit, a
+     * deletion, a reaction, a pin, a reply to it or a thread on it. The server
+     * alone writes it, as the record of a change to the group.
+     *
+     * @param message the message acted on
+     * @throws ValidationException VAL_CHAT_SYSTEM_MESSAGE_READ_ONLY for a system message
+     */
+    public void ensureNotSystemMessage(ChatMessage message) {
+        if (message.getSystemEvent() != null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_SYSTEM_MESSAGE_READ_ONLY, message.getId());
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_SYSTEM_MESSAGE_READ_ONLY,
+                    Map.of(ChatConstant.FIELD_MESSAGE_ID, message.getId()));
+        }
+    }
+
+    /**
+     * Refuses an operation that direct messages and group chats do not have:
+     * the channel endpoints (create, change, delete, members), threads, and a
+     * channel asking to become one. They are managed only through their own
+     * endpoints.
+     *
+     * @param visibility the visibility of the channel, or the one a request asks for
+     * @param channelId  the channel; null while creating
+     * @throws ValidationException VAL_CHAT_DIRECT_NOT_ALLOWED for {@link ChatChannelVisibility#DIRECT}
+     */
+    public void ensureNotDirect(ChatChannelVisibility visibility, UUID channelId) {
+        if (visibility == ChatChannelVisibility.DIRECT) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    ChatExceptionLogConstant.CHAT_DIRECT_NOT_ALLOWED, channelId);
+            Map<String, Object> values = new HashMap<>();
+            values.put(ChatConstant.FIELD_CHANNEL_ID, channelId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_CHAT_DIRECT_NOT_ALLOWED, values);
+        }
+    }
+
+    /**
      * Ensures a channel is private before its member list is changed; a
      * public channel is read by every member of the organization and has no
      * list.

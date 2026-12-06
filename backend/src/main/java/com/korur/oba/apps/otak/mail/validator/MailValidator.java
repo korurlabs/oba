@@ -20,12 +20,18 @@ import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.dojo.exception.enums.ExceptionNotFoundError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
+import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
+import com.korur.oba.shrine.document.enums.common.DocumentType;
+import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 
 /**
- * Validator for mail lookups and for the lock of a sent mail's attachments.
+ * Validator for mail lookups, for the signature a mail is sent with, and for the lock of a sent
+ * mail's attachments.
  *
  * Each check logs a warning with the ids involved and throws an exception the global
  * exception handler turns into the HTTP status and error code the client sees.
@@ -43,6 +49,7 @@ public class MailValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(MailValidator.class);
 
     private final MailRepository mailRepository;
+    private final DocumentTemplateQueryService documentTemplateQueryService;
     private final LoggingService loggingService;
 
     /**
@@ -106,6 +113,50 @@ public class MailValidator {
                     mail.getId(), mail.getOrganizationId());
             throw new ConflictException(ExceptionDomainOtakError.STA_OUTREACH_NOT_EDITABLE,
                     Map.of(MailConstant.FIELD_MAIL_ID, mail.getId()));
+        }
+    }
+
+    /**
+     * Ensures a mail may be sent with the signature: the document template is of the
+     * organization, of type SIGNATURE with its HTML stored, and written in the mail's language,
+     * so a Dutch mail never ends in a Turkish signature. A null signature passes: the mail is
+     * sent without one.
+     *
+     * The template is read through {@link DocumentTemplateQueryService#getEntity}, which answers a
+     * template of another organization like a missing one.
+     *
+     * Called by {@link com.korur.oba.apps.otak.mail.service.impl.MailServiceImpl} whenever a mail is
+     * written. The send reads the signature through
+     * {@link DocumentTemplateQueryService#getSignatureHtml}, which checks the type again.
+     *
+     * @param organizationId      the organization the caller acts in
+     * @param signatureTemplateId the signature template, or null for none
+     * @param language            the language of the mail
+     * @throws NotFoundException {@link com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError#NOT_DOCUMENT_TEMPLATE_FOUND}
+     *         (DOC_NOT_001) if the organization has no template with the id
+     * @throws ValidationException {@link ExceptionDomainOtakError#VAL_SIGNATURE_NOT_USABLE} (OTK_VAL_018)
+     *         if the template is not a SIGNATURE template with its HTML, or
+     *         {@link ExceptionDomainOtakError#VAL_SIGNATURE_LANGUAGE_MISMATCH} (OTK_VAL_019) if it is
+     *         in another language than the mail
+     */
+    public void ensureSignatureFits(UUID organizationId, UUID signatureTemplateId, DocumentLanguage language) {
+        if (signatureTemplateId == null) {
+            return;
+        }
+        DocumentTemplate template = documentTemplateQueryService.getEntity(organizationId, signatureTemplateId);
+        if (template.getType() != DocumentType.SIGNATURE || template.getHtmlBlobUrl() == null) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, MailExceptionLogConstant.SIGNATURE_NOT_USABLE,
+                    signatureTemplateId, template.getType(), organizationId);
+            throw new ValidationException(ExceptionDomainOtakError.VAL_SIGNATURE_NOT_USABLE,
+                    Map.of(MailConstant.FIELD_SIGNATURE_TEMPLATE_ID, signatureTemplateId));
+        }
+        if (template.getLanguage() != language) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR,
+                    MailExceptionLogConstant.SIGNATURE_LANGUAGE_MISMATCH, signatureTemplateId,
+                    template.getLanguage(), language, organizationId);
+            throw new ValidationException(ExceptionDomainOtakError.VAL_SIGNATURE_LANGUAGE_MISMATCH,
+                    Map.of(MailConstant.FIELD_SIGNATURE_TEMPLATE_ID, signatureTemplateId,
+                            MailConstant.FIELD_LANGUAGE, language));
         }
     }
 }

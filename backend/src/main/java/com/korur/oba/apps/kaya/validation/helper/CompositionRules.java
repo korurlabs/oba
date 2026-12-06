@@ -24,7 +24,7 @@ import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
  * each path from one pack, no two paths that differ only in letter case, the symlink
  * rule (no path below a link, every link ending at a delivered path inside the repository and the
  * allow-list, an always-on link ending at a delivered regular file), a settings file that still
- * registers the hook dispatcher the repository delivers, a settings file for the deny rules of every guardrail, the namespaces of the mounted packs,
+ * registers the hook dispatcher the repository delivers, a settings file for the dispatcher and for the deny rules of every guardrail, the namespaces of the mounted packs,
  * no guardrail in a mounted pack, and the mount, override and mount rule violations the composer found. The part of the symlink rule a version can keep with its own links is also
  * checked on the version alone, so a pack that no repository uses yet is refused when it is
  * submitted.
@@ -70,6 +70,12 @@ public class CompositionRules {
             }
         }
         if (!byPath.containsKey(ValidationConstant.SETTINGS_PATH)) {
+            // Claude Code runs project hooks only from .claude/settings.json, so a dispatcher without
+            // one is delivered and never called: every hook it would run stops without a warning.
+            if (byPath.containsKey(ValidationConstant.DISPATCHER_PATH)) {
+                violations.add(Violation.ofRepository(composition.repositoryId(), ValidationConstant.DISPATCHER_PATH,
+                        ViolationRule.DISPATCHER_SETTINGS_MISSING, ValidationConstant.DISPATCHER_SETTINGS_MISSING_MESSAGE));
+            }
             for (PathCandidate file : composition.files()) {
                 if (file.deny() != null && !file.deny().isEmpty()) {
                     violations.add(Violation.ofRepository(composition.repositoryId(), file.path(),

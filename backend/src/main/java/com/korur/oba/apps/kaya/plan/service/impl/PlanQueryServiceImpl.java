@@ -3,9 +3,8 @@ package com.korur.oba.apps.kaya.plan.service.impl;
 // 1. Framework-level
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,8 +28,9 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
 import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
-import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.business.BadRequestException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -63,6 +63,7 @@ import com.korur.oba.apps.kaya.plan.entity.Plan;
 import com.korur.oba.apps.kaya.plan.entity.PlanFeedback;
 import com.korur.oba.apps.kaya.plan.entity.PlanVersion;
 import com.korur.oba.apps.kaya.plan.enums.PlanKind;
+import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
 import com.korur.oba.apps.kaya.plan.mapper.PlanMapper;
 import com.korur.oba.apps.kaya.plan.repository.PlanFeedbackRepository;
 import com.korur.oba.apps.kaya.plan.repository.PlanRepository;
@@ -95,21 +96,22 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     private final RepositoryQueryService repositoryQueryService;
     private final PackQueryService packQueryService;
     private final OrganizationAccessQueryService organizationAccessQueryService;
+    private final UserAccessHelper userAccessHelper;
     private final DeliveryProposalProperties deliveryProposalProperties;
     private final PlanMapper planMapper;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     @Override
-    public Page<PlanListResponse> listPlans(UUID organizationId, PlanQueryRequest request) {
+    public Page<PlanListResponse> listPlans(User user, UUID organizationId, PlanQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.LISTING_PLANS, organizationId, request);
         UUID sessionRowId = request.getSessionId() == null ? null
                 : sessionQueryService.getEntityBySessionId(organizationId, request.getSessionId()).getId();
-
-        // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-        // values from reaching the query.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(),
-                Sort.by(Sort.Direction.DESC, PlanConstant.FIELD_LAST_CHANGED_AT).and(Sort.by(Sort.Direction.DESC, CommonConstant.ID)));
-        Page<Plan> plans = planRepository.findAll(PlanSpecification.filterBy(organizationId, sessionRowId, request), pageable);
+        Pageable pageable = sortResolver.toPageable(request);
+        // The AGENT plans a reader may not see are left out by the query itself, so the page size and
+        // the total count stay right.
+        Page<Plan> plans = planRepository.findAll(readablePlans(user, organizationId)
+                .and(PlanSpecification.filterBy(sessionRowId, request)), pageable);
 
         // The names of the whole page come in a few queries instead of a few per plan.
         List<Plan> content = plans.getContent();
@@ -126,12 +128,17 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     }
 
     @Override
-    public PlanFiltersResponse getFilters(UUID organizationId) {
+    public PlanFiltersResponse getFilters(User user, UUID organizationId) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.READING_FILTERS, organizationId);
-        List<UUID> packIds = planRepository.findDistinctPackIds(organizationId);
-        List<UUID> userIds = planRepository.findDistinctUserIds(organizationId);
+        // The options come from the plans the list shows this reader, so an AGENT plan the reader may not see
+        // offers neither its agent nor its repository or pack. A plan row holds no version content, so the
+        // organization's plans are read whole.
+        List<Plan> plans = planRepository.findAll(readablePlans(user, organizationId));
+        Set<UUID> repositoryIds = plans.stream().map(Plan::getRepositoryId).collect(Collectors.toSet());
+        Set<UUID> packIds = plans.stream().map(Plan::getPackId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<UUID> userIds = plans.stream().map(Plan::getUserId).collect(Collectors.toSet());
         return planMapper.toFiltersResponse(
-                references(planRepository.findDistinctRepositoryIds(organizationId), repositoryNames(organizationId)),
+                references(repositoryIds, repositoryNames(organizationId)),
                 references(packIds, packNames(organizationId, packIds)),
                 references(userIds, kayaUserQueryService.getDisplayNames(organizationId, userIds)));
     }
@@ -139,7 +146,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     @Override
     public PlanDetailResponse getPlan(User user, UUID organizationId, UUID planId) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.READING_PLAN, planId, organizationId, user.getId());
-        Plan plan = getEntity(organizationId, planId);
+        Plan plan = getReadableEntity(user, organizationId, planId);
         List<PlanVersion> versions = planVersionRepository.findByPlanIdOrderByNumberAsc(plan.getId());
         List<PlanFeedback> feedback = planFeedbackRepository.findByPlanIdOrderByCreatedAtAscIdAsc(plan.getId());
 
@@ -170,16 +177,16 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     }
 
     @Override
-    public PlanVersionContentResponse getVersion(UUID organizationId, UUID planId, int number) {
+    public PlanVersionContentResponse getVersion(User user, UUID organizationId, UUID planId, int number) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.READING_VERSION, number, planId, organizationId);
-        Plan plan = getEntity(organizationId, planId);
+        Plan plan = getReadableEntity(user, organizationId, planId);
         return planMapper.toVersionContentResponse(getVersionEntity(plan, number));
     }
 
     @Override
-    public PlanVersionDiffResponse getDiff(UUID organizationId, UUID planId, int number) {
+    public PlanVersionDiffResponse getDiff(User user, UUID organizationId, UUID planId, int number) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.READING_DIFF, number, planId, organizationId);
-        Plan plan = getEntity(organizationId, planId);
+        Plan plan = getReadableEntity(user, organizationId, planId);
         PlanVersion version = getVersionEntity(plan, number);
         if (version.getNumber() == 1) {
             return planMapper.toVersionDiffResponse(version.getNumber(), "");
@@ -207,6 +214,27 @@ public class PlanQueryServiceImpl implements PlanQueryService {
     }
 
     @Override
+    public Optional<Plan> findAgentPlan(UUID organizationId, UUID ticketId) {
+        return planRepository.findByOrganizationIdAndTicketIdAndKind(organizationId, ticketId, PlanKind.AGENT);
+    }
+
+    @Override
+    public String getPlanPageUrl(UUID planId) {
+        return webOrigin() + PlanConstant.PLAN_PAGE_PATH + planId;
+    }
+
+    @Override
+    public List<PlanVersion> getVersionEntities(UUID planId) {
+        return planVersionRepository.findByPlanIdOrderByNumberAsc(planId);
+    }
+
+    @Override
+    public List<PlanFeedbackResponse> getFeedback(UUID planId) {
+        return feedbackResponses(planVersionRepository.findByPlanIdOrderByNumberAsc(planId),
+                planFeedbackRepository.findByPlanIdOrderByCreatedAtAscIdAsc(planId));
+    }
+
+    @Override
     public List<PlanFeedbackDeliveryResponse> getPendingFeedback(MachinePrincipal principal,
             PlanFeedbackDeliveryQueryRequest request) {
         boolean sessionsGiven = request.getSessionId() != null && !request.getSessionId().isEmpty();
@@ -229,7 +257,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.READING_PENDING_FOR_SESSIONS,
                 sessionIds.size(), principal.userId(), principal.organizationId());
         Set<String> wanted = new HashSet<>(sessionIds);
-        List<Plan> plans = planRepository.findWithPendingFeedback(principal.organizationId(), principal.userId());
+        List<Plan> plans = planRepository.findWithPendingFeedback(principal.organizationId(), principal.userId(), PlanKind.AGENT);
         Map<UUID, Session> sessions = latestSessionsOf(principal.organizationId(), plans);
         List<Plan> matching = plans.stream()
                 .filter(plan -> {
@@ -258,7 +286,7 @@ public class PlanQueryServiceImpl implements PlanQueryService {
             return List.of();
         }
         UUID repositoryId = repository.get().id();
-        List<Plan> plans = planRepository.findWithPendingFeedback(principal.organizationId(), principal.userId()).stream()
+        List<Plan> plans = planRepository.findWithPendingFeedback(principal.organizationId(), principal.userId(), PlanKind.AGENT).stream()
                 .filter(plan -> plan.getRepositoryId().equals(repositoryId))
                 .toList();
         Map<UUID, Session> sessions = latestSessionsOf(principal.organizationId(), plans);
@@ -274,6 +302,31 @@ public class PlanQueryServiceImpl implements PlanQueryService {
         return pendingOf(principal, matching, sessions);
     }
 
+    /**
+     * The plans of the organization the user may see: an AGENT plan only for an ADMIN or OWNER or the owner
+     * of an agent that wrote one of its versions, the rule {@link #getReadableEntity} applies to one plan.
+     */
+    private Specification<Plan> readablePlans(User user, UUID organizationId) {
+        boolean readsEveryAgentPlan = isAdmin(user, organizationId);
+        Set<UUID> ownedAgentIds = readsEveryAgentPlan ? Set.of() : userAccessHelper.findOwnedAgentIds(user, organizationId);
+        return PlanSpecification.readableBy(organizationId, readsEveryAgentPlan, ownedAgentIds);
+    }
+
+    /**
+     * Resolves a plan the user may see. An AGENT plan is titled and written from a ticket, which may sit
+     * on a board the user cannot open, so only an ADMIN or OWNER of the organization or the owner of an
+     * agent that wrote one of its versions reads it, the rule the list applies. Every member reads the
+     * other kinds, so a refused AGENT plan answers 403 rather than the 404 of a plan of another
+     * organization.
+     */
+    private Plan getReadableEntity(User user, UUID organizationId, UUID planId) {
+        Plan plan = getEntity(organizationId, planId);
+        if (plan.getKind() == PlanKind.AGENT) {
+            userAccessHelper.requireAdminOrAgentOwner(user, organizationId, planRepository.findAgentUserIdsOfPlan(plan.getId()));
+        }
+        return plan;
+    }
+
     private PlanVersion getVersionEntity(Plan plan, int number) {
         return planVersionRepository.findByPlanIdAndNumber(plan.getId(), number).orElseThrow(() -> {
             loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PlanServiceLogConstant.VERSION_NOT_FOUND, number, plan.getId());
@@ -284,13 +337,24 @@ public class PlanQueryServiceImpl implements PlanQueryService {
 
     /**
      * The approval rule of a plan without the refusal: the user linked to the plan's user, or an
-     * ADMIN or OWNER of the organization. It is the rule PlanService applies to an APPROVE, so the
-     * page offers Approve exactly when the API accepts it.
+     * ADMIN or OWNER of the organization. An AGENT plan is decided only by an ADMIN or OWNER who is
+     * not its agent, and only while its latest version is undecided. It is the rule
+     * {@link com.korur.oba.apps.kaya.plan.service.PlanService} applies to an APPROVE, so the page offers
+     * Approve exactly when the API accepts it.
      */
     private boolean canApprove(User user, UUID organizationId, Plan plan) {
-        if (user.getId().equals(plan.getUserId())) {
+        boolean agentPlan = plan.getKind() == PlanKind.AGENT;
+        if (agentPlan && (user.getId().equals(plan.getUserId()) || plan.getReviewState() != PlanReviewState.OPEN)) {
+            return false;
+        }
+        if (!agentPlan && user.getId().equals(plan.getUserId())) {
             return true;
         }
+        return isAdmin(user, organizationId);
+    }
+
+    /** Whether the user holds at least ADMIN in the organization, the check of {@link UserAccessHelper#requireAdmin}. */
+    private boolean isAdmin(User user, UUID organizationId) {
         return organizationAccessQueryService.verifyTenantAccess(user, organizationId).getRole().isAtLeast(OrganizationMemberRole.ADMIN);
     }
 

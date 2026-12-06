@@ -1,0 +1,92 @@
+package com.korur.oba.apps.kaya.agentwork.service;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.UUID;
+
+// 4. Internal
+
+/**
+ * Write operations of the loop on a pull request an agent run opened: the head, the end of the
+ * pull request and the CI verdict.
+ *
+ * A change that arrives as a GitHub delivery is applied once: the delivery ID is recorded in the
+ * transaction that applies it, so a redelivery changes nothing. Every change locks the pull
+ * request's row first, so a delivery and the sweeper never interleave.
+ */
+public interface AgentPullRequestService {
+
+    /**
+     * Applies a push to the head of a pull request: the new head is stored, CI is watched again and
+     * the push is counted; the push that reaches the cap moves the ticket back to TODO. Only a push on
+     * top of the recorded head applies, so deliveries that arrive late, out of order or replayed leave
+     * the pull request alone; the sweep reads the head from GitHub instead.
+     *
+     * Before the head moves, the files the new head changes against the base branch are read on GitHub;
+     * a head that changes agent configuration is recorded for good, and a push with no push allowance
+     * since the head last moved is recorded as unchecked. Each record is commented on the ticket once,
+     * and its failing check run is posted on this head and on every later one. When that read or the
+     * move fails, the head does not move, the failure is logged as an error, and the head is recorded as
+     * not checked, which refuses the agent's pushes until a sweep has read the head GitHub shows. A check
+     * run post that fails after the move is logged the same way and leaves the moved head and its records.
+     * Either way the delivery is still handled without an error, so the other listeners of the delivery
+     * run; only a failure to write the not-checked record is thrown.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param deliveryId         GitHub's ID of the delivery
+     * @param repositoryFullName repository as "owner/name"
+     * @param number             pull request number
+     * @param baseRef            the pull request's base branch, which the head's files are read against
+     * @param before             the head commit before the push, as the delivery names it; null when it names none
+     * @param headSha            the new head commit
+     * @return true when the pull request is an agent run's and the head changed now; false also when a
+     *         failure after the read was logged
+     */
+    boolean applyPush(UUID organizationId, String deliveryId, String repositoryFullName, int number, String baseRef,
+                      String before, String headSha);
+
+    /**
+     * Applies the end of a pull request. A merge comments and ends the wait of builds on the same
+     * files; the ticket keeps its status, because DONE is a person's decision. A close without a
+     * merge also cancels the ticket's open run and moves the ticket back to TODO.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param deliveryId         GitHub's ID of the delivery
+     * @param repositoryFullName repository as "owner/name"
+     * @param number             pull request number
+     * @param merged             whether the pull request was merged
+     * @return true when the pull request is an agent run's and ended now
+     */
+    boolean applyClose(UUID organizationId, String deliveryId, String repositoryFullName, int number, boolean merged);
+
+    /**
+     * Reads the CI verdict of each open pull request of an agent run whose head is the commit of
+     * a finished workflow run. Green or not run moves the ticket to IN_REVIEW; red is recorded and
+     * leaves the ticket where it is, since the agent's session fixes the failing checks.
+     *
+     * @param organizationId     organization that owns the GitHub integration
+     * @param deliveryId         GitHub's ID of the delivery
+     * @param repositoryFullName repository as "owner/name"
+     * @param headSha            the commit the workflow run ran on
+     */
+    void applyWorkflowRun(UUID organizationId, String deliveryId, String repositoryFullName, String headSha);
+
+    /**
+     * Reads an open pull request of an agent run on GitHub and applies what a lost delivery would
+     * have changed: its end, its head and its CI verdict. It is also the only place that judges CI
+     * again after a verdict was deferred because a run of the ticket was still open, and the only
+     * place that finds merge conflicts, for which GitHub sends no event; each conflicting head is
+     * reported once. A head GitHub shows is moved to only when GitHub says it is newer than the
+     * recorded one, and it goes through the same guards as a pushed head, before CI is judged. While no
+     * head was found changing agent configuration, an unmoved head is read for it too, so the head
+     * recorded when the run finished is checked; a head found changing it is recorded for good. A
+     * GitHub head that cannot be read is recorded as not checked, and this pass ends there; the next
+     * pass reads again, and a read that succeeds clears that record.
+     *
+     * @param pullRequestId the pull request's row
+     */
+    void reconcile(UUID pullRequestId);
+}

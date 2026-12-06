@@ -1,0 +1,588 @@
+package com.korur.oba.apps.kaya.agentwork.service.impl;
+
+// 1. Framework-level
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentRunSession;
+import com.korur.oba.apps.kaya.agentwork.dto.request.AgentRunQueryRequest;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPullRequestResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRef;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunListResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentWorkResponse;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestCiState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
+import com.korur.oba.apps.kaya.agentwork.helper.RunAgentReader;
+import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapperImpl;
+import com.korur.oba.apps.kaya.agentwork.mock_data.AgentPullRequestMocks;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
+import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.plan.dto.response.PlanFeedbackResponse;
+import com.korur.oba.apps.kaya.plan.dto.response.embedded.PlanReferenceResponse;
+import com.korur.oba.apps.kaya.plan.enums.PlanFeedbackDecision;
+import com.korur.oba.apps.kaya.plan.enums.PlanReviewState;
+import com.korur.oba.dojo.exception.enums.ExceptionSecurityError;
+import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserAgentDetail;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
+import com.korur.oba.shrine.identity.enums.UserKind;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
+import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
+
+@ExtendWith(MockitoExtension.class)
+class AgentWorkQueryServiceImplUnitTest {
+
+    private static final Instant AT = AgentPullRequestMocks.AT;
+    private static final String TITLE = "Add export";
+    private static final String DESCRIPTION = "Export the board as CSV.";
+
+    @Mock
+    private AgentRunRepository agentRunRepository;
+    @Mock
+    private AgentPlanReader agentPlanReader;
+    @Mock
+    private AgentPullRequestRepository agentPullRequestRepository;
+    @Mock
+    private AgentRunQueryService agentRunQueryService;
+    @Mock
+    private AgentTicketReader agentTicketReader;
+    @Mock
+    private AgentRunValidator agentRunValidator;
+    @Mock
+    private UserAccessHelper userAccessHelper;
+    @Mock
+    private OrganizationMemberQueryService organizationMemberQueryService;
+    @Mock
+    private UserQueryService userQueryService;
+    @Mock
+    private LoggingService loggingService;
+    @Mock
+    private AgentRunSessionLinker agentRunSessionLinker;
+    @Mock
+    private RunAgentReader runAgentReader;
+
+    private AgentWorkQueryServiceImpl service;
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID boardId = UUID.randomUUID();
+    private final UUID ticketId = UUID.randomUUID();
+    private final UUID agentId = UUID.randomUUID();
+    private final UUID callerId = UUID.randomUUID();
+    private final User caller = User.builder().id(callerId).kind(UserKind.HUMAN).build();
+
+    @BeforeEach
+    void setUp() {
+        service = new AgentWorkQueryServiceImpl(agentRunRepository, agentPlanReader, agentPullRequestRepository,
+                agentRunQueryService, new AgentRunMapperImpl(), agentTicketReader, agentRunValidator,
+                userAccessHelper, organizationMemberQueryService, userQueryService, loggingService,
+                agentRunSessionLinker, runAgentReader, new SortResolver(new LoggingService()));
+        lenient().when(agentTicketReader.findLiveOnBoard(organizationId, boardId, ticketId))
+                .thenReturn(Optional.of(ticket()));
+    }
+
+    private AgentTicketView ticket() {
+        return new AgentTicketView(ticketId, "KZN-311", "Title", null, AgentTicketStage.IN_PROGRESS, false, boardId,
+                organizationId);
+    }
+
+    private AgentRun run(AgentRunKind kind, AgentRunState state, Instant createdAt) {
+        return AgentRun.builder()
+                .id(UUID.randomUUID())
+                .organizationId(organizationId)
+                .ticketId(ticketId)
+                .agentUserId(agentId)
+                .kind(kind)
+                .state(state)
+                .createdAt(createdAt)
+                .build();
+    }
+
+    private AgentPlanVersionView plan(AgentRun planRun, int versionNumber, PlanReviewState reviewState) {
+        return decided(planRun, versionNumber, reviewState, null, null, null);
+    }
+
+    private AgentPlanVersionView decided(AgentRun planRun, int versionNumber, PlanReviewState reviewState,
+                                         UUID deciderId, Instant decidedAt, String comment) {
+        AgentPlanVersion row = AgentPlanVersion.builder()
+                .id(UUID.randomUUID())
+                .organizationId(organizationId)
+                .ticketId(ticketId)
+                .agentUserId(agentId)
+                .runId(planRun.getId())
+                .planId(UUID.randomUUID())
+                .planVersionId(UUID.randomUUID())
+                .versionNumber(versionNumber)
+                .repositoryFullName(AgentPullRequestMocks.REPOSITORY)
+                .fileScope(new String[] {"backend/src/main/java/com/example/"})
+                .createdAt(planRun.getCreatedAt())
+                .build();
+        PlanFeedbackResponse decision = deciderId == null ? null
+                : new PlanFeedbackResponse(UUID.randomUUID(), versionNumber,
+                        new PlanReferenceResponse(deciderId, "Ada Lovelace"), PlanFeedbackDecision.REQUEST_CHANGES,
+                        comment, null, null, null, decidedAt, null, null);
+        return new AgentPlanVersionView(row, "1. Add the export.", "a".repeat(64), reviewState, decision,
+                decision == null ? List.of() : List.of(decision));
+    }
+
+    private AgentPullRequest openPullRequest() {
+        AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId,
+                UUID.randomUUID());
+        when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
+                .thenReturn(Optional.of(pullRequest));
+        return pullRequest;
+    }
+
+    private void callerHasRole(OrganizationMemberRole role) {
+        OrganizationMember member = mock(OrganizationMember.class);
+        when(member.getRole()).thenReturn(role);
+        when(organizationMemberQueryService.findMember(organizationId, callerId)).thenReturn(Optional.of(member));
+    }
+
+    /**
+     * The ticket's runs and plan versions come newest first; each plan shows who decided it and the ticket
+     * text its plan run served, and a ticket without a pull request shows none.
+     */
+    @Test
+    void getAgentWork_runsAndPlans_mappedNewestFirstWithDeciderAndServedText() {
+        AgentRun firstPlanRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(7200));
+        AgentRun secondPlanRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600));
+        secondPlanRun.setServedTitle(TITLE);
+        secondPlanRun.setServedDescription(DESCRIPTION);
+        UUID deciderId = UUID.randomUUID();
+        AgentPlanVersionView rejected = decided(firstPlanRun, 1, null, deciderId,
+                AT.minusSeconds(5400), "Keep the old lookup.");
+        AgentPlanVersionView proposed = plan(secondPlanRun, 2, PlanReviewState.OPEN);
+        User decider = User.builder().id(deciderId).kind(UserKind.HUMAN)
+                .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
+        when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId))
+                .thenReturn(List.of(secondPlanRun, firstPlanRun));
+        when(agentPlanReader.listOfTicket(ticketId)).thenReturn(List.of(rejected, proposed));
+        when(userQueryService.getUserEntitiesByIds(List.of(deciderId))).thenReturn(List.of(decider));
+        when(agentRunQueryService.isTicketChangedSincePlan(organizationId, proposed.row().getId())).thenReturn(true);
+        when(agentRunQueryService.isTicketChangedSincePlan(organizationId, rejected.row().getId())).thenReturn(false);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        verify(userAccessHelper).requireAdminOrAgentOwner(caller, organizationId,
+                Set.of(agentId));
+        assertThat(response.runs()).extracting(AgentRunResponse::id)
+                .containsExactly(secondPlanRun.getId(), firstPlanRun.getId());
+        assertThat(response.plans()).extracting(AgentPlanResponse::versionNumber).containsExactly(2, 1);
+        AgentPlanResponse newest = response.plans().get(0);
+        assertThat(newest.ticketChanged()).isTrue();
+        assertThat(newest.servedTitle()).isEqualTo(TITLE);
+        assertThat(newest.servedDescription()).isEqualTo(DESCRIPTION);
+        assertThat(newest.reviewState()).isEqualTo(PlanReviewState.OPEN);
+        assertThat(newest.decidedByFirstName()).isNull();
+        assertThat(newest.fileScope()).containsExactly("backend/src/main/java/com/example/");
+        AgentPlanResponse oldest = response.plans().get(1);
+        assertThat(oldest.ticketChanged()).isFalse();
+        assertThat(oldest.reviewState()).isNull();
+        assertThat(oldest.decidedAt()).isEqualTo(AT.minusSeconds(5400));
+        assertThat(oldest.decidedByFirstName()).isEqualTo("Ada");
+        assertThat(oldest.decidedByLastName()).isEqualTo("Lovelace");
+        assertThat(oldest.decisionComment()).isEqualTo("Keep the old lookup.");
+        assertThat(oldest.sha256()).isEqualTo("a".repeat(64));
+        assertThat(response.pullRequest()).isNull();
+    }
+
+    /**
+     * A plan version whose plan run is not among the ticket's runs is still shown, without a served title or
+     * description, and no user is read.
+     */
+    @Test
+    void getAgentWork_planRunGone_servedTextIsNull() {
+        AgentRun goneRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT);
+        AgentPlanVersionView proposed = plan(goneRun, 1, PlanReviewState.OPEN);
+        when(agentPlanReader.listOfTicket(ticketId)).thenReturn(List.of(proposed));
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.runs()).isEmpty();
+        assertThat(response.plans()).singleElement().satisfies((AgentPlanResponse shown) -> {
+            assertThat(shown.servedTitle()).isNull();
+            assertThat(shown.servedDescription()).isNull();
+        });
+        verifyNoInteractions(userQueryService);
+    }
+
+    /**
+     * Without an open pull request the newest one is shown, so a merged pull request stays visible after
+     * the work ended.
+     */
+    @Test
+    void getAgentWork_noOpenPullRequest_showsTheNewest() {
+        AgentPullRequest merged = AgentPullRequestMocks.openPullRequest(organizationId, ticketId, UUID.randomUUID());
+        merged.setState(AgentPullRequestState.MERGED);
+        when(agentPullRequestRepository.findFirstByTicketIdOrderByCreatedAtDesc(ticketId))
+                .thenReturn(Optional.of(merged));
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.pullRequest().state()).isEqualTo(AgentPullRequestState.MERGED);
+        assertThat(response.pullRequest().number()).isEqualTo(7);
+    }
+
+    /**
+     * A pull request row of another organization on the same ticket id is never shown, so one
+     * organization's work does not leak into another's.
+     */
+    @Test
+    void getAgentWork_pullRequestOfAnotherOrganization_isNotShown() {
+        AgentPullRequest foreign = AgentPullRequestMocks.openPullRequest(UUID.randomUUID(), ticketId,
+                UUID.randomUUID());
+        when(agentPullRequestRepository.findFirstByTicketIdAndState(ticketId, AgentPullRequestState.OPEN))
+                .thenReturn(Optional.of(foreign));
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.pullRequest()).isNull();
+    }
+
+    /**
+     * An open pull request is shown with its repository, number, link, head and the CI verdict of that
+     * head, which tells the reader whether the agent's checks pass.
+     */
+    @Test
+    void getAgentWork_openPullRequest_showsItsHeadAndCiVerdict() {
+        AgentPullRequest pullRequest = openPullRequest();
+        pullRequest.setCiState(AgentPullRequestCiState.RED);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        AgentPullRequestResponse shown = response.pullRequest();
+        assertThat(shown.repositoryFullName()).isEqualTo(AgentPullRequestMocks.REPOSITORY);
+        assertThat(shown.number()).isEqualTo(7);
+        assertThat(shown.url()).isEqualTo("https://github.com/" + AgentPullRequestMocks.REPOSITORY + "/pull/7");
+        assertThat(shown.headBranch()).isEqualTo(AgentPullRequestMocks.HEAD_BRANCH);
+        assertThat(shown.headSha()).isEqualTo(AgentPullRequestMocks.HEAD_SHA);
+        assertThat(shown.state()).isEqualTo(AgentPullRequestState.OPEN);
+        assertThat(shown.ciState()).isEqualTo(AgentPullRequestCiState.RED);
+    }
+
+    /**
+     * An agent caller may not decide, and its membership is never read, since only a person approves a plan or requests
+     * changes.
+     */
+    @Test
+    void getAgentWork_agentCaller_cannotDecide() {
+        User agent = User.builder().id(callerId).kind(UserKind.AGENT).build();
+
+        AgentWorkResponse response = service.getAgentWork(agent, organizationId, boardId, ticketId);
+
+        assertThat(response.callerCanDecide()).isFalse();
+        verifyNoInteractions(organizationMemberQueryService);
+    }
+
+    /**
+     * A MEMBER of the organization may not decide, since deciding an agent's plan takes an ADMIN or OWNER.
+     */
+    @Test
+    void getAgentWork_organizationMember_cannotDecide() {
+        callerHasRole(OrganizationMemberRole.MEMBER);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.callerCanDecide()).isFalse();
+    }
+
+    /**
+     * An ADMIN of the organization may decide.
+     */
+    @Test
+    void getAgentWork_organizationAdmin_canDecide() {
+        callerHasRole(OrganizationMemberRole.ADMIN);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.callerCanDecide()).isTrue();
+    }
+
+    /**
+     * An OWNER of the organization may decide.
+     */
+    @Test
+    void getAgentWork_organizationOwner_canDecide() {
+        callerHasRole(OrganizationMemberRole.OWNER);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.callerCanDecide()).isTrue();
+    }
+
+    /** An agent of the organization with the name and owner, as the organization's agent lookup finds it. */
+    private UUID agentOwnedBy(String name, UUID ownerUserId) {
+        UUID id = UUID.randomUUID();
+        User agent = User.builder().id(id).kind(UserKind.AGENT)
+                .profile(UserProfile.builder().firstName(name).build())
+                .agentDetail(UserAgentDetail.builder().organizationId(organizationId).ownerUserId(ownerUserId)
+                        .build())
+                .build();
+        lenient().when(userQueryService.findAgent(organizationId, id)).thenReturn(Optional.of(agent));
+        return id;
+    }
+
+    /**
+     * An ADMIN may start every agent assigned to the ticket, the one they own and the one another person owns, ordered
+     * by name ignoring case.
+     */
+    @Test
+    void getAgentWork_organizationAdmin_mayStartEveryAssignedAgentOrderedByName() {
+        UUID ownAgentId = agentOwnedBy("reviewer", callerId);
+        UUID otherAgentId = agentOwnedBy("Builder", UUID.randomUUID());
+        when(agentTicketReader.findAssignedAgentIds(organizationId, ticketId)).thenReturn(List.of(ownAgentId, otherAgentId));
+        callerHasRole(OrganizationMemberRole.ADMIN);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.startableAgents()).containsExactly(new AgentRef(otherAgentId, "Builder"),
+                new AgentRef(ownAgentId, "reviewer"));
+    }
+
+    /**
+     * A MEMBER may start only the assigned agent they own; the assigned agent of another owner is left out.
+     */
+    @Test
+    void getAgentWork_organizationMember_mayStartOnlyTheAssignedAgentsTheyOwn() {
+        UUID ownAgentId = agentOwnedBy("Builder", callerId);
+        UUID otherAgentId = agentOwnedBy("Reviewer", UUID.randomUUID());
+        when(agentTicketReader.findAssignedAgentIds(organizationId, ticketId)).thenReturn(List.of(otherAgentId, ownAgentId));
+        callerHasRole(OrganizationMemberRole.MEMBER);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.startableAgents()).containsExactly(new AgentRef(ownAgentId, "Builder"));
+    }
+
+    // Kaya shows the organization's agent list to an ADMIN or OWNER only, so each run names its own agent.
+    /**
+     * Each run carries its agent's name from one lookup for all the ticket's runs, a run whose agent the lookup does
+     * not find carries none, and no name is read per run.
+     */
+    @Test
+    void getAgentWork_runsOfSeveralAgents_carryEachAgentsNameReadInOneLookup() {
+        AgentRun buildRun = run(AgentRunKind.BUILD, AgentRunState.SUCCEEDED, AT);
+        AgentRun planRun = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT.minusSeconds(3600));
+        AgentRun runOfDeletedAgent = run(AgentRunKind.PLAN, AgentRunState.CANCELLED, AT.minusSeconds(7200));
+        runOfDeletedAgent.setAgentUserId(UUID.randomUUID());
+        List<AgentRun> runs = List.of(buildRun, planRun, runOfDeletedAgent);
+        when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(runs);
+        when(runAgentReader.agentNamesOf(organizationId, runs)).thenReturn(Map.of(agentId, "Builder"));
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.runs()).extracting(AgentRunResponse::agentName).containsExactly("Builder", "Builder", null);
+        verify(runAgentReader, times(1)).agentNamesOf(organizationId, runs);
+        verify(runAgentReader, never()).agentNameOf(any());
+    }
+
+    /**
+     * An agent that has a run on the ticket but is not assigned to it is named in the access check and its run is
+     * listed, yet it is not startable even for an OWNER, since a start needs an assigned agent.
+     */
+    @Test
+    void getAgentWork_agentWithOnlyARunOnTheTicket_isNeverStartable() {
+        UUID unassignedAgentId = agentOwnedBy("Builder", callerId);
+        AgentRun run = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, AT);
+        run.setAgentUserId(unassignedAgentId);
+        when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+        callerHasRole(OrganizationMemberRole.OWNER);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        verify(userAccessHelper).requireAdminOrAgentOwner(caller, organizationId, Set.of(unassignedAgentId));
+        assertThat(response.runs()).extracting(AgentRunResponse::agentUserId).containsExactly(unassignedAgentId);
+        assertThat(response.startableAgents()).isEmpty();
+    }
+
+    /**
+     * An assigned id that the organization's agent lookup does not find is not startable, even for an ADMIN.
+     */
+    @Test
+    void getAgentWork_assignedIdThatIsNoAgentOfTheOrganization_isNotStartable() {
+        UUID unknownId = UUID.randomUUID();
+        when(agentTicketReader.findAssignedAgentIds(organizationId, ticketId)).thenReturn(List.of(unknownId));
+        when(userQueryService.findAgent(organizationId, unknownId)).thenReturn(Optional.empty());
+        callerHasRole(OrganizationMemberRole.ADMIN);
+
+        AgentWorkResponse response = service.getAgentWork(caller, organizationId, boardId, ticketId);
+
+        assertThat(response.startableAgents()).isEmpty();
+    }
+
+    /**
+     * An agent caller may start no agent, not even an assigned agent it owns, and no agent is looked up, since only a
+     * person starts a run.
+     */
+    @Test
+    void getAgentWork_agentCaller_mayStartNoAgentEvenItsOwn() {
+        User agentCaller = User.builder().id(callerId).kind(UserKind.AGENT).build();
+        UUID assignedAgentId = agentOwnedBy("Builder", callerId);
+        when(agentTicketReader.findAssignedAgentIds(organizationId, ticketId)).thenReturn(List.of(assignedAgentId));
+
+        AgentWorkResponse response = service.getAgentWork(agentCaller, organizationId, boardId, ticketId);
+
+        assertThat(response.startableAgents()).isEmpty();
+        verify(userQueryService, never()).findAgent(any(), any());
+    }
+
+    /**
+     * A ticket that is not on the named board of the organization is refused with the validator's not found
+     * error before any run, plan, pull request or access check is read.
+     */
+    @Test
+    void getAgentWork_ticketNotOnTheBoard_throwsBeforeReadingAnything() {
+        UUID otherBoardId = UUID.randomUUID();
+        NotFoundException missing = new NotFoundException(ExceptionDomainKayaError.AGW_TICKET_NOT_FOUND, Map.of());
+        when(agentTicketReader.findLiveOnBoard(organizationId, otherBoardId, ticketId))
+                .thenReturn(Optional.empty());
+        when(agentRunValidator.ensureTicketOnBoard(Optional.empty(), otherBoardId, ticketId)).thenThrow(missing);
+
+        assertThatThrownBy(() -> service.getAgentWork(caller, organizationId, otherBoardId, ticketId))
+                .isSameAs(missing);
+
+        verifyNoInteractions(agentRunRepository, agentPlanReader, agentPullRequestRepository, userAccessHelper);
+    }
+
+    /**
+     * A caller who is neither an ADMIN or OWNER nor the owner of an agent assigned to the ticket or with a run
+     * on it is refused by the access check, which names both kinds of agent, before any plan or pull request
+     * is read.
+     */
+    @Test
+    void getAgentWork_callerNeitherAdminNorOwnerOfTheTicketsAgents_throwsBeforeReadingThePlans() {
+        UUID assignedAgentId = UUID.randomUUID();
+        AgentRun run = run(AgentRunKind.PLAN, AgentRunState.SUCCEEDED, Instant.parse("2026-04-01T10:00:00Z"));
+        when(agentRunRepository.findAllByTicketIdOrderByCreatedAtDesc(ticketId)).thenReturn(List.of(run));
+        when(agentTicketReader.findAssignedAgentIds(organizationId, ticketId)).thenReturn(List.of(assignedAgentId));
+        ForbiddenException refused = new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE);
+        doThrow(refused).when(userAccessHelper).requireAdminOrAgentOwner(caller, organizationId,
+                Set.of(assignedAgentId, run.getAgentUserId()));
+
+        assertThatThrownBy(() -> service.getAgentWork(caller, organizationId, boardId, ticketId)).isSameAs(refused);
+
+        verifyNoInteractions(agentPlanReader, agentPullRequestRepository);
+    }
+
+    // --- The runs list ---
+
+    private void givenRunsPage(List<AgentRun> runs) {
+        when(agentRunRepository.findAll(ArgumentMatchers.<Specification<AgentRun>>any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(runs));
+    }
+
+    /**
+     * An ADMIN lists the runs without a read of owned agents or an ADMIN check, and the row carries the ticket key and
+     * board, the linked Kaya session and whether it waits, and the URL of the pull request the run opened.
+     */
+    @Test
+    void listRuns_adminOrOwner_listsEveryRunWithoutReadingOwnedAgents() {
+        callerHasRole(OrganizationMemberRole.ADMIN);
+        AgentRun run = run(AgentRunKind.BUILD, AgentRunState.RUNNING, AT);
+        givenRunsPage(List.of(run));
+        when(agentTicketReader.findAllByIds(organizationId, Set.of(ticketId))).thenReturn(Map.of(ticketId, ticket()));
+        when(agentRunSessionLinker.sessionsOf(organizationId, List.of(run)))
+                .thenReturn(Map.of(run.getId(), new AgentRunSession("sess-1", true)));
+        AgentPullRequest pullRequest = AgentPullRequestMocks.openPullRequest(organizationId, ticketId, run.getId());
+        when(agentPullRequestRepository.findAllByTicketIdIn(Set.of(ticketId))).thenReturn(List.of(pullRequest));
+
+        Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
+
+        assertThat(page.getContent()).singleElement().satisfies((AgentRunListResponse row) -> {
+            assertThat(row.id()).isEqualTo(run.getId());
+            assertThat(row.ticketKey()).isEqualTo("KZN-311");
+            assertThat(row.boardId()).isEqualTo(boardId);
+            assertThat(row.kayaSessionId()).isEqualTo("sess-1");
+            assertThat(row.waiting()).isTrue();
+            assertThat(row.pullRequestUrl()).isEqualTo(pullRequest.getUrl());
+        });
+        verify(userAccessHelper, never()).findOwnedAgentIds(any(), any());
+        verify(userAccessHelper, never()).requireAdmin(any(), any());
+    }
+
+    /**
+     * A MEMBER who owns an agent gets the list without the ADMIN check, and an empty page reads no pull requests.
+     */
+    @Test
+    void listRuns_memberWhoOwnsAnAgent_listsWithoutTheAdminCheck() {
+        callerHasRole(OrganizationMemberRole.MEMBER);
+        when(userAccessHelper.findOwnedAgentIds(caller, organizationId)).thenReturn(Set.of(agentId));
+        givenRunsPage(List.of());
+
+        Page<AgentRunListResponse> page = service.listRuns(caller, organizationId, new AgentRunQueryRequest());
+
+        assertThat(page.getContent()).isEmpty();
+        verify(userAccessHelper, never()).requireAdmin(any(), any());
+        verifyNoInteractions(agentPullRequestRepository);
+    }
+
+    /**
+     * A MEMBER who owns no agent is refused with the 403 of the ADMIN check before any run is read.
+     */
+    @Test
+    void listRuns_memberWhoOwnsNoAgent_isRefusedBeforeTheList() {
+        callerHasRole(OrganizationMemberRole.MEMBER);
+        when(userAccessHelper.findOwnedAgentIds(caller, organizationId)).thenReturn(Set.of());
+        doThrow(new ForbiddenException(ExceptionSecurityError.INCORRECT_ROLE))
+                .when(userAccessHelper).requireAdmin(caller, organizationId);
+
+        assertThatThrownBy(() -> service.listRuns(caller, organizationId, new AgentRunQueryRequest()))
+                .isInstanceOf(ForbiddenException.class);
+
+        verifyNoInteractions(agentRunRepository);
+    }
+}

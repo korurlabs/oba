@@ -27,16 +27,16 @@ type StoredLesson struct {
 	Session         string
 }
 
-// LessonsCall is one request to the lessons list or search. Page, Amount and ETag are the paging
-// query of a list call, as sent.
+// LessonsCall is one request to the lessons list, searched or not. Page, Amount, ETag and Search
+// are its query, as sent.
 type LessonsCall struct {
 	Remote, Since, IfNoneMatch, Search string
 	Page, Amount, ETag                 string
 }
 
 // LessonsKaya serves /delivery/lessons like Kaya: a list in pages with an ETag over every lesson
-// that answers 304 on page 1 and 409 on a later page once the lessons changed, a search with the
-// text, one lesson, create and delete. Everything else goes to the delivery fake.
+// that answers 304 on page 1 and 409 on a later page once the lessons changed, a searched list with
+// the text, one lesson, create and delete. Everything else goes to the delivery fake.
 type LessonsKaya struct {
 	Delivery http.Handler
 	Mu       sync.Mutex
@@ -122,25 +122,27 @@ func (k *LessonsKaya) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/kaya/delivery/lessons":
+		search := strings.TrimSpace(query.Get("search"))
 		k.calls = append(k.calls, LessonsCall{
 			Remote: query.Get("remoteUrl"), Since: query.Get("since"), IfNoneMatch: r.Header.Get("If-None-Match"),
-			Page: query.Get("page"), Amount: query.Get("amount"), ETag: query.Get("etag"),
+			Page: query.Get("page"), Amount: query.Get("amount"), ETag: query.Get("etag"), Search: query.Get("search"),
 		})
 		if k.FailStatus != 0 {
 			fail(k.FailStatus, k.FailCode)
 			return
 		}
-		k.listPage(w, r, fail)
-	case r.Method == http.MethodGet && r.URL.Path == "/kaya/delivery/lessons/search":
-		search := query.Get("search")
-		k.calls = append(k.calls, LessonsCall{Remote: query.Get("remoteUrl"), Search: search})
-		rows := []map[string]any{}
-		for _, l := range k.Lessons {
-			if strings.Contains(strings.ToLower(l.Title+"\n"+l.Body), strings.ToLower(search)) {
-				rows = append(rows, lessonRow(l, "", true))
+		if search != "" {
+			// A searched list, as Kaya answers it: the matches with their text, without an ETag.
+			rows := []map[string]any{}
+			for _, l := range k.Lessons {
+				if strings.Contains(strings.ToLower(l.Title+"\n"+l.Body), strings.ToLower(search)) {
+					rows = append(rows, lessonRow(l, "", true))
+				}
 			}
+			reply(http.StatusOK, rows)
+			return
 		}
-		reply(http.StatusOK, rows)
+		k.listPage(w, r, fail)
 	case r.Method == http.MethodPost && r.URL.Path == "/kaya/delivery/lessons":
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)

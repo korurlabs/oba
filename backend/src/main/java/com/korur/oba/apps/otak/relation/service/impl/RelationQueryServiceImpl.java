@@ -2,7 +2,6 @@ package com.korur.oba.apps.otak.relation.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -42,6 +41,7 @@ import com.korur.oba.apps.otak.relation.repository.RelationRepository;
 import com.korur.oba.apps.otak.relation.service.RelationQueryService;
 import com.korur.oba.apps.otak.relation.specification.RelationSpecification;
 import com.korur.oba.apps.otak.relation.validator.RelationValidator;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -86,11 +86,6 @@ public class RelationQueryServiceImpl implements RelationQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(RelationQueryServiceImpl.class);
 
-    // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-    // values from reaching the query.
-    private static final Sort LAST_CHANGE_FIRST = Sort.by(Sort.Direction.DESC, RelationConstant.FIELD_UPDATED_AT)
-            .and(Sort.by(Sort.Direction.DESC, RelationConstant.FIELD_ID));
-
     private static final Sort BY_NAME = Sort.by(Sort.Direction.ASC, RelationConstant.FIELD_NAME)
             .and(Sort.by(Sort.Direction.ASC, RelationConstant.FIELD_ID));
 
@@ -111,6 +106,7 @@ public class RelationQueryServiceImpl implements RelationQueryService {
     private final AppAccessQueryService appAccessQueryService;
     private final LoggingService loggingService;
     private final Clock clock;
+    private final SortResolver sortResolver;
 
     /**
      * Lists one page of the organization's relations, last change first, with the list's
@@ -123,8 +119,8 @@ public class RelationQueryServiceImpl implements RelationQueryService {
      * {@link RelationMapper#toListResponse}. The number of queries is fixed, whatever the page
      * size.
      *
-     * The order is always {@link #LAST_CHANGE_FIRST}; sortBy and sortDirection of the
-     * request are ignored, so no client value reaches the ORDER BY.
+     * The order is always the request's default, last change first; sortBy and sortDirection
+     * of the request are ignored, so no client value reaches the ORDER BY.
      *
      * Called by {@link com.korur.oba.apps.otak.relation.controller.RelationController#listRelations}
      * for the Leads, Customers and Suppliers lists.
@@ -138,8 +134,7 @@ public class RelationQueryServiceImpl implements RelationQueryService {
     public Page<RelationListResponse> list(UUID organizationId, RelationQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LISTING_RELATIONS, organizationId, request);
 
-        // The request's page is 1-based, Spring Data's is 0-based; the sort is fixed.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(), LAST_CHANGE_FIRST);
+        Pageable pageable = sortResolver.toPageable(request);
         Page<Relation> relations = relationRepository.findAll(
                 RelationSpecification.filterBy(organizationId, request), pageable);
 

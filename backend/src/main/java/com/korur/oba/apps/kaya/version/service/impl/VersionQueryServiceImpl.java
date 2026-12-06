@@ -3,9 +3,7 @@ package com.korur.oba.apps.kaya.version.service.impl;
 // 1. Framework-level
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +30,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
@@ -54,7 +53,6 @@ import com.korur.oba.apps.kaya.version.dto.response.VersionFileContentResponse;
 import com.korur.oba.apps.kaya.version.dto.response.VersionResponse;
 import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.apps.kaya.version.enums.FileChange;
-import com.korur.oba.apps.kaya.version.enums.VersionOrder;
 import com.korur.oba.apps.kaya.version.helper.UnifiedDiff;
 import com.korur.oba.apps.kaya.version.mapper.VersionMapper;
 import com.korur.oba.apps.kaya.version.repository.VersionRepository;
@@ -71,29 +69,24 @@ import com.korur.oba.apps.kaya.version.specification.VersionSpecification;
 public class VersionQueryServiceImpl implements VersionQueryService {
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(VersionQueryServiceImpl.class);
-    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, VersionConstant.ATTRIBUTE_NUMBER);
-    private static final Sort HISTORY_ORDER = Sort.by(Sort.Direction.DESC, VersionConstant.ATTRIBUTE_NUMBER)
-            .and(Sort.by(Sort.Direction.DESC, VersionConstant.ATTRIBUTE_ID));
-    private static final Sort RECENTLY_CHANGED = Sort.by(Sort.Direction.DESC, VersionConstant.ATTRIBUTE_UPDATED_AT)
-            .and(Sort.by(Sort.Direction.DESC, VersionConstant.ATTRIBUTE_ID));
 
     private final VersionRepository versionRepository;
     private final RenderQueryService renderQueryService;
     private final PackQueryService packQueryService;
     private final VersionMapper versionMapper;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     @Override
     public Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest request) {
-        return getVersions(organizationId, request, VersionOrder.NEWEST_NUMBER);
+        return getVersions(organizationId, request, request);
     }
 
     @Override
-    public Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest request, VersionOrder order) {
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.LISTING_VERSIONS, organizationId, request);
-        Sort sort = order == VersionOrder.RECENTLY_CHANGED ? RECENTLY_CHANGED : NEWEST_FIRST;
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(), sort);
-        return versionRepository.findAll(VersionSpecification.filterBy(organizationId, request), pageable)
+    public Page<VersionResponse> getVersions(UUID organizationId, VersionQueryRequest filter, QueryRequest page) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, VersionServiceLogConstant.LISTING_VERSIONS, organizationId, filter);
+        Pageable pageable = sortResolver.toPageable(page);
+        return versionRepository.findAll(VersionSpecification.filterBy(organizationId, filter), pageable)
                 .map(versionMapper::toResponse);
     }
 
@@ -158,7 +151,7 @@ public class VersionQueryServiceImpl implements VersionQueryService {
                 path, versionId, organizationId, user.getId());
         Version anchor = getEntityById(organizationId, versionId);
         UUID currentVersionId = packQueryService.getEntityById(organizationId, anchor.getPackId()).getCurrentVersionId();
-        Pageable pageable = PageRequest.of(page.getPage() - 1, page.getAmount(), HISTORY_ORDER);
+        Pageable pageable = sortResolver.toPageable(page);
         Page<Version> versions = versionRepository.findAll(VersionSpecification.historyOf(organizationId,
                 anchor.getPackId(), user.getId()), pageable);
 

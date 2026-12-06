@@ -6,7 +6,8 @@ import com.korur.oba.dojo.exception.enums.ExceptionDomainError;
 /**
  * Domain-specific error codes for the Kazan domain (KAI).
  *
- * <p>Covers Agile Project Management: boards, sprints, tickets, backlogs, and labels.</p>
+ * <p>Covers Agile Project Management: boards, sprints, tickets, backlogs, and labels, and the
+ * backup sources an organization follows.</p>
  */
 public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
@@ -16,13 +17,15 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     SEC_CANNOT_MODIFY_OTHERS_UPDATE("KAZ_SEC_003", "Cannot edit or delete another user's update.", ExceptionCategory.SEC),
     SEC_CANNOT_MODIFY_OTHERS_MESSAGE("KAZ_SEC_004", "Cannot edit another user's message.", ExceptionCategory.SEC),
     SEC_CANNOT_MANAGE_THREAD("KAZ_SEC_005", "Only the thread's creator or an organization owner or admin can change the thread.", ExceptionCategory.SEC),
-    SEC_CANNOT_PIN_MESSAGE("KAZ_SEC_006", "Only the message's author or an organization owner or admin can pin or unpin it.", ExceptionCategory.SEC),
-    SEC_CANNOT_DELETE_OTHERS_MESSAGE("KAZ_SEC_007", "Only the message's author or an organization owner or admin can delete it.", ExceptionCategory.SEC),
+    SEC_CANNOT_PIN_MESSAGE("KAZ_SEC_006", "Only the message's author or an organization owner or admin can pin or unpin it; in a direct message or group chat only its author.", ExceptionCategory.SEC),
+    SEC_CANNOT_DELETE_OTHERS_MESSAGE("KAZ_SEC_007", "Only the message's author or an organization owner or admin can delete it; in a direct message or group chat only its author.", ExceptionCategory.SEC),
     SEC_CANNOT_POST_OTHERS_UPDATE("KAZ_SEC_008", "Only the author can post their update.", ExceptionCategory.SEC),
     SEC_CANNOT_EDIT_OTHERS_SHARE("KAZ_SEC_009", "Only the author can edit or delete this pull request share.", ExceptionCategory.SEC),
     SEC_NOT_PULL_REQUEST_REVIEWER("KAZ_SEC_010", "Only a reviewer of this pull request share can approve it or withdraw the approval.", ExceptionCategory.SEC),
     SEC_CANNOT_REMOVE_CHANNEL_MEMBER("KAZ_SEC_011", "Only an organization owner or admin can remove another member from a channel.", ExceptionCategory.SEC),
+    SEC_CHAT_NOT_GROUP_OWNER("KAZ_SEC_014", "Only the owner of this group can do this.", ExceptionCategory.SEC),
     SEC_PULL_REQUEST_APPROVAL_REFUSED("KAZ_SEC_012", "You cannot approve this pull request. An approver needs a GitHub login on their membership and must not have opened it, pushed to it, authored a commit of it or own the agent that opened it.", ExceptionCategory.SEC),
+    // KAZ_SEC_013 is retired: refusals of agent work carry KAY_AGW codes.
 
     // ── Validation (KAZ_VAL) ─────────────────────────────────────────────────
     VAL_SPRINT_NOT_PLANNED("KAZ_VAL_003", "Sprint must be in PLANNED status to start.", ExceptionCategory.VAL),
@@ -85,6 +88,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_SPRINT_NEXT_SPRINT_UNAVAILABLE("KAZ_VAL_061", "Only a sprint of a repeating series with a board can move its unfinished tickets to the next sprint.", ExceptionCategory.VAL),
     VAL_TICKET_BACKLOG_STATUS("KAZ_VAL_062", "A ticket in the backlog can only be To Do. Move it to a sprint first, then change its status.", ExceptionCategory.VAL),
     VAL_INCIDENT_CLOSE_REQUIRES_RCA("KAZ_VAL_063", "An incident can only be set to Done once its root cause analysis (RCA) and lessons learned are filled in.", ExceptionCategory.VAL),
+    VAL_CHAT_DIRECT_INVALID("KAZ_VAL_064", "A direct message is with one other person; a group has 2 to 31 other people, all active members with Kazan access, and a name of at most 80 characters.", ExceptionCategory.VAL),
+    VAL_CHAT_DIRECT_NOT_ALLOWED("KAZ_VAL_065", "This is not available in direct messages.", ExceptionCategory.VAL),
+    VAL_CHAT_SYSTEM_MESSAGE_READ_ONLY("KAZ_VAL_066", "This message cannot be changed.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -106,8 +112,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_GITHUB_REPOSITORY_FOUND("KAZ_NOT_017", "GitHub repository not found.", ExceptionCategory.NOT),
     NOT_GITHUB_PULL_REQUEST_FOUND("KAZ_NOT_018", "Pull request not found on GitHub.", ExceptionCategory.NOT),
     NOT_PULL_REQUEST_SHARE_FOUND("KAZ_NOT_019", "Pull request share not found.", ExceptionCategory.NOT),
-    NOT_CHECK_FOUND("KAZ_NOT_020", "Cyberscore check not found.", ExceptionCategory.NOT),
+    NOT_CONTROL_FOUND("KAZ_NOT_020", "Compliance control not found.", ExceptionCategory.NOT),
     NOT_VULNERABILITY_FOUND("KAZ_NOT_021", "Vulnerability not found.", ExceptionCategory.NOT),
+    // KAZ_NOT_022 is retired: refusals of agent work carry KAY_AGW codes.
+    NOT_BACKUP_SOURCE_FOUND("KAZ_NOT_023", "Backup source not found.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -129,7 +137,10 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_SLUG_TAKEN("KAZ_STA_017", "Another item took this name a moment ago. Try again.", ExceptionCategory.STA),
     STA_BOARD_IN_OTHER_SPRINT_SERIES("KAZ_STA_018", "This board already belongs to another repeating sprint series. Turn that series off or unlink the board from its sprint first.", ExceptionCategory.STA),
     STA_BOARD_MEMBER_NOT_IN_ORGANIZATION("KAZ_STA_019", "This user is not a member of the board's organization.", ExceptionCategory.STA),
-    STA_CHECK_NAME_DUPLICATE("KAZ_STA_020", "This organization already has a cyberscore check with this name.", ExceptionCategory.STA),
+    STA_CONTROL_NAME_DUPLICATE("KAZ_STA_020", "This organization already has a compliance control with this name.", ExceptionCategory.STA),
+    // KAZ_STA_021 to KAZ_STA_023 are retired: refusals of agent work carry KAY_AGW codes.
+    STA_BACKUP_SOURCE_RESOURCE_DUPLICATE("KAZ_STA_024", "This organization already follows the backups of this resource.", ExceptionCategory.STA),
+    STA_BACKUP_SOURCE_NAME_DUPLICATE("KAZ_STA_025", "This organization already has a backup source with this name.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

@@ -11,8 +11,9 @@ const buttonVariants = cva(
       variant: {
         // Primary (CTA): flat Korur blue in the strong shade, which keeps white
         // text readable, and a deeper shade on hover instead of a lift and glow.
+        // The dark theme lightens both shades, so its text turns dark.
         default:
-          "bg-korur-blue-strong text-white border border-korur-blue-strong hover:bg-korur-blue-deep hover:border-korur-blue-deep",
+          "bg-korur-blue-strong text-white dark:text-primary-foreground border border-korur-blue-strong hover:bg-korur-blue-deep hover:border-korur-blue-deep",
         // Secondary: a card-coloured plate with a hairline rim.
         secondary:
           "bg-card border border-border text-foreground hover:bg-primary/5 hover:border-primary/40",

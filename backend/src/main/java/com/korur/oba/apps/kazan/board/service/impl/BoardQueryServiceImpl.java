@@ -36,6 +36,7 @@ import com.korur.oba.apps.kazan.board.service.BoardMemberQueryService;
 import com.korur.oba.apps.kazan.board.service.BoardQueryService;
 import com.korur.oba.apps.kazan.board.specification.BoardSpecification;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -63,6 +64,7 @@ public class BoardQueryServiceImpl implements BoardQueryService {
     private final BoardMapper boardMapper;
     private final BoardHelper boardHelper;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     @Override
     public Page<BoardListWithChildrenResponse> listBoards(User user, UUID organizationId, BoardQueryRequest request) {
@@ -76,6 +78,10 @@ public class BoardQueryServiceImpl implements BoardQueryService {
         Set<UUID> memberBoardIds = allMemberBoards.stream()
                 .map(Board::getId)
                 .collect(Collectors.toSet());
+
+        // The reader's role on each board, read once, so a client needs no member list per board.
+        Map<UUID, BoardMemberRole> rolesByBoardId =
+                boardMemberQueryService.getMemberRolesByBoardId(user.getId(), organizationId);
 
         if (Boolean.TRUE.equals(request.getIncludeChildren())) {
             // Build parent-child hierarchy: group child boards under their parents,
@@ -97,6 +103,7 @@ public class BoardQueryServiceImpl implements BoardQueryService {
             List<BoardListWithChildrenResponse> topLevelBoards = allMemberBoards.stream()
                     .filter(board -> !nestedChildIds.contains(board.getId()))
                     .map(boardMapper::toListWithChildrenResponse)
+                    .map(response -> response.withCurrentUserRoles(rolesByBoardId))
                     .toList();
 
             Page<BoardListWithChildrenResponse> boards = paginateList(topLevelBoards, request);
@@ -108,7 +115,7 @@ public class BoardQueryServiceImpl implements BoardQueryService {
         List<BoardListWithChildrenResponse> flatBoards = allMemberBoards.stream()
                 .map(board -> {
                     board.setChildBoards(null);
-                    return boardMapper.toListWithChildrenResponse(board);
+                    return boardMapper.toListWithChildrenResponse(board).withCurrentUserRoles(rolesByBoardId);
                 })
                 .toList();
 
@@ -122,7 +129,7 @@ public class BoardQueryServiceImpl implements BoardQueryService {
      */
     private Page<BoardListWithChildrenResponse> paginateList(
             List<BoardListWithChildrenResponse> items, BoardQueryRequest request) {
-        Pageable pageable = request.toPageable();
+        Pageable pageable = sortResolver.toPageable(request);
         int start = (int) pageable.getOffset();
         int end = Math.min(start + pageable.getPageSize(), items.size());
         List<BoardListWithChildrenResponse> pageContent = start >= items.size()
@@ -144,18 +151,6 @@ public class BoardQueryServiceImpl implements BoardQueryService {
 
         loggingService.observe(LOG_PREFIX, LogLayer.SERVICE, RELATED_BOARDS_FETCHED);
         return relatedBoards.stream().map(boardMapper::toListResponse).toList();
-    }
-
-    @Override
-    public BoardListResponse getBoardBySlug(User user, UUID organizationId, String slug) {
-        // A board the user is not a member of, or one of another organization, reads as not
-        // found, so its slug reveals nothing.
-        List<UUID> memberBoardIds = boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId);
-        Board board = boardRepository.findBySlug(slug)
-                .filter(candidate -> memberBoardIds.contains(candidate.getId()))
-                .orElseThrow(() -> boardNotFound(BoardConstant.FIELD_SLUG, slug));
-
-        return boardMapper.toListResponse(board);
     }
 
     @Override

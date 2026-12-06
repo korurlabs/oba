@@ -47,6 +47,14 @@ public class ChatSearchRequest {
     private UUID channelId;
 
     /**
+     * Search the reader's direct messages and group chats instead of the
+     * channels; ignored when a channel is named.
+     */
+    @Schema(description = "Search the reader's direct messages and group chats instead of the channels; "
+            + "ignored when a channel is named", nullable = true, example = "false")
+    private boolean direct;
+
+    /**
      * Keep only messages of this author.
      */
     @Schema(description = "Keep only messages of this author", nullable = true,

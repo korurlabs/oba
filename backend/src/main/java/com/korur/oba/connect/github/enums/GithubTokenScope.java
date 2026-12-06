@@ -26,13 +26,22 @@ public enum GithubTokenScope {
             GithubConstant.PERMISSION_PULL_REQUESTS, GithubConstant.PERMISSION_READ,
             GithubConstant.PERMISSION_METADATA, GithubConstant.PERMISSION_READ)),
 
+    // Comparing two commits: the files a pushed head of an agent's pull request changes, and whether a head
+    // is newer than another. GitHub serves a comparison only with Contents read, so only the approvals App,
+    // installed on the repositories agents work in, asks for it; the reading App, installed on every
+    // repository, is never granted it.
+    CONTENTS(Map.of(
+            GithubConstant.PERMISSION_CONTENTS, GithubConstant.PERMISSION_READ,
+            GithubConstant.PERMISSION_METADATA, GithubConstant.PERMISSION_READ)),
+
     // The GitHub Actions workflow runs, their jobs and the jobs' logs.
     ACTIONS(Map.of(
             GithubConstant.PERMISSION_ACTIONS, GithubConstant.PERMISSION_READ,
             GithubConstant.PERMISSION_METADATA, GithubConstant.PERMISSION_READ)),
 
-    // Posting the human approval check run. Only the approvals App is granted Checks write; the App
-    // that reads pull requests is not, so a token of that App can never post the check.
+    // Posting the human approval check run and the failing checks on agents' pull requests. Only the
+    // approvals App is granted Checks write; the App that reads pull requests is not, so a token of that App
+    // can never post the check.
     CHECKS(Map.of(
             GithubConstant.PERMISSION_CHECKS, GithubConstant.PERMISSION_WRITE,
             GithubConstant.PERMISSION_METADATA, GithubConstant.PERMISSION_READ));

@@ -8,6 +8,7 @@ package com.korur.oba.apps.kazan.ticket.service;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -53,6 +54,15 @@ public interface TicketQueryService {
     Ticket getEntityById(UUID ticketId);
 
     /**
+     * Finds a live ticket by id, from any board of any organization, sub-tickets included. Performs no
+     * access check and no organization filter, like {@link #getEntityById}.
+     *
+     * @param ticketId the ticket
+     * @return the ticket, or empty when it was deleted or never existed
+     */
+    Optional<Ticket> findEntityById(UUID ticketId);
+
+    /**
      * Counts the total number of tickets in a board.
      * Used by other domains for key generation.
      *
@@ -70,17 +80,6 @@ public interface TicketQueryService {
      * @return list of tickets matching the criteria
      */
     List<AllTicketListResponse> listAllTickets(UUID userId, UUID organizationId, AllTicketQueryRequest queryRequest);
-
-    /**
-     * Resolves a single ticket by its exact key, for any ticket including
-     * sub-tickets, scoped to the boards where the user is a member.
-     *
-     * @param userId         the authenticated user's identifier
-     * @param organizationId the organization of the request; only its boards are searched
-     * @param key            the exact ticket key to resolve
-     * @return the resolved ticket
-     */
-    AllTicketListResponse getTicketByKey(UUID userId, UUID organizationId, String key);
 
     /**
      * Counts active (non-DONE) tickets assigned to a specific user on a board.

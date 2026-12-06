@@ -30,9 +30,10 @@ import { Button } from "@oba/ui/sky/button";
 import { MoreVertical, Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { OrganizationMember, OrganizationMemberStatus, OrganizationRole } from "@oba/shared/features/organizations/schemas";
-import { ROLE_OPTIONS, STATUS_OPTIONS } from "@oba/shared/features/organizations/lib/organization-options";
+import { STATUS_OPTIONS } from "@oba/shared/features/organizations/lib/organization-options";
 import { OrganizationRoleBadge } from "@oba/shared/components/organization-role-badge";
 import { OrganizationMemberStatusBadge } from "../components/organization-member-status-badge";
+import { assignableMemberRoles } from "../lib/member-roles";
 import type { OrganizationMemberRow } from "../schemas";
 
 interface MemberColumnsOptions {
@@ -109,10 +110,9 @@ export function useMemberColumns({
         cell: ({ row }) => {
           const isEditing = editingUserId === row.original.userId;
 
-          const availableRoles =
-            currentUserRole === "OWNER"
-              ? ROLE_OPTIONS
-              : ROLE_OPTIONS.filter((opt) => opt.value !== "OWNER");
+          // OWNER is offered to an OWNER only. A row whose role the viewer
+          // cannot give (an OWNER, for an ADMIN) keeps its badge.
+          const availableRoles = assignableMemberRoles(currentUserRole);
 
           const isRoleEditable = isEditing && availableRoles.some((opt) => opt.value === row.original.role);
 

@@ -58,6 +58,7 @@ const {
   onOrganizationForbidden,
   onSessionEnded,
   readData,
+  readExactMatch,
   readPage,
   refreshAccessToken,
   resetRefreshStateForTests,
@@ -202,6 +203,38 @@ describe("readData and readPage", () => {
       error: null,
     });
     expect(page.pagination).toBeUndefined();
+  });
+});
+
+describe("readExactMatch", () => {
+  const keyOf = (ticket: { key: string }): string => ticket.key;
+
+  it("returns the only item of an exact filter, whatever its case", () => {
+    expect(readExactMatch([{ key: "KZN-1" }], "kzn-1", keyOf, "Ticket kzn-1")).toEqual({ key: "KZN-1" });
+  });
+
+  it("throws a not-found ApiError for an empty list", () => {
+    let thrown: unknown;
+    try {
+      readExactMatch([], "KZN-1", keyOf, "Ticket KZN-1");
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ApiError);
+    expect((thrown as InstanceType<typeof ApiError>).kind).toBe("not-found");
+    expect((thrown as InstanceType<typeof ApiError>).status).toBe(404);
+  });
+
+  it("of items that differ in case, returns the one spelled as asked", () => {
+    expect(readExactMatch([{ key: "kzn-1" }, { key: "KZN-1" }], "KZN-1", keyOf, "Ticket")).toEqual({
+      key: "KZN-1",
+    });
+  });
+
+  it("of items spelled otherwise, throws not found: the value is ambiguous", () => {
+    expect(() => readExactMatch([{ key: "kzn-1" }, { key: "KZN-1" }], "Kzn-1", keyOf, "Ticket")).toThrow(
+      "Ticket not found"
+    );
   });
 });
 

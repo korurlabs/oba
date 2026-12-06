@@ -122,6 +122,7 @@ function pinnedItemToBoardShape(
     color: item.color ?? undefined,
     icon: item.icon ?? undefined,
     childBoards: realBoard?.childBoards ?? null,
+    currentUserRole: realBoard?.currentUserRole,
   };
 }
 
@@ -435,7 +436,8 @@ export function SidebarBoardTree() {
   );
 
   // Rights are read only for the rows the tree shows: those are the only drop
-  // targets, and each row already loads its board's members for its menu.
+  // targets. The board list says the reader's role on each board, so this
+  // reads no member list.
   const visibleTreeIds = useMemo(
     () =>
       flattenVisibleRows(unpinnedRootBoards, getTreeChildren, isExpanded, ROOT_CONTAINER_ID).map(

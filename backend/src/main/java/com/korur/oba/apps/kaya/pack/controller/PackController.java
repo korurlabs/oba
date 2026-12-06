@@ -2,6 +2,7 @@ package com.korur.oba.apps.kaya.pack.controller;
 
 // 1. Framework-level
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,8 +48,8 @@ import com.korur.oba.apps.kaya.release.service.RepositoryPackQueryService;
 /**
  * The packs of the organization named by the X-Organization-ID header: every member lists them,
  * with the folders each is mounted in, and reads one with the repositories that compose it, through
- * {@link RepositoryPackQueryService}, which holds the mounts; only an OWNER creates or updates one
- * through {@link PackService}, and renames only one that nothing uses yet.
+ * {@link RepositoryPackQueryService}, which holds the mounts; only an OWNER creates, updates or
+ * deletes one through {@link PackService}, and renames or deletes only one that nothing uses.
  */
 @RestController
 @RequiredArgsConstructor
@@ -92,7 +93,8 @@ public class PackController {
     @Operation(summary = "Read a pack with its repositories",
             description = "The pack as the list gives it, with the repositories of the organization that compose it, by "
                     + "name: those that list it, or every active repository when the pack is required. Each repository "
-                    + "carries the folder it mounts the pack in, null at its root, and its latest release number")
+                    + "carries the folder it mounts the pack in, null at its root, and its latest release number. A "
+                    + "deleted pack is still answered, with deletedAt set, so its history stays readable")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or id not a UUID"),
@@ -117,13 +119,14 @@ public class PackController {
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.OWNER)
     @Operation(summary = "Create a pack or a child pack", description = "The pack has no version until one is "
-            + "approved. A parentPackId makes it a child pack of that pack; the parent cannot be changed later")
+            + "approved. A parentPackId makes it a child pack of that pack; PUT /kaya/packs/{id}/parent moves it later")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Pack created"),
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or the body malformed"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not an OWNER of the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no pack of the parentPackId"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no pack of the parentPackId, "
+                    + "or deleted it"),
             @ApiResponse(responseCode = "409", description = "KAY_CFG_008: the organization has a pack of that name"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: name not [a-z0-9-]{1,60}, or description "
                     + "blank or over 1000 characters"),
@@ -157,7 +160,7 @@ public class PackController {
             @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, id not a UUID, or the body malformed"),
             @ApiResponse(responseCode = "401", description = "No valid JWT"),
             @ApiResponse(responseCode = "403", description = "Not an OWNER of the organization"),
-            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no pack of that id"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no pack of that id, or deleted it"),
             @ApiResponse(responseCode = "409", description = "KAY_CFG_035: the pack is in use, the condition in errorValues; "
                     + "KAY_CFG_008: the organization has a pack of that name; both only when the name changes"),
             @ApiResponse(responseCode = "422", description = "GEN_VAL_001: name not [a-z0-9-]{1,60}, or description "
@@ -174,5 +177,38 @@ public class PackController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PackControllerLogConstant.PACK_UPDATE_COMPLETED,
                 id, organizationId, response.name());
         return ResponseUtil.ok(PackControllerResponseConstant.RESPONSE_PACK_UPDATED, response);
+    }
+
+    /**
+     * Deletes a pack that nothing uses; its versions and releases stay readable as history.
+     */
+    @DeleteMapping("/{id}")
+    @RequiredUserAccess(OrganizationMemberRole.OWNER)
+    @Operation(summary = "Delete a pack that nothing uses",
+            description = "Refused while the pack is required, while it has a child pack, or while a repository composes "
+                    + "it; the refusal names the condition and what blocks it. The pack is kept as history: its "
+                    + "versions, reviews and the releases that delivered them stay readable, GET /kaya/packs/{id} "
+                    + "answers it with deletedAt set, and its name is free again. It leaves the pack list and can no "
+                    + "longer be composed, versioned, required, moved or chosen as a parent")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "X-Organization-ID missing or not a UUID, or id not a UUID"),
+            @ApiResponse(responseCode = "401", description = "No valid JWT"),
+            @ApiResponse(responseCode = "403", description = "Not an OWNER of the organization"),
+            @ApiResponse(responseCode = "404", description = "KAY_NF_001: the organization has no pack of that id, or "
+                    + "deleted it already"),
+            @ApiResponse(responseCode = "409", description = "KAY_CFG_036: the pack is still used; errorValues.condition is "
+                    + "REQUIRED, CHILD_PACKS or COMPOSED and errorValues.blockers names the pack, its child packs or the "
+                    + "repositories that compose it"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<Void>> deletePack(
+            @Parameter(hidden = true) @GetUser User user,
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID id) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PackControllerLogConstant.PACK_DELETE_REQUEST, id, organizationId);
+        packService.deletePack(user, organizationId, id);
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, PackControllerLogConstant.PACK_DELETE_COMPLETED, id, organizationId);
+        return ResponseUtil.ok(PackControllerResponseConstant.RESPONSE_PACK_DELETED);
     }
 }

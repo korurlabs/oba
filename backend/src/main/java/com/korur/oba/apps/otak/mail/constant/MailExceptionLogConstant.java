@@ -24,4 +24,17 @@ public final class MailExceptionLogConstant {
      * Log message for a change of the attachments of a mail whose outreach was sent or is being sent.
      */
     public static final String MAIL_SENT = "Mail attachment change refused, outreach sent: mailId={}, organizationId={}";
+
+    /**
+     * Log message for a signature template that is not a SIGNATURE template with its HTML stored.
+     */
+    public static final String SIGNATURE_NOT_USABLE =
+            "Mail signature refused, not a ready SIGNATURE template: templateId={}, type={}, organizationId={}";
+
+    /**
+     * Log message for a signature template written in another language than the mail.
+     */
+    public static final String SIGNATURE_LANGUAGE_MISMATCH =
+            "Mail signature refused, language differs: templateId={}, templateLanguage={}, mailLanguage={}, "
+                    + "organizationId={}";
 }

@@ -14,7 +14,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.chat.constant.ChatConstant;
 import com.korur.oba.apps.kazan.chat.helper.ChatRealtimeDestinationAuthorizer;
-import com.korur.oba.apps.kaya.support.AbstractTenantIT;
+import com.korur.oba.support.AbstractTenantIT;
 import com.korur.oba.connect.realtime.dto.RealtimeFrameDecision;
 import com.korur.oba.connect.realtime.dto.RealtimePrincipal;
 import com.korur.oba.connect.realtime.helper.RealtimeDestinationAuthorizerRegistry;

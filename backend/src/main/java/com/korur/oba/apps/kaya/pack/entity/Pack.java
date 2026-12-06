@@ -14,6 +14,7 @@ import lombok.Setter;
 import lombok.experimental.SuperBuilder;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
@@ -32,7 +33,11 @@ import com.korur.oba.apps.kaya.pack.constant.PackConstant;
 
 A pack may have a parent pack of the same organization, at any depth. Using a pack brings in its
 whole chain of ancestors, and the pack stores only its own items and overrides. The parent is set
-at creation and never changed, so no cycle can form.
+at creation; an OWNER may move the pack under another parent later, which is refused when the new
+parent is the pack itself or one of its descendants, so no cycle can form.
+
+A deleted pack is kept with its versions as history, marked by deletedAt; it leaves the pack list,
+its name is free again, and nothing composes, versions or moves it any more.
  *
  * Read through {@link com.korur.oba.apps.kaya.pack.repository.PackRepository} by
  * {@link com.korur.oba.apps.kaya.pack.service.PackQueryService}; written by
@@ -61,7 +66,9 @@ public class Pack extends BaseEntity {
     @Column(name = "description", length = PackConstant.DESCRIPTION_MAX_LENGTH)
     private String description;
 
-    @Column(name = "parent_pack_id", updatable = false)
+    // Changed only by a reparent, which refuses a cycle and releases every repository the move
+    // changes in the same transaction.
+    @Column(name = "parent_pack_id")
     private UUID parentPackId;
 
     @Column(name = "current_version_id")
@@ -69,5 +76,9 @@ public class Pack extends BaseEntity {
 
     @Builder.Default
     @Column(name = "required", nullable = false)
-    private Boolean required = false;
+    private boolean required = false;
+
+    // Null while the pack is in use; set once by a delete, after which only history reads load it.
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }

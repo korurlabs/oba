@@ -1,6 +1,7 @@
 package com.korur.oba.apps.otak.icp.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,6 +15,7 @@ import lombok.Setter;
 // 4. Internal
 import com.korur.oba.apps.otak.icp.constant.IcpConstant;
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
+import com.korur.oba.apps.otak.icp.entity.Icp;
 import com.korur.oba.dojo.dto.QueryRequest;
 
 /**
@@ -31,4 +33,26 @@ public class IcpQueryRequest extends QueryRequest {
     @NullOrNotBlank(message = IcpConstant.SEARCH_BLANK_MESSAGE)
     @Size(max = IcpConstant.SEARCH_MAX_LENGTH, message = IcpConstant.SEARCH_SIZE_MESSAGE)
     private String search;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Icp.class;
+    }
+
+    /**
+     * By name, with the id as tie-breaker.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.ASC, IcpConstant.FIELD_NAME)
+                .and(Sort.by(Sort.Direction.ASC, IcpConstant.FIELD_ID));
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }

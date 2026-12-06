@@ -13,6 +13,7 @@ import {
   updateBoardMember,
   updateBoardMemberSpecialties,
 } from "../api/board-members";
+import { BOARD_KEYS } from "./query-keys";
 import type {
   BoardMemberAddRequest,
   BoardMemberUpdateRequest,
@@ -90,6 +91,8 @@ export function useAddBoardMember() {
     onSuccess: () => {
       toast.success(t("boardMembers.messages.added"));
       queryClient.invalidateQueries({ queryKey: KEYS.all });
+      // The board list says the reader's role on each board.
+      queryClient.invalidateQueries({ queryKey: [...BOARD_KEYS.all, "list"] });
     },
     onError: (error: Error) => {
       toast.error(boardMemberErrorMessage(error, t));
@@ -107,6 +110,8 @@ export function useRemoveBoardMember() {
     onSuccess: () => {
       toast.success(t("boardMembers.messages.removed"));
       queryClient.invalidateQueries({ queryKey: KEYS.all });
+      // The board list says the reader's role on each board.
+      queryClient.invalidateQueries({ queryKey: [...BOARD_KEYS.all, "list"] });
     },
     onError: (error: Error) => {
       toast.error(error.message);
@@ -131,6 +136,8 @@ export function useUpdateBoardMember() {
     onSuccess: () => {
       toast.success(t("boardMembers.messages.updated"));
       queryClient.invalidateQueries({ queryKey: KEYS.all });
+      // The board list says the reader's role on each board.
+      queryClient.invalidateQueries({ queryKey: [...BOARD_KEYS.all, "list"] });
     },
     onError: (error: Error) => {
       toast.error(boardMemberErrorMessage(error, t));

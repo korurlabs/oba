@@ -679,8 +679,8 @@ function CategoryOptions({
                 checked={(filters.types ?? []).includes(type)}
                 onCheckedChange={() => toggleArrayFilter("types", type)}
               />
-              <TicketTypeBadge type={type} size="sm" />
-              <span>{tTypes(type)}</span>
+              <TicketTypeBadge type={type} />
+              <span className="sr-only">{tTypes(type)}</span>
             </label>
           ))}
         </div>

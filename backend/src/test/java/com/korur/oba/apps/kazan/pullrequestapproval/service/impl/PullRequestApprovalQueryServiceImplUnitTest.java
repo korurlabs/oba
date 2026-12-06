@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -31,7 +32,6 @@ import com.korur.oba.apps.kazan.pullrequestapproval.dto.request.PullRequestAppro
 import com.korur.oba.apps.kazan.pullrequestapproval.dto.response.PullRequestApprovalViewResponse;
 import com.korur.oba.apps.kazan.pullrequestapproval.entity.PullRequestApproval;
 import com.korur.oba.apps.kazan.pullrequestapproval.enums.PullRequestApprovalRefusal;
-import com.korur.oba.apps.kazan.pullrequestapproval.helper.AgentConfigPathMatcher;
 import com.korur.oba.apps.kazan.pullrequestapproval.mapper.PullRequestApprovalMapperImpl;
 import com.korur.oba.apps.kazan.pullrequestapproval.mock_data.PullRequestApprovalMocks;
 import com.korur.oba.apps.kazan.pullrequestapproval.repository.PullRequestApprovalRepository;
@@ -47,6 +47,7 @@ import com.korur.oba.connect.github.dto.GithubPullRequestPayload;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
 import com.korur.oba.shrine.agent.constant.AgentConstant;
 import com.korur.oba.shrine.agent.exception.ExceptionDomainAgentError;
+import com.korur.oba.shrine.agent.helper.AgentConfigPathMatcher;
 import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -117,7 +118,8 @@ class PullRequestApprovalQueryServiceImplUnitTest {
                     PullRequestApprovalMocks.HEAD_SHA), commits, files(false, "src/App.java", "AGENTS.md"));
             when(pullRequestPusherRepository.findSenderLogins(organizationId, REPOSITORY, NUMBER))
                     .thenReturn(List.of(PullRequestApprovalMocks.PUSHER_LOGIN));
-            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "KAZ-7", UUID.randomUUID());
+            PullRequestRunLink runLink = new PullRequestRunLink(UUID.randomUUID(), "KAZ-7",
+                    Set.of(UUID.randomUUID(), UUID.randomUUID()));
             when(pullRequestRunLinkQueryService.findRunLink(organizationId, REPOSITORY, NUMBER))
                     .thenReturn(Optional.of(runLink));
             when(pullRequestApprovalRepository.findByOrganizationIdAndRepositoryFullNameAndNumberAndHeadSha(

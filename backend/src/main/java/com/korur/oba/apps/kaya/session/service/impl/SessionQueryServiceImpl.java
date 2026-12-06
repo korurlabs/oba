@@ -2,9 +2,7 @@ package com.korur.oba.apps.kaya.session.service.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,7 +23,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 // 4. Internal
-import com.korur.oba.dojo.constant.CommonConstant;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.apps.kaya.core.exception.enums.ExceptionDomainKayaError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -37,6 +35,7 @@ import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.session.constant.SessionConstant;
 import com.korur.oba.apps.kaya.session.constant.service.SessionServiceLogConstant;
 import com.korur.oba.apps.kaya.session.dto.projection.SessionMachineUserProjection;
+import com.korur.oba.apps.kaya.session.dto.projection.SessionRemoteLinkProjection;
 import com.korur.oba.apps.kaya.session.dto.request.SessionQueryRequest;
 import com.korur.oba.apps.kaya.session.dto.response.SessionDetailResponse;
 import com.korur.oba.apps.kaya.session.dto.response.SessionFiltersResponse;
@@ -78,15 +77,13 @@ public class SessionQueryServiceImpl implements SessionQueryService {
     private final ReleaseQueryService releaseQueryService;
     private final SessionMapper sessionMapper;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     @Override
     public Page<SessionListResponse> listSessions(UUID organizationId, SessionQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, SessionServiceLogConstant.LISTING_SESSIONS, organizationId, request);
 
-        // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-        // values from reaching the query.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(),
-                Sort.by(Sort.Direction.DESC, SessionConstant.FIELD_LAST_EVENT_AT).and(Sort.by(Sort.Direction.DESC, CommonConstant.ID)));
+        Pageable pageable = sortResolver.toPageable(request);
         Page<Session> sessions = sessionRepository.findAll(SessionSpecification.filterBy(organizationId, request), pageable);
 
         // The names and links of the whole page come in a few queries instead of a few per session.
@@ -194,6 +191,28 @@ public class SessionQueryServiceImpl implements SessionQueryService {
         }
         return sessionRepository.findByOrganizationIdAndSessionIdIn(organizationId, sessionIds).stream()
                 .collect(Collectors.toMap(Session::getSessionId, Function.identity()));
+    }
+
+    @Override
+    public List<SessionRemoteLinkProjection> findRemoteLinks(UUID organizationId, Collection<UUID> userIds,
+            Collection<String> remoteSessionIds) {
+        if (userIds == null || userIds.isEmpty() || remoteSessionIds == null || remoteSessionIds.isEmpty()) {
+            return List.of();
+        }
+        return sessionRepository.findRemoteLinks(organizationId, Set.copyOf(userIds), Set.copyOf(remoteSessionIds));
+    }
+
+    @Override
+    public Optional<SessionRemoteLinkProjection> findRemoteLink(UUID organizationId, String sessionId) {
+        return sessionRepository.findRemoteLink(organizationId, sessionId);
+    }
+
+    @Override
+    public Set<String> findWaitingSessionIds(UUID organizationId, Collection<String> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(sessionRepository.findWaitingSessionIds(organizationId, Set.copyOf(sessionIds)));
     }
 
     @Override

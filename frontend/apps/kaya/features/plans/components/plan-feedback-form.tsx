@@ -6,12 +6,19 @@ import { Button } from "@oba/ui/sky/button";
 import { Field, Textarea } from "@oba/ui/sky/field";
 
 import { useGiveFeedback } from "../hooks/use-plans";
-import { PLAN_LIMITS, planFeedbackRequestSchema, type PlanFeedbackDecision } from "../schemas";
+import {
+  PLAN_LIMITS,
+  planFeedbackRequestSchema,
+  type PlanFeedbackDecision,
+  type PlanKind,
+} from "../schemas";
 import { DECISION_BUTTONS, feedbackDecisions, planRefusalText } from "./plan-detail-data";
 import { rangeText, type LineRange } from "./line-selection";
 
 export type PlanFeedbackFormProps = {
   planId: string;
+  /** An agent plan's decisions queue an agent run, which changes what the form offers. */
+  kind: PlanKind;
   versionNumber: number;
   isLatestVersion: boolean;
   canApprove: boolean;
@@ -32,6 +39,7 @@ export type PlanFeedbackFormProps = {
  */
 export function PlanFeedbackForm({
   planId,
+  kind,
   versionNumber,
   isLatestVersion,
   canApprove,
@@ -44,7 +52,7 @@ export function PlanFeedbackForm({
   const give = useGiveFeedback();
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const decisions = feedbackDecisions(canApprove, isLatestVersion);
+  const decisions = feedbackDecisions(kind, canApprove, isLatestVersion);
 
   const submit = async (decision: PlanFeedbackDecision) => {
     const parsed = planFeedbackRequestSchema.safeParse({
@@ -65,7 +73,7 @@ export function PlanFeedbackForm({
       setComment("");
       onSaved?.();
     } catch (failure: unknown) {
-      setError(planRefusalText(failure, "feedback"));
+      setError(planRefusalText(failure, "feedback", kind));
     }
   };
 
@@ -85,7 +93,11 @@ export function PlanFeedbackForm({
       )}
       <Field
         label={range === null ? "Feedback on the plan" : "Comment on these lines"}
-        hint={`At most ${PLAN_LIMITS.commentMax} characters; Claude reads it with your name. Approve needs no comment.`}
+        hint={
+          kind === "AGENT"
+            ? `At most ${PLAN_LIMITS.commentMax} characters. The agent reads the comment of Approve or Request changes in the run it queues; a plain comment stays in Kaya.`
+            : `At most ${PLAN_LIMITS.commentMax} characters; Claude reads it with your name. Approve needs no comment.`
+        }
       >
         <Textarea
           ref={textareaRef}

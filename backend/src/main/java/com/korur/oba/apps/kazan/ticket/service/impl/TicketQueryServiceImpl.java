@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -73,6 +74,7 @@ import com.korur.oba.apps.kazan.ticket.repository.TicketRepository;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
 import com.korur.oba.apps.kazan.ticket.specification.TicketSpecification;
 import com.korur.oba.apps.kazan.ticket.validator.TicketValidator;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -122,6 +124,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private final LoggingService loggingService;
     private final Clock clock;
     private final BusinessCalendar businessCalendar;
+    private final SortResolver sortResolver;
 
     @Override
     public TicketDetailResponse getTicket(User user, UUID organizationId, UUID boardId, UUID ticketId) {
@@ -178,7 +181,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
         // Use specification-based filtering for dynamic queries.
         final Specification<Ticket> spec = TicketSpecification.filterBy(boardIds,
                 backlogIds, queryRequest);
-        List<Ticket> tickets = ticketRepository.findAll(spec, queryRequest.toSort());
+        List<Ticket> tickets = ticketRepository.findAll(spec, sortResolver.toSort(queryRequest));
         return tickets.stream().map(ticketMapper::toListResponse).toList();
     }
 
@@ -203,35 +206,13 @@ public class TicketQueryServiceImpl implements TicketQueryService {
 
         // Build specification and query tickets.
         final Specification<Ticket> spec = TicketSpecification.filterByBoards(effectiveBoardIds, queryRequest);
-        List<Ticket> tickets = ticketRepository.findAll(spec, queryRequest.toSort());
+        List<Ticket> tickets = ticketRepository.findAll(spec, sortResolver.toSort(queryRequest));
         return tickets.stream().map(ticketMapper::toAllTicketListResponse).toList();
     }
 
     @Override
-    public AllTicketListResponse getTicketByKey(UUID userId, UUID organizationId, String key) {
-        // Resolve all board IDs where the user is a member (identical scoping to listAllTickets).
-        List<UUID> memberBoardIds = boardMemberQueryService.getMemberBoardIds(userId, organizationId);
-
-        // Build a board-scoped, exact-key specification. byOnlyParentTickets() is
-        // intentionally omitted so sub-tickets resolve by key as well. An empty board
-        // list yields a match-nothing predicate, so an inaccessible ticket is treated
-        // as not found.
-        final Specification<Ticket> spec = TicketSpecification.filterByBoardsAndKey(memberBoardIds, key);
-        Ticket ticket = ticketRepository.findAll(spec).stream()
-                .findFirst()
-                .orElseThrow(() -> {
-                    // Log for observability before propagating the not-found error.
-                    loggingService.error(
-                            LOG_PREFIX,
-                            LogLayer.SERVICE,
-                            TicketExceptionLogConstant.TICKET_NOT_FOUND_BY_KEY,
-                            key);
-                    return new NotFoundException(
-                            ExceptionDomainKazanError.NOT_TICKET_FOUND,
-                            Map.of(TicketConstant.FIELD_TICKET_KEY, key));
-                });
-
-        return ticketMapper.toAllTicketListResponse(ticket);
+    public Optional<Ticket> findEntityById(UUID ticketId) {
+        return ticketRepository.findById(ticketId);
     }
 
     @Override

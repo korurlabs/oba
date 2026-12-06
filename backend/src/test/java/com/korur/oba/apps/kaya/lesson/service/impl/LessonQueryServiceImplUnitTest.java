@@ -52,6 +52,7 @@ import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.row;
 import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.rows;
@@ -59,6 +60,7 @@ import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.state
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,12 +103,18 @@ class LessonQueryServiceImplUnitTest {
     void setUp() {
         service = new LessonQueryServiceImpl(lessonRepository, sessionQueryService, kayaUserQueryService,
                 repositoryQueryService, organizationAccessQueryService, lessonDeliveryRateLimiter, new LessonMapperImpl(),
-                loggingService);
+                loggingService, new SortResolver(new LoggingService()));
         // Every read is within the budgets unless a test says otherwise; a read refused before the
         // charge never asks.
         lenient().when(lessonDeliveryRateLimiter.tryChargeRead(principal.tokenId())).thenReturn(Optional.empty());
         lenient().when(lessonDeliveryRateLimiter.tryChargeUserRead(principal.userId())).thenReturn(Optional.empty());
         lenient().when(lessonDeliveryRateLimiter.tryChargeOrganizationRead(principal.organizationId())).thenReturn(Optional.empty());
+    }
+
+    private static LessonDeliveryQueryRequest searched(Integer page, String search) {
+        LessonDeliveryQueryRequest request = request(page, null, null);
+        request.setSearch(search);
+        return request;
     }
 
     private static LessonDeliveryQueryRequest request(Integer page, Integer amount, String etag) {
@@ -301,6 +309,26 @@ class LessonQueryServiceImplUnitTest {
         }
 
         @Test
+        void admitListForCheckout_searchedLaterPageWithoutEtag_isAdmittedAndCharged() {
+            service.admitListForCheckout(principal, searched(2, "flyway"));
+
+            verify(lessonDeliveryRateLimiter).tryChargeRead(principal.tokenId());
+            verifyNoInteractions(lessonRepository, repositoryQueryService);
+        }
+
+        @Test
+        void listForCheckout_searched_readsBySpecificationWithoutAnEtag() {
+            when(repositoryQueryService.getRepositories(principal.organizationId())).thenReturn(List.of());
+            when(lessonRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
+
+            LessonDelivery delivery = service.listForCheckout(principal, searched(2, "flyway"));
+
+            assertNull(delivery.etag());
+            verify(lessonRepository, never()).findDeliveryState(any(), any());
+            verify(lessonRepository, never()).findDeliveryLessons(any(), any(), any());
+        }
+
+        @Test
         void admitListForCheckout_unreadableSince_isRefusedWithoutACharge() {
             LessonDeliveryQueryRequest request = request(1, null, null);
             request.setSince("yesterday");
@@ -326,11 +354,8 @@ class LessonQueryServiceImplUnitTest {
             // A transaction of its own would take a pooled connection at its start, refused or not.
             Transactional list = LessonQueryServiceImpl.class.getMethod("admitListForCheckout",
                     MachinePrincipal.class, LessonDeliveryQueryRequest.class).getAnnotation(Transactional.class);
-            Transactional search = LessonQueryServiceImpl.class.getMethod("admitSearchForCheckout",
-                    MachinePrincipal.class).getAnnotation(Transactional.class);
 
             assertEquals(Propagation.NOT_SUPPORTED, list.propagation());
-            assertEquals(Propagation.NOT_SUPPORTED, search.propagation());
         }
     }
 
@@ -430,11 +455,11 @@ class LessonQueryServiceImplUnitTest {
         }
 
         @Test
-        void admitSearchForCheckout_userOverTheBudget_throwsTooManyRequestsWithItsLimit() {
+        void admitListForCheckout_searchedUserOverTheBudget_throwsTooManyRequestsWithItsLimit() {
             when(lessonDeliveryRateLimiter.tryChargeUserRead(principal.userId())).thenReturn(Optional.of(WAIT));
 
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
-                    () -> service.admitSearchForCheckout(principal));
+                    () -> service.admitListForCheckout(principal, searched(1, "flyway")));
 
             assertEquals("KAY_SEC_004", exception.getErrorCode());
             assertEquals(LessonConstant.DELIVERY_USER_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
@@ -477,11 +502,11 @@ class LessonQueryServiceImplUnitTest {
         }
 
         @Test
-        void admitSearchForCheckout_organizationOverTheBudget_throwsTooManyRequestsWithItsLimit() {
+        void admitListForCheckout_searchedOrganizationOverTheBudget_throwsTooManyRequestsWithItsLimit() {
             when(lessonDeliveryRateLimiter.tryChargeOrganizationRead(principal.organizationId())).thenReturn(Optional.of(WAIT));
 
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
-                    () -> service.admitSearchForCheckout(principal));
+                    () -> service.admitListForCheckout(principal, searched(1, "flyway")));
 
             assertEquals("KAY_SEC_004", exception.getErrorCode());
             assertEquals(LessonConstant.DELIVERY_ORGANIZATION_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
@@ -490,11 +515,11 @@ class LessonQueryServiceImplUnitTest {
         }
 
         @Test
-        void admitSearchForCheckout_tokenOverTheBudget_throwsTooManyRequests() {
+        void admitListForCheckout_searchedTokenOverTheBudget_throwsTooManyRequests() {
             when(lessonDeliveryRateLimiter.tryChargeRead(principal.tokenId())).thenReturn(Optional.of(WAIT));
 
             TooManyRequestsException exception = assertThrows(TooManyRequestsException.class,
-                    () -> service.admitSearchForCheckout(principal));
+                    () -> service.admitListForCheckout(principal, searched(1, "flyway")));
 
             assertEquals("KAY_SEC_004", exception.getErrorCode());
             assertEquals(LessonConstant.DELIVERY_READS_PER_MINUTE, exception.getErrorValues().get("limit"));
@@ -610,20 +635,17 @@ class LessonQueryServiceImplUnitTest {
     class ReadTimeLimit {
 
         @Test
-        void listAndSearch_endAtTheReadTimeLimit() throws NoSuchMethodException {
+        void lists_endAtTheReadTimeLimit() throws NoSuchMethodException {
             Transactional list = transactionOf(LessonQueryServiceImpl.class.getMethod("listForCheckout",
                     MachinePrincipal.class, LessonDeliveryQueryRequest.class));
-            Transactional search = transactionOf(LessonQueryServiceImpl.class.getMethod("searchForCheckout",
-                    MachinePrincipal.class, String.class, String.class));
             Transactional webList = transactionOf(LessonQueryServiceImpl.class.getMethod("listLessons",
                     User.class, UUID.class, LessonQueryRequest.class));
 
             assertEquals(LessonConstant.DELIVERY_READ_TIMEOUT_SECONDS, list.timeout());
-            assertEquals(LessonConstant.DELIVERY_READ_TIMEOUT_SECONDS, search.timeout());
             assertEquals(LessonConstant.DELIVERY_READ_TIMEOUT_SECONDS, webList.timeout());
             // The list keeps the one snapshot that pairs a page with its ETag.
             assertEquals(Isolation.REPEATABLE_READ, list.isolation());
-            assertTrue(list.readOnly() && search.readOnly() && webList.readOnly());
+            assertTrue(list.readOnly() && webList.readOnly());
         }
 
         @Test
@@ -645,11 +667,11 @@ class LessonQueryServiceImplUnitTest {
         }
 
         @Test
-        void searchForCheckout_limitsTheStatementTimeBeforeItsFirstQuery() {
+        void listForCheckout_searched_limitsTheStatementTimeBeforeItsFirstQuery() {
             when(repositoryQueryService.getRepositories(principal.organizationId())).thenReturn(List.of());
             when(lessonRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(Page.empty());
 
-            service.searchForCheckout(principal, REMOTE, "deploy");
+            service.listForCheckout(principal, searched(null, "deploy"));
 
             InOrder statements = inOrder(lessonRepository, repositoryQueryService);
             statements.verify(lessonRepository).limitStatementTime(LessonConstant.DELIVERY_STATEMENT_TIMEOUT);

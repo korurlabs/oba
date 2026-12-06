@@ -42,15 +42,32 @@ public interface AgentRoutineService {
     void remove(User actor, UUID organizationId, UUID agentId);
 
     /**
-     * Fires the routine of an agent with the ticket key as its only input, and records the result on
+     * Finds the person an agent would run for if its routine fired now. Every check of {@link #fire}
+     * applies, so a run is created only for an agent that can be fired; a person or another
+     * organization's user is an ordinary empty answer.
+     *
+     * @param organizationId the organization
+     * @param userId         the user
+     * @return the agent's owner, or empty, with the reason logged, unless the user is an ACTIVE ROUTINE
+     *         agent of the organization with a routine and an owner who is an ACTIVE person and an
+     *         ACTIVE member of the organization
+     */
+    Optional<UUID> findFiringOwner(UUID organizationId, UUID userId);
+
+    /**
+     * Fires the routine of an agent with the given text as its only input, and records the result on
      * the routine. Runs on the caller's thread: the caller puts it off the request thread. A vendor
      * failure is recorded and returned, not thrown.
      *
-     * @param organizationId the organization of the assignment
-     * @param userId         the assigned user
-     * @param ticketKey      the key of the assigned ticket
-     * @return the fire result, or empty unless the user is an ACTIVE ROUTINE agent of the organization
-     *         with a routine
+     * The agent's owner is checked at every fire, not only when the agent was assigned: an agent whose
+     * owner left the organization, was disabled or is no person fires nothing, because nobody would
+     * answer for the run.
+     *
+     * @param organizationId the organization of the agent
+     * @param userId         the agent
+     * @param fireText       the text the routine receives
+     * @return the fire result, or empty, with the reason logged, unless {@link #findFiringOwner} finds
+     *         an owner
      */
-    Optional<RoutineFireResult> fire(UUID organizationId, UUID userId, String ticketKey);
+    Optional<RoutineFireResult> fire(UUID organizationId, UUID userId, String fireText);
 }

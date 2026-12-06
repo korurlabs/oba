@@ -158,19 +158,24 @@ public class OutreachController {
             description = "Creates a DRAFT outreach to a contact of a relation through the channel in type. "
                     + "A MAIL outreach has a mail that is a copy of a mail template or a subject and body written "
                     + "by hand, stored as a new mail of the relation, and a copy of the PDF of each document "
-                    + "template in documentTemplateIds as an attachment of that mail. A WHATSAPP or CALL outreach "
-                    + "has no mail and no document templates. Organization admins and owners only.")
+                    + "template in documentTemplateIds as an attachment of that mail. signatureTemplateId names an "
+                    + "optional SIGNATURE document template in the mail's language, placed below the body when the "
+                    + "mail is sent. A WHATSAPP or CALL outreach has no mail, no document templates and no signature. "
+                    + "Organization admins and owners only.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Resource created successfully"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), not a "
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Relation, contact of the relation, mail template "
-                    + "or document template not found (OTK_NOT_001, OTK_NOT_002, OTK_NOT_010, DOC_NOT_001)"),
+                    + "or document or signature template not found (OTK_NOT_001, OTK_NOT_002, OTK_NOT_010, "
+                    + "DOC_NOT_001)"),
             @ApiResponse(responseCode = "422", description = "Invalid request body, among them a missing type, "
-                    + "both or neither of mailTemplateId and mail for MAIL, or mailTemplateId, mail or "
-                    + "documentTemplateIds for WHATSAPP or CALL (GEN_VAL_001); a document template without its PDF "
-                    + "(DOC_VAL_002)"),
+                    + "both or neither of mailTemplateId and mail for MAIL, or mailTemplateId, mail, "
+                    + "documentTemplateIds or signatureTemplateId for WHATSAPP or CALL (GEN_VAL_001); a document "
+                    + "template without its PDF or a SIGNATURE template as a document template (DOC_VAL_002); a "
+                    + "signature template that is not a SIGNATURE template with its HTML (OTK_VAL_018) or is in "
+                    + "another language than the mail (OTK_VAL_019)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<OutreachDetailResponse>> createOutreach(
@@ -250,18 +255,22 @@ public class OutreachController {
     @PutMapping("/{outreachId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Update outreach",
-            description = "Replaces the contact, the title and, for a MAIL outreach, the subject and body of its "
-                    + "own mail; a WHATSAPP or CALL outreach takes no mail. Organization admins and owners only.")
+            description = "Replaces the contact, the title and, for a MAIL outreach, the subject, body, language "
+                    + "and signature of its own mail; a null signatureTemplateId removes the signature. A WHATSAPP "
+                    + "or CALL outreach takes no mail and no signature. Organization admins and owners only.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
             @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), not a "
                     + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Outreach not found or of another organization "
-                    + "(OTK_NOT_005), or contact not of the outreach's relation (OTK_NOT_002)"),
+                    + "(OTK_NOT_005), contact not of the outreach's relation (OTK_NOT_002), or signature template "
+                    + "not found (DOC_NOT_001)"),
             @ApiResponse(responseCode = "409", description = "Outreach sent or being sent (OTK_STA_011)"),
             @ApiResponse(responseCode = "422", description = "Invalid request body, among them a "
-                    + "blank subject or body, no mail for MAIL or a mail for WHATSAPP or CALL (GEN_VAL_001)"),
+                    + "blank subject or body, no mail for MAIL or a mail or signatureTemplateId for WHATSAPP or CALL "
+                    + "(GEN_VAL_001); a signature template that is not a SIGNATURE template with its HTML "
+                    + "(OTK_VAL_018) or is in another language than the mail (OTK_VAL_019)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<OutreachDetailResponse>> updateOutreach(
@@ -312,8 +321,10 @@ public class OutreachController {
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
     @Operation(summary = "Send outreach",
             description = "Sends a DRAFT or FAILED MAIL outreach through Microsoft Graph from a mail sender of the "
-                    + "organization to the contact's current address: the mail as the body and every attachment "
-                    + "of the mail in upload order, with its own file name and type. A SHARED sender sends from the shared mailbox, never "
+                    + "organization to the contact's current address: the mail as formatted HTML (paragraphs, "
+                    + "bulleted lines, the signature's current HTML with its pictures inline, and a trailing "
+                    + "unsubscribe note as fine print) and every attachment of the mail in upload order, with its "
+                    + "own file name and type. A SHARED sender sends from the shared mailbox, never "
                     + "from the caller. Success sets SENT; a Graph failure sets FAILED, which can be sent again. "
                     + "Organization admins and owners only.")
     @ApiResponses(value = {
@@ -325,8 +336,10 @@ public class OutreachController {
                     + "another organization (OTK_NOT_005, OTK_NOT_006, OTK_NOT_002)"),
             @ApiResponse(responseCode = "409", description = "Outreach sent or being sent (OTK_STA_011)"),
             @ApiResponse(responseCode = "422", description = "Invalid request body (GEN_VAL_001); not a MAIL "
-                    + "outreach (OTK_VAL_014); contact without a mail address (OTK_VAL_007); attachments over 3 MB "
-                    + "together (OTK_VAL_008); shared mailbox no longer in the tenant (OTK_VAL_004)"),
+                    + "outreach (OTK_VAL_014); contact without a mail address (OTK_VAL_007); attachments and "
+                    + "signature pictures over 3 MB together (OTK_VAL_008); shared mailbox no longer in the tenant "
+                    + "(OTK_VAL_004); signature template no longer a SIGNATURE template with its HTML (DOC_VAL_002), "
+                    + "read after the claim, so the outreach is FAILED"),
             @ApiResponse(responseCode = "500", description = "Internal server error, among them an attachment that "
                     + "could not be read (AZR_UPS_002); the attachments are read after the claim, so the outreach is "
                     + "FAILED"),

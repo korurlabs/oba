@@ -95,7 +95,7 @@ interface ChatMentionListProps {
  * The `@` suggestion: the members who can be mentioned in the open channel
  * (avatar, name, email, online dot) filtered by name or email, then
  * `@everyone` and `@here`. In a public channel those are the organization's
- * active members; in a private channel only the channel's members, because
+ * active members; in a private channel or a direct conversation only its members, because
  * the server refuses a mention of anyone else with 422 `KAZ_VAL_044`. A
  * member without Kazan access is listed but cannot be picked, because the
  * server refuses that mention too.
@@ -106,8 +106,10 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
   const openChannelId = useChatReadableChannelId();
   const { data: channels, isError: channelsError, refetch: refetchChannels } = useChatChannels();
   const channel = channels?.find((candidate) => candidate.id === openChannelId);
+  // A readable channel the loaded list does not hold is a direct conversation: the list never shows one.
+  const direct = !!channels && !!openChannelId && !channel;
   // Until the open channel is known, offering the organization's members could offer someone the channel refuses.
-  const channelKnown = !!channel;
+  const channelKnown = !!channel || direct;
   const {
     data: members,
     isLoading: membersLoading,
@@ -115,7 +117,8 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
     refetch: refetchMembers,
   } = useChatMembers({
     enabled: channelKnown,
-    channelId: channel?.visibility === ChatChannelVisibility.PRIVATE ? channel.id : null,
+    // A private channel's and a direct conversation's readers are their member lists.
+    channelId: direct || channel?.visibility === ChatChannelVisibility.PRIVATE ? (openChannelId ?? null) : null,
   });
   const isError = membersError || channelsError;
   const isLoading = !isError && (membersLoading || !channelKnown);
@@ -200,15 +203,9 @@ export function ChatMentionList({ query, onSelect, ref }: ChatMentionListProps) 
                       lastName: item.member.lastName ?? undefined,
                       email: item.member.email ?? undefined,
                     }}
+                    online={item.member.online}
                     size="sm"
                     showName={false}
-                  />
-                  <span
-                    className={cn(
-                      "ring-popover absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2",
-                      item.member.online ? "bg-emerald-500" : "bg-muted-foreground/40",
-                    )}
-                    aria-hidden
                   />
                 </span>
                 <span className="text-foreground truncate font-medium">{item.name}</span>

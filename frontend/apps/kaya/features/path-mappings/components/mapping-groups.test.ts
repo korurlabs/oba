@@ -4,7 +4,10 @@ import type { PathMappingResponse, ToolPathResponse } from "../schemas";
 import { PATH_MAPPING_ROWS } from "../schemas/path-mapping-rows.fixture";
 import { TOOL_MAPPINGS, withStates } from "../schemas/tool-mappings.fixture";
 import {
+  CONVENTION_OLD_HELP,
+  CONVENTION_REFERENCE_HELP,
   groupByLoading,
+  kindHelp,
   loadingHelp,
   NOT_IN_MOUNT,
   notDeliveredLabel,
@@ -15,6 +18,8 @@ import {
   rowInfoLines,
   rowNotDelivered,
   sentence,
+  SKILL_CONVENTION_HELP,
+  SKILL_REFERENCE_HELP,
   splitDelivered,
   stateHelpLines,
 } from "./mapping-groups";
@@ -52,7 +57,7 @@ describe("splitDelivered", () => {
 
 describe("rowNotDelivered", () => {
   test("a row with no count is never set aside, a count of 0 is", () => {
-    const rows = counted({ 8: 3 }, 0);
+    const rows = counted({ 9: 3 }, 0);
     const rootAsLink = rootDeliveredAsLink(rows);
     const split = splitDelivered(rows, (row: PathMappingResponse) =>
       rowNotDelivered(row, rootAsLink)
@@ -65,7 +70,7 @@ describe("rowNotDelivered", () => {
   });
 
   test("the root AGENTS.md stays delivered when the scope delivers its tool link", () => {
-    const rows = counted({ 18: 1 }, 0);
+    const rows = counted({ 19: 1 }, 0);
     const rootAsLink = rootDeliveredAsLink(rows);
     expect(rootAsLink).toBe(true);
     expect(rowNotDelivered(rows[0]!, rootAsLink)).toBe(false);
@@ -124,7 +129,7 @@ describe("rowInfoLines", () => {
 
   test("carries the note and the owner review of an executable row", () => {
     const executable = PATH_MAPPING_ROWS.filter((row: PathMappingResponse) => row.executable);
-    expect(executable).toHaveLength(3);
+    expect(executable).toHaveLength(4);
     for (const row of executable) {
       expect(rowInfoLines(row, false)).toContain(
         "A change here is an executable change, which an owner approves."
@@ -139,6 +144,45 @@ describe("rowInfoLines", () => {
     expect(rowInfoLines(PATH_MAPPING_ROWS[0]!, true)).toContain(ROOT_AS_LINK_NOTE);
     expect(rowInfoLines(PATH_MAPPING_ROWS[0]!, false)).not.toContain(ROOT_AS_LINK_NOTE);
     expect(rowInfoLines(PATH_MAPPING_ROWS[1]!, true)).not.toContain(ROOT_AS_LINK_NOTE);
+  });
+});
+
+describe("kindHelp", () => {
+  test("explains the conventions rows and the two skill parts that are easy to mistake for them", () => {
+    expect(kindHelp({ kind: "CONVENTION", part: "REFERENCE" })).toBe(CONVENTION_REFERENCE_HELP);
+    expect(kindHelp({ kind: "CONVENTION", part: null })).toBe(CONVENTION_OLD_HELP);
+    expect(kindHelp({ kind: "SKILL", part: "REFERENCE" })).toBe(SKILL_REFERENCE_HELP);
+    expect(kindHelp({ kind: "SKILL", part: "CONVENTION" })).toBe(SKILL_CONVENTION_HELP);
+    expect(kindHelp({ kind: "SKILL", part: "SCRIPT" })).toBeNull();
+    expect(kindHelp({ kind: "RULE", part: null })).toBeNull();
+  });
+
+  test("a row's tip starts with the web's explanation, before the server's note", () => {
+    const reference = PATH_MAPPING_ROWS.find(
+      (row: PathMappingResponse) => row.kind === "SKILL" && row.part === "REFERENCE"
+    )!;
+    const lines = rowInfoLines(reference, false);
+    expect(lines[0]).toBe(SKILL_REFERENCE_HELP);
+    expect(lines[1]).toBe("Every other file of the skill directory.");
+    const old = PATH_MAPPING_ROWS.find((row: PathMappingResponse) => row.kind === "CONVENTION")!;
+    expect(rowInfoLines(old, false)[0]).toBe(CONVENTION_OLD_HELP);
+  });
+
+  test("a tool's read of a skill reference carries the same tip", () => {
+    const read: ToolPathResponse = {
+      readPath: ".claude/skills/<name>/<path>",
+      loading: "ON_REFERENCE",
+      linkPath: null,
+      linkTarget: null,
+      sourcePattern: ".agents/skills/<name>/<path>",
+      kind: "SKILL",
+      part: "REFERENCE",
+      placement: null,
+      note: null,
+      state: null,
+      count: null,
+    };
+    expect(readInfoLines(read)).toEqual([SKILL_REFERENCE_HELP]);
   });
 });
 
@@ -159,8 +203,22 @@ describe("help texts", () => {
     expect([...repository, ...stateHelpLines(true)].join(" ")).not.toContain("None in scope");
   });
 
-  test("the closed group counts its rows", () => {
-    expect(notDeliveredLabel(4)).toBe("4 not delivered by this scope");
+  test("the closed group counts its kinds or paths", () => {
+    expect(notDeliveredLabel(4)).toBe("4 kinds with no files in this scope");
+    expect(notDeliveredLabel(1)).toBe("1 kind with no files in this scope");
+    expect(notDeliveredLabel(3, "path")).toBe("3 paths with no files in this scope");
+    expect(notDeliveredLabel(1, "path")).toBe("1 path with no files in this scope");
+  });
+
+  test("no help text carries an em dash", () => {
+    const texts = [
+      CONVENTION_REFERENCE_HELP,
+      CONVENTION_OLD_HELP,
+      SKILL_REFERENCE_HELP,
+      SKILL_CONVENTION_HELP,
+      notDeliveredLabel(2),
+    ];
+    for (const text of texts) expect(text).not.toContain("\u2014");
   });
 
   test("sentence capitalises and ends a text once", () => {

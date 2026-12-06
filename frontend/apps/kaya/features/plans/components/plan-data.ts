@@ -15,6 +15,7 @@ type BadgeVariant = "muted" | "warning" | "success" | "error" | "info" | "second
 export const KIND_LABELS: Readonly<Record<PlanKind, string>> = {
   SPEC: "Spec",
   SESSION: "Session plan",
+  AGENT: "Agent plan",
 };
 
 export const REVIEW_BADGES: Readonly<
@@ -29,7 +30,7 @@ export const REVIEW_BADGES: Readonly<
 export const REVIEW_FILTERS: readonly PlanReviewState[] = ["OPEN", "CHANGES_REQUESTED", "APPROVED"];
 
 export const EMPTY_PLANS_TEXT =
-  "No plans recorded yet. Plans appear when a session writes a spec or leaves plan mode.";
+  "No plans recorded yet. Plans appear when a session writes a spec or leaves plan mode, or when an agent plans a ticket.";
 
 /** The URL filters as the list request; an unknown page falls back to the first. */
 export function toPlanQuery(filters: PlanFilterParams): PlanQueryRequest {

@@ -2,9 +2,7 @@ package com.korur.oba.shrine.document.service.template.impl;
 
 // 1. Framework-level
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,14 +17,15 @@ import java.util.stream.Collectors;
 // 4. Internal
 import static com.korur.oba.shrine.document.constant.service.template.DocumentTemplateServiceLogConstant.*;
 
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
-import com.korur.oba.shrine.document.constant.template.DocumentTemplateConstant;
 import com.korur.oba.shrine.document.dto.request.template.DocumentTemplateQueryRequest;
 import com.korur.oba.shrine.document.dto.response.template.DocumentTemplateDetailResponse;
 import com.korur.oba.shrine.document.dto.response.template.DocumentTemplateListResponse;
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
+import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.mapper.template.DocumentTemplateMapper;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
 import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
@@ -67,23 +66,19 @@ public class DocumentTemplateQueryServiceImpl implements DocumentTemplateQuerySe
 
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(DocumentTemplateQueryServiceImpl.class);
 
-    // A fixed order, with the id as tie-breaker, keeps pages stable and keeps arbitrary sortBy
-    // values from reaching the query. The language groups the translations of one name.
-    private static final Sort BY_NAME = Sort.by(Sort.Direction.ASC, DocumentTemplateConstant.FIELD_NAME)
-            .and(Sort.by(Sort.Direction.ASC, DocumentTemplateConstant.FIELD_LANGUAGE))
-            .and(Sort.by(Sort.Direction.ASC, DocumentTemplateConstant.FIELD_ID));
-
     private final DocumentTemplateRepository documentTemplateRepository;
     private final DocumentTemplateMapper documentTemplateMapper;
     private final DocumentTemplateValidator documentTemplateValidator;
+    private final DocumentFileStorage documentFileStorage;
     private final LegalEntityQueryService legalEntityQueryService;
     private final LoggingService loggingService;
+    private final SortResolver sortResolver;
 
     /**
      * {@inheritDoc}
      *
-     * Builds a page request from the one-based page of the request and the fixed BY_NAME
-     * order, runs {@link DocumentTemplateRepository#findAll} with
+     * Builds a page request from the request, whose fixed order is by name then language,
+     * runs {@link DocumentTemplateRepository#findAll} with
      * {@link DocumentTemplateSpecification#filterBy}, and maps each row with
      * {@link DocumentTemplateMapper#toListResponse}. The short names of the legal entities
      * come from one read of the organization's legal entities, made only when a row of the
@@ -93,9 +88,8 @@ public class DocumentTemplateQueryServiceImpl implements DocumentTemplateQuerySe
     public Page<DocumentTemplateListResponse> list(UUID organizationId, DocumentTemplateQueryRequest request) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, LISTING_TEMPLATES, organizationId, request);
 
-        // The request counts pages from 1, Spring Data from 0. The request's own sortBy is
-        // replaced by the fixed order, so a client can not sort by an arbitrary column.
-        Pageable pageable = PageRequest.of(request.getPage() - 1, request.getAmount(), BY_NAME);
+        // The request keeps one fixed order, so a client can not sort by an arbitrary column.
+        Pageable pageable = sortResolver.toPageable(request);
         // The specification always holds the organization filter, so a page never mixes
         // tenants; the mapper then drops the content and file URLs from each row.
         Page<DocumentTemplate> templates = documentTemplateRepository
@@ -144,6 +138,22 @@ public class DocumentTemplateQueryServiceImpl implements DocumentTemplateQuerySe
     @Override
     public boolean existsByLegalEntity(UUID organizationId, UUID legalEntityId) {
         return documentTemplateRepository.existsByOrganizationIdAndLegalEntityId(organizationId, legalEntityId);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * The template is read through {@link DocumentTemplateValidator#ensureTemplateExists}, so
+     * a template of another organization answers not found, and
+     * {@link DocumentTemplateValidator#ensureSignatureReady} requires a SIGNATURE template with
+     * its HTML before {@link DocumentFileStorage#readHtml} reads the blob.
+     */
+    @Override
+    public String getSignatureHtml(UUID organizationId, UUID templateId) {
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, READING_SIGNATURE_HTML, templateId, organizationId);
+        DocumentTemplate template = documentTemplateValidator.ensureTemplateExists(organizationId, templateId);
+        documentTemplateValidator.ensureSignatureReady(template);
+        return documentFileStorage.readHtml(template.getHtmlBlobUrl());
     }
 
     /**

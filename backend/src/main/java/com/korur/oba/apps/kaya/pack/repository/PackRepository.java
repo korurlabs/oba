@@ -17,24 +17,26 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.pack.entity.Pack;
 
 /**
- * Reads and writes {@link Pack} rows, always within one organization.
+ * Reads and writes {@link Pack} rows, always within one organization. A lookup by id also finds a
+ * deleted pack, which history reads need; the list, the name lookups and the child walk see only
+ * packs that are not deleted.
  */
 @Repository
 public interface PackRepository extends JpaRepository<Pack, UUID>, JpaSpecificationExecutor<Pack> {
 
     Optional<Pack> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
-    List<Pack> findByOrganizationIdOrderByNameAsc(UUID organizationId);
+    List<Pack> findByOrganizationIdAndDeletedAtIsNullOrderByNameAsc(UUID organizationId);
 
     List<Pack> findByOrganizationIdAndRequiredTrueOrderByNameAsc(UUID organizationId);
 
     List<Pack> findByOrganizationIdAndIdIn(UUID organizationId, Collection<UUID> ids);
 
-    List<Pack> findByOrganizationIdAndParentPackIdIn(UUID organizationId, Collection<UUID> parentPackIds);
+    List<Pack> findByOrganizationIdAndParentPackIdInAndDeletedAtIsNull(UUID organizationId, Collection<UUID> parentPackIds);
 
     long countByOrganizationId(UUID organizationId);
 
-    Optional<Pack> findByOrganizationIdAndName(UUID organizationId, String name);
+    Optional<Pack> findByOrganizationIdAndNameAndDeletedAtIsNull(UUID organizationId, String name);
 
-    boolean existsByOrganizationIdAndName(UUID organizationId, String name);
+    boolean existsByOrganizationIdAndNameAndDeletedAtIsNull(UUID organizationId, String name);
 }

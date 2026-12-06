@@ -1,3 +1,8 @@
+/** The agent runs of one ticket of a Kazan board. */
+function agentRunsPath(boardId: string, ticketId: string): string {
+  return `/kaya/runs/boards/${encodeURIComponent(boardId)}/tickets/${encodeURIComponent(ticketId)}`;
+}
+
 /**
  * API paths, relative to the API origin of the run-time config (`API_BASE_URL`).
  * Kaya's own endpoints sit under `/kaya`; the user, the organizations, their
@@ -34,6 +39,16 @@ export const API_ROUTES = {
     feedback: (planId: string) => `/kaya/plans/${encodeURIComponent(planId)}/feedback`,
     feedbackItem: (planId: string, feedbackId: string) =>
       `/kaya/plans/${encodeURIComponent(planId)}/feedback/${encodeURIComponent(feedbackId)}`,
+  },
+  agentRuns: {
+    /** Every run of the organization, or of the agents the caller owns. */
+    list: "/kaya/runs",
+    /** The agent work of one ticket; every write of a run sits below it. */
+    ticket: (boardId: string, ticketId: string) => agentRunsPath(boardId, ticketId),
+    start: (boardId: string, ticketId: string) => `${agentRunsPath(boardId, ticketId)}/start`,
+    retry: (boardId: string, ticketId: string) => `${agentRunsPath(boardId, ticketId)}/retry`,
+    cancel: (boardId: string, ticketId: string, runId: string) =>
+      `${agentRunsPath(boardId, ticketId)}/${encodeURIComponent(runId)}/cancel`,
   },
   lessons: {
     list: "/kaya/lessons",

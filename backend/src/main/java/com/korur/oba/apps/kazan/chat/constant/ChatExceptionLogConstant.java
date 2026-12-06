@@ -185,6 +185,30 @@ public final class ChatExceptionLogConstant {
     public static final String CHAT_CHANNEL_NOT_PRIVATE = "Chat channel members managed on a public channel: channelId={}";
 
     /**
+     * Logged when a channel or thread operation names a direct message or
+     * group chat, or a channel asks to become one.
+     */
+    public static final String CHAT_DIRECT_NOT_ALLOWED = "Chat operation refused on a direct conversation: channelId={}";
+
+    /**
+     * Logged when an edit, deletion, reaction, pin, reply or thread targets a
+     * system message of a group chat.
+     */
+    public static final String CHAT_SYSTEM_MESSAGE_READ_ONLY = "Chat system message is read-only: messageId={}";
+
+    /**
+     * Logged when a direct message or group request names people it may not
+     * hold: the caller alone, too few or too many, or someone who is no
+     * active person of the organization with Kazan.
+     */
+    public static final String CHAT_DIRECT_INVALID = "Chat direct conversation request refused: organizationId={}, userIds={}, reason={}";
+
+    /**
+     * Logged when a member who does not own a group tries to change it.
+     */
+    public static final String CHAT_GROUP_NOT_OWNER = "Chat group change refused, not the owner: channelId={}, userId={}";
+
+    /**
      * Log message for when a purpose other than GENERAL meets a private channel.
      */
     public static final String CHAT_CHANNEL_PURPOSE_PRIVATE = "Chat channel with purpose {} cannot be private: channelId={}";

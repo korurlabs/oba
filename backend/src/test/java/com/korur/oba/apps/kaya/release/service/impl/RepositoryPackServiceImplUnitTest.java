@@ -240,7 +240,7 @@ class RepositoryPackServiceImplUnitTest {
     @Test
     void setPackRequired_unchangedFlag_writesAndReleasesNothing() {
         low.setRequired(true);
-        when(packQueryService.getEntityById(organizationId, low.getId())).thenReturn(low);
+        when(packQueryService.getLiveEntityById(organizationId, low.getId())).thenReturn(low);
 
         service.setPackRequired(actor, organizationId, low.getId(), new PackRequiredRequest(true));
 
@@ -252,7 +252,7 @@ class RepositoryPackServiceImplUnitTest {
     @Test
     void setPackRequired_changedFlag_locksThenReleasesOnlyTheRepositoriesWhoseCompositionChanged() {
         UUID other = UUID.randomUUID();
-        when(packQueryService.getEntityById(organizationId, low.getId())).thenReturn(low);
+        when(packQueryService.getLiveEntityById(organizationId, low.getId())).thenReturn(low);
         when(releaseQueryService.getActiveRepositoryIds(organizationId)).thenReturn(List.of(repositoryId, other));
         Composition before = composition(List.of());
         Composition after = withFile(repositoryId, ".agents/rules/guardrails/english.md");
@@ -276,7 +276,7 @@ class RepositoryPackServiceImplUnitTest {
 
     @Test
     void setPackRequired_brokenComposition_throwsValidationExceptionAndReleasesNothing() {
-        when(packQueryService.getEntityById(organizationId, low.getId())).thenReturn(low);
+        when(packQueryService.getLiveEntityById(organizationId, low.getId())).thenReturn(low);
         when(releaseQueryService.getActiveRepositoryIds(organizationId)).thenReturn(List.of(repositoryId));
         when(composer.compose(organizationId, repositoryId, Map.of()))
                 .thenReturn(composition(List.of()), withFile(repositoryId, ".agents/rules/guardrails/no-secrets.md"));
@@ -291,7 +291,7 @@ class RepositoryPackServiceImplUnitTest {
 
     @Test
     void setPackRequired_descendantOverridesAnItem_throwsItemLockedAndWritesNothing() {
-        when(packQueryService.getEntityById(organizationId, low.getId())).thenReturn(low);
+        when(packQueryService.getLiveEntityById(organizationId, low.getId())).thenReturn(low);
         List<Violation> overrides = List.of(new Violation(".agents/rules/core.md", ViolationRule.OVERRIDE_LOCKED, "locked", null,
                 List.of(low.getId(), UUID.randomUUID())));
         when(releaseQueryService.getLockedOverrides(organizationId, low.getId())).thenReturn(overrides);

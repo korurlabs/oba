@@ -1,0 +1,291 @@
+package com.korur.oba.apps.kaya.agentwork.service.impl;
+
+// 1. Framework-level
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.agentwork.constant.AgentRunConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.AgentWorkflowConstant;
+import com.korur.oba.apps.kaya.agentwork.constant.service.AgentRunQueryServiceLogConstant;
+import com.korur.oba.apps.kaya.agentwork.dto.AgentPlanVersionView;
+import com.korur.oba.apps.kaya.agentwork.dto.projection.AgentRunOfPullRequestProjection;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPlanVersionRef;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentPushAllowanceResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunBriefResponse;
+import com.korur.oba.apps.kaya.agentwork.dto.response.AgentRunResponse;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPlanVersion;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentPullRequest;
+import com.korur.oba.apps.kaya.agentwork.entity.AgentRun;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPullRequestState;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentPushAllowanceReason;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunKind;
+import com.korur.oba.apps.kaya.agentwork.enums.AgentRunState;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentPlanReader;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunSessionLinker;
+import com.korur.oba.apps.kaya.agentwork.helper.AgentRunTicketText;
+import com.korur.oba.apps.kaya.agentwork.mapper.AgentRunMapper;
+import com.korur.oba.apps.kaya.agentwork.properties.AgentPullRequestProperties;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPlanVersionRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentPullRequestRepository;
+import com.korur.oba.apps.kaya.agentwork.repository.AgentRunRepository;
+import com.korur.oba.apps.kaya.agentwork.service.AgentRunQueryService;
+import com.korur.oba.apps.kaya.agentwork.validator.AgentRunValidator;
+import com.korur.oba.apps.kaya.identity.helper.UserDisplayNameHelper;
+import com.korur.oba.connect.github.client.GithubApprovalsClient;
+import com.korur.oba.connect.github.client.GithubClient;
+import com.korur.oba.dojo.logging.enums.LogLayer;
+import com.korur.oba.dojo.logging.enums.LogPrefix;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.agent.dto.AgentTicketView;
+import com.korur.oba.shrine.agent.service.AgentTicketReader;
+import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
+
+/**
+ * Implementation of agent run read operations.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class AgentRunQueryServiceImpl implements AgentRunQueryService {
+
+    private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(AgentRunQueryServiceImpl.class);
+
+    private final AgentRunRepository agentRunRepository;
+    private final AgentTicketReader agentTicketReader;
+    private final AgentPlanVersionRepository agentPlanVersionRepository;
+    private final AgentPlanReader agentPlanReader;
+    private final AgentRunMapper agentRunMapper;
+    private final UserQueryService userQueryService;
+    private final AgentRunValidator agentRunValidator;
+    private final AgentRunSessionLinker agentRunSessionLinker;
+    private final AgentPullRequestRepository agentPullRequestRepository;
+    private final AgentPullRequestProperties agentPullRequestProperties;
+    private final GithubApprovalsClient githubApprovalsClient;
+    private final GithubClient githubClient;
+    private final LoggingService loggingService;
+
+    @Override
+    public List<AgentRunOfPullRequestProjection> findRunsOfPullRequest(UUID organizationId,
+                                                                       String repositoryFullName, int number) {
+        return agentRunRepository.findRunsOfPullRequest(organizationId, repositoryFullName, number);
+    }
+
+    @Override
+    public boolean isTicketChangedSincePlan(UUID organizationId, UUID planId) {
+        AgentPlanVersion plan = agentRunValidator.ensurePlanVersionFound(agentPlanVersionRepository.findById(planId)
+                .filter((AgentPlanVersion found) -> organizationId.equals(found.getOrganizationId())),
+                planId, organizationId);
+        Optional<AgentTicketView> ticket = agentTicketReader.findLive(organizationId, plan.getTicketId());
+        if (ticket.isEmpty()) {
+            return true;
+        }
+        String now = AgentRunTicketText.sha256(ticket.get().title(), ticket.get().description());
+        return !now.equals(plan.getTicketSha256());
+    }
+
+    @Override
+    public AgentRun getRunOfAgent(User agent, UUID runId) {
+        UUID organizationId = organizationOf(agent);
+        Optional<AgentRun> found = organizationId == null ? Optional.empty()
+                : agentRunRepository.findByIdAndOrganizationId(runId, organizationId);
+        AgentRun run = agentRunValidator.ensureRunFound(found, runId, organizationId);
+        agentRunValidator.ensureRunOfCaller(run, agent.getId());
+        return run;
+    }
+
+    @Override
+    public Optional<AgentRunResponse> findNext(User agent) {
+        UUID organizationId = organizationOf(agent);
+        if (organizationId == null) {
+            return Optional.empty();
+        }
+        // Only the caller's own runs are read, so the caller is the run's agent and needs no lookup.
+        return agentRunRepository
+                .findFirstByOrganizationIdAndAgentUserIdAndStateAndWaitingForTicketIdIsNullOrderByCreatedAtAsc(
+                        organizationId, agent.getId(), AgentRunState.QUEUED)
+                .map((AgentRun run) -> agentRunMapper.toResponse(run, UserDisplayNameHelper.displayNameOf(agent),
+                        agentRunSessionLinker.sessionOf(run)));
+    }
+
+    /**
+     * A plan run serves every earlier version of the ticket with all feedback people gave on it, so a replan
+     * answers the requested changes and the line comments. Every other run serves the approved plan, its
+     * repository and the run's branch.
+     *
+     * Every run is served the path of its kind's workflow; its start checked that the repository's current
+     * signed release delivers that file.
+     */
+    @Override
+    public AgentRunBriefResponse getBrief(User agent, UUID runId) {
+        AgentRun run = getRunOfAgent(agent, runId);
+        AgentTicketView ticket = agentRunValidator.ensureTicketOpen(
+                agentTicketReader.findLive(run.getOrganizationId(), run.getTicketId()), run);
+        User owner = userQueryService.getUserEntityById(run.getAgentOwnerUserId());
+        boolean planRun = run.getKind() == AgentRunKind.PLAN;
+
+        AgentPlanVersionView approvedPlan = planRun ? null : agentRunValidator.ensurePlanOfRun(
+                Optional.ofNullable(run.getPlanId()).flatMap(agentPlanReader::find), run);
+        List<AgentPlanVersionRef> earlierPlans = planRun
+                ? agentRunMapper.toPlanVersionRefs(agentPlanReader.listOfTicket(run.getTicketId()))
+                : List.of();
+
+        return new AgentRunBriefResponse(
+                run.getId(),
+                run.getKind(),
+                run.getDeadlineAt(),
+                agent.getId(),
+                agentRunMapper.toDisplayName(agent),
+                agentRunMapper.toDisplayName(owner),
+                AgentWorkflowConstant.WORKFLOW_PATH_OF_KIND.get(run.getKind()),
+                agentRunMapper.toTicketRef(ticket, run),
+                approvedPlan == null ? null : approvedPlan.row().getRepositoryFullName(),
+                planRun ? null : branchOf(ticket),
+                approvedPlan == null ? null : agentRunMapper.toPlanVersionRef(approvedPlan),
+                earlierPlans);
+    }
+
+    @Override
+    public AgentPushAllowanceResponse findPushAllowance(User agent, String repository, String branch) {
+        UUID organizationId = organizationOf(agent);
+        AgentPushAllowanceResponse answer = decidePush(agent, organizationId, repository, branch);
+        // Every refusal is kept at info level, so an agent that tries branches that are not its own leaves a
+        // trace in Kaya; an allowance is the normal case before each push and shows at debug level only.
+        if (answer.allowed()) {
+            loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.PUSH_ALLOWED,
+                    organizationId, agent.getId(), repository, branch, answer.reason());
+        } else {
+            loggingService.info(LOG_PREFIX, LogLayer.SERVICE, AgentRunQueryServiceLogConstant.PUSH_REFUSED,
+                    organizationId, agent.getId(), repository, branch, answer.reason());
+        }
+        return answer;
+    }
+
+    /**
+     * Decides a push in the order of its reasons: a person's machine, then the open agent pull requests on
+     * the branch, then the branch of a running run; any other branch is refused.
+     */
+    private AgentPushAllowanceResponse decidePush(User agent, UUID organizationId, String repository,
+                                                  String branch) {
+        int maxPushes = agentPullRequestProperties.getMaxFixRuns();
+        // A caller without an agent organization is a person. Only agents are held to their own branches and
+        // capped: a person is the one who takes a pull request over once its agent used every push, so a
+        // person's push is never refused.
+        if (organizationId == null) {
+            return new AgentPushAllowanceResponse(true, 0, maxPushes, AgentPushAllowanceReason.NOT_AN_AGENT);
+        }
+        List<AgentPullRequest> openPullRequests = agentPullRequestRepository.findAllOpenByHead(organizationId,
+                repository, branch, AgentPullRequestState.OPEN);
+        // No open agent pull request on the branch. A build run pushes its branch before its finish links the
+        // pull request, so the branch a running run of this agent was served is its own; every other branch,
+        // the default branch and a colleague's branch included, is not the agent's to push to.
+        if (openPullRequests.isEmpty()) {
+            boolean ownRun = isBranchOfRunningRun(agent, organizationId, repository, branch);
+            return new AgentPushAllowanceResponse(ownRun, 0, maxPushes,
+                    ownRun ? AgentPushAllowanceReason.OWN_RUN : AgentPushAllowanceReason.NOT_OWN_BRANCH);
+        }
+        int pushesUsed = 0;
+        boolean changesAgentConfiguration = false;
+        boolean headNotChecked = false;
+        for (AgentPullRequest pullRequest : openPullRequests) {
+            // The run that opened the pull request names the agent it belongs to. A run that cannot be found
+            // names nobody, so the pull request counts as another agent's and the push is refused rather
+            // than let through unchecked.
+            boolean callersPullRequest = agentRunRepository.findById(pullRequest.getAgentRunId())
+                    .map(AgentRun::getAgentUserId)
+                    .filter(agent.getId()::equals)
+                    .isPresent();
+            if (!callersPullRequest) {
+                // This push would change another agent's work. The count stays 0, so the caller does not
+                // learn how far the other agent got.
+                return new AgentPushAllowanceResponse(false, 0, maxPushes, AgentPushAllowanceReason.OTHER_AGENT);
+            }
+            // Each ticket has its own branch and at most one open pull request, so this is one row in
+            // practice; should there be more, the one with the most pushes decides.
+            pushesUsed = Math.max(pushesUsed, pullRequest.getFixRunsUsed());
+            // A head of the pull request changed agent configuration. The record is never cleared, so every
+            // later push is refused too, also one that would undo the change.
+            changesAgentConfiguration |= pullRequest.getAgentConfigHeadSha() != null;
+            // GitHub reported a head Kaya could not check yet, so the pushes before it are not counted and its
+            // files are not checked.
+            headNotChecked |= pullRequest.getNotCheckedHeadSha() != null;
+        }
+        // An agent changing the files that steer the next agent is for a person to review, whatever pushes
+        // are left, so this refusal comes before the count.
+        if (changesAgentConfiguration) {
+            return new AgentPushAllowanceResponse(false, pushesUsed, maxPushes,
+                    AgentPushAllowanceReason.AGENT_CONFIGURATION);
+        }
+        // Kaya counts every push GitHub reports on the pull request, so the push that would go past the
+        // maximum is the one refused here; the push that reached it already moved the ticket to TODO.
+        if (pushesUsed >= maxPushes) {
+            return new AgentPushAllowanceResponse(false, pushesUsed, maxPushes, AgentPushAllowanceReason.PUSHES_USED);
+        }
+        // Kaya checks and counts each head through the approvals App, and takes the pushes in only while the main
+        // GitHub App is set up for this organization: without it, deliveries are not applied and the sweep reads
+        // nothing. Without either App, or while a head could not be checked, the next push would be neither
+        // counted nor checked, so the agent waits instead, until both Apps are set up and a sweep has read the
+        // head GitHub shows. The two refusals above are final and come first, so they are not hidden behind this
+        // one, which passes.
+        if (headNotChecked || !githubApprovalsClient.isConfigured() || !githubClient.isEnabledFor(organizationId)) {
+            return new AgentPushAllowanceResponse(false, pushesUsed, maxPushes,
+                    AgentPushAllowanceReason.HEAD_NOT_CHECKED);
+        }
+        return new AgentPushAllowanceResponse(true, pushesUsed, maxPushes, AgentPushAllowanceReason.OWN_PULL_REQUEST);
+    }
+
+    /**
+     * Whether the branch is the one a running run of the agent was served in its brief: the run's ticket
+     * branch in the repository of the plan the run builds.
+     */
+    private boolean isBranchOfRunningRun(User agent, UUID organizationId, String repository, String branch) {
+        for (AgentRun run : agentRunRepository.findAllByOrganizationIdAndAgentUserIdAndState(organizationId,
+                agent.getId(), AgentRunState.RUNNING)) {
+            // A plan run's brief names no branch, because it proposes a plan and pushes nothing; a run whose
+            // ticket was deleted has no branch left either.
+            if (run.getKind() == AgentRunKind.PLAN || run.getTicketId() == null) {
+                continue;
+            }
+            // The brief serves the repository of the approved plan and the ticket's branch, so both must
+            // match: the same branch name in another repository is not the run's. GitHub ignores the case of
+            // a repository name, while a branch is a git ref and compared exactly.
+            boolean sameRepository = Optional.ofNullable(run.getPlanId())
+                    .flatMap(agentPlanVersionRepository::findById)
+                    .map(AgentPlanVersion::getRepositoryFullName)
+                    .filter(repository::equalsIgnoreCase)
+                    .isPresent();
+            boolean sameBranch = sameRepository && agentTicketReader.findLive(organizationId, run.getTicketId())
+                    .map(AgentRunQueryServiceImpl::branchOf)
+                    .filter(branch::equals)
+                    .isPresent();
+            if (sameBranch) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The branch every build run of a ticket pushes to.
+     *
+     * @param ticket the run's ticket
+     * @return the prefix and the ticket key in lower case
+     */
+    static String branchOf(AgentTicketView ticket) {
+        return AgentRunConstant.BRANCH_PREFIX + ticket.key().toLowerCase(Locale.ROOT);
+    }
+
+    private static UUID organizationOf(User agent) {
+        return agent.getAgentDetail() == null ? null : agent.getAgentDetail().getOrganizationId();
+    }
+}

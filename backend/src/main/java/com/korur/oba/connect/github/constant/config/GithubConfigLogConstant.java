@@ -18,5 +18,6 @@ public final class GithubConfigLogConstant {
             + "their check";
     public static final String APPROVALS_APP_DISABLED =
             "GitHub approvals App disabled: one of the oba.integrations.github-approvals keys is blank, so every "
-                    + "pull request approval is refused";
+                    + "pull request approval is refused and no head of an agent's pull request moves, because its "
+                    + "files cannot be read";
 }

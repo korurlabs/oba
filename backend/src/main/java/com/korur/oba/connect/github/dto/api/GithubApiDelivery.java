@@ -23,6 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * @param review       the review of pull_request_review
  * @param issue        the issue or pull request of issue_comment
  * @param workflowRun  the run of workflow_run
+ * @param before       the head commit before the push, on the synchronize action of pull_request
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GithubApiDelivery(
@@ -33,6 +34,7 @@ public record GithubApiDelivery(
         @JsonProperty("pull_request") GithubApiPullRequest pullRequest,
         @JsonProperty("review") GithubApiReview review,
         @JsonProperty("issue") GithubApiIssue issue,
-        @JsonProperty("workflow_run") GithubApiWorkflowRun workflowRun
+        @JsonProperty("workflow_run") GithubApiWorkflowRun workflowRun,
+        @JsonProperty("before") String before
 ) {
 }

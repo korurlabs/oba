@@ -13,6 +13,8 @@ import { Pin, Reply } from "lucide-react";
 import { cn } from "@oba/ui/lib/utils";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { UserAvatar, type UserAvatarUser } from "@/components/ui/user-avatar";
+import { ChatUserCard } from "./chat-user-card";
+import { useChatPresence } from "../hooks/use-chat-presence";
 import type { UseDateFormat } from "@oba/shared/i18n/use-date-format";
 import { CHAT_SWIPE_OFFSET_VAR, CHAT_SWIPE_PROGRESS_VAR } from "../hooks/use-swipe-to-reply";
 import type { ChatMessageSide } from "./chat-attachments";
@@ -186,11 +188,9 @@ function useToolbarSide(toolbarRef: RefObject<HTMLDivElement | null>): "top" | "
  */
 export function HoverToolbar({
   row,
-  side = "start",
   className,
 }: {
   row: ChatMessageRowController;
-  side?: ChatMessageSide;
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -202,7 +202,6 @@ export function HoverToolbar({
       {...partProps}
       className={cn(
         "absolute right-0 bottom-full z-10 flex pb-0.5 [--toolbar-shift:4px]",
-        side === "end" && "right-11",
         "data-[side=bottom]:top-full data-[side=bottom]:bottom-auto data-[side=bottom]:pt-0.5 data-[side=bottom]:pb-0 data-[side=bottom]:[--toolbar-shift:-4px]",
         // Hidden, nudged towards the box; the exit is quicker than the entry.
         "pointer-events-none invisible opacity-0 transition-[opacity,translate,visibility] duration-100 ease-in motion-safe:translate-y-[var(--toolbar-shift)]",
@@ -219,20 +218,27 @@ export function HoverToolbar({
 
 // ── Message ─────────────────────────────────────────────────────────
 
-/** "(edited)" with its time in a tooltip, and the pin mark; nothing when neither applies. */
+/**
+ * "(edited)" with its time in a tooltip, the pin mark, and the read receipt of
+ * the reader's own message (`children`); nothing when none applies. A receipt
+ * that renders nothing (still loading) leaves the element empty, which hides
+ * it, so a grouped message gets no blank line.
+ */
 export function MessageMeta({
   editedAt,
   pinnedAt,
   dates,
+  children,
 }: {
   editedAt: string | null | undefined;
   pinnedAt: string | null | undefined;
   dates: UseDateFormat;
+  children?: ReactNode;
 }) {
   const t = useTranslations("chat.message");
-  if (!editedAt && !pinnedAt) return null;
+  if (!editedAt && !pinnedAt && !children) return null;
   return (
-    <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[11px]">
+    <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[11px] empty:hidden">
       {editedAt && (
         <TooltipProvider>
           <Tooltip>
@@ -253,6 +259,7 @@ export function MessageMeta({
           <span className="sr-only">{t("pinned")}</span>
         </span>
       )}
+      {children}
     </span>
   );
 }
@@ -271,66 +278,58 @@ export function ChatMessagePart({ children }: { children: ReactNode }) {
 }
 
 /**
- * Avatar column: the avatar on a group's first message, the time on hover for
- * the others, level with the first line of the bubble.
+ * The first line of a group's first message: the author's avatar (with their
+ * online dot) and name, which open their card, the time and the meta marks.
+ * The name and the time share a baseline, as their sizes differ; the avatar
+ * and the marks (icons) are centred on the line. The reader's own messages
+ * mirror it, the avatar at the outer edge.
  */
-function Gutter({
-  grouped,
-  createdAt,
-  user,
-  dates,
-}: {
-  grouped: boolean;
-  createdAt: string;
-  user: UserAvatarUser;
-  dates: UseDateFormat;
-}) {
-  return (
-    <div className="flex w-8 shrink-0 justify-center">
-      {grouped ? (
-        <time
-          dateTime={createdAt}
-          title={dates.formatDateTime(createdAt)}
-          className="text-muted-foreground pt-2.5 text-[10px] leading-5 whitespace-nowrap opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100"
-          suppressHydrationWarning
-        >
-          {dates.formatTime(createdAt)}
-        </time>
-      ) : (
-        <UserAvatar user={user} size="md" showName={false} className="mt-0.5" />
-      )}
-    </div>
-  );
-}
-
 function Header({
   name,
+  user,
+  userId,
   createdAt,
   dates,
   side,
   children,
 }: {
   name: string;
+  user: UserAvatarUser;
+  userId: string | null | undefined;
   createdAt: string;
   dates: UseDateFormat;
   side: ChatMessageSide;
   children?: ReactNode;
 }) {
+  const end = side === "end";
+  // Read here, not in the layout: only a group's first message shows the dot,
+  // so a presence change re-renders those headers and nothing else.
+  const presence = useChatPresence();
+  const online = presence(userId);
   return (
     <div
       {...partProps}
-      className={cn("flex flex-wrap items-baseline gap-x-2", side === "end" && "flex-row-reverse")}
+      className={cn("flex flex-wrap items-baseline gap-x-2 gap-y-0.5", end && "flex-row-reverse")}
     >
-      <span className="text-foreground text-sm font-semibold">{name}</span>
+      <ChatUserCard
+        userId={userId}
+        fallbackName={name}
+        className="flex self-center rounded-full hover:no-underline"
+      >
+        <UserAvatar user={user} size="sm" showName={false} online={online} />
+      </ChatUserCard>
+      <ChatUserCard userId={userId} fallbackName={name} className="min-w-0">
+        <span className="text-foreground text-sm leading-5 font-semibold">{name}</span>
+      </ChatUserCard>
       <time
         dateTime={createdAt}
         title={dates.formatDateTime(createdAt)}
-        className="text-muted-foreground text-xs"
+        className="text-muted-foreground text-xs leading-5"
         suppressHydrationWarning
       >
         {dates.formatTime(createdAt)}
       </time>
-      {children}
+      {children && <span className="flex self-center">{children}</span>}
     </div>
   );
 }
@@ -340,6 +339,8 @@ interface ChatMessageLayoutProps {
   /** A continuation of the previous message's author group: the time on hover instead of avatar and header. */
   grouped: boolean;
   author: UserAvatarUser;
+  /** The author's user ID: their avatar and name open their card. Null for nobody to open. */
+  authorId?: string | null;
   name: string;
   createdAt: string;
   dates: UseDateFormat;
@@ -356,10 +357,12 @@ interface ChatMessageLayoutProps {
 }
 
 /**
- * One message, the same for every kind: the reply quote, the avatar column,
- * the header, the content and the footer, with one gap between them. The
- * reader's own messages are mirrored to the right. It has no row of its own,
- * so a screen outside a message list can show a message too.
+ * One message, the same for every kind: the reply quote, the header (avatar,
+ * name and time), the content and the footer, with one gap between them, the
+ * content using the row's width but a narrow strip on the free side, where a
+ * grouped continuation shows its time on hover. The reader's own messages are
+ * mirrored to the right. It has no row of its own, so a screen outside a
+ * message list can show a message too.
  *
  * The box includes the quote, so the toolbar above it never covers the
  * quote's link to the original.
@@ -368,6 +371,7 @@ export function ChatMessageLayout({
   side,
   grouped,
   author,
+  authorId,
   name,
   createdAt,
   dates,
@@ -381,27 +385,49 @@ export function ChatMessageLayout({
   return (
     <div className="relative">
       {quote && (
-        <div className={cn("mb-1 flex", end ? "justify-end pr-11" : "pl-11")}>
+        <div className={cn("mb-1 flex", end && "justify-end")}>
           <div {...partProps} className="min-w-0">
             {quote}
           </div>
         </div>
       )}
-      <div className={cn("flex gap-3", end && "flex-row-reverse")}>
-        <Gutter grouped={grouped} createdAt={createdAt} user={author} dates={dates} />
-        <div
-          className={cn("flex min-w-0 flex-1 flex-col gap-1.5", end ? "items-end" : "items-start")}
-        >
-          {!grouped && (
-            <Header name={name} createdAt={createdAt} dates={dates} side={side}>
-              {meta}
-            </Header>
-          )}
-          {children}
-          {grouped && meta && <ChatMessagePart>{meta}</ChatMessagePart>}
-          {footer && <ChatMessagePart>{footer}</ChatMessagePart>}
-        </div>
+      <div
+        className={cn(
+          "flex min-w-0 flex-col gap-1.5",
+          // The free side keeps room for a grouped message's hover time, so it
+          // never covers the content.
+          end ? "items-end pl-9" : "items-start pr-9"
+        )}
+      >
+        {!grouped && (
+          <Header
+            name={name}
+            user={author}
+            userId={authorId}
+            createdAt={createdAt}
+            dates={dates}
+            side={side}
+          >
+            {meta}
+          </Header>
+        )}
+        {children}
+        {grouped && meta && <ChatMessagePart>{meta}</ChatMessagePart>}
+        {footer && <ChatMessagePart>{footer}</ChatMessagePart>}
       </div>
+      {grouped && (
+        <time
+          dateTime={createdAt}
+          title={dates.formatDateTime(createdAt)}
+          className={cn(
+            "text-muted-foreground absolute top-1/2 -translate-y-1/2 text-[10px] whitespace-nowrap opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100",
+            end ? "left-0" : "right-0"
+          )}
+          suppressHydrationWarning
+        >
+          {dates.formatTime(createdAt)}
+        </time>
+      )}
       {/* After the footer, so the Tab order follows the reading order. */}
       {toolbar}
     </div>
@@ -431,7 +457,7 @@ export function ChatMessageBubble({
       {...partProps}
       className={cn(
         "max-w-full min-w-0 rounded-none border px-3 py-2 text-sm sm:max-w-[85%]",
-        end ? "border-primary/25 bg-[#f6fbff] dark:bg-primary/10" : "bg-card border-border",
+        end ? "border-primary/25 dark:bg-primary/10 bg-[#f6fbff]" : "bg-card border-border",
         fill && "w-full",
         className
       )}

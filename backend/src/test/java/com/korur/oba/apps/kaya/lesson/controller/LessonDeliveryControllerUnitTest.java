@@ -65,7 +65,6 @@ import com.korur.oba.apps.kaya.lesson.constant.LessonConstant;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryQueryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
-import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliverySearchRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryCreatedResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryBulkhead;
@@ -77,6 +76,7 @@ import com.korur.oba.apps.kaya.lesson.service.impl.LessonQueryServiceImpl;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.session.service.SessionQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.rows;
 import static com.korur.oba.apps.kaya.lesson.mock_data.LessonDeliveryMocks.stateOf;
@@ -145,7 +145,7 @@ class LessonDeliveryControllerUnitTest {
         bulkhead = new LessonDeliveryBulkhead(loggingService);
         LessonQueryServiceImpl lessonQueryService = new LessonQueryServiceImpl(lessonRepository, sessionQueryService,
                 kayaUserQueryService, repositoryQueryService, organizationAccessQueryService,
-                rateLimiter, new LessonMapperImpl(), loggingService);
+                rateLimiter, new LessonMapperImpl(), loggingService, new SortResolver(new LoggingService()));
         controller = new LessonDeliveryController(lessonQueryService, lessonService, bulkhead, loggingService);
     }
 
@@ -368,12 +368,13 @@ class LessonDeliveryControllerUnitTest {
         @Test
         void searchOverTheTokenBudget_isRefusedByTheBudgetNotByTheFullInstance() {
             spendTheTokenBudget();
-            LessonDeliverySearchRequest request = new LessonDeliverySearchRequest();
-            request.setRemoteUrl(REMOTE);
-            request.setSearch("flyway");
+            MockHttpServletRequest http = query(null);
+            http.setParameter("search", "flyway");
+            LessonDeliveryQueryRequest request = bind(http);
+            ServletWebRequest webRequest = new ServletWebRequest(http, new MockHttpServletResponse());
 
             assertThrows(TooManyRequestsException.class,
-                    () -> whileTheInstanceIsFull(() -> controller.searchLessons(principal, request)));
+                    () -> whileTheInstanceIsFull(() -> controller.getLessons(principal, request, webRequest)));
             verifyNoInteractions(lessonRepository, repositoryQueryService);
         }
 
@@ -509,7 +510,7 @@ class LessonDeliveryControllerUnitTest {
                     .thenThrow(new TransactionTimedOutException("Transaction timed out"));
 
             // Act and assert
-            mockMvc.perform(get(DELIVERY + "/search").param(REMOTE_URL, REMOTE).param("search", "flyway"))
+            mockMvc.perform(get(DELIVERY).param(REMOTE_URL, REMOTE).param("search", "flyway"))
                     .andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.error.code").value(READ_TIMED_OUT))
                     .andExpect(header().string(HttpHeaders.RETRY_AFTER, "5"));
@@ -553,7 +554,7 @@ class LessonDeliveryControllerUnitTest {
         void searchOverTheTokenBudget_namesTheSecondsUntilTheWindowEnds() throws Exception {
             spendTheTokenBudget();
 
-            perform(get(DELIVERY + "/search").param(REMOTE_URL, REMOTE).param("search", "flyway"))
+            perform(get(DELIVERY).param(REMOTE_URL, REMOTE).param("search", "flyway"))
                     .andExpect(status().isTooManyRequests())
                     .andExpect(header().string(HttpHeaders.RETRY_AFTER,
                             Long.toString(LessonConstant.DELIVERY_RATE_WINDOW_SECONDS)));
@@ -588,7 +589,7 @@ class LessonDeliveryControllerUnitTest {
         @Test
         void fullInstance_answers503ServerBusyWithOneSecond() throws Exception {
             ResultActions answer = whileTheInstanceIsFull(
-                    () -> perform(get(DELIVERY + "/search").param(REMOTE_URL, REMOTE).param("search", "flyway")));
+                    () -> perform(get(DELIVERY).param(REMOTE_URL, REMOTE).param("search", "flyway")));
 
             answer.andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.error.code").value("GEN_UPS_005"))

@@ -40,6 +40,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import { TicketTypeBadge } from "./ticket-type-badge";
+import { TicketCreatorStamp } from "./ticket-creator-stamp";
 import { TicketFormFields } from "./ticket-form-fields";
 import type { TicketStatus } from "@/types/enums";
 import { useTicketForm } from "../hooks/use-ticket-form";
@@ -435,7 +436,8 @@ function TicketFormContent({
   const headerChips =
     mode === "edit" && ticket ? (
       <div className="flex min-w-0 items-center gap-2">
-        <TicketTypeBadge type={ticket.type} className="shrink-0" />
+        {/* As tall as the key and board chips beside it. */}
+        <TicketTypeBadge type={ticket.type} className="shrink-0 text-xs leading-4" />
         <span className="border-border bg-card text-muted-foreground shrink-0 border px-1.5 py-0.5 font-mono text-xs">
           {ticket.key}
         </span>
@@ -445,6 +447,17 @@ function TicketFormContent({
           </span>
         )}
       </div>
+    ) : null;
+
+  // Who created the ticket and when, at the right end of the header.
+  const headerCreator =
+    mode === "edit" && ticket ? (
+      <TicketCreatorStamp
+        createdAt={ticket.createdAt}
+        createdBy={ticket.createdBy}
+        createdBySystemActor={ticket.createdBySystemActor}
+        className="ml-auto shrink-0"
+      />
     ) : null;
 
   const titleText =
@@ -576,6 +589,7 @@ function TicketFormContent({
             <h1 className="text-foreground min-w-0 flex-1 truncate text-base font-semibold md:text-lg">
               {titleText}
             </h1>
+            {headerCreator}
           </div>
         </header>
 
@@ -614,6 +628,7 @@ function TicketFormContent({
         {mode === "edit" ? (
           <div className="border-border bg-background flex min-h-16 shrink-0 items-center border-b px-4 py-3 pr-24 md:px-6 md:pr-24">
             {headerChips}
+            {headerCreator}
             <DialogTitle className="sr-only">{titleText}</DialogTitle>
           </div>
         ) : (

@@ -187,6 +187,7 @@
     "typeField": "Type",
     "priorityField": "Prioriteit",
     "assigneeField": "Toegewezen aan",
+    "agentRunsInKaya": "Agentruns in Kaya",
     "statusField": "Status",
     "placementField": "Plaatsing",
     "backlogStatusHint": "Tickets in de backlog staan altijd op Te Doen.",
@@ -335,7 +336,9 @@
       "inBacklog": "In Backlog",
       "labels": "Labels",
       "project": "Project",
-      "progress": "Voortgang"
+      "progress": "Voortgang",
+      "weight": "Gewicht",
+      "createdBy": "Aangemaakt door"
     },
     "bulkMove": {
       "title": "Geselecteerde Tickets Verplaatsen",
@@ -1006,6 +1009,10 @@
       "noAccess": "Geen toegang tot Kazan",
       "noAccessHint": "Geen toegang tot Kazan. Een eigenaar of beheerder kan Kazan toekennen in Ulak.",
       "refused": "Dit lid heeft geen toegang tot Kazan. Een eigenaar of beheerder kan Kazan toekennen in Ulak."
+    },
+    "presence": {
+      "online": "Online",
+      "offline": "Offline"
     }
   },
   "sidebar": {
@@ -1025,7 +1032,7 @@
     "disasterDrills": "Rampoefeningen",
     "backupRuns": "Back-upruns",
     "chaosEngineering": "Chaos Engineering",
-    "cyberscore": "Cyberscore",
+    "compliance": "Compliancescore",
     "chats": "Chats",
     "dailyUpdates": "Updates",
     "pullRequests": "Pull Requests",
@@ -1308,7 +1315,7 @@
       "pickerTitle": "Tickets",
       "pickerDescription": "Vink de tickets voor je update aan. De lijst begint met je opgeslagen filters, of met je eigen tickets als er geen zijn opgeslagen; elk filter kan worden aangepast.",
       "saveFiltersTooltip": "Deze filters opslaan voor de ticketlijst van updates",
-      "progressColumn": "Voortgang",
+      "saveColumnsTooltip": "Deze kolommen opslaan voor de ticketlijst van updates",
       "ticketsLoadError": "De tickets konden niet worden geladen.",
       "selectedTitle": "Geselecteerde tickets",
       "selectedCount": "{count} van {max}",
@@ -1528,9 +1535,106 @@
   },
   "backupRuns": {
     "title": "Back-upruns",
-    "description": "Elke back-up van je systemen, met tijdstip, omvang en of hij geslaagd is.",
-    "emptyTitle": "Nog geen back-upruns",
-    "emptyDescription": "Back-upruns die je bijhoudt verschijnen hier."
+    "description": "De back-ups van je Azure PostgreSQL-servers: of ze recent zijn, en elke back-up die Azure maakte.",
+    "noAccess": {
+      "title": "Geen toegang tot back-ups",
+      "description": "Gasten van {organization} kunnen de back-ups niet zien. Vraag een eigenaar of beheerder om een ledenrol."
+    },
+    "statuses": {
+      "PENDING": "In afwachting",
+      "HEALTHY": "Gezond",
+      "STALE": "Verouderd",
+      "FAILING": "Mislukt"
+    },
+    "kinds": {
+      "FULL": "Volledig",
+      "ON_DEMAND": "Op aanvraag",
+      "OTHER": "Overig"
+    },
+    "sources": {
+      "title": "Bronnen",
+      "columns": {
+        "name": "Naam",
+        "status": "Status",
+        "lastBackup": "Laatste back-up",
+        "earliestRestore": "Vroegste herstelpunt",
+        "retention": "Bewaartermijn",
+        "geoRedundant": "Geo-redundant",
+        "lastSynced": "Laatst gesynchroniseerd",
+        "actions": "Acties"
+      },
+      "never": "Nooit",
+      "retentionDays": "{count, plural, one {# dag} other {# dagen}}",
+      "yes": "Ja",
+      "no": "Nee",
+      "sync": "Nu synchroniseren",
+      "delete": "Verwijderen",
+      "deleteTitle": "Back-upbron verwijderen?",
+      "deleteConfirm": "\"{name}\" en de back-upruns die ervoor zijn vastgelegd, worden uit Kazan verwijderd. De back-ups in Azure blijven ongewijzigd.",
+      "emptyTitle": "Nog geen back-upbronnen",
+      "emptyAdmin": "Voeg een Azure PostgreSQL-server toe om te zien of de back-ups recent zijn.",
+      "emptyMember": "Een eigenaar of beheerder van je organisatie kan de servers toevoegen waarvan Kazan de back-ups bijhoudt."
+    },
+    "runs": {
+      "title": "Runs",
+      "columns": {
+        "completedAt": "Voltooid",
+        "source": "Bron",
+        "kind": "Soort",
+        "name": "Naam back-up"
+      },
+      "unknownSource": "Verwijderde bron",
+      "emptyTitle": "Nog geen back-upruns",
+      "emptyDescription": "Back-ups verschijnen hier nadat een bron is gesynchroniseerd.",
+      "emptyFiltered": "Geen back-upruns die aan deze filters voldoen",
+      "clearFilters": "Filters wissen",
+      "filterSource": "Filteren op bron",
+      "filterKind": "Filteren op soort",
+      "allSources": "Alle bronnen",
+      "allKinds": "Alle soorten"
+    },
+    "add": {
+      "open": "Bron toevoegen",
+      "title": "Back-upbron toevoegen",
+      "description": "Houd de back-ups bij van een Azure Database for PostgreSQL flexible server.",
+      "connection": "Azure-verbinding",
+      "resourceId": "Resource-ID",
+      "resourceIdHint": "Open de server in de Azure-portal en kopieer de resource-ID van de pagina Eigenschappen, of via \"JSON-weergave\" op de pagina Overzicht.",
+      "name": "Weergavenaam",
+      "nameHint": "Optioneel. Zonder naam wordt de naam van de server gebruikt.",
+      "submit": "Bron toevoegen",
+      "submitting": "Toevoegen…",
+      "noConnection": "Er is nog geen verbonden Azure-verbinding. Een eigenaar of beheerder richt die eerst in Ulak in.",
+      "openAzureConnections": "Azure-verbindingen openen",
+      "subscriptionNotListed": "\"{connection}\" vermeldde dit abonnement niet bij de laatste controle. Kazan kan de server mogelijk niet lezen."
+    },
+    "errors": {
+      "connectionRequired": "Kies een Azure-verbinding.",
+      "resourceIdRequired": "Vul de resource-ID van de server in.",
+      "resourceIdFormat": "Dit is geen resource-ID van een PostgreSQL flexible server. Die ziet eruit als /subscriptions/…/resourceGroups/…/providers/Microsoft.DBforPostgreSQL/flexibleServers/….",
+      "nameTooLong": "De naam is te lang.",
+      "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan back-upbronnen wijzigen.",
+      "connectionNotFound": "Deze Azure-verbinding bestaat niet meer.",
+      "connectionNotConnected": "Deze Azure-verbinding is niet verbonden. Controleer deze eerst in Ulak.",
+      "azureRefused": "Azure weigerde de identiteit van de verbinding. Controleer of die de rol Lezer op het abonnement heeft.",
+      "tokenRefused": "Entra ID weigerde de aanmelding van de verbinding. Controleer de federatieve referentie.",
+      "azureUnreachable": "Azure was niet bereikbaar of gaf een onleesbaar antwoord. Probeer het later opnieuw.",
+      "azureRateLimited": "Azure beperkt het aantal verzoeken. Wacht een minuut en probeer het opnieuw.",
+      "duplicate": "Je organisatie houdt de back-ups van deze server al bij.",
+      "invalidResourceId": "Vul de resource-ID in van een Azure Database for PostgreSQL flexible server.",
+      "sourceNotFound": "Deze back-upbron bestaat niet meer.",
+      "subscriptionNotListed": "De Azure-verbinding kan het abonnement van deze server niet lezen. Geef de identiteit daar de rol Lezer en controleer de verbinding in Ulak.",
+      "nameDuplicate": "Een andere back-upbron heeft al deze naam.",
+      "serverNotFound": "Azure kent deze PostgreSQL-server niet, of de verbinding kan hem niet zien."
+    },
+    "toast": {
+      "created": "\"{name}\" toegevoegd",
+      "synced": "\"{name}\" gesynchroniseerd: {status}",
+      "syncError": "Kon de back-upbron niet synchroniseren",
+      "deleted": "Back-upbron verwijderd",
+      "deleteError": "Kon de back-upbron niet verwijderen",
+      "saveError": "Kon de back-upbron niet toevoegen"
+    }
   },
   "chaosEngineering": {
     "title": "Chaos Engineering",
@@ -1538,36 +1642,36 @@
     "emptyTitle": "Nog geen chaosexperimenten",
     "emptyDescription": "Chaosexperimenten en hun resultaten verschijnen hier."
   },
-  "cyberscore": {
-    "title": "Cyberscore",
+  "compliance": {
+    "title": "Compliancescore",
     "description": "De beoordeling van je beveiliging, opgebouwd uit de staat van je systemen en werkwijzen.",
-    "emptyTitle": "Nog geen cyberscore",
-    "emptyDescription": "Voeg controles toe en leg hun uitkomst vast, dan verschijnen je cyberscore en hoe die verandert hier.",
-    "loadError": "De cyberscore kon niet worden geladen.",
+    "emptyTitle": "Nog geen compliancescore",
+    "emptyDescription": "Voeg beheersmaatregelen toe en leg hun uitkomst vast, dan verschijnen je compliancescore en hoe die verandert hier.",
+    "loadError": "De compliancescore kon niet worden geladen.",
     "noAccess": {
-      "title": "De cyberscore is voor leden van de organisatie",
-      "description": "Je bent gast in {organization}, en gasten zien de cyberscore niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
+      "title": "De compliancescore is voor leden van de organisatie",
+      "description": "Je bent gast in {organization}, en gasten zien de compliancescore niet. Een eigenaar of beheerder van de organisatie kan je in Ulak lid maken."
     },
-    "viewChecks": "Alle controles bekijken",
+    "viewControls": "Alle beheersmaatregelen bekijken",
     "gauge": {
       "title": "Huidige score",
-      "description": "Gewogen over elke controle met een uitkomst die meetelt.",
-      "ariaLabel": "De huidige cyberscore is {score} procent, {level}",
+      "description": "Gewogen over elke beheersmaatregel met een uitkomst die meetelt.",
+      "ariaLabel": "De huidige compliancescore is {score} procent, {level}",
       "lastCalculated": "Laatst berekend {date}",
       "notCalculated": "Nog niet berekend",
-      "scorableChecks": "{count, plural, one {# controle telt mee} other {# controles tellen mee}}"
+      "scorableControls": "{count, plural, one {# beheersmaatregel telt mee} other {# beheersmaatregelen tellen mee}}"
     },
     "breakdown": {
       "title": "Score per categorie",
-      "description": "De score van elke categorie met minstens één controle die meetelt.",
-      "empty": "Nog geen categorie heeft een controle die meetelt.",
-      "rowLink": "{category}: {score} procent, {level}. Toon de controles."
+      "description": "De score van elke categorie met minstens één beheersmaatregel die meetelt.",
+      "empty": "Nog geen categorie heeft een beheersmaatregel die meetelt.",
+      "rowLink": "{category}: {score} procent, {level}. Toon de beheersmaatregelen."
     },
     "trend": {
       "title": "Trend over 30 dagen",
-      "description": "Hoe je cyberscore de afgelopen 30 dagen is veranderd.",
-      "seriesLabel": "Cyberscore",
-      "tableCaption": "Cyberscore per dag",
+      "description": "Hoe je compliancescore de afgelopen 30 dagen is veranderd.",
+      "seriesLabel": "Compliancescore",
+      "tableCaption": "Compliancescore per dag",
       "date": "Datum",
       "score": "Score",
       "level": "Risiconiveau",
@@ -1608,22 +1712,24 @@
       "DONE": "Klaar",
       "NOT_APPLICABLE": "Niet van toepassing"
     },
-    "checks": {
-      "title": "Controles",
-      "description": "De controles waaruit je cyberscore bestaat, met hun gewicht en huidige uitkomst.",
-      "back": "Terug naar cyberscore",
-      "empty": "Nog geen controles",
-      "emptyFiltered": "Geen controles voldoen aan deze filters",
-      "emptyDescription": "Voeg een controle toe om je cyberscore op te bouwen.",
-      "readOnly": "Alleen organisatiebeheerders kunnen controles wijzigen.",
-      "add": "Controle toevoegen",
-      "edit": "Controle bewerken",
+    "controls": {
+      "title": "Beheersmaatregelen",
+      "description": "De beheersmaatregelen waaruit je compliancescore bestaat, met hun gewicht en huidige uitkomst.",
+      "back": "Terug naar compliancescore",
+      "empty": "Nog geen beheersmaatregelen",
+      "emptyFiltered": "Geen beheersmaatregelen voldoen aan deze filters",
+      "emptyDescription": "Voeg een beheersmaatregel toe om je compliancescore op te bouwen.",
+      "readOnly": "Alleen organisatiebeheerders kunnen beheersmaatregelen wijzigen.",
+      "add": "Beheersmaatregel toevoegen",
+      "edit": "Beheersmaatregel bewerken",
+      "editTitle": "{key} bewerken",
       "delete": "Verwijderen",
       "showText": "Volledige tekst tonen",
-      "deleteTitle": "Controle verwijderen?",
-      "deleteConfirm": "{name} wordt verwijderd en de cyberscore wordt opnieuw berekend.",
+      "deleteTitle": "Beheersmaatregel verwijderen?",
+      "deleteConfirm": "{name} wordt verwijderd en de compliancescore wordt opnieuw berekend.",
       "columns": {
-        "name": "Controle",
+        "key": "Sleutel",
+        "name": "Beheersmaatregel",
         "category": "Categorie",
         "weight": "Gewicht",
         "outcome": "Uitkomst",
@@ -1634,21 +1740,19 @@
       "filter": {
         "status": "Status",
         "category": "Categorie",
-        "search": "Controles zoeken",
+        "search": "Beheersmaatregelen zoeken",
         "clear": "Filters wissen"
       },
       "kanban": {
-        "emptyColumn": "Geen controles"
+        "emptyColumn": "Geen beheersmaatregelen"
       },
       "fields": {
         "name": "Naam",
         "description": "Beschrijving",
         "expected": "Verwachte situatie",
-        "expectedHint": "Hoe een geslaagde controle eruitziet.",
+        "expectedHint": "Hoe een geslaagde beheersmaatregel eruitziet.",
         "weight": "Gewicht",
-        "weightHint": "1 tot 100. Een zwaardere controle telt meer mee in de score.",
-        "sortOrder": "Volgorde",
-        "sortOrderHint": "0 tot 9999. Lagere nummers staan eerst binnen een categorie.",
+        "weightHint": "1 tot 100. Een zwaardere beheersmaatregel telt meer mee in de score.",
         "category": "Categorie",
         "categoryPlaceholder": "Kies een categorie",
         "outcome": "Uitkomst",
@@ -1664,20 +1768,19 @@
       "expectedRequired": "Vul de verwachte situatie in.",
       "expectedTooLong": "Gebruik maximaal 5000 tekens.",
       "weightRange": "Vul een heel getal van 1 tot 100 in.",
-      "sortOrderRange": "Vul een heel getal van 0 tot 9999 in.",
-      "duplicateName": "Deze organisatie heeft al een controle met deze naam.",
-      "notFound": "Deze controle bestaat niet meer.",
-      "notAllowed": "Alleen organisatiebeheerders kunnen controles wijzigen.",
+      "duplicateName": "Deze organisatie heeft al een beheersmaatregel met deze naam.",
+      "notFound": "Deze beheersmaatregel bestaat niet meer.",
+      "notAllowed": "Alleen organisatiebeheerders kunnen beheersmaatregelen wijzigen.",
       "invalid": "Sommige velden zijn ongeldig. Controleer ze en probeer het opnieuw."
     },
     "toast": {
-      "created": "Controle toegevoegd",
-      "updated": "Controle opgeslagen",
+      "created": "Beheersmaatregel toegevoegd",
+      "updated": "Beheersmaatregel opgeslagen",
       "outcomeUpdated": "Uitkomst opgeslagen",
       "statusUpdated": "Status opgeslagen",
-      "deleted": "Controle verwijderd",
-      "saveError": "De controle kon niet worden opgeslagen.",
-      "deleteError": "De controle kon niet worden verwijderd."
+      "deleted": "Beheersmaatregel verwijderd",
+      "saveError": "De beheersmaatregel kon niet worden opgeslagen.",
+      "deleteError": "De beheersmaatregel kon niet worden verwijderd."
     }
   },
   "metadata": {
@@ -1732,7 +1835,8 @@
       "notSent": "Niet verstuurd",
       "tooFast": "Je verstuurt te snel berichten. Wacht even en probeer het opnieuw.",
       "retry": "Opnieuw proberen",
-      "discard": "Verwijderen"
+      "discard": "Verwijderen",
+      "forwarded": "Doorgestuurd"
     },
     "reply": {
       "deleted": "Het oorspronkelijke bericht is verwijderd",
@@ -1987,7 +2091,8 @@
       "copyLink": "Berichtlink kopiëren",
       "edit": "Bericht bewerken",
       "delete": "Bericht verwijderen",
-      "sheetTitle": "Berichtacties"
+      "sheetTitle": "Berichtacties",
+      "forward": "Doorsturen"
     },
     "deleteMessage": {
       "title": "Bericht verwijderen",
@@ -2159,6 +2264,138 @@
         "notAllowed": "Alleen een eigenaar of beheerder van de organisatie kan dit doen.",
         "noKazanAccess": "Iedereen die je toevoegt moet toegang tot Kazan hebben. Een eigenaar of beheerder kan Kazan toekennen in Ulak."
       }
+    },
+    "forward": {
+      "title": "Bericht doorsturen",
+      "description": "Stuur een kopie naar maximaal {max} chats. Jij staat als afzender en er staat niet bij waar het vandaan komt.",
+      "search": "Chats zoeken",
+      "loading": "Chats laden…",
+      "empty": "Geen chats gevonden.",
+      "listLabel": "Chats",
+      "selected": "{count} van {max} gekozen",
+      "send": "Doorsturen",
+      "sent": "{count, plural, one {Doorgestuurd naar # chat} other {Doorgestuurd naar # chats}}"
+    },
+    "system": {
+      "you": "jou",
+      "groupCreated": "{actor} heeft de groep gemaakt",
+      "groupCreatedByMe": "Je hebt de groep gemaakt",
+      "membersAdded": "{actor} heeft {names} toegevoegd",
+      "membersAddedByMe": "Je hebt {names} toegevoegd",
+      "memberRemoved": "{actor} heeft {names} verwijderd",
+      "memberRemovedByMe": "Je hebt {names} verwijderd",
+      "memberLeft": "{actor} heeft de groep verlaten",
+      "meLeft": "Je hebt de groep verlaten",
+      "groupRenamed": "{actor} heeft de groep hernoemd naar ‘{name}’",
+      "groupRenamedByMe": "Je hebt de groep hernoemd naar ‘{name}’",
+      "groupNameRemoved": "{actor} heeft de groepsnaam verwijderd",
+      "groupNameRemovedByMe": "Je hebt de groepsnaam verwijderd",
+      "ownerChanged": "{names} is nu de eigenaar",
+      "meOwner": "Je bent nu de eigenaar"
+    },
+    "direct": {
+      "bubble": "Berichten",
+      "bubbleUnread": "{count, plural, one {Berichten, # ongelezen} other {Berichten, # ongelezen}}",
+      "bubbleHint": "Berichten. Sleep om te verplaatsen; Alt met de pijltjestoetsen kan ook.",
+      "panelLabel": "Directe berichten",
+      "title": "Berichten",
+      "back": "Terug",
+      "close": "Sluiten",
+      "newMessage": "Nieuw bericht",
+      "search": "Zoek personen of berichten",
+      "listLabel": "Gesprekken",
+      "loading": "Laden…",
+      "loadError": "Berichten konden niet worden geladen.",
+      "retry": "Opnieuw",
+      "emptyTitle": "Nog geen berichten",
+      "emptyDescription": "Stuur een collega een bericht of start een groep.",
+      "noMatch": "Geen gesprekken gevonden.",
+      "noMessagesYet": "Nog geen berichten",
+      "attachment": "Heeft een bijlage gestuurd",
+      "previewMine": "Jij: {text}",
+      "previewFrom": "{name}: {text}",
+      "rowUnread": "{title}, {count, plural, one {# ongelezen bericht} other {# ongelezen berichten}}",
+      "unknownMember": "onbekend lid",
+      "titleMore": "{names} +{count}",
+      "emptyGroup": "Lege groep",
+      "gone": "Dit gesprek is niet meer beschikbaar.",
+      "backToInbox": "Terug naar berichten",
+      "memberCount": "{count, plural, one {# lid} other {# leden}}",
+      "info": "Groepsinfo",
+      "logLabel": "Berichten met {title}",
+      "sayHi": "Zeg hallo tegen {name}.",
+      "composerPlaceholder": "Bericht aan {name}",
+      "addPeople": "Mensen toevoegen",
+      "add": "Toevoegen",
+      "createGroup": "Groep maken",
+      "startChat": "Chatten",
+      "peopleSearch": "Mensen zoeken",
+      "pickerHint": "Kies één persoon voor een direct bericht, of meer voor een groep.",
+      "peopleLabel": "Mensen",
+      "noPeople": "Niemand gevonden.",
+      "cannotMessage": "Kan geen berichten ontvangen",
+      "groupNamePlaceholder": "Groepsnaam (optioneel)",
+      "groupName": "Groepsnaam",
+      "groupFull": "Een groep heeft maximaal {max} mensen.",
+      "selected": "{count, plural, =0 {Niemand gekozen} one {# gekozen} other {# gekozen}}",
+      "added": "{count, plural, one {# persoon toegevoegd} other {# mensen toegevoegd}}",
+      "saveName": "Naam opslaan",
+      "rename": "Groep hernoemen",
+      "memberCountOf": "{count} van {max} mensen",
+      "members": "Leden",
+      "me": "{name} (jij)",
+      "owner": "Eigenaar",
+      "remove": "{name} verwijderen",
+      "leave": "Groep verlaten",
+      "delete": "Groep verwijderen",
+      "removeTitle": "{name} verwijderen?",
+      "deleteTitle": "Deze groep verwijderen?",
+      "leaveTitle": "Deze groep verlaten?",
+      "removeBody": "{name} ziet deze groep en de berichten niet meer.",
+      "deleteBody": "De groep en de berichten worden voor iedereen verwijderd.",
+      "leaveOwnerBody": "Je ziet de berichten niet meer. Het lid dat er het langst in zit wordt eigenaar.",
+      "leaveBody": "Je ziet de berichten niet meer.",
+      "cancel": "Annuleren",
+      "removeConfirm": "Verwijderen",
+      "removed": "{name} is verwijderd",
+      "left": "Je hebt de groep verlaten",
+      "deleted": "Groep verwijderd",
+      "start": "Begin van het gesprek",
+      "composerPlaceholderGroup": "Bericht aan {name}",
+      "pin": "Vastzetten in de bovenbalk",
+      "unpin": "Losmaken uit de bovenbalk",
+      "sectionConversations": "Gesprekken",
+      "sectionPeople": "Personen",
+      "sectionMessages": "Berichten",
+      "searching": "Zoeken…",
+      "searchError": "Berichten konden niet worden doorzocht.",
+      "noMessageMatch": "Geen berichten gevonden.",
+      "messagePerson": "Bericht aan {name}",
+      "openMessage": "Open het bericht in {title}",
+      "you": "Jij"
+    },
+    "userCard": {
+      "unknown": "Onbekend lid",
+      "you": "{name} (jij)",
+      "online": "Online",
+      "offline": "Offline",
+      "formerMember": "Geen lid meer",
+      "message": "Bericht aan {name}",
+      "quickMessage": "Stuur een snel bericht",
+      "send": "Versturen",
+      "role": {
+        "OWNER": "Eigenaar",
+        "ADMIN": "Beheerder",
+        "MEMBER": "Lid",
+        "GUEST": "Gast"
+      }
+    },
+    "receipts": {
+      "sent": "Verzonden",
+      "readBy": "Gelezen door {read} van {total}",
+      "readByAll": "Door iedereen gelezen",
+      "readHeading": "Gelezen",
+      "notReadYet": "Nog niet gelezen"
     }
   },
   "pullRequests": {
@@ -2179,8 +2416,10 @@
     },
     "filters": {
       "status": "Status",
+      "reviewer": "Reviewer",
+      "reviewersUnavailable": "De leden konden niet worden geladen.",
       "empty": "Geen pull requests voldoen aan deze filters.",
-      "emptyDescription": "Kies andere statussen of een andere persoon in de filters."
+      "emptyDescription": "Kies andere statussen, een andere persoon of andere reviewers in de filters."
     },
     "states": {
       "OPEN": "Open",
@@ -2251,6 +2490,7 @@
       "relatedTicketsPickerTitle": "Tickets",
       "relatedTicketsPickerDescription": "Vink de tickets aan waar deze pull request bij hoort. De lijst begint met je opgeslagen filters, of met je eigen tickets als er geen zijn opgeslagen; elk filter kan worden aangepast.",
       "relatedTicketsSaveFilters": "Deze filters opslaan voor de ticketlijst van pull requests",
+      "relatedTicketsSaveColumns": "Deze kolommen opslaan voor de ticketlijst van pull requests",
       "relatedTicketsEmpty": "Nog geen gerelateerd ticket. Vink tickets aan in de lijst.",
       "relatedTicketNoAccessHint": "Je bent geen lid meer van het bord van dit ticket, of het ticket is verwijderd. Het behoudt zijn opgeslagen sleutel en titel, en je kunt het verwijderen.",
       "loadError": "De gedeelde pull request kon niet worden geladen.",

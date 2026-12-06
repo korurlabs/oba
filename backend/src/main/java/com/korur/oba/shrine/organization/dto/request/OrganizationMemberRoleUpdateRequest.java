@@ -17,7 +17,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  */
 @Schema(description = "Organization member role update request")
 public record OrganizationMemberRoleUpdateRequest(
-        @Schema(description = "New role for the member", nullable = false)
+        @Schema(description = "New role for the member. Only an OWNER grants OWNER.", nullable = false)
         @NotNull(message = "Role is required")
         OrganizationMemberRole role
 ) {

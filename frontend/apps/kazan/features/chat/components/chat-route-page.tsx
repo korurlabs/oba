@@ -157,6 +157,7 @@ export async function ChatRoutePage({ channelId, filter }: { channelId?: string;
                     day: filter?.day ?? undefined,
                     authorId: filter?.authorId ?? undefined,
                     pullRequestStatuses: filter?.pullRequestStatuses,
+                    reviewerIds: filter?.reviewerIds,
                   }),
                 ),
               ),

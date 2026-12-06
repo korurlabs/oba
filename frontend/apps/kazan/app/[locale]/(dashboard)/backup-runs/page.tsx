@@ -1,27 +1,81 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
+import { dehydrate, HydrationBoundary } from "@tanstack/react-query";
+import { makeQueryClient } from "@oba/shared/providers/query-client";
+import { auth } from "@oba/shared/libs/auth";
+import { prefetchMe } from "@oba/shared/features/users/api/prefetch-me";
+import { isKazanClosedOnServer } from "@/components/layout/kazan-access-server";
+import { listBackupRuns, listBackupSources } from "@/features/backups/api";
+import { BACKUP_KEYS } from "@/features/backups/hooks/query-keys";
+import {
+  loadBackupRunFilterParams,
+  loadBackupSourceFilterParams,
+  toBackupRunListParams,
+  toBackupSourceListParams,
+} from "@/features/backups/hooks/backup-filter-params";
+import { isBackupsClosedOnServer } from "@/features/backups/lib/backup-access-server";
+import { BackupAccessGate } from "@/features/backups/components/backup-access-gate";
+import { BackupOverview } from "@/features/backups/components/backup-overview";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("backupRuns");
-  return { title: t("title") };
+  return { title: t("title"), description: t("description") };
+}
+
+interface BackupRunsPageProps {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 /**
- * Backup Runs: each backup of the organization's systems and whether it
- * succeeded. Kazan does not track them yet, so the page shows only its
- * heading and an empty state, and sends no request.
+ * Backup Runs: the organization's backup sources (Azure PostgreSQL flexible
+ * servers) with their health, and the backups Azure took of them, newest
+ * first. Server-prefetches the "me" query, which decides whether the add,
+ * sync and delete controls show, and the sources and the page of runs that
+ * the URL names, parsed with the client's own parsers, so the page renders
+ * with data in the first HTML payload. The dashboard layout already gates
+ * auth; a guest of the organization, whom the API refuses the backups, gets
+ * the gate's no-access state instead.
  */
-export default async function BackupRunsPage() {
-  const t = await getTranslations("backupRuns");
+export default async function BackupRunsPage({ searchParams }: BackupRunsPageProps) {
+  const queryClient = makeQueryClient();
+
+  // Best-effort: on a failed prefetch the client fetches through useGetMe.
+  const session = await auth();
+  await prefetchMe(queryClient, session?.accessToken, "backup-runs-page");
+
+  // Best-effort as well: on a failure the client fetches through its hooks.
+  // Skipped without Kazan in the organization and for a guest: the API would
+  // refuse it, and a no-access state takes the page.
+  if (!(await isKazanClosedOnServer()) && !(await isBackupsClosedOnServer())) {
+    const query = await searchParams;
+    const sourceParams = toBackupSourceListParams(loadBackupSourceFilterParams(query));
+    const runParams = toBackupRunListParams(loadBackupRunFilterParams(query));
+    const [sources, runs] = await Promise.allSettled([
+      listBackupSources(sourceParams),
+      listBackupRuns(runParams),
+    ]);
+    if (sources.status === "fulfilled") {
+      queryClient.setQueryData(BACKUP_KEYS.sources(sourceParams), sources.value);
+    } else {
+      logPrefetchFailure("sources", sources.reason);
+    }
+    if (runs.status === "fulfilled") {
+      queryClient.setQueryData(BACKUP_KEYS.runs(runParams), runs.value);
+    } else {
+      logPrefetchFailure("runs", runs.reason);
+    }
+  }
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <PageHeader title={t("title")} description={t("description")} />
-      <div className="kazan-grid-frame bg-card py-10">
-        <EmptyState title={t("emptyTitle")} description={t("emptyDescription")} />
-      </div>
-    </div>
+    <HydrationBoundary state={dehydrate(queryClient)}>
+      <BackupAccessGate>
+        <BackupOverview />
+      </BackupAccessGate>
+    </HydrationBoundary>
   );
+}
+
+function logPrefetchFailure(query: string, error: unknown) {
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  console.error(`[backup-runs-page] ${query} prefetch failed, client will refetch:`, message);
 }

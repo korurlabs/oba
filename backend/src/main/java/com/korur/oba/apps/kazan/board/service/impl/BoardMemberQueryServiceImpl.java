@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.board.constant.BoardMemberRoleConstant;
@@ -173,6 +174,17 @@ public class BoardMemberQueryServiceImpl implements BoardMemberQueryService {
                         .contains(membership.getRole()))
                 .map((BoardMember membership) -> membership.getBoard().getId())
                 .toList();
+    }
+
+    @Override
+    public Map<UUID, BoardMemberRole> getMemberRolesByBoardId(UUID userId, UUID organizationId) {
+        return boardMemberRepository.findByUser_IdAndBoard_OrganizationId(userId, organizationId)
+                .stream()
+                .collect(Collectors.toMap(
+                        (BoardMember membership) -> membership.getBoard().getId(),
+                        BoardMember::getRole,
+                        // One membership per user and board; should two ever be read, either holds.
+                        (BoardMemberRole first, BoardMemberRole second) -> first));
     }
 
     /**

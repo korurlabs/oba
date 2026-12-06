@@ -88,7 +88,8 @@ function Avatar({ name, src, size = "md", fallbackImage, online, className }: Av
 }
 
 type AvatarStackProps = {
-  people: { name: string; src?: string | null }[];
+  /** `online` adds each person's presence dot. */
+  people: { name: string; src?: string | null; online?: boolean }[];
   /** How many avatars show before the "+N" disc; default 3. */
   max?: number;
   /** How many people there are in all, when `people` lists only some; default its length. */
@@ -117,7 +118,7 @@ function AvatarStack({ people, max = 3, total, size = "sm", className }: AvatarS
           className="items-center justify-center rounded-full bg-card"
           style={[ringed, index > 0 ? { marginLeft: overlap } : null]}
         >
-          <Avatar name={person.name} src={person.src} size={pixels} />
+          <Avatar name={person.name} src={person.src} size={pixels} online={person.online} />
         </View>
       ))}
       {rest > 0 ? (

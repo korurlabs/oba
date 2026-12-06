@@ -6,7 +6,6 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.util.HtmlUtils;
 
 // 2. Third-party
 import lombok.RequiredArgsConstructor;
@@ -36,6 +35,8 @@ import com.korur.oba.apps.otak.outreach.dto.request.OutreachSendRequest;
 import com.korur.oba.apps.otak.outreach.dto.request.OutreachUpdateRequest;
 import com.korur.oba.apps.otak.outreach.dto.response.OutreachDetailResponse;
 import com.korur.oba.apps.otak.outreach.entity.Outreach;
+import com.korur.oba.apps.otak.outreach.helper.MailHtmlRenderer;
+import com.korur.oba.apps.otak.outreach.helper.RenderedMailBody;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
 import com.korur.oba.apps.otak.outreach.mapper.OutreachMapper;
@@ -51,6 +52,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.document.service.template.DocumentTemplateQueryService;
 import com.korur.oba.shrine.document.service.template.DocumentTemplateService;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.storage.dto.response.attachment.AttachmentContent;
@@ -165,6 +167,16 @@ public class OutreachServiceImpl implements OutreachService {
     private final DocumentTemplateService documentTemplateService;
 
     /**
+     * Reads the checked HTML of the mail's signature template at send time.
+     */
+    private final DocumentTemplateQueryService documentTemplateQueryService;
+
+    /**
+     * Turns the plain-text body and the signature into the HTML body and its inline pictures.
+     */
+    private final MailHtmlRenderer mailHtmlRenderer;
+
+    /**
      * Reads the bytes of the mail's attachments, in upload order, at send time.
      */
     private final AttachmentQueryService attachmentQueryService;
@@ -253,15 +265,16 @@ public class OutreachServiceImpl implements OutreachService {
         contactValidator.ensureContactExists(organizationId, relationId, request.contactId());
         ensureCampaignOfOrganization(organizationId, request.campaignId());
         outreachValidator.ensureMailFitsType(request.type(), request.mailTemplateId(), request.mail(),
-                request.documentTemplateIds());
+                request.documentTemplateIds(), request.signatureTemplateId());
 
         // Only a MAIL outreach has a mail. Its row comes first: the outreach's foreign key
         // points at it.
         UUID mailId = null;
         if (request.type() == OutreachType.MAIL) {
             Mail mail = request.mailTemplateId() != null
-                    ? mailService.createFromTemplate(organizationId, relationId, request.mailTemplateId())
-                    : mailService.create(organizationId, relationId, request.mail());
+                    ? mailService.createFromTemplate(organizationId, relationId, request.mailTemplateId(),
+                            request.signatureTemplateId())
+                    : mailService.create(organizationId, relationId, request.mail(), request.signatureTemplateId());
             mailId = mail.getId();
         }
 
@@ -331,13 +344,13 @@ public class OutreachServiceImpl implements OutreachService {
         // Locked first: the editable check below must still hold when the writes run.
         Outreach outreach = lockOutreach(organizationId, outreachId);
         outreachValidator.ensureEditable(outreach);
-        outreachValidator.ensureUpdateMailFitsType(outreach.getType(), request.mail());
+        outreachValidator.ensureUpdateMailFitsType(outreach.getType(), request.mail(), request.signatureTemplateId());
         contactValidator.ensureContactExists(organizationId, outreach.getRelationId(), request.contactId());
         ensureCampaignOfOrganization(organizationId, request.campaignId());
 
         // Only a MAIL outreach has a mail to write.
         if (outreach.getType() == OutreachType.MAIL) {
-            mailService.update(organizationId, outreach.getMailId(), request.mail());
+            mailService.update(organizationId, outreach.getMailId(), request.mail(), request.signatureTemplateId());
         }
 
         outreachMapper.updateEntity(outreach, request);
@@ -383,8 +396,12 @@ public class OutreachServiceImpl implements OutreachService {
      * 3. Build and send, by the one call that holds the claim: the outreach's {@link Mail} and
      *    its attachments are read only now, through {@link MailQueryService} and
      *    {@link #mailAttachments}, so what goes out is exactly the content the claim froze. The
-     *    plain-text body is escaped into HTML by {@link #htmlBody},
-     *    and the Graph message goes to {@link MsGraphClient#sendEmail}. When building the mail
+     *    signature, when the mail has one, is read now through
+     *    {@link DocumentTemplateQueryService#getSignatureHtml}, so a corrected signature reaches
+     *    every mail sent after the correction. {@link MailHtmlRenderer#render} turns the
+     *    plain-text body and the signature into the HTML body and the signature's inline
+     *    pictures, which count in the size limit with the attachments, and the Graph message
+     *    goes to {@link MsGraphClient#sendEmail}. When building the mail
      *    or the Graph call fails, {@link #markFailed} releases the claim by setting FAILED, so
      *    the outreach can be fixed and sent again.
      *
@@ -461,12 +478,16 @@ public class OutreachServiceImpl implements OutreachService {
         com.korur.oba.connect.notification.dto.Mail message;
         try {
             Mail mail = mailQueryService.getEntity(organizationId, outreach.getMailId());
-            List<AttachmentEmail> attachments = mailAttachments(outreach, mail);
+            String signatureHtml = mail.getSignatureTemplateId() == null
+                    ? null
+                    : documentTemplateQueryService.getSignatureHtml(organizationId, mail.getSignatureTemplateId());
+            RenderedMailBody body = mailHtmlRenderer.render(mail.getBody(), signatureHtml);
+            List<AttachmentEmail> attachments = mailAttachments(outreach, mail, body.inlineImages());
             message = new com.korur.oba.connect.notification.dto.Mail(sender, List.of(sentTo), mail.getSubject(),
-                    htmlBody(mail.getBody()), attachments);
+                    body.html(), attachments);
         } catch (RuntimeException e) {
-            // Attachments over the limit or a storage failure: the claim is released and the
-            // caller gets the cause.
+            // Attachments over the limit, a signature that is no longer usable or a storage
+            // failure: the claim is released and the caller gets the cause.
             markFailed(organizationId, outreachId, e);
             throw e;
         }
@@ -657,34 +678,42 @@ public class OutreachServiceImpl implements OutreachService {
 
     /**
      * Reads every attachment of the mail, in upload order, as a mail attachment with its own
-     * file name and content type, and checks that they fit in one Graph request.
+     * file name and content type, adds the signature's inline pictures after them, and checks
+     * that all of them fit in one Graph request.
      *
      * The bytes come from {@link AttachmentQueryService#getEntityAttachmentContents}, which
      * reads the private blob of each attachment row with the mail as parent in the outreach's
      * organization; it checks no access, which the send endpoint and the claim already settled. Graph takes a file
      * attachment inline, as bytes inside the send request, so the total size is known only
-     * after every blob is read, and {@link OutreachValidator#ensureAttachmentsFit} runs last.
+     * after every blob is read, and {@link OutreachValidator#ensureAttachmentsFit} runs last. The
+     * inline pictures travel in the same request, so their bytes count too.
      *
      * Called by {@link #send} after the claim, so every failure here leaves the outreach
      * FAILED through {@link #markFailed}.
      *
      * @param outreach the claimed outreach
      * @param mail     the outreach's mail
-     * @return the attachments, in upload order
+     * @param inlineImages the signature's inline pictures, from {@link MailHtmlRenderer#render}
+     * @return the attachments, in upload order, followed by the inline pictures
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_ATTACHMENTS_TOO_LARGE}
-     *         if the attachments together exceed {@link OutreachConstant#ATTACHMENTS_MAX_BYTES}
+     *         if the attachments and inline pictures together exceed
+     *         {@link OutreachConstant#ATTACHMENTS_MAX_BYTES}
      * @throws com.korur.oba.dojo.exception.internal.infrastructure.IntegrationErrorException
      *         {@link com.korur.oba.connect.azure.exception.ExceptionDomainAzureError#UPS_AZURE_BLOB_DOWNLOAD}
      *         if an attachment cannot be read from blob storage
      */
-    private List<AttachmentEmail> mailAttachments(Outreach outreach, Mail mail) {
+    private List<AttachmentEmail> mailAttachments(Outreach outreach, Mail mail, List<AttachmentEmail> inlineImages) {
         List<AttachmentEmail> attachments = new ArrayList<>();
         long totalBytes = 0;
         for (AttachmentContent content : attachmentQueryService.getEntityAttachmentContents(
                 outreach.getOrganizationId(), StorageEntityType.MAIL, mail.getId())) {
             totalBytes += content.content().length;
-            attachments.add(new AttachmentEmail(content.fileName(), content.content(), content.contentType()));
+            attachments.add(new AttachmentEmail(content.fileName(), content.content(), content.contentType(), null));
+        }
+        for (AttachmentEmail inlineImage : inlineImages) {
+            totalBytes += inlineImage.content().length;
+            attachments.add(inlineImage);
         }
         // The size is known only after the download, so the Graph request limit is checked last.
         outreachValidator.ensureAttachmentsFit(outreach, totalBytes);
@@ -722,25 +751,6 @@ public class OutreachServiceImpl implements OutreachService {
             case SHARED -> mailSenderValidator.ensureSharedMailboxInTenant(organizationId,
                     mailSender.getMailAddress()).id();
         };
-    }
-
-    /**
-     * Turns the plain-text body into the HTML body Graph sends: escaped, so no markup of a
-     * template reaches the recipient, with each line break as an HTML line break.
-     *
-     * The body is escaped by {@link HtmlUtils#htmlEscape} first and only then gets the line
-     * breaks of {@link OutreachConstant#HTML_LINE_BREAK}, so those are the only tags in the
-     * mail. {@link OutreachConstant#LINE_BREAK_PATTERN} matches Windows, old Mac and Unix line
-     * ends, so a body typed on any system keeps its lines.
-     *
-     * Called by {@link #send} when it builds the Graph message.
-     *
-     * @param body the plain-text body of the outreach's mail
-     * @return the HTML body
-     */
-    private static String htmlBody(String body) {
-        return HtmlUtils.htmlEscape(body).replaceAll(OutreachConstant.LINE_BREAK_PATTERN,
-                OutreachConstant.HTML_LINE_BREAK);
     }
 
     /**

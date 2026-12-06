@@ -30,6 +30,7 @@ import com.korur.oba.apps.kazan.chat.dto.signal.ChatMessageSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatPinSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatPresenceSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatReactionSignal;
+import com.korur.oba.apps.kazan.chat.dto.signal.ChatReadReceiptSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatThreadMembershipSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatThreadSignal;
 import com.korur.oba.apps.kazan.chat.dto.signal.ChatUnreadSignal;
@@ -62,7 +63,8 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * Turns committed chat changes into realtime signals.
  *
  * Messages, pins, reactions and threads go to the topic of their channel,
- * which only the channel's readers may subscribe to. A new or edited message
+ * which only the channel's readers may subscribe to; moved read positions go
+ * to the channel's read receipt topic, which has the same readers. A new or edited message
  * carries its reader-neutral copy, which every subscriber may read; every
  * other signal holds IDs and flags only, and each client reads the message or
  * thread for itself. Presence and the changes of public
@@ -250,13 +252,23 @@ public class ChatRealtimeListener {
     /**
      * Sends the reader's fresh unread counts to all of the reader's sessions
      * in the organization, so reading on one device clears the badge on the
-     * others.
+     * others. When the position moved, it also goes to the channel's read
+     * receipt topic as a READ_RECEIPT, so the open clients of the conversation
+     * update its read receipts; a share mention cleared without a move
+     * changes no receipt and sends none.
      *
      * @param event the committed read position
      */
     @Async(RealtimeConstant.EXECUTOR_BEAN_NAME)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onReadStateChanged(ChatReadStateChangedEvent event) {
+        if (event.lastReadAt() != null) {
+            publishToTopic(RealtimeDestinationUtil.organizationTopic(event.organizationId(),
+                            ChatConstant.CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX + event.channelId()
+                                    + ChatConstant.CHAT_CHANNEL_READ_RECEIPTS_TOPIC_SUFFIX),
+                    event.organizationId(), ChatReadReceiptSignal.of(event), ChatConstant.SIGNAL_READ_RECEIPT,
+                    event.lastReadMessageId());
+        }
         pushUnreadTo(event.organizationId(), List.of(event.userId()), event.threadId(), event.lastReadMessageId());
     }
 
@@ -400,12 +412,17 @@ public class ChatRealtimeListener {
 
     /**
      * The users told of a private channel's change: its members, the users
-     * the change added or removed, and the online owners and admins.
+     * the change added or removed, and the online owners and admins. A direct
+     * message or group chat is no business of owners and admins, so only its
+     * members and the users added or removed hear of it.
      */
     private Set<UUID> privateChannelAudience(ChatChannelChangedEvent event) {
         Set<UUID> recipients =
                 new LinkedHashSet<>(chatChannelMemberRepository.findUserIdsByChannelId(event.channelId()));
         recipients.addAll(event.affectedUserIds());
+        if (event.visibility() == ChatChannelVisibility.DIRECT) {
+            return recipients;
+        }
         Set<UUID> managers = new LinkedHashSet<>(organizationMemberQueryService.findActiveUserIdsByRoles(
                 event.organizationId(), Set.of(OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN)));
         managers.retainAll(realtimeSessionRegistry.onlineUserIds(event.organizationId()));

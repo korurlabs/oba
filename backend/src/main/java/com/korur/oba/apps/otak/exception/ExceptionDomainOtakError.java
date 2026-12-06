@@ -64,7 +64,9 @@ public enum ExceptionDomainOtakError implements ExceptionDomainError {
     VAL_ACTION_NOT_FOR_TYPE("OTK_VAL_014", "This action does not fit the outreach's channel.", ExceptionCategory.VAL),
     VAL_CONTACT_WITHOUT_PHONE("OTK_VAL_015", "The contact has no phone number.", ExceptionCategory.VAL),
     VAL_CAMPAIGN_CONTENT_STATUS_DATES("OTK_VAL_016", "A scheduled campaign content needs a planned date, a draft or scheduled one has no published date, and a published date is not in the future.", ExceptionCategory.VAL),
-    VAL_CAMPAIGN_DATE_RANGE("OTK_VAL_017", "The end date of a campaign cannot be before its start date.", ExceptionCategory.VAL);
+    VAL_CAMPAIGN_DATE_RANGE("OTK_VAL_017", "The end date of a campaign cannot be before its start date.", ExceptionCategory.VAL),
+    VAL_SIGNATURE_NOT_USABLE("OTK_VAL_018", "The signature template is not a SIGNATURE template with an HTML file.", ExceptionCategory.VAL),
+    VAL_SIGNATURE_LANGUAGE_MISMATCH("OTK_VAL_019", "The signature is written in another language than the mail.", ExceptionCategory.VAL);
 
     private final String code;
     private final String message;

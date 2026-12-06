@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.review.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -15,6 +16,8 @@ import lombok.Setter;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.version.constant.VersionConstant;
+import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.apps.kaya.review.constant.ReviewConstant;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
@@ -39,4 +42,26 @@ public class FileHistoryQueryRequest extends QueryRequest {
     @NotBlank(message = ReviewConstant.PATH_REQUIRED_MESSAGE)
     @Size(max = ValidationConstant.PATH_MAX_LENGTH)
     private String path;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Version.class;
+    }
+
+    /**
+     * Newest version number first, with the id as tie-breaker.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.DESC, VersionConstant.ATTRIBUTE_NUMBER)
+                .and(Sort.by(Sort.Direction.DESC, VersionConstant.ATTRIBUTE_ID));
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }

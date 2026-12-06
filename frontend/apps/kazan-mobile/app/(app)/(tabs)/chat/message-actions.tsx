@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Copy,
+  Forward,
   Link2,
   MessageSquarePlus,
   MessagesSquare,
@@ -23,6 +24,7 @@ import {
   type ChatMessageActionId,
 } from "@/components/chat/chatMessageActions";
 import { ChatEmojiPicker, ChatReactionPicker } from "@/components/chat/ChatReactionPicker";
+import { ChatReadBySection } from "@/components/chat/ChatReadReceipts";
 import { requestChatScreen } from "@/components/chat/chatScreenRequests";
 import { BottomSheet, useSheet } from "@/components/kazan/BottomSheet";
 import { EmptyState } from "@/components/kazan/EmptyState";
@@ -30,7 +32,7 @@ import { ListRow, ListSection } from "@/components/kazan/List";
 import { Avatar } from "@/components/ui/avatar";
 import { Text } from "@/components/ui/text";
 import { toast } from "@/components/ui/toast";
-import { useChatChannels, useChatMeId } from "@/hooks/queries/chat";
+import { useChatChannels, useChatMeId, useChatPresence } from "@/hooks/queries/chat";
 import { chatKeys, findChatMessage } from "@/hooks/queries/chatCache";
 import {
   useDeleteChatMessage,
@@ -80,6 +82,8 @@ function actionRow(
       return message.pinnedAt
         ? { label: "chatActionUnpin", icon: PinOff }
         : { label: "chatActionPin", icon: Pin };
+    case "forward":
+      return { label: "chatActionForward", icon: Forward };
     case "copyText":
       return { label: "chatActionCopy", icon: Copy };
     case "copyLink":
@@ -91,12 +95,13 @@ function actionRow(
 
 function MessagePreview({ message }: { message: ChatMessageResponse }) {
   const { t } = useTranslation();
+  const presence = useChatPresence();
   const dates = useDates();
   const author: string = chatAuthorName(message, t("chatUnknownMember"));
   const time: string | null = dates.time(message.createdAt);
   return (
     <View className="mx-4 mb-4 flex-row gap-3 rounded-lg bg-card p-3">
-      <Avatar name={author} size="md" />
+      <Avatar name={author} size="md" online={presence(message.author?.userId)} />
       <View className="flex-1 gap-0.5">
         <View className="flex-row items-baseline gap-2">
           <Text variant="subhead" numberOfLines={1} className="shrink font-sans-semibold">
@@ -119,6 +124,7 @@ function MessagePreview({ message }: { message: ChatMessageResponse }) {
 function MessageActionsContent() {
   const { t } = useTranslation();
   const { dismiss } = useSheet();
+  const router = useRouter();
   const params = useLocalSearchParams<{ messageId: string }>();
   const messageId: string = params.messageId ?? "";
   const queryClient = useQueryClient();
@@ -147,7 +153,15 @@ function MessageActionsContent() {
       ? queryClient.getQueryData<ChatThreadResponse>(chatKeys.threadDetail(orgId, message.threadId))
       : undefined;
   const closed: boolean = thread?.status === ChatThreadStatus.CLOSED;
-  const actions: ChatMessageActionId[] = chatMessageActions(message, { meId, role, closed });
+  // A direct conversation is a channel the channel list never holds.
+  const direct: boolean =
+    !!channels && !channels.some((channel) => channel.id === message.channelId);
+  const actions: ChatMessageActionId[] = chatMessageActions(message, {
+    meId,
+    role,
+    closed,
+    direct,
+  });
   const mine = new Set<string>(
     message.reactions.filter((reaction) => reaction.reactedByMe).map((reaction) => reaction.emoji)
   );
@@ -196,6 +210,10 @@ function MessageActionsContent() {
       case "pin":
         pin({ messageId: message.id, pinned: !message.pinnedAt });
         dismiss();
+        return;
+      case "forward":
+        // The forward sheet takes this sheet's place.
+        router.replace({ pathname: "/chat/forward", params: { messageId: message.id } });
         return;
       case "copyText":
         copy(chatMessageText(message, t("chatUnknownMember")), "chatCopied");
@@ -265,6 +283,7 @@ function MessageActionsContent() {
           })}
         </ListSection>
       ) : null}
+      <ChatReadBySection message={message} meId={meId} />
       {actions.includes("delete") ? (
         <ListSection>
           <ListRow

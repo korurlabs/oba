@@ -1,11 +1,6 @@
-import {
-  useMutation,
-  useQueries,
-  useQuery,
-  useQueryClient,
-  type Query,
-} from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import { z } from "zod";
 
 import { useMe } from "@/hooks/queries/users";
 import { boardIdBySlug } from "@/components/boards/boardForms";
@@ -25,7 +20,14 @@ import { homeKeys } from "@/hooks/queries/home";
 import { OPEN_TICKET_STATUSES } from "@/hooks/queries/ticketParams";
 import { invalidateTicketViews, ticketKeys } from "@/hooks/queries/tickets";
 import { translate } from "@/i18n";
-import { api, isValidationError, readData, readPage, toApiError } from "@/lib/api";
+import {
+  api,
+  isValidationError,
+  readData,
+  readExactMatch,
+  readPage,
+  toApiError,
+} from "@/lib/api";
 import { API_ROUTES } from "@/lib/apiRoutes";
 import { useActiveOrganizationId } from "@/lib/organizationStore";
 import {
@@ -40,6 +42,7 @@ import {
   milestoneListSchema,
   roadmapSchema,
   sprintListSchema,
+  sprintSchema,
   type Backlog,
   type BoardDetail,
   type BoardListItem,
@@ -52,16 +55,13 @@ import {
   type Roadmap,
   type Sprint,
 } from "@/lib/schemas/boards";
-import { ticketListSchema, type TicketListItem } from "@/lib/schemas/tickets";
+import { ticketListSchema } from "@/lib/schemas/tickets";
 
 /** The largest page the API serves. */
 export const BOARD_PAGE_SIZE = 50;
 
 /** Pages of the board tree read at most; 25 pages of 50 top-level boards is far above any organization. */
 const MAX_BOARD_PAGES = 25;
-
-/** How often the P1 banner rereads open incidents while the Boards list is on screen. */
-const P1_REFETCH_MS = 60_000;
 
 /** Query keys of boards, scoped by organization. */
 export const boardKeys = {
@@ -70,6 +70,8 @@ export const boardKeys = {
   tree: (orgId: string) => [...boardKeys.all(orgId), "tree"] as const,
   detail: (orgId: string, boardId: string) => [...boardKeys.all(orgId), "detail", boardId] as const,
   bySlug: (orgId: string, slug: string) => [...boardKeys.all(orgId), "by-slug", slug] as const,
+  /** The running sprint of every member board, for the Boards list. */
+  activeSprints: (orgId: string) => [...boardKeys.all(orgId), "active-sprints"] as const,
   sprints: (orgId: string, boardId: string) =>
     [...boardKeys.all(orgId), "sprints", boardId] as const,
   backlog: (orgId: string, boardId: string) =>
@@ -97,7 +99,6 @@ export const boardTicketKeys = {
   list: (orgId: string, boardId: string, params: Record<string, string>) =>
     [...boardTicketKeys.board(orgId, boardId), params] as const,
   openByBoard: (orgId: string) => [...ticketKeys.all(orgId), "open-by-board"] as const,
-  openP1: (orgId: string) => [...ticketKeys.all(orgId), "open-p1"] as const,
 };
 
 /** The first page of the user's boards, by name, with the total count. */
@@ -181,8 +182,8 @@ const BOARD_SLUG_STALE_MS = 5 * 60_000;
 /**
  * Resolves a board slug to its id, for links that carry slugs (Home's sprint
  * and deadline rows). The board tree answers when it is cached; otherwise
- * `GET /kazan/boards/by-slug/{slug}` does. A failed read rejects, and the
- * caller surfaces it.
+ * `GET /kazan/boards?slug=` does. A failed read, or no board (a not-found
+ * ApiError), rejects, and the caller surfaces it.
  */
 export function useResolveBoardSlug(): (slug: string) => Promise<string> {
   const queryClient = useQueryClient();
@@ -196,8 +197,13 @@ export function useResolveBoardSlug(): (slug: string) => Promise<string> {
       const board: BoardListItem = await queryClient.fetchQuery({
         queryKey: boardKeys.bySlug(orgId, slug),
         queryFn: async () => {
-          const response = await api.get(API_ROUTES.boards.bySlug(slug));
-          return readData(boardListItemSchema, response.data);
+          const response = await api.get(API_ROUTES.boards.withSlug(slug));
+          return readExactMatch(
+            readPage(boardListItemSchema, response.data).items,
+            slug,
+            (board) => board.slug,
+            `Board ${slug}`
+          );
         },
         staleTime: BOARD_SLUG_STALE_MS,
       });
@@ -223,26 +229,29 @@ export function useBoardSprints(boardId: string | undefined) {
   });
 }
 
+const activeSprintSchema = z.object({ boardId: z.string(), sprint: sprintSchema });
+
 /**
- * The sprints of several boards at once, for the active sprint on each row of
- * the Boards list. They share the cache of the board views. A board whose
- * sprints failed to load is missing from the map; its row shows no sprint.
+ * `GET /kazan/sprints/active`: the running sprint of every board the reader is
+ * a member of, in one request, for the sprint on each row of the Boards list.
+ * Undefined while it loads or when it failed, so a row shows no sprint rather
+ * than "no sprint"; a board without a running sprint maps to null.
  */
-export function useSprintsOfBoards(boardIds: readonly string[]): Record<string, Sprint[]> {
+export function useActiveSprintsOfBoards(): ((boardId: string) => Sprint | null) | undefined {
   const orgId: string | null = useActiveOrganizationId();
-  const results = useQueries({
-    queries: boardIds.map((boardId) => ({
-      queryKey: boardKeys.sprints(orgId ?? "", boardId),
-      queryFn: () => fetchSprints(boardId),
-      enabled: !!orgId,
-    })),
+  const { data } = useQuery<ReadonlyMap<string, Sprint>>({
+    queryKey: boardKeys.activeSprints(orgId ?? ""),
+    queryFn: async () => {
+      const response = await api.get(API_ROUTES.sprints.active);
+      const entries = readData(z.array(activeSprintSchema), response.data);
+      return new Map(entries.map((entry) => [entry.boardId, entry.sprint] as const));
+    },
+    enabled: !!orgId,
   });
-  const map: Record<string, Sprint[]> = {};
-  boardIds.forEach((boardId, index) => {
-    const data: Sprint[] | undefined = results[index]?.data;
-    if (data) map[boardId] = data;
-  });
-  return map;
+  return useMemo(
+    () => (data ? (boardId: string): Sprint | null => data.get(boardId) ?? null : undefined),
+    [data]
+  );
 }
 
 /** `GET /kazan/boards/{boardId}/backlog`: the backlog id that scopes its ticket list. */
@@ -433,27 +442,8 @@ export function useOpenTicketCounts() {
   });
 }
 
-/** Open P1 incidents, newest first, for the banner on the Boards list. */
-export function useOpenP1Incidents() {
-  const orgId: string | null = useActiveOrganizationId();
-  return useQuery<TicketListItem[]>({
-    queryKey: boardTicketKeys.openP1(orgId ?? ""),
-    queryFn: async () => {
-      const response = await api.get(API_ROUTES.tickets.all, {
-        params: {
-          types: "INCIDENT",
-          priorities: "P1",
-          statuses: OPEN_TICKET_STATUSES.join(","),
-          sortBy: "createdAt",
-          sortDirection: "desc",
-        },
-      });
-      return readData(ticketListSchema, response.data);
-    },
-    enabled: !!orgId,
-    refetchInterval: P1_REFETCH_MS,
-  });
-}
+/** Open P1 incidents for the banner; one query with the Incidents tab badge. */
+export { useOpenP1Incidents } from "@/hooks/queries/tickets";
 
 // ── Writes ───────────────────────────────────────────────────────
 

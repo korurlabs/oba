@@ -18,9 +18,6 @@ public final class TicketControllerLogConstant {
     public static final String TICKET_GET_REQUEST = "Received request to get ticket";
     public static final String TICKET_GET_COMPLETED = "Get ticket request completed";
 
-    public static final String TICKET_GET_BY_KEY_REQUEST = "Received request to get ticket by key";
-    public static final String TICKET_GET_BY_KEY_COMPLETED = "Get ticket by key request completed";
-
     public static final String TICKET_LIST_REQUEST = "Received request to list tickets";
     public static final String TICKET_LIST_COMPLETED = "List tickets request completed";
 

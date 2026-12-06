@@ -51,35 +51,6 @@ class BoardControllerUnitTest {
     }
 
     @Test
-    void getBoardBySlug_memberBoard_returnsBoardWith200() {
-        // Arrange
-        BoardListResponse board = mock(BoardListResponse.class);
-        when(boardQueryService.getBoardBySlug(user, organizationId, "my-board")).thenReturn(board);
-
-        // Act
-        ResponseEntity<CustomResponse<BoardListResponse>> response = controller.getBoardBySlug(user, organizationId, "my-board");
-
-        // Assert
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody().success()).isTrue();
-        assertThat(response.getBody().message()).isEqualTo(BoardControllerResponseConstant.RESPONSE_BOARD_RETRIEVED);
-        assertThat(response.getBody().data()).isSameAs(board);
-    }
-
-    @Test
-    void getBoardBySlug_boardNotVisible_propagatesNotFound() {
-        // Arrange
-        when(boardQueryService.getBoardBySlug(user, organizationId, "secret"))
-                .thenThrow(new NotFoundException(ExceptionDomainKazanError.NOT_BOARD_FOUND));
-
-        // Act and assert
-        assertThatThrownBy(() -> controller.getBoardBySlug(user, organizationId, "secret"))
-                .isInstanceOf(NotFoundException.class)
-                .extracting("errorCode")
-                .isEqualTo(ExceptionDomainKazanError.NOT_BOARD_FOUND.getCode());
-    }
-
-    @Test
     void getBoard_memberBoard_returnsBoardWith200() {
         // Arrange
         UUID boardId = UUID.randomUUID();

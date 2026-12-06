@@ -25,6 +25,7 @@ public final class ReleaseConstant {
     public static final String FIELD_RELEASE_ID = "releaseId";
     public static final String FIELD_REPOSITORY_ID = "repositoryId";
     public static final String FIELD_PACK_ID = "packId";
+    public static final String FIELD_PARENT_PACK_ID = "parentPackId";
     public static final String FIELD_VERSION_ID = "versionId";
     public static final String FIELD_ROOT_PATH = "rootPath";
 
@@ -58,6 +59,8 @@ public final class ReleaseConstant {
             "The item %s is locked: pack %s is required, so no descendant can override it";
     public static final String OVERRIDE_LOCKED_GUARDRAIL_MESSAGE =
             "The item %s is locked: it is a guardrail of pack %s, so no descendant can override it";
+    public static final String OVERRIDE_BASE_MISSING_MESSAGE =
+            "Pack %s overrides %s, but no pack of its ancestor chain gives that item";
     public static final String OVERRIDE_NOT_ALLOWED_MESSAGE =
             "Only a rule of a mounted pack can override a rule file of the packs at the root, and only its doc a convention doc";
     public static final String OVERRIDE_NOT_NARROWABLE_MESSAGE =

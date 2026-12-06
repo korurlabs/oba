@@ -405,7 +405,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
             machine(fixture.adaMachine().token(), get(DELIVERY).param(REMOTE_URL, fixture.remote()))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath(ERROR_CODE).value("KAY_VAL_002"));
-            machine(fixture.adaMachine().token(), get(DELIVERY + "/search").param(REMOTE_URL, fixture.remote()).param("search", "x"))
+            machine(fixture.adaMachine().token(), get(DELIVERY).param(REMOTE_URL, fixture.remote()).param("search", "x"))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath(ERROR_CODE).value("KAY_VAL_002"));
         }
@@ -653,34 +653,127 @@ class LessonDeliveryIT extends AbstractLessonIT {
     @Nested
     class Search {
 
+        private MockHttpServletRequestBuilder search(Fixture fixture, String search) {
+            return get(DELIVERY).param(REMOTE_URL, fixture.remote()).param("search", search);
+        }
+
         @Test
-        void search_matchesTitleOrBodyCaseIgnoredAndReturnsBodies() throws Exception {
+        void getLessons_search_matchesTitleOrBodyPartiallyAndCaseIgnoredAndReturnsBodies() throws Exception {
             Fixture fixture = newFixture();
             insertLesson(fixture, fixture.ada(), "Flyway first", fixture.repositoryId(), "2026-10-02T00:00:00Z", "2026-10-02T00:00:00Z");
             insertLesson(fixture, fixture.ada(), "Other", null, "2026-10-03T00:00:00Z", "2026-10-03T00:00:00Z");
 
-            machine(fixture.adaMachine().token(), get(DELIVERY + "/search").param(REMOTE_URL, fixture.remote()).param("search", "FLYWAY"))
+            machine(fixture.adaMachine().token(), search(fixture, "LYWA"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.length()").value(1))
                     .andExpect(jsonPath("$.data[0].title").value("Flyway first"))
                     .andExpect(jsonPath("$.data[0].body").value("Body of Flyway first"))
                     .andExpect(jsonPath("$.data[0].repository").value("scratch"))
-                    .andExpect(jsonPath("$.data[0].changed").doesNotExist());
-            machine(fixture.adaMachine().token(), get(DELIVERY + "/search").param(REMOTE_URL, fixture.remote()).param("search", "body of other"))
-                    .andExpect(jsonPath("$.data.length()").value(1));
-            machine(fixture.adaMachine().token(), get(DELIVERY + "/search").param(REMOTE_URL, fixture.remote()).param("search", "%"))
-                    .andExpect(jsonPath("$.data.length()").value(0));
+                    .andExpect(jsonPath("$.data[0].changed").value(false));
+            machine(fixture.adaMachine().token(), search(fixture, "body of OTHER"))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].title").value("Other"));
         }
 
         @Test
-        void search_blankOrMissingSearch_returns422() throws Exception {
+        void getLessons_withoutSearch_carriesNoBodies() throws Exception {
+            Fixture fixture = newFixture();
+            insertLesson(fixture, fixture.ada(), "Flyway first", fixture.repositoryId(), "2026-10-02T00:00:00Z", "2026-10-02T00:00:00Z");
+
+            machine(fixture.adaMachine().token(), get(DELIVERY).param(REMOTE_URL, fixture.remote()))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].body").doesNotExist());
+            machine(fixture.adaMachine().token(), search(fixture, " "))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[0].body").doesNotExist());
+        }
+
+        @Test
+        void getLessons_searchWithWildcards_takesThemLiterally() throws Exception {
+            Fixture fixture = newFixture();
+            insertLesson(fixture, fixture.ada(), "Coverage at 100%", null, "2026-10-02T00:00:00Z", "2026-10-02T00:00:00Z");
+            insertLesson(fixture, fixture.ada(), "Coverage at 1000", null, "2026-10-03T00:00:00Z", "2026-10-03T00:00:00Z");
+            insertLesson(fixture, fixture.ada(), "snake_case names", null, "2026-10-04T00:00:00Z", "2026-10-04T00:00:00Z");
+            insertLesson(fixture, fixture.ada(), "snakeXcase names", null, "2026-10-05T00:00:00Z", "2026-10-05T00:00:00Z");
+            insertLesson(fixture, fixture.ada(), "path C:\\temp", null, "2026-10-06T00:00:00Z", "2026-10-06T00:00:00Z");
+
+            machine(fixture.adaMachine().token(), search(fixture, "100%"))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].title").value("Coverage at 100%"));
+            machine(fixture.adaMachine().token(), search(fixture, "snake_case"))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].title").value("snake_case names"));
+            machine(fixture.adaMachine().token(), search(fixture, "C:\\temp"))
+                    .andExpect(jsonPath("$.data.length()").value(1));
+            machine(fixture.adaMachine().token(), search(fixture, "%"))
+                    .andExpect(jsonPath("$.data.length()").value(1));
+            machine(fixture.adaMachine().token(), search(fixture, "_"))
+                    .andExpect(jsonPath("$.data.length()").value(1));
+        }
+
+        @Test
+        void getLessons_search_neverFindsLessonsOfAnotherOrganization() throws Exception {
+            Fixture fixture = newFixture();
+            Fixture other = newFixture();
+            insertLesson(other, other.ada(), "Flyway theirs", null, "2026-10-02T00:00:00Z", "2026-10-02T00:00:00Z");
+            insertLesson(fixture, fixture.ada(), "Flyway ours", null, "2026-10-03T00:00:00Z", "2026-10-03T00:00:00Z");
+
+            machine(fixture.adaMachine().token(), search(fixture, "flyway"))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].title").value("Flyway ours"));
+        }
+
+        @Test
+        void getLessons_search_combinesWithTheScopeSinceAndPaging() throws Exception {
+            Fixture fixture = newFixture();
+            insertLesson(fixture, fixture.ada(), "Flyway old", fixture.repositoryId(), "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z");
+            insertLesson(fixture, fixture.ada(), "Flyway wide", null, "2026-10-02T00:00:00Z", "2026-10-02T00:00:00Z");
+            insertLesson(fixture, fixture.ada(), "Flyway new", fixture.repositoryId(), "2026-10-03T00:00:00Z", "2026-10-03T00:00:00Z");
+            insertLesson(fixture, fixture.ada(), "Unrelated", fixture.repositoryId(), "2026-10-04T00:00:00Z", "2026-10-04T00:00:00Z");
+
+            // Newest first, two to a page; the second page needs no etag, and since marks the changed ones.
+            machine(fixture.adaMachine().token(), search(fixture, "flyway").param("page", "1").param(AMOUNT, "2")
+                    .param("since", "2026-10-02T12:00:00Z"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(2))
+                    .andExpect(jsonPath("$.data[0].title").value("Flyway new"))
+                    .andExpect(jsonPath("$.data[0].changed").value(true))
+                    .andExpect(jsonPath("$.data[1].title").value("Flyway wide"))
+                    .andExpect(jsonPath("$.data[1].changed").value(false))
+                    .andExpect(jsonPath("$.pagination.totalElements").value(3));
+            machine(fixture.adaMachine().token(), search(fixture, "flyway").param("page", "2").param(AMOUNT, "2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].title").value("Flyway old"));
+            // An unknown remote searches the organization-wide lessons only.
+            machine(fixture.adaMachine().token(), get(DELIVERY).param(REMOTE_URL, "git@github.com:korurlabs/unknown.git")
+                    .param("search", "flyway"))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].title").value("Flyway wide"));
+        }
+
+        @Test
+        void getLessons_search_carriesNoEtagAndIsNeverAnswered304() throws Exception {
+            Fixture fixture = newFixture();
+            insertLesson(fixture, fixture.ada(), "Flyway first", null, "2026-10-02T00:00:00Z", "2026-10-02T00:00:00Z");
+            String etag = okPage(fixture, get(DELIVERY).param(REMOTE_URL, fixture.remote()))
+                    .getResponse().getHeader(HttpHeaders.ETAG);
+
+            machine(fixture.adaMachine().token(), search(fixture, "flyway").header(HttpHeaders.IF_NONE_MATCH, etag))
+                    .andExpect(status().isOk())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().doesNotExist(HttpHeaders.ETAG))
+                    .andExpect(jsonPath("$.data.length()").value(1));
+        }
+
+        @Test
+        void getLessons_searchOver200Characters_returns422() throws Exception {
             Fixture fixture = newFixture();
 
-            machine(fixture.adaMachine().token(), get(DELIVERY + "/search").param(REMOTE_URL, fixture.remote()))
+            machine(fixture.adaMachine().token(), search(fixture, "x".repeat(201)))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath(ERROR_CODE).value("GEN_VAL_001"));
-            machine(fixture.adaMachine().token(), get(DELIVERY + "/search").param(REMOTE_URL, fixture.remote()).param("search", " "))
-                    .andExpect(status().isUnprocessableEntity());
+            machine(fixture.adaMachine().token(), search(fixture, "x".repeat(200)))
+                    .andExpect(status().isOk());
         }
     }
 
@@ -690,7 +783,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
         private static final int READS_PER_MINUTE = 600;
 
         private MockHttpServletRequestBuilder searchOf(Fixture fixture) {
-            return get(DELIVERY + "/search").param(REMOTE_URL, fixture.remote()).param("search", "flyway");
+            return get(DELIVERY).param(REMOTE_URL, fixture.remote()).param("search", "flyway");
         }
 
         @Test
@@ -793,12 +886,12 @@ class LessonDeliveryIT extends AbstractLessonIT {
         }
 
         @Test
-        void searchLessons_lessonsLockedPastTheLimit_answers503InTime() throws Exception {
+        void getLessons_searchedWhileLessonsLockedPastTheLimit_answers503InTime() throws Exception {
             Fixture fixture = newFixture();
             insertBulk(fixture, 3, 1);
 
             Duration waited = answerWhileLocked(fixture.adaMachine().token(),
-                    get(DELIVERY + "/search").param(REMOTE_URL, fixture.remote()).param("search", "bulk"));
+                    get(DELIVERY).param(REMOTE_URL, fixture.remote()).param("search", "bulk"));
 
             assertTrue(waited.compareTo(ANSWERED_WITHIN) < 0, "The search ended after " + waited);
         }
@@ -906,7 +999,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
             addFromCheckout(fixture.boMachine().token(), checkoutLesson(fixture.remote(), "Refused", false))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath(ERROR_CODE).value("ORG_SEC_001"));
-            machine(fixture.boMachine().token(), get(DELIVERY + "/search").param(REMOTE_URL, fixture.remote()).param("search", "x"))
+            machine(fixture.boMachine().token(), get(DELIVERY).param(REMOTE_URL, fixture.remote()).param("search", "x"))
                     .andExpect(status().isForbidden());
             machine(fixture.boMachine().token(), get(DELIVERY + "/" + id)).andExpect(status().isForbidden());
             machine(fixture.boMachine().token(), delete(DELIVERY + "/" + id)).andExpect(status().isForbidden());

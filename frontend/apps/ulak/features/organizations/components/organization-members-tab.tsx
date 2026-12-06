@@ -214,7 +214,6 @@ export function MembersTab({ organizationId, canEdit }: MembersTabProps) {
       {canEdit && (
         <CreateInvitationDialog
           organizationId={organizationId}
-          currentUserRole={currentUserRole}
           open={inviteOpen}
           onOpenChange={setInviteOpen}
         />

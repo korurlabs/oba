@@ -1,0 +1,393 @@
+package com.korur.oba.apps.kazan.compliance.service.impl;
+
+// 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mapstruct.factory.Mappers;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+
+// 2. Third-party
+import org.hibernate.exception.ConstraintViolationException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.sql.SQLException;
+import java.util.Optional;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventType;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
+import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
+import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
+import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.logging.service.LoggingService;
+import com.korur.oba.shrine.identity.entity.User;
+
+@ExtendWith(MockitoExtension.class)
+class ComplianceControlServiceImplUnitTest {
+
+    private final UUID organizationId = UUID.randomUUID();
+    private final UUID controlId = UUID.randomUUID();
+    private final UUID userId = UUID.randomUUID();
+
+    @Mock
+    private ComplianceControlRepository controlRepository;
+
+    @Mock
+    private ComplianceScoreService complianceScoreService;
+
+    @Mock
+    private ComplianceSettingService settingService;
+
+    @Mock
+    private ComplianceSettingQueryService settingQueryService;
+
+    @Mock
+    private LoggingService loggingService;
+
+    private ComplianceControlServiceImpl service;
+    private User user;
+
+    @BeforeEach
+    void setUp() {
+        // The real mapper and validator run over the mocked repository, so mapping rules and error codes are the production ones.
+        ComplianceControlValidator validator = new ComplianceControlValidator(controlRepository, loggingService);
+        service = new ComplianceControlServiceImpl(controlRepository, Mappers.getMapper(ComplianceControlMapper.class), validator,
+                complianceScoreService, settingService, settingQueryService, loggingService);
+        user = User.builder().id(userId).build();
+        lenient().when(controlRepository.saveAndFlush(any(ComplianceControl.class))).thenAnswer(call -> call.getArgument(0));
+        lenient().when(settingService.nextControlNumber(organizationId)).thenReturn(89);
+        lenient().when(settingQueryService.getControlKeyPrefix(organizationId)).thenReturn("KCTL");
+    }
+
+    private static ComplianceControlRequest request(String name, int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome,
+                                        ComplianceControlStatus status) {
+        return new ComplianceControlRequest(name, "description", "expected", weight, category, outcome, status);
+    }
+
+    private ComplianceControl stored(int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome, ComplianceControlStatus status) {
+        return ComplianceControl.builder().id(controlId).organizationId(organizationId).name("name").description("d")
+                .expected("e").weight(weight).category(category).outcome(outcome).status(status).build();
+    }
+
+    private void givenStored(ComplianceControl control) {
+        when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.of(control));
+    }
+
+    @Nested
+    class CreateControl {
+
+        @Test
+        void noOutcomeAndNoStatus_startsAsTodoNotStartedAndRecalculates() {
+            ComplianceControlResponse response = service.createControl(user, organizationId,
+                    request("n", 5, ComplianceControlCategory.DEVICES, null, null));
+
+            assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.TODO);
+            assertThat(response.status()).isEqualTo(ComplianceControlStatus.NOT_STARTED);
+            InOrder order = inOrder(complianceScoreService, controlRepository);
+            order.verify(complianceScoreService).lockScore(organizationId);
+            order.verify(controlRepository).saveAndFlush(any(ComplianceControl.class));
+            order.verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_CREATED, userId);
+        }
+
+        @Test
+        void keyIsThePrefixInForceAndTheNextNumberWithoutPadding() {
+            ComplianceControlResponse response = service.createControl(user, organizationId,
+                    request("n", 5, null, null, null));
+
+            assertThat(response.key()).isEqualTo("KCTL-89");
+            assertThat(response.number()).isEqualTo(89);
+            InOrder order = inOrder(complianceScoreService, settingService, settingQueryService, controlRepository);
+            order.verify(complianceScoreService).lockScore(organizationId);
+            order.verify(settingService).nextControlNumber(organizationId);
+            order.verify(settingQueryService).getControlKeyPrefix(organizationId);
+            order.verify(controlRepository).saveAndFlush(any(ComplianceControl.class));
+        }
+
+        @Test
+        void organizationComesFromTheCallerNotTheBody() {
+            service.createControl(user, organizationId, request("n", 5, null, null, null));
+
+            verify(controlRepository).saveAndFlush(org.mockito.ArgumentMatchers.argThat(
+                    control -> organizationId.equals(control.getOrganizationId())));
+        }
+
+        @Test
+        void outcomeInTheBody_derivesTheStatusFromIt() {
+            ComplianceControlResponse response = service.createControl(user, organizationId,
+                    request("n", 5, null, ComplianceControlOutcome.PASS, null));
+
+            assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
+        }
+
+        @Test
+        void statusInTheBody_winsOverTheDerivedOne() {
+            ComplianceControlResponse response = service.createControl(user, organizationId,
+                    request("n", 5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
+
+            assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
+        }
+
+        @Test
+        void nameTaken_throwsConflictAndSavesNothing() {
+            when(controlRepository.existsByOrganizationIdAndName(organizationId, "n")).thenReturn(true);
+
+            assertThatThrownBy(() -> service.createControl(user, organizationId, request("n", 5, null, null, null)))
+                    .isInstanceOfSatisfying(ConflictException.class, exception -> assertThat(exception.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.STA_CONTROL_NAME_DUPLICATE.getCode()));
+
+            verify(controlRepository, never()).saveAndFlush(any());
+            verify(complianceScoreService, never()).recalculate(any(), any(), any());
+        }
+
+        @Test
+        void nameRaceLostOnTheUniqueConstraint_throwsConflict() {
+            when(controlRepository.saveAndFlush(any(ComplianceControl.class))).thenThrow(raceOn("compliance_controls_organization_id_name_uk"));
+
+            assertThatThrownBy(() -> service.createControl(user, organizationId, request("n", 5, null, null, null)))
+                    .isInstanceOfSatisfying(ConflictException.class, exception -> assertThat(exception.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.STA_CONTROL_NAME_DUPLICATE.getCode()));
+
+            verify(complianceScoreService, never()).recalculate(any(), any(), any());
+        }
+
+        @Test
+        void otherIntegrityFailure_isRethrownUnchanged() {
+            DataIntegrityViolationException other = raceOn("compliance_controls_weight_range_ck");
+            when(controlRepository.saveAndFlush(any(ComplianceControl.class))).thenThrow(other);
+
+            assertThatThrownBy(() -> service.createControl(user, organizationId, request("n", 5, null, null, null)))
+                    .isSameAs(other);
+        }
+
+        private DataIntegrityViolationException raceOn(String constraint) {
+            return new DataIntegrityViolationException("violation",
+                    new ConstraintViolationException("violation", new SQLException("violation"), constraint));
+        }
+    }
+
+    @Nested
+    class UpdateControl {
+
+        @Test
+        void controlOfAnotherOrganization_throwsNotFoundAndWritesNothing() {
+            when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
+                    request("n", 5, null, null, null)))
+                    .isInstanceOfSatisfying(NotFoundException.class, exception -> assertThat(exception.getErrorCode())
+                            .isEqualTo(ExceptionDomainKazanError.NOT_CONTROL_FOUND.getCode()));
+
+            verify(controlRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
+        void textOnlyEdit_keepsOutcomeAndStatusAndDoesNotRecalculate() {
+            givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
+
+            ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
+                    request("renamed", 5, ComplianceControlCategory.DEVICES, null, null));
+
+            assertThat(response.name()).isEqualTo("renamed");
+            assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.PASS);
+            assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
+            verify(complianceScoreService).lockScore(organizationId);
+            verify(complianceScoreService, never()).recalculate(any(), any(), any());
+        }
+
+        @Test
+        void statusOnlyEditThroughTheBody_doesNotRecalculate() {
+            givenStored(stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
+
+            ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
+                    request("name", 5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.IN_PROGRESS));
+
+            assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
+            verify(complianceScoreService, never()).recalculate(any(), any(), any());
+        }
+
+        @Test
+        void weightChange_recalculatesAsUpdated() {
+            givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE));
+
+            service.updateControl(user, organizationId, controlId, request("name", 9, ComplianceControlCategory.DEVICES, null, null));
+
+            verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_UPDATED, userId);
+        }
+
+        @Test
+        void categoryChange_recalculatesAsUpdated() {
+            givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE));
+
+            service.updateControl(user, organizationId, controlId, request("name", 5, null, null, null));
+
+            verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_UPDATED, userId);
+        }
+
+        @Test
+        void outcomeOnlyChange_recalculatesAsOutcomeChangedAndDerivesTheStatus() {
+            givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
+
+            ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
+                    request("name", 5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.FAIL, null));
+
+            assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
+            verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_OUTCOME_CHANGED, userId);
+        }
+
+        @Test
+        void weightAndOutcomeChangeTogether_recalculatesOnceAsUpdated() {
+            givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
+
+            service.updateControl(user, organizationId, controlId,
+                    request("name", 8, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.PASS, null));
+
+            verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_UPDATED, userId);
+            verify(complianceScoreService, org.mockito.Mockito.times(1)).recalculate(any(), any(), any());
+        }
+
+        @Test
+        void outcomeChangeWithStatusInTheBody_bodyStatusWins() {
+            givenStored(stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
+
+            ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
+                    request("name", 5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
+
+            assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
+            verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_OUTCOME_CHANGED, userId);
+        }
+
+        @Test
+        void renameToNameOfAnotherControl_throwsConflict() {
+            givenStored(stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
+            when(controlRepository.existsByOrganizationIdAndNameAndIdNot(organizationId, "taken", controlId)).thenReturn(true);
+
+            assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
+                    request("taken", 5, null, null, null))).isInstanceOf(ConflictException.class);
+
+            verify(controlRepository, never()).saveAndFlush(any());
+        }
+    }
+
+    @Nested
+    class SetControlOutcome {
+
+        @ParameterizedTest
+        @CsvSource({"TODO,NOT_STARTED", "NOT_APPLICABLE,NOT_APPLICABLE", "PASS,DONE", "PARTIAL,DONE", "FAIL,DONE",
+                "NO_LICENSE,DONE"})
+        void changedOutcome_derivesTheStatusAndRecalculates(ComplianceControlOutcome outcome, ComplianceControlStatus expected) {
+            ComplianceControlOutcome current = outcome == ComplianceControlOutcome.FAIL ? ComplianceControlOutcome.PASS : ComplianceControlOutcome.FAIL;
+            givenStored(stored(5, null, current, ComplianceControlStatus.IN_PROGRESS));
+
+            ComplianceControlResponse response = service.setControlOutcome(user, organizationId, controlId,
+                    new ComplianceControlOutcomeRequest(outcome));
+
+            assertThat(response.outcome()).isEqualTo(outcome);
+            assertThat(response.status()).isEqualTo(expected);
+            verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_OUTCOME_CHANGED, userId);
+        }
+
+        @Test
+        void sameOutcome_setsTheDerivedStatusWithoutRecalculating() {
+            givenStored(stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
+
+            ComplianceControlResponse response = service.setControlOutcome(user, organizationId, controlId,
+                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS));
+
+            assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
+            verify(complianceScoreService, never()).recalculate(any(), any(), any());
+        }
+
+        @Test
+        void controlOfAnotherOrganization_throwsNotFound() {
+            when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.setControlOutcome(user, organizationId, controlId,
+                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS))).isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    class SetControlStatus {
+
+        @Test
+        void validStatus_setsItWithoutRecalculatingButStillLocks() {
+            givenStored(stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE));
+
+            ComplianceControlResponse response = service.setControlStatus(organizationId, controlId,
+                    new ComplianceControlStatusRequest(ComplianceControlStatus.IN_PROGRESS));
+
+            assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
+            assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.PASS);
+            verify(complianceScoreService).lockScore(organizationId);
+            verify(complianceScoreService, never()).recalculate(any(), any(), any());
+        }
+
+        @Test
+        void controlOfAnotherOrganization_throwsNotFound() {
+            when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.setControlStatus(organizationId, controlId,
+                    new ComplianceControlStatusRequest(ComplianceControlStatus.DONE))).isInstanceOf(NotFoundException.class);
+        }
+    }
+
+    @Nested
+    class DeleteControl {
+
+        @Test
+        void existingControl_deletesFlushesThenRecalculatesAsDeleted() {
+            ComplianceControl control = stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE);
+            givenStored(control);
+
+            service.deleteControl(user, organizationId, controlId);
+
+            InOrder order = inOrder(complianceScoreService, controlRepository);
+            order.verify(complianceScoreService).lockScore(organizationId);
+            order.verify(controlRepository).delete(control);
+            order.verify(controlRepository).flush();
+            order.verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_DELETED, userId);
+        }
+
+        @Test
+        void controlOfAnotherOrganization_throwsNotFoundAndDeletesNothing() {
+            when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.deleteControl(user, organizationId, controlId))
+                    .isInstanceOf(NotFoundException.class);
+
+            verify(controlRepository, never()).delete(any(ComplianceControl.class));
+            verify(complianceScoreService, never()).recalculate(any(), eq(ComplianceScoreSnapshotEventType.CONTROL_DELETED), any());
+        }
+    }
+}

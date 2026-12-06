@@ -282,6 +282,11 @@ public final class ChatConstant {
      */
     public static final int MAX_CHANNEL_MEMBERS_PER_REQUEST = 200;
 
+    /**
+     * Most reviewers a channel page may be narrowed to at once.
+     */
+    public static final int MAX_REVIEWER_FILTERS = 50;
+
     // ── Paging and search ────────────────────────────────────────────────────
 
     /**
@@ -354,6 +359,7 @@ public final class ChatConstant {
     public static final String SIGNAL_TYPING = "TYPING";
     public static final String SIGNAL_PRESENCE = "PRESENCE";
     public static final String SIGNAL_CHANNEL_CHANGED = "CHANNEL_CHANGED";
+    public static final String SIGNAL_READ_RECEIPT = "READ_RECEIPT";
 
     /**
      * Destination of typing frames under the application prefix "/app", so a
@@ -397,6 +403,16 @@ public final class ChatConstant {
      * channel, so only its readers receive them.
      */
     public static final String CHAT_CHANNEL_TOPIC_SUFFIX_PREFIX = CHAT_TOPIC_SUFFIX + "/channels/";
+
+    /**
+     * Appended to a channel topic for the read receipt topic of that channel:
+     * "/topic/organizations/{organizationId}/chat/channels/{channelId}/read-receipts".
+     * The receipts have a topic of their own, with the channel topic's
+     * readers, so a client built before them never receives a signal type it
+     * cannot parse (which it would answer by refetching the conversation), and
+     * only clients that draw receipts pay for the traffic.
+     */
+    public static final String CHAT_CHANNEL_READ_RECEIPTS_TOPIC_SUFFIX = "/read-receipts";
 
     /**
      * Per-user queue a publisher passes to the bus together with the user and
@@ -556,6 +572,67 @@ public final class ChatConstant {
      */
     public static final String PUSH_UNKNOWN_SENDER = "A member";
 
+    /**
+     * Title of the push of a group chat without a name.
+     */
+    public static final String PUSH_GROUP_FALLBACK_TITLE = "Group chat";
+
+    // ── Direct messages ──────────────────────────────────────────────────────
+
+    /**
+     * Start of the slug of a direct message or group chat, followed by a
+     * random UUID: such a conversation has no address of its own in the web
+     * app, but every channel needs a slug unique in its organization.
+     */
+    public static final String DIRECT_SLUG_PREFIX = "dm-";
+
+    /**
+     * Joins the two sorted user IDs of a one-to-one conversation into its key.
+     */
+    public static final String DIRECT_KEY_SEPARATOR = ":";
+
+    /**
+     * Most people in a group chat, its owner included.
+     */
+    public static final int MAX_GROUP_MEMBERS = 32;
+
+    /**
+     * Fewest other people a group starts with; one other person is a direct message.
+     */
+    public static final int MIN_GROUP_OTHERS = 2;
+
+    /**
+     * Longest name of a group chat, the length of the channel name column.
+     */
+    public static final int MAX_GROUP_NAME_LENGTH = 80;
+
+    /** Why a direct message or group was refused: the caller named themself. */
+    public static final String REASON_SELF = "self";
+
+    /** Why a direct message or group was refused: a person left the organization meanwhile. */
+    public static final String REASON_VANISHED = "vanished";
+
+    /** Why a group was refused: too few or too many people. */
+    public static final String REASON_SIZE = "size";
+
+    /** Why a direct message or group was refused: a person who cannot take part (a guest, an agent, no Kazan). */
+    public static final String REASON_PARTICIPANT = "participant";
+
+    /**
+     * Most conversations the inbox lists, most recent activity first.
+     */
+    public static final int MAX_DIRECT_CONVERSATIONS = 500;
+
+    /**
+     * Field of the error values naming the users of a direct message request.
+     */
+    public static final String FIELD_USER_IDS = "userIds";
+
+    /**
+     * Most conversations one forward reaches.
+     */
+    public static final int MAX_FORWARD_TARGETS = 5;
+
     // ── Configuration ────────────────────────────────────────────────────────
 
     /**
@@ -574,6 +651,12 @@ public final class ChatConstant {
      */
     public static final Pattern TICKET_TOKEN_PATTERN = Pattern.compile(
             "<#([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})>");
+
+    /**
+     * The start and end of a ticket token as stored: "<#" + ticket ID + ">".
+     */
+    public static final String TICKET_TOKEN_START = "<#";
+    public static final String TOKEN_END = ">";
 
     /**
      * A ticket key typed as plain text: a board prefix of at most 10 characters,

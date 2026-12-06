@@ -47,6 +47,10 @@ public final class GithubConstant {
     public static final String PATH_ISSUE_COMMENTS = "/repos/{owner}/{repo}/issues/{number}/comments";
     public static final String PATH_PULL_REQUEST_COMMITS = "/repos/{owner}/{repo}/pulls/{number}/commits";
     public static final String PATH_PULL_REQUEST_FILES = "/repos/{owner}/{repo}/pulls/{number}/files";
+    // The files the head changes since the merge base of the two, which is what a pull request of the head
+    // into the base shows; GitHub Apps need Contents read
+    // (https://docs.github.com/en/rest/commits/commits#compare-two-commits).
+    public static final String PATH_COMPARE = "/repos/{owner}/{repo}/compare/{base}...{head}";
     public static final String PATH_WORKFLOW_RUNS = "/repos/{owner}/{repo}/actions/runs";
     public static final String PATH_WORKFLOW_RUN_JOBS = "/repos/{owner}/{repo}/actions/runs/{runId}/jobs";
     // Answers 302 with a Location that serves the plain text log for one minute.
@@ -118,6 +122,10 @@ public final class GithubConstant {
     // GitHub lists at most 250 commits and 3000 files of a pull request, so a list of that size may be cut.
     public static final int PULL_REQUEST_COMMITS_MAX = 250;
     public static final int PULL_REQUEST_FILES_MAX = 3000;
+    // A comparison lists "up to 300 changed files for the entire comparison", on its first page only, so a
+    // list of that size may be cut. One commit per page keeps the commit list, which is not read, short.
+    public static final int COMPARE_FILES_MAX = 300;
+    public static final int COMPARE_COMMITS_PER_PAGE = 1;
     // 300 workflow runs of one commit, or 300 jobs of one run; more is not expected for one commit.
     public static final int WORKFLOW_MAX_PAGES = 3;
     // 300 human approval check runs of the approvals App on one commit; one approval of a commit
@@ -188,6 +196,7 @@ public final class GithubConstant {
 
     public static final String BODY_PERMISSIONS = "permissions";
     public static final String PERMISSION_PULL_REQUESTS = "pull_requests";
+    public static final String PERMISSION_CONTENTS = "contents";
     public static final String PERMISSION_ACTIONS = "actions";
     public static final String PERMISSION_METADATA = "metadata";
     public static final String PERMISSION_READ = "read";
@@ -222,6 +231,57 @@ public final class GithubConstant {
 
     public static final String APPROVAL_CHECK_RUN_SUMMARY = "A person who did not open, push to or author a "
             + "commit of this pull request approved this commit in Kazan. A new push needs a new approval.";
+
+    // ── Merge conflict check run ────────────────────────────────────────────
+
+    // GitHub sends no event when a push to the base branch puts a pull request in conflict, so Kaya posts
+    // this failing check on the head of an agent's pull request, where the agent's session watching the
+    // checks sees it. The name differs from the approval check's, so it is never taken for an approval.
+    public static final String CONFLICT_CHECK_RUN_NAME = "Kaya merge conflict";
+
+    public static final String CHECK_RUN_CONCLUSION_FAILURE = "failure";
+
+    public static final String CONFLICT_CHECK_RUN_TITLE = "Merge conflict with the base branch";
+
+    public static final String CONFLICT_CHECK_RUN_SUMMARY = "GitHub reports that this commit cannot be merged "
+            + "into the base branch without conflicts. Merge the base branch into this branch, resolve the conflicts "
+            + "and push the merge commit; do not rebase or force-push. A later push gets this check again only when "
+            + "it still conflicts.";
+
+    // ── Agent configuration check run ───────────────────────────────────────
+
+    // Posted failing on the head of an agent's pull request that changes agent configuration, the files that
+    // steer the next agent working in the repository. Kaya refuses the agent's pushes to that pull request,
+    // and this check tells the agent's session why; a person reviews the change instead.
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_NAME = "Kaya agent configuration";
+
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_TITLE = "Changes agent configuration";
+
+    public static final String AGENT_CONFIGURATION_CHECK_RUN_SUMMARY = "This commit changes files that steer the "
+            + "agents working in this repository, such as .github, .agents, .claude or .kaya, AGENTS.md, CLAUDE.md "
+            + "or .mcp.json. Kaya refuses the agent's pushes to this pull request; a person reviews the change in the "
+            + "pull request approval view. Every later push to this pull request gets this check too, also one that "
+            + "undoes the change, because the CI of this commit already ran with it.";
+
+    // ── Push check run ──────────────────────────────────────────────────────
+
+    // Posted failing on a head of an agent's pull request that reached GitHub without Kaya allowing the push
+    // first, and on every later head: the agent's session asks Kaya before each push, so a head without that
+    // question was pushed past the session's check, or by a person. Kaya refuses no push for it.
+    public static final String PUSH_CHECK_RUN_NAME = "Kaya push check";
+
+    public static final String PUSH_CHECK_RUN_TITLE = "Pushed without the Kaya push check";
+
+    public static final String PUSH_CHECK_RUN_SUMMARY = "A push reached this pull request without the Kaya push "
+            + "check that the agent's session makes before each push. If a person pushed it, this can be ignored. "
+            + "Every later push to this pull request gets this check too.";
+
+    // ── Comparison ──────────────────────────────────────────────────────────
+
+    // How a comparison's head relates to its base, as GitHub reports it in "status": "behind" when the base
+    // already holds every commit of the head, "identical" when they are the same commit.
+    public static final String COMPARE_STATUS_BEHIND = "behind";
+    public static final String COMPARE_STATUS_IDENTICAL = "identical";
 
     // ── Webhook ─────────────────────────────────────────────────────────────
     // Delivery headers, as https://docs.github.com/en/webhooks/webhook-events-and-payloads names them.

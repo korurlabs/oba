@@ -1,6 +1,7 @@
 package com.korur.oba.apps.otak.outreach.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import com.korur.oba.apps.otak.outreach.constant.OutreachConstant;
 import com.korur.oba.apps.otak.outreach.enums.OutreachStatus;
 import com.korur.oba.apps.otak.outreach.enums.OutreachType;
+import com.korur.oba.apps.otak.outreach.entity.Outreach;
 import com.korur.oba.dojo.dto.QueryRequest;
 
 /**
@@ -84,4 +86,26 @@ public class OutreachQueryRequest extends QueryRequest {
     @Schema(description = "Only outreaches sent, or last tried, from this mail sender; drafts, WhatsApp "
             + "and calls have none and never match. Null for every outreach", nullable = true, example = "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f")
     private UUID mailSenderId;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Outreach.class;
+    }
+
+    /**
+     * Newest first, with the id as tie-breaker.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.DESC, OutreachConstant.FIELD_CREATED_AT)
+                .and(Sort.by(Sort.Direction.DESC, OutreachConstant.FIELD_ID));
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }

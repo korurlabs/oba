@@ -50,6 +50,10 @@ public record PackDetailResponse(
         @Schema(description = "When the pack was last changed", example = "2026-10-23T09:15:00Z")
         Instant updatedAt,
 
+        @Schema(description = "When the pack was deleted; null while it is in use. A deleted pack is kept as history and "
+                + "is not listed", nullable = true, example = "2026-12-05T10:00:00Z")
+        Instant deletedAt,
+
         @Schema(description = "The repositories of the organization that compose the pack, by name: those that list it, "
                 + "or every active repository when the pack is required")
         List<PackRepositoryResponse> repositories

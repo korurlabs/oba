@@ -1,6 +1,7 @@
 package com.korur.oba.shrine.document.dto.request.template;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,6 +15,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.dojo.annotation.NullOrNotBlank;
+import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.shrine.document.constant.template.DocumentTemplateConstant;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
@@ -69,4 +71,27 @@ public class DocumentTemplateQueryRequest extends QueryRequest {
     @Schema(description = "Only templates this legal entity may use: its own and those without a legal entity; "
             + "null for every template", nullable = true, example = "2c4e6a8b-1d3f-4a5b-8c7d-9e0f1a2b3c4d")
     private UUID legalEntityId;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return DocumentTemplate.class;
+    }
+
+    /**
+     * By name, then language, with the id as tie-breaker.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.ASC, DocumentTemplateConstant.FIELD_NAME)
+                .and(Sort.by(Sort.Direction.ASC, DocumentTemplateConstant.FIELD_LANGUAGE))
+                .and(Sort.by(Sort.Direction.ASC, DocumentTemplateConstant.FIELD_ID));
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }

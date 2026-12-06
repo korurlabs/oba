@@ -5,10 +5,7 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { PageHeading } from "@oba/ui/sky/page-heading";
 import { EmptyState, TableLoading } from "@oba/ui/sky/page-states";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
-import type {
-  OrganizationDetail,
-  OrganizationRole,
-} from "@oba/shared/features/organizations/schemas";
+import type { OrganizationDetail } from "@oba/shared/features/organizations/schemas";
 import { useGetOrganization } from "@/features/organizations/hooks/use-organizations";
 import { OrganizationDetailForm } from "@/features/organizations/components/organization-detail-form";
 import { MembersTab } from "@/features/organizations/components/organization-members-tab";
@@ -17,6 +14,8 @@ import { LegalEntitiesTab } from "@/features/organizations/components/organizati
 import { GroupsTab } from "@/features/organizations/components/organization-groups-tab";
 import { AccessTab } from "@/features/organizations/components/organization-access-tab";
 import { AgentsTab } from "@/features/agents/components/organization-agents-tab";
+import { IntegrationsTab } from "@/features/integrations/components/integrations-tab";
+import { AzureConnectionsTab } from "@/features/integrations/components/azure-connections-tab";
 import { OrganizationLoadError } from "@/features/organizations/components/organization-load-error";
 import { AppSettingsOverview } from "@/features/app-settings/components/app-settings-overview";
 import { KazanSettingsSection } from "@/features/app-settings/components/kazan-settings-section";
@@ -31,6 +30,8 @@ export type OrganizationSection =
   | "legalEntities"
   | "access"
   | "invitations"
+  | "integrations"
+  | "azureIntegration"
   | "settings"
   | "appSettings"
   | "kazanSettings";
@@ -43,10 +44,22 @@ const SECTION_TITLE_KEYS = {
   legalEntities: "legalEntities",
   access: "access",
   invitations: "invitations",
+  integrations: "integrations",
+  azureIntegration: "azureIntegration",
   settings: "organizationSettings",
   appSettings: "organizationSettings",
   kazanSettings: "organizationSettings",
 } as const satisfies Record<OrganizationSection, string>;
+
+/** The sections whose data the API lets only an OWNER or ADMIN read. */
+const ADMIN_ONLY_SECTIONS: readonly OrganizationSection[] = [
+  "agents",
+  "groups",
+  "access",
+  "appSettings",
+  "integrations",
+  "azureIntegration",
+];
 
 /**
  * The line on what the section holds, for the sections whose purpose the
@@ -86,8 +99,8 @@ const TABBED_SECTIONS: ReadonlySet<OrganizationSection> = new Set(["settings", "
  * the page's name, the organization's name, and for some sections a line on
  * what the section holds.
  *
- * OWNER and ADMIN get edit controls. Agents, Groups, Access and App settings answer not found to
- * anyone else, and Legal entities to a GUEST, because the API lets only those
+ * OWNER and ADMIN get edit controls. Agents, Groups, Access, App settings and the integrations
+ * answer not found to anyone else, and Legal entities to a GUEST, because the API lets only those
  * roles read them. The role comes from the current-user ("me") query: while it
  * loads the skeleton shows, and when no user could be loaded an error with a
  * retry replaces the section, so "role unknown" never renders as "read-only".
@@ -135,11 +148,7 @@ export function CurrentOrganizationPage({ section }: { section: OrganizationSect
 
   const isHidden =
     !hasNoUser &&
-    (((section === "agents" ||
-      section === "groups" ||
-      section === "access" ||
-      section === "appSettings") &&
-      !canEdit) ||
+    ((ADMIN_ONLY_SECTIONS.includes(section) && !canEdit) ||
       (section === "legalEntities" && !canReadLegalEntities));
 
   const descriptionKey = SECTION_DESCRIPTION_KEYS[section];
@@ -177,7 +186,6 @@ export function CurrentOrganizationPage({ section }: { section: OrganizationSect
           section={section}
           organizationId={organizationId}
           canEdit={canEdit}
-          currentRole={currentRole}
           organization={organization}
         />
       )}
@@ -189,13 +197,11 @@ function SectionBody({
   section,
   organizationId,
   canEdit,
-  currentRole,
   organization,
 }: {
   section: OrganizationSection;
   organizationId: string;
   canEdit: boolean;
-  currentRole: OrganizationRole | undefined;
   organization: OrganizationDetail;
 }) {
   switch (section) {
@@ -211,12 +217,12 @@ function SectionBody({
       return <AccessTab organizationId={organizationId} />;
     case "invitations":
       return (
-        <InvitationsTab
-          organizationId={organizationId}
-          canEdit={canEdit}
-          currentUserRole={currentRole}
-        />
+        <InvitationsTab organizationId={organizationId} canEdit={canEdit} />
       );
+    case "integrations":
+      return <IntegrationsTab organizationId={organizationId} />;
+    case "azureIntegration":
+      return <AzureConnectionsTab organizationId={organizationId} />;
     case "settings":
       return (
         <OrganizationDetailForm

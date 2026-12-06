@@ -21,6 +21,9 @@ public final class SprintControllerLogConstant {
     public static final String SPRINT_LIST_REQUEST = "Received request to list sprints";
     public static final String SPRINT_LIST_COMPLETED = "List sprints request completed";
 
+    public static final String SPRINT_ACTIVE_LIST_REQUEST = "Received request to list active sprints";
+    public static final String SPRINT_ACTIVE_LIST_COMPLETED = "List active sprints request completed";
+
     public static final String SPRINT_CHILD_BOARDS_LIST_REQUEST = "Received request to list sprint child boards";
     public static final String SPRINT_CHILD_BOARDS_LIST_COMPLETED = "List sprint child boards request completed";
 

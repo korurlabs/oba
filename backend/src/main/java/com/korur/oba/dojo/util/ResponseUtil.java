@@ -46,6 +46,13 @@ public final class ResponseUtil {
         return ResponseEntity.status(HttpStatus.CREATED).body(new CustomResponse<>(true, message, data, null, null));
     }
 
+    /**
+     * A 204 answer, which by HTTP carries no body, for a read that found nothing to return.
+     */
+    public static <T> ResponseEntity<CustomResponse<T>> noContent() {
+        return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
+    }
+
     public static <T> ResponseEntity<CustomResponse<T>> accepted(String message) {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(new CustomResponse<>(true, message, null, null, null));
     }

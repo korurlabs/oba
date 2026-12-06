@@ -22,7 +22,7 @@ function row(
   };
 }
 
-/** The 23 rows `GET /path-mappings` answers, in its order, without counts. */
+/** The 22 rows `GET /path-mappings` answers, in its order, without counts. */
 export const PATH_MAPPING_ROWS: PathMappingResponse[] = [
   row("AGENTS_FILE", "AGENTS.md", ["MARKDOWN"], {
     placement: "ROOT",
@@ -36,6 +36,10 @@ export const PATH_MAPPING_ROWS: PathMappingResponse[] = [
   }),
   row("RULE", ".agents/rules/<path>.md", ["MARKDOWN"], {
     mountedPattern: ".agents/rules/<pack>/<path>.md",
+  }),
+  row("GUARDRAIL", ".agents/rules/guardrails/<name>.md", ["MARKDOWN"], {
+    executable: true,
+    note: "always-on; its deny rules go into .claude/settings.json",
   }),
   row("CONVENTION", "docs/private/conventions/<path>.md", ["MARKDOWN"], {
     mountedPattern: "docs/private/conventions/projects/<pack>/<path>.md",

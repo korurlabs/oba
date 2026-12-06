@@ -1,8 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
   APP_ACCESS_DENIED,
+  CONTROL_KEY_PREFIX_PATTERN,
+  DEFAULT_CONTROL_KEY_PREFIX,
   DEFAULT_VULNERABILITY_KEY_PREFIX,
   VULNERABILITY_KEY_PREFIX_PATTERN,
+  complianceSettingsSchema,
+  createComplianceSettingsFormSchema,
   createKazanSettingsFormSchema,
   kazanSettingsSchema,
 } from ".";
@@ -50,5 +54,44 @@ describe("kazanSettingsSchema", () => {
       vulnerabilityKeyPrefix: "KVE",
     });
     expect(kazanSettingsSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("createComplianceSettingsFormSchema", () => {
+  const complianceSchema = createComplianceSettingsFormSchema((key) => key);
+
+  test("upper-cases and trims a valid prefix", () => {
+    const result = complianceSchema.safeParse({ controlKeyPrefix: "  kctl " });
+    expect(result.success).toBe(true);
+    expect(result.data?.controlKeyPrefix).toBe("KCTL");
+  });
+
+  test("accepts 2 and 10 characters and digits after the first letter", () => {
+    for (const prefix of ["KC", "A1", "ABCDEFGHIJ", "K9X"])
+      expect(complianceSchema.safeParse({ controlKeyPrefix: prefix }).success).toBe(true);
+  });
+
+  test("refuses one character, eleven characters, a leading digit and a dash", () => {
+    for (const prefix of ["K", "ABCDEFGHIJK", "1AB", "KCTL-X", "", "   ", "K C"]) {
+      const result = complianceSchema.safeParse({ controlKeyPrefix: prefix });
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0]?.message).toBe("controlKeyPrefixInvalid");
+    }
+  });
+
+  test("follows the backend rule, the same as the vulnerability one, and the default fits it", () => {
+    expect(CONTROL_KEY_PREFIX_PATTERN.source).toBe("^[A-Z][A-Z0-9]{1,9}$");
+    expect(CONTROL_KEY_PREFIX_PATTERN.source).toBe(VULNERABILITY_KEY_PREFIX_PATTERN.source);
+    expect(DEFAULT_CONTROL_KEY_PREFIX).toBe("KCTL");
+    expect(CONTROL_KEY_PREFIX_PATTERN.test(DEFAULT_CONTROL_KEY_PREFIX)).toBe(true);
+  });
+});
+
+describe("complianceSettingsSchema", () => {
+  test("parses the compliance settings response", () => {
+    expect(complianceSettingsSchema.parse({ controlKeyPrefix: "KCTL" })).toEqual({
+      controlKeyPrefix: "KCTL",
+    });
+    expect(complianceSettingsSchema.safeParse({}).success).toBe(false);
   });
 });

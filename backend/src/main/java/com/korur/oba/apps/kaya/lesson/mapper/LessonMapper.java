@@ -19,7 +19,6 @@ import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryCreatedResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
-import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliverySearchResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonFiltersResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonListResponse;
@@ -60,11 +59,13 @@ public interface LessonMapper {
 
     LessonFiltersResponse toFiltersResponse(List<LessonReferenceResponse> repositories, List<LessonReferenceResponse> users);
 
+    @Mapping(target = "body", ignore = true)
     LessonDeliveryResponse toDeliveryResponse(LessonDeliveryProjection lesson, String repository, boolean changed);
 
-    LessonDelivery toDelivery(Page<LessonDeliveryResponse> lessons, String etag);
+    /** A lesson of a searched list, with its text. */
+    LessonDeliveryResponse toDeliveryResponse(Lesson lesson, String repository, boolean changed);
 
-    LessonDeliverySearchResponse toDeliverySearchResponse(Lesson lesson, String repository);
+    LessonDelivery toDelivery(Page<LessonDeliveryResponse> lessons, String etag);
 
     LessonDeliveryCreatedResponse toDeliveryCreatedResponse(UUID id, String url);
 

@@ -31,6 +31,27 @@ func TestLessons_anAnswerWithoutPagingIsTheWholeList(t *testing.T) {
 	}
 }
 
+func TestSearchLessons_readsTheFirstPageOfTheListWithSearch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query := r.URL.Query()
+		if r.URL.Path != lessonsPath || query.Get("remoteUrl") != "github.com/acme/demo" ||
+			query.Get("search") != "100% sure" || query.Get("amount") != "100" || query.Get("page") != "" ||
+			query.Get("etag") != "" || r.Header.Get("If-None-Match") != "" {
+			t.Errorf("path = %q, query = %v", r.URL.Path, query)
+		}
+		_, _ = w.Write([]byte(`{"success":true,"data":[{"id":"l1","title":"One","body":"Text","repository":null,` +
+			`"changed":false}],"pagination":{"totalPages":1,"last":true}}`))
+	}))
+	defer server.Close()
+	api := New(server.URL, "", func(context.Context) (string, error) { return "kyt_test", nil })
+
+	lessons, err := api.SearchLessons(context.Background(), "github.com/acme/demo", "100% sure")
+
+	if err != nil || len(lessons) != 1 || lessons[0].Body != "Text" || lessons[0].Repository != nil {
+		t.Fatalf("lessons = %+v, err = %v", lessons, err)
+	}
+}
+
 // pagingServer answers every page with one lesson, never marked last, and the page count that
 // totalPages gives for that page. After stopAfter calls it marks the page last, so a walk that
 // ignores its own bound ends with too many lessons instead of running until the test times out.

@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	dojoclient "github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/httplog"
 )
 
@@ -125,10 +126,19 @@ func New(baseURL, orgID string, token TokenFunc) *Client {
 // header: the egress proxy of the cloud environment adds the environment's network secret to each
 // request to the Kaya host once the request has left the VM, so the VM never holds the machine
 // token. The proxy is reached through http.DefaultTransport, which honours the proxy variables.
-func NewProxied(baseURL string) *Client {
+// baseURL must be https, or plain http to a loopback address, which never leaves the VM, so no
+// call of the run crosses the network in clear text (see dojoclient.CheckProxiedTransport). It
+// follows no redirect: the proxy adds the network secret by host, and a followed redirect would
+// carry the body and the organization header of a call to another place, so the 3xx answer itself
+// comes back as a refusal.
+func NewProxied(baseURL string) (*Client, error) {
+	if err := dojoclient.CheckProxiedTransport(baseURL); err != nil {
+		return nil, err
+	}
 	c := New(baseURL, "", nil)
 	c.proxied = true
-	return c
+	c.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return c, nil
 }
 
 // OrgID is the organization the client sends.

@@ -18,9 +18,11 @@ import {
   ORGANIZATION_KEYS,
 } from "@/features/organizations/hooks/query-keys";
 import { listAgents } from "@/features/agents/api";
-import { getKazanSettings } from "@/features/app-settings/api";
+import { getComplianceSettings, getKazanSettings } from "@/features/app-settings/api";
 import { APP_SETTING_KEYS } from "@/features/app-settings/hooks/query-keys";
 import { AGENT_KEYS } from "@/features/agents/hooks/query-keys";
+import { listAzureConnections } from "@/features/integrations/api";
+import { AZURE_CONNECTION_KEYS } from "@/features/integrations/hooks/query-keys";
 import type { OrganizationSection } from "@/features/organizations/components/current-organization-page";
 
 interface OrganizationQuery {
@@ -32,11 +34,17 @@ interface OrganizationQuery {
  * Kazan's settings, which the Kazan API answers only to a viewer who can open
  * Kazan; for anyone else the refusal is logged and the client shows no access.
  */
-function kazanSettingsQuery(organizationId: string): OrganizationQuery {
-  return {
-    queryKey: APP_SETTING_KEYS.kazan(organizationId),
-    queryFn: () => getKazanSettings(organizationId),
-  };
+function kazanSettingsQueries(organizationId: string): OrganizationQuery[] {
+  return [
+    {
+      queryKey: APP_SETTING_KEYS.kazan(organizationId),
+      queryFn: () => getKazanSettings(organizationId),
+    },
+    {
+      queryKey: APP_SETTING_KEYS.kazanCompliance(organizationId),
+      queryFn: () => getComplianceSettings(organizationId),
+    },
+  ];
 }
 
 /** The lists each section's view queries on mount, besides the organization. */
@@ -88,6 +96,16 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
           queryFn: () => listInvitations(organizationId),
         },
       ];
+    // The provider index shows each provider's connection count, so both
+    // integration pages read the same list.
+    case "integrations":
+    case "azureIntegration":
+      return [
+        {
+          queryKey: AZURE_CONNECTION_KEYS.list(organizationId),
+          queryFn: () => listAzureConnections(organizationId),
+        },
+      ];
     case "settings":
       return [];
     case "appSettings":
@@ -96,10 +114,10 @@ function sectionQueries(organizationId: string, section: OrganizationSection): O
           queryKey: APP_ACCESS_KEYS.grants(organizationId),
           queryFn: () => listAppGrants(organizationId),
         },
-        kazanSettingsQuery(organizationId),
+        ...kazanSettingsQueries(organizationId),
       ];
     case "kazanSettings":
-      return [kazanSettingsQuery(organizationId)];
+      return kazanSettingsQueries(organizationId);
   }
 }
 

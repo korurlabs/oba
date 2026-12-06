@@ -48,7 +48,11 @@ import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
  * ({@link SecurityConstant#AGENT_TOKEN_REFUSED_PATHS}), refused with 403 AGT_SEC_002 whatever the grants:
  * its web API holds every member's transcripts and the lessons and plan feedback that reach people's
  * sessions, so a run steered by text it read must not change or read them. An agent reaches Kaya only
- * through a machine token an admin registered for it. The only unannotated handler it may call is reading
+ * through a machine token an admin registered for it. Kazan's GitHub pull request reads are refused the same
+ * way: they list the pull requests of every repository of the organization, and no agent flow needs them.
+ * So are Kazan's pull request shares: a preview or a new share runs the same GitHub read, the list and get
+ * show every pull request shared in the organization, and only people share pull requests.
+ * The only unannotated handler it may call is reading
  * its own user ({@link SecurityConstant#AGENT_TOKEN_EXEMPT_ENDPOINTS}), which skips that check, so the
  * principal is built only after this handler has found the user to be an ACTIVE agent of the token's
  * organization, with an ACTIVE membership in an ACTIVE organization. A disabled or deleted agent's token

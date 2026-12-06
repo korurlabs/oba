@@ -58,6 +58,11 @@ public final class PlanServiceLogConstant {
     public static final String ACKNOWLEDGING_FEEDBACK = "Acknowledging {} plan feedback for session {} of user {} in organization {}";
     public static final String FEEDBACK_ACKNOWLEDGED = "Marked {} plan feedback of plan {} delivered to session {}; {} still open";
 
+    // --- Agent plans ---
+    public static final String AGENT_PLAN_CREATED = "Agent plan {} created for ticket {} of organization {} by agent {}";
+    public static final String AGENT_VERSION_ADDED = "Version {} of agent plan {} stored for ticket {} by agent {}";
+    public static final String AGENT_PLAN_DECIDED = "Agent plan {} of ticket {} decided {} on version {} by user {}";
+
     // --- Pack matching ---
     public static final String PLAN_PACK_UNMATCHED = "Plans directory {} names no pack that repository {} uses; spec of session {} stored without a pack";
 }

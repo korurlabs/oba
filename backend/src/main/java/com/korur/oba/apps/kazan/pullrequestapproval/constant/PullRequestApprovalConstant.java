@@ -5,14 +5,12 @@ package com.korur.oba.apps.kazan.pullrequestapproval.constant;
 // 2. Third-party
 
 // 3. Java SDK
-import java.util.Set;
 
 // 4. Internal
 
 /**
- * Constants for pull request approvals: field names, request limits, the
- * configuration prefix and the agent configuration paths the approval view
- * warns about.
+ * Constants for pull request approvals: field names, request limits and the
+ * configuration prefix.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
@@ -83,34 +81,22 @@ public final class PullRequestApprovalConstant {
      */
     public static final String APPROVAL_UNIQUE_CONSTRAINT = "pull_request_approvals_repository_pr_number_head_sha_uk";
 
+    // ── GitHub actions ──────────────────────────────────────────────────────
+
+    /**
+     * The pull_request action of a delivery that opened a pull request.
+     */
+    public static final String ACTION_OPENED = "opened";
+
+    /**
+     * The pull_request action of a delivery that pushed to an open pull request.
+     */
+    public static final String ACTION_SYNCHRONIZE = "synchronize";
+
     // ── Configuration ───────────────────────────────────────────────────────
 
     /**
      * Prefix of the approval settings in application.properties.
      */
     public static final String PROPERTIES_PREFIX = "oba.kazan.pull-request-approvals";
-
-    // ── Agent configuration paths ───────────────────────────────────────────
-
-    /**
-     * Separator of the directories in a path GitHub reports.
-     */
-    public static final String PATH_SEPARATOR = "/";
-
-    /**
-     * Top-level directory whose every file is agent configuration: the
-     * workflows and the repository's GitHub settings.
-     */
-    public static final String AGENT_CONFIG_ROOT_DIRECTORY = ".github";
-
-    /**
-     * Directories whose files are agent configuration at any depth, in lower case.
-     */
-    public static final Set<String> AGENT_CONFIG_DIRECTORIES = Set.of(".agents", ".claude", ".kaya");
-
-    /**
-     * File names that are agent configuration in any directory, in lower case.
-     */
-    public static final Set<String> AGENT_CONFIG_FILE_NAMES = Set.of("agents.md", "claude.md", "claude.local.md",
-            ".mcp.json");
 }

@@ -5,6 +5,7 @@ package com.korur.oba.apps.kazan.ticket.service;
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -22,6 +23,7 @@ import com.korur.oba.apps.kazan.ticket.dto.response.TicketDetailResponse;
 import com.korur.oba.apps.kazan.ticket.enums.IncidentOutcome;
 import com.korur.oba.apps.kazan.ticket.enums.TicketPriority;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.shrine.agent.enums.AgentTicketStage;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -147,4 +149,22 @@ public interface TicketService {
      * @param percentage     the new progress, already validated by the caller to 0-100
      */
     void syncTicketPercentage(User user, UUID organizationId, UUID ticketId, int percentage);
+
+    /**
+     * Moves a ticket for an agent's run, in the agent's name: a run that starts moves its ticket from
+     * TODO to IN_PROGRESS, a run that fails moves it back to TODO. The move happens only from one of the
+     * given statuses, so a person's later move is never undone, and a top-level backlog ticket stays
+     * TODO. A run never moves a ticket to DONE, which stays a person's decision.
+     *
+     * Performs no access check: the caller is the run service, which acts for an agent assigned to the
+     * ticket.
+     *
+     * @param ticketId     the ticket
+     * @param agentUserId  the agent the move is made for, recorded in the log
+     * @param fromStages  the stages the ticket may be in for the move, by the names of its statuses
+     * @param targetStage the stage to move to, never DONE
+     * @return true when the ticket moved; false when it is gone or in another status
+     */
+    boolean moveForAgentRun(UUID ticketId, UUID agentUserId, Set<AgentTicketStage> fromStages,
+                            AgentTicketStage targetStage);
 }

@@ -7,10 +7,10 @@
  * the sprint's slug on that board, a backlog flag and the parent's key. The
  * form submits ids, so this hook resolves each named part to its id:
  *
- *   board    by slug (`GET /kazan/boards/by-slug/{slug}`)
+ *   board    by slug (`GET /kazan/boards?slug=`)
  *   sprint   by slug in the board's sprint list
  *   backlog  the board's one backlog
- *   parent   by key (`GET /kazan/tickets/by-key/{key}`)
+ *   parent   by key (`GET /kazan/tickets?key=`)
  *
  * A UUID in place of a slug or key comes from a link made before slugs and
  * keys existed and is taken as the id itself, so old create links still
@@ -21,7 +21,6 @@
  */
 
 import { useMemo } from "react";
-import { isApiError } from "@oba/shared/api/axios";
 import { isUuid } from "@/features/boards/lib/board-route";
 import { useBoard, useBoardBySlug } from "@/features/boards/hooks/use-boards";
 import { useSprints } from "@/features/sprints/hooks/use-sprints";
@@ -88,7 +87,7 @@ export function useTicketCreateTarget(target: TicketCreateTarget): TicketCreateT
   const boardIsId = !!boardValue && isUuid(boardValue);
   const boardQuery = useBoardBySlug(boardValue && !boardIsId ? boardValue : null);
   const legacyBoardQuery = useBoard(boardIsId ? boardValue : null);
-  const resolvedBoard = (boardIsId ? legacyBoardQuery : boardQuery).data?.data ?? null;
+  const resolvedBoard = (boardIsId ? legacyBoardQuery.data?.data : boardQuery.data) ?? null;
   const boardId = boardIsId ? (boardValue ?? "") : (resolvedBoard?.id ?? "");
 
   const sprintIsId = !!sprintValue && isUuid(sprintValue);
@@ -112,13 +111,11 @@ export function useTicketCreateTarget(target: TicketCreateTarget): TicketCreateT
       if (resolvedBoard?.slug) urlRewrite[TICKET_ROUTE_PARAM.board] = resolvedBoard.slug;
     } else if (boardValue) {
       if (!resolvedBoard) {
-        if (boardQuery.isError) {
-          // The backend answers 404 alike for an unknown board and for one
-          // the user may not see.
-          if (isApiError(boardQuery.error) && boardQuery.error.status === 404) {
-            return { status: "targetNotFound", reason: `No board "${boardValue}"` };
-          }
-          return { status: "failed", error: boardQuery.error };
+        if (boardQuery.isError) return { status: "failed", error: boardQuery.error };
+        // The slug filter lists nothing alike for an unknown board and for
+        // one the user may not see.
+        if (boardQuery.data === null) {
+          return { status: "targetNotFound", reason: `No board "${boardValue}"` };
         }
         return { status: "loading" };
       }
@@ -200,6 +197,7 @@ export function useTicketCreateTarget(target: TicketCreateTarget): TicketCreateT
     boardIsId,
     boardQuery.isError,
     boardQuery.error,
+    boardQuery.data,
     legacyBoardQuery.isLoading,
     resolvedBoard,
     boardId,

@@ -36,7 +36,7 @@ Every component has the same keys, under `api`, `kazan`, `kaya`, `kalkan`, `otak
 | `volumes`, `volumeMounts` | an emptyDir on `/tmp`; web apps also one on `/app/.next/standalone/apps/<app>/.next/cache` | Writable paths on the read-only root filesystem. Setting either replaces the default list, so keep these entries. |
 | `podLabels`, `podAnnotations` | `{}` | Added to the pod template, for example for a secret-injection webhook. |
 | `nodeSelector`, `tolerations`, `affinity` | empty | Scheduling. |
-| `serviceAccount.create`, `serviceAccount.annotations` | `true`, `{}` | ServiceAccount. Its token is never mounted. |
+| `serviceAccount.create`, `serviceAccount.annotations` | `true`, `{}` | ServiceAccount. Its token for the Kubernetes API is never mounted; the workload identity webhook can still mount its Azure token. |
 | `service.type`, `service.port`, `service.annotations` | `ClusterIP`, `80`, `{}` | Service. The container listens on 8080. |
 | `ingress.enabled`, `className`, `annotations`, `hosts`, `tls` | off | A standard Ingress. `hosts` is a list of `{host, paths: [{path, pathType}]}`; `paths` defaults to `/` with `Prefix`. |
 | `pdb.enabled`, `pdb.maxUnavailable` | `false`, `1` | PodDisruptionBudget. |
@@ -57,14 +57,19 @@ Top level: `nameOverride`, `fullnameOverride`, `imagePullSecrets` and `commonLab
 | `CONFIG_SIGNING_KEY`, `CONFIG_SIGNING_KEY_ID`, `CONFIG_SIGNING_KEY_VALID_FROM` | yes | The key that signs the agent configuration Kaya delivers. |
 | `CONFIG_SIGNING_PREVIOUS_KEY_ID`, `CONFIG_SIGNING_PREVIOUS_PUBLIC_KEY`, `CONFIG_SIGNING_PREVIOUS_VALID_TO` | no | The previous signing key, during a key rotation. |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY`, `GROK_API_KEY` | no | AI providers. |
-| `MS_GRAPH_CLIENT_ID`, `MS_GRAPH_CLIENT_SECRET`, `MS_GRAPH_TENANT_ID` | no | Microsoft Graph, for Outlook mail. |
+| `AZURE_FEDERATED_TOKEN_FILE`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` | no | Microsoft Graph, for Outlook mail, with Azure workload identity. Set by the AKS workload identity webhook, not by hand; see below. When the token file is set, the API ignores `MS_GRAPH_CLIENT_SECRET`. |
+| `MS_GRAPH_CLIENT_ID`, `MS_GRAPH_CLIENT_SECRET`, `MS_GRAPH_TENANT_ID` | no | Microsoft Graph, for Outlook mail, with the app registration's client secret. For local development only; production uses workload identity. |
 | `KAZAN_GITHUB_APP_ID`, `KAZAN_GITHUB_INSTALLATION_ID`, `KAZAN_GITHUB_ORGANIZATION_ID`, `KAZAN_GITHUB_PRIVATE_KEY` | no | Credentials of the GitHub App that links repositories and pull requests. |
 | `KAZAN_GITHUB_WEBHOOK_SECRET` | no | The secret the GitHub App signs its webhook deliveries with, for example `openssl rand -hex 32`. Turns on `POST /kazan/integrations/github`; needs `KAZAN_GITHUB_INSTALLATION_ID` and `KAZAN_GITHUB_ORGANIZATION_ID`. |
 | `KAZAN_ALERTMANAGER_ORGANIZATION_ID`, `KAZAN_ALERTMANAGER_WEBHOOK_TOKEN` | no | The Alertmanager webhook that files incident tickets. |
 | `KAZAN_EXPO_ACCESS_TOKEN` | no | Push notifications to the mobile app. |
+| `OBA_OIDC_ISSUER_URL` | no | Public https origin of the API root, without a trailing slash, at which `/.well-known/openid-configuration` and `/.well-known/jwks.json` answer. Turns on cloud connections through workload identity federation. Permanent: every federated credential in every customer tenant names it, so changing it breaks them all. |
+| `OBA_OIDC_SIGNING_KEY`, `OBA_OIDC_SIGNING_KEY_ID`, `OBA_OIDC_PUBLISHED_PUBLIC_KEY`, `OBA_OIDC_PUBLISHED_KEY_ID` | with `OBA_OIDC_ISSUER_URL` | The RSA key (PKCS#8, at least 2048 bits, base64 DER or PEM) and id that sign the assertions, for example from `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`. Whoever holds it can act as every connection, so keep it in a secret only the API reads. The published key (X.509 public key) and id are optional and listed in the key set during a rotation: publish the next key, sign with it at least a day later, then drop the old one. |
 | `KAYA_SESSION_RETENTION_CRON` | no | Schedule of the Kaya session clean-up, default `0 30 3 * * *`. |
 
 The chart sets `SPRING_PROFILES_ACTIVE=prod` and `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=60.0`.
+
+On AKS the API signs in to Microsoft Graph with Azure workload identity, so no client secret is stored. Give the app registration a federated credential for the API's ServiceAccount, annotate the ServiceAccount with `azure.workload.identity/client-id: <client id>` (`api.serviceAccount.annotations`) and label the pod with `azure.workload.identity/use: "true"` (`api.podLabels`). The webhook then mounts a projected token for the audience `api://AzureADTokenExchange` and sets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_FEDERATED_TOKEN_FILE` and `AZURE_AUTHORITY_HOST`. It does so although the chart sets `automountServiceAccountToken: false`, which only turns off the default token for the Kubernetes API. The API logs at startup which credential it uses.
 
 ### Web apps
 

@@ -69,8 +69,11 @@ class AgentValidatorUnitTest {
         assertEquals(AgentConstant.ACTION_TICKET_DONE, exception.getErrorValues().get(AgentConstant.FIELD_ACTION));
     }
 
-    // An agent never decides on agent work: plans, runs, pull request approvals and lessons are a
-    // person's call, and so is a person's GitHub login.
+    /**
+     * An agent caller is refused with AGT_SEC_002 (403, the action named in the error values) for every
+     * decision on agent work: plans, runs, pull request approvals and lessons are a person's call, and so
+     * is a person's GitHub login.
+     */
     @ParameterizedTest
     @ValueSource(strings = {AgentConstant.ACTION_AGENT_PLAN_DECIDE, AgentConstant.ACTION_AGENT_RUN_CONTROL,
             AgentConstant.ACTION_PULL_REQUEST_APPROVE, AgentConstant.ACTION_LESSON_DECIDE,

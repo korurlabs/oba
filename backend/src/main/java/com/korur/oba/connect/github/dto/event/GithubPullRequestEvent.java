@@ -18,6 +18,7 @@ package com.korur.oba.connect.github.dto.event;
  * @param baseRef     the branch it merges into
  * @param authorLogin the login of the account that opened it
  * @param merged      true when it was merged; set on the "closed" action of a merge
+ * @param before      the head commit before a push; set on the "synchronize" action only
  */
 public record GithubPullRequestEvent(
         GithubDeliveryContext context,
@@ -26,6 +27,7 @@ public record GithubPullRequestEvent(
         String headRef,
         String baseRef,
         String authorLogin,
-        boolean merged
+        boolean merged,
+        String before
 ) {
 }

@@ -49,6 +49,35 @@ type ListSectionProps = {
   className?: string;
 };
 
+/**
+ * One row of a section drawn by a FlatList, which renders rows one by one: the
+ * section's card frame around this row alone, rounded where the row is first
+ * or last, and the row told its position. A long list renders only the rows
+ * on screen this way; a short one uses ListSection.
+ */
+function ListSectionRow({
+  index,
+  count,
+  children,
+}: {
+  index: number;
+  count: number;
+  children: React.ReactNode;
+}) {
+  const position: ListPosition = positionOf(index, count);
+  return (
+    <View
+      className={cn(
+        IS_IOS && "mx-4 overflow-hidden bg-card",
+        IS_IOS && (position === "first" || position === "only") && "rounded-t-lg",
+        IS_IOS && (position === "last" || position === "only") && "rounded-b-lg"
+      )}
+    >
+      <ListPositionContext.Provider value={position}>{children}</ListPositionContext.Provider>
+    </View>
+  );
+}
+
 /** A group of ListRows. Every direct child is told its position in the group. */
 function ListSection({ header, footer, error, children, className }: ListSectionProps) {
   const rows = React.Children.toArray(children).filter(React.isValidElement);
@@ -443,5 +472,5 @@ function ListRow({
   );
 }
 
-export { ListRow, ListSection };
+export { ListRow, ListSection, ListSectionRow };
 export type { ListAccessory, ListPosition, ListRowAction, ListRowProps, ListSectionProps };

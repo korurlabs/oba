@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +37,7 @@ import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class BoardQueryServiceImplUnitTest {
@@ -59,6 +61,9 @@ class BoardQueryServiceImplUnitTest {
 
     @Mock
     private LoggingService loggingService;
+
+    @Spy
+    private SortResolver sortResolver = new SortResolver(new LoggingService());
 
     @InjectMocks
     private BoardQueryServiceImpl boardQueryServiceImpl;
@@ -237,59 +242,6 @@ class BoardQueryServiceImplUnitTest {
 
             // Assert — empty childBoards means no child boards are returned.
             assertTrue(result.isEmpty());
-        }
-    }
-
-    @Nested
-    class GetBoardBySlug {
-
-        @Test
-        void memberBoard_returnsMappedBoard() {
-            // Arrange
-            User user = userWithId();
-            Board board = boardWithId();
-            BoardListResponse response = org.mockito.Mockito.mock(BoardListResponse.class);
-            when(boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId)).thenReturn(List.of(board.getId()));
-            when(boardRepository.findBySlug("my-board")).thenReturn(Optional.of(board));
-            when(boardMapper.toListResponse(board)).thenReturn(response);
-
-            // Act
-            BoardListResponse result = boardQueryServiceImpl.getBoardBySlug(user, organizationId, "my-board");
-
-            // Assert
-            assertSame(response, result);
-        }
-
-        @Test
-        void slugOfNonMemberBoard_throwsNotBoardFound() {
-            // Arrange
-            User user = userWithId();
-            Board board = boardWithId();
-            when(boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId)).thenReturn(List.of(UUID.randomUUID()));
-            when(boardRepository.findBySlug("secret")).thenReturn(Optional.of(board));
-
-            // Act
-            NotFoundException exception = assertThrows(NotFoundException.class,
-                    () -> boardQueryServiceImpl.getBoardBySlug(user, organizationId, "secret"));
-
-            // Assert
-            assertEquals(ExceptionDomainKazanError.NOT_BOARD_FOUND.getCode(), exception.getErrorCode());
-            verify(boardMapper, never()).toListResponse(any());
-        }
-
-        @Test
-        void unknownSlug_throwsSameNotBoardFound() {
-            // Arrange
-            User user = userWithId();
-            when(boardMemberQueryService.getMemberBoardIds(user.getId(), organizationId)).thenReturn(List.of(UUID.randomUUID()));
-            when(boardRepository.findBySlug("missing")).thenReturn(Optional.empty());
-
-            // Act
-            NotFoundException exception = assertThrows(NotFoundException.class,
-                    () -> boardQueryServiceImpl.getBoardBySlug(user, organizationId, "missing"));
-
-            // Assert
-            assertEquals(ExceptionDomainKazanError.NOT_BOARD_FOUND.getCode(), exception.getErrorCode());
         }
     }
 

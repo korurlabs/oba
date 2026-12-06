@@ -39,7 +39,7 @@ import {
   type BoardListWithChildrenResponse,
   type TicketRelocationAction,
 } from "../schemas";
-import { isBoardManageRole } from "../hooks/use-board-role";
+import { isBoardEditRole } from "../hooks/use-board-role";
 import type { PreviewItem } from "./board-hierarchy-preview";
 
 // ── Props ──────────────────────────────────────────────────────────
@@ -121,13 +121,13 @@ export function BoardDeleteDialog({
   const { data: boardsResponse } = useBoards({ includeChildren: true, amount: 100 });
   const allBoards = useMemo(() => boardsResponse?.data ?? [], [boardsResponse?.data]);
 
-  // Build a map of board IDs where the current user lacks Owner/Admin role.
+  // Boards the tickets cannot move to: the server asks the role MEMBER or above of the target.
   const insufficientRoleHintMap = useMemo(() => {
     const map = new Map<string, string>();
     const hint = t("board.delete.insufficientRole");
     function walk(boards: BoardListWithChildrenResponse[]) {
       for (const b of boards) {
-        if (b.currentUserRole !== undefined && !isBoardManageRole(b.currentUserRole)) {
+        if (b.currentUserRole != null && !isBoardEditRole(b.currentUserRole)) {
           map.set(b.id, hint);
         }
         if (b.childBoards?.length) {

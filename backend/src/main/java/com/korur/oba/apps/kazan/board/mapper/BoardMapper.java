@@ -52,8 +52,10 @@ public interface BoardMapper {
     BoardListResponse toListResponse(Board board);
 
     /**
-     * Maps a board entity to a list with children response DTO.
+     * Maps a board entity to a list with children response DTO. The reader's role is not
+     * the board's: the service sets it with {@link BoardListWithChildrenResponse#withCurrentUserRoles}.
      */
+    @Mapping(target = "currentUserRole", ignore = true)
     BoardListWithChildrenResponse toListWithChildrenResponse(Board board);
 
     /**

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import type { VisibilityState } from "@tanstack/react-table";
 import { Columns3, Loader2, RotateCcw, Save, Undo2 } from "lucide-react";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useColumnDefault } from "@/hooks/use-board-preferences";
 import { useTicketColumnToggleItems } from "@/features/tickets/hooks/use-ticket-column-toggle-items";
+import { withTicketColumnDefaults } from "@/features/tickets/lib/ticket-columns";
 
 /** Two visibility maps match when they hide the same columns. */
 function hiddenColumnIds(visibility: VisibilityState): string[] {
@@ -48,7 +49,11 @@ export function ColumnDefaultCard() {
     isMeFetched,
   } = useColumnDefault();
 
-  const savedVisibility = columnDefault?.columnVisibility ?? {};
+  // The columns the default does not name show as the tables show them.
+  const savedVisibility = useMemo(
+    () => withTicketColumnDefaults(columnDefault?.columnVisibility ?? {}),
+    [columnDefault],
+  );
   const savedOrder = columnDefault?.columnOrder ?? [];
 
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
@@ -59,7 +64,7 @@ export function ColumnDefaultCard() {
   // not discard local edits when, say, the theme is saved.
   useEffect(() => {
     if (!isMeFetched) return;
-    setColumnVisibility(columnDefault?.columnVisibility ?? {});
+    setColumnVisibility(withTicketColumnDefaults(columnDefault?.columnVisibility ?? {}));
     setColumnOrder(columnDefault?.columnOrder ?? []);
   }, [isMeFetched, columnDefault]);
 

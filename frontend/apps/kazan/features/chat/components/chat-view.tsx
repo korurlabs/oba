@@ -36,7 +36,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PullRequestChannelFilterPanel } from "@/features/pull-requests/components/pull-request-channel-filter-panel";
 import { PULL_REQUEST_SHARE_CREATE_PATH } from "@/features/pull-requests/components/pull-request-share-paths";
 import { usePullRequestChannelFilterParams } from "@/features/pull-requests/hooks/use-pull-request-channel-filter-params";
-import { resolvePullRequestStatuses } from "@/features/pull-requests/lib/pull-request-channel-filter";
+import {
+  resolvePullRequestReviewers,
+  resolvePullRequestStatuses,
+} from "@/features/pull-requests/lib/pull-request-channel-filter";
 import { MissingUpdatesButton } from "@/features/updates/components/missing-updates-button";
 import { UpdateFilterPanel } from "@/features/updates/components/update-filter-panel";
 import { useUpdateFilterParams } from "@/features/updates/hooks/use-update-filter-params";
@@ -76,6 +79,7 @@ import { ChatComposer, useChatCanWrite, type ChatComposerHandle } from "./chat-c
 import { ChatConnectionBanner } from "./chat-connection-banner";
 import { ChatMembersPopover } from "./chat-members-popover";
 import { ChatMessageActionsProvider } from "./chat-message-actions";
+import { ChatReadReceiptsProvider } from "./chat-read-receipts";
 import { ChatMessageList, type ChatMessageListHandle } from "./chat-message-list";
 import { ChatPinsPopover } from "./chat-pins-popover";
 import { ChatReactions } from "./chat-reactions";
@@ -567,24 +571,32 @@ function ChatChannel({ orgId }: { orgId: string }) {
                   nothing before the URL is replaced with a readable one.
                 */}
                 {channel ? (
-                  <ChannelMessageList
-                    key={
-                      filter
-                        ? [channel.id, filter.day, filter.authorId, filter.pullRequestStatuses.join(",")].join(":")
-                        : channel.id
-                    }
-                    channelId={channel.id}
-                    listRef={channelListRef}
-                    label={t("logLabelNamed", { name: channel.name })}
-                    filter={filter}
-                    onShowToday={showToday}
-                    jumpTo={listJump}
-                    onJumpConsumed={onJumpConsumed}
-                    newMessageCount={channelNewMessageCount}
-                    onNewestShown={onNewestShown}
-                    renderFooter={renderFooter}
-                    onChannelLost={lostOpenChannel}
-                  />
+                  <ChatReadReceiptsProvider channelId={channel.id} threadId={null}>
+                    <ChannelMessageList
+                      key={
+                        filter
+                          ? [
+                              channel.id,
+                              filter.day,
+                              filter.authorId,
+                              filter.pullRequestStatuses.join(","),
+                              filter.reviewerIds.join(","),
+                            ].join(":")
+                          : channel.id
+                      }
+                      channelId={channel.id}
+                      listRef={channelListRef}
+                      label={t("logLabelNamed", { name: channel.name })}
+                      filter={filter}
+                      onShowToday={showToday}
+                      jumpTo={listJump}
+                      onJumpConsumed={onJumpConsumed}
+                      newMessageCount={channelNewMessageCount}
+                      onNewestShown={onNewestShown}
+                      renderFooter={renderFooter}
+                      onChannelLost={lostOpenChannel}
+                    />
+                  </ChatReadReceiptsProvider>
                 ) : (
                   <div className="flex flex-1 flex-col items-center justify-center">
                     <Loader2 className="text-muted-foreground h-8 w-8 animate-spin" />
@@ -658,7 +670,7 @@ function useUpdateChannelFilter(updatesChannel: boolean, jump: string | null) {
   const person = filters.person || null;
   // A stable object, so the list's query key does not change on every render.
   const filter = useMemo<ChatChannelFilter | null>(
-    () => (updatesChannel ? { day, authorId: person, pullRequestStatuses: [] } : null),
+    () => (updatesChannel ? { day, authorId: person, pullRequestStatuses: [], reviewerIds: [] } : null),
     [updatesChannel, day, person],
   );
 
@@ -681,29 +693,37 @@ function useUpdateChannelFilter(updatesChannel: boolean, jump: string | null) {
 }
 
 /**
- * The status and person filters a jump to `message` must drop for the
- * message to be listed: the statuses when it is no share with one of them,
- * the person when it is another author's. Null when the filters show it.
+ * The status, person and reviewer filters a jump to `message` must drop for
+ * the message to be listed: the statuses when it is no share with one of
+ * them, the person when it is another author's, the reviewers when it is no
+ * share naming any of them. Null when the filters show it.
  */
 function pullRequestFiltersFor(
   message: ChatMessageResponse,
   filter: ChatChannelFilter,
-): { prStatuses?: null; person?: null } | null {
-  const changes: { prStatuses?: null; person?: null } = {};
-  const status = message.pullRequestShare?.status;
-  if (filter.pullRequestStatuses.length > 0 && !(status && filter.pullRequestStatuses.includes(status))) {
+): { prStatuses?: null; person?: null; prReviewers?: null } | null {
+  const changes: { prStatuses?: null; person?: null; prReviewers?: null } = {};
+  const share = message.pullRequestShare;
+  if (filter.pullRequestStatuses.length > 0 && !(share && filter.pullRequestStatuses.includes(share.status))) {
     changes.prStatuses = null;
   }
   if (filter.authorId && filter.authorId !== message.author?.userId) changes.person = null;
-  return changes.prStatuses === undefined && changes.person === undefined ? null : changes;
+  if (
+    filter.reviewerIds.length > 0 &&
+    !share?.reviewers.some((reviewer) => filter.reviewerIds.includes(reviewer.userId))
+  ) {
+    changes.prReviewers = null;
+  }
+  return Object.keys(changes).length === 0 ? null : changes;
 }
 
 /**
- * The statuses and person the pull requests channel is narrowed to, from the
- * URL; null for any other channel and when neither is chosen, so the
- * unfiltered list keeps its key and the server's prefetch. The statuses are
- * resolved as the server page resolves them (known values, enum order), so
- * both build the same query key. A `jump` in the URL (a message link) is held
+ * The statuses, person and reviewers the pull requests channel is narrowed
+ * to, from the URL; null for any other channel and when none is chosen, so
+ * the unfiltered list keeps its key and the server's prefetch. The statuses
+ * and reviewers are resolved as the server page resolves them (statuses:
+ * known values, enum order; reviewers: sorted), so both build the same query
+ * key. A `jump` in the URL (a message link) is held
  * back from the list until the message is read and the filters show it; a
  * filter that hides it is cleared, replacing the URL entry. A message that
  * cannot be read is handed on, and the list reports it.
@@ -712,13 +732,19 @@ function usePullRequestChannelFilter(pullRequestsChannel: boolean, jump: string 
   const [filters, setPullRequestFilters] = usePullRequestChannelFilterParams();
   // A joined string, so the memo below sees an equal choice as unchanged.
   const statusesKey = resolvePullRequestStatuses(filters.prStatuses).join(",");
+  const reviewersKey = resolvePullRequestReviewers(filters.prReviewers).join(",");
   // An empty `person` is no filter, as on the server page.
   const person = filters.person || null;
   // A stable object, so the list's query key does not change on every render.
   const filter = useMemo<ChatChannelFilter | null>(() => {
-    if (!pullRequestsChannel || (!statusesKey && !person)) return null;
-    return { day: null, authorId: person, pullRequestStatuses: resolvePullRequestStatuses(statusesKey) };
-  }, [pullRequestsChannel, statusesKey, person]);
+    if (!pullRequestsChannel || (!statusesKey && !person && !reviewersKey)) return null;
+    return {
+      day: null,
+      authorId: person,
+      pullRequestStatuses: resolvePullRequestStatuses(statusesKey),
+      reviewerIds: resolvePullRequestReviewers(reviewersKey),
+    };
+  }, [pullRequestsChannel, statusesKey, person, reviewersKey]);
 
   const jumpQuery = useChatMessage(filter ? jump : null);
   const jumpMessage = jumpQuery.data;

@@ -434,6 +434,7 @@ function UpdateComposer(props: UpdateComposerProps) {
                 title={t("form.pickerTitle")}
                 description={t("form.pickerDescription")}
                 saveFiltersTooltip={t("form.saveFiltersTooltip")}
+                saveColumnsTooltip={t("form.saveColumnsTooltip")}
               />
             </div>
 

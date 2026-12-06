@@ -74,6 +74,7 @@ import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberStatus;
 import com.korur.oba.shrine.organization.enums.OrganizationStatus;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class DailyUpdateQueryServiceImplUnitTest {
@@ -111,7 +112,7 @@ class DailyUpdateQueryServiceImplUnitTest {
         service = new DailyUpdateQueryServiceImpl(dailyUpdateRepository, validator, mapper, mapperHelper,
                 new DailyUpdateDeadlineResolver(validator, businessCalendar, clock), ticketQueryService,
                 boardMemberQueryService, organizationMemberQueryService, organizationAccessService,
-                appAccessQueryService, businessCalendar);
+                appAccessQueryService, businessCalendar, new SortResolver(new LoggingService()));
 
         user = DailyUpdateMocks.user();
         colleague = DailyUpdateMocks.user();

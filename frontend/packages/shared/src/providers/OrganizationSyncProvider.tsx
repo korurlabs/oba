@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getSession, useSession } from "next-auth/react";
 import { useEffect, useRef } from "react";
 import { invalidateAllOrganizationQueries } from "../hooks/use-invalidate-org-queries";
+import { forgetSessionReadInFlight } from "../libs/auth/client-session";
 
 /**
  * Hook that syncs organization queries when the user switches organizations
@@ -44,6 +45,8 @@ export function useOrganizationSync() {
       if (cookieOrgId !== previousOrgIdRef.current) {
         try {
           await update();
+          // A session read still under way is from before the change: later reads must not share it.
+          forgetSessionReadInFlight();
         } catch (error) {
           // Session will self-correct on the next interaction (the JWT
           // callback refreshes on every session read), so no user-facing

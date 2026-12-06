@@ -104,3 +104,45 @@ func TestClientMarksAFailedRefreshAsAnExpiredSession(t *testing.T) {
 		t.Errorf("err = %q, want %q", err, want)
 	}
 }
+
+// An unsigned client sends no Authorization header at all, keeps the organization header and the
+// 429 retry, and passes every refusal through its refusal function with the status kept.
+func TestUnsignedClientSendsNoCredential(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if _, sent := r.Header["Authorization"]; sent {
+			t.Errorf("Authorization sent: %q", r.Header.Get("Authorization"))
+		}
+		if r.Header.Get("X-Organization-ID") != "org" {
+			t.Errorf("org = %q", r.Header.Get("X-Organization-ID"))
+		}
+		switch {
+		case r.URL.Path == "/refused":
+			w.WriteHeader(http.StatusForbidden)
+		case calls == 1:
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+		default:
+			_, _ = w.Write([]byte(`{"data":1}`))
+		}
+	}))
+	defer srv.Close()
+	var refused []int
+	c := NewUnsigned(srv.URL+"/", "org", &http.Client{}, func(apiErr *APIError) error {
+		refused = append(refused, apiErr.Status)
+		return &APIError{Status: apiErr.Status, Message: "rewritten"}
+	})
+
+	body, err := c.Get("/x")
+	if err != nil || string(body) != `{"data":1}` || calls != 2 {
+		t.Errorf("body %q err %v calls %d", body, err, calls)
+	}
+	_, err = c.Post("/refused", map[string]string{"a": "b"})
+	if err == nil || err.Error() != "rewritten" || ExitCode(err) != 3 {
+		t.Errorf("err = %v, exit %d", err, ExitCode(err))
+	}
+	if len(refused) != 1 || refused[0] != http.StatusForbidden {
+		t.Errorf("refused = %v, want only the 403", refused)
+	}
+}

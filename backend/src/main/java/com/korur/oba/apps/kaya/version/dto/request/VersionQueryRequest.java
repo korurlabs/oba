@@ -1,6 +1,7 @@
 package com.korur.oba.apps.kaya.version.dto.request;
 
 // 1. Framework-level
+import org.springframework.data.domain.Sort;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -12,6 +13,8 @@ import lombok.Setter;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.version.constant.VersionConstant;
+import com.korur.oba.apps.kaya.version.entity.Version;
 import com.korur.oba.dojo.dto.QueryRequest;
 import com.korur.oba.apps.kaya.version.enums.VersionStatus;
 
@@ -31,4 +34,25 @@ public class VersionQueryRequest extends QueryRequest {
 
     @Schema(description = "Only versions in this status", nullable = true, example = "APPROVED")
     private VersionStatus status;
+
+    @Override
+    protected Class<?> getSortEntityClass() {
+        return Version.class;
+    }
+
+    /**
+     * Newest version number first.
+     */
+    @Override
+    protected Sort defaultSort() {
+        return Sort.by(Sort.Direction.DESC, VersionConstant.ATTRIBUTE_NUMBER);
+    }
+
+    /**
+     * The list keeps one fixed order, so every sortBy falls back to defaultSort().
+     */
+    @Override
+    protected String toSortProperty(String requestedSortBy) {
+        return null;
+    }
 }

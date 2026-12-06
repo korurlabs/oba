@@ -31,4 +31,9 @@ public final class PackServiceLogConstant {
     public static final String PACK_UPDATED = "Audit: updated pack {} of organization {}, name {} to {}, description changed {}";
     public static final String PACK_CURRENT_VERSION_SET = "Pack {} of organization {} now delivers version {}";
     public static final String PACK_REQUIRED_SET = "Audit: pack {} of organization {} set required {}";
+    public static final String PACK_PARENT_SET = "Pack {} of organization {} moved from parent {} to {}";
+    public static final String PACK_DELETED_REFUSED = "Refused a change of pack {} of organization {}: the pack is deleted";
+    public static final String DELETING_PACK = "User {} deleting pack {} of organization {}";
+    public static final String PACK_DELETE_REFUSED = "Refused delete of pack {} of organization {}: {} {}";
+    public static final String PACK_DELETED = "Audit: user {} deleted pack {} ({}) of organization {}; its versions stay as history";
 }

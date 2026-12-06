@@ -7,11 +7,19 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/docfile"
 )
 
-// Upload renders the .html file to PDF and replaces the HTML and the PDF of template id with
-// them. The file is read and rendered before the call. Documents already made from the template
-// keep their own files.
+// Upload replaces the files of template id with the .html file: the HTML and the PDF rendered
+// from it, or for a SIGNATURE template the HTML only. The extension is checked first, then the
+// template is read for its type, and the file is read and rendered before the upload. Documents
+// already made from the template keep their own files.
 func Upload(ctx context.Context, c *client.Client, id, file string) (client.DocumentTemplate, error) {
-	files, err := docfile.Load(ctx, file, "a document template")
+	if err := docfile.CheckDocumentFile(file, "a document template"); err != nil {
+		return client.DocumentTemplate{}, err
+	}
+	t, err := c.GetDocumentTemplate(id)
+	if err != nil {
+		return client.DocumentTemplate{}, err
+	}
+	files, err := loadFiles(ctx, t.Type, file)
 	if err != nil {
 		return client.DocumentTemplate{}, err
 	}

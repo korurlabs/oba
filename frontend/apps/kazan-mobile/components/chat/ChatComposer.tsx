@@ -57,6 +57,7 @@ import { ChatEmojiPicker } from "@/components/chat/ChatReactionPicker";
 import { ChatStagedFiles } from "@/components/chat/ChatStagedFiles";
 import { ChatTicketList } from "@/components/chat/ChatTicketList";
 import { ActionSheet, type ActionSheetAction } from "@/components/kazan/ActionSheet";
+import { prepareChatFiles } from "@/components/kazan/imagePrep";
 import { pastedImageFiles, type PastedImageFiles } from "@/components/kazan/pastedImage";
 import { Avatar } from "@/components/ui/avatar";
 import { Icon } from "@/components/ui/icon";
@@ -79,6 +80,7 @@ import {
   type ChatTicketSuggestion,
 } from "@/lib/schemas/chat";
 import { cn } from "@/lib/utils";
+import { useChatPresence } from "@/hooks/queries/chat";
 
 /** What the composer writes besides a new message: a reply, or an edit of an own message. */
 export type ChatComposerMode =
@@ -191,6 +193,7 @@ export function ChatComposer({
   action,
 }: ChatComposerProps) {
   const { t } = useTranslation();
+  const presence = useChatPresence();
   const colors = useThemeColors();
   const inputRef = React.useRef<TextInputInstance>(null);
   const suggestionsRef = React.useRef<ChatSuggestionListHandle>(null);
@@ -198,6 +201,8 @@ export function ChatComposer({
   const [caret, setCaret] = React.useState<number>(initialDraft?.text.length ?? 0);
   const [saving, setSaving] = React.useState<boolean>(false);
   const [files, setFiles] = React.useState<ChatLocalFile[]>([]);
+  // Images being compressed; the message waits for them, so none is sent without its files.
+  const [preparing, setPreparing] = React.useState<number>(0);
   const [attachOpen, setAttachOpen] = React.useState<boolean>(false);
   const [emojiOpen, setEmojiOpen] = React.useState<boolean>(false);
   const [focused, setFocused] = React.useState<boolean>(!!initialDraft);
@@ -338,6 +343,14 @@ export function ChatComposer({
     setCaret(inserted.caret);
   };
 
+  const stagePrepared = (picked: ChatLocalFile[]): void => {
+    if (picked.length === 0) return;
+    setPreparing((count: number) => count + 1);
+    prepareChatFiles(picked)
+      .then((prepared: ChatLocalFile[]) => setFiles((current) => [...current, ...prepared]))
+      .finally(() => setPreparing((count: number) => count - 1));
+  };
+
   const attach = (source: ChatFileSource): void => {
     pickChatFiles(source, remainingFiles)
       .then((result: ChatPickResult) => {
@@ -345,7 +358,7 @@ export function ChatComposer({
           toast.error(t("chatCameraDenied"));
           return;
         }
-        if (result.files.length > 0) setFiles((current) => [...current, ...result.files]);
+        stagePrepared(result.files);
       })
       .catch((error: unknown) => {
         console.warn("[chat] picking files failed", error instanceof Error ? error.message : error);
@@ -387,7 +400,7 @@ export function ChatComposer({
     if (taken.length === 0) return;
     pastedImageFiles(taken)
       .then((result: PastedImageFiles) => {
-        if (result.files.length > 0) setFiles((current) => [...current, ...result.files]);
+        stagePrepared(result.files);
         if (result.failed > 0) toast.error(t("pasteImageFailed"));
       })
       .catch((error: unknown) => {
@@ -458,7 +471,11 @@ export function ChatComposer({
                     {replyingBefore.trim()}
                   </Text>
                 ) : null}
-                <Avatar name={mode.authorName} size="sm" />
+                <Avatar
+                  name={mode.authorName}
+                  size="sm"
+                  online={presence(mode.message.author?.userId)}
+                />
                 <Text
                   variant="footnote"
                   numberOfLines={1}
@@ -598,7 +615,7 @@ export function ChatComposer({
             icon={mode?.type === "edit" ? Check : Send}
             label={t(mode?.type === "edit" ? "chatSave" : "chatSend")}
             variant="filled"
-            disabled={!!problem || !!filesProblem || saving}
+            disabled={!!problem || !!filesProblem || saving || preparing > 0}
             onPress={submit}
           />
         ) : null}

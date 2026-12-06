@@ -25,10 +25,17 @@ import type {
   PlanDetailResponse,
   PlanFeedbackResponse,
   PlanHandoffResponse,
+  PlanKind,
   PlanVersionSummaryResponse,
 } from "../schemas";
 import { KIND_LABELS, REVIEW_BADGES, referenceName } from "./plan-data";
-import { DECISION_LABELS, mayWithdraw, planRefusalText, versionLabel } from "./plan-detail-data";
+import {
+  DECISION_LABELS,
+  agentDecisionNote,
+  mayWithdraw,
+  planRefusalText,
+  versionLabel,
+} from "./plan-detail-data";
 import { PlanDocument } from "./plan-document";
 import { PlanFeedbackForm } from "./plan-feedback-form";
 import { PlanPack } from "./plan-pack";
@@ -55,8 +62,19 @@ function SessionLink({ sessionId }: { sessionId: string }) {
   );
 }
 
-/** Whether feedback has reached a session, and which one. */
-function DeliveryState({ feedback }: { feedback: PlanFeedbackResponse }) {
+/**
+ * Whether feedback has reached a session, and which one. An agent plan's
+ * decision reaches its agent with the run it queues, and its comments stay
+ * in Kaya, so no session receives either.
+ */
+function DeliveryState({ feedback, kind }: { feedback: PlanFeedbackResponse; kind: PlanKind }) {
+  if (kind === "AGENT") {
+    return feedback.decision === "COMMENT" ? null : (
+      <span className="text-muted-foreground text-xs">
+        Sent to the agent with the run it queued
+      </span>
+    );
+  }
   if (feedback.deliveredAt == null) {
     return <span className="text-muted-foreground text-xs">Waiting for the session</span>;
   }
@@ -73,7 +91,15 @@ function DeliveryState({ feedback }: { feedback: PlanFeedbackResponse }) {
   );
 }
 
-function WithdrawButton({ planId, feedback }: { planId: string; feedback: PlanFeedbackResponse }) {
+function WithdrawButton({
+  planId,
+  kind,
+  feedback,
+}: {
+  planId: string;
+  kind: PlanKind;
+  feedback: PlanFeedbackResponse;
+}) {
   const withdraw = useWithdrawFeedback();
   return (
     <ConfirmDialog
@@ -83,14 +109,20 @@ function WithdrawButton({ planId, feedback }: { planId: string; feedback: PlanFe
         </Button>
       }
       title="Withdraw this feedback"
-      description={<p>No session has received it yet. It is removed and Claude never reads it.</p>}
+      description={
+        <p>
+          {kind === "AGENT"
+            ? "It is removed from the plan."
+            : "No session has received it yet. It is removed and Claude never reads it."}
+        </p>
+      }
       confirmLabel="Withdraw"
       destructive
       onConfirm={async () => {
         try {
           await withdraw.mutateAsync({ planId, feedbackId: feedback.id });
         } catch (failure: unknown) {
-          throw new Error(planRefusalText(failure, "withdraw"));
+          throw new Error(planRefusalText(failure, "withdraw", kind));
         }
       }}
     />
@@ -99,6 +131,7 @@ function WithdrawButton({ planId, feedback }: { planId: string; feedback: PlanFe
 
 export type PlanFeedbackListProps = {
   planId: string;
+  kind: PlanKind;
   feedback: readonly PlanFeedbackResponse[];
   /** The version on screen; feedback given on another is marked with its version. */
   shownVersion: number;
@@ -108,6 +141,7 @@ export type PlanFeedbackListProps = {
 /** Every feedback of the plan, newest first, with its delivery and the reviewer's own withdraw. */
 export function PlanFeedbackList({
   planId,
+  kind,
   feedback,
   shownVersion,
   userId,
@@ -126,7 +160,9 @@ export function PlanFeedbackList({
               <Badge variant="muted">on version {item.versionNumber}</Badge>
             )}
             <span className="text-muted-foreground text-xs">{dateTimeText(item.createdAt)}</span>
-            {mayWithdraw(item, userId) && <WithdrawButton planId={planId} feedback={item} />}
+            {mayWithdraw(item, userId, kind) && (
+              <WithdrawButton planId={planId} kind={kind} feedback={item} />
+            )}
           </div>
           {item.lineStart != null && item.lineEnd != null && (
             <p className="text-muted-foreground text-xs">
@@ -141,7 +177,7 @@ export function PlanFeedbackList({
           {item.comment && (
             <p className="text-sm break-words whitespace-pre-wrap">{item.comment}</p>
           )}
-          <DeliveryState feedback={item} />
+          <DeliveryState feedback={item} kind={kind} />
         </li>
       ))}
     </ol>
@@ -248,7 +284,7 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
     return (
       <FileDiff
         file={{
-          path: plan.path ?? "session-plan.md",
+          path: plan.path ?? (plan.kind === "AGENT" ? "agent-plan.md" : "session-plan.md"),
           change: "MODIFIED",
           binary: false,
           unifiedDiff,
@@ -282,6 +318,7 @@ function VersionTabs({ plan, version }: { plan: PlanDetailResponse; version: num
             renderForm={({ range, quote, clear, textareaRef }) => (
               <PlanFeedbackForm
                 planId={plan.id}
+                kind={plan.kind}
                 versionNumber={version}
                 isLatestVersion={isLatest}
                 canApprove={plan.canApprove}
@@ -329,17 +366,27 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
                 <PlanPack pack={plan.pack} spec={plan.kind === "SPEC"} />
               </Meta>
               <Meta label="User">{referenceName(plan.user)}</Meta>
-              <Meta label="Latest session">
-                {session ? (
-                  <>
-                    <SessionLink sessionId={session.sessionId} />
-                    {session.ended ? " (ended)" : " (running)"}
-                  </>
-                ) : (
-                  "Deleted"
-                )}
-              </Meta>
-              <Meta label="Branch">{session?.branch ?? "Unknown"}</Meta>
+              {plan.kind === "AGENT" ? (
+                <Meta label="Ticket">
+                  <code className="font-mono text-xs">
+                    {plan.ticketId?.slice(0, 8) ?? "Unknown"}
+                  </code>
+                </Meta>
+              ) : (
+                <>
+                  <Meta label="Latest session">
+                    {session ? (
+                      <>
+                        <SessionLink sessionId={session.sessionId} />
+                        {session.ended ? " (ended)" : " (running)"}
+                      </>
+                    ) : (
+                      "Deleted"
+                    )}
+                  </Meta>
+                  <Meta label="Branch">{session?.branch ?? "Unknown"}</Meta>
+                </>
+              )}
               <Meta label="Updated">{dateTimeText(plan.lastChangedAt)}</Meta>
             </dl>
           </div>
@@ -376,8 +423,12 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
 
       <section className="flex flex-col gap-3" aria-labelledby="feedback-title">
         <h2 id="feedback-title">Feedback</h2>
+        {agentDecisionNote(plan) !== null && (
+          <p className="text-muted-foreground text-sm">{agentDecisionNote(plan)}</p>
+        )}
         <PlanFeedbackForm
           planId={plan.id}
+          kind={plan.kind}
           versionNumber={version}
           isLatestVersion={version === plan.latestVersionNumber}
           canApprove={plan.canApprove}
@@ -385,6 +436,7 @@ function PlanView({ plan }: { plan: PlanDetailResponse }) {
         />
         <PlanFeedbackList
           planId={plan.id}
+          kind={plan.kind}
           feedback={plan.feedback}
           shownVersion={version}
           userId={identity.me.id}

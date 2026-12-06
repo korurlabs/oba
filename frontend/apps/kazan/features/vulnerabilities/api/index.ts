@@ -28,11 +28,6 @@ export async function listVulnerabilities(params: VulnerabilityListParams) {
   return res.data;
 }
 
-export async function getVulnerabilityByKey(key: string) {
-  const res = await api.get<ApiResponse<Vulnerability>>(API_ROUTES.vulnerabilities.byKey(key));
-  return res.data;
-}
-
 export async function createVulnerability(data: VulnerabilityRequest) {
   const res = await api.post<ApiResponse<Vulnerability>>(API_ROUTES.vulnerabilities.list, data);
   return res.data;

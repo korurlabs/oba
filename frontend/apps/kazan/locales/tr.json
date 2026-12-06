@@ -187,6 +187,7 @@
     "typeField": "Tür",
     "priorityField": "Öncelik",
     "assigneeField": "Atanan",
+    "agentRunsInKaya": "Kaya'da ajan çalıştırmaları",
     "statusField": "Durum",
     "placementField": "Konum",
     "backlogStatusHint": "Backlog'daki biletler her zaman Yapılacak durumundadır.",
@@ -335,7 +336,9 @@
       "inBacklog": "Backlog'da",
       "labels": "Etiketler",
       "project": "Proje",
-      "progress": "İlerleme"
+      "progress": "İlerleme",
+      "weight": "Ağırlık",
+      "createdBy": "Oluşturan"
     },
     "bulkMove": {
       "title": "Seçili Biletleri Taşı",
@@ -1006,6 +1009,10 @@
       "noAccess": "Kazan erişimi yok",
       "noAccessHint": "Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir.",
       "refused": "Bu üyenin Kazan erişimi yok. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
+    },
+    "presence": {
+      "online": "Çevrimiçi",
+      "offline": "Çevrimdışı"
     }
   },
   "sidebar": {
@@ -1025,7 +1032,7 @@
     "disasterDrills": "Afet Tatbikatları",
     "backupRuns": "Yedekleme Çalıştırmaları",
     "chaosEngineering": "Kaos Mühendisliği",
-    "cyberscore": "Cyberscore",
+    "compliance": "Uyum Puanı",
     "chats": "Sohbetler",
     "dailyUpdates": "Güncellemeler",
     "pullRequests": "Pull Requests",
@@ -1308,7 +1315,7 @@
       "pickerTitle": "Biletler",
       "pickerDescription": "Güncellemen için biletleri işaretle. Liste kayıtlı filtrelerinle, kayıtlı filtre yoksa kendi biletlerinle başlar; her filtre değiştirilebilir.",
       "saveFiltersTooltip": "Bu filtreleri güncelleme bilet listesi için kaydet",
-      "progressColumn": "İlerleme",
+      "saveColumnsTooltip": "Bu sütunları güncelleme bilet listesi için kaydet",
       "ticketsLoadError": "Biletler yüklenemedi.",
       "selectedTitle": "Seçilen biletler",
       "selectedCount": "{count} / {max}",
@@ -1528,9 +1535,106 @@
   },
   "backupRuns": {
     "title": "Yedekleme Çalıştırmaları",
-    "description": "Sistemlerinizin her yedeklemesi; zamanı, boyutu ve başarılı olup olmadığıyla.",
-    "emptyTitle": "Henüz yedekleme çalıştırması yok",
-    "emptyDescription": "Takip ettiğiniz yedekleme çalıştırmaları burada görünecek."
+    "description": "Azure PostgreSQL sunucularınızın yedekleri: güncel olup olmadıkları ve Azure'un aldığı her yedek.",
+    "noAccess": {
+      "title": "Yedeklere erişim yok",
+      "description": "{organization} kuruluşunun misafirleri yedekleri göremez. Bir sahip veya yöneticiden üye rolü isteyin."
+    },
+    "statuses": {
+      "PENDING": "Bekliyor",
+      "HEALTHY": "Sağlıklı",
+      "STALE": "Eskimiş",
+      "FAILING": "Başarısız"
+    },
+    "kinds": {
+      "FULL": "Tam",
+      "ON_DEMAND": "İsteğe bağlı",
+      "OTHER": "Diğer"
+    },
+    "sources": {
+      "title": "Kaynaklar",
+      "columns": {
+        "name": "Ad",
+        "status": "Durum",
+        "lastBackup": "Son yedek",
+        "earliestRestore": "En erken geri yükleme noktası",
+        "retention": "Saklama süresi",
+        "geoRedundant": "Coğrafi yedekli",
+        "lastSynced": "Son eşitleme",
+        "actions": "İşlemler"
+      },
+      "never": "Hiç",
+      "retentionDays": "{count, plural, one {# gün} other {# gün}}",
+      "yes": "Evet",
+      "no": "Hayır",
+      "sync": "Şimdi eşitle",
+      "delete": "Sil",
+      "deleteTitle": "Yedekleme kaynağı silinsin mi?",
+      "deleteConfirm": "\"{name}\" ve onun için kaydedilen yedekleme çalıştırmaları Kazan'dan kaldırılacak. Azure'daki yedeklere dokunulmaz.",
+      "emptyTitle": "Henüz yedekleme kaynağı yok",
+      "emptyAdmin": "Yedeklerinin güncel olup olmadığını görmek için bir Azure PostgreSQL sunucusu ekleyin.",
+      "emptyMember": "Kazan'ın yedeklerini takip ettiği sunucuları kuruluşunuzun bir sahibi veya yöneticisi ekleyebilir."
+    },
+    "runs": {
+      "title": "Çalıştırmalar",
+      "columns": {
+        "completedAt": "Tamamlanma",
+        "source": "Kaynak",
+        "kind": "Tür",
+        "name": "Yedek adı"
+      },
+      "unknownSource": "Kaldırılmış kaynak",
+      "emptyTitle": "Henüz yedekleme çalıştırması yok",
+      "emptyDescription": "Bir kaynak eşitlendikten sonra yedekler burada görünür.",
+      "emptyFiltered": "Bu filtrelere uyan yedekleme çalıştırması yok",
+      "clearFilters": "Filtreleri temizle",
+      "filterSource": "Kaynağa göre filtrele",
+      "filterKind": "Türe göre filtrele",
+      "allSources": "Tüm kaynaklar",
+      "allKinds": "Tüm türler"
+    },
+    "add": {
+      "open": "Kaynak ekle",
+      "title": "Yedekleme kaynağı ekle",
+      "description": "Bir Azure Database for PostgreSQL esnek sunucusunun yedeklerini takip edin.",
+      "connection": "Azure bağlantısı",
+      "resourceId": "Kaynak kimliği",
+      "resourceIdHint": "Azure portalında sunucuyu açın ve Kaynak Kimliği'ni Özellikler sayfasından ya da Genel Bakış sayfasındaki \"JSON Görünümü\"nden kopyalayın.",
+      "name": "Görünen ad",
+      "nameHint": "İsteğe bağlı. Boş bırakılırsa sunucunun adı kullanılır.",
+      "submit": "Kaynak ekle",
+      "submitting": "Ekleniyor…",
+      "noConnection": "Henüz bağlı bir Azure bağlantısı yok. Önce bir sahip veya yönetici Ulak'ta bağlantı kurmalı.",
+      "openAzureConnections": "Azure bağlantılarını aç",
+      "subscriptionNotListed": "\"{connection}\" son kontrolünde bu aboneliği listelemedi. Kazan sunucuyu okuyamayabilir."
+    },
+    "errors": {
+      "connectionRequired": "Bir Azure bağlantısı seçin.",
+      "resourceIdRequired": "Sunucunun kaynak kimliğini girin.",
+      "resourceIdFormat": "Bu bir PostgreSQL esnek sunucusunun kaynak kimliği değil. Kaynak kimliği /subscriptions/…/resourceGroups/…/providers/Microsoft.DBforPostgreSQL/flexibleServers/… biçimindedir.",
+      "nameTooLong": "Ad çok uzun.",
+      "notAllowed": "Yedekleme kaynaklarını yalnızca kuruluşun bir sahibi veya yöneticisi değiştirebilir.",
+      "connectionNotFound": "Bu Azure bağlantısı artık yok.",
+      "connectionNotConnected": "Bu Azure bağlantısı bağlı değil. Önce Ulak'ta doğrulayın.",
+      "azureRefused": "Azure bağlantının kimliğini reddetti. Abonelikte Okuyucu rolüne sahip olduğunu kontrol edin.",
+      "tokenRefused": "Entra ID bağlantının oturum açmasını reddetti. Federe kimlik bilgisini kontrol edin.",
+      "azureUnreachable": "Azure'a ulaşılamadı ya da okunamayan bir yanıt verdi. Daha sonra tekrar deneyin.",
+      "azureRateLimited": "Azure istekleri sınırlıyor. Bir dakika bekleyip tekrar deneyin.",
+      "duplicate": "Kuruluşunuz bu sunucunun yedeklerini zaten takip ediyor.",
+      "invalidResourceId": "Bir Azure Database for PostgreSQL esnek sunucusunun kaynak kimliğini girin.",
+      "sourceNotFound": "Bu yedekleme kaynağı artık yok.",
+      "subscriptionNotListed": "Azure bağlantısı bu sunucunun aboneliğini okuyamıyor. Kimliğine orada Okuyucu rolü verin ve bağlantıyı Ulak'ta doğrulayın.",
+      "nameDuplicate": "Başka bir yedekleme kaynağı zaten bu adı kullanıyor.",
+      "serverNotFound": "Azure'da böyle bir PostgreSQL sunucusu yok ya da bağlantı onu göremiyor."
+    },
+    "toast": {
+      "created": "\"{name}\" eklendi",
+      "synced": "\"{name}\" eşitlendi: {status}",
+      "syncError": "Yedekleme kaynağı eşitlenemedi",
+      "deleted": "Yedekleme kaynağı silindi",
+      "deleteError": "Yedekleme kaynağı silinemedi",
+      "saveError": "Yedekleme kaynağı eklenemedi"
+    }
   },
   "chaosEngineering": {
     "title": "Kaos Mühendisliği",
@@ -1538,24 +1642,24 @@
     "emptyTitle": "Henüz kaos deneyi yok",
     "emptyDescription": "Kaos deneyleri ve sonuçları burada görünecek."
   },
-  "cyberscore": {
-    "title": "Cyberscore",
+  "compliance": {
+    "title": "Uyum Puanı",
     "description": "Sistemlerinizin ve uygulamalarınızın durumundan oluşan güvenlik duruşu puanınız.",
-    "emptyTitle": "Henüz cyberscore yok",
-    "emptyDescription": "Kontroller ekleyip sonuçlarını kaydettiğinizde cyberscore'unuz ve değişimi burada görünecek.",
-    "loadError": "Cyberscore yüklenemedi.",
+    "emptyTitle": "Henüz uyum puanı yok",
+    "emptyDescription": "Kontroller ekleyip sonuçlarını kaydettiğinizde uyum puanınız ve değişimi burada görünecek.",
+    "loadError": "Uyum puanı yüklenemedi.",
     "noAccess": {
-      "title": "Cyberscore kuruluş üyeleri içindir",
-      "description": "{organization} kuruluşunda misafirsiniz ve misafirler cyberscore'u göremez. Kuruluşun sahibi veya yöneticisi sizi Ulak'tan üye yapabilir."
+      "title": "Uyum puanı kuruluş üyeleri içindir",
+      "description": "{organization} kuruluşunda misafirsiniz ve misafirler uyum puanını göremez. Kuruluşun sahibi veya yöneticisi sizi Ulak'tan üye yapabilir."
     },
-    "viewChecks": "Tüm kontrolleri görüntüle",
+    "viewControls": "Tüm kontrolleri görüntüle",
     "gauge": {
       "title": "Güncel puan",
       "description": "Puana sayılan sonucu olan tüm kontroller üzerinden ağırlıklı olarak hesaplanır.",
-      "ariaLabel": "Güncel cyberscore yüzde {score}, {level}",
+      "ariaLabel": "Güncel uyum puanı yüzde {score}, {level}",
       "lastCalculated": "Son hesaplama {date}",
       "notCalculated": "Henüz hesaplanmadı",
-      "scorableChecks": "{count, plural, other {Puana sayılan # kontrol}}"
+      "scorableControls": "{count, plural, other {Puana sayılan # kontrol}}"
     },
     "breakdown": {
       "title": "Kategoriye göre puan",
@@ -1565,9 +1669,9 @@
     },
     "trend": {
       "title": "30 günlük eğilim",
-      "description": "Cyberscore'unuzun son 30 gündeki değişimi.",
-      "seriesLabel": "Cyberscore",
-      "tableCaption": "Günlük cyberscore",
+      "description": "Uyum puanınızın son 30 gündeki değişimi.",
+      "seriesLabel": "Uyum Puanı",
+      "tableCaption": "Günlük uyum puanı",
       "date": "Tarih",
       "score": "Puan",
       "level": "Risk düzeyi",
@@ -1608,21 +1712,23 @@
       "DONE": "Tamamlandı",
       "NOT_APPLICABLE": "Uygulanamaz"
     },
-    "checks": {
+    "controls": {
       "title": "Kontroller",
-      "description": "Cyberscore'unuzu oluşturan kontroller, ağırlıkları ve güncel sonuçlarıyla.",
-      "back": "Cyberscore'a dön",
+      "description": "Uyum puanınızı oluşturan kontroller, ağırlıkları ve güncel sonuçlarıyla.",
+      "back": "Uyum Puanı'na dön",
       "empty": "Henüz kontrol yok",
       "emptyFiltered": "Bu filtrelere uyan kontrol yok",
-      "emptyDescription": "Cyberscore'unuzu oluşturmaya başlamak için bir kontrol ekleyin.",
+      "emptyDescription": "Uyum puanınızı oluşturmaya başlamak için bir kontrol ekleyin.",
       "readOnly": "Kontrolleri yalnızca organizasyon yöneticileri değiştirebilir.",
       "add": "Kontrol ekle",
       "edit": "Kontrolü düzenle",
+      "editTitle": "{key} düzenle",
       "delete": "Sil",
       "showText": "Tam metni göster",
       "deleteTitle": "Kontrol silinsin mi?",
-      "deleteConfirm": "{name} silinecek ve cyberscore yeniden hesaplanacak.",
+      "deleteConfirm": "{name} silinecek ve uyum puanı yeniden hesaplanacak.",
       "columns": {
+        "key": "Anahtar",
         "name": "Kontrol",
         "category": "Kategori",
         "weight": "Ağırlık",
@@ -1647,8 +1753,6 @@
         "expectedHint": "Başarılı bir kontrolün nasıl göründüğü.",
         "weight": "Ağırlık",
         "weightHint": "1 ile 100 arası. Ağırlığı yüksek kontrol puana daha çok etki eder.",
-        "sortOrder": "Sıra",
-        "sortOrderHint": "0 ile 9999 arası. Kategori içinde küçük sayılar önce gelir.",
         "category": "Kategori",
         "categoryPlaceholder": "Bir kategori seçin",
         "outcome": "Sonuç",
@@ -1664,7 +1768,6 @@
       "expectedRequired": "Beklenen durumu girin.",
       "expectedTooLong": "En fazla 5000 karakter kullanın.",
       "weightRange": "1 ile 100 arasında bir tam sayı girin.",
-      "sortOrderRange": "0 ile 9999 arasında bir tam sayı girin.",
       "duplicateName": "Bu organizasyonda bu adla bir kontrol zaten var.",
       "notFound": "Bu kontrol artık yok.",
       "notAllowed": "Kontrolleri yalnızca organizasyon yöneticileri değiştirebilir.",
@@ -1732,7 +1835,8 @@
       "notSent": "Gönderilmedi",
       "tooFast": "Çok hızlı mesaj gönderiyorsunuz. Biraz bekleyip tekrar deneyin.",
       "retry": "Tekrar dene",
-      "discard": "Sil"
+      "discard": "Sil",
+      "forwarded": "İletildi"
     },
     "reply": {
       "deleted": "Asıl mesaj silindi",
@@ -1987,7 +2091,8 @@
       "copyLink": "Mesaj bağlantısını kopyala",
       "edit": "Mesajı düzenle",
       "delete": "Mesajı sil",
-      "sheetTitle": "Mesaj işlemleri"
+      "sheetTitle": "Mesaj işlemleri",
+      "forward": "İlet"
     },
     "deleteMessage": {
       "title": "Mesajı sil",
@@ -2159,6 +2264,138 @@
         "notAllowed": "Bunu yalnızca kuruluşun bir sahibi veya yöneticisi yapabilir.",
         "noKazanAccess": "Eklediğiniz herkesin Kazan erişimi olmalıdır. Kuruluşun sahibi veya yöneticisi Kazan erişimini Ulak'tan verebilir."
       }
+    },
+    "forward": {
+      "title": "Mesajı ilet",
+      "description": "En fazla {max} sohbete bir kopya gönder. Gönderen olarak sen görünürsün ve nereden geldiği yazmaz.",
+      "search": "Sohbet ara",
+      "loading": "Sohbetler yükleniyor…",
+      "empty": "Eşleşen sohbet yok.",
+      "listLabel": "Sohbetler",
+      "selected": "{max} sohbetten {count} seçildi",
+      "send": "İlet",
+      "sent": "{count, plural, one {# sohbete iletildi} other {# sohbete iletildi}}"
+    },
+    "system": {
+      "you": "seni",
+      "groupCreated": "{actor} grubu oluşturdu",
+      "groupCreatedByMe": "Grubu oluşturdun",
+      "membersAdded": "{actor}, {names} kişisini ekledi",
+      "membersAddedByMe": "{names} kişisini ekledin",
+      "memberRemoved": "{actor}, {names} kişisini çıkardı",
+      "memberRemovedByMe": "{names} kişisini çıkardın",
+      "memberLeft": "{actor} gruptan ayrıldı",
+      "meLeft": "Gruptan ayrıldın",
+      "groupRenamed": "{actor} grubun adını “{name}” olarak değiştirdi",
+      "groupRenamedByMe": "Grubun adını “{name}” olarak değiştirdin",
+      "groupNameRemoved": "{actor} grubun adını kaldırdı",
+      "groupNameRemovedByMe": "Grubun adını kaldırdın",
+      "ownerChanged": "Grubun sahibi artık {names}",
+      "meOwner": "Grubun sahibi artık sensin"
+    },
+    "direct": {
+      "bubble": "Mesajlar",
+      "bubbleUnread": "{count, plural, one {Mesajlar, # okunmamış} other {Mesajlar, # okunmamış}}",
+      "bubbleHint": "Mesajlar. Taşımak için sürükle; Alt ve ok tuşlarıyla da taşınır.",
+      "panelLabel": "Direkt mesajlar",
+      "title": "Mesajlar",
+      "back": "Geri",
+      "close": "Kapat",
+      "newMessage": "Yeni mesaj",
+      "search": "Kişi veya mesaj ara",
+      "listLabel": "Sohbetler",
+      "loading": "Yükleniyor…",
+      "loadError": "Mesajlar yüklenemedi.",
+      "retry": "Tekrar dene",
+      "emptyTitle": "Henüz mesaj yok",
+      "emptyDescription": "Bir ekip arkadaşına yaz ya da bir grup başlat.",
+      "noMatch": "Eşleşen sohbet yok.",
+      "noMessagesYet": "Henüz mesaj yok",
+      "attachment": "Bir ek gönderdi",
+      "previewMine": "Sen: {text}",
+      "previewFrom": "{name}: {text}",
+      "rowUnread": "{title}, {count, plural, one {# okunmamış mesaj} other {# okunmamış mesaj}}",
+      "unknownMember": "bilinmeyen üye",
+      "titleMore": "{names} +{count}",
+      "emptyGroup": "Boş grup",
+      "gone": "Bu sohbet artık yok.",
+      "backToInbox": "Mesajlara dön",
+      "memberCount": "{count, plural, one {# üye} other {# üye}}",
+      "info": "Grup bilgisi",
+      "logLabel": "{title} ile mesajlar",
+      "sayHi": "{name} kişisine merhaba de.",
+      "composerPlaceholder": "{name} kişisine yaz",
+      "addPeople": "Kişi ekle",
+      "add": "Ekle",
+      "createGroup": "Grup oluştur",
+      "startChat": "Sohbet et",
+      "peopleSearch": "Kişi ara",
+      "pickerHint": "Direkt mesaj için bir kişi, grup için daha fazla kişi seç.",
+      "peopleLabel": "Kişiler",
+      "noPeople": "Eşleşen kimse yok.",
+      "cannotMessage": "Mesaj gönderilemez",
+      "groupNamePlaceholder": "Grup adı (isteğe bağlı)",
+      "groupName": "Grup adı",
+      "groupFull": "Bir grupta en fazla {max} kişi olur.",
+      "selected": "{count, plural, =0 {Kimse seçilmedi} one {# kişi seçildi} other {# kişi seçildi}}",
+      "added": "{count, plural, one {# kişi eklendi} other {# kişi eklendi}}",
+      "saveName": "Adı kaydet",
+      "rename": "Grubu yeniden adlandır",
+      "memberCountOf": "{max} kişiden {count}",
+      "members": "Üyeler",
+      "me": "{name} (sen)",
+      "owner": "Sahibi",
+      "remove": "{name} kişisini çıkar",
+      "leave": "Gruptan ayrıl",
+      "delete": "Grubu sil",
+      "removeTitle": "{name} çıkarılsın mı?",
+      "deleteTitle": "Bu grup silinsin mi?",
+      "leaveTitle": "Bu gruptan ayrılmak istiyor musun?",
+      "removeBody": "{name} bu grubu ve mesajlarını artık görmeyecek.",
+      "deleteBody": "Grup ve mesajları herkes için kaldırılır.",
+      "leaveOwnerBody": "Mesajlarını artık görmeyeceksin. Grupta en uzun süredir bulunan üye grubun sahibi olur.",
+      "leaveBody": "Mesajlarını artık görmeyeceksin.",
+      "cancel": "Vazgeç",
+      "removeConfirm": "Çıkar",
+      "removed": "{name} çıkarıldı",
+      "left": "Gruptan ayrıldın",
+      "deleted": "Grup silindi",
+      "start": "Sohbetin başlangıcı",
+      "composerPlaceholderGroup": "{name} grubuna yaz",
+      "pin": "Üst çubuğa sabitle",
+      "unpin": "Üst çubuktan kaldır",
+      "sectionConversations": "Sohbetler",
+      "sectionPeople": "Kişiler",
+      "sectionMessages": "Mesajlar",
+      "searching": "Aranıyor…",
+      "searchError": "Mesajlarda arama yapılamadı.",
+      "noMessageMatch": "Eşleşen mesaj yok.",
+      "messagePerson": "{name} kişisine mesaj gönder",
+      "openMessage": "{title} içindeki mesajı aç",
+      "you": "Sen"
+    },
+    "userCard": {
+      "unknown": "Bilinmeyen üye",
+      "you": "{name} (sen)",
+      "online": "Çevrimiçi",
+      "offline": "Çevrimdışı",
+      "formerMember": "Artık üye değil",
+      "message": "{name} kişisine mesaj gönder",
+      "quickMessage": "Hızlı mesaj gönder",
+      "send": "Gönder",
+      "role": {
+        "OWNER": "Sahip",
+        "ADMIN": "Yönetici",
+        "MEMBER": "Üye",
+        "GUEST": "Misafir"
+      }
+    },
+    "receipts": {
+      "sent": "Gönderildi",
+      "readBy": "{total} kişiden {read} kişi okudu",
+      "readByAll": "Herkes okudu",
+      "readHeading": "Okuyanlar",
+      "notReadYet": "Henüz okumayanlar"
     }
   },
   "pullRequests": {
@@ -2179,8 +2416,10 @@
     },
     "filters": {
       "status": "Durum",
+      "reviewer": "İnceleyen",
+      "reviewersUnavailable": "Üyeler yüklenemedi.",
       "empty": "Bu filtrelere uyan pull request yok.",
-      "emptyDescription": "Filtrelerden başka durumlar veya başka bir kişi seçin."
+      "emptyDescription": "Filtrelerden başka durumlar, başka bir kişi veya başka inceleyenler seçin."
     },
     "states": {
       "OPEN": "Açık",
@@ -2251,6 +2490,7 @@
       "relatedTicketsPickerTitle": "Biletler",
       "relatedTicketsPickerDescription": "Bu pull request'in ilgili olduğu biletleri işaretleyin. Liste kayıtlı filtrelerinizle, kayıtlı filtre yoksa kendi biletlerinizle başlar; her filtre değiştirilebilir.",
       "relatedTicketsSaveFilters": "Bu filtreleri pull request bilet listesi için kaydet",
+      "relatedTicketsSaveColumns": "Bu sütunları pull request bilet listesi için kaydet",
       "relatedTicketsEmpty": "Henüz ilgili bilet yok. Listeden bilet işaretleyin.",
       "relatedTicketNoAccessHint": "Artık bu biletin panosunun üyesi değilsiniz ya da bilet silindi. Kayıtlı anahtarını ve başlığını korur; kaldırabilirsiniz.",
       "loadError": "Paylaşım yüklenemedi.",

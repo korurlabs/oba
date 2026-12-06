@@ -29,6 +29,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.connect.azure.service.BlobUrlRewriterMapper;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.document.dto.request.template.DocumentTemplateQueryRequest;
 import com.korur.oba.shrine.document.dto.response.template.DocumentTemplateDetailResponse;
@@ -36,12 +37,15 @@ import com.korur.oba.shrine.document.dto.response.template.DocumentTemplateListR
 import com.korur.oba.shrine.document.entity.template.DocumentTemplate;
 import com.korur.oba.shrine.document.enums.common.DocumentLanguage;
 import com.korur.oba.shrine.document.enums.common.DocumentType;
+import com.korur.oba.shrine.document.exception.ExceptionDomainDocumentError;
+import com.korur.oba.shrine.document.helper.common.DocumentFileStorage;
 import com.korur.oba.shrine.document.mapper.template.DocumentTemplateMapperImpl;
 import com.korur.oba.shrine.document.repository.template.DocumentTemplateRepository;
 import com.korur.oba.shrine.document.validator.template.DocumentTemplateValidator;
 import com.korur.oba.shrine.legalentity.dto.response.LegalEntityListResponse;
 import com.korur.oba.shrine.legalentity.entity.LegalEntity;
 import com.korur.oba.shrine.legalentity.service.LegalEntityQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class DocumentTemplateQueryServiceImplUnitTest {
@@ -58,6 +62,9 @@ class DocumentTemplateQueryServiceImplUnitTest {
     private LegalEntityQueryService legalEntityQueryService;
 
     @Mock
+    private DocumentFileStorage documentFileStorage;
+
+    @Mock
     private LoggingService loggingService;
 
     private DocumentTemplateQueryServiceImpl service;
@@ -66,8 +73,8 @@ class DocumentTemplateQueryServiceImplUnitTest {
     void setUp() {
         service = new DocumentTemplateQueryServiceImpl(documentTemplateRepository,
                 new DocumentTemplateMapperImpl(blobUrlRewriterMapper),
-                new DocumentTemplateValidator(documentTemplateRepository, loggingService), legalEntityQueryService,
-                loggingService);
+                new DocumentTemplateValidator(documentTemplateRepository, loggingService), documentFileStorage,
+                legalEntityQueryService, loggingService, new SortResolver(new LoggingService()));
     }
 
     @Test
@@ -203,5 +210,40 @@ class DocumentTemplateQueryServiceImplUnitTest {
 
         // Act and assert
         assertThat(service.getEntity(organizationId, templateId)).isSameAs(template);
+    }
+
+    @Test
+    void getSignatureHtml_readySignature_returnsTheStoredHtml() {
+        // Arrange
+        UUID templateId = UUID.randomUUID();
+        DocumentTemplate template = DocumentTemplate.builder().id(templateId).type(DocumentType.SIGNATURE)
+                .language(DocumentLanguage.NL).htmlBlobUrl("https://blob/signature.html").build();
+        when(documentTemplateRepository.findByIdAndOrganizationId(templateId, organizationId))
+                .thenReturn(Optional.of(template));
+        when(documentFileStorage.readHtml("https://blob/signature.html")).thenReturn("<table id=\"signature\"></table>");
+
+        // Act
+        String html = service.getSignatureHtml(organizationId, templateId);
+
+        // Assert
+        assertThat(html).isEqualTo("<table id=\"signature\"></table>");
+    }
+
+    @Test
+    void getSignatureHtml_templateOfAnotherType_throwsNotUsableAndReadsNoBlob() {
+        // Arrange
+        UUID templateId = UUID.randomUUID();
+        DocumentTemplate template = DocumentTemplate.builder().id(templateId).type(DocumentType.NDA)
+                .language(DocumentLanguage.NL).htmlBlobUrl("https://blob/nda.html").pdfBlobUrl("https://blob/nda.pdf")
+                .build();
+        when(documentTemplateRepository.findByIdAndOrganizationId(templateId, organizationId))
+                .thenReturn(Optional.of(template));
+
+        // Act and assert
+        assertThatThrownBy(() -> service.getSignatureHtml(organizationId, templateId))
+                .isInstanceOfSatisfying(ValidationException.class, (ValidationException exception) ->
+                        assertThat(exception.getErrorCode())
+                                .isEqualTo(ExceptionDomainDocumentError.VAL_DOCUMENT_NOT_USABLE.getCode()));
+        verifyNoInteractions(documentFileStorage);
     }
 }

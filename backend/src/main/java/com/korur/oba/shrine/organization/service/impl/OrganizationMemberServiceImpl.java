@@ -90,6 +90,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
         agentValidator.ensureTargetIsNotAgent(member.getUser(), AgentConstant.ACTION_MEMBER_REMOVE);
         OrganizationMember actorMember = organizationValidator.ensureMemberExists(organizationId, actor.getId());
         organizationValidator.ensureAdminCannotModifyOwner(actorMember.getRole(), member);
+        organizationValidator.ensureNotLastOwner(organizationId, member);
 
         Map<String, Object> oldValues = Map.of(
                 "role", member.getRole().name(),
@@ -175,6 +176,7 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
 
         if (newStatus == OrganizationMemberStatus.DISABLED) {
             organizationValidator.ensureMemberIsActive(member);
+            organizationValidator.ensureNotLastOwner(organizationId, member);
 
             member.setStatus(OrganizationMemberStatus.DISABLED);
             organizationMemberRepository.save(member);
@@ -251,13 +253,18 @@ public class OrganizationMemberServiceImpl implements OrganizationMemberService 
     @Transactional
     public OrganizationMemberResponse changeMemberRole(User user, UUID organizationId, UUID userId,
             OrganizationMemberRoleUpdateRequest request) {
-        organizationValidator.ensureRoleIsNotOwner(request.role());
         organizationValidator.ensureNotSelfRoleUpdate(user.getId(), userId);
 
         OrganizationMember member = organizationValidator.ensureMemberExists(organizationId, userId);
         agentValidator.ensureTargetIsNotAgent(member.getUser(), AgentConstant.ACTION_MEMBER_ROLE);
         OrganizationMember actorMember = organizationValidator.ensureMemberExists(organizationId, user.getId());
+        // Only an owner changes an owner's role or grants the OWNER role.
         organizationValidator.ensureAdminCannotModifyOwner(actorMember.getRole(), member);
+        organizationValidator.ensureOnlyOwnerGrantsOwner(actorMember.getRole(), request.role());
+        // A demotion of an owner leaves at least one other active owner.
+        if (request.role() != OrganizationMemberRole.OWNER) {
+            organizationValidator.ensureNotLastOwner(organizationId, member);
+        }
 
         Map<App, Set<UUID>> holdersBefore = appAccessQueryService.findAppHolders(
                 organizationId, EnumSet.allOf(App.class), Set.of(userId));

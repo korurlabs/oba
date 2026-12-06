@@ -53,6 +53,7 @@ import com.korur.oba.apps.kazan.ticket.dto.request.TicketQueryRequest;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.enums.TicketStatus;
 import com.korur.oba.apps.kazan.ticket.enums.TicketType;
+import com.korur.oba.apps.kazan.ticket.helper.AgentTicketChangePublisher;
 import com.korur.oba.apps.kazan.ticket.helper.TicketHelper;
 import com.korur.oba.apps.kazan.ticket.helper.TicketStatusNormalizer;
 import com.korur.oba.apps.kazan.ticket.helper.TicketTypeNormalizer;
@@ -652,6 +653,7 @@ class TicketListRootsRepositoryIT extends ObaIntegrationTest {
             LoggingService loggingService = new LoggingService();
             TicketHelper ticketHelper = new TicketHelper(
                     ticketRepository,
+                    mock(AgentTicketChangePublisher.class),
                     mock(BoardRepository.class),
                     mock(CommentRepository.class),
                     mock(TicketAssigneeRepository.class),

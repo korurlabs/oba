@@ -50,7 +50,7 @@ public class PackQueryServiceImpl implements PackQueryService {
     @Override
     public List<PackResponse> getPacks(UUID organizationId) {
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.LISTING_PACKS, organizationId);
-        return packMapper.toResponses(packRepository.findByOrganizationIdOrderByNameAsc(organizationId));
+        return packMapper.toResponses(packRepository.findByOrganizationIdAndDeletedAtIsNullOrderByNameAsc(organizationId));
     }
 
     @Override
@@ -62,6 +62,18 @@ public class PackQueryServiceImpl implements PackQueryService {
             return new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
                     Map.of(PackConstant.FIELD_PACK_ID, packId.toString()));
         });
+    }
+
+    @Override
+    public Pack getLiveEntityById(UUID organizationId, UUID packId) {
+        Pack pack = getEntityById(organizationId, packId);
+        if (pack.getDeletedAt() != null) {
+            // Kept only as history, so a change that names it answers the same 404 as an unknown id.
+            loggingService.warn(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_DELETED_REFUSED, packId, organizationId);
+            throw new NotFoundException(ExceptionDomainKayaError.NOT_VERSIONED_RESOURCE_FOUND,
+                    Map.of(PackConstant.FIELD_PACK_ID, packId.toString()));
+        }
+        return pack;
     }
 
     @Override
@@ -92,7 +104,7 @@ public class PackQueryServiceImpl implements PackQueryService {
                     ? packRepository.findByIdAndOrganizationId(parentId, organizationId)
                     : Optional.empty();
             if (parent.isEmpty()) {
-                // The foreign key and the fixed parent rule this out; a chain that still loops or
+                // The foreign key and the cycle check of a reparent rule this out; a chain that still loops or
                 // leaves the organization would compose another tenant's files or never end.
                 loggingService.error(LOG_PREFIX, LogLayer.SERVICE, PackServiceLogConstant.PACK_CHAIN_BROKEN,
                         packId, organizationId, parentId, chain.size());
@@ -113,7 +125,7 @@ public class PackQueryServiceImpl implements PackQueryService {
         List<UUID> level = List.of(packId);
         while (!level.isEmpty() && seen.size() <= limit) {
             List<UUID> next = new ArrayList<>();
-            for (Pack child : packRepository.findByOrganizationIdAndParentPackIdIn(organizationId, level)) {
+            for (Pack child : packRepository.findByOrganizationIdAndParentPackIdInAndDeletedAtIsNull(organizationId, level)) {
                 if (seen.add(child.getId())) {
                     next.add(child.getId());
                 }
@@ -125,8 +137,13 @@ public class PackQueryServiceImpl implements PackQueryService {
     }
 
     @Override
+    public List<Pack> getChildren(UUID organizationId, UUID packId) {
+        return packRepository.findByOrganizationIdAndParentPackIdInAndDeletedAtIsNull(organizationId, List.of(packId));
+    }
+
+    @Override
     public Optional<Pack> findByName(UUID organizationId, String name) {
-        return packRepository.findByOrganizationIdAndName(organizationId, name);
+        return packRepository.findByOrganizationIdAndNameAndDeletedAtIsNull(organizationId, name);
     }
 
     /**

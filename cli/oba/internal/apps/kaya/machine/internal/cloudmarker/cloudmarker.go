@@ -1,7 +1,7 @@
-// Package cloudmarker holds where package machine looks for the cloud marker. It is a package of
-// its own below machine so that machinetest can point the tests of any package at a marker of
-// their own, or at none, while machine exports no way to move it: a real run always reads
-// DefaultPath.
+// Package cloudmarker holds where package machine looks for the cloud marker and for the policy
+// sentinel. It is a package of its own below machine so that machinetest can point the tests of any
+// package at a marker and a sentinel of their own, or at none, while machine exports no way to move
+// them: a real run always reads DefaultPath and DefaultSentinelPath.
 package cloudmarker
 
 import "sync/atomic"
@@ -13,9 +13,16 @@ import "sync/atomic"
 // off.
 const DefaultPath = "/etc/oba-kaya/cloud"
 
-// moved is the path a test chose, nil for DefaultPath. It is atomic because a test moves it while
-// goroutines an earlier test started, such as the handlers of a fake Kaya, may still read it.
-var moved atomic.Pointer[string]
+// DefaultSentinelPath is the file the PreToolUse hook of a marked cloud environment leaves before
+// each tool call, which shows that Claude Code loaded Kaya's cloud policy. It is in the system temp
+// folder, named in full rather than through TMPDIR: Claude Code gives a sandboxed Bash command a
+// TMPDIR of its own while a hook keeps the session's, so the two would look in different folders.
+const DefaultSentinelPath = "/tmp/oba-kaya-policy-loaded"
+
+// moved and movedSentinel are the paths a test chose, nil for the defaults. They are atomic
+// because a test moves them while goroutines an earlier test started, such as the handlers of a
+// fake Kaya, may still read them.
+var moved, movedSentinel atomic.Pointer[string]
 
 // Path is where machine looks for the cloud marker.
 func Path() string {
@@ -30,4 +37,19 @@ func Path() string {
 func Move(path string) (restore func()) {
 	previous := moved.Swap(&path)
 	return func() { moved.Store(previous) }
+}
+
+// SentinelPath is where machine leaves and looks for the policy sentinel.
+func SentinelPath() string {
+	if path := movedSentinel.Load(); path != nil {
+		return *path
+	}
+	return DefaultSentinelPath
+}
+
+// MoveSentinel points machine at the policy sentinel path and returns the function that puts the
+// previous one back.
+func MoveSentinel(path string) (restore func()) {
+	previous := movedSentinel.Swap(&path)
+	return func() { movedSentinel.Store(previous) }
 }

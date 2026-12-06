@@ -61,11 +61,11 @@ class PackQueryServiceImplUnitTest {
             Pack child = pack(root.getId());
             Pack grandchild = pack(child.getId());
             when(packRepository.countByOrganizationId(organizationId)).thenReturn(3L);
-            when(packRepository.findByOrganizationIdAndParentPackIdIn(organizationId, List.of(root.getId())))
+            when(packRepository.findByOrganizationIdAndParentPackIdInAndDeletedAtIsNull(organizationId, List.of(root.getId())))
                     .thenReturn(List.of(child));
-            when(packRepository.findByOrganizationIdAndParentPackIdIn(organizationId, List.of(child.getId())))
+            when(packRepository.findByOrganizationIdAndParentPackIdInAndDeletedAtIsNull(organizationId, List.of(child.getId())))
                     .thenReturn(List.of(grandchild));
-            when(packRepository.findByOrganizationIdAndParentPackIdIn(organizationId, List.of(grandchild.getId())))
+            when(packRepository.findByOrganizationIdAndParentPackIdInAndDeletedAtIsNull(organizationId, List.of(grandchild.getId())))
                     .thenReturn(List.of());
 
             // Act
@@ -81,7 +81,7 @@ class PackQueryServiceImplUnitTest {
             Pack root = pack(null);
             Pack child = pack(root.getId());
             when(packRepository.countByOrganizationId(organizationId)).thenReturn(1L);
-            when(packRepository.findByOrganizationIdAndParentPackIdIn(organizationId, List.of(root.getId())))
+            when(packRepository.findByOrganizationIdAndParentPackIdInAndDeletedAtIsNull(organizationId, List.of(root.getId())))
                     .thenReturn(List.of(child));
 
             // Act
@@ -89,7 +89,7 @@ class PackQueryServiceImplUnitTest {
 
             // Assert
             assertThat(result).containsExactly(child.getId());
-            verify(packRepository, never()).findByOrganizationIdAndParentPackIdIn(organizationId,
+            verify(packRepository, never()).findByOrganizationIdAndParentPackIdInAndDeletedAtIsNull(organizationId,
                     List.of(child.getId()));
         }
 
@@ -101,7 +101,7 @@ class PackQueryServiceImplUnitTest {
             // Act and Assert
             assertThatThrownBy(() -> service.getDescendantIds(organizationId, UUID.randomUUID()))
                     .isInstanceOf(ArithmeticException.class);
-            verify(packRepository, never()).findByOrganizationIdAndParentPackIdIn(any(), anyCollection());
+            verify(packRepository, never()).findByOrganizationIdAndParentPackIdInAndDeletedAtIsNull(any(), anyCollection());
         }
 
         @Test
@@ -109,7 +109,7 @@ class PackQueryServiceImplUnitTest {
             // Arrange
             UUID packId = UUID.randomUUID();
             when(packRepository.countByOrganizationId(organizationId)).thenReturn((long) Integer.MAX_VALUE);
-            when(packRepository.findByOrganizationIdAndParentPackIdIn(organizationId, List.of(packId)))
+            when(packRepository.findByOrganizationIdAndParentPackIdInAndDeletedAtIsNull(organizationId, List.of(packId)))
                     .thenReturn(List.of());
 
             // Act

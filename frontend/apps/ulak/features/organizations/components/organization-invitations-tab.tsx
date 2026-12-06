@@ -11,7 +11,6 @@ import { SearchInput } from "@oba/ui/sky/search-input";
 import {
   InvitationStatusSchema,
   type Invitation,
-  type OrganizationRole,
 } from "@oba/shared/features/organizations/schemas";
 import { DataTable } from "@/components/data-table";
 import {
@@ -33,7 +32,6 @@ import { CreateInvitationDialog } from "./create-organization-invitation-dialog"
 interface InvitationsTabProps {
   organizationId: string;
   canEdit: boolean;
-  currentUserRole: OrganizationRole | undefined;
 }
 
 /**
@@ -42,7 +40,7 @@ interface InvitationsTabProps {
  * narrowed here. Every member reads and searches the list; only an OWNER or
  * ADMIN invites and revokes.
  */
-export function InvitationsTab({ organizationId, canEdit, currentUserRole }: InvitationsTabProps) {
+export function InvitationsTab({ organizationId, canEdit }: InvitationsTabProps) {
   const t = useTranslations("organization");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [filters, setFilters] = useInvitationFilterParams();
@@ -143,7 +141,6 @@ export function InvitationsTab({ organizationId, canEdit, currentUserRole }: Inv
       {canEdit && (
         <CreateInvitationDialog
           organizationId={organizationId}
-          currentUserRole={currentUserRole}
           open={dialogOpen}
           onOpenChange={setDialogOpen}
         />

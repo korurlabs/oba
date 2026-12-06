@@ -31,13 +31,16 @@ const allowlistTab = (label: string, tab: AllowlistTab): KindPage => ({
   tab,
 });
 const SKILLS: KindPage = { label: "Skills", path: "/skills", tab: null };
+const CONVENTIONS: KindPage = { label: "Conventions", path: "/conventions", tab: null };
+
+/** The conventions in skill references, the row the web adds as CONVENTION with part REFERENCE. */
+export const CONVENTION_REFERENCE_LABEL = "Convention: skill reference";
 
 const KIND_ROWS: Readonly<Record<Exclude<FileKind, "AGENTS_FILE">, KindRow>> = {
   RULE: { label: "Rule", page: rulesTab("Rules", "rules") },
-  CONVENTION: {
-    label: "Convention",
-    page: { label: "Conventions", path: "/conventions", tab: null },
-  },
+  GUARDRAIL: { label: "Guardrail", page: { label: "Guardrails", path: "/guardrails", tab: null } },
+  // The server's CONVENTION row is the old location; the conventions now live in skill references.
+  CONVENTION: { label: "Convention: old location", page: CONVENTIONS },
   ROLE: { label: "Role", page: rulesTab("Rules: Roles", "roles") },
   WORKFLOW: { label: "Workflow", page: rulesTab("Rules: Workflows", "workflows") },
   TEMPLATE: { label: "Template", page: rulesTab("Rules: Templates", "templates") },
@@ -59,8 +62,8 @@ const PLACEMENT_LABELS: Readonly<Record<AgentsFilePlacement, string>> = {
 const PART_LABELS: Readonly<Record<SkillPartKind, string>> = {
   WORKFLOW: "Skill: workflow",
   SCRIPT: "Skill: script",
-  CONVENTION: "Skill: convention",
-  REFERENCE: "Skill: reference",
+  CONVENTION: "Skill: rules/ or conventions/ file",
+  REFERENCE: "Skill: reference or other file",
   TOOL_PARAMETER: "Skill: tool parameter",
 };
 
@@ -73,6 +76,9 @@ export function kindRowOf(row: Pick<PathMappingResponse, "kind" | "part" | "plac
   }
   const known: KindRow | undefined = KIND_ROWS[row.kind];
   if (!known) return { label: row.kind, page: null };
+  if (row.kind === "CONVENTION" && row.part === "REFERENCE") {
+    return { label: CONVENTION_REFERENCE_LABEL, page: CONVENTIONS };
+  }
   if (row.kind === "SKILL" && row.part) {
     return { label: PART_LABELS[row.part] ?? `Skill: ${row.part}`, page: known.page };
   }

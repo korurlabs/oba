@@ -60,6 +60,7 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 import com.korur.oba.shrine.organization.exception.ExceptionDomainOrganizationError;
 import com.korur.oba.shrine.organization.service.OrganizationAccessService;
 import com.korur.oba.shrine.organization.service.OrganizationMemberQueryService;
+import com.korur.oba.dojo.dto.SortResolver;
 
 @ExtendWith(MockitoExtension.class)
 class DailyUpdateQueryServiceImplUnitMissingTest {
@@ -167,7 +168,7 @@ class DailyUpdateQueryServiceImplUnitMissingTest {
         service = new DailyUpdateQueryServiceImpl(dailyUpdateRepository, validator, mapper, mapperHelper,
                 fixedNowResolver(validator), ticketQueryService, boardMemberQueryService,
                 organizationMemberQueryService, organizationAccessService, appAccessQueryService,
-                BUSINESS_CALENDAR);
+                BUSINESS_CALENDAR, new SortResolver(new LoggingService()));
         admin = DailyUpdateMocks.user();
         organizationId = UUID.randomUUID();
         now = FOLLOWING_MONDAY;

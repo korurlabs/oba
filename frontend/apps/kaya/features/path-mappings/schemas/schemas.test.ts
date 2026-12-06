@@ -11,7 +11,7 @@ import { TOOL_MAPPINGS, withStates } from "./tool-mappings.fixture";
 describe("path mapping schemas", () => {
   test("every row of the server's answer parses, with and without a count", () => {
     const parsed = pathMappingResponseSchema.array().parse(PATH_MAPPING_ROWS);
-    expect(parsed).toHaveLength(21);
+    expect(parsed).toHaveLength(22);
     expect(parsed.filter((row) => row.kind === "TOOL_LINK").map((row) => row.link)).toEqual([
       "ROOT_AGENTS_FILE",
       "CLAUDE_RULES",

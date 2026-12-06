@@ -26,4 +26,6 @@ public final class PackControllerLogConstant {
     public static final String PACK_CREATE_COMPLETED = "Created pack {} in organization {}";
     public static final String PACK_UPDATE_REQUEST = "Received request to update pack {} of organization {}";
     public static final String PACK_UPDATE_COMPLETED = "Updated pack {} of organization {}, named {}";
+    public static final String PACK_DELETE_REQUEST = "Received request to delete pack {} of organization {}";
+    public static final String PACK_DELETE_COMPLETED = "Deleted pack {} of organization {}";
 }

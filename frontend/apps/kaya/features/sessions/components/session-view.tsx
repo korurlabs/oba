@@ -20,7 +20,11 @@ import {
 } from "@/features/sessions/components/wall-data";
 import { SessionLessonsPanel } from "@/features/lessons/components/session-lessons-panel";
 import { SessionPlansPanel } from "@/features/plans/components/session-plans-panel";
-import { SessionLinkKind, type SessionLinkResponse } from "@/features/sessions/schemas";
+import {
+  SessionLinkKind,
+  type SessionLinkResponse,
+  type SessionLinkSource,
+} from "@/features/sessions/schemas";
 import { describeError } from "@/lib/api/error-text";
 import { useIdentity } from "@/lib/identity/identity-context";
 
@@ -206,6 +210,15 @@ function AddSessionLink({ sessionId }: { sessionId: string }) {
   );
 }
 
+/** What removing a link does, by who added it. */
+const LINK_REMOVAL_TEXTS: Readonly<Record<SessionLinkSource, string>> = {
+  RECORDER:
+    "The session no longer shows this link. The recorder found it, so it comes back when a later batch names it again.",
+  MANUAL: "The session no longer shows this link.",
+  AGENT_RUN:
+    "The session no longer shows this link. Kaya added it for the agent run this session records, so it comes back with the next batch while the run is running.",
+};
+
 /**
  * The session's pull requests and Kazan tickets. Every member may add or remove
  * one; a link the recorder found comes back when a later batch names it again.
@@ -228,11 +241,7 @@ export function SessionLinks({ detail }: { detail: SessionDetailResponse }) {
                   </Button>
                 }
                 title={`Remove ${linkText(link)}`}
-                description={
-                  link.source === "RECORDER"
-                    ? "The session no longer shows this link. The recorder found it, so it comes back when a later batch names it again."
-                    : "The session no longer shows this link."
-                }
+                description={LINK_REMOVAL_TEXTS[link.source]}
                 confirmLabel="Remove"
                 destructive
                 onConfirm={() =>

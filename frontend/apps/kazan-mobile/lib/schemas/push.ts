@@ -18,6 +18,8 @@ export const PushKindSchema = z.enum([
   "EVERYONE",
   "HERE",
   "REVIEW",
+  // A message in one of the user's direct messages or group chats.
+  "DIRECT",
   "NUDGE",
   "INCIDENT",
   "READ",

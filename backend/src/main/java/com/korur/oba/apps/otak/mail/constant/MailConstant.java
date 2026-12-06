@@ -15,6 +15,8 @@ public final class MailConstant {
     // -------------Field names-----------//
 
     public static final String FIELD_MAIL_ID = "mailId";
+    public static final String FIELD_SIGNATURE_TEMPLATE_ID = "signatureTemplateId";
+    public static final String FIELD_LANGUAGE = "language";
 
     // -------------Limits-----------//
 
