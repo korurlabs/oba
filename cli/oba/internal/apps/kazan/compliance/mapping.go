@@ -108,6 +108,7 @@ func ParseMapping(r io.Reader) ([]MappingRow, error) {
 }
 
 // ControlPlan is what the import does to one control: the codes it adds, removes and keeps.
+// Unnamed is true for a control the file does not name, whose links in the framework all go.
 type ControlPlan struct {
 	ControlID      string   `json:"controlId"`
 	ControlKey     string   `json:"controlKey"`
@@ -115,6 +116,7 @@ type ControlPlan struct {
 	Added          []string `json:"added"`
 	Removed        []string `json:"removed"`
 	Unchanged      []string `json:"unchanged"`
+	Unnamed        bool     `json:"unnamed"`
 	RequirementIDs []string `json:"-"`
 }
 
@@ -132,7 +134,8 @@ type SkippedControl struct {
 }
 
 // MappingPlan is the import of one file: one plan per control the file names, in the order of the
-// file, the controls left alone and the rows left out.
+// file, then one per other control linked in the framework, which loses those links; the controls
+// left alone and the rows left out.
 type MappingPlan struct {
 	FrameworkKey    string           `json:"frameworkKey"`
 	Controls        []ControlPlan    `json:"controls"`
@@ -145,8 +148,9 @@ type MappingPlan struct {
 // is no requirement of the framework, or a link already on an earlier line refuses the whole file
 // with every problem listed. A clause id (4 to 10) is skipped and reported. Each control the file
 // names on an accepted row gets exactly the links of its accepted rows, so a link it has now and
-// the file lacks is removed. A control named only on skipped rows is skipped too and reported, and
-// controls the file does not name are left alone.
+// the file lacks is removed. The file is the complete mapping of the framework, so a control it does
+// not name loses its links in the framework. A control named only on skipped rows is skipped too,
+// reported and left alone, since its rows were meant for clauses the catalogue lacks.
 func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.ComplianceControl,
 	requirements []client.ComplianceRequirement) (MappingPlan, error) {
 	plan := MappingPlan{FrameworkKey: frameworkKey, Controls: []ControlPlan{}, SkippedControls: []SkippedControl{},
@@ -228,9 +232,12 @@ func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.C
 	if len(problems) > 0 {
 		return MappingPlan{}, &MappingError{Problems: problems}
 	}
+	unnamed := unnamedLinkedControls(requirements, frameworkKey, controls, wanted, skippedSeen)
+	named := len(order)
+	order = append(order, unnamed...)
 
-	for _, ch := range order {
-		p := ControlPlan{ControlID: ch.ID, ControlKey: ch.Key, ControlName: ch.Name,
+	for i, ch := range order {
+		p := ControlPlan{ControlID: ch.ID, ControlKey: ch.Key, ControlName: ch.Name, Unnamed: i >= named,
 			Added: []string{}, Removed: []string{}, Unchanged: []string{}, RequirementIDs: []string{}}
 		// The requirements come in the API's order, so the codes and the ids sent keep it.
 		for _, r := range requirements {
@@ -253,6 +260,41 @@ func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.C
 		plan.Controls = append(plan.Controls, p)
 	}
 	return plan, nil
+}
+
+// unnamedLinkedControls returns the controls linked to a requirement of frameworkKey that the file
+// neither names nor skips, in the order of the control list; a linked control missing from that list
+// follows, named as the requirement row names it, so that no link the file lacks survives.
+func unnamedLinkedControls(requirements []client.ComplianceRequirement, frameworkKey string,
+	controls []client.ComplianceControl, wanted map[string]map[string]bool, skipped map[string]bool) []client.ComplianceControl {
+	linked := map[string]client.ComplianceControl{}
+	var linkedOrder []string
+	for _, r := range requirements {
+		if !strings.EqualFold(r.FrameworkKey, frameworkKey) {
+			continue
+		}
+		for _, ct := range r.Controls {
+			if _, seen := linked[ct.ID]; seen || wanted[ct.ID] != nil || skipped[ct.ID] {
+				continue
+			}
+			linked[ct.ID] = client.ComplianceControl{ID: ct.ID, Key: ct.Key, Name: ct.Name}
+			linkedOrder = append(linkedOrder, ct.ID)
+		}
+	}
+	var unnamed []client.ComplianceControl
+	listed := map[string]bool{}
+	for _, ch := range controls {
+		if _, ok := linked[ch.ID]; ok && !listed[ch.ID] {
+			listed[ch.ID] = true
+			unnamed = append(unnamed, ch)
+		}
+	}
+	for _, id := range linkedOrder {
+		if !listed[id] {
+			unnamed = append(unnamed, linked[id])
+		}
+	}
+	return unnamed
 }
 
 // MappingCounts sums a plan.
@@ -355,6 +397,9 @@ func PrintMappingPlan(out, errOut io.Writer, plan MappingPlan) {
 		state := "unchanged"
 		if p.Changed() {
 			state = "change"
+		}
+		if p.Unnamed {
+			state += " (not in the file, so its links in the framework are removed)"
 		}
 		_, _ = fmt.Fprintf(out, "%s %q: %s\n", guardrail.OneLine(p.ControlKey), guardrail.OneLine(p.ControlName), state)
 		for _, part := range []struct {

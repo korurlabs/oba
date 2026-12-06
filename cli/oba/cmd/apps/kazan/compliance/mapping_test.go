@@ -56,7 +56,7 @@ func TestMappingImportDryRunWritesNothing(t *testing.T) {
 func TestMappingImportAppliesChangedControlsOnly(t *testing.T) {
 	api, put := mappingAPI(t)
 	api.Respond(put, http.StatusOK, `{"data":[{"id":"`+idA516+`","key":"ISO27001:2022/A.5.16","code":"A.5.16","title":"Identity management"}]}`)
-	out, err := runJSON(t, "kazan", "compliance", "mapping", "import", writeCSV(t, mappingCSV))
+	out, err := runJSON(t, "kazan", "compliance", "mapping", "import", writeCSV(t, mappingCSV), "--yes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +70,59 @@ func TestMappingImportAppliesChangedControlsOnly(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("json lacks %s:\n%s", want, out)
 		}
+	}
+}
+
+func TestMappingImportWithoutTerminalOrYesWritesNothing(t *testing.T) {
+	for name, json := range map[string]bool{"no terminal": false, "json": true} {
+		t.Run(name, func(t *testing.T) {
+			api, _ := mappingAPI(t)
+			var err error
+			if json {
+				// A terminal does not count with --json: there is nobody to answer the question.
+				clitest.FakeTerminal(t, &stdinIsTerminal, true)
+				_, err = runJSON(t, "kazan", "compliance", "mapping", "import", writeCSV(t, mappingCSV))
+			} else {
+				_, _, err = runCLI(t, "", "kazan", "compliance", "mapping", "import", writeCSV(t, mappingCSV))
+			}
+			if err == nil || !strings.Contains(err.Error(), "pass --yes to write them") ||
+				!strings.HasPrefix(err.Error(), "1 control(s) would be written") {
+				t.Errorf("err = %v", err)
+			}
+			if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + requirementsURL, "GET " + controlsURL}) {
+				t.Errorf("calls = %v", calls)
+			}
+		})
+	}
+}
+
+func TestMappingImportPlansRemovalForControlsNotInTheFile(t *testing.T) {
+	api, mfaPut := mappingAPI(t)
+	api.Respond(mfaPut, http.StatusOK, `{"data":[]}`)
+	put := controlRoute("PUT", idBackup, "/requirements")
+	api.Respond(put, http.StatusOK, `{"data":[]}`)
+	csv := "control_key,iso_id,confidence\nKCTL-01,A.5.16,high\n"
+	out, _, err := runCLI(t, "", "kazan", "compliance", "mapping", "import", writeCSV(t, csv), "--dry-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "KCTL-01 \"MFA enforced\": change\n" +
+		"  add:    A.5.16\n" +
+		"KCTL-02 \"Backups tested\": change (not in the file, so its links in the framework are removed)\n" +
+		"  remove: A.8.13\n" +
+		"2 control(s), 2 to change: 1 link(s) to add, 1 to remove, 0 unchanged; 0 control(s) and 0 row(s) skipped.\n" +
+		"Dry run: nothing was changed.\n"
+	if out != want {
+		t.Errorf("out =\n%s", out)
+	}
+	if _, err := runJSON(t, "kazan", "compliance", "mapping", "import", writeCSV(t, csv), "--yes"); err != nil {
+		t.Fatal(err)
+	}
+	if body := api.Request(put).Body; body != `{"frameworkKey":"ISO27001:2022","requirementIds":[]}` {
+		t.Errorf("body = %s", body)
+	}
+	if calls := api.Calls(); !reflect.DeepEqual(calls[len(calls)-2:], []string{mfaPut, put}) {
+		t.Errorf("calls = %v", calls)
 	}
 }
 

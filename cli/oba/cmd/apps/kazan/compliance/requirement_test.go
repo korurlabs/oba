@@ -59,6 +59,19 @@ func TestRequirementListSendsFilters(t *testing.T) {
 	}
 }
 
+// The only route is the one with the exact frameworkKey query, so any other query fails the test.
+func TestRequirementListSendsFrameworkKey(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, `{"data":[`+a516JSON+`]}`)
+	out, _, err := runCLI(t, "", "kazan", "compliance", "requirement", "list", "--framework", " ISO27001:2022 ")
+	if err != nil || !strings.Contains(out, "A.5.16  Identity management") {
+		t.Errorf("out %q err %v", out, err)
+	}
+	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + requirementsURL}) {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
 func TestRequirementListJSON(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+requirementsURL, http.StatusOK, requirementsJSON)

@@ -22,8 +22,9 @@ type importRun struct {
 }
 
 // runImport prints the plan, then writes it unless --dry-run or nothing changes, asking first on a
-// terminal unless --yes. A failed write keeps the report of what was written before it as the
-// --json result.
+// terminal unless --yes. Without a terminal to ask on, or with --json, it writes only with --yes: an
+// unattended run must never change the organization's data by default. A failed write keeps the
+// report of what was written before it as the --json result.
 func runImport(cmd *cobra.Command, r importRun, dryRun, yes bool) error {
 	out := cmd.OutOrStdout()
 	if !jsonout.Enabled() {
@@ -39,7 +40,13 @@ func runImport(cmd *cobra.Command, r importRun, dryRun, yes bool) error {
 		}
 		return jsonresult.SetValue(r.report(dryRun, 0))
 	}
-	if !yes && interactive() {
+	if !yes && !interactive() {
+		// The lookups before the refusal are not the result of a run that wrote nothing.
+		jsonresult.Nothing()
+		return fmt.Errorf("%d %s(s) would be written, but there is no terminal to confirm on (or --json is set); "+
+			"pass --yes to write them, or --dry-run to only see the plan; nothing was changed", r.writes, r.what)
+	}
+	if !yes {
 		confirmed, err := confirm(cmd, fmt.Sprintf("Write %d %s(s)?", r.writes, r.what))
 		if err != nil {
 			return err
