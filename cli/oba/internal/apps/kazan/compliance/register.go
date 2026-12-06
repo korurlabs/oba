@@ -3,6 +3,7 @@ package compliance
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
@@ -25,29 +26,34 @@ var (
 	RiskLevels     = []string{"LOW", "MEDIUM", "HIGH", "CRITICAL"}
 	EvidenceTypes  = []string{"PULL_REQUEST", "TICKET", "BACKUP_RUN", "FILE"}
 	sortDirections = []string{"ASC", "DESC"}
+	// The sortBy values of each list; key sorts by number.
+	AssetSortFields    = []string{"key", "name", "category", "status", "updatedAt"}
+	RiskSortFields     = []string{"key", "title", "score", "likelihood", "impact", "status", "treatment", "updatedAt"}
+	EvidenceSortFields = []string{"key", "title", "type", "collectedAt", "validUntil", "updatedAt"}
 )
 
 // The limits of the asset, risk and evidence fields, checked before any call.
 const (
-	maxTitleLength       = 255
-	maxOwnerRoleLength   = 100
-	maxCategoryLength    = 100
-	maxMarkdownLength    = 20000
-	maxApprovedByLength  = 255
-	maxReasonLength      = 2000
-	minRiskValue         = 1
-	maxRiskValue         = 5
-	maxLocationLength    = 255
-	maxDescriptionLength = 20000
+	maxTitleLength            = 255
+	maxOwnerRoleLength        = 100
+	maxCategoryLength         = 100
+	maxMarkdownLength         = 20000
+	maxApprovedByLength       = 255
+	maxReasonLength           = 2000
+	maxRetirementReasonLength = 2000
+	minRiskValue              = 1
+	maxRiskValue              = 5
+	maxLocationLength         = 255
+	maxDescriptionLength      = 20000
 )
 
 // ParseSort checks the --sort-by and --sort-dir values: the field is sent as given, such as score
 // or updatedAt, and the direction is ASC or DESC, case ignored. Empty values are not sent, so the
 // API's default order applies.
-func ParseSort(sortBy, sortDir string) (string, string, error) {
+func ParseSort(sortBy, sortDir string, fields []string) (string, string, error) {
 	sortBy = strings.TrimSpace(sortBy)
-	if err := checkLength("--sort-by", sortBy, maxSearchLen); err != nil {
-		return "", "", err
+	if sortBy != "" && !slices.Contains(fields, sortBy) {
+		return "", "", fmt.Errorf("invalid --sort-by %q: use one of %s", sortBy, strings.Join(fields, ", "))
 	}
 	if strings.TrimSpace(sortDir) == "" {
 		return sortBy, "", nil
@@ -74,6 +80,7 @@ func optionalDate(flag, value string) (*string, error) {
 // keyed reads the id and the key of an item of one of the compliance lists.
 type keyed[T any] struct {
 	kind    string // asset, risk, evidence
+	code    string // the API's not-found code
 	example string // BM-03
 	list    func(client.ComplianceListQuery) ([]T, error)
 	id      func(T) string
@@ -104,7 +111,7 @@ func (k keyed[T]) resolve(arg string) (T, error) {
 				return item, nil
 			}
 		}
-		return zero, &client.APIError{Status: http.StatusNotFound,
+		return zero, &client.APIError{Status: http.StatusNotFound, Code: k.code,
 			Message: fmt.Sprintf("%s %s not found in this organization", k.kind, arg)}
 	}
 	key, ok := controlKey(arg)
@@ -130,7 +137,7 @@ func (k keyed[T]) resolve(arg string) (T, error) {
 			i := strings.LastIndexByte(key, '-') + 1
 			msg += fmt.Sprintf("; keys have at least two digits, such as %s0%s", key[:i], key[i:])
 		}
-		return zero, &client.APIError{Status: http.StatusNotFound, Message: msg}
+		return zero, &client.APIError{Status: http.StatusNotFound, Code: k.code, Message: msg}
 	default:
 		lines := make([]string, len(matches))
 		for i, item := range matches {

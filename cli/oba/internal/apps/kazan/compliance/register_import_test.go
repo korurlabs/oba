@@ -84,7 +84,7 @@ func TestValidateAssetImportListsEveryBadRow(t *testing.T) {
 		`line 2: "BM-1" is not an asset key`,
 		`line 3: BM-02: invalid category "Spaceship"`,
 		`line 3: BM-02: invalid category "Spaceship": use one of SOFTWARE, THIRD_PARTY_SERVICE, INFORMATION, INFRASTRUCTURE, HARDWARE, PHYSICAL, ACCOUNT; invalid confidentiality "Huge"`,
-		"line 4: BM-03: --retired-reason is required for a RETIRED asset",
+		"line 4: BM-03: --retirement-reason is required for a RETIRED asset",
 		"line 5: BM-04: criticality HIGH is not the median of C/I/A LOW/HIGH/MEDIUM, which is MEDIUM",
 		"line 7: BM-05 is already on line 6",
 	}
@@ -297,8 +297,9 @@ func TestParseSort(t *testing.T) {
 		{"score", "desc", "score", "DESC", false},
 		{" updatedAt ", "ASC", "updatedAt", "ASC", false},
 		{"key", "down", "", "", true},
+		{"name", "", "", "", true},
 	} {
-		by, dir, err := ParseSort(tc.by, tc.dir)
+		by, dir, err := ParseSort(tc.by, tc.dir, RiskSortFields)
 		if (err != nil) != tc.wantError || by != tc.wantBy || dir != tc.wantDir {
 			t.Errorf("ParseSort(%q, %q) = %q %q %v", tc.by, tc.dir, by, dir, err)
 		}

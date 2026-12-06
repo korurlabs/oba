@@ -34,7 +34,7 @@ var assetColumns = []csvColumn{
 	{Name: "availability", Required: true},
 	{Name: "criticality"},
 	{Name: "status"},
-	{Name: "retired_reason", Aliases: []string{"retirement_reason"}},
+	{Name: "retirement_reason", Aliases: []string{"retired_reason"}},
 	{Name: "description"},
 }
 
@@ -66,7 +66,7 @@ func ParseAssetFile(r io.Reader) ([]AssetRow, error) {
 				Location: rec.get("location"), Confidentiality: rec.get("confidentiality"),
 				Integrity: rec.get("integrity"), Availability: rec.get("availability"),
 				Description: rec.get("description"), Status: rec.get("status"),
-				RetiredReason: rec.get("retired_reason"),
+				RetirementReason: rec.get("retirement_reason"),
 			},
 			Criticality: rec.get("criticality"),
 		})
@@ -260,23 +260,33 @@ func assetChanges(have, want client.ComplianceAssetRequest) []string {
 	diff("availability", have.Availability, want.Availability)
 	diff("description", deref(have.Description), deref(want.Description))
 	diff("status", have.Status, want.Status)
-	diff("retiredReason", deref(have.RetiredReason), deref(want.RetiredReason))
+	diff("retirementReason", deref(have.RetirementReason), deref(want.RetirementReason))
 	return changed
 }
 
-// LoadAssetImport reads the organization's assets and settings once each, out of --json, and
-// validates rows against them.
+// LoadAssetImport reads the organization's assets once, out of --json, and validates rows against
+// them. The prefix of new keys is taken from the newest existing asset, since the settings do not
+// expose it; with no asset yet it is not checked before the first create.
 func LoadAssetImport(c *client.Client, rows []AssetRow) (AssetImportPlan, error) {
-	lookup := c.Unrecorded()
-	existing, err := lookup.ListComplianceAssets(client.ComplianceListQuery{})
+	existing, err := c.Unrecorded().ListComplianceAssets(client.ComplianceListQuery{})
 	if err != nil {
 		return AssetImportPlan{}, err
 	}
-	settings, err := lookup.GetComplianceSettings()
-	if err != nil {
-		return AssetImportPlan{}, err
+	newest := client.ComplianceAsset{}
+	for _, a := range existing {
+		if a.Number >= newest.Number {
+			newest = a
+		}
 	}
-	return ValidateAssetImport(rows, existing, settings.AssetKeyPrefix)
+	return ValidateAssetImport(rows, existing, keyPrefix(newest.Key))
+}
+
+// keyPrefix is the prefix of a stored key, such as BM of BM-03, or "" for none.
+func keyPrefix(key string) string {
+	if m := storedKeyPattern.FindStringSubmatch(strings.ToUpper(key)); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // ApplyAssetImport creates the missing assets in ascending number and updates the changed ones,

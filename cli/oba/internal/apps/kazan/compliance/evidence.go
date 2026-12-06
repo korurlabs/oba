@@ -21,7 +21,7 @@ func EvidenceLabel(e client.ComplianceEvidence) string {
 
 func evidence(c *client.Client) keyed[client.ComplianceEvidence] {
 	return keyed[client.ComplianceEvidence]{
-		kind: "evidence item", example: "BW-03", list: c.Unrecorded().ListComplianceEvidence,
+		kind: "evidence item", code: client.CodeComplianceEvidenceNotFound, example: "BW-03", list: c.Unrecorded().ListComplianceEvidence,
 		id:    func(e client.ComplianceEvidence) string { return e.ID },
 		key:   func(e client.ComplianceEvidence) string { return e.Key },
 		label: EvidenceLabel,
@@ -54,7 +54,7 @@ func (f EvidenceFilter) query() (client.ComplianceListQuery, error) {
 	if err := enumFilter(q.Filters, "type", f.Type, EvidenceTypes); err != nil {
 		return q, err
 	}
-	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir)
+	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir, EvidenceSortFields)
 	return q, err
 }
 
@@ -122,8 +122,8 @@ func PrintEvidence(out io.Writer, e client.ComplianceEvidence) {
 		line("Backup run:", guardrail.OneLine(*e.BackupRunID))
 	}
 	line("Collected:", orDash(e.CollectedAt))
-	if e.CollectedBy != nil {
-		line("Collected by:", guardrail.PersonName(deref(e.CollectedBy.FirstName), deref(e.CollectedBy.LastName), e.CollectedBy.ID))
+	if e.CollectedByID != nil {
+		line("Collected by:", guardrail.PersonName(deref(e.CollectedByFirstName), deref(e.CollectedByLastName), *e.CollectedByID))
 	}
 	line("Valid until:", orDash(e.ValidUntil))
 	if len(e.Controls) == 0 {
@@ -143,7 +143,7 @@ func PrintEvidence(out io.Writer, e client.ComplianceEvidence) {
 	}
 }
 
-// EvidenceInput is an evidence item. Title and Type are required. Source is the id of the pull
+// EvidenceInput is an evidence item. Title, Type and CollectedAt are required. Source is the id of the pull
 // request, ticket or backup run the type names; a FILE item takes no source (its files are
 // attachments). Dates are YYYY-MM-DD.
 type EvidenceInput struct {
@@ -194,8 +194,13 @@ func (in EvidenceInput) Request() (client.ComplianceEvidenceRequest, error) {
 			strings.ToLower(strings.ReplaceAll(req.Type, "_", " "))))
 	}
 	var err error
-	req.CollectedAt, err = optionalDate("--collected-at", in.CollectedAt)
-	add(err)
+	if strings.TrimSpace(in.CollectedAt) == "" {
+		problems = append(problems, "--collected-at is required, such as 2026-12-05")
+	} else {
+		collected, err := optionalDate("--collected-at", in.CollectedAt)
+		add(err)
+		req.CollectedAt = deref(collected)
+	}
 	req.ValidUntil, err = optionalDate("--valid-until", in.ValidUntil)
 	add(err)
 	if len(problems) > 0 {
@@ -214,7 +219,7 @@ func CreateEvidence(c *client.Client, in EvidenceInput) (client.ComplianceEviden
 }
 
 // EvidenceUpdate holds the fields to change; a nil field keeps its value. An empty Description,
-// CollectedAt or ValidUntil clears it. A new Type needs the Source that goes with it.
+// or ValidUntil clears it; CollectedAt cannot be cleared. A new Type needs the Source that goes with it.
 type EvidenceUpdate struct {
 	Title, Description, Type, Source, CollectedAt, ValidUntil *string
 }

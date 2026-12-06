@@ -22,7 +22,7 @@ const (
 	idBW01      = "e0000000-0000-4000-8000-000000000001"
 	bm03JSON    = `{"id":"` + idBM03 + `","key":"BM-03","number":3,"name":"AKS production cluster","category":"INFRASTRUCTURE",` +
 		`"ownerRole":"Kalseer Lead Engineer","location":"Azure West Europe","confidentiality":"HIGH","integrity":"HIGH",` +
-		`"availability":"HIGH","criticality":"HIGH","description":null,"status":"ACTIVE","retiredReason":null,` +
+		`"availability":"HIGH","criticality":"HIGH","description":null,"status":"ACTIVE","retirementReason":null,` +
 		`"risks":[{"id":"` + idRSK01 + `","key":"RSK-01","title":"Single source","level":"CRITICAL"}]}`
 	bm04JSON = `{"id":"` + idBM04 + `","key":"BM-04","number":4,"name":"Cloud environment","category":"THIRD_PARTY_SERVICE",` +
 		`"ownerRole":"CISO","location":null,"confidentiality":"HIGH","integrity":"HIGH","availability":"HIGH",` +
@@ -35,7 +35,6 @@ const (
 		`"controls":[{"id":"` + idMFA + `","key":"KCTL-01","name":"MFA enforced","outcome":"PASS"}],"vulnerabilities":[]}`
 	bw01JSON = `{"id":"` + idBW01 + `","key":"BW-01","number":1,"title":"Logs outside the cluster","type":"FILE",` +
 		`"collectedAt":"2026-12-05","validUntil":null,"controls":[]}`
-	settingsJSON = `{"data":{"controlKeyPrefix":"KCTL","assetKeyPrefix":"BM","riskKeyPrefix":"RSK"}}`
 )
 
 func data(items ...string) string {
@@ -90,8 +89,33 @@ func TestAssetGetMissingKeyExits2(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+assetsURL+"?key=BM-3", http.StatusOK, data())
 	_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "get", "BM-3")
-	if err == nil || client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "such as BM-03") {
+	if err == nil || client.ExitCode(err) != 2 || !strings.Contains(err.Error(), "such as BM-03") || !strings.HasPrefix(err.Error(), "KAZ_NOT_027: ") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestListSortByIsCheckedAgainstTheAPIFields(t *testing.T) {
+	api := newAPI(t)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "evidence", "list", "--sort-by", "name")
+	if err == nil || !strings.Contains(err.Error(), "use one of key, title, type, collectedAt, validUntil, updatedAt") {
+		t.Errorf("err = %v", err)
+	}
+	if calls := api.Calls(); len(calls) != 0 {
+		t.Errorf("calls = %v", calls)
+	}
+}
+
+func TestAssetUpdateSendsRetirementReason(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+assetsURL+"?key=BM-04", http.StatusOK, data(bm04JSON))
+	api.Respond("PUT "+assetsURL+"/"+idBM04, http.StatusOK, `{"data":`+bm04JSON+`}`)
+	if _, _, err := runCLI(t, "", "kazan", "compliance", "asset", "update", "BM-04", "--status", "retired",
+		"--retirement-reason", "Moved off Azure"); err != nil {
+		t.Fatal(err)
+	}
+	body := api.Request("PUT " + assetsURL + "/" + idBM04).Body
+	if !strings.Contains(body, `"status":"RETIRED"`) || !strings.Contains(body, `"retirementReason":"Moved off Azure"`) {
+		t.Errorf("body = %s", body)
 	}
 }
 
@@ -100,7 +124,7 @@ func TestAssetCreateChecksBeforeAnyCall(t *testing.T) {
 	_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "create", "--name", "X", "--category", "software",
 		"--owner", "CISO", "--confidentiality", "high", "--integrity", "huge", "--availability", "low", "--status", "retired")
 	if err == nil || !strings.Contains(err.Error(), `invalid integrity "huge"`) ||
-		!strings.Contains(err.Error(), "--retired-reason is required") {
+		!strings.Contains(err.Error(), "--retirement-reason is required") {
 		t.Errorf("err = %v", err)
 	}
 	if calls := api.Calls(); len(calls) != 0 {
@@ -111,7 +135,6 @@ func TestAssetCreateChecksBeforeAnyCall(t *testing.T) {
 func TestAssetImportDryRunWritesNothing(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+assetsURL, http.StatusOK, data(bm03JSON))
-	api.Respond("GET "+settingsURL, http.StatusOK, settingsJSON)
 	path := writeFile(t, "assets.csv", "key,name,category,owner_role,location,confidentiality,integrity,availability,criticality\n"+
 		"BM-03,AKS production cluster,Infrastructure,Kalseer Lead Engineer,Azure West Europe,High,High,Medium,High\n"+
 		"BM-04,Cloud environment,Third-party service,CISO,,High,High,High,High\n")
@@ -136,7 +159,6 @@ func TestAssetImportDryRunWritesNothing(t *testing.T) {
 func TestAssetImportRefusesTheWholeFile(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+assetsURL, http.StatusOK, data())
-	api.Respond("GET "+settingsURL, http.StatusOK, settingsJSON)
 	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
 		"BM-01,Fine,Software,CISO,High,High,High\n"+
 		"BM-02,,Software,CISO,High,High,High\n"+
@@ -155,7 +177,6 @@ func TestAssetImportRefusesTheWholeFile(t *testing.T) {
 
 func TestRiskImportCreatesInOrderAndLinks(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+settingsURL, http.StatusOK, settingsJSON)
 	api.Respond("GET "+risksURL, http.StatusOK, data(rsk01JSON))
 	api.Respond("GET "+assetsURL, http.StatusOK, data(bm03JSON, bm04JSON))
 	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
@@ -192,7 +213,6 @@ const riskCSVHeader = "kalkan_id,title,category,owner_role,likelihood,impact,sco
 
 func TestRiskImportRefusesARiskWithoutAsset(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+settingsURL, http.StatusOK, settingsJSON)
 	api.Respond("GET "+risksURL, http.StatusOK, data())
 	api.Respond("GET "+assetsURL, http.StatusOK, data(bm03JSON))
 	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)

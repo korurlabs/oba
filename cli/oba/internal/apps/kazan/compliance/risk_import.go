@@ -14,7 +14,7 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
 
-// DefaultRiskKeyPrefix is the prefix of risk keys when the settings do not name one.
+// DefaultRiskKeyPrefix is the prefix of risk keys while the organization has no risk.
 const DefaultRiskKeyPrefix = "RSK"
 
 // sourceIDPattern is the id of a risk in the file: Kalkan's R-07 or a key such as RSK-07. Only its
@@ -150,7 +150,7 @@ func (p RiskImportPlan) Report(dryRun bool, applied int) RiskImportReport {
 	return RiskImportReport{FrameworkKey: p.FrameworkKey, DryRun: dryRun, Applied: applied, Counts: p.Counts(), Items: p.Items}
 }
 
-// RiskImportData is what a risk file is checked against: the organization's risk prefix, risks and
+// RiskImportData is what a risk file is checked against: the prefix of new risk keys ("" for RSK), the risks and
 // assets, the requirements of the framework, and the vulnerabilities the file names, found by
 // exact key (a key absent from the map was not found).
 type RiskImportData struct {
@@ -398,10 +398,6 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 	}
 	frameworkKey = strings.TrimSpace(frameworkKey)
 	lookup := c.Unrecorded()
-	settings, err := lookup.GetComplianceSettings()
-	if err != nil {
-		return RiskImportPlan{}, err
-	}
 	existing, err := lookup.ListComplianceRisks(client.ComplianceListQuery{})
 	if err != nil {
 		return RiskImportPlan{}, err
@@ -428,9 +424,21 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 		}
 	}
 	return ValidateRiskImport(rows, RiskImportData{
-		Prefix: settings.RiskKeyPrefix, FrameworkKey: frameworkKey, Risks: existing, Assets: allAssets,
+		Prefix: newestRiskPrefix(existing), FrameworkKey: frameworkKey, Risks: existing, Assets: allAssets,
 		Requirements: requirements, Vulnerabilities: vulns,
 	})
+}
+
+// newestRiskPrefix is the prefix of the newest risk's key, the one new risks get, since the
+// settings do not expose it; "" when there is no risk yet.
+func newestRiskPrefix(list []client.ComplianceRisk) string {
+	newest := client.ComplianceRisk{}
+	for _, r := range list {
+		if r.Number >= newest.Number {
+			newest = r
+		}
+	}
+	return keyPrefix(newest.Key)
 }
 
 // ApplyRiskImport creates the missing risks in ascending number and updates the changed ones, then

@@ -20,7 +20,7 @@ func AssetLabel(a client.ComplianceAsset) string {
 
 func assets(c *client.Client) keyed[client.ComplianceAsset] {
 	return keyed[client.ComplianceAsset]{
-		kind: "asset", example: "BM-03", list: c.Unrecorded().ListComplianceAssets,
+		kind: "asset", code: client.CodeComplianceAssetNotFound, example: "BM-03", list: c.Unrecorded().ListComplianceAssets,
 		id:    func(a client.ComplianceAsset) string { return a.ID },
 		key:   func(a client.ComplianceAsset) string { return a.Key },
 		label: AssetLabel,
@@ -59,7 +59,7 @@ func (f AssetFilter) Query() (client.ComplianceListQuery, error) {
 	if err := enumFilter(q.Filters, "status", f.Status, AssetStatuses); err != nil {
 		return q, err
 	}
-	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir)
+	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir, AssetSortFields)
 	return q, err
 }
 
@@ -124,8 +124,8 @@ func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 	line("Availability:", guardrail.OneLine(a.Availability))
 	line("Criticality:", guardrail.OneLine(a.Criticality))
 	status := guardrail.OneLine(a.Status)
-	if a.RetiredReason != nil && *a.RetiredReason != "" {
-		status += " (" + guardrail.OneLine(*a.RetiredReason) + ")"
+	if a.RetirementReason != nil && *a.RetirementReason != "" {
+		status += " (" + guardrail.OneLine(*a.RetirementReason) + ")"
 	}
 	line("Status:", status)
 	if a.Description != nil && *a.Description != "" {
@@ -145,18 +145,18 @@ func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 }
 
 // AssetInput is a new asset. Name, Category, OwnerRole and the three C/I/A values are required.
-// Status is ACTIVE unless given; a RETIRED asset needs RetiredReason.
+// Status is ACTIVE unless given; a RETIRED asset needs RetirementReason.
 type AssetInput struct {
-	Name            string
-	Category        string
-	OwnerRole       string
-	Location        string
-	Confidentiality string
-	Integrity       string
-	Availability    string
-	Description     string
-	Status          string
-	RetiredReason   string
+	Name             string
+	Category         string
+	OwnerRole        string
+	Location         string
+	Confidentiality  string
+	Integrity        string
+	Availability     string
+	Description      string
+	Status           string
+	RetirementReason string
 }
 
 // Request builds the API body and refuses a missing or invalid value, before any call. Enum
@@ -164,11 +164,11 @@ type AssetInput struct {
 func (in AssetInput) Request() (client.ComplianceAssetRequest, error) {
 	var problems []string
 	req := client.ComplianceAssetRequest{
-		Name:          strings.TrimSpace(in.Name),
-		OwnerRole:     strings.TrimSpace(in.OwnerRole),
-		Location:      optionalTrimmed(in.Location),
-		Description:   optionalTrimmed(in.Description),
-		RetiredReason: optionalTrimmed(in.RetiredReason),
+		Name:             strings.TrimSpace(in.Name),
+		OwnerRole:        strings.TrimSpace(in.OwnerRole),
+		Location:         optionalTrimmed(in.Location),
+		Description:      optionalTrimmed(in.Description),
+		RetirementReason: optionalTrimmed(in.RetirementReason),
 	}
 	enum := func(flag, raw string, values []string) string {
 		if strings.TrimSpace(raw) == "" {
@@ -202,14 +202,14 @@ func (in AssetInput) Request() (client.ComplianceAssetRequest, error) {
 	if err := checkLength("--description", deref(req.Description), maxDescriptionLength); err != nil {
 		problems = append(problems, err.Error())
 	}
-	if err := checkLength("--retired-reason", deref(req.RetiredReason), maxReasonLength); err != nil {
+	if err := checkLength("--retirement-reason", deref(req.RetirementReason), maxRetirementReasonLength); err != nil {
 		problems = append(problems, err.Error())
 	}
 	switch {
-	case req.Status == "RETIRED" && req.RetiredReason == nil:
-		problems = append(problems, "--retired-reason is required for a RETIRED asset")
-	case req.Status == "ACTIVE" && req.RetiredReason != nil:
-		problems = append(problems, "--retired-reason is only for a RETIRED asset")
+	case req.Status == "RETIRED" && req.RetirementReason == nil:
+		problems = append(problems, "--retirement-reason is required for a RETIRED asset")
+	case req.Status == "ACTIVE" && req.RetirementReason != nil:
+		problems = append(problems, "--retirement-reason is only for a RETIRED asset")
 	}
 	if len(problems) > 0 {
 		return client.ComplianceAssetRequest{}, errors.New(strings.Join(problems, "; "))
@@ -227,16 +227,16 @@ func CreateAsset(c *client.Client, in AssetInput) (client.ComplianceAsset, error
 }
 
 // AssetUpdate holds the fields to change; a nil field keeps its value. An empty Location,
-// Description or RetiredReason clears it.
+// Description or RetirementReason clears it.
 type AssetUpdate struct {
 	Name, Category, OwnerRole, Location, Confidentiality, Integrity, Availability *string
-	Description, Status, RetiredReason                                            *string
+	Description, Status, RetirementReason                                         *string
 }
 
 func (u AssetUpdate) empty() bool {
 	return u.Name == nil && u.Category == nil && u.OwnerRole == nil && u.Location == nil &&
 		u.Confidentiality == nil && u.Integrity == nil && u.Availability == nil && u.Description == nil &&
-		u.Status == nil && u.RetiredReason == nil
+		u.Status == nil && u.RetirementReason == nil
 }
 
 // assetInput is the stored asset as an input, so that an update can lay the given fields over it.
@@ -244,7 +244,7 @@ func assetInput(a client.ComplianceAsset) AssetInput {
 	return AssetInput{
 		Name: a.Name, Category: a.Category, OwnerRole: a.OwnerRole, Location: deref(a.Location),
 		Confidentiality: a.Confidentiality, Integrity: a.Integrity, Availability: a.Availability,
-		Description: deref(a.Description), Status: a.Status, RetiredReason: deref(a.RetiredReason),
+		Description: deref(a.Description), Status: a.Status, RetirementReason: deref(a.RetirementReason),
 	}
 }
 
@@ -254,7 +254,7 @@ func assetRequest(a client.ComplianceAsset) client.ComplianceAssetRequest {
 	return client.ComplianceAssetRequest{
 		Name: a.Name, Category: a.Category, OwnerRole: a.OwnerRole, Location: a.Location,
 		Confidentiality: a.Confidentiality, Integrity: a.Integrity, Availability: a.Availability,
-		Description: a.Description, Status: a.Status, RetiredReason: a.RetiredReason,
+		Description: a.Description, Status: a.Status, RetirementReason: a.RetirementReason,
 	}
 }
 
@@ -275,9 +275,9 @@ func (u AssetUpdate) Merge(in AssetInput) AssetInput {
 	set(&in.Availability, u.Availability)
 	set(&in.Description, u.Description)
 	set(&in.Status, u.Status)
-	set(&in.RetiredReason, u.RetiredReason)
-	if u.Status != nil && u.RetiredReason == nil && strings.EqualFold(strings.TrimSpace(*u.Status), "ACTIVE") {
-		in.RetiredReason = ""
+	set(&in.RetirementReason, u.RetirementReason)
+	if u.Status != nil && u.RetirementReason == nil && strings.EqualFold(strings.TrimSpace(*u.Status), "ACTIVE") {
+		in.RetirementReason = ""
 	}
 	return in
 }

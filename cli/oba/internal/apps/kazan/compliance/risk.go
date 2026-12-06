@@ -23,7 +23,7 @@ func RiskLabel(r client.ComplianceRisk) string {
 
 func risks(c *client.Client) keyed[client.ComplianceRisk] {
 	return keyed[client.ComplianceRisk]{
-		kind: "risk", example: "RSK-07", list: c.Unrecorded().ListComplianceRisks,
+		kind: "risk", code: client.CodeComplianceRiskNotFound, example: "RSK-07", list: c.Unrecorded().ListComplianceRisks,
 		id:    func(r client.ComplianceRisk) string { return r.ID },
 		key:   func(r client.ComplianceRisk) string { return r.Key },
 		label: RiskLabel,
@@ -65,9 +65,9 @@ func frameworkRequirements(c *client.Client, framework string) ([]client.Complia
 // Requirement and Vulnerability are keys or codes, resolved exactly to the id the API filters by;
 // Requirement is a code of Framework.
 type RiskFilter struct {
-	Search, Key, Status, Treatment, Approval, Level, Owner string
-	Asset, Requirement, Vulnerability, Framework           string
-	SortBy, SortDir                                        string
+	Search, Key, Status, Treatment, Approval, Owner string
+	Asset, Requirement, Vulnerability, Framework    string
+	SortBy, SortDir                                 string
 }
 
 // Check refuses a malformed filter before any call.
@@ -91,7 +91,7 @@ func (f RiskFilter) query() (client.ComplianceListQuery, error) {
 		values    []string
 	}{
 		{"status", f.Status, RiskStatuses}, {"treatment", f.Treatment, RiskTreatments},
-		{"approval", f.Approval, RiskApprovals}, {"level", f.Level, RiskLevels},
+		{"approval", f.Approval, RiskApprovals},
 	} {
 		if err := enumFilter(q.Filters, e.name, e.raw, e.values); err != nil {
 			return q, err
@@ -102,7 +102,7 @@ func (f RiskFilter) query() (client.ComplianceListQuery, error) {
 		return q, err
 	}
 	q.Filters["ownerRole"] = owner
-	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir)
+	q.SortBy, q.SortDirection, err = ParseSort(f.SortBy, f.SortDir, RiskSortFields)
 	return q, err
 }
 

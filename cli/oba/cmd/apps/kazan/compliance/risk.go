@@ -40,9 +40,9 @@ func newRiskListCmd() *cobra.Command {
 		Long: "Lists the risks, by default the highest score first. The filters combine: --search matches part of " +
 			"the key, the title or the category; --key the one risk with exactly that key; --owner a role exactly, " +
 			"case ignored; --asset, --requirement and --vulnerability the risks linked to that asset, requirement " +
-			"or vulnerability, each resolved exactly first. --sort-by takes key, title, score, likelihood, " +
-			"impact, status, treatment or updatedAt; --sort-dir is ASC or DESC. --requirement is a code of --framework.\n\n" +
-			"  oba kazan compliance risk list --level critical\n" +
+			"or vulnerability, each resolved exactly first. --sort-by takes " +
+			strings.Join(compliance.RiskSortFields, ", ") + "; --sort-dir is ASC or DESC. --requirement is a code of --framework.\n\n" +
+			"  oba kazan compliance risk list --treatment acceptance\n" +
 			"  oba kazan compliance risk list --asset BM-03 --status open\n" +
 			"  oba kazan compliance risk list --requirement A.8.13 --sort-by key --sort-dir ASC --json",
 		Args: cobra.NoArgs,
@@ -71,13 +71,12 @@ func newRiskListCmd() *cobra.Command {
 	fl.StringVar(&f.Status, "status", "", "filter by status: "+strings.Join(compliance.RiskStatuses, ", "))
 	fl.StringVar(&f.Treatment, "treatment", "", "filter by treatment: "+strings.Join(compliance.RiskTreatments, ", "))
 	fl.StringVar(&f.Approval, "approval", "", "filter by approval: "+strings.Join(compliance.RiskApprovals, ", "))
-	fl.StringVar(&f.Level, "level", "", "filter by level: "+strings.Join(compliance.RiskLevels, ", "))
 	fl.StringVar(&f.Owner, "owner", "", "filter by owning role, exactly, case ignored")
 	fl.StringVar(&f.Asset, "asset", "", "list the risks on this asset, such as BM-03")
 	fl.StringVar(&f.Requirement, "requirement", "", "list the risks linked to this requirement, such as A.8.13")
 	fl.StringVar(&f.Vulnerability, "vulnerability", "", "list the risks linked to this vulnerability, such as KVE-03")
 	fl.StringVar(&f.Framework, "framework", compliance.DefaultFrameworkKey, "key of the framework the --requirement code belongs to")
-	fl.StringVar(&f.SortBy, "sort-by", "", "sort field, such as score, key or updated-at")
+	fl.StringVar(&f.SortBy, "sort-by", "", "sort field: "+strings.Join(compliance.RiskSortFields, ", "))
 	fl.StringVar(&f.SortDir, "sort-dir", "", "sort direction: ASC or DESC")
 	return cmd
 }

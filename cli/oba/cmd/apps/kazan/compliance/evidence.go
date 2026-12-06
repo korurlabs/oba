@@ -36,7 +36,8 @@ func newEvidenceListCmd() *cobra.Command {
 		Short: "List the evidence",
 		Long: "Lists the evidence items with their controls. --search matches part of the key or the title; --key " +
 			"the one item with exactly that key; --control the items linked to that control, resolved exactly " +
-			"first. --sort-by takes a field such as key, collectedAt or validUntil; --sort-dir is ASC or DESC.\n\n" +
+			"first. --sort-by takes " +
+			strings.Join(compliance.EvidenceSortFields, ", ") + "; --sort-dir is ASC or DESC.\n\n" +
 			"  oba kazan compliance evidence list --type pull-request\n" +
 			"  oba kazan compliance evidence list --control KCTL-07 --json",
 		Args: cobra.NoArgs,
@@ -64,7 +65,7 @@ func newEvidenceListCmd() *cobra.Command {
 	fl.StringVar(&f.Key, "key", "", "list the item with exactly this key, such as BW-03, case ignored")
 	fl.StringVar(&f.Type, "type", "", "filter by type: "+strings.Join(compliance.EvidenceTypes, ", "))
 	fl.StringVar(&f.Control, "control", "", "list the items linked to this control, such as KCTL-07")
-	fl.StringVar(&f.SortBy, "sort-by", "", "sort field, such as key or collected-at")
+	fl.StringVar(&f.SortBy, "sort-by", "", "sort field: "+strings.Join(compliance.EvidenceSortFields, ", "))
 	fl.StringVar(&f.SortDir, "sort-dir", "", "sort direction: ASC or DESC")
 	return cmd
 }
@@ -108,7 +109,7 @@ func (f *evidenceFlags) register(cmd *cobra.Command, required string) {
 	fl.StringVar(&f.source, "source", "", "id of the pull request, ticket or backup run the type names; none for FILE")
 	fl.StringVar(&f.description, "description", "", "what it proves (Markdown)")
 	fl.StringVar(&f.descriptionFile, "description-file", "", "read the description from this file; - reads stdin")
-	fl.StringVar(&f.collectedAt, "collected-at", "", "date collected, YYYY-MM-DD")
+	fl.StringVar(&f.collectedAt, "collected-at", "", "date collected, YYYY-MM-DD"+required)
 	fl.StringVar(&f.validUntil, "valid-until", "", "date it stops being valid, YYYY-MM-DD, for periodic evidence")
 }
 
@@ -117,7 +118,7 @@ func newEvidenceCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create an evidence item",
-		Long: "Creates an evidence item; the API hands out its key. --title and --type are required. PULL_REQUEST, " +
+		Long: "Creates an evidence item; the API hands out its key. --title, --type and --collected-at are required. PULL_REQUEST, " +
 			"TICKET and BACKUP_RUN need --source with the id of that pull request, ticket or backup run; FILE " +
 			"takes none, its files are attachments. Every value is checked before any call. Link it to controls " +
 			"with evidence link.\n\n" +
@@ -159,7 +160,7 @@ func newEvidenceUpdateCmd() *cobra.Command {
 		Use:   "update <key|id>",
 		Short: "Change the given fields of an evidence item",
 		Long: "Reads the item, lays the given fields over it and sends every field in one PUT, so the others keep " +
-			"their values. --description \"\", --collected-at \"\" and --valid-until \"\" clear them. A new --type " +
+			"their values. --description \"\" and --valid-until \"\" clear them; --collected-at cannot be cleared. A new --type " +
 			"needs the --source that goes with it.\n\n" + evidenceRefHelp + "\n\n" +
 			"  oba kazan compliance evidence update BW-03 --valid-until 2027-03-31",
 		Args: cobra.ExactArgs(1),

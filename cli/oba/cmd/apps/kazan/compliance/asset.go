@@ -35,8 +35,8 @@ func newAssetListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List the assets",
 		Long: "Lists the assets with their C/I/A and criticality. --search matches part of the key or the name, " +
-			"case ignored; --key lists the one asset with exactly that key, or none. --sort takes a field such as " +
-			"key, name or updatedAt; --sort-dir is ASC or DESC.\n\n" +
+			"case ignored; --key lists the one asset with exactly that key, or none. --sort-by takes " +
+			strings.Join(compliance.AssetSortFields, ", ") + "; --sort-dir is ASC or DESC.\n\n" +
 			"  oba kazan compliance asset list --status active\n" +
 			"  oba kazan compliance asset list --category software --sort-by name\n" +
 			"  oba kazan compliance asset list --key BM-03 --json",
@@ -62,7 +62,7 @@ func newAssetListCmd() *cobra.Command {
 	fl.StringVar(&f.Key, "key", "", "list the asset with exactly this key, such as BM-03, case ignored")
 	fl.StringVar(&f.Category, "category", "", "filter by category: "+strings.Join(compliance.AssetCategories, ", "))
 	fl.StringVar(&f.Status, "status", "", "filter by status: "+strings.Join(compliance.AssetStatuses, ", "))
-	fl.StringVar(&f.SortBy, "sort-by", "", "sort field, such as key, name or updated-at")
+	fl.StringVar(&f.SortBy, "sort-by", "", "sort field: "+strings.Join(compliance.AssetSortFields, ", "))
 	fl.StringVar(&f.SortDir, "sort-dir", "", "sort direction: ASC or DESC")
 	return cmd
 }
@@ -97,7 +97,7 @@ func newAssetGetCmd() *cobra.Command {
 // assetFlags are the field flags of asset create and update.
 type assetFlags struct {
 	name, category, owner, location, confidentiality, integrity, availability string
-	description, descriptionFile, status, retiredReason                       string
+	description, descriptionFile, status, retirementReason                    string
 }
 
 func (f *assetFlags) register(cmd *cobra.Command, required string) {
@@ -112,7 +112,7 @@ func (f *assetFlags) register(cmd *cobra.Command, required string) {
 	fl.StringVar(&f.description, "description", "", "description (Markdown)")
 	fl.StringVar(&f.descriptionFile, "description-file", "", "read the description from this file; - reads stdin")
 	fl.StringVar(&f.status, "status", "", "status: "+strings.Join(compliance.AssetStatuses, ", ")+" (default ACTIVE)")
-	fl.StringVar(&f.retiredReason, "retired-reason", "", "why the asset was retired; required with --status retired")
+	fl.StringVar(&f.retirementReason, "retirement-reason", "", "why the asset was retired; required with --status retired")
 }
 
 func newAssetCreateCmd() *cobra.Command {
@@ -135,7 +135,7 @@ func newAssetCreateCmd() *cobra.Command {
 			in := compliance.AssetInput{
 				Name: f.name, Category: f.category, OwnerRole: f.owner, Location: f.location,
 				Confidentiality: f.confidentiality, Integrity: f.integrity, Availability: f.availability,
-				Status: f.status, RetiredReason: f.retiredReason,
+				Status: f.status, RetirementReason: f.retirementReason,
 			}
 			if description != nil {
 				in.Description = *description
@@ -167,7 +167,7 @@ func newAssetUpdateCmd() *cobra.Command {
 		Long: "Reads the asset, lays the given fields over it and sends every field in one PUT, so the others keep " +
 			"their values. --location \"\" and --description \"\" clear them. --status active clears the retirement " +
 			"reason.\n\n" + assetRefHelp + "\n\n" +
-			"  oba kazan compliance asset update BM-20 --status retired --retired-reason \"Outline was removed\"\n" +
+			"  oba kazan compliance asset update BM-20 --status retired --retirement-reason \"Outline was removed\"\n" +
 			"  oba kazan compliance asset update BM-03 --availability medium",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -182,7 +182,7 @@ func newAssetUpdateCmd() *cobra.Command {
 				Integrity:       changed(cmd, "integrity", f.integrity),
 				Availability:    changed(cmd, "availability", f.availability),
 				Description:     description, Status: changed(cmd, "status", f.status),
-				RetiredReason: changed(cmd, "retired-reason", f.retiredReason),
+				RetirementReason: changed(cmd, "retirement-reason", f.retirementReason),
 			}
 			if err := u.CheckUpdate(); err != nil {
 				return err
@@ -242,8 +242,8 @@ func newAssetImportCmd() *cobra.Command {
 		Use:   "import <file.csv>",
 		Short: "Create and update assets from a CSV file",
 		Long: "Reads a CSV file (RFC 4180, UTF-8) with the header key,name,category,owner_role,location," +
-			"confidentiality,integrity,availability,criticality,status,retired_reason,description, in any order " +
-			"(kalkan_id may stand for key; criticality, location, status, retired_reason and description may be " +
+			"confidentiality,integrity,availability,criticality,status,retirement_reason,description, in any order " +
+			"(kalkan_id may stand for key and retired_reason for retirement_reason; criticality, location, status, retirement_reason and description may be " +
 			"missing), and one asset per line, such as BM-03. Every row is checked first: a malformed or repeated " +
 			"key, a missing or invalid value, a RETIRED asset without a reason, or a criticality that is not the " +
 			"median of its C/I/A refuses the whole file, with every bad row listed, before any write. criticality " +

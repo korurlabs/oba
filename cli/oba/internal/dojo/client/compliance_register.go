@@ -25,6 +25,13 @@ func complianceEvidenceItemPath(id string) string {
 	return complianceEvidencePath + "/" + url.PathEscape(id)
 }
 
+// The API's codes for an asset, risk or evidence item that is missing or of another organization.
+const (
+	CodeComplianceRiskNotFound     = "KAZ_NOT_026"
+	CodeComplianceAssetNotFound    = "KAZ_NOT_027"
+	CodeComplianceEvidenceNotFound = "KAZ_NOT_028"
+)
+
 // ComplianceListQuery is the query of the asset, risk and evidence lists: the filters of the list
 // as API parameter names with their values, and the sort (QuerySortRequest). An empty value is not
 // sent.
@@ -62,23 +69,24 @@ type ComplianceAssetRisk struct {
 // handed out by the API. Criticality is derived by the API as the median of confidentiality,
 // integrity and availability. Raw keeps the asset as the API sent it.
 type ComplianceAsset struct {
-	ID              string                `json:"id"`
-	Key             string                `json:"key"`
-	Number          int                   `json:"number"`
-	Name            string                `json:"name"`
-	Category        string                `json:"category"`
-	OwnerRole       string                `json:"ownerRole"`
-	Location        *string               `json:"location"`
-	Confidentiality string                `json:"confidentiality"`
-	Integrity       string                `json:"integrity"`
-	Availability    string                `json:"availability"`
-	Criticality     string                `json:"criticality"`
-	Description     *string               `json:"description"`
-	Status          string                `json:"status"`
-	RetiredReason   *string               `json:"retiredReason"`
-	Risks           []ComplianceAssetRisk `json:"risks"`
-	UpdatedAt       string                `json:"updatedAt"`
-	Raw             json.RawMessage       `json:"-"`
+	ID               string                  `json:"id"`
+	Key              string                  `json:"key"`
+	Number           int                     `json:"number"`
+	Name             string                  `json:"name"`
+	Category         string                  `json:"category"`
+	OwnerRole        string                  `json:"ownerRole"`
+	Location         *string                 `json:"location"`
+	Confidentiality  string                  `json:"confidentiality"`
+	Integrity        string                  `json:"integrity"`
+	Availability     string                  `json:"availability"`
+	Criticality      string                  `json:"criticality"`
+	Description      *string                 `json:"description"`
+	Status           string                  `json:"status"`
+	RetirementReason *string                 `json:"retirementReason"`
+	Risks            []ComplianceAssetRisk   `json:"risks"`
+	Controls         []ComplianceRiskControl `json:"controls"`
+	UpdatedAt        string                  `json:"updatedAt"`
+	Raw              json.RawMessage         `json:"-"`
 }
 
 // UnmarshalJSON reads the typed fields and keeps the whole object in Raw.
@@ -94,18 +102,18 @@ func (a *ComplianceAsset) UnmarshalJSON(data []byte) error {
 }
 
 // ComplianceAssetRequest is the body of POST /assets and PUT /assets/{id}; the PUT replaces every
-// field, so a nil Location, Description or RetiredReason clears it.
+// field, so a nil Location, Description or RetirementReason clears it.
 type ComplianceAssetRequest struct {
-	Name            string  `json:"name"`
-	Category        string  `json:"category"`
-	OwnerRole       string  `json:"ownerRole"`
-	Location        *string `json:"location"`
-	Confidentiality string  `json:"confidentiality"`
-	Integrity       string  `json:"integrity"`
-	Availability    string  `json:"availability"`
-	Description     *string `json:"description"`
-	Status          string  `json:"status"`
-	RetiredReason   *string `json:"retiredReason"`
+	Name             string  `json:"name"`
+	Category         string  `json:"category"`
+	OwnerRole        string  `json:"ownerRole"`
+	Location         *string `json:"location"`
+	Confidentiality  string  `json:"confidentiality"`
+	Integrity        string  `json:"integrity"`
+	Availability     string  `json:"availability"`
+	Description      *string `json:"description"`
+	Status           string  `json:"status"`
+	RetirementReason *string `json:"retirementReason"`
 }
 
 // ComplianceRiskAsset is an asset of a risk, as the risk shows it.
@@ -223,33 +231,27 @@ type ComplianceEvidenceControl struct {
 	Outcome string `json:"outcome"`
 }
 
-// ComplianceUserSummary names a user in a response.
-type ComplianceUserSummary struct {
-	ID        string  `json:"id"`
-	FirstName *string `json:"firstName"`
-	LastName  *string `json:"lastName"`
-	Email     *string `json:"email"`
-}
-
 // ComplianceEvidence is one evidence item (ComplianceEvidenceResponse). Exactly one of
 // PullRequestID, TicketID and BackupRunID is set, the one its Type names; a FILE item has
 // attachments instead. Raw keeps the item as the API sent it.
 type ComplianceEvidence struct {
-	ID            string                      `json:"id"`
-	Key           string                      `json:"key"`
-	Number        int                         `json:"number"`
-	Title         string                      `json:"title"`
-	Description   *string                     `json:"description"`
-	Type          string                      `json:"type"`
-	PullRequestID *string                     `json:"pullRequestId"`
-	TicketID      *string                     `json:"ticketId"`
-	BackupRunID   *string                     `json:"backupRunId"`
-	CollectedAt   *string                     `json:"collectedAt"`
-	CollectedBy   *ComplianceUserSummary      `json:"collectedBy"`
-	ValidUntil    *string                     `json:"validUntil"`
-	Controls      []ComplianceEvidenceControl `json:"controls"`
-	UpdatedAt     string                      `json:"updatedAt"`
-	Raw           json.RawMessage             `json:"-"`
+	ID                   string                      `json:"id"`
+	Key                  string                      `json:"key"`
+	Number               int                         `json:"number"`
+	Title                string                      `json:"title"`
+	Description          *string                     `json:"description"`
+	Type                 string                      `json:"type"`
+	PullRequestID        *string                     `json:"pullRequestId"`
+	TicketID             *string                     `json:"ticketId"`
+	BackupRunID          *string                     `json:"backupRunId"`
+	CollectedAt          *string                     `json:"collectedAt"`
+	CollectedByID        *string                     `json:"collectedById"`
+	CollectedByFirstName *string                     `json:"collectedByFirstName"`
+	CollectedByLastName  *string                     `json:"collectedByLastName"`
+	ValidUntil           *string                     `json:"validUntil"`
+	Controls             []ComplianceEvidenceControl `json:"controls"`
+	UpdatedAt            string                      `json:"updatedAt"`
+	Raw                  json.RawMessage             `json:"-"`
 }
 
 // UnmarshalJSON reads the typed fields and keeps the whole object in Raw.
@@ -273,7 +275,7 @@ type ComplianceEvidenceRequest struct {
 	PullRequestID *string `json:"pullRequestId"`
 	TicketID      *string `json:"ticketId"`
 	BackupRunID   *string `json:"backupRunId"`
-	CollectedAt   *string `json:"collectedAt"`
+	CollectedAt   string  `json:"collectedAt"`
 	ValidUntil    *string `json:"validUntil"`
 }
 

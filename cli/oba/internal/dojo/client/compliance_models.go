@@ -79,10 +79,6 @@ type ComplianceControlStatusRequest struct {
 
 // ComplianceSettings is the compliance settings of the organization (ComplianceSettingResponse),
 // also the body of PUT /kazan/compliance/settings (ComplianceSettingUpdateRequest).
-// AssetKeyPrefix and RiskKeyPrefix are the prefixes of new asset and risk keys; empty when the API
-// does not send them, and never sent when empty.
 type ComplianceSettings struct {
 	ControlKeyPrefix string `json:"controlKeyPrefix"`
-	AssetKeyPrefix   string `json:"assetKeyPrefix,omitempty"`
-	RiskKeyPrefix    string `json:"riskKeyPrefix,omitempty"`
 }
