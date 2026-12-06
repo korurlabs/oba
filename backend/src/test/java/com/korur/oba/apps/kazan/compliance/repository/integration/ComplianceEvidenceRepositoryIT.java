@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // 3. Java SDK
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,19 +28,22 @@ import java.util.function.Supplier;
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.repository.BackupRunRepository;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceEvidenceRepository;
+import com.korur.oba.apps.kazan.compliance.specification.ComplianceEvidenceSpecification;
 import com.korur.oba.apps.kazan.pullrequest.repository.PullRequestShareRepository;
 import com.korur.oba.support.ObaIntegrationTest;
 
 /**
  * Saves and loads evidence and its control links against the Flyway-migrated PostgreSQL
- * schema: the type, the dates and the sources round-trip, a delete takes the control
- * links with it, the link query reads the controls with their fields, the checks and the
+ * schema: the type, the dates and the sources round-trip, a delete is soft and leaves
+ * the row, its number and its control links in place while every read leaves the
+ * evidence out, the link query reads the controls with their fields, the checks and the
  * composite source keys of the migration refuse rows that break their rules, a backup
  * source whose run is evidence cannot be deleted, and an organization delete removes its
  * evidence together with the sources it points to.
@@ -180,21 +184,84 @@ class ComplianceEvidenceRepositoryIT extends ObaIntegrationTest {
         assertTrue(evidenceRepository.findByIdAndOrganizationId(saved.getId(), UUID.randomUUID()).isEmpty());
     }
 
+    /**
+     * Saves a live and a deleted evidence item, both linked to the control, and returns
+     * the deleted one; the live one is KEVD-2.
+     */
+    private ComplianceEvidence saveLiveAndDeletedEvidence(ComplianceControl control) {
+        ComplianceEvidence deleted = inTransaction(() -> saveEvidence(1));
+        ComplianceEvidence live = inTransaction(() -> saveEvidence(2));
+        linkControl(deleted, control);
+        linkControl(live, control);
+        deleteEvidence(deleted);
+        return deleted;
+    }
+
+    private void deleteEvidence(ComplianceEvidence evidence) {
+        evidenceRepository.deleteByIdWithoutRelations(evidence.getId());
+    }
+
+    private List<String> listedEvidenceKeys(ComplianceEvidenceQueryRequest request) {
+        List<String> keys = new ArrayList<>();
+        for (ComplianceEvidence evidence : evidenceRepository.findAll(ComplianceEvidenceSpecification.filterBy(
+                organizationId, request))) {
+            keys.add(evidence.getKey());
+        }
+        return keys;
+    }
+
     @Test
-    void evidence_deleted_isGoneWithItsControlLinks() {
-        ComplianceEvidence saved = inTransaction(() -> saveEvidence(1));
+    void evidence_deleted_keepsItsRowAndControlLinks() {
         ComplianceControl control = inTransaction(() -> saveControl(1));
-        linkControl(saved, control);
 
-        inTransaction(() -> {
-            evidenceRepository.delete(evidenceRepository.findByIdAndOrganizationId(saved.getId(), organizationId)
-                    .get());
-            return null;
-        });
+        ComplianceEvidence deleted = saveLiveAndDeletedEvidence(control);
 
-        assertTrue(evidenceRepository.findByIdAndOrganizationId(saved.getId(), organizationId).isEmpty());
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_evidence_controls "
-                + "WHERE evidence_id = ?", Integer.class, saved.getId()));
+        assertEquals(Boolean.TRUE, jdbc.queryForObject("SELECT deleted FROM kazan.compliance_evidence WHERE id = ?",
+                Boolean.class, deleted.getId()));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kazan.compliance_evidence_controls "
+                + "WHERE evidence_id = ?", Integer.class, deleted.getId()));
+    }
+
+    @Test
+    void evidence_deleted_isLeftOutOfTheLookupByIdAndTheControlLinks() {
+        ComplianceControl control = inTransaction(() -> saveControl(1));
+        ComplianceEvidence deleted = saveLiveAndDeletedEvidence(control);
+        UUID liveId = evidenceRepository.findAll(ComplianceEvidenceSpecification.filterBy(organizationId,
+                new ComplianceEvidenceQueryRequest())).get(0).getId();
+
+        List<ComplianceControlLinkProjection> links = evidenceRepository.findControlLinksByEvidenceIds(organizationId,
+                List.of(deleted.getId(), liveId));
+
+        assertTrue(evidenceRepository.findByIdAndOrganizationId(deleted.getId(), organizationId).isEmpty());
+        assertEquals(1, links.size());
+        assertEquals(liveId, links.get(0).getOwnerId());
+    }
+
+    @Test
+    void evidence_deleted_isLeftOutOfTheListAndTheEvidenceOfAControl() {
+        ComplianceControl control = inTransaction(() -> saveControl(1));
+        saveLiveAndDeletedEvidence(control);
+        ComplianceEvidenceQueryRequest byKey = new ComplianceEvidenceQueryRequest();
+        byKey.setKey("KEVD-1");
+        ComplianceEvidenceQueryRequest byControl = new ComplianceEvidenceQueryRequest();
+        byControl.setControlId(control.getId());
+
+        assertEquals(List.of("KEVD-2"), listedEvidenceKeys(new ComplianceEvidenceQueryRequest()));
+        assertTrue(listedEvidenceKeys(byKey).isEmpty());
+        assertEquals(List.of("KEVD-2"), listedEvidenceKeys(byControl));
+    }
+
+    @Test
+    void evidence_afterADelete_neverGetsTheFreedNumberOrKeyAgain() {
+        ComplianceEvidence deleted = inTransaction(() -> saveEvidence(1));
+        deleteEvidence(deleted);
+
+        assertThrows(DataIntegrityViolationException.class, () -> inTransaction(() -> saveEvidence(1)));
+        ComplianceEvidence next = inTransaction(() -> saveEvidence(2));
+
+        assertEquals(2, next.getNumber());
+        assertEquals("KEVD-2", evidenceRepository.findByIdAndOrganizationId(next.getId(), organizationId).get()
+                .getKey());
     }
 
     @Test

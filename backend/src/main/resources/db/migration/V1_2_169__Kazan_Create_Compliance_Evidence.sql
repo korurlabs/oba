@@ -19,8 +19,11 @@
 --
 -- Every item gets a number and a key such as KEVD-07 from the evidence key counter of
 -- its organization in kazan.compliance_settings, as controls, assets and risks do.
--- Rows are hard deleted; the counter never goes down, so a number or a key that was
--- handed out is never handed out again.
+-- Rows are soft deleted (deleted BOOLEAN, as SoftDeleteBaseEntity maps it), as risks
+-- and vulnerabilities are. The counter never goes down, and the unique keys on
+-- (organization_id, number) and (organization_id, key) include soft deleted rows on
+-- purpose, so a number or a key that was handed out is never handed out again and an
+-- old reference to KEVD-07 can never point to different evidence.
 --
 -- kazan.compliance_evidence_controls is the join table of the many-to-many from
 -- evidence to the controls it proves; the evidence owns it. It holds only the pair.
@@ -28,7 +31,7 @@
 --
 -- Delete rules:
 --   compliance_evidence_organization_id_fk ON DELETE CASCADE: deleting an organization
---     deletes its evidence.
+--     deletes its evidence, soft deleted items included.
 --   compliance_evidence_pull_request_id_organization_id_fk,
 --     compliance_evidence_ticket_id_fk and
 --     compliance_evidence_backup_run_id_organization_id_fk ON DELETE NO ACTION: a
@@ -36,12 +39,16 @@
 --     needs the source of the type and SET NULL would break it and lose the proof.
 --     Pull request shares and tickets are soft deleted, so the row and the evidence
 --     stay. Backup runs are hard deleted with their backup source, so the
---     application refuses to delete a backup source whose runs are evidence. NO
+--     application refuses to delete a backup source whose runs are evidence, soft
+--     deleted evidence included, since its row still holds the foreign key. NO
 --     ACTION rather than RESTRICT, so an organization delete, which cascades to
 --     both, is checked only at the end of the statement.
 --   compliance_evidence_controls_evidence_id_fk and
---     compliance_evidence_controls_control_id_fk ON DELETE CASCADE: deleting a
---     control or evidence deletes its links.
+--     compliance_evidence_controls_control_id_fk ON DELETE CASCADE: deleting the row
+--     of a control or of evidence deletes its links. Evidence is soft deleted, so
+--     only an organization delete removes it: the control links of soft deleted
+--     evidence stay in the join table and are not read. Deleting a control removes
+--     its links to soft deleted evidence too.
 --   compliance_evidence_collected_by_id_fk, compliance_evidence_created_by_id_fk and
 --     compliance_evidence_updated_by_id_fk ON DELETE SET NULL: the rows outlive the users
 --     who wrote them.
@@ -49,8 +56,8 @@
 -- Indexes:
 --   compliance_evidence_organization_id_number_uk and
 --     compliance_evidence_organization_id_key_uk enforce the unique number and key per
---     organization; the key one also serves the key filter and the organization_id
---     foreign key.
+--     organization, soft deleted rows included; the key one also serves the key filter
+--     and the organization_id foreign key.
 --   pull_request_shares_id_organization_id_uk and backup_runs_id_organization_id_uk
 --     targets of the composite source foreign keys.
 --   compliance_evidence_pull_request_id_idx, compliance_evidence_ticket_id_idx and
@@ -107,6 +114,7 @@ CREATE TABLE kazan.compliance_evidence (
     valid_until DATE NULL,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
+    deleted BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT compliance_evidence_pk PRIMARY KEY (id),

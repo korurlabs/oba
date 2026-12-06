@@ -19,12 +19,20 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 
 /**
- * JPA Specification builder for ComplianceEvidence entity queries.
+ * Purpose:
+ * Builds the JPA specifications of the evidence list.
  *
+ * Bigger picture:
  * Every public builder starts with byOrganization, so evidence is only ever listed
  * within its own organization. The control filter is an EXISTS subquery on the
- * evidence's own join table. Uses noOp() with cb.conjunction() for null parameters
- * to ensure correct AND chaining.
+ * evidence's own join table. Deleted evidence is left out by the Hibernate
+ * soft-delete restriction. Uses noOp() with cb.conjunction() for null parameters to
+ * ensure correct AND chaining.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public final class ComplianceEvidenceSpecification {
 

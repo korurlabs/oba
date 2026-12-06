@@ -38,20 +38,30 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
-import com.korur.oba.dojo.entity.BaseEntity;
+import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Entity representing one risk in an organization's register, known by a key such
- * as KRSK-07: a scenario on one or more assets, assessed before the organization's
- * own controls.
+ * Purpose:
+ * One risk in an organization's register, known by a key such as KRSK-07: a
+ * scenario on one or more assets, assessed before the organization's own controls.
  *
+ * Bigger picture:
  * The score is a generated column, likelihood x impact, which Hibernate reads back
- * after every insert and update and never writes; its level is derived through
- * the risk level calculator. Number and key come from the
- * organization's risk counter and prefix in {@link ComplianceSetting}, as for
- * controls. The risk owns its many-to-many links to assets, requirements and
- * vulnerabilities. Deleting a risk removes the row and its links.
+ * after every insert and update and never writes; its level is derived through the
+ * risk level calculator. Number and key come from the organization's risk counter
+ * and prefix in {@link ComplianceSetting}, as for controls, and stay unique within
+ * the organization with deleted rows included, so neither is ever handed out twice.
+ * The risk owns its many-to-many links to assets, requirements and vulnerabilities.
+ * A risk is soft deleted, as a {@link Vulnerability} is: the row and its links stay
+ * and every read leaves it out. It is deleted through
+ * {@link com.korur.oba.dojo.repository.SoftDeleteRepository#deleteByIdWithoutRelations},
+ * since a JPA delete would also remove its join rows.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Entity
 @Table(name = "compliance_risks", schema = "kazan")
@@ -60,29 +70,23 @@ import com.korur.oba.shrine.identity.entity.User;
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-public class ComplianceRisk extends BaseEntity {
+public class ComplianceRisk extends SoftDeleteBaseEntity {
 
     // -------------Atts-----------//
 
-    /**
-     * Organization that owns the risk, set once on create from the request's checked
-     * organization and never from a body.
-     */
+    // Organization that owns the risk, set once from the request's checked organization.
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    /**
-     * Sequential number within the organization, from its risk counter; never reused.
-     */
+    // Number within the organization from its risk counter; never reused, deleted rows included.
     @Column(name = "number", nullable = false, updatable = false)
     private int number;
 
-    /**
-     * Key as prefix, hyphen and number with at least two digits (KRSK-07), fixed at creation.
-     */
+    // Prefix, hyphen and number with at least two digits (KRSK-07), fixed at creation.
     @Column(name = "key", length = ComplianceRiskConstant.KEY_MAX_LENGTH, nullable = false, updatable = false)
     private String key;
 
+    // Short name of the scenario; the database refuses a blank one.
     @Column(name = "title", length = ComplianceRiskConstant.TITLE_MAX_LENGTH, nullable = false)
     private String title;
 
@@ -106,9 +110,7 @@ public class ComplianceRisk extends BaseEntity {
     @Column(name = "impact", nullable = false)
     private int impact;
 
-    /**
-     * Likelihood x impact, computed by the database and read back after each write.
-     */
+    // Likelihood x impact, computed by the database and read back after each write.
     @Generated(event = {EventType.INSERT, EventType.UPDATE})
     @Setter(AccessLevel.NONE)
     @Column(name = "score", nullable = false, insertable = false, updatable = false)
@@ -133,6 +135,7 @@ public class ComplianceRisk extends BaseEntity {
 
     // -------------Enums-----------//
 
+    // How the organization answers the risk.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "treatment", nullable = false)
@@ -144,11 +147,13 @@ public class ComplianceRisk extends BaseEntity {
     @Column(name = "residual_level", nullable = true)
     private ComplianceRiskLevel residualLevel;
 
+    // Where the treatment stands; independent of the treatment option.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "status", nullable = false)
     private ComplianceRiskStatus status;
 
+    // Draft or approved; an approval change is never automatic.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "approval", nullable = false)
@@ -156,35 +161,17 @@ public class ComplianceRisk extends BaseEntity {
 
     // -------------Relations-----------//
 
-    /**
-     * Member who created the risk; null once that user is deleted.
-     *
-     * No cascade -- user lifecycle is independent of the risk.
-     *
-     * Fetch: EAGER, as for the other user references in kazan.
-     */
+    // The member who created the risk; null once that user is deleted.
     @ManyToOne(fetch = FetchType.EAGER, optional = true)
     @JoinColumn(name = "created_by_id", nullable = true, updatable = false)
     private User createdBy;
 
-    /**
-     * Member who last saved the risk; null once that user is deleted.
-     *
-     * No cascade -- user lifecycle is independent of the risk.
-     *
-     * Fetch: EAGER, as for the other user references in kazan.
-     */
+    // The member who saved the risk last; null once that user is deleted.
     @ManyToOne(fetch = FetchType.EAGER, optional = true)
     @JoinColumn(name = "updated_by_id", nullable = true)
     private User updatedBy;
 
-    /**
-     * Assets of the organization the risk is a scenario on; at least one, which the
-     * service checks.
-     *
-     * Unidirectional: the other side reads its owners through repository queries.
-     * No cascade, since an asset is written through its own service; deleting the owner deletes its join rows.
-     */
+    // Assets of the organization the risk is a scenario on, at least one; no cascade, links stay on delete.
     @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "compliance_risk_assets", schema = "kazan",
@@ -192,12 +179,7 @@ public class ComplianceRisk extends BaseEntity {
             inverseJoinColumns = @JoinColumn(name = "asset_id", nullable = false))
     private Set<ComplianceAsset> assets = new HashSet<>();
 
-    /**
-     * Requirements of any framework the risk relates to; global seed data.
-     *
-     * Unidirectional: the other side reads its owners through repository queries.
-     * No cascade, since requirements are written by migrations only; deleting the owner deletes its join rows.
-     */
+    // Requirements of any framework the risk relates to; no cascade, links stay on delete.
     @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "compliance_risk_requirements", schema = "kazan",
@@ -205,12 +187,7 @@ public class ComplianceRisk extends BaseEntity {
             inverseJoinColumns = @JoinColumn(name = "requirement_id", nullable = false))
     private Set<ComplianceRequirement> requirements = new HashSet<>();
 
-    /**
-     * Vulnerabilities of the organization that make the risk more likely.
-     *
-     * Unidirectional: the other side reads its owners through repository queries.
-     * No cascade, since a vulnerability belongs to its own domain; deleting the owner deletes its join rows.
-     */
+    // Vulnerabilities of the organization that make the risk more likely; no cascade, links stay on delete.
     @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "compliance_risk_vulnerabilities", schema = "kazan",

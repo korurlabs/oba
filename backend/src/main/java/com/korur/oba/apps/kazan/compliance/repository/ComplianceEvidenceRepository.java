@@ -1,7 +1,6 @@
 package com.korur.oba.apps.kazan.compliance.repository;
 
 // 1. Framework-level
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,32 +17,63 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
+import com.korur.oba.dojo.repository.SoftDeleteRepository;
 
 /**
- * Repository interface for {@link ComplianceEvidence} entity database operations.
+ * Purpose:
+ * Reads and writes the organization's evidence, and reads its links to controls.
  *
+ * Bigger picture:
  * Every method takes the organization of the request, so evidence of another
- * organization reads as absent. The list of the evidence API goes through
+ * organization reads as absent. The list of the evidence API, and the evidence of a
+ * control, go through
  * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceEvidenceSpecification}.
- * Evidence owns its links to controls.
+ * Evidence owns its links to controls. Evidence is soft deleted: every query here
+ * leaves deleted rows out through the Hibernate soft-delete restriction, so the
+ * control links of deleted evidence stay in the join table unread. Evidence is
+ * deleted with deleteByIdWithoutRelations, never with delete(entity), which would
+ * also remove its join rows.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Repository
 public interface ComplianceEvidenceRepository
-        extends JpaRepository<ComplianceEvidence, UUID>, JpaSpecificationExecutor<ComplianceEvidence> {
+        extends SoftDeleteRepository<ComplianceEvidence, UUID>, JpaSpecificationExecutor<ComplianceEvidence> {
 
     /**
-     * Finds evidence of the organization by ID.
+     * Purpose:
+     * Finds live evidence of the organization by ID.
      *
+     * Bigger picture:
+     * Evidence of another organization or deleted evidence reads as absent, so
+     * callers answer not found instead of leaking its existence.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param id             ID of the evidence
      * @param organizationId ID of the organization of the request
-     * @return the evidence, or empty when the organization has no such evidence
+     * @return the evidence; empty when absent, deleted or of another organization
      */
     Optional<ComplianceEvidence> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     /**
+     * Purpose:
      * Reads the control links of these evidence items with the control's fields, in
      * one query, ordered by control number.
      *
+     * Bigger picture:
+     * Fills the controls of many evidence items at once; deleted evidence among the
+     * IDs yields no links.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId ID of the organization of the request
      * @param evidenceIds    IDs of the evidence items
      * @return one entry per link, owned by the evidence

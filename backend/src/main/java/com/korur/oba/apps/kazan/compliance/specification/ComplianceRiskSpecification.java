@@ -21,12 +21,21 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 
 /**
- * JPA Specification builder for ComplianceRisk entity queries.
+ * Purpose:
+ * Builds the JPA specifications of the risk list.
  *
+ * Bigger picture:
  * Every public builder starts with byOrganization, so a risk is only ever listed
  * within its own organization. The filters on linked assets, requirements and
- * vulnerabilities are EXISTS subqueries on the risk's own join tables. Uses noOp()
- * with cb.conjunction() for null parameters to ensure correct AND chaining.
+ * vulnerabilities are EXISTS subqueries on the risk's own join tables. Deleted
+ * risks, and links to deleted vulnerabilities, are left out by the Hibernate
+ * soft-delete restriction. Uses noOp() with cb.conjunction() for null parameters to
+ * ensure correct AND chaining.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public final class ComplianceRiskSpecification {
 
@@ -155,9 +164,33 @@ public final class ComplianceRiskSpecification {
     }
 
     /**
-     * Keeps the risks whose many-to-many association holds this ID, with an EXISTS
-     * subquery on the risk's own join table, so a risk is listed once.
-     * Returns no-op if linkedId is null.
+     * Background:
+     * The risk list filters on a linked asset, requirement or vulnerability with an
+     * EXISTS subquery on the risk's own join table, so a risk is listed once; no-op
+     * when linkedId is null.
+     *
+     * The Problem:
+     * Risks and vulnerabilities are both soft deleted. With a subquery root correlated
+     * to the outer risk, Hibernate fails with an AssertionError in
+     * CorrelatedTableGroup.addTableGroupJoin when it adds the join to the vulnerability
+     * and its soft-delete restriction.
+     *
+     * Troubleshoot:
+     * The asset and requirement filters, whose targets are not soft deleted, worked
+     * with the correlated root; only the vulnerability filter failed.
+     *
+     * Solution:
+     * The subquery has its own risk root, matched to the outer risk by ID, as the
+     * ticket assignee and reviewer filters do. Both roots keep the soft-delete
+     * restriction, so a deleted risk or vulnerability never matches.
+     *
+     * @docType PROBLEM
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param association name of the association on the risk
+     * @param linkedId    ID of the linked asset, requirement or vulnerability
+     * @return the filter, or no-op when linkedId is null
      */
     private static Specification<ComplianceRisk> byLinked(String association, UUID linkedId) {
         if (linkedId == null) {
@@ -165,10 +198,12 @@ public final class ComplianceRiskSpecification {
         }
         return (root, query, cb) -> {
             Subquery<UUID> links = query.subquery(UUID.class);
-            Root<ComplianceRisk> risk = links.correlate(root);
+            Root<ComplianceRisk> risk = links.from(ComplianceRisk.class);
             Join<ComplianceRisk, Object> linked = risk.join(association);
-            links.select(linked.get(ComplianceRiskConstant.FIELD_ID))
-                    .where(cb.equal(linked.get(ComplianceRiskConstant.FIELD_ID), linkedId));
+            links.select(risk.get(ComplianceRiskConstant.FIELD_ID))
+                    .where(cb.equal(risk.get(ComplianceRiskConstant.FIELD_ID),
+                                    root.get(ComplianceRiskConstant.FIELD_ID)),
+                            cb.equal(linked.get(ComplianceRiskConstant.FIELD_ID), linkedId));
             return cb.exists(links);
         };
     }
