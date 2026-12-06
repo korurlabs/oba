@@ -56,9 +56,21 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the controls an organization's compliance score is computed
- * from. Members and above may read them, guests may not; only organization
- * admins may change them.
+ * Purpose:
+ * Serves the security controls an organization's compliance score is computed from,
+ * and their links to the requirements of the compliance frameworks.
+ *
+ * Bigger picture:
+ * Entry point of the control register in Kazan Compliance. Members and above may read
+ * the controls, guests may not; only organization admins may change them. Writes that
+ * move the score go to {@link ComplianceControlService}, reads to
+ * {@link ComplianceControlQueryService}, and requirement links to
+ * {@link ComplianceControlRequirementService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @RestController
 @RequiredArgsConstructor
@@ -66,17 +78,40 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @Tag(name = "Compliance controls", description = "Security controls that make up the organization's compliance score")
 public class ComplianceControlController {
 
+    // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceControlController.class);
 
+    // Writes controls and recalculates the score when a write moves it.
     private final ComplianceControlService controlService;
+
+    // Reads the controls of the organization.
     private final ComplianceControlQueryService controlQueryService;
+
+    // Replaces a control's links to the requirements of one framework.
     private final ComplianceControlRequirementService controlRequirementService;
+
+    // Replaces the assets a control protects.
     private final ComplianceControlAssetService controlAssetService;
+
+    // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
 
     /**
-     * Lists the controls in display order, optionally narrowed by status, key and
-     * search.
+     * Purpose:
+     * Lists the controls in display order, by category with uncategorized last, then
+     * number, optionally narrowed by status, key and search.
+     *
+     * Bigger picture:
+     * Feeds the control register. Filters come from
+     * {@link ComplianceControlQueryRequest}, so lookups by key go through this list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization the controls belong to
+     * @param query the optional status, key and search
+     * @return the controls, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -107,7 +142,22 @@ public class ComplianceControlController {
     }
 
     /**
-     * Creates a control and recalculates the score.
+     * Purpose:
+     * Creates a control with the next number and the key prefix in force, and
+     * recalculates the compliance score.
+     *
+     * Bigger picture:
+     * A new control changes the weight the score is computed over, so the score is
+     * recalculated in the same request; organization admins only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization the controls belong to
+     * @param request the fields of the new control
+     * @return the created control, wrapped in the standard response
      */
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -139,7 +189,22 @@ public class ComplianceControlController {
     }
 
     /**
+     * Purpose:
      * Replaces the fields of a control.
+     *
+     * Bigger picture:
+     * The score is recalculated only when weight, category or outcome changed, since
+     * the other fields do not take part in it; organization admins only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization the controls belong to
+     * @param controlId the control to change
+     * @param request the new fields of the control
+     * @return the updated control, wrapped in the standard response
      */
     @PutMapping("/{controlId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -174,7 +239,22 @@ public class ComplianceControlController {
     }
 
     /**
-     * Records a control's current outcome.
+     * Purpose:
+     * Records a control's current outcome and sets the status it implies.
+     *
+     * Bigger picture:
+     * The outcome is what the score counts, so a changed outcome recalculates the
+     * score; organization admins only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization the controls belong to
+     * @param controlId the control to change
+     * @param request the new outcome
+     * @return the updated control, wrapped in the standard response
      */
     @PutMapping("/{controlId}/outcome")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -207,7 +287,21 @@ public class ComplianceControlController {
     }
 
     /**
+     * Purpose:
      * Sets a control's workflow status.
+     *
+     * Bigger picture:
+     * The status tracks the work on a control and never changes the compliance score;
+     * organization admins only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization the controls belong to
+     * @param controlId the control to change
+     * @param request the new status
+     * @return the updated control, wrapped in the standard response
      */
     @PutMapping("/{controlId}/status")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -239,7 +333,25 @@ public class ComplianceControlController {
     }
 
     /**
-     * Replaces a control's links to the requirements of one framework.
+     * Purpose:
+     * Replaces a control's links to the requirements of one framework with the given
+     * IDs. Links to other frameworks stay, an empty list unlinks the framework and
+     * duplicate IDs collapse.
+     *
+     * Bigger picture:
+     * One control can serve requirements of several frameworks, and these links drive
+     * the derived status of each requirement. The compliance score is not touched;
+     * organization admins only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization the controls belong to
+     * @param controlId the control to change
+     * @param request the framework and the requirement IDs to link
+     * @return the control's links after the change, wrapped in the standard response
      */
     @PutMapping("/{controlId}/requirements")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -278,7 +390,22 @@ public class ComplianceControlController {
     }
 
     /**
-     * Replaces the assets a control protects.
+     * Purpose:
+     * Replaces the assets a control protects with the given set.
+     *
+     * Bigger picture:
+     * Links the control to the assets of the inventory it protects, so the asset
+     * view shows its controls. An empty list unlinks them all; organization admins only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization the control and assets belong to
+     * @param controlId the control whose asset links are replaced
+     * @param request the IDs of the assets to link
+     * @return the linked assets, wrapped in the standard response
      */
     @PutMapping("/{controlId}/assets")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -292,8 +419,8 @@ public class ComplianceControlController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an asset of no or "
-                    + "another organization (KAZ_VAL_072)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), an asset of no or "
+                    + "another organization (KAZ_VAL_072), or an asset outside the inventory (KAZ_VAL_080)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceAssetSummaryResponse>>> setControlAssets(
@@ -314,7 +441,21 @@ public class ComplianceControlController {
     }
 
     /**
-     * Deletes a control and recalculates the score.
+     * Purpose:
+     * Deletes a control and recalculates the compliance score.
+     *
+     * Bigger picture:
+     * Removing a control changes the weight the score is computed over, and its
+     * requirement links go with it; organization admins only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization the controls belong to
+     * @param controlId the control to delete
+     * @return an empty body, wrapped in the standard response
      */
     @DeleteMapping("/{controlId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)

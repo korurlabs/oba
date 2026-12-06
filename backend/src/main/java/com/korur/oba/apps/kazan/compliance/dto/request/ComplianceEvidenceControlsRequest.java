@@ -15,8 +15,18 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 
 /**
- * Request payload for replacing the controls an evidence item proves. An empty list
- * unlinks them all; duplicate IDs collapse.
+ * Purpose:
+ * Carries the full set of controls an evidence item proves.
+ *
+ * Bigger picture:
+ * Replaces the evidence item's control links in one write. An empty list unlinks
+ * them all; duplicate IDs collapse.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param controlIds the IDs of controls of the organization; may be empty
  */
 @Schema(description = "Evidence controls request")
 public record ComplianceEvidenceControlsRequest(

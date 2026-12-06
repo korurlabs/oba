@@ -22,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -30,7 +31,10 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
@@ -45,37 +49,70 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * The asset writes: a new asset gets its number and key before its first flush and
- * starts ACTIVE, an update keeps the status when none is given, every write checks the
- * retirement reason, and a delete asks the validator first.
+ * Purpose:
+ * Pins the asset writes: a new asset gets its number and key before its first flush and starts ACTIVE, an update keeps
+ * the status when none is given, every write checks the retirement reason, and a delete asks the validator first.
+ *
+ * Bigger picture:
+ * Assets are what controls protect and risks threaten, so a refused write must not use up a number, and an asset that
+ * risks still name must not disappear from the register.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceAssetServiceImplUnitTest {
 
+    // The organization that owns the assets.
     private final UUID organizationId = UUID.randomUUID();
+
+    // The asset that the update and delete tests change.
     private final UUID assetId = UUID.randomUUID();
+
+    // The admin who writes the asset.
     private final User user = User.builder().id(UUID.randomUUID()).build();
 
+    // Saves and deletes the assets.
     @Mock
     private ComplianceAssetRepository assetRepository;
 
+    // Finds the asset and checks retirement and deletion.
     @Mock
     private ComplianceAssetValidator assetValidator;
 
+    // Builds the answer after the write.
     @Mock
     private ComplianceAssetQueryService assetQueryService;
 
+    // Issues the next asset number.
     @Mock
     private ComplianceSettingService settingService;
 
+    // Reads the asset key prefix.
     @Mock
     private ComplianceSettingQueryService settingQueryService;
 
+    // Records each write.
     @Mock
     private LoggingService loggingService;
 
+    // The service under test, built with the real generated mapper.
     private ComplianceAssetServiceImpl service;
 
+    /**
+     * Purpose:
+     * Builds the service with the real asset mapper and lets a save answer the asset it was given.
+     *
+     * Bigger picture:
+     * The real mapper keeps the test honest about which request field lands on the asset.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         service = new ComplianceAssetServiceImpl(assetRepository, Mappers.getMapper(ComplianceAssetMapper.class),
@@ -84,26 +121,94 @@ class ComplianceAssetServiceImplUnitTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
+    /**
+     * Purpose:
+     * Builds an infrastructure asset request with a padded name and HIGH, MEDIUM and LOW ratings.
+     *
+     * Bigger picture:
+     * Tests vary only the status and the retirement reason, the fields the retirement rule reads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param status the requested status, or null to keep or default it
+     * @param retirementReason the retirement reason, or null
+     * @return the asset request
+     */
     private static ComplianceAssetRequest request(ComplianceAssetStatus status, String retirementReason) {
         return new ComplianceAssetRequest("  AKS production  ", ComplianceAssetCategory.INFRASTRUCTURE, "Lead Engineer",
                 "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM, ComplianceAssetLevel.LOW, null,
                 status, retirementReason);
     }
 
+    /**
+     * Purpose:
+     * Builds the stored asset number 3 with key AST-03 in the given status.
+     *
+     * Bigger picture:
+     * Update and delete tests start from an existing asset whose key must survive the write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param status the stored status
+     * @return the stored asset
+     */
     private ComplianceAsset stored(ComplianceAssetStatus status) {
         return ComplianceAsset.builder().id(assetId).organizationId(organizationId).number(3).key("AST-03")
                 .name("old").status(status).build();
     }
 
+    /**
+     * Purpose:
+     * Captures the one asset handed to the save.
+     *
+     * Bigger picture:
+     * The service builds or changes the entity itself, so the test reads it back from the save.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the saved asset
+     */
     private ComplianceAsset saved() {
         ArgumentCaptor<ComplianceAsset> captor = ArgumentCaptor.forClass(ComplianceAsset.class);
         verify(assetRepository).saveAndFlush(captor.capture());
         return captor.getValue();
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of an asset create.
+     *
+     * Bigger picture:
+     * A create is the only write that issues a number, so the order of the check and the counter matters here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class CreateAsset {
 
+        /**
+         * Purpose:
+         * Pins that a create without a status starts ACTIVE, takes number 7 and key AST-07, strips the name and records
+         * the creator, with the retirement check before the counter and the flush.
+         *
+         * Bigger picture:
+         * A newly registered asset is in use, and the key must be set before the first flush since the column is
+         * required.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void noStatus_startsActiveWithItsKeyBeforeTheFlush() {
             when(settingService.nextAssetNumber(organizationId)).thenReturn(7);
@@ -126,6 +231,19 @@ class ComplianceAssetServiceImplUnitTest {
             order.verify(assetQueryService).toResponse(organizationId, asset);
         }
 
+        /**
+         * Purpose:
+         * Pins that the key keeps ASCII digits, AST-12, while the JVM default locale is Arabic.
+         *
+         * Bigger picture:
+         * An Arabic locale formats digits as Eastern Arabic numerals, and a key in those digits would not match a
+         * search or an import.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void arabicDefaultLocale_keyDigitsStayAscii() {
             Locale before = Locale.getDefault();
@@ -142,6 +260,18 @@ class ComplianceAssetServiceImplUnitTest {
             }
         }
 
+        /**
+         * Purpose:
+         * Pins that a retired asset without a reason is refused before a number is issued or anything is saved.
+         *
+         * Bigger picture:
+         * The reason explains why an asset left scope, and a gap in the numbers would look like a deleted asset.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void retiredWithoutReason_isRefusedBeforeANumberIsIssued() {
             doThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_RETIREMENT_INCONSISTENT,
@@ -155,9 +285,34 @@ class ComplianceAssetServiceImplUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of an asset update.
+     *
+     * Bigger picture:
+     * An update changes the description and status of an asset but never its key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class UpdateAsset {
 
+        /**
+         * Purpose:
+         * Pins that an update without a status keeps RETIRED, takes the new reason, keeps key AST-03 and records the
+         * editor, with the retirement check on the kept status.
+         *
+         * Bigger picture:
+         * A client that edits only the description must not bring a retired asset back into scope.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void noStatus_keepsTheCurrentStatusAndRecordsTheEditor() {
             ComplianceAsset asset = stored(ComplianceAssetStatus.RETIRED);
@@ -174,6 +329,18 @@ class ComplianceAssetServiceImplUnitTest {
             verify(assetValidator).validateRetirement(ComplianceAssetStatus.RETIRED, "Replaced by AKS");
         }
 
+        /**
+         * Purpose:
+         * Pins that a given status replaces the stored one and is checked with its reason.
+         *
+         * Bigger picture:
+         * Retiring an asset is an edit like any other, and the reason rule must apply to it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void givenStatus_replacesTheCurrentStatus() {
             when(assetValidator.ensureAssetExists(organizationId, assetId))
@@ -186,9 +353,33 @@ class ComplianceAssetServiceImplUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of an asset delete.
+     *
+     * Bigger picture:
+     * Assets are hard deleted, so the validator decides first whether anything still depends on the asset.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class DeleteAsset {
 
+        /**
+         * Purpose:
+         * Pins that a deletable asset is checked, deleted and flushed in that order.
+         *
+         * Bigger picture:
+         * The flush makes a foreign key failure surface inside the request instead of at commit.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void deletableAsset_isDeletedAndFlushed() {
             ComplianceAsset asset = stored(ComplianceAssetStatus.ACTIVE);
@@ -202,6 +393,18 @@ class ComplianceAssetServiceImplUnitTest {
             order.verify(assetRepository).flush();
         }
 
+        /**
+         * Purpose:
+         * Pins that an asset that risks link to is refused with a conflict and not deleted.
+         *
+         * Bigger picture:
+         * Removing it would leave those risks without the asset their scenario is about.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void assetRisksLinkTo_isNotDeleted() {
             ComplianceAsset asset = stored(ComplianceAssetStatus.ACTIVE);
@@ -213,6 +416,40 @@ class ComplianceAssetServiceImplUnitTest {
                     .isInstanceOf(ConflictException.class);
 
             verify(assetRepository, never()).delete(any(ComplianceAsset.class));
+        }
+
+        @Test
+        void assetWithLinkedParts_setsThePartsBackToNewBeforeTheDelete() {
+            ComplianceAsset asset = stored(ComplianceAssetStatus.ACTIVE);
+            ComplianceAsset part = ComplianceAsset.builder().id(UUID.randomUUID()).organizationId(organizationId)
+                    .source(ComplianceAssetSource.GITHUB).resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY)
+                    .discoveryStatus(ComplianceAssetDiscoveryStatus.LINKED).partOf(asset).reviewNote("docs")
+                    .reviewedBy(user).build();
+            when(assetValidator.ensureAssetExists(organizationId, assetId)).thenReturn(asset);
+            when(assetRepository.findByOrganizationIdAndPartOf_Id(organizationId, assetId)).thenReturn(List.of(part));
+
+            service.deleteAsset(user, organizationId, assetId);
+
+            assertThat(part.getDiscoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.NEW);
+            assertThat(part.getPartOf()).isNull();
+            assertThat(part.getReviewNote()).isNull();
+            assertThat(part.getReviewedBy()).isNull();
+            InOrder order = inOrder(assetValidator, assetRepository);
+            order.verify(assetValidator).ensureDeletable(asset);
+            order.verify(assetRepository).saveAllAndFlush(List.of(part));
+            order.verify(assetRepository).delete(asset);
+        }
+
+        @Test
+        void assetWithoutParts_savesNoParts() {
+            ComplianceAsset asset = stored(ComplianceAssetStatus.ACTIVE);
+            when(assetValidator.ensureAssetExists(organizationId, assetId)).thenReturn(asset);
+            when(assetRepository.findByOrganizationIdAndPartOf_Id(organizationId, assetId)).thenReturn(List.of());
+
+            service.deleteAsset(user, organizationId, assetId);
+
+            verify(assetRepository, never()).saveAllAndFlush(any());
+            verify(assetRepository).delete(asset);
         }
     }
 }

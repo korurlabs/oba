@@ -11,18 +11,93 @@ import java.util.UUID;
 
 
 /**
- * One link of a risk to a requirement, read together with the requirement's key,
- * code and title in one query.
+ * Purpose:
+ * Carries one link of a risk to a requirement, with the key, code and title of the
+ * requirement.
+ *
+ * Bigger picture:
+ * Filled by one query for all rows of a risk list, so a risk row shows the
+ * requirements it is treated under without a query per row.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public interface ComplianceRiskRequirementLinkProjection {
 
+    /**
+     * Purpose:
+     * Returns the risk that holds the link.
+     *
+     * Bigger picture:
+     * Groups the links of one query by risk.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the risk ID
+     */
     UUID getRiskId();
 
+    /**
+     * Purpose:
+     * Returns the linked requirement.
+     *
+     * Bigger picture:
+     * Lets a risk row link to the requirement and derive its controls.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the requirement ID
+     */
     UUID getRequirementId();
 
+    /**
+     * Purpose:
+     * Returns the key of the linked requirement.
+     *
+     * Bigger picture:
+     * Identifies the requirement across frameworks.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the requirement key
+     */
     String getRequirementKey();
 
+    /**
+     * Purpose:
+     * Returns the code of the linked requirement, such as A.5.1.
+     *
+     * Bigger picture:
+     * Shown in the risk row as the framework's own reference.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the requirement code
+     */
     String getCode();
 
+    /**
+     * Purpose:
+     * Returns the title of the linked requirement.
+     *
+     * Bigger picture:
+     * Shown next to the code in the risk row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the requirement title
+     */
     String getTitle();
 }

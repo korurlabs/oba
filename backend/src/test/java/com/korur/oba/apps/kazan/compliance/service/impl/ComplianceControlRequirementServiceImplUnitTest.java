@@ -36,41 +36,93 @@ import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
+/**
+ * Purpose:
+ * Pins how {@link ComplianceControlRequirementServiceImpl} replaces the requirements a
+ * control serves within one framework.
+ *
+ * Bigger picture:
+ * One control counts for every framework it satisfies. Replacing its links for one
+ * framework must leave the links to other frameworks alone, ignore duplicate ids, and
+ * refuse a control of another organization.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ */
 @ExtendWith(MockitoExtension.class)
 class ComplianceControlRequirementServiceImplUnitTest {
 
+    // The framework key the requests name.
     private static final String ISO = "ISO27001:2022";
 
+    // The organization that owns the control.
     private final UUID organizationId = UUID.randomUUID();
+
+    // The control whose links are replaced.
     private final UUID controlId = UUID.randomUUID();
+
+    // The admin who replaces the links.
     private final User user = User.builder().id(UUID.randomUUID()).build();
+
+    // The framework whose links the requests replace.
     private final ComplianceFramework iso = ComplianceFramework.builder().id(UUID.randomUUID()).key(ISO).build();
+
+    // A second framework whose links must survive.
     private final ComplianceFramework other = ComplianceFramework.builder().id(UUID.randomUUID()).key("T-1").build();
 
+    // Verified to save the control after its links change.
     @Mock
     private ComplianceControlRepository controlRepository;
 
+    // Resolves and locks the organization's control.
     @Mock
     private ComplianceControlValidator controlValidator;
 
+    // Resolves the framework and checks that every requirement belongs to it.
     @Mock
     private ComplianceFrameworkValidator frameworkValidator;
 
+    // Maps the new links to the response.
     @Mock
     private ComplianceFrameworkMapper frameworkMapper;
 
+    // Absorbs the service logs.
     @Mock
     private LoggingService loggingService;
 
+    // The service under test, with every collaborator mocked.
     @InjectMocks
     private ComplianceControlRequirementServiceImpl service;
 
+    // Linked before, left out of the request: must be unlinked.
     private ComplianceRequirement dropped;
+
+    // Linked before and named again: must stay.
     private ComplianceRequirement kept;
+
+    // Not linked before, named in the request: must be linked.
     private ComplianceRequirement added;
+
+    // Linked through the other framework: must survive any request for ISO.
     private ComplianceRequirement otherFramework;
+
+    // The control, linked to dropped, kept and otherFramework before each test.
     private ComplianceControl control;
 
+    /**
+     * Purpose:
+     * Builds the requirements and a control linked to dropped, kept and otherFramework.
+     *
+     * Bigger picture:
+     * Gives every test the same starting links, so each one shows only what the replace changes.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         dropped = requirement(iso);
@@ -83,6 +135,19 @@ class ComplianceControlRequirementServiceImplUnitTest {
         control.getRequirements().add(otherFramework);
     }
 
+    /**
+     * Purpose:
+     * Checks that a request for one framework replaces that framework's links, collapses
+     * duplicate ids, keeps the other framework's link, saves, and returns the mapped links.
+     *
+     * Bigger picture:
+     * A link edit made in the ISO/IEC 27001 view must never remove the evidence a control gives for another framework.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void replace_swapsTheFrameworksLinksAndLeavesOtherFrameworks() {
         ComplianceControlRequirementsRequest request = new ComplianceControlRequirementsRequest(ISO,
@@ -102,6 +167,18 @@ class ComplianceControlRequirementServiceImplUnitTest {
         verify(controlRepository).save(control);
     }
 
+    /**
+     * Purpose:
+     * Checks that an empty list unlinks every requirement of the named framework and nothing else.
+     *
+     * Bigger picture:
+     * Clearing a control for one framework is a valid edit and must not touch other frameworks.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void emptyList_unlinksOnlyTheNamedFramework() {
         when(controlValidator.ensureControlExistsForUpdate(organizationId, controlId)).thenReturn(control);
@@ -116,6 +193,18 @@ class ComplianceControlRequirementServiceImplUnitTest {
         verify(controlRepository).save(control);
     }
 
+    /**
+     * Purpose:
+     * Checks that a control of another organization fails with not found and nothing is saved.
+     *
+     * Bigger picture:
+     * Tenant isolation: an organization can never change or probe another organization's controls.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void controlOfAnotherOrganization_throwsNotFoundAndSavesNothing() {
         when(controlValidator.ensureControlExistsForUpdate(organizationId, controlId)).thenThrow(
@@ -128,6 +217,20 @@ class ComplianceControlRequirementServiceImplUnitTest {
         verify(controlRepository, never()).save(any());
     }
 
+    /**
+     * Purpose:
+     * Builds a requirement of the given framework.
+     *
+     * Bigger picture:
+     * The replace logic tells requirements apart by framework, so that is the only relation set.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param framework the framework the requirement belongs to
+     * @return a requirement with an id and its framework
+     */
     private static ComplianceRequirement requirement(ComplianceFramework framework) {
         return ComplianceRequirement.builder().id(UUID.randomUUID()).framework(framework).build();
     }

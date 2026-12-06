@@ -1,7 +1,17 @@
 package com.korur.oba.apps.kazan.compliance.enums;
 
 /**
- * Treatment option of a risk, as the risk treatment method names them.
+ * Purpose:
+ * Names the treatment option of a risk, as the risk treatment method names them.
+ *
+ * Bigger picture:
+ * Recorded on every risk so the register follows the documented treatment method.
+ * ACCEPTANCE needs a justification, which the risk service checks.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public enum ComplianceRiskTreatment {
 

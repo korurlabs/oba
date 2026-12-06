@@ -18,10 +18,47 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 
 /**
- * Response payload for one risk, with its score and level, its assets, its
- * requirements, the controls derived from those requirements and its
- * vulnerabilities. The last editor is sent as flat fields, all null once that user
- * is deleted.
+ * Purpose:
+ * Returns one risk with its score and level, its assets, its requirements, the
+ * controls derived from those requirements and its vulnerabilities.
+ *
+ * Bigger picture:
+ * Feeds the risk register and the risk detail. The last editor is sent as flat
+ * fields, all null once that user is deleted, so a deleted user never breaks the read.
+ *
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param id the risk ID
+ * @param key the risk key, such as KRSK-07
+ * @param number the number the key is built from
+ * @param title the risk title
+ * @param category the category, free text, or null
+ * @param description the description in Markdown, or null
+ * @param ownerRole the role that owns the risk
+ * @param likelihood the likelihood, 1 to 5
+ * @param impact the impact, 1 to 5
+ * @param score likelihood times impact
+ * @param level the level of the score
+ * @param treatment the treatment option
+ * @param treatmentPlan the treatment plan in Markdown, or null
+ * @param residualLevel the level left after treatment, or null until assessed
+ * @param status the lifecycle status
+ * @param approval whether the risk owners approved the risk
+ * @param approvedOn the approval date, or null for a draft
+ * @param approvedBy the approvers with their roles, or null for a draft
+ * @param acceptanceJustification why the risk is accepted, or null
+ * @param assets the assets the risk is a scenario on
+ * @param requirements the requirements the risk relates to
+ * @param controls the controls linked to those requirements
+ * @param vulnerabilities the vulnerabilities that make the risk more likely
+ * @param updatedById the ID of the last editor, or null
+ * @param updatedByFirstName the first name of the last editor, or null
+ * @param updatedByLastName the last name of the last editor, or null
+ * @param createdAt when the risk was created
+ * @param updatedAt when the risk was last changed
  */
 @Schema(description = "Risk response")
 public record ComplianceRiskResponse(
@@ -29,7 +66,7 @@ public record ComplianceRiskResponse(
         @Schema(description = "Risk id", example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
         UUID id,
 
-        @Schema(description = "Key, unique in the organization and never reused", example = "RSK-07")
+        @Schema(description = "Key, unique in the organization and never reused", example = "KRSK-07")
         String key,
 
         @Schema(description = "Number within the organization, from 1", example = "7")

@@ -27,14 +27,21 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceSettingConstant;
 
 /**
- * Entity representing the compliance settings of one organization: the key prefixes
- * of new controls, risks, assets and evidence and the counters their numbers come from. Named
- * for the whole Compliance area, so later settings of the area join the same row.
+ * Purpose:
+ * Represents the compliance settings of one organization: the key prefixes of new
+ * controls, risks, assets and evidence and the counters their numbers come from.
  *
- * The organization ID is the key, so the entity does not extend
- * {@link com.korur.oba.dojo.entity.BaseEntity}, whose ID is generated; it carries
- * the same audit annotations instead. No row reads as the default prefixes of
+ * Bigger picture:
+ * Named for the whole Compliance area, so later settings of the area join the same
+ * row. The organization ID is the key, so the entity does not extend
+ * {@link com.korur.oba.dojo.entity.BaseEntity}, whose ID is generated; it carries the
+ * same audit annotations instead. No row reads as the default prefixes of
  * {@link ComplianceSettingConstant} and counters 0.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Entity
 @Table(name = "compliance_settings", schema = "kazan")
@@ -48,91 +55,64 @@ public class ComplianceSetting {
 
     // -------------Atts-----------//
 
-    /**
-     * Organization the settings belong to, set once from the request's checked
-     * organization.
-     */
+    // Organization the settings belong to, set once from the request's checked organization.
     @Id
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    /**
-     * Prefix of the keys of new controls; existing keys keep the prefix they were
-     * created with. The database checks the shape.
-     */
+    // Prefix of new control keys; existing keys keep theirs. The database checks the shape.
     @Builder.Default
     @Column(name = "control_key_prefix", length = 10, nullable = false)
     private String controlKeyPrefix = ComplianceSettingConstant.DEFAULT_CONTROL_KEY_PREFIX;
 
-    /**
-     * Last control number handed out. Read-only here: only the atomic upsert of
-     * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository#incrementAndGetControlKeyCounter}
-     * raises it, so a prefix save never writes back a stale counter.
-     */
+    // Last control number handed out; read-only, so a prefix save never writes back a stale counter.
+    // Only ComplianceSettingRepository.incrementAndGetControlKeyCounter raises it, atomically.
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "control_key_counter", nullable = false, insertable = false, updatable = false)
     private int controlKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
-    /**
-     * Prefix of the keys of new risks; existing keys keep the prefix they were
-     * created with. The database checks the shape.
-     */
+    // Prefix of new risk keys; existing keys keep theirs. The database checks the shape.
     @Builder.Default
     @Column(name = "risk_key_prefix", length = 10, nullable = false)
     private String riskKeyPrefix = ComplianceSettingConstant.DEFAULT_RISK_KEY_PREFIX;
 
-    /**
-     * Last risk number handed out. Read-only here, as the control counter: only
-     * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository#incrementAndGetRiskKeyCounter}
-     * raises it.
-     */
+    // Last risk number handed out; read-only as the control counter, raised only by incrementAndGetRiskKeyCounter.
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "risk_key_counter", nullable = false, insertable = false, updatable = false)
     private int riskKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
-    /**
-     * Prefix of the keys of new assets; existing keys keep the prefix they were
-     * created with. The database checks the shape.
-     */
+    // Prefix of new asset keys; existing keys keep theirs. The database checks the shape.
     @Builder.Default
     @Column(name = "asset_key_prefix", length = 10, nullable = false)
     private String assetKeyPrefix = ComplianceSettingConstant.DEFAULT_ASSET_KEY_PREFIX;
 
-    /**
-     * Last asset number handed out. Read-only here, as the control counter: only
-     * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository#incrementAndGetAssetKeyCounter}
-     * raises it.
-     */
+    // Last asset number handed out; read-only as the control counter, raised only by incrementAndGetAssetKeyCounter.
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "asset_key_counter", nullable = false, insertable = false, updatable = false)
     private int assetKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
-    /**
-     * Prefix of the keys of new evidence; existing keys keep the prefix they were
-     * created with. The database checks the shape.
-     */
+    // Prefix of new evidence keys; existing keys keep theirs. The database checks the shape.
     @Builder.Default
     @Column(name = "evidence_key_prefix", length = 10, nullable = false)
     private String evidenceKeyPrefix = ComplianceSettingConstant.DEFAULT_EVIDENCE_KEY_PREFIX;
 
-    /**
-     * Last evidence number handed out. Read-only here, as the control counter: only
-     * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepository#incrementAndGetEvidenceKeyCounter}
-     * raises it.
-     */
+    // Last evidence number handed out; read-only as the control counter, raised only by
+    // incrementAndGetEvidenceKeyCounter.
     @Builder.Default
     @Setter(AccessLevel.NONE)
     @Column(name = "evidence_key_counter", nullable = false, insertable = false, updatable = false)
     private int evidenceKeyCounter = ComplianceSettingConstant.DEFAULT_KEY_COUNTER;
 
+    // When the row was created; set by the auditing listener, never by a caller.
     @CreatedDate
     @Setter(AccessLevel.PRIVATE)
     @Column(name = "created_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = false, updatable = false)
     private Instant createdAt;
 
+    // When the row was last saved; set by the auditing listener, never by a caller.
     @LastModifiedDate
     @Setter(AccessLevel.PRIVATE)
     @Column(name = "updated_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = false)

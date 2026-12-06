@@ -48,41 +48,78 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * The risk writes: every write checks the approval and the acceptance on the fields
- * the request sets and the assets against the organization, a new risk gets its number
- * and key before its first flush, and an update replaces the assets.
+ * Purpose:
+ * Pins the risk writes: every write checks the approval and the acceptance on the fields the request sets and the
+ * assets against the organization, a new risk gets its number and key before its first flush, an update replaces the
+ * assets, and a delete is a soft delete.
+ *
+ * Bigger picture:
+ * The risk register is what an organization presents for ISO/IEC 27001 risk assessment and treatment, so a refused
+ * write must not use up a number, and a deleted risk stays in the database for the records that cite it.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceRiskServiceImplUnitTest {
 
+    // The organization that owns the risks.
     private final UUID organizationId = UUID.randomUUID();
+
+    // The risk that the update and delete tests change.
     private final UUID riskId = UUID.randomUUID();
+
+    // The admin who writes the risk.
     private final User user = User.builder().id(UUID.randomUUID()).build();
+
+    // The one asset every request names.
     private final ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).build();
 
+    // Saves and soft deletes the risks.
     @Mock
     private ComplianceRiskRepository riskRepository;
 
+    // Finds the risk and checks approval and acceptance.
     @Mock
     private ComplianceRiskValidator riskValidator;
 
+    // Checks that every asset belongs to the organization.
     @Mock
     private ComplianceAssetValidator assetValidator;
 
+    // Builds the answer after the write.
     @Mock
     private ComplianceRiskQueryService riskQueryService;
 
+    // Issues the next risk number.
     @Mock
     private ComplianceSettingService settingService;
 
+    // Reads the risk key prefix.
     @Mock
     private ComplianceSettingQueryService settingQueryService;
 
+    // Records each write.
     @Mock
     private LoggingService loggingService;
 
+    // The service under test, built with the real generated mapper.
     private ComplianceRiskServiceImpl service;
 
+    /**
+     * Purpose:
+     * Builds the service with the real risk mapper and lets a save answer the risk it was given.
+     *
+     * Bigger picture:
+     * The real mapper keeps the test honest about which request field lands on the risk.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         service = new ComplianceRiskServiceImpl(riskRepository, Mappers.getMapper(ComplianceRiskMapper.class),
@@ -91,33 +128,87 @@ class ComplianceRiskServiceImplUnitTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
 
+    /**
+     * Purpose:
+     * Builds an approved, open risk request with likelihood 4, impact 3 and the one test asset.
+     *
+     * Bigger picture:
+     * Tests vary only the treatment and the acceptance justification, the fields the acceptance rule reads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param treatment the chosen treatment
+     * @param justification the acceptance justification, or null
+     * @return the risk request
+     */
     private ComplianceRiskRequest request(ComplianceRiskTreatment treatment, String justification) {
         return new ComplianceRiskRequest("Leak", "Data", null, "CISO", 4, 3, treatment, null,
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED,
                 LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, List.of(asset.getId()));
     }
 
+    /**
+     * Purpose:
+     * Captures the one risk handed to the save.
+     *
+     * Bigger picture:
+     * The service builds the entity itself, so the test reads it back from the save to check its fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the saved risk
+     */
     private ComplianceRisk saved() {
         ArgumentCaptor<ComplianceRisk> captor = ArgumentCaptor.forClass(ComplianceRisk.class);
         verify(riskRepository).saveAndFlush(captor.capture());
         return captor.getValue();
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of a risk create.
+     *
+     * Bigger picture:
+     * A create is the only write that issues a number, so the order of the checks and the counter matters most here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class CreateRisk {
 
+        /**
+         * Purpose:
+         * Pins that a valid create checks approval and acceptance, then takes number 4 and key KRSK-04 from the counter
+         * and the prefix, links the asset and records the creator, all before the flush.
+         *
+         * Bigger picture:
+         * The key must be set before the first flush, since the column is required, and the checks come first so a
+         * refused risk takes no number.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void validRequest_checksTheAssessmentAndIssuesTheKeyBeforeTheFlush() {
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
             when(settingService.nextRiskNumber(organizationId)).thenReturn(4);
-            when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("RSK");
+            when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("KRSK");
 
             service.createRisk(user, organizationId, request(ComplianceRiskTreatment.REDUCTION, null));
 
             ComplianceRisk risk = saved();
             assertThat(risk.getOrganizationId()).isEqualTo(organizationId);
             assertThat(risk.getNumber()).isEqualTo(4);
-            assertThat(risk.getKey()).isEqualTo("RSK-04");
+            assertThat(risk.getKey()).isEqualTo("KRSK-04");
             assertThat(risk.getAssets()).containsExactly(asset);
             assertThat(risk.getCreatedBy()).isSameAs(user);
             assertThat(risk.getUpdatedBy()).isSameAs(user);
@@ -130,6 +221,19 @@ class ComplianceRiskServiceImplUnitTest {
             order.verify(riskQueryService).toResponse(organizationId, risk);
         }
 
+        /**
+         * Purpose:
+         * Pins that an accepted risk without a justification is refused before a number is issued or anything is saved.
+         *
+         * Bigger picture:
+         * ISO/IEC 27001 asks risk owners to approve a retained risk, and a gap in the numbers would look like a deleted
+         * risk in an audit.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void acceptanceWithoutJustification_isRefusedBeforeANumberIsIssued() {
             doThrow(new ValidationException(
@@ -144,14 +248,39 @@ class ComplianceRiskServiceImplUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of a risk update.
+     *
+     * Bigger picture:
+     * An update replaces the assessment and the assets but never the identity of the risk.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class UpdateRisk {
 
+        /**
+         * Purpose:
+         * Pins that an update replaces the assets and the title, keeps key KRSK-02, records the editor and checks the
+         * acceptance again.
+         *
+         * Bigger picture:
+         * Records that cite KRSK-02 must still point at the same risk after any edit.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void validRequest_replacesTheAssetsAndKeepsTheKey() {
             ComplianceAsset old = ComplianceAsset.builder().id(UUID.randomUUID()).build();
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
-                    .key("RSK-02").build();
+                    .key("KRSK-02").build();
             risk.getAssets().add(old);
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
@@ -160,26 +289,49 @@ class ComplianceRiskServiceImplUnitTest {
 
             ComplianceRisk updated = saved();
             assertThat(updated.getAssets()).containsExactly(asset);
-            assertThat(updated.getKey()).isEqualTo("RSK-02");
+            assertThat(updated.getKey()).isEqualTo("KRSK-02");
             assertThat(updated.getTitle()).isEqualTo("Leak");
             assertThat(updated.getUpdatedBy()).isSameAs(user);
             verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of a risk delete.
+     *
+     * Bigger picture:
+     * A deleted risk is hidden, not removed, so its history stays.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class DeleteRisk {
 
+        /**
+         * Purpose:
+         * Pins that a delete marks the risk deleted through the repository and never removes the row.
+         *
+         * Bigger picture:
+         * The links and the row stay so the audit trail of a removed risk is kept.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
-        void riskOfTheOrganization_isDeletedAndFlushed() {
+        void riskOfTheOrganization_isMarkedDeletedWithoutRemovingItsLinks() {
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).build();
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
 
             service.deleteRisk(user, organizationId, riskId);
 
-            InOrder order = inOrder(riskRepository);
-            order.verify(riskRepository).delete(risk);
-            order.verify(riskRepository).flush();
+            verify(riskRepository).deleteByIdWithoutRelations(riskId);
+            verify(riskRepository, never()).delete(any(ComplianceRisk.class));
         }
     }
 }

@@ -21,6 +21,8 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
@@ -33,24 +35,50 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Validator for asset lookups, the retirement rule and the delete rule of an asset.
+ * Purpose:
+ * Checks asset lookups, the retirement rule and the delete rule of an asset of an organization.
+ *
+ * Bigger picture:
+ * Holds the business rules of the asset inventory, so the asset, risk and control services ask one place and never
+ * check an asset of another organization themselves. The join tables carry no organization column, so these checks are
+ * the only guard against a cross-organization link.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Component
 @RequiredArgsConstructor
 public class ComplianceAssetValidator {
 
+    // Prefix that tags every log line of this validator.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceAssetValidator.class);
 
+    // Reads assets scoped by organization.
     private final ComplianceAssetRepository assetRepository;
+
+    // Finds the risks that still link to an asset before its delete.
     private final ComplianceRiskRepository riskRepository;
+
+    // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
 
     /**
-     * Ensures the organization has the asset and returns it. An asset of another
-     * organization is a missing one, so its existence does not leak.
+     * Purpose:
+     * Ensures the organization has the asset and returns it. An asset of another organization is a missing one, so its
+     * existence does not leak.
      *
+     * Bigger picture:
+     * Used by the asset reads and writes that name one asset. The lookup is scoped by organization, which is what keeps
+     * one tenant from reading or changing another tenant's inventory.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId organization of the request
-     * @param assetId        ID of the asset
+     * @param assetId ID of the asset
      * @return the asset
      * @throws NotFoundException if the organization has no asset with the ID
      */
@@ -66,13 +94,25 @@ public class ComplianceAssetValidator {
     }
 
     /**
-     * Ensures every ID is an asset of the organization and returns those assets by
-     * number. Duplicate IDs count once.
+     * Purpose:
+     * Ensures every ID is an asset of the organization's inventory and returns those assets by number. Duplicate IDs
+     * count once. An inventory asset is keyed: made by hand, or a find reviewed as IN_SCOPE.
      *
+     * Bigger picture:
+     * Used before the assets of a risk or a control are replaced, so a link never points at an asset of another
+     * organization, and never at a find that waits for review, is part of another asset or was ignored. Such a find
+     * has no key, owner or C/I/A, so a risk on it could not be rated and an auditor could not find it in the
+     * inventory. The wrong IDs travel in the error values, so the client can mark them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId organization of the request
-     * @param assetIds       the asset IDs
+     * @param assetIds the asset IDs
      * @return the assets, by number; empty for no IDs
-     * @throws ValidationException if an ID is no asset of the organization, naming the IDs
+     * @throws ValidationException if an ID is no asset of the organization, or an asset outside the inventory,
+     *                             naming the IDs
      */
     public List<ComplianceAsset> ensureAssetsExist(UUID organizationId, Collection<UUID> assetIds) {
         Set<UUID> wanted = new LinkedHashSet<>(assetIds);
@@ -81,24 +121,69 @@ public class ComplianceAssetValidator {
             return assets;
         }
         assets = assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted);
-        if (assets.size() == wanted.size()) {
-            return assets;
+        if (assets.size() != wanted.size()) {
+            for (ComplianceAsset asset : assets) {
+                wanted.remove(asset.getId());
+            }
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_FOUND,
+                    wanted, organizationId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND,
+                    Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, new ArrayList<>(wanted)));
         }
 
+        List<UUID> unkeyed = new ArrayList<>();
         for (ComplianceAsset asset : assets) {
-            wanted.remove(asset.getId());
+            if (!isKeyed(asset)) {
+                unkeyed.add(asset.getId());
+            }
         }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_FOUND,
-                wanted, organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND,
-                Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, new ArrayList<>(wanted)));
+        if (unkeyed.isEmpty()) {
+            return assets;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_KEYED,
+                unkeyed, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_KEYED,
+                Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, unkeyed));
     }
 
     /**
-     * Ensures a retired asset has a retirement reason and an active asset none, the
-     * rule the database check also enforces.
+     * Purpose:
+     * Tells whether the asset belongs to the inventory: made by hand, or a find reviewed as IN_SCOPE. Only such an
+     * asset carries a key, an owner and C/I/A.
      *
-     * @param status           the status the asset will have
+     * Bigger picture:
+     * The one definition of an inventory asset, shared by the link checks of risks and controls and by the parent
+     * check of a discovery review, so the rule cannot drift between them. A find set back to NEW keeps its key but
+     * leaves the inventory, so the status decides, not the key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param asset the asset
+     * @return true for a hand-made asset or an IN_SCOPE find
+     */
+    public boolean isKeyed(ComplianceAsset asset) {
+        if (asset.getSource() == ComplianceAssetSource.MANUAL) {
+            return true;
+        }
+        return asset.getDiscoveryStatus() == ComplianceAssetDiscoveryStatus.IN_SCOPE;
+    }
+
+    /**
+     * Purpose:
+     * Ensures a retired asset has a retirement reason and an active asset none, the rule the database check also
+     * enforces.
+     *
+     * Bigger picture:
+     * Checked before an asset is saved, so the client gets a 422 with the status instead of a database error. A retired
+     * asset keeps its history in the risk register, and the reason tells an auditor why it left the scope.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param status the status the asset will have
      * @param retirementReason the stripped reason, null when none or blank
      * @throws ValidationException if the reason does not match the status
      */
@@ -115,15 +200,30 @@ public class ComplianceAssetValidator {
     }
 
     /**
-     * Ensures the asset may be deleted: no risk of its organization links to it,
-     * since a risk needs an asset. An asset still in use as a risk scenario can be
-     * retired instead. Other delete rules join here, so the asset service has one
-     * place to ask.
+     * Purpose:
+     * Ensures the asset may be deleted: it was made by hand, and no risk of its organization links to it, since a
+     * risk needs an asset. An asset still in use as a risk scenario can be retired instead. Other delete rules join
+     * here, so the asset service has one place to ask.
      *
+     * Bigger picture:
+     * Called by the asset delete before anything is removed. Every risk scenario needs at least one asset, so deleting
+     * the last asset of a risk would leave the register with a scenario on nothing. A discovered asset would come back
+     * with the next sync, so it is reviewed as IGNORED instead of deleted.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param asset the asset to delete
-     * @throws ConflictException if risks link to the asset, naming their keys
+     * @throws ConflictException if the asset was discovered, or if risks link to it,
+     *                           naming their keys
      */
     public void ensureDeletable(ComplianceAsset asset) {
+        if (asset.getSource() != ComplianceAssetSource.MANUAL) {
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSET_DISCOVERED,
+                    asset.getId(), asset.getOrganizationId(), asset.getSource());
+            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_DISCOVERED);
+        }
         List<ComplianceRisk> risks = riskRepository.findByOrganizationIdAndAssets_Id(asset.getOrganizationId(),
                 asset.getId());
         if (risks.isEmpty()) {

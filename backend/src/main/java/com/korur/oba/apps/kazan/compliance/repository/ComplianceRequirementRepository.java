@@ -16,30 +16,54 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 
 /**
- * Repository interface for {@link ComplianceRequirement} entity reads. Requirements
- * are global seed data, so no lookup takes an organization. The list of the
- * requirements API goes through
+ * Purpose:
+ * Reads the requirements of the compliance frameworks.
+ *
+ * Bigger picture:
+ * Requirements are global seed data, so no lookup takes an organization. The list
+ * of the requirements API goes through
  * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceRequirementSpecification}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Repository
 public interface ComplianceRequirementRepository
         extends JpaRepository<ComplianceRequirement, UUID>, JpaSpecificationExecutor<ComplianceRequirement> {
 
     /**
-     * Finds every requirement of these frameworks, for their readiness.
+     * Purpose:
+     * Finds every requirement of these frameworks.
      *
+     * Bigger picture:
+     * Feeds the readiness of the framework list, computed over all requirements of each framework.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param frameworkIds IDs of the frameworks
      * @return their requirements, in no particular order
      */
     List<ComplianceRequirement> findByFramework_IdIn(Collection<UUID> frameworkIds);
 
     /**
-     * Finds the requirements of one framework among these IDs, so the IDs of another
-     * framework or of no requirement are the ones missing from the result.
+     * Purpose:
+     * Finds the requirements of one framework among these IDs.
      *
+     * Bigger picture:
+     * Lets the link validation spot the IDs of another framework or of no requirement:
+     * they are the ones missing from the result.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param frameworkId ID of the framework
-     * @param ids         IDs of the requirements
-     * @return the requirements of the framework among the IDs, in document order
+     * @param ids IDs of the requirements
+     * @return the requirements of the framework among the IDs, in natural code order
      */
-    List<ComplianceRequirement> findByFramework_IdAndIdInOrderBySortOrderAsc(UUID frameworkId, Collection<UUID> ids);
+    List<ComplianceRequirement> findByFramework_IdAndIdInOrderByCodeAsc(UUID frameworkId, Collection<UUID> ids);
 }

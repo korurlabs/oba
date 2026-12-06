@@ -9,7 +9,9 @@
 -- standard, whose publisher holds the copyright. Its description (what it asks) and
 -- guidance (how organizations typically meet it) are our own wording, written for
 -- any organization. Keys and codes are stored as the framework publishes them and
--- compared with case ignored.
+-- compared with case ignored. Requirements have no position column: their order is
+-- the code, compared with the ICU collation kazan.natural_order, which reads the
+-- digits in a code as numbers so that A.5.2 sorts before A.5.10.
 --
 -- kazan.compliance_applicabilities records, per organization and requirement,
 -- whether the requirement applies. No row reads as applicable. A requirement that
@@ -41,7 +43,6 @@
 --   compliance_requirements_key_uk                     one requirement per key, case ignored.
 --   compliance_requirements_framework_id_code_uk       one requirement per code within a framework, case
 --                                                      ignored; serves the framework_id foreign key.
---   compliance_requirements_framework_id_sort_order_uk the document order within a framework.
 --   compliance_applicabilities_requirement_id_idx      foreign key (RESTRICT on requirement delete).
 --   compliance_applicabilities_created_by_id_idx and
 --     compliance_applicabilities_updated_by_id_idx     user foreign keys (SET NULL on user delete).
@@ -55,10 +56,13 @@
 --                                                      organization_id foreign key.
 
 -- =====================================================
--- 1. Create enums
+-- 1. Create enums and collations
 -- =====================================================
 
 CREATE TYPE kazan_compliance_requirement_theme_enum AS ENUM ('ORGANIZATIONAL', 'PEOPLE', 'PHYSICAL', 'TECHNOLOGICAL');
+
+-- Root locale with numeric ordering (kn): runs of digits compare by value.
+CREATE COLLATION kazan.natural_order (provider = icu, locale = 'und-u-kn-true');
 
 -- =====================================================
 -- 2. Create tables
@@ -81,18 +85,15 @@ CREATE TABLE kazan.compliance_requirements (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
     framework_id UUID NOT NULL,
     key VARCHAR(64) NOT NULL,
-    code VARCHAR(32) NOT NULL,
+    code VARCHAR(32) COLLATE kazan.natural_order NOT NULL,
     title VARCHAR(255) NOT NULL,
     description TEXT NOT NULL,
     guidance TEXT NOT NULL,
     theme kazan_compliance_requirement_theme_enum NULL,
-    sort_order INTEGER NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT compliance_requirements_pk PRIMARY KEY (id),
-    CONSTRAINT compliance_requirements_framework_id_sort_order_uk UNIQUE (framework_id, sort_order),
-    CONSTRAINT compliance_requirements_framework_id_fk FOREIGN KEY (framework_id) REFERENCES kazan.compliance_frameworks (id) ON DELETE RESTRICT,
-    CONSTRAINT compliance_requirements_sort_order_ck CHECK (sort_order >= 1)
+    CONSTRAINT compliance_requirements_framework_id_fk FOREIGN KEY (framework_id) REFERENCES kazan.compliance_frameworks (id) ON DELETE RESTRICT
 );
 
 CREATE TABLE kazan.compliance_applicabilities (

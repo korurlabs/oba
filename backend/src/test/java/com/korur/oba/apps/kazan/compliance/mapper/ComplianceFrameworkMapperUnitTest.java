@@ -24,11 +24,41 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementTheme;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 
+/**
+ * Purpose:
+ * Pins how {@link ComplianceFrameworkMapper} turns a requirement, the organization's
+ * applicability row and the linked controls into one requirement row.
+ *
+ * Bigger picture:
+ * The requirement row is what the Statement of Applicability shows: the applicability
+ * decision, who made it and the controls that serve the requirement. A missing row,
+ * a deleted decider or a decider without a profile must still map to a valid row.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ */
 class ComplianceFrameworkMapperUnitTest {
 
+    // The generated MapStruct implementation, so the mapping checked here is the production one.
     private ComplianceFrameworkMapper frameworkMapper;
+
+    // One seeded requirement with every field set, shared by all cases.
     private ComplianceRequirement requirement;
 
+    /**
+     * Purpose:
+     * Creates the mapper and a fully populated ISO/IEC 27001 requirement before each test.
+     *
+     * Bigger picture:
+     * Each test then varies only the applicability row and the links it maps.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         frameworkMapper = new ComplianceFrameworkMapperImpl();
@@ -37,9 +67,22 @@ class ComplianceFrameworkMapperUnitTest {
         requirement = ComplianceRequirement.builder().id(UUID.randomUUID()).framework(framework)
                 .key("ISO27001:2022/A.8.13").code("A.8.13").title("Information backup")
                 .description("Backups are made and tested.").guidance("Automated backups and test restores.")
-                .theme(ComplianceRequirementTheme.TECHNOLOGICAL).sortOrder(72).build();
+                .theme(ComplianceRequirementTheme.TECHNOLOGICAL).build();
     }
 
+    /**
+     * Purpose:
+     * Checks that a requirement without an applicability row maps as applicable, with no
+     * justification and no decider, and copies the requirement fields.
+     *
+     * Bigger picture:
+     * Every requirement applies until the organization decides otherwise, so a missing row is the normal start state.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toRequirementResponse_noApplicabilityRow_isApplicableWithoutDecider() {
         ComplianceRequirementResponse response = frameworkMapper.toRequirementResponse(requirement, null,
@@ -51,7 +94,6 @@ class ComplianceFrameworkMapperUnitTest {
         assertThat(response.description()).isEqualTo("Backups are made and tested.");
         assertThat(response.guidance()).isEqualTo("Automated backups and test restores.");
         assertThat(response.theme()).isEqualTo(ComplianceRequirementTheme.TECHNOLOGICAL);
-        assertThat(response.sortOrder()).isEqualTo(72);
         assertThat(response.applicable()).isTrue();
         assertThat(response.justification()).isNull();
         assertThat(response.applicabilityUpdatedAt()).isNull();
@@ -60,6 +102,19 @@ class ComplianceFrameworkMapperUnitTest {
         assertThat(response.controls()).isEmpty();
     }
 
+    /**
+     * Purpose:
+     * Checks that a row with a decider shows the decision, the justification, the decider's
+     * id and name, and the linked control.
+     *
+     * Bigger picture:
+     * An auditor reads who excluded a requirement and why, next to the controls that serve it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toRequirementResponse_rowWithDecider_showsTheDecisionAndTheDecidersName() {
         User decider = User.builder().id(UUID.randomUUID())
@@ -88,6 +143,18 @@ class ComplianceFrameworkMapperUnitTest {
         assertThat(response.controls().getFirst().outcome()).isEqualTo(ComplianceControlOutcome.PASS);
     }
 
+    /**
+     * Purpose:
+     * Checks that a row whose decider is gone leaves the decider fields null.
+     *
+     * Bigger picture:
+     * Deleting a user sets the reference to null; the decision itself must still show.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toRequirementResponse_deletedDecider_leavesTheDeciderFieldsNull() {
         ComplianceApplicability row = ComplianceApplicability.builder().applicable(true).build();
@@ -100,6 +167,18 @@ class ComplianceFrameworkMapperUnitTest {
         assertThat(response.applicabilityUpdatedByFirstName()).isNull();
     }
 
+    /**
+     * Purpose:
+     * Checks that a decider without a profile shows only the id, with null names.
+     *
+     * Bigger picture:
+     * Some users have no profile yet; the row must not fail on them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toRequirementResponse_deciderWithoutProfile_showsOnlyTheId() {
         User decider = User.builder().id(UUID.randomUUID()).profile(null).build();

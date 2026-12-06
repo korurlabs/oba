@@ -16,9 +16,19 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 
 /**
- * Request payload for replacing a risk's links to the requirements of one
- * framework. Links to other frameworks stay; an empty list unlinks the framework;
- * duplicate IDs collapse.
+ * Purpose:
+ * Carries a risk's full set of links to the requirements of one framework.
+ *
+ * Bigger picture:
+ * Replaces the links per framework, so links to other frameworks stay. An empty list
+ * unlinks the framework; duplicate IDs collapse.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param frameworkKey the key of the framework whose links are replaced, case ignored
+ * @param requirementIds the IDs of the framework's requirements the risk relates to; may be empty
  */
 @Schema(description = "Risk requirements request")
 public record ComplianceRiskRequirementsRequest(

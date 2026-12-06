@@ -26,15 +26,40 @@ import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * What the evidence mapper stores and builds: a stripped title, a blank description as
- * none, the source, the collector and the fields only the service may set left unset,
- * and the source with its display fields, collector, editor and controls in the
- * response.
+ * Purpose:
+ * Pins what the evidence mapper stores and builds: a stripped title, a blank description as none, the source, the
+ * collector and the fields only the service may set left unset, and the source with its display fields, collector,
+ * editor and controls in the response.
+ *
+ * Bigger picture:
+ * Evidence is what an organization shows its auditor for a control, so its source and its collector must come from the
+ * service, which checks that they belong to the organization, never straight from the request.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 class ComplianceEvidenceMapperUnitTest {
 
+    // The generated mapper needs no Spring context, so the test builds it directly.
     private final ComplianceEvidenceMapper evidenceMapper = new ComplianceEvidenceMapperImpl();
 
+    /**
+     * Purpose:
+     * Builds a user with a name, as the collector or last editor of evidence.
+     *
+     * Bigger picture:
+     * The response shows the user's name, which lives on the user's profile.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param firstName the first name of the user
+     * @param lastName the last name of the user
+     * @return the user with a random id
+     */
     private static User user(String firstName, String lastName) {
         User user = User.builder().id(UUID.randomUUID()).build();
         user.getProfile().setFirstName(firstName);
@@ -42,6 +67,20 @@ class ComplianceEvidenceMapperUnitTest {
         return user;
     }
 
+    /**
+     * Purpose:
+     * Checks that the title is stripped, a blank description is stored as none, the dates are copied, and source,
+     * organization, number, key, collector and controls stay unset.
+     *
+     * Bigger picture:
+     * The service resolves the source within the organization and sets the collector and key, so the request can only
+     * name them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toEntity_paddedTitleAndBlankDescription_stripsAndClearsAndLeavesTheSourceToTheService() {
         ComplianceEvidence evidence = evidenceMapper.toEntity(new ComplianceEvidenceRequest("  Restore test  ", "  ",
@@ -61,12 +100,25 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(evidence.getControls()).isEmpty();
     }
 
+    /**
+     * Purpose:
+     * Checks that the response carries the ticket source as an id, the collector's name and the linked controls, with
+     * the other sources and the editor empty.
+     *
+     * Bigger picture:
+     * One response shows where the evidence came from, who collected it and which controls it supports.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toResponse_sourceUsersAndControls_mapsThemAll() {
         UUID controlId = UUID.randomUUID();
         Ticket ticket = Ticket.builder().id(UUID.randomUUID()).key("OPS-42").title("Quarterly restore test").build();
         User collector = user("Grace", "Hopper");
-        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("BW-02")
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("KEVD-02")
                 .title("Restore test").type(ComplianceEvidenceType.TICKET).ticket(ticket)
                 .collectedAt(LocalDate.of(2026, 12, 1)).collectedBy(collector).build();
         ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
@@ -77,7 +129,7 @@ class ComplianceEvidenceMapperUnitTest {
 
         ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, List.of(link));
 
-        assertThat(response.key()).isEqualTo("BW-02");
+        assertThat(response.key()).isEqualTo("KEVD-02");
         assertThat(response.ticketId()).isEqualTo(ticket.getId());
         assertThat(response.ticketKey()).isEqualTo("OPS-42");
         assertThat(response.ticketTitle()).isEqualTo("Quarterly restore test");
@@ -96,10 +148,23 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(response.controls().get(0).id()).isEqualTo(controlId);
     }
 
+    /**
+     * Purpose:
+     * Checks that an update replaces the texts and dates and keeps the number, the key and the collector.
+     *
+     * Bigger picture:
+     * The key identifies the evidence for good, and the collector records who first gathered it, so an edit changes
+     * neither.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void updateEntity_newFields_replaceTheTextsAndKeepNumberKeyAndCollector() {
         User collector = user("Grace", "Hopper");
-        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("BW-02")
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("KEVD-02")
                 .title("Old").description("Old text").type(ComplianceEvidenceType.FILE)
                 .collectedAt(LocalDate.of(2026, 11, 1)).collectedBy(collector).build();
 
@@ -111,15 +176,27 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(evidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(evidence.getValidUntil()).isNull();
         assertThat(evidence.getNumber()).isEqualTo(2);
-        assertThat(evidence.getKey()).isEqualTo("BW-02");
+        assertThat(evidence.getKey()).isEqualTo("KEVD-02");
         assertThat(evidence.getCollectedBy()).isSameAs(collector);
     }
 
+    /**
+     * Purpose:
+     * Checks that the response carries the id and name of the last editor.
+     *
+     * Bigger picture:
+     * Auditors see who last changed a piece of evidence next to who collected it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toResponse_savedEditor_carriesTheEditorFields() {
         User editor = user("Ada", "Lovelace");
-        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
-                .updatedBy(editor).build();
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.FILE).updatedBy(editor).build();
 
         ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, List.of());
 
@@ -129,11 +206,25 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(response.collectedById()).isNull();
     }
 
+    /**
+     * Purpose:
+     * Checks that a PULL_REQUEST item carries the title, number and repository of its pull request, and no fields of
+     * the other source types.
+     *
+     * Bigger picture:
+     * The evidence register shows which change proves a control without a second request, and a field of another
+     * source type would point the auditor at a source the item does not have.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toResponse_pullRequest_mapsItsTitleNumberAndRepository() {
         PullRequestShare share = PullRequestShare.builder().id(UUID.randomUUID()).title("Collect audit logs")
                 .number(207).repositoryFullName("acme/infrastructure").build();
-        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(3).key("BW-03")
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(3).key("KEVD-03")
                 .title("Log shipping").type(ComplianceEvidenceType.PULL_REQUEST).pullRequest(share)
                 .collectedAt(LocalDate.of(2026, 12, 1)).build();
 
@@ -147,12 +238,26 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(response.backupRunName()).isNull();
     }
 
+    /**
+     * Purpose:
+     * Checks that a BACKUP_RUN item carries the name and completion time of its backup run, and no fields of the
+     * other source types.
+     *
+     * Bigger picture:
+     * A backup run proves a backup control only for the moment it completed, so the register shows when, next to the
+     * run's name at its provider.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toResponse_backupRun_mapsItsNameAndCompletion() {
         Instant completedAt = Instant.parse("2026-12-05T02:00:00Z");
         BackupRun run = BackupRun.builder().id(UUID.randomUUID()).externalName("vm-prod-01-2026-12-05")
                 .completedAt(completedAt).build();
-        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(4).key("BW-04")
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(4).key("KEVD-04")
                 .title("Nightly backup").type(ComplianceEvidenceType.BACKUP_RUN).backupRun(run)
                 .collectedAt(LocalDate.of(2026, 12, 5)).build();
 

@@ -107,4 +107,21 @@ public interface AzureConnectionQueryService {
      * @return the IDs, in ID order
      */
     List<UUID> listCheckableConnectionIds();
+
+    /**
+     * Lists the IDs of the organization's CONNECTED connections, for a background job that reads
+     * through each of them.
+     *
+     * @param organizationId the organization
+     * @return the IDs, in ID order; empty when the organization has none
+     */
+    List<UUID> listConnectedConnectionIds(UUID organizationId);
+
+    /**
+     * Lists the organizations with at least one CONNECTED connection, for a daily job that walks
+     * them.
+     *
+     * @return the organization IDs, each once, in ID order
+     */
+    List<UUID> listOrganizationIdsWithConnectedConnection();
 }

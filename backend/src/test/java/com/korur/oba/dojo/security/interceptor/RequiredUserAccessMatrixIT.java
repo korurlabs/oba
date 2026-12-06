@@ -503,6 +503,19 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 "The matrix does not exercise every role level; pinned: " + pinned);
     }
 
+    /**
+     * Purpose:
+     * Pins the minimum role of every compliance handler: members and above read, admins write.
+     *
+     * Bigger picture:
+     * Compliance records are shown to auditors as the organization's own statement, so only admins may change them,
+     * and a new compliance handler with another role fails here until it is pinned on purpose.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void complianceControllers_joinTheMatrixWithMemberReadsAndAdminWrites() {
         Map<String, OrganizationMemberRole> pinned = new java.util.HashMap<>();
@@ -514,7 +527,8 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                     || controller.equals("ComplianceRequirementController")
                     || controller.equals("ComplianceAssetController")
                     || controller.equals("ComplianceRiskController")
-                    || controller.equals("ComplianceEvidenceController")) {
+                    || controller.equals("ComplianceEvidenceController")
+                    || controller.equals("ComplianceDiscoveryController")) {
                 pinned.put(controller + "#" + target.handler().getMethod().getName(), target.required());
             }
         }
@@ -534,6 +548,9 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 Map.entry("ComplianceAssetController#createAsset", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceAssetController#updateAsset", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceAssetController#deleteAsset", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceDiscoveryController#reviewAssets", OrganizationMemberRole.ADMIN),
+                Map.entry("ComplianceDiscoveryController#listSources", OrganizationMemberRole.MEMBER),
+                Map.entry("ComplianceDiscoveryController#syncNow", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceRiskController#listRisks", OrganizationMemberRole.MEMBER),
                 Map.entry("ComplianceRiskController#createRisk", OrganizationMemberRole.ADMIN),
                 Map.entry("ComplianceRiskController#updateRisk", OrganizationMemberRole.ADMIN),
@@ -554,6 +571,21 @@ class RequiredUserAccessMatrixIT extends AbstractTenantIT {
                 "The compliance handlers in the matrix differ from the expected roles: " + pinned);
     }
 
+    /**
+     * Purpose:
+     * Checks that the framework and requirement controllers map only the two lists and the
+     * applicability write, and nothing else.
+     *
+     * Bigger picture:
+     * Frameworks and requirements are global seed data written only by migrations. A new
+     * create, update or delete endpoint on them would let one organization change what
+     * every organization sees, so any extra mapping fails here first.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void complianceFrameworksAndRequirements_stayReadOnly() {
         Set<String> mapped = new HashSet<>();

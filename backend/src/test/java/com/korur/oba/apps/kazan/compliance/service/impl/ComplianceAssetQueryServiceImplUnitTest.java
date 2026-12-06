@@ -45,26 +45,53 @@ import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * The asset reads: a list reads the risks and the controls of all its assets in one
- * query each and gives every asset its own links in its order, the level of each risk
- * and its criticality, which is null while a level is unset.
+ * Purpose:
+ * Pins the asset reads: a list reads the risks and the controls of all its assets in one query each, gives every asset
+ * its own links in their order with the level of each risk, and derives the criticality, which is none while a rating
+ * is unset.
+ *
+ * Bigger picture:
+ * The asset register is read on every visit to the compliance screens, so it must not query once per asset, and the
+ * levels are derived on read so a changed rating shows at once.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceAssetQueryServiceImplUnitTest {
 
+    // The organization whose assets every test lists.
     private final UUID organizationId = UUID.randomUUID();
 
+    // Answers the filtered and sorted assets.
     @Mock
     private ComplianceAssetRepository assetRepository;
 
+    // Answers the risk links of the listed assets.
     @Mock
     private ComplianceRiskRepository riskRepository;
 
+    // Answers the control links of the listed assets.
     @Mock
     private ComplianceControlRepository controlRepository;
 
+    // The service under test, with the real mapper, calculators, grouper and sort resolver.
     private ComplianceAssetQueryServiceImpl service;
 
+    /**
+     * Purpose:
+     * Builds the service with mocked repositories and the real mapper, calculators, link grouper and sort resolver.
+     *
+     * Bigger picture:
+     * Only the database is mocked, so the test pins the grouping and the derived levels the client actually gets.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         service = new ComplianceAssetQueryServiceImpl(assetRepository, riskRepository, controlRepository,
@@ -73,6 +100,22 @@ class ComplianceAssetQueryServiceImplUnitTest {
                 new SortResolver(new LoggingService()));
     }
 
+    /**
+     * Purpose:
+     * Mocks one row of the risk to asset join with the risk key and score.
+     *
+     * Bigger picture:
+     * The service reads links as projections, so a mock stands in for the query row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param assetId ID of the asset the risk names
+     * @param riskKey key of the risk
+     * @param score risk score, likelihood times impact
+     * @return the mocked link row
+     */
     private static ComplianceRiskAssetLinkProjection riskLink(UUID assetId, String riskKey, int score) {
         ComplianceRiskAssetLinkProjection link = mock(ComplianceRiskAssetLinkProjection.class);
         when(link.getAssetId()).thenReturn(assetId);
@@ -81,6 +124,21 @@ class ComplianceAssetQueryServiceImplUnitTest {
         return link;
     }
 
+    /**
+     * Purpose:
+     * Mocks one row of the control to asset join with a passing control.
+     *
+     * Bigger picture:
+     * The service reads links as projections, so a mock stands in for the query row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param assetId ID of the asset the control protects
+     * @param controlKey key of the control
+     * @return the mocked link row
+     */
     private static ComplianceControlLinkProjection controlLink(UUID assetId, String controlKey) {
         ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
         when(link.getOwnerId()).thenReturn(assetId);
@@ -89,6 +147,20 @@ class ComplianceAssetQueryServiceImplUnitTest {
         return link;
     }
 
+    /**
+     * Purpose:
+     * Pins that each listed asset carries only its own risks and controls, in the order the rows came, with the risk
+     * level from the score and the criticality from the ratings.
+     *
+     * Bigger picture:
+     * A link shown under the wrong asset would make a review treat the wrong system, so the grouping by asset ID must
+     * be exact.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @SuppressWarnings("unchecked")
     @Test
     void listAssets_eachAssetGetsItsOwnLinksAndCriticality() {
@@ -97,8 +169,8 @@ class ComplianceAssetQueryServiceImplUnitTest {
                 .availability(ComplianceAssetLevel.LOW).build();
         ComplianceAsset unrated = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-02").build();
         when(assetRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(rated, unrated));
-        List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(riskLink(rated.getId(), "RSK-01", 20),
-                riskLink(rated.getId(), "RSK-02", 3));
+        List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(riskLink(rated.getId(), "KRSK-01", 20),
+                riskLink(rated.getId(), "KRSK-02", 3));
         List<ComplianceControlLinkProjection> controlLinks = List.of(controlLink(unrated.getId(), "KCTL-05"));
         when(riskRepository.findAssetLinksByAssetIds(organizationId, List.of(rated.getId(), unrated.getId())))
                 .thenReturn(riskLinks);
@@ -111,8 +183,8 @@ class ComplianceAssetQueryServiceImplUnitTest {
         assertThat(responses.get(0).criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
         assertThat(responses.get(0).risks())
                 .extracting(ComplianceRiskSummaryResponse::key, ComplianceRiskSummaryResponse::level)
-                .containsExactly(tuple("RSK-01", ComplianceRiskLevel.CRITICAL),
-                        tuple("RSK-02", ComplianceRiskLevel.LOW));
+                .containsExactly(tuple("KRSK-01", ComplianceRiskLevel.CRITICAL),
+                        tuple("KRSK-02", ComplianceRiskLevel.LOW));
         assertThat(responses.get(0).controls()).isEmpty();
         assertThat(responses.get(1).criticality()).isNull();
         assertThat(responses.get(1).risks()).isEmpty();
@@ -120,6 +192,18 @@ class ComplianceAssetQueryServiceImplUnitTest {
                 .containsExactly("KCTL-05");
     }
 
+    /**
+     * Purpose:
+     * Pins that an empty list answers empty without reading any links.
+     *
+     * Bigger picture:
+     * An IN query with no IDs is wasted work, and on some databases invalid SQL.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @SuppressWarnings("unchecked")
     @Test
     void listAssets_noAssets_readsNoLinks() {
@@ -131,6 +215,18 @@ class ComplianceAssetQueryServiceImplUnitTest {
         verify(controlRepository, never()).findAssetLinksByAssetIds(any(), anyCollection());
     }
 
+    /**
+     * Purpose:
+     * Pins that a single asset is built into its response with its ID, key and links.
+     *
+     * Bigger picture:
+     * Create and update answer through this method, so the answer after a write matches the list entry.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toResponse_oneAsset_buildsItsResponse() {
         ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-03").build();

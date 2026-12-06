@@ -30,24 +30,48 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Validator for framework lookups by key, requirement lookups by ID, the
- * justification rule of applicability and the framework rule of control links.
+ * Purpose:
+ * Checks framework lookups by key, requirement lookups by ID, the justification
+ * rule of applicability and the framework rule of control links.
+ *
+ * Bigger picture:
+ * Keeps these business rules out of the applicability and control link services.
  * Frameworks and requirements are global, so no lookup takes an organization; the
  * organization is passed only to be logged.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Component
 @RequiredArgsConstructor
 public class ComplianceFrameworkValidator {
 
+    // Tags every log line of this validator with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceFrameworkValidator.class);
 
+    // Reads the frameworks named by key.
     private final ComplianceFrameworkRepository frameworkRepository;
+
+    // Reads the requirements named by ID.
     private final ComplianceRequirementRepository requirementRepository;
+
+    // Logs each refused check with the offending value.
     private final LoggingService loggingService;
 
     /**
+     * Purpose:
      * Ensures a framework has this key, case ignored, and returns it.
      *
+     * Bigger picture:
+     * Requests name a framework by its key, such as iso27001:2022, never by ID, so this
+     * is the one place an unknown key becomes a not found error.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param frameworkKey key of the framework
      * @return the framework
      * @throws NotFoundException if no framework has the key
@@ -64,8 +88,16 @@ public class ComplianceFrameworkValidator {
     }
 
     /**
+     * Purpose:
      * Ensures the requirement exists and returns it.
      *
+     * Bigger picture:
+     * Guards the applicability write against an ID that names no requirement.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param requirementId ID of the requirement
      * @return the requirement
      * @throws NotFoundException if no requirement has the ID
@@ -82,11 +114,20 @@ public class ComplianceFrameworkValidator {
     }
 
     /**
+     * Purpose:
      * Ensures a requirement set as not applicable has a justification.
      *
-     * @param applicable     whether the requirement applies
-     * @param justification  the stripped justification, null when none or blank
-     * @param requirementId  ID of the requirement, for the log
+     * Bigger picture:
+     * A Statement of Applicability must justify every exclusion, as ISO/IEC 27001
+     * 6.1.3 d asks, so a not-applicable decision without a reason is refused.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param applicable whether the requirement applies
+     * @param justification the stripped justification, null when none or blank
+     * @param requirementId ID of the requirement, for the log
      * @param organizationId organization of the request, for the log
      * @throws ValidationException if the requirement does not apply and has no justification
      */
@@ -101,33 +142,47 @@ public class ComplianceFrameworkValidator {
     }
 
     /**
-     * Ensures every ID is a requirement of the framework and returns those
-     * requirements in document order.
+     * Purpose:
+     * Ensures every ID is a requirement of the framework and returns those requirements
+     * in natural code order.
      *
-     * @param framework      the framework the IDs must belong to
+     * Bigger picture:
+     * A control's links are replaced one framework at a time, so an ID of another
+     * framework, or of no requirement, would link the wrong thing. The error names
+     * every such ID so the client can mark them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param framework the framework the IDs must belong to
      * @param requirementIds the requirement IDs, without duplicates
-     * @param controlId      ID of the control being linked, for the log
+     * @param controlId ID of the control being linked, for the log
      * @param organizationId organization of the request, for the log
-     * @return the requirements, in document order; empty for no IDs
+     * @return the requirements, in natural code order; empty for no IDs
      * @throws ValidationException if an ID is no requirement of the framework, naming the IDs
      */
     public List<ComplianceRequirement> ensureRequirementsInFramework(ComplianceFramework framework,
                                                                      Set<UUID> requirementIds, UUID controlId,
                                                                      UUID organizationId) {
+        // 1. Load the requirements of the framework among the IDs
         List<ComplianceRequirement> requirements = new ArrayList<>();
         if (requirementIds.isEmpty()) {
             return requirements;
         }
-        requirements = requirementRepository.findByFramework_IdAndIdInOrderBySortOrderAsc(framework.getId(),
+        requirements = requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(framework.getId(),
                 requirementIds);
         if (requirements.size() == requirementIds.size()) {
             return requirements;
         }
 
+        // 2. Collect the IDs the framework does not have, in request order
         Set<UUID> unknown = new LinkedHashSet<>(requirementIds);
         for (ComplianceRequirement requirement : requirements) {
             unknown.remove(requirement.getId());
         }
+
+        // 3. Log and refuse, naming the unknown IDs
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                 ComplianceFrameworkExceptionLogConstant.REQUIREMENTS_NOT_IN_FRAMEWORK, framework.getKey(), unknown,
                 controlId, organizationId);

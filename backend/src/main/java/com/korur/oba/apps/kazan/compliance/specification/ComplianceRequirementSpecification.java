@@ -19,30 +19,70 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.dojo.constant.CommonConstant;
 
 /**
- * JPA Specification builder for ComplianceRequirement entity queries.
+ * Purpose:
+ * Builds the JPA specification of the requirement list from its query request.
  *
- * Requirements are global; only the applicable filter reads organization data, and
- * it reads only the applicability rows of the request's organization. Uses noOp()
- * with cb.conjunction() for null parameters to ensure correct AND chaining.
+ * Bigger picture:
+ * Backs the filters of the Statement of Applicability. Requirements are global; only
+ * the applicable filter reads organization data, and it reads only the applicability
+ * rows of the request's organization. Uses {@link #noOp()} with cb.conjunction() for absent parameters, so the filters always chain with AND.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public final class ComplianceRequirementSpecification {
 
+    /**
+     * Purpose:
+     * Prevents instances of a class that only holds static specification factories.
+     *
+     * Bigger picture:
+     * Specifications are built through {@link #filterBy}, never through an object, so a
+     * reflective call fails loudly instead of creating a useless instance.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     private ComplianceRequirementSpecification() {
         throw new UnsupportedOperationException("Utility class");
     }
 
     /**
-     * Returns a no-op specification that matches all records.
+     * Purpose:
+     * Returns a specification that matches every row, used where a filter is absent.
      *
-     * WARNING: Do NOT use Specification.anyOf() here -- it matches NOTHING!
+     * Bigger picture:
+     * cb.conjunction() keeps the AND chain of {@link #filterBy} correct when a filter is
+     * null. Specification.anyOf() must not be used here: with no arguments it matches
+     * nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return a specification without a condition
      */
     private static Specification<ComplianceRequirement> noOp() {
         return (root, query, cb) -> cb.conjunction();
     }
 
     /**
-     * Keeps the requirements of the framework with this key, case ignored on both
-     * sides. Returns no-op if frameworkKey is null or blank.
+     * Purpose:
+     * Keeps the requirements of the framework with this key, case ignored on both sides.
+     *
+     * Bigger picture:
+     * Narrows the Statement of Applicability to one framework, such as ISO/IEC 27001.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param frameworkKey the framework key, or null or blank for no filter
+     * @return the framework filter, or a no-op when the key is null or blank
      */
     private static Specification<ComplianceRequirement> byFrameworkKey(String frameworkKey) {
         if (frameworkKey == null || frameworkKey.isBlank()) {
@@ -54,9 +94,19 @@ public final class ComplianceRequirementSpecification {
     }
 
     /**
-     * Keeps the requirement with this key, case ignored on both sides, as keys are
-     * stored as the framework publishes them; at most one matches. Returns no-op if
-     * key is null or blank.
+     * Purpose:
+     * Keeps the requirement with this key, case ignored on both sides; at most one matches.
+     *
+     * Bigger picture:
+     * Keys are stored as the framework publishes them, so the comparison lower-cases
+     * both sides. An exact key filter is how clients look up one requirement.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param key the requirement key, or null or blank for no filter
+     * @return the key filter, or a no-op when the key is null or blank
      */
     private static Specification<ComplianceRequirement> byKey(String key) {
         if (key == null || key.isBlank()) {
@@ -67,8 +117,18 @@ public final class ComplianceRequirementSpecification {
     }
 
     /**
-     * Matches the key, the code, the title or the description, case ignored, with
-     * the wildcards of LIKE escaped. Returns no-op if keyword is null or blank.
+     * Purpose:
+     * Matches the key, the code, the title or the description of a requirement, partial and case ignored.
+     *
+     * Bigger picture:
+     * Backs the search box of the requirement list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param keyword the search text, or null or blank for no filter
+     * @return the search filter, or a no-op when the keyword is null or blank
      */
     private static Specification<ComplianceRequirement> bySearch(String keyword) {
         if (keyword == null || keyword.isBlank()) {
@@ -87,7 +147,19 @@ public final class ComplianceRequirementSpecification {
     }
 
     /**
-     * The lower-cased, escaped LIKE pattern of a partial match.
+     * Purpose:
+     * Builds the lower-cased LIKE pattern of a partial match, with the LIKE wildcards of the keyword escaped.
+     *
+     * Bigger picture:
+     * Escaping makes a search for % or _ match those characters literally instead of
+     * every row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param keyword the search text, not blank
+     * @return the pattern, wrapped in LIKE wildcards
      */
     private static String likePattern(String keyword) {
         String escaped = keyword.trim().toLowerCase(Locale.ROOT)
@@ -97,9 +169,22 @@ public final class ComplianceRequirementSpecification {
     }
 
     /**
-     * true keeps the requirements without a not-applicable row of the organization,
-     * false the ones with such a row. Returns no-op if applicable is null; matches
-     * nothing for false without an organization.
+     * Purpose:
+     * Filters on the organization's applicability: true keeps the requirements without
+     * a not-applicable row of the organization, false the ones with such a row.
+     *
+     * Bigger picture:
+     * A requirement without a row is applicable, so the filter tests for a
+     * not-applicable row with an EXISTS subquery instead of joining. Without an
+     * organization nothing is excluded, so true matches every row and false none.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the request's organization, whose rows are read
+     * @param applicable true, false, or null for no filter
+     * @return the applicability filter, or a no-op when applicable is null
      */
     private static Specification<ComplianceRequirement> byApplicable(UUID organizationId, Boolean applicable) {
         if (applicable == null) {
@@ -127,10 +212,19 @@ public final class ComplianceRequirementSpecification {
     }
 
     /**
+     * Purpose:
      * Builds the composite specification of the requirement list.
      *
+     * Bigger picture:
+     * The one entry point the requirement query service calls; each absent filter adds
+     * no condition.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId the request's organization, whose applicability the applicable filter reads
-     * @param request        the query request containing filter criteria
+     * @param request the query request containing filter criteria
      * @return combined specification with all applicable filters
      */
     public static Specification<ComplianceRequirement> filterBy(UUID organizationId,

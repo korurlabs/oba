@@ -40,27 +40,56 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Validator for risk lookups, the approval and acceptance rules, and the
- * vulnerabilities and requirements a risk links to.
+ * Purpose:
+ * Checks risk lookups, the approval and acceptance rules, and the vulnerabilities and requirements a risk links to.
+ *
+ * Bigger picture:
+ * Holds the business rules of the risk register, so the risk and risk link services ask one place. Vulnerabilities are
+ * read through the vulnerability query service, never its repository, and the join tables carry no organization column,
+ * so these checks are the only guard against a cross-organization link.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Component
 @RequiredArgsConstructor
 public class ComplianceRiskValidator {
 
+    // Prefix that tags every log line of this validator.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRiskValidator.class);
 
+    // Reads live risks scoped by organization.
     private final ComplianceRiskRepository riskRepository;
+
+    // Reads the framework requirements a risk is linked to.
     private final ComplianceRequirementRepository requirementRepository;
+
+    // Reads live vulnerabilities of the organization across the domain boundary.
     private final VulnerabilityQueryService vulnerabilityQueryService;
+
+    // UTC clock that decides what today is for the approval date.
     private final Clock clock;
+
+    // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
 
     /**
-     * Ensures the organization has the risk and returns it. A risk of another
-     * organization is a missing one, so its existence does not leak.
+     * Purpose:
+     * Ensures the organization has the risk and returns it. A risk of another organization is a missing one, so its
+     * existence does not leak.
      *
+     * Bigger picture:
+     * Used by the risk reads and writes that name one risk. The lookup is scoped by organization and leaves deleted
+     * risks out, which keeps one tenant from reading or changing another tenant's register.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId organization of the request
-     * @param riskId         ID of the risk
+     * @param riskId ID of the risk
      * @return the risk
      * @throws NotFoundException if the organization has no risk with the ID
      */
@@ -76,11 +105,19 @@ public class ComplianceRiskValidator {
     }
 
     /**
-     * Ensures an approved risk has its approval date, not after today in UTC, and its
-     * approvers, and a draft neither. The database checks the presence too, but not
-     * the date.
+     * Purpose:
+     * Ensures an approved risk has its approval date, not after today in UTC, and its approvers, and a draft neither.
+     * The database checks the presence too, but not the date.
      *
-     * @param approval   the approval state
+     * Bigger picture:
+     * Approval by the risk owners is what ISO/IEC 27001 asks of the risk treatment plan, so an approved risk must say
+     * when and by whom. A date in the future would claim an approval that has not happened yet.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param approval the approval state
      * @param approvedOn the approval date, or null
      * @param approvedBy the stripped approvers, null when none or blank
      * @throws ValidationException if the fields do not match the approval state
@@ -104,10 +141,19 @@ public class ComplianceRiskValidator {
     }
 
     /**
-     * Ensures a risk treated by acceptance has an acceptance justification. Another
-     * treatment may keep one, so a change back to acceptance finds it again.
+     * Purpose:
+     * Ensures a risk treated by acceptance has an acceptance justification. Another treatment may keep one, so a change
+     * back to acceptance finds it again.
      *
-     * @param treatment               the treatment option
+     * Bigger picture:
+     * An accepted risk stays in place untreated, so the register must record why the organization takes it. Checked on
+     * every write before the risk is saved.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param treatment the treatment option
      * @param acceptanceJustification the stripped justification, null when none or blank
      * @throws ValidationException if the treatment is ACCEPTANCE and there is no justification
      */
@@ -122,10 +168,19 @@ public class ComplianceRiskValidator {
     }
 
     /**
-     * Ensures every ID is a live vulnerability of the organization and returns those
-     * vulnerabilities by number. Duplicate IDs count once.
+     * Purpose:
+     * Ensures every ID is a live vulnerability of the organization and returns those vulnerabilities by number.
+     * Duplicate IDs count once.
      *
-     * @param organizationId   organization of the request
+     * Bigger picture:
+     * Used before the vulnerabilities of a risk are replaced, so a link never points at a vulnerability of another
+     * organization or a deleted one. The missing IDs travel in the error values, so the client can mark the wrong ones.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId organization of the request
      * @param vulnerabilityIds the vulnerability IDs
      * @return the vulnerabilities, by number; empty for no IDs
      * @throws ValidationException if an ID is no live vulnerability of the organization, naming the IDs
@@ -151,14 +206,23 @@ public class ComplianceRiskValidator {
     }
 
     /**
-     * Ensures every ID is a requirement of the framework and returns those
-     * requirements in document order. Duplicate IDs count once.
+     * Purpose:
+     * Ensures every ID is a requirement of the framework and returns those requirements in natural code order.
+     * Duplicate IDs count once.
      *
-     * @param framework      the framework the IDs must belong to
+     * Bigger picture:
+     * Used before the requirements of a risk in one framework are replaced. Requirements are shared catalogue rows, so
+     * the check is by framework; the controls of a risk are derived from these requirements.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param framework the framework the IDs must belong to
      * @param requirementIds the requirement IDs
-     * @param riskId         ID of the risk being linked, for the log
+     * @param riskId ID of the risk being linked, for the log
      * @param organizationId organization of the request, for the log
-     * @return the requirements, in document order; empty for no IDs
+     * @return the requirements, in natural code order; empty for no IDs
      * @throws ValidationException if an ID is no requirement of the framework, naming the IDs
      */
     public List<ComplianceRequirement> ensureRequirementsInFramework(ComplianceFramework framework,
@@ -169,7 +233,7 @@ public class ComplianceRiskValidator {
         if (wanted.isEmpty()) {
             return requirements;
         }
-        requirements = requirementRepository.findByFramework_IdAndIdInOrderBySortOrderAsc(framework.getId(), wanted);
+        requirements = requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(framework.getId(), wanted);
         if (requirements.size() == wanted.size()) {
             return requirements;
         }

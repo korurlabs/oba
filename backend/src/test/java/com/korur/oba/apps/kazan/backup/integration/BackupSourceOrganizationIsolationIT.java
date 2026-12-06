@@ -78,9 +78,10 @@ class BackupSourceOrganizationIsolationIT extends AbstractBackupSourceIT {
 
         assertThat(sync.getResponse().getContentAsString()).contains("KAZ_NOT_023");
         assertThat(remove.getResponse().getContentAsString()).contains("KAZ_NOT_023");
-        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ? AND last_synced_at IS NULL",
-                sourceB)).isEqualTo(1L);
-        assertThat(count("SELECT count(*) FROM kazan.backup_runs WHERE source_id = ?", sourceB)).isEqualTo(1L);
+        assertThat(count("SELECT count(*) FROM kazan.backup_sources WHERE id = ? AND last_synced_at IS NULL "
+                + "AND NOT deleted", sourceB)).isEqualTo(1L);
+        assertThat(count("SELECT count(*) FROM kazan.backup_runs WHERE source_id = ? AND NOT deleted", sourceB))
+                .isEqualTo(1L);
         verifyNoInteractions(azureResourceManagerClient);
     }
 

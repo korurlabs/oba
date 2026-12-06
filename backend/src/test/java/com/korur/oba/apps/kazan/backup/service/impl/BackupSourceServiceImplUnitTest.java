@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -15,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -364,17 +366,72 @@ class BackupSourceServiceImplUnitTest {
     @Nested
     class DeleteSource {
 
+        /**
+         * Purpose:
+         * Proves that a delete marks the source deleted first and then its runs, and never hard deletes the source.
+         *
+         * Bigger picture:
+         * Marking the source first waits for a sync holding the row, so the runs that sync stored are marked too, and
+         * the rows stay for deleted evidence that cited them.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
-        void deletesTheSourceOfTheOrganization() {
+        void sourceOfTheOrganization_marksTheSourceThenItsRunsDeleted() {
             BackupSource source = source();
             when(sourceValidator.ensureSourceExists(organizationId, sourceId)).thenReturn(source);
 
             service.deleteSource(organizationId, sourceId);
 
-            verify(sourceRepository).delete(source);
-            verify(sourceRepository).flush();
+            InOrder order = inOrder(sourceRepository, runRepository);
+            order.verify(sourceRepository).deleteByIdWithoutRelations(sourceId);
+            order.verify(runRepository).softDeleteBySourceId(sourceId);
+            verify(sourceRepository, never()).delete(any(BackupSource.class));
         }
 
+        /**
+         * Purpose:
+         * Proves the order lock, existence check, evidence check, source delete, run delete.
+         *
+         * Bigger picture:
+         * An evidence write takes the same row lock, so taking it before the evidence check means no evidence can
+         * appear on a run between the check and the delete.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void locksTheSourceRowBeforeTheEvidenceCheck() {
+            BackupSource source = source();
+            when(sourceValidator.ensureSourceExists(organizationId, sourceId)).thenReturn(source);
+
+            service.deleteSource(organizationId, sourceId);
+
+            InOrder order = inOrder(sourceRepository, sourceValidator, runRepository);
+            order.verify(sourceRepository).findByIdAndOrganizationIdForUpdate(sourceId, organizationId);
+            order.verify(sourceValidator).ensureSourceExists(organizationId, sourceId);
+            order.verify(sourceValidator).ensureSourceDeletable(organizationId, sourceId);
+            order.verify(sourceRepository).deleteByIdWithoutRelations(sourceId);
+            order.verify(runRepository).softDeleteBySourceId(sourceId);
+        }
+
+        /**
+         * Purpose:
+         * Proves that the evidence refusal stops the delete before anything is marked.
+         *
+         * Bigger picture:
+         * A run cited by live evidence proves a control, so the source and its runs must stay readable.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void evidenceOfItsRuns_isRefusedBeforeTheDelete() {
             BackupSource source = source();
@@ -383,7 +440,8 @@ class BackupSourceServiceImplUnitTest {
             doThrow(refusal).when(sourceValidator).ensureSourceDeletable(organizationId, sourceId);
 
             assertThatThrownBy(() -> service.deleteSource(organizationId, sourceId)).isSameAs(refusal);
-            verify(sourceRepository, never()).delete(any(BackupSource.class));
+            verify(sourceRepository, never()).deleteByIdWithoutRelations(any());
+            verify(runRepository, never()).softDeleteBySourceId(any());
         }
     }
 }

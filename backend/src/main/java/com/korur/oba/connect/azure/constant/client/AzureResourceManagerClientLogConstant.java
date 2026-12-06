@@ -14,6 +14,14 @@ public final class AzureResourceManagerClientLogConstant {
     public static final String OPERATION_LIST_SUBSCRIPTIONS = "list subscriptions";
     public static final String OPERATION_GET_POSTGRES_SERVER = "get PostgreSQL flexible server";
     public static final String OPERATION_LIST_POSTGRES_BACKUPS = "list PostgreSQL flexible server backups";
+    public static final String OPERATION_QUERY_RESOURCE_GRAPH = "query Resource Graph";
+
+    public static final String RESOURCES_LOADED = "Loaded {} Azure resources through Resource Graph. Connection: {}";
+    public static final String RESOURCE_INCOMPLETE =
+            "Resource Graph returned a resource without its id, name, type or subscription; left out. Connection: {}";
+    public static final String RESOURCE_GRAPH_TRUNCATED =
+            "Resource Graph cut the result without a skip token; the list is incomplete. Connection: {}";
+    public static final String RESOURCE_GRAPH_ABSENT = "Resource Graph answered 404 to a query. Connection: {}";
 
     public static final String SUBSCRIPTIONS_LOADED = "Loaded {} Azure subscriptions of connection {}";
     public static final String SUBSCRIPTION_INCOMPLETE =
