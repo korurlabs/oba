@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Sort;
@@ -13,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -27,6 +29,7 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementC
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
@@ -34,9 +37,11 @@ import com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceFrameworkRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
  * Purpose:
@@ -60,6 +65,10 @@ class ComplianceRequirementQueryServiceImplUnitTest {
     // The organization whose decisions and links are read.
     private final UUID organizationId = UUID.randomUUID();
 
+    // The framework most test requirements belong to, so their rows show its key.
+    private static final ComplianceFramework ISO = ComplianceFramework.builder().id(UUID.randomUUID())
+            .key("ISO27001:2022").build();
+
     // Supplies the requirements a list matches.
     @Mock
     private ComplianceRequirementRepository requirementRepository;
@@ -71,6 +80,14 @@ class ComplianceRequirementQueryServiceImplUnitTest {
     // Supplies the organization's control links with their outcomes.
     @Mock
     private ComplianceControlRepository controlRepository;
+
+    // Supplies the frameworks of the listed requirements, ordered by key.
+    @Mock
+    private ComplianceFrameworkRepository frameworkRepository;
+
+    // Supplies the members who decided last.
+    @Mock
+    private UserQueryService userQueryService;
 
     // Verified to receive the row, the derived status and the links.
     @Mock
@@ -99,7 +116,8 @@ class ComplianceRequirementQueryServiceImplUnitTest {
     void setUp() {
         // The real calculator, so the statuses checked here are the production rules.
         service = new ComplianceRequirementQueryServiceImpl(requirementRepository, applicabilityRepository,
-                controlRepository, frameworkMapper, new ComplianceReadinessCalculator(), sortResolver);
+                controlRepository, frameworkRepository, userQueryService, frameworkMapper,
+                new ComplianceReadinessCalculator(), sortResolver);
     }
 
     /**
@@ -141,10 +159,12 @@ class ComplianceRequirementQueryServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Checks that a single row passes the requirement's applicability row, derived status and links to the mapper.
+     * Checks that a single row passes the framework key, the requirement's applicability row, its decider, the
+     * derived status and the links to the mapper.
      *
      * Bigger picture:
-     * The row returned after an applicability change must match the row the list shows.
+     * The row returned after an applicability change must match the row the list shows; the requirement and the
+     * row hold only IDs, so the framework and the decider are read by ID.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -160,8 +180,10 @@ class ComplianceRequirementQueryServiceImplUnitTest {
         ComplianceRequirementResponse response = mock(ComplianceRequirementResponse.class);
         when(applicabilityRepository.findRows(eq(organizationId), anyCollection())).thenReturn(List.of(row));
         when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of(link));
-        when(frameworkMapper.toRequirementResponse(requirement, row, ComplianceRequirementStatus.NOT_APPLICABLE,
-                List.of(link))).thenReturn(response);
+        when(frameworkRepository.findByIdInOrderByKeyAsc(anyCollection())).thenReturn(List.of(ISO));
+        when(userQueryService.getUserEntitiesByIds(List.of(decider.getId()))).thenReturn(List.of(decider));
+        when(frameworkMapper.toRequirementResponse(requirement, "ISO27001:2022", row, decider,
+                ComplianceRequirementStatus.NOT_APPLICABLE, List.of(link))).thenReturn(response);
 
         assertThat(service.toRow(organizationId, requirement)).isSameAs(response);
     }
@@ -186,8 +208,51 @@ class ComplianceRequirementQueryServiceImplUnitTest {
 
         service.toRow(organizationId, requirement);
 
-        verify(frameworkMapper).toRequirementResponse(requirement, null, ComplianceRequirementStatus.NOT_IMPLEMENTED,
-                List.of());
+        verify(frameworkMapper).toRequirementResponse(requirement, null, null, null,
+                ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
+        verify(userQueryService, never()).getUserEntitiesByIds(any());
+    }
+
+    /**
+     * Purpose:
+     * Checks that the rows the database grouped by framework ID come back in framework key order, keeping the
+     * database order within each framework.
+     *
+     * Bigger picture:
+     * A requirement holds only its framework ID, so the database cannot sort by framework key; the Statement of
+     * Applicability must still read one framework after the other in key order, each in natural code order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void listRequirements_defaultSort_groupsByFrameworkKeyAndKeepsTheDatabaseOrderWithin() {
+        ComplianceFramework nis2 = ComplianceFramework.builder().id(UUID.randomUUID()).key("NIS2").build();
+        ComplianceRequirement isoFirst = requirement();
+        ComplianceRequirement isoSecond = requirement();
+        ComplianceRequirement nisFirst = ComplianceRequirement.builder().id(UUID.randomUUID())
+                .frameworkId(nis2.getId()).build();
+        ComplianceRequirementQueryRequest query = new ComplianceRequirementQueryRequest();
+        Sort sort = Sort.by("frameworkId", "code", "id");
+        when(sortResolver.toSort(query)).thenReturn(sort);
+        // The database groups by framework ID, whose order is random; here the NIS2 group comes before the ISO one.
+        when(requirementRepository.findAll(any(Specification.class), eq(sort)))
+                .thenReturn(List.of(nisFirst, isoFirst, isoSecond));
+        when(frameworkRepository.findByIdInOrderByKeyAsc(anyCollection())).thenReturn(List.of(ISO, nis2));
+        when(frameworkMapper.toRequirementResponse(any(), any(), any(), any(), any(), any()))
+                .thenReturn(mock(ComplianceRequirementResponse.class));
+
+        service.listRequirements(organizationId, query);
+
+        InOrder inOrder = inOrder(frameworkMapper);
+        inOrder.verify(frameworkMapper).toRequirementResponse(eq(isoFirst), eq("ISO27001:2022"), any(), any(), any(),
+                any());
+        inOrder.verify(frameworkMapper).toRequirementResponse(eq(isoSecond), eq("ISO27001:2022"), any(), any(), any(),
+                any());
+        inOrder.verify(frameworkMapper).toRequirementResponse(eq(nisFirst), eq("NIS2"), any(), any(), any(), any());
     }
 
     /**
@@ -217,19 +282,19 @@ class ComplianceRequirementQueryServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds a requirement with a random id.
+     * Builds a requirement of the ISO framework with a random id.
      *
      * Bigger picture:
-     * Statuses and rows are keyed by requirement id only.
+     * Statuses and rows are keyed by requirement id; the framework ID lets a row find its framework key.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @return a requirement with only an id
+     * @return a requirement with only an id and a framework ID
      */
     private static ComplianceRequirement requirement() {
-        return ComplianceRequirement.builder().id(UUID.randomUUID()).build();
+        return ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(ISO.getId()).build();
     }
 
     /**
@@ -250,8 +315,13 @@ class ComplianceRequirementQueryServiceImplUnitTest {
      */
     private ComplianceApplicability applicability(ComplianceRequirement requirement, boolean applicable,
                                                   User updatedBy) {
-        return ComplianceApplicability.builder().organizationId(organizationId).requirement(requirement)
-                .applicable(applicable).justification("No premises").updatedBy(updatedBy).build();
+        UUID updatedById = null;
+        // A decider given by the test is recorded by ID, as the row stores it; null leaves the row without one.
+        if (updatedBy != null) {
+            updatedById = updatedBy.getId();
+        }
+        return ComplianceApplicability.builder().organizationId(organizationId).requirementId(requirement.getId())
+                .applicable(applicable).justification("No premises").updatedById(updatedById).build();
     }
 
     /**

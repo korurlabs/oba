@@ -265,6 +265,6 @@ class ComplianceControlRequirementServiceImplUnitTest {
      * @return a requirement with an id and its framework
      */
     private static ComplianceRequirement requirement(ComplianceFramework framework) {
-        return ComplianceRequirement.builder().id(UUID.randomUUID()).framework(framework).build();
+        return ComplianceRequirement.builder().id(UUID.randomUUID()).frameworkId(framework.getId()).build();
     }
 }

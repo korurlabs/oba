@@ -15,6 +15,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.dojo.constant.CommonConstant;
 
@@ -79,7 +80,9 @@ public final class ComplianceRequirementSpecification {
      * Keeps the requirements of the framework with this key, case ignored on both sides.
      *
      * Bigger picture:
-     * Narrows the Statement of Applicability to one framework, such as ISO/IEC 27001.
+     * Narrows the Statement of Applicability to one framework, such as ISO/IEC 27001. A
+     * requirement holds only the ID of its {@link ComplianceFramework}, so a subquery
+     * matches the key instead of a join.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -94,8 +97,14 @@ public final class ComplianceRequirementSpecification {
             return noOp();
         }
         String lowered = frameworkKey.strip().toLowerCase(Locale.ROOT);
-        return (root, query, cb) -> cb.equal(cb.lower(root.get(ComplianceFrameworkConstant.FIELD_FRAMEWORK)
-                .get(ComplianceFrameworkConstant.FIELD_KEY)), lowered);
+        // A requirement holds only its framework ID, so the subquery finds the ID of the framework with this key.
+        return (root, query, cb) -> {
+            Subquery<UUID> framework = query.subquery(UUID.class);
+            Root<ComplianceFramework> row = framework.from(ComplianceFramework.class);
+            framework.select(row.get(CommonConstant.ID)).where(
+                    cb.equal(cb.lower(row.get(ComplianceFrameworkConstant.FIELD_KEY)), lowered));
+            return root.get(ComplianceFrameworkConstant.FIELD_FRAMEWORK_ID).in(framework);
+        };
     }
 
     /**
@@ -218,8 +227,7 @@ public final class ComplianceRequirementSpecification {
             Root<ComplianceApplicability> row = excluded.from(ComplianceApplicability.class);
             excluded.select(cb.literal(1)).where(
                     cb.equal(row.get(ComplianceFrameworkConstant.FIELD_ORGANIZATION_ID), organizationId),
-                    cb.equal(row.get(ComplianceFrameworkConstant.FIELD_REQUIREMENT)
-                            .get(CommonConstant.ID), root.get(CommonConstant.ID)),
+                    cb.equal(row.get(ComplianceFrameworkConstant.FIELD_REQUIREMENT_ID), root.get(CommonConstant.ID)),
                     cb.isFalse(row.get(ComplianceFrameworkConstant.FIELD_APPLICABLE)));
 
             // Applicable means "no exclusion row", which also covers requirements nobody decided on yet.

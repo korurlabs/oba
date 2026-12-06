@@ -140,7 +140,7 @@ public class ComplianceControlMapperHelper {
         while (current.hasNext()) {
             ComplianceRequirement linked = current.next();
             // A link to a requirement of another framework is not part of this save, so we leave it alone.
-            if (!linked.getFramework().getId().equals(framework.getId())) {
+            if (!linked.getFrameworkId().equals(framework.getId())) {
                 // Skip it: the admin edits one framework at a time, and the other frameworks keep their links.
                 continue;
             }

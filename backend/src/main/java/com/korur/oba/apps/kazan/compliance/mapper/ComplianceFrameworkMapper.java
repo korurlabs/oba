@@ -156,28 +156,34 @@ public interface ComplianceFrameworkMapper {
      * Bigger picture:
      * Hand-written because the row joins a requirement, the organization's optional
      * applicability row, a derived status and the links, which MapStruct cannot combine
-     * with these defaults. The decider is a {@link User}, and the links go through
-     * {@link #toControlResponses}.
+     * with these defaults. The requirement and the row hold only IDs, so the caller
+     * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl})
+     * passes the framework key and the deciding {@link User}, both read once for the
+     * whole list. The links go through {@link #toControlResponses}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param requirement the requirement
+     * @param frameworkKey the key of the requirement's framework
      * @param applicability the organization's applicability row, or null
+     * @param updatedBy the member the row names as its last editor, or null when there is none
      * @param status the derived status
      * @param links the organization's links to the requirement
      * @return the row
      */
     default ComplianceRequirementResponse toRequirementResponse(ComplianceRequirement requirement,
+                                                                String frameworkKey,
                                                                 ComplianceApplicability applicability,
+                                                                User updatedBy,
                                                                 ComplianceRequirementStatus status,
                                                                 List<ComplianceRequirementControlLinkProjection> links) {
         // 1. Read the decision, applicable by default
         boolean applicable = true;
         String justification = null;
         Instant applicabilityUpdatedAt = null;
-        User updatedBy = null;
+        UUID updatedById = null;
 
         // An organization that never decided on this requirement has no row; then it counts as applicable.
         // Only when a row exists do we take its decision, reason and last editor.
@@ -185,18 +191,15 @@ public interface ComplianceFrameworkMapper {
             applicable = applicability.isApplicable();
             justification = applicability.getJustification();
             applicabilityUpdatedAt = applicability.getUpdatedAt();
-            updatedBy = applicability.getUpdatedBy();
+            updatedById = applicability.getUpdatedById();
         }
 
-        // 2. Read the decider, absent when the member was deleted
-        UUID updatedById = null;
+        // 2. Read the decider's name, absent when the member was deleted
         String updatedByFirstName = null;
         String updatedByLastName = null;
 
-        // The page shows who decided last. That member can have been deleted, so the fields stay empty then.
+        // The page shows who decided last. A deleted member leaves no user to read, so the names stay empty then.
         if (updatedBy != null) {
-            updatedById = updatedBy.getId();
-
             // A member without a profile has no name to show, so only the ID is filled.
             if (updatedBy.getProfile() != null) {
                 updatedByFirstName = updatedBy.getProfile().getFirstName();
@@ -208,7 +211,7 @@ public interface ComplianceFrameworkMapper {
         return new ComplianceRequirementResponse(
                 requirement.getId(),
                 requirement.getKey(),
-                requirement.getFramework().getKey(),
+                frameworkKey,
                 requirement.getCode(),
                 requirement.getTitle(),
                 requirement.getDescription(),
