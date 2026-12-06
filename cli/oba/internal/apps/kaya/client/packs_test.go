@@ -74,7 +74,7 @@ func TestRefusalViolations_readsTheViolationsOfARefusal(t *testing.T) {
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_, _ = w.Write([]byte(`{"success":false,"error":{"code":"KAY_CFG_031","message":"overridden","errorValues":{"violations":[
 			{"path":".agents/rules/style.md","rule":"LOCKED_ITEM_OVERRIDDEN","message":"web overrides it","ownerIds":["p1","p2"]},
-			{"rule":"GUARDRAIL_SETTINGS_MISSING","message":"no settings","repositoryId":"r1"},
+			{"rule":"HOOK_SCRIPT_MISSING","message":"no hook script","repositoryId":"r1"},
 			"not an object"]}}}`))
 	}))
 	defer server.Close()
@@ -84,7 +84,7 @@ func TestRefusalViolations_readsTheViolationsOfARefusal(t *testing.T) {
 
 	want := []Violation{
 		{Path: ".agents/rules/style.md", Rule: "LOCKED_ITEM_OVERRIDDEN", Message: "web overrides it", OwnerIDs: []string{"p1", "p2"}},
-		{Rule: "GUARDRAIL_SETTINGS_MISSING", Message: "no settings", RepositoryID: "r1"},
+		{Rule: "HOOK_SCRIPT_MISSING", Message: "no hook script", RepositoryID: "r1"},
 	}
 	if got := RefusalViolations(err); !reflect.DeepEqual(got, want) {
 		t.Errorf("violations = %+v, want %+v", got, want)

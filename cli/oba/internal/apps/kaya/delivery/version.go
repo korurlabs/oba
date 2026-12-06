@@ -198,10 +198,11 @@ func removeEmptyParents(root, dir string) {
 }
 
 // place writes every delivered path into the checkout: a file as a link into .kaya/current, a
-// link as the link the manifest names, .claude/settings.json as a regular file with the
-// guardrail deny rules merged in, and the generated Codex files as regular files. It refuses a path whose directory in the checkout is a link
-// (for example a link committed in git), because writing there would follow the link. Its only
-// caller, activate, has refused a path git tracks and written the exclude block first.
+// link as the link the manifest names, and .claude/settings.json and the Codex files Kaya
+// generates from the guardrails as regular files (expectedContent). It refuses a path whose
+// directory in the checkout is a link (for example a link committed in git), because writing
+// there would follow the link. Its only caller, activate, has refused a path git tracks and
+// written the exclude block first.
 func (c *Checkout) place(manifest Manifest, cache Cache) error {
 	for _, file := range manifest.Files {
 		if err := c.checkParents(file.Path); err != nil {
@@ -291,7 +292,7 @@ func (c *Checkout) linkTarget(path string) (string, error) {
 }
 
 // expectedContent is the exact content a file written as a regular file must have: the
-// settings file with the guardrail deny rules merged in, any other one as the release holds it.
+// settings file as expectedSettings gives it, any other one as the release holds it.
 func (c *Checkout) expectedContent(manifest Manifest, file ManifestFile, cache Cache) ([]byte, error) {
 	if file.Path == SettingsPath {
 		return c.expectedSettings(manifest, file, cache)
@@ -303,8 +304,10 @@ func (c *Checkout) expectedContent(manifest Manifest, file ManifestFile, cache C
 	return content, nil
 }
 
-// expectedSettings is the exact content .claude/settings.json must have: the release's file,
-// with the deny rules of the release's guardrails added to permissions.deny.
+// expectedSettings is the exact content .claude/settings.json must have: the release's file.
+// Kaya renders the permissions and hooks of the guardrails into that file itself, so a manifest
+// without deny rules places it byte for byte; only an older release, whose manifest lists deny
+// rules on its guardrail files, has them added to permissions.deny here.
 func (c *Checkout) expectedSettings(manifest Manifest, file ManifestFile, cache Cache) ([]byte, error) {
 	content, err := cache.Get(file.SHA256)
 	if err != nil {
@@ -313,10 +316,12 @@ func (c *Checkout) expectedSettings(manifest Manifest, file ManifestFile, cache 
 	return MergeDeny(content, manifest.GuardrailDeny()...)
 }
 
-// MergeDeny adds deny rules to permissions.deny of a settings file: after the file's own rules
-// come the guardrail rules in the order given, and a rule already in the list, whether the
-// file's own or one two guardrails share, is written once. Without guardrail rules the content
-// is returned unchanged, byte for byte, so a release without them is placed exactly as signed.
+// MergeDeny adds deny rules to permissions.deny of a settings file, for an older release whose
+// manifest lists deny rules on its guardrail files: after the file's own rules come the guardrail
+// rules in the order given, and a rule already in the list, whether the file's own or one two
+// guardrails share, is written once. Without guardrail rules, as in every release whose settings
+// Kaya renders from the guardrails, the content is returned unchanged, byte for byte, so the
+// release is placed exactly as signed.
 func MergeDeny(content []byte, guardrails ...string) ([]byte, error) {
 	if len(guardrails) == 0 {
 		return content, nil
