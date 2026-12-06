@@ -16,9 +16,19 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 
 /**
- * Request payload for replacing a control's links to the requirements of one
- * framework. Links to other frameworks stay; an empty list unlinks the framework;
- * duplicate IDs collapse.
+ * Purpose:
+ * Carries the full set of requirements of one framework that a control serves.
+ *
+ * Bigger picture:
+ * Replaces a control's links to the requirements of one framework at once. Links to
+ * other frameworks stay; an empty list unlinks the framework; duplicate IDs collapse.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param frameworkKey key of the framework whose links are replaced, case ignored
+ * @param requirementIds IDs of the framework's requirements the control serves; may be empty
  */
 @Schema(description = "Control requirements request")
 public record ComplianceControlRequirementsRequest(

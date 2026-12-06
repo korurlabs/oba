@@ -15,10 +15,36 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementTheme;
 
 /**
- * Response payload for one requirement as a row of the organization's Statement of
+ * Purpose:
+ * Describes one requirement as a row of the organization's Statement of
  * Applicability: the requirement, whether it applies, its derived status and the
- * controls linked to it. The member who decided the applicability last is sent as
- * flat fields, all null without an applicability row or once that user is deleted.
+ * controls linked to it.
+ *
+ * Bigger picture:
+ * The member who decided the applicability last is sent as flat fields, all null
+ * without an applicability row or once that user is deleted. The status is derived
+ * on every read and never stored.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param id the requirement ID
+ * @param key the framework key, a slash and the code
+ * @param frameworkKey the key of the framework
+ * @param code the code as the framework publishes it
+ * @param title the short title
+ * @param description what the requirement asks, in our own words
+ * @param guidance how organizations typically meet the requirement, in our own words
+ * @param theme the theme within the framework; null when the framework has none
+ * @param applicable whether the requirement applies to the organization; true without a decision
+ * @param justification the justification of the decision, or null
+ * @param applicabilityUpdatedAt when the applicability was last set; null without a decision
+ * @param applicabilityUpdatedById the user ID of the member who last set the applicability, or null
+ * @param applicabilityUpdatedByFirstName the first name of that member, or null
+ * @param applicabilityUpdatedByLastName the last name of that member, or null
+ * @param status the status derived from the applicability and the linked controls' outcomes
+ * @param controls the controls of the organization linked to the requirement, by control number
  */
 @Schema(description = "Compliance requirement response")
 public record ComplianceRequirementResponse(

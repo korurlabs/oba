@@ -27,30 +27,68 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Implements the applicability of requirements to an organization.
+ * Purpose:
+ * Implements {@link ComplianceApplicabilityService}: stores whether a requirement
+ * applies to an organization, with its justification.
  *
+ * Bigger picture:
  * The first save inserts the row unless it exists, so two first saves at once
  * cannot collide; a later save locks the row and updates it, so auditing sets
- * updatedAt. The row is kept when a requirement is set back to applicable. The organization
- * ADMIN role is checked once per request by the access interceptor.
+ * updatedAt. The row is kept when a requirement is set back to applicable. The
+ * organization ADMIN role is checked once per request by the access interceptor.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Service
 @RequiredArgsConstructor
 public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabilityService {
 
+    // Tags every log line of this service with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceApplicabilityServiceImpl.class);
 
+    // Inserts, locks and updates the organization's applicability rows.
     private final ComplianceApplicabilityRepository applicabilityRepository;
+
+    // Builds the recomputed row the save answers with.
     private final ComplianceRequirementQueryService requirementQueryService;
+
+    // Checks that the requirement exists and that a not applicable one is justified.
     private final ComplianceFrameworkValidator frameworkValidator;
+
+    // Records each saved decision for the audit trail of the logs.
     private final LoggingService loggingService;
 
+    /**
+     * Steps:
+     * 1. Ensure the requirement exists, or throw not found.
+     * 2. Normalise the justification: a blank one counts as none, a filled one is
+     *    stripped, and a not applicable requirement must have one.
+     * 3. Insert the organization's row unless it exists. When it exists, lock it so a
+     *    concurrent save of the same requirement waits, then update applicable,
+     *    justification and the last editor.
+     * 4. Log the decision and return the requirement's recomputed row.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user           the admin who saves
+     * @param organizationId the organization of the request
+     * @param requirementId  the requirement
+     * @param request        applicable and the justification
+     * @return the requirement's recomputed row
+     */
     @Override
     @Transactional
     public ComplianceRequirementResponse setApplicability(User user, UUID organizationId, UUID requirementId,
                                                           ComplianceApplicabilityRequest request) {
+        // 1. Ensure the requirement exists
         ComplianceRequirement requirement = frameworkValidator.ensureRequirementExists(requirementId);
 
+        // 2. Normalise and validate the justification
         boolean applicable = request.applicable();
         String justification = null;
         if (request.justification() != null && !request.justification().isBlank()) {
@@ -58,6 +96,7 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
         }
         frameworkValidator.validateJustification(applicable, justification, requirementId, organizationId);
 
+        // 3. Insert the row, or lock and update the existing one
         boolean inserted = applicabilityRepository.insertIfAbsent(organizationId, requirementId, applicable,
                 justification, user.getId()) > 0;
         if (!inserted) {
@@ -73,6 +112,7 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
             }
         }
 
+        // 4. Log the decision and return the recomputed row
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ComplianceApplicabilityServiceLogConstant.APPLICABILITY_SET,
                 requirementId, organizationId, applicable);
 

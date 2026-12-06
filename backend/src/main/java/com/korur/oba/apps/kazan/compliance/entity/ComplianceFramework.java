@@ -19,11 +19,20 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
- * Entity representing a framework an organization measures itself against, such
- * as ISO/IEC 27001:2022.
+ * Purpose:
+ * Represents a framework an organization measures itself against, such as
+ * ISO/IEC 27001:2022.
  *
+ * Bigger picture:
  * Frameworks are global seed data with no organization: migrations write them and
- * the application only reads them, which {@link Immutable} enforces.
+ * the application only reads them, which {@link Immutable} enforces. Each holds its
+ * {@link ComplianceRequirement} rows, and one control can serve requirements of
+ * several frameworks.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Entity
 @Immutable
@@ -36,18 +45,19 @@ public class ComplianceFramework extends BaseEntity {
 
     // -------------Atts-----------//
 
-    /**
-     * Key as the framework publishes it (ISO27001:2022), unique with case ignored.
-     */
+    // Key as the framework publishes it (ISO27001:2022), unique with case ignored.
     @Column(name = "key", length = ComplianceFrameworkConstant.FRAMEWORK_KEY_MAX_LENGTH, nullable = false)
     private String key;
 
+    // Display name of the framework in lists and pickers.
     @Column(name = "name", length = 255, nullable = false)
     private String name;
 
+    // Published edition, since one framework can exist in several editions.
     @Column(name = "version", length = 32, nullable = false)
     private String version;
 
+    // Body that publishes the framework, shown next to its name.
     @Column(name = "publisher", length = 255, nullable = false)
     private String publisher;
 

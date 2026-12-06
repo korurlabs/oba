@@ -33,29 +33,65 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepos
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRequirementQueryService;
 import com.korur.oba.dojo.dto.SortResolver;
 
+/**
+ * Purpose:
+ * Pins how {@link ComplianceFrameworkQueryServiceImpl} lists frameworks with the
+ * readiness of each.
+ *
+ * Bigger picture:
+ * The framework list is the entry to compliance readiness. Requirements of all listed
+ * frameworks load in one query and their statuses are grouped per framework, so each
+ * framework shows its own readiness, and an empty list loads nothing more.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ */
 @ExtendWith(MockitoExtension.class)
 class ComplianceFrameworkQueryServiceImplUnitTest {
 
+    // The organization whose readiness is listed.
     private final UUID organizationId = UUID.randomUUID();
+
+    // A query without filters, so the stubbed repository decides what is listed.
     private final ComplianceFrameworkQueryRequest query = new ComplianceFrameworkQueryRequest();
 
+    // Supplies the frameworks the list returns.
     @Mock
     private ComplianceFrameworkRepository frameworkRepository;
 
+    // Supplies the requirements of the listed frameworks.
     @Mock
     private ComplianceRequirementRepository requirementRepository;
 
+    // Derives the status of each requirement for the organization.
     @Mock
     private ComplianceRequirementQueryService requirementQueryService;
 
+    // Verified to receive each framework with its computed readiness.
     @Mock
     private ComplianceFrameworkMapper frameworkMapper;
 
+    // Turns the query into a sort; stubbed to unsorted.
     @Mock
     private SortResolver sortResolver;
 
+    // Built by hand so the real readiness calculator can be passed in.
     private ComplianceFrameworkQueryServiceImpl service;
 
+    /**
+     * Purpose:
+     * Builds the service with mocks and the real readiness calculator, and stubs the sort.
+     *
+     * Bigger picture:
+     * Only the readiness arithmetic runs for real; every data source is a mock.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         // The real calculator, so the readiness checked here is the production arithmetic.
@@ -64,6 +100,18 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
         when(sortResolver.toSort(query)).thenReturn(Sort.unsorted());
     }
 
+    /**
+     * Purpose:
+     * Checks that no framework yields an empty list and no requirement query.
+     *
+     * Bigger picture:
+     * An organization filter that matches nothing must not cost a second query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     @SuppressWarnings("unchecked")
     void noFramework_returnsEmptyWithoutLoadingRequirements() {
@@ -74,6 +122,20 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
         verify(requirementRepository, never()).findByFramework_IdIn(anyCollection());
     }
 
+    /**
+     * Purpose:
+     * Checks that requirement statuses are grouped per framework into that framework's
+     * readiness, including a framework without requirements.
+     *
+     * Bigger picture:
+     * One control can count for several frameworks, so each framework's readiness must be
+     * computed only from its own requirements.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     @SuppressWarnings("unchecked")
     void statuses_areGroupedPerFrameworkIntoItsReadiness() {
@@ -96,10 +158,37 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
         verify(frameworkMapper).toResponse(empty, new ComplianceReadinessResponse(0, 0, 0, 0, 0, 0, 0));
     }
 
+    /**
+     * Purpose:
+     * Builds a framework with a random id.
+     *
+     * Bigger picture:
+     * The grouping works on framework ids only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return a framework with only an id
+     */
     private static ComplianceFramework framework() {
         return ComplianceFramework.builder().id(UUID.randomUUID()).build();
     }
 
+    /**
+     * Purpose:
+     * Builds a requirement of the given framework.
+     *
+     * Bigger picture:
+     * Ties a requirement to its framework, which is what the grouping reads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param framework the framework the requirement belongs to
+     * @return a requirement with an id and its framework
+     */
     private static ComplianceRequirement requirement(ComplianceFramework framework) {
         return ComplianceRequirement.builder().id(UUID.randomUUID()).framework(framework).build();
     }

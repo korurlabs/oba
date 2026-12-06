@@ -26,14 +26,35 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Maps frameworks and requirements to their responses. Readiness and status are
- * derived by the services and passed in, never stored.
+ * Purpose:
+ * Maps frameworks, requirements and control links to their responses.
+ *
+ * Bigger picture:
+ * Readiness and status are derived by the services and passed in, never stored, so
+ * the mapper only shapes data and holds no rule.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceFrameworkMapper {
 
     /**
+     * Purpose:
      * Maps a framework and the organization's readiness for it to its response.
+     *
+     * Bigger picture:
+     * Shapes each card of the framework list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param framework the framework
+     * @param readiness the organization's readiness, computed over all requirements
+     * @return the response
      */
     @Mapping(target = "id", source = "framework.id")
     @Mapping(target = "key", source = "framework.key")
@@ -45,17 +66,50 @@ public interface ComplianceFrameworkMapper {
     ComplianceFrameworkResponse toResponse(ComplianceFramework framework, ComplianceReadinessResponse readiness);
 
     /**
+     * Purpose:
      * Maps a requirement to the short form a control's links show.
+     *
+     * Bigger picture:
+     * Lets a control list the requirements it serves without the full requirement row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirement the requirement
+     * @return the short form
      */
     ComplianceControlRequirementResponse toControlRequirementResponse(ComplianceRequirement requirement);
 
     /**
+     * Purpose:
      * Maps requirements to the short form, keeping their order.
+     *
+     * Bigger picture:
+     * Keeps the natural code order the validator returned.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirements the requirements, in natural code order
+     * @return the short forms, in the same order
      */
     List<ComplianceControlRequirementResponse> toControlRequirementResponses(List<ComplianceRequirement> requirements);
 
     /**
+     * Purpose:
      * Maps a link to the linked control as a requirement row shows it.
+     *
+     * Bigger picture:
+     * Shows in each Statement of Applicability row which controls implement it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param link the link with the control's key, name and outcome
+     * @return the linked control
      */
     @Mapping(target = "id", source = "controlId")
     @Mapping(target = "key", source = "controlKey")
@@ -63,26 +117,48 @@ public interface ComplianceFrameworkMapper {
     ComplianceRequirementControlResponse toControlResponse(ComplianceRequirementControlLinkProjection link);
 
     /**
+     * Purpose:
      * Maps links to the linked controls, keeping their order.
+     *
+     * Bigger picture:
+     * Keeps the control number order the link query chose.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param links the links, by control number
+     * @return the linked controls, in the same order
      */
     List<ComplianceRequirementControlResponse> toControlResponses(
             List<ComplianceRequirementControlLinkProjection> links);
 
     /**
+     * Purpose:
      * Builds one row of the Statement of Applicability. A missing applicability row
-     * reads as applicable with no justification; a row whose last decider was
-     * deleted leaves the decider fields null.
+     * reads as applicable with no justification; a row whose last decider was deleted
+     * leaves the decider fields null.
      *
-     * @param requirement   the requirement
+     * Bigger picture:
+     * Hand-written because the row joins a requirement, the organization's optional
+     * applicability row, a derived status and the links, which MapStruct cannot combine
+     * with these defaults.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirement the requirement
      * @param applicability the organization's applicability row, or null
-     * @param status        the derived status
-     * @param links         the organization's links to the requirement
+     * @param status the derived status
+     * @param links the organization's links to the requirement
      * @return the row
      */
     default ComplianceRequirementResponse toRequirementResponse(ComplianceRequirement requirement,
                                                                 ComplianceApplicability applicability,
                                                                 ComplianceRequirementStatus status,
                                                                 List<ComplianceRequirementControlLinkProjection> links) {
+        // 1. Read the decision, applicable by default
         boolean applicable = true;
         String justification = null;
         Instant applicabilityUpdatedAt = null;
@@ -94,6 +170,7 @@ public interface ComplianceFrameworkMapper {
             updatedBy = applicability.getUpdatedBy();
         }
 
+        // 2. Read the decider, absent when the member was deleted
         UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
@@ -105,6 +182,7 @@ public interface ComplianceFrameworkMapper {
             }
         }
 
+        // 3. Build the row
         return new ComplianceRequirementResponse(
                 requirement.getId(),
                 requirement.getKey(),

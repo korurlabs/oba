@@ -15,9 +15,14 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
 
 /**
+ * Purpose:
  * Derives the status of a requirement and the readiness of a set of requirements.
  * The class reads no database and stores nothing; callers pass the applicability
  * and the outcomes.
+ *
+ * Bigger picture:
+ * The single home of the Statement of Applicability rules, shared by the requirement
+ * rows and the framework readiness so both always agree.
  *
  * Status of one requirement, where the counted controls are its linked controls
  * whose outcome is not NOT_APPLICABLE (a control's workflow status never counts).
@@ -35,13 +40,26 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
  * as the compliance score rounds, where applicable is every requirement but the
  * NOT_APPLICABLE ones; zero applicable gives 0. NOT_IMPLEMENTED stays in the
  * denominator and adds nothing.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Component
 public class ComplianceReadinessCalculator {
 
     /**
-     * Derives the status of one requirement.
+     * Purpose:
+     * Derives the status of one requirement with the rules of the class description.
      *
+     * Bigger picture:
+     * Called once per requirement row; the first matching rule wins.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param applicable whether the requirement applies to the organization
      * @param outcomes   the current outcomes of its linked controls
      * @return the status
@@ -51,6 +69,7 @@ public class ComplianceReadinessCalculator {
             return ComplianceRequirementStatus.NOT_APPLICABLE;
         }
 
+        // A control with outcome NOT_APPLICABLE never counts towards the requirement.
         int counted = 0;
         int passed = 0;
         boolean anyFailed = false;
@@ -69,6 +88,7 @@ public class ComplianceReadinessCalculator {
             }
         }
 
+        // No counted control, or one that failed, leaves the requirement not implemented.
         if (counted == 0 || anyFailed) {
             return ComplianceRequirementStatus.NOT_IMPLEMENTED;
         }
@@ -82,8 +102,17 @@ public class ComplianceReadinessCalculator {
     }
 
     /**
+     * Purpose:
      * Counts the statuses of a set of requirements and derives their readiness.
      *
+     * Bigger picture:
+     * Gives each framework one comparable percentage, rounded half up as the
+     * compliance score rounds.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param statuses the status of every requirement in the set
      * @return the counts and the readiness percentage
      */
@@ -101,6 +130,7 @@ public class ComplianceReadinessCalculator {
             }
         }
 
+        // A fully implemented requirement weighs 2, a partial one 1; zero applicable gives 0.
         int applicable = statuses.size() - notApplicable;
         int percentage = 0;
         if (applicable > 0) {

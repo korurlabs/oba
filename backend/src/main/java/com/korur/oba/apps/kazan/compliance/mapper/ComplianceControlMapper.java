@@ -17,18 +17,38 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRespons
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
+ * Purpose:
  * Maps control requests to entities and controls to their response DTOs.
  *
- * Outcome and status are left to the service, which defaults the outcome and
- * derives the status from it; the organization comes from the checked request
- * header, and number and key from the organization's counter and prefix, never
- * from a body. An update leaves number and key as they are.
+ * Bigger picture:
+ * Outcome and status are left to the service, which defaults the outcome and derives
+ * the status from it; the organization comes from the checked request header, and
+ * number and key from the organization's counter and prefix, never from a body. An
+ * update leaves number and key as they are, and requirement links are written only
+ * through their own endpoint.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Mapper(componentModel = "spring", injectionStrategy = InjectionStrategy.CONSTRUCTOR)
 public interface ComplianceControlMapper {
 
     /**
+     * Purpose:
      * Maps a create request to a new control.
+     *
+     * Bigger picture:
+     * Fills only the fields a client may set; the service adds organization, number,
+     * key, outcome and status before the insert.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param request the create request
+     * @return the new, unsaved control
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
@@ -42,8 +62,19 @@ public interface ComplianceControlMapper {
     ComplianceControl toEntity(ComplianceControlRequest request);
 
     /**
-     * Replaces the descriptive and scoring fields of a control. A null description
-     * or category clears it.
+     * Purpose:
+     * Replaces the descriptive and scoring fields of a control. A null description or category clears it.
+     *
+     * Bigger picture:
+     * An edit is a full replace of what the client owns, so absent optional fields
+     * clear instead of keeping their old value.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param control the control to change in place
+     * @param request the update request
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
@@ -57,12 +88,34 @@ public interface ComplianceControlMapper {
     void updateEntity(@MappingTarget ComplianceControl control, ComplianceControlRequest request);
 
     /**
+     * Purpose:
      * Maps a control to its response.
+     *
+     * Bigger picture:
+     * Shapes every control the controls API returns.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param control the control
+     * @return the response
      */
     ComplianceControlResponse toResponse(ComplianceControl control);
 
     /**
+     * Purpose:
      * Maps controls to their responses, keeping their order.
+     *
+     * Bigger picture:
+     * Keeps the display order the query chose for the control list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param controls the controls, in display order
+     * @return the responses, in the same order
      */
     List<ComplianceControlResponse> toResponses(List<ComplianceControl> controls);
 }

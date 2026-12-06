@@ -33,9 +33,11 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
- * Entity representing one security control of an organization, known by a key
- * such as KCTL-23.
+ * Purpose:
+ * Represents one security control of an organization, known by a key such as
+ * KCTL-23, and the requirements of the frameworks it serves.
  *
+ * Bigger picture:
  * Weight, category and outcome feed the organization's {@link ComplianceScore};
  * the status is workflow only and never enters the score. The name is unique
  * within the organization, which a unique constraint enforces. A deleted control
@@ -47,6 +49,16 @@ import com.korur.oba.dojo.entity.BaseEntity;
  * prefix change leaves existing keys as they are. Number and key are unique within
  * the organization, and the counter only goes up, so a deleted control's number is
  * never handed out again.
+ *
+ * The requirement links are unidirectional: a requirement is global seed data and
+ * never navigates to the controls of an organization. They have no cascade, since
+ * requirements are written by migrations only; deleting the control deletes its
+ * join rows.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Entity
 @Table(name = "compliance_controls", schema = "kazan")
@@ -59,28 +71,23 @@ public class ComplianceControl extends BaseEntity {
 
     // -------------Atts-----------//
 
-    /**
-     * Organization that owns the control, set once on create from the request's
-     * checked organization and never from a body.
-     */
+    // Organization that owns the control, set once on create from the checked organization, never from a body.
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    /**
-     * Number within the organization, from 1, taken from the organization's counter.
-     */
+    // Number within the organization, from 1, taken from the organization's counter.
     @Column(name = "number", nullable = false, updatable = false)
     private int number;
 
-    /**
-     * Key as prefix, hyphen and number with at least two digits (KCTL-01), fixed at creation.
-     */
+    // Key as prefix, hyphen and number with at least two digits (KCTL-01), fixed at creation.
     @Column(name = "key", length = 32, nullable = false, updatable = false)
     private String key;
 
+    // Name the members know the control by, unique within the organization.
     @Column(name = "name", length = 255, nullable = false)
     private String name;
 
+    // Optional detail on what the control covers.
     @Column(name = "description", length = 5000, nullable = true)
     private String description;
 
@@ -100,12 +107,14 @@ public class ComplianceControl extends BaseEntity {
     @Column(name = "category", nullable = true)
     private ComplianceControlCategory category;
 
+    // Result of the last check, which feeds the score; a new control starts as to do.
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "outcome", nullable = false)
     private ComplianceControlOutcome outcome = ComplianceControlOutcome.TODO;
 
+    // Workflow progress of the control, kept out of the score.
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
@@ -114,12 +123,7 @@ public class ComplianceControl extends BaseEntity {
 
     // -------------Relations-----------//
 
-    /**
-     * Requirements the control serves, across frameworks. Unidirectional: a
-     * requirement is global seed data and never navigates to the controls of an
-     * organization. No cascade, since requirements are written by migrations only;
-     * deleting the control deletes its join rows.
-     */
+    // Requirements the control serves, across frameworks; one control counts for every framework it satisfies.
     @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "compliance_control_requirements", schema = "kazan",

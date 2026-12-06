@@ -31,23 +31,63 @@ import com.korur.oba.apps.kazan.compliance.specification.ComplianceFrameworkSpec
 import com.korur.oba.dojo.dto.SortResolver;
 
 /**
- * Implementation of framework reads. The readiness of each framework is derived
- * over all its requirements for the request's organization on every read.
+ * Purpose:
+ * Implements {@link ComplianceFrameworkQueryService}: lists the frameworks with the
+ * organization's readiness for each.
+ *
+ * Bigger picture:
+ * The readiness of each framework is derived over all its requirements for the
+ * request's organization on every read, so it is never stale and nothing is stored.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQueryService {
 
+    // Reads the frameworks that match the filters.
     private final ComplianceFrameworkRepository frameworkRepository;
+
+    // Reads every requirement of the listed frameworks, whatever the filters.
     private final ComplianceRequirementRepository requirementRepository;
+
+    // Derives the organization's status of each requirement.
     private final ComplianceRequirementQueryService requirementQueryService;
+
+    // Maps a framework and its readiness to the response.
     private final ComplianceFrameworkMapper frameworkMapper;
+
+    // Turns the statuses of a framework into its readiness counts and percentage.
     private final ComplianceReadinessCalculator readinessCalculator;
+
+    // Turns the request's sortBy and sortDirection into a whitelisted sort.
     private final SortResolver sortResolver;
 
+    /**
+     * Steps:
+     * 1. Read the frameworks that match the filters, in the requested order.
+     * 2. Read all requirements of those frameworks and derive the organization's
+     *    status of each in one pass.
+     * 3. Group the statuses by framework; deriveStatuses returns them in the order
+     *    of the requirements, so index i of both lists belongs together.
+     * 4. Compute each framework's readiness, an empty list giving 0, and map the
+     *    responses in the order of step 1.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param query          the optional key filter, search and sort
+     * @return the matching frameworks
+     */
     @Override
     public List<ComplianceFrameworkResponse> listFrameworks(UUID organizationId, ComplianceFrameworkQueryRequest query) {
+        // 1. Read the matching frameworks
         List<ComplianceFramework> frameworks = frameworkRepository.findAll(
                 ComplianceFrameworkSpecification.filterBy(query), sortResolver.toSort(query));
         List<ComplianceFrameworkResponse> responses = new ArrayList<>();
@@ -55,6 +95,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
             return responses;
         }
 
+        // 2. Derive the status of every requirement of those frameworks
         List<UUID> frameworkIds = new ArrayList<>();
         for (ComplianceFramework framework : frameworks) {
             frameworkIds.add(framework.getId());
@@ -62,6 +103,8 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
         List<ComplianceRequirement> requirements = requirementRepository.findByFramework_IdIn(frameworkIds);
         List<ComplianceRequirementStatus> statuses = requirementQueryService.deriveStatuses(organizationId,
                 requirements);
+
+        // 3. Group the statuses by framework
 
         // deriveStatuses returns one status per requirement, in the same order.
         Map<UUID, List<ComplianceRequirementStatus>> statusesByFramework = new HashMap<>();
@@ -75,6 +118,7 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
             frameworkStatuses.add(statuses.get(i));
         }
 
+        // 4. Compute each framework's readiness and map the responses
         for (ComplianceFramework framework : frameworks) {
             List<ComplianceRequirementStatus> frameworkStatuses = statusesByFramework.get(framework.getId());
             if (frameworkStatuses == null) {

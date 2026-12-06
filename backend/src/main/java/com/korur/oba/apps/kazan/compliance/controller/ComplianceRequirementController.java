@@ -46,10 +46,21 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the requirements of the compliance frameworks as the rows of
- * the organization's Statement of Applicability. Requirements are seed data; the
- * only write is the organization's applicability of one. Members and above may
- * read, guests may not; only organization admins may set applicability.
+ * Purpose:
+ * Serves the requirements of the compliance frameworks as the rows of the
+ * organization's Statement of Applicability, and takes the organization's decision
+ * whether a requirement applies.
+ *
+ * Bigger picture:
+ * Requirements are seed data; the only write is the organization's applicability of
+ * one. Members and above may read, guests may not; only organization admins may set
+ * applicability. Reads go to {@link ComplianceRequirementQueryService}, the write to
+ * {@link ComplianceApplicabilityService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @RestController
 @RequiredArgsConstructor
@@ -58,14 +69,35 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
         + "applicability, derived status and linked controls")
 public class ComplianceRequirementController {
 
+    // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRequirementController.class);
 
+    // Reads the requirements with applicability, status and linked controls.
     private final ComplianceRequirementQueryService requirementQueryService;
+
+    // Writes the organization's applicability decision of a requirement.
     private final ComplianceApplicabilityService applicabilityService;
+
+    // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
 
     /**
-     * Lists the requirements as rows of the Statement of Applicability.
+     * Purpose:
+     * Lists the requirements as rows of the Statement of Applicability, each with the
+     * organization's applicability, its derived status and its linked controls.
+     *
+     * Bigger picture:
+     * Feeds the requirement table of Kazan Compliance. The list is not paged, since a
+     * framework holds about a hundred requirements; filters and sorting come from
+     * {@link ComplianceRequirementQueryRequest}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization whose applicability and links are shown
+     * @param query the optional framework key, key, search, applicability filter and sort
+     * @return the requirement rows, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -100,7 +132,24 @@ public class ComplianceRequirementController {
     }
 
     /**
-     * Sets whether a requirement applies to the organization.
+     * Purpose:
+     * Sets whether a requirement applies to the organization. A requirement that does
+     * not apply needs a justification.
+     *
+     * Bigger picture:
+     * The one write on requirements, kept to organization admins because the
+     * Statement of Applicability is a formal ISMS record. The compliance score is not
+     * touched; the returned row carries the newly derived status.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who records the decision
+     * @param organizationId the organization the decision belongs to
+     * @param requirementId the requirement the decision is about
+     * @param request whether the requirement applies, and the justification
+     * @return the updated requirement row, wrapped in the standard response
      */
     @PutMapping("/{requirementId}/applicability")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)

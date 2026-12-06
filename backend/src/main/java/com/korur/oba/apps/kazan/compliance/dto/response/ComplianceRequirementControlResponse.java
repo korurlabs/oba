@@ -12,7 +12,22 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 
 /**
- * A control of the organization linked to a requirement, with its current outcome.
+ * Purpose:
+ * Describes one control of the organization linked to a requirement, with its
+ * current outcome.
+ *
+ * Bigger picture:
+ * Sent inside a requirement row, ordered by control number, so the Statement of
+ * Applicability shows which controls back the requirement and how they stand.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param id the control ID
+ * @param key the control key
+ * @param name the control name
+ * @param outcome the current outcome of the control
  */
 @Schema(description = "Control linked to a requirement")
 public record ComplianceRequirementControlResponse(
