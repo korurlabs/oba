@@ -19,9 +19,14 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
  * Purpose:
- * Maps control requests to entities and controls to their response DTOs.
+ * Maps control requests ({@link ComplianceControlCreateRequest},
+ * {@link ComplianceControlUpdateRequest}) to {@link ComplianceControl} entities and
+ * controls to their {@link ComplianceControlResponse}.
  *
  * Bigger picture:
+ * Used by {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl},
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl} and
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}.
  * Outcome and status are left to the service, which defaults the outcome and derives
  * the status from it; the organization comes from the checked request header, and
  * number and key from the organization's counter and prefix, never from a body. An
@@ -43,8 +48,8 @@ public interface ComplianceControlMapper {
      * Maps a {@link ComplianceControlCreateRequest} to a new control.
      *
      * Bigger picture:
-     * Fills only the fields a client may set; the service adds organization, number,
-     * key, outcome and status before the insert.
+     * Fills only the fields a client may set; {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl}
+     * adds organization, number, key, outcome and status before the insert.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -96,10 +101,11 @@ public interface ComplianceControlMapper {
 
     /**
      * Purpose:
-     * Maps a control to its response.
+     * Maps a control to its {@link ComplianceControlResponse}, including its version.
      *
      * Bigger picture:
-     * Shapes every control the controls API returns.
+     * Shapes every control the controls API returns. The version in the response is the
+     * one a client sends back on its next write.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -115,7 +121,8 @@ public interface ComplianceControlMapper {
      * Maps controls to their responses, keeping their order.
      *
      * Bigger picture:
-     * Keeps the display order the query chose for the control list.
+     * Keeps the display order the query chose for the control list. MapStruct calls
+     * {@link #toResponse} for each control.
      *
      * @docType STANDARD
      * @author Merthan Tukus

@@ -15,11 +15,14 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 
 /**
  * Purpose:
- * Builds the JPA specification of the compliance framework list from its query request.
+ * Builds the JPA specification of the {@link ComplianceFramework} list from its
+ * {@link ComplianceFrameworkQueryRequest}.
  *
  * Bigger picture:
- * Backs the key and search filters of the frameworks API. Frameworks are global, so
- * no filter takes an organization. Uses {@link #noOp()} with cb.conjunction() for absent parameters, so the filters always chain with AND.
+ * Backs the key and search filters of the frameworks API, called by
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceFrameworkQueryServiceImpl}.
+ * Frameworks are global, so no filter takes an organization. Uses {@link #noOp()}
+ * with cb.conjunction() for absent parameters, so the filters always chain with AND.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -80,6 +83,7 @@ public final class ComplianceFrameworkSpecification {
      * @return the key filter, or a no-op when the key is null or blank
      */
     private static Specification<ComplianceFramework> byKey(String key) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (key == null || key.isBlank()) {
             return noOp();
         }
@@ -92,7 +96,8 @@ public final class ComplianceFrameworkSpecification {
      * Matches the key or the name of a framework, partial and case ignored.
      *
      * Bigger picture:
-     * Backs the search box of the framework list.
+     * Backs the search box of the framework list. The pattern comes from
+     * {@link #likePattern}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -102,6 +107,7 @@ public final class ComplianceFrameworkSpecification {
      * @return the search filter, or a no-op when the keyword is null or blank
      */
     private static Specification<ComplianceFramework> bySearch(String keyword) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
@@ -140,8 +146,10 @@ public final class ComplianceFrameworkSpecification {
      * Builds the composite specification of the framework list.
      *
      * Bigger picture:
-     * The one entry point the framework query service calls; each absent filter adds
-     * no condition.
+     * The one entry point
+     * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceFrameworkQueryServiceImpl}
+     * calls; each absent filter adds no condition. Combines {@link #byKey} and
+     * {@link #bySearch}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -151,6 +159,7 @@ public final class ComplianceFrameworkSpecification {
      * @return combined specification with all applicable filters
      */
     public static Specification<ComplianceFramework> filterBy(ComplianceFrameworkQueryRequest request) {
+        // Without a query request no filter was asked for, so the list is not narrowed.
         if (request == null) {
             return noOp();
         }

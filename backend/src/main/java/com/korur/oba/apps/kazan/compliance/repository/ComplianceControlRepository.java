@@ -23,8 +23,8 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
  * Purpose:
- * Reads and writes the organization's compliance controls, and reads their links
- * to the requirements of the frameworks.
+ * Reads and writes the organization's {@link ComplianceControl}s, and reads their
+ * links to the requirements of the frameworks.
  *
  * Bigger picture:
  * Every lookup takes the organization of the request, so a control of another
@@ -32,7 +32,8 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
  * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecification}
  * with the same order. The list queries sort in the database: category is a
  * PostgreSQL enum, which sorts in declaration order, and an ascending sort puts null,
- * the uncategorized controls, last.
+ * the uncategorized controls, last. Checks run through
+ * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -68,7 +69,8 @@ public interface ComplianceControlRepository
      *
      * Bigger picture:
      * Two replaces of the same control's requirement links then run one after the
-     * other, so neither works from a link set the other is changing.
+     * other, so neither works from a link set the other is changing. Called through
+     * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator#ensureControlExistsForUpdate}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -90,7 +92,8 @@ public interface ComplianceControlRepository
      *
      * Bigger picture:
      * One query for a whole requirement list, so the Statement of Applicability shows
-     * linked controls and derives each status without a query per row.
+     * linked controls and derives each status without a query per row. Each entry is a
+     * {@link ComplianceRequirementControlLinkProjection}.
      *
      * @docType STANDARD
      * @author Merthan Tukus

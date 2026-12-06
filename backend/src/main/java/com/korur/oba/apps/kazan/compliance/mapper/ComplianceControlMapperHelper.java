@@ -28,7 +28,8 @@ import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidato
  * Bigger picture:
  * {@link ComplianceControlMapper} maps only the fields a client owns and ignores
  * the requirement links, which are written only through their own endpoint. This
- * helper does the relational part for that endpoint, so the service only
+ * helper does the relational part for that endpoint, so the service
+ * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}) only
  * orchestrates: lock the control, {@link #resolveRequirements}, one
  * {@link #replaceRequirements} call, save. Requirements of other
  * frameworks are never touched, because a link edit covers one framework only.
@@ -53,8 +54,9 @@ public class ComplianceControlMapperHelper {
      *
      * Bigger picture:
      * Duplicate IDs collapse into one, so a client that sends an ID twice links it
-     * once. Every ID must name a requirement of this framework; the validator
-     * refuses the request otherwise and names the offending IDs.
+     * once. Every ID must name a requirement of this framework;
+     * {@link ComplianceFrameworkValidator#ensureRequirementsInFramework} refuses the
+     * request otherwise and names the offending IDs.
      *
      * @docType STANDARD
      * @author Merthan Tukus

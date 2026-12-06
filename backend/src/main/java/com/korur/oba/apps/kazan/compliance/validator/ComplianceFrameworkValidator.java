@@ -31,11 +31,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
  * Purpose:
- * Checks framework lookups by key, requirement lookups by ID, the justification
- * rule of applicability and the framework rule of control links.
+ * Checks {@link ComplianceFramework} lookups by key, {@link ComplianceRequirement}
+ * lookups by ID, the justification rule of applicability and the framework rule of
+ * control links.
  *
  * Bigger picture:
- * Keeps these business rules out of the applicability and control link services.
+ * Keeps these business rules out of the applicability and control link services
+ * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceApplicabilityServiceImpl} and
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}).
  * Frameworks and requirements are global, so no lookup takes an organization; the
  * organization is passed only to be logged.
  *
@@ -66,7 +69,8 @@ public class ComplianceFrameworkValidator {
      *
      * Bigger picture:
      * Requests name a framework by its key, such as iso27001:2022, never by ID, so this
-     * is the one place an unknown key becomes a not found error.
+     * is the one place an unknown key becomes a not found error. Reads through
+     * {@link ComplianceFrameworkRepository#findByKeyIgnoreCase}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -78,6 +82,8 @@ public class ComplianceFrameworkValidator {
      */
     public ComplianceFramework ensureFrameworkExists(String frameworkKey) {
         Optional<ComplianceFramework> framework = frameworkRepository.findByKeyIgnoreCase(frameworkKey.strip());
+        // No framework has this key (for example a typo such as iso2701), so we log it and answer 404.
+        // The client then shows "framework not found" instead of an empty list.
         if (framework.isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                     ComplianceFrameworkExceptionLogConstant.FRAMEWORK_NOT_FOUND, frameworkKey);
@@ -92,7 +98,9 @@ public class ComplianceFrameworkValidator {
      * Ensures the requirement exists and returns it.
      *
      * Bigger picture:
-     * Guards the applicability write against an ID that names no requirement.
+     * Guards the applicability write of
+     * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceApplicabilityServiceImpl}
+     * against an ID that names no requirement.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -104,6 +112,8 @@ public class ComplianceFrameworkValidator {
      */
     public ComplianceRequirement ensureRequirementExists(UUID requirementId) {
         Optional<ComplianceRequirement> requirement = requirementRepository.findById(requirementId);
+        // The ID names no requirement, so we log it and answer 404.
+        // Without this check the applicability save would fail later on the foreign key with an unclear error.
         if (requirement.isEmpty()) {
             loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                     ComplianceFrameworkExceptionLogConstant.REQUIREMENT_NOT_FOUND, requirementId);
@@ -133,6 +143,8 @@ public class ComplianceFrameworkValidator {
      */
     public void validateJustification(boolean applicable, String justification, UUID requirementId,
                                       UUID organizationId) {
+        // Goal: the Statement of Applicability justifies every exclusion, as ISO/IEC 27001 6.1.3 d asks.
+        // An applicable requirement needs no reason, and an excluded one with a reason passes, so we stop here.
         if (applicable || justification != null) {
             return;
         }
@@ -149,7 +161,9 @@ public class ComplianceFrameworkValidator {
      * Bigger picture:
      * A control's links are replaced one framework at a time, so an ID of another
      * framework, or of no requirement, would link the wrong thing. The error names
-     * every such ID so the client can mark them.
+     * every such ID so the client can mark them. Called by
+     * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper#resolveRequirements}
+     * and reads through {@link ComplianceRequirementRepository#findByFramework_IdAndIdInOrderByCodeAsc}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -167,18 +181,27 @@ public class ComplianceFrameworkValidator {
                                                                      UUID organizationId) {
         // 1. Load the requirements of the framework among the IDs
         List<ComplianceRequirement> requirements = new ArrayList<>();
+
+        // No IDs means the admin unticked every requirement of this framework. That is allowed,
+        // so we return an empty list without a database round trip.
         if (requirementIds.isEmpty()) {
             return requirements;
         }
         requirements = requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(framework.getId(),
                 requirementIds);
+
+        // The query returns only requirements of this framework. If every ID came back, all IDs are valid.
         if (requirements.size() == requirementIds.size()) {
             return requirements;
         }
 
         // 2. Collect the IDs the framework does not have, in request order
         Set<UUID> unknown = new LinkedHashSet<>(requirementIds);
+
+        // Goal: the error names exactly the IDs the client must fix, so the web page can mark them.
+        // We start from all requested IDs and walk the requirements the query found.
         for (ComplianceRequirement requirement : requirements) {
+            // A found requirement is valid, so we take its ID off the list; what remains is unknown.
             unknown.remove(requirement.getId());
         }
 

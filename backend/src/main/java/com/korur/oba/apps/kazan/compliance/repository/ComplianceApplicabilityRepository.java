@@ -19,14 +19,15 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
 
 /**
  * Purpose:
- * Reads and writes the organization's applicability rows, its decision whether a
- * requirement of a framework applies to it.
+ * Reads and writes the organization's {@link ComplianceApplicability} rows, its
+ * decision whether a requirement of a framework applies to it.
  *
  * Bigger picture:
  * Every method takes the organization of the request, so another organization's
  * rows are never read or written. Reads are JPQL; only the save is native, since
- * JPQL has no INSERT ... ON CONFLICT. Used by the applicability write and by
- * the requirement and readiness reads.
+ * JPQL has no INSERT ... ON CONFLICT. Used by the applicability write
+ * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceApplicabilityServiceImpl}) and by the requirement
+ * and readiness reads ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl}).
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -42,7 +43,8 @@ public interface ComplianceApplicabilityRepository extends JpaRepository<Complia
      *
      * Bigger picture:
      * A requirement without a row is applicable, so callers treat a missing row as
-     * applicable instead of seeding one row per requirement.
+     * applicable instead of seeding one row per requirement (see
+     * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper#toRequirementResponse}).
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -95,6 +97,8 @@ public interface ComplianceApplicabilityRepository extends JpaRepository<Complia
      * @param userId the member who saves
      * @return 1, the row inserted or updated
      */
+    // Native SQL: one INSERT ... ON CONFLICT DO UPDATE creates or changes the row in a single statement,
+    // so two first saves of the same requirement cannot create two rows or fail; JPQL has no upsert.
     @Modifying(flushAutomatically = true)
     @Query(value = """
             INSERT INTO kazan.compliance_applicabilities
