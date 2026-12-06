@@ -195,8 +195,8 @@ class ComplianceEvidenceMapperUnitTest {
     @Test
     void toResponse_savedEditor_carriesTheEditorFields() {
         User editor = user("Ada", "Lovelace");
-        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
-                .updatedBy(editor).build();
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID())
+                .type(ComplianceEvidenceType.FILE).updatedBy(editor).build();
 
         ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, List.of());
 

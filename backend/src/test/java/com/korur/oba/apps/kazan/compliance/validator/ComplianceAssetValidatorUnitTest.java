@@ -147,7 +147,8 @@ class ComplianceAssetValidatorUnitTest {
 
             assertThatThrownBy(() -> validator.ensureAssetExists(organizationId, assetId))
                     .isInstanceOf(NotFoundException.class)
-                    .satisfies(exception -> assertCode(exception, ExceptionDomainKazanError.NOT_COMPLIANCE_ASSET_FOUND));
+                    .satisfies(exception ->
+                            assertCode(exception, ExceptionDomainKazanError.NOT_COMPLIANCE_ASSET_FOUND));
         }
     }
 

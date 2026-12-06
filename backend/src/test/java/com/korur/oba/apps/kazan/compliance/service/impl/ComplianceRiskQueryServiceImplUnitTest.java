@@ -181,7 +181,8 @@ class ComplianceRiskQueryServiceImplUnitTest {
             when(assetLink.getConfidentiality()).thenReturn(ComplianceAssetLevel.MEDIUM);
             when(assetLink.getIntegrity()).thenReturn(ComplianceAssetLevel.MEDIUM);
             when(assetLink.getAvailability()).thenReturn(ComplianceAssetLevel.LOW);
-            ComplianceRiskRequirementLinkProjection requirementLink = mock(ComplianceRiskRequirementLinkProjection.class);
+            ComplianceRiskRequirementLinkProjection requirementLink =
+                    mock(ComplianceRiskRequirementLinkProjection.class);
             when(requirementLink.getRiskId()).thenReturn(linked.getId());
             when(requirementLink.getRequirementId()).thenReturn(requirementId);
             when(requirementLink.getCode()).thenReturn("A.5.9");
@@ -203,7 +204,8 @@ class ComplianceRiskQueryServiceImplUnitTest {
             when(riskRepository.findVulnerabilityLinksByRiskIds(organizationId, riskIds))
                     .thenReturn(vulnerabilityLinks);
 
-            List<ComplianceRiskResponse> responses = service.listRisks(organizationId, new ComplianceRiskQueryRequest());
+            List<ComplianceRiskResponse> responses =
+                    service.listRisks(organizationId, new ComplianceRiskQueryRequest());
 
             ComplianceRiskResponse first = responses.get(0);
             assertThat(first.level()).isEqualTo(ComplianceRiskLevel.CRITICAL);

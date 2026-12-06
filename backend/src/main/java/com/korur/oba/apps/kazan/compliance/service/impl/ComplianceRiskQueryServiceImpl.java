@@ -263,8 +263,8 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         // 5. Build one response per risk
         for (ComplianceRisk risk : risks) {
             responses.add(riskMapper.toResponse(risk, levelCalculator.levelOf(risk.getScore()),
-                    linkGrouper.linksOf(assets, risk.getId()), linkGrouper.linksOf(requirements, risk.getId()), controlLinks,
-                    linkGrouper.linksOf(vulnerabilities, risk.getId())));
+                    linkGrouper.linksOf(assets, risk.getId()), linkGrouper.linksOf(requirements, risk.getId()),
+                    controlLinks, linkGrouper.linksOf(vulnerabilities, risk.getId())));
         }
         return responses;
     }

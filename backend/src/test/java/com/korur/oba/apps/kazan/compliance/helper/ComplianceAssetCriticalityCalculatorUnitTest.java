@@ -76,8 +76,10 @@ class ComplianceAssetCriticalityCalculatorUnitTest {
             "HIGH, HIGH, MEDIUM, HIGH",
             "HIGH, HIGH, HIGH, HIGH"
     })
-    void criticalityOf_everyCombination_isTheMedian(ComplianceAssetLevel confidentiality, ComplianceAssetLevel integrity,
-                                                   ComplianceAssetLevel availability, ComplianceAssetLevel expected) {
+    void criticalityOf_everyCombination_isTheMedian(ComplianceAssetLevel confidentiality,
+                                                   ComplianceAssetLevel integrity,
+                                                   ComplianceAssetLevel availability,
+                                                   ComplianceAssetLevel expected) {
         assertThat(calculator.criticalityOf(confidentiality, integrity, availability)).isEqualTo(expected);
     }
 

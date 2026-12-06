@@ -226,7 +226,8 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_074"));
 
-        postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null)).andExpect(jsonPath("$.data.key").value("KEVD-01"));
+        postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
+                .andExpect(jsonPath("$.data.key").value("KEVD-01"));
     }
 
     /**
