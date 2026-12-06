@@ -57,7 +57,7 @@ describe("splitDelivered", () => {
 
 describe("rowNotDelivered", () => {
   test("a row with no count is never set aside, a count of 0 is", () => {
-    const rows = counted({ 8: 3 }, 0);
+    const rows = counted({ 9: 3 }, 0);
     const rootAsLink = rootDeliveredAsLink(rows);
     const split = splitDelivered(rows, (row: PathMappingResponse) =>
       rowNotDelivered(row, rootAsLink)
@@ -70,7 +70,7 @@ describe("rowNotDelivered", () => {
   });
 
   test("the root AGENTS.md stays delivered when the scope delivers its tool link", () => {
-    const rows = counted({ 18: 1 }, 0);
+    const rows = counted({ 19: 1 }, 0);
     const rootAsLink = rootDeliveredAsLink(rows);
     expect(rootAsLink).toBe(true);
     expect(rowNotDelivered(rows[0]!, rootAsLink)).toBe(false);
@@ -129,7 +129,7 @@ describe("rowInfoLines", () => {
 
   test("carries the note and the owner review of an executable row", () => {
     const executable = PATH_MAPPING_ROWS.filter((row: PathMappingResponse) => row.executable);
-    expect(executable).toHaveLength(3);
+    expect(executable).toHaveLength(4);
     for (const row of executable) {
       expect(rowInfoLines(row, false)).toContain(
         "A change here is an executable change, which an owner approves."
@@ -203,9 +203,11 @@ describe("help texts", () => {
     expect([...repository, ...stateHelpLines(true)].join(" ")).not.toContain("None in scope");
   });
 
-  test("the closed group counts its kinds", () => {
+  test("the closed group counts its kinds or paths", () => {
     expect(notDeliveredLabel(4)).toBe("4 kinds with no files in this scope");
     expect(notDeliveredLabel(1)).toBe("1 kind with no files in this scope");
+    expect(notDeliveredLabel(3, "path")).toBe("3 paths with no files in this scope");
+    expect(notDeliveredLabel(1, "path")).toBe("1 path with no files in this scope");
   });
 
   test("no help text carries an em dash", () => {

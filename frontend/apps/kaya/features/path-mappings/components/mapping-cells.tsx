@@ -5,7 +5,7 @@ import { useId, useState, type ReactNode } from "react";
 
 import { InfoTip } from "@oba/ui/sky/info-tip";
 
-import { notDeliveredLabel } from "./mapping-groups";
+import { notDeliveredLabel, type NotDeliveredUnit } from "./mapping-groups";
 
 /** A quiet dash for a count the page cannot tell or a path the scope delivers nothing for. */
 export const NO_COUNT = "-";
@@ -55,9 +55,18 @@ export function HeadingWithInfo({
 
 /**
  * The rows a scope delivers nothing for, behind one plain disclosure button
- * that starts closed, so the rows that matter come first.
+ * that starts closed, so the rows that matter come first. The unit names what
+ * a row is, so the label counts kinds or paths as the table lists them.
  */
-export function NotDeliveredGroup({ count, children }: { count: number; children: ReactNode }) {
+export function NotDeliveredGroup({
+  count,
+  unit = "kind",
+  children,
+}: {
+  count: number;
+  unit?: NotDeliveredUnit;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   if (count === 0) return null;
@@ -72,7 +81,7 @@ export function NotDeliveredGroup({ count, children }: { count: number; children
         className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex w-fit items-center gap-1 rounded-sm text-sm outline-none focus-visible:ring-2"
       >
         <Chevron className="size-4" aria-hidden />
-        {notDeliveredLabel(count)}
+        {notDeliveredLabel(count, unit)}
       </button>
       <div id={panelId} hidden={!open} className="text-muted-foreground">
         {open && children}

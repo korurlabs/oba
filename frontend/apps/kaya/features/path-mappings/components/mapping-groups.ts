@@ -164,9 +164,12 @@ export function stateHelpLines(fromRepository: boolean): string[] {
   ];
 }
 
+/** What a closed group counts: kinds on the by-kind view, a tool's paths on its tab. */
+export type NotDeliveredUnit = "kind" | "path";
+
 /** The label of the collapsed group of rows the scope delivers nothing for. */
-export function notDeliveredLabel(count: number): string {
-  return `${count} ${count === 1 ? "kind" : "kinds"} with no files in this scope`;
+export function notDeliveredLabel(count: number, unit: NotDeliveredUnit = "kind"): string {
+  return `${count} ${count === 1 ? unit : `${unit}s`} with no files in this scope`;
 }
 
 /** A server note or label description as a sentence: a capital first letter and a full stop. */
