@@ -3,18 +3,12 @@ package compliance
 import (
 	"fmt"
 	"io"
-	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
-
-// storedKeyPattern is the shape of a key the API hands out: a prefix, a dash and a number of at
-// least two digits, such as BM-03 or RSK-07.
-var storedKeyPattern = regexp.MustCompile(`^([A-Z][A-Z0-9]{1,9})-([0-9]{2,})$`)
 
 // The import actions of one row.
 const (
@@ -38,8 +32,9 @@ var assetColumns = []csvColumn{
 	{Name: "description"},
 }
 
-// AssetRow is one line of an asset import file. Criticality is for checking only: it must be the
-// median of the three C/I/A values when given, and is never sent.
+// AssetRow is one line of an asset import file. Key is the asset's key in Kalkan, such as BM-07.
+// Criticality is for checking only: it must be the median of the three C/I/A values when given,
+// and is never sent.
 type AssetRow struct {
 	Line        int
 	Key         string
@@ -83,30 +78,31 @@ func Criticality(confidentiality, integrity, availability string) string {
 	return levels[1]
 }
 
-// NewKeyLabel stands for the key of a row the import creates: the API hands out the next number of
-// a counter that never reuses one, so the key is known only from the create's answer.
-const NewKeyLabel = "new (key assigned on create)"
+// NewKeyLabel stands for the Kazan key of a row the import creates: the API hands out the next
+// number of a counter that never reuses one, so the key is known only from the create's answer.
+const NewKeyLabel = "new"
 
 // ImportItem is what an import does to one row: create, update (with the fields that change) or
-// leave it unchanged. SourceID is the id in the file; Key is the stored key, empty for a create
-// until the API answers it.
+// leave it unchanged. KalkanKey is the key in the file, such as BM-07; Key is the Kazan key of the
+// item noted with it, such as KAST-03, empty for a create until the API answers it.
 type ImportItem struct {
-	Line     int      `json:"line"`
-	SourceID string   `json:"sourceId"`
-	Key      string   `json:"key"`
-	Name     string   `json:"name"`
-	Action   string   `json:"action"`
-	Changed  []string `json:"changed"`
-	ID       string   `json:"id,omitempty"`
-	number   int
+	Line      int      `json:"line"`
+	KalkanKey string   `json:"kalkanKey"`
+	Key       string   `json:"key"`
+	Name      string   `json:"name"`
+	Action    string   `json:"action"`
+	Changed   []string `json:"changed"`
+	ID        string   `json:"id,omitempty"`
+	number    int
 }
 
 // nameKey is how a name or title is compared for the duplicate guard: trimmed, case ignored.
 func nameKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
 // newNameGuard refuses a new row whose name or title an existing item of the kind already has, or
-// that an earlier new row of the file already takes. Since a create gets a key the API hands out,
-// a re-run of a file whose key was not updated would otherwise create the item again.
+// that an earlier new row of the file already takes. A row finds its item only by the Kalkan note
+// in the description, so an item made by hand, or whose note was removed, would otherwise be
+// created a second time.
 type newNameGuard struct {
 	existing map[string]string
 	inFile   map[string]int
@@ -123,12 +119,13 @@ func (g newNameGuard) add(name, key string) {
 	}
 }
 
-// check returns the problem of the new row on line with this name and file key, or "".
-func (g newNameGuard) check(line int, name, fileKey string) string {
+// check returns the problem of the new row on line with this name and Kalkan key, or "".
+func (g newNameGuard) check(line int, name, kalkanKey string) string {
 	k := nameKey(name)
 	if key, ok := g.existing[k]; ok {
-		return fmt.Sprintf("line %d: %q already exists as %s; put %s in the file instead of %s",
-			line, guardrail.OneLine(name), guardrail.OneLine(key), guardrail.OneLine(key), guardrail.OneLine(fileKey))
+		return fmt.Sprintf("line %d: %q already exists as %s without the note %q; add that line to its "+
+			"description to import %s into it, or rename the row", line, guardrail.OneLine(name), guardrail.OneLine(key),
+			kalkanNotePrefix+kalkanKey, kalkanKey)
 	}
 	if first, ok := g.inFile[k]; ok {
 		return fmt.Sprintf("line %d: %q is already a new row on line %d; a name may be created once",
@@ -146,8 +143,8 @@ func (it ImportItem) displayKey() string {
 	return it.Key
 }
 
-// AssetImportPlan is the import of one asset file, in ascending key number of the file. requests
-// holds the request of each row by its key in the file.
+// AssetImportPlan is the import of one asset file, in ascending number of the Kalkan keys.
+// requests holds the request of each row by its Kalkan key.
 type AssetImportPlan struct {
 	Items    []ImportItem `json:"items"`
 	requests map[string]client.ComplianceAssetRequest
@@ -198,16 +195,16 @@ func (p AssetImportPlan) Report(dryRun bool, applied int) ImportReport {
 }
 
 // ValidateAssetImport checks every row and returns the plan against the existing assets. A row
-// with a malformed or repeated key, a missing or invalid value, or a criticality that is not the
-// median of its C/I/A refuses the whole file with every problem listed. An existing asset is
-// matched by its exact key; a missing one is created and gets the key the API hands out, unless an
-// existing asset or an earlier new row has the same name (trimmed, case ignored).
+// with a malformed or repeated Kalkan key, a missing or invalid value, or a criticality that is not
+// the median of its C/I/A refuses the whole file with every problem listed. Kalkan keys are not
+// kept: a row is the existing asset whose description carries the note "Kalkan: <key>", and is
+// otherwise created with the next Kazan key and that note, unless an existing asset or an earlier
+// new row has the same name (trimmed, case ignored).
 func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (AssetImportPlan, error) {
 	plan := AssetImportPlan{Items: []ImportItem{}, requests: map[string]client.ComplianceAssetRequest{}}
-	byKey := map[string]client.ComplianceAsset{}
+	imported := importedAssets(existing)
 	names := newNewNameGuard()
 	for _, a := range existing {
-		byKey[strings.ToUpper(a.Key)] = a
 		names.add(a.Name, a.Key)
 	}
 	var problems []string
@@ -216,9 +213,9 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (As
 		bad := func(format string, args ...any) {
 			problems = append(problems, fmt.Sprintf("line %d: ", row.Line)+fmt.Sprintf(format, args...))
 		}
-		m := storedKeyPattern.FindStringSubmatch(row.Key)
-		if m == nil {
-			bad("%q is not an asset key, such as BM-03", guardrail.OneLine(row.Key))
+		number, ok := kalkanNumber(row.Key)
+		if !ok {
+			bad("%q is not a Kalkan asset key, such as BM-03", guardrail.OneLine(row.Key))
 			continue
 		}
 		if first, dup := seen[row.Key]; dup {
@@ -226,7 +223,9 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (As
 			continue
 		}
 		seen[row.Key] = row.Line
-		req, err := row.Input.Request()
+		in := row.Input
+		in.Description = withKalkanNote(in.Description, row.Key)
+		req, err := in.Request()
 		if err != nil {
 			bad("%s: %s", row.Key, err)
 			continue
@@ -244,9 +243,13 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (As
 				continue
 			}
 		}
-		number, _ := strconv.Atoi(m[2])
-		item := ImportItem{Line: row.Line, SourceID: row.Key, Name: req.Name, Changed: []string{}, number: number}
-		if current, ok := byKey[row.Key]; ok {
+		item := ImportItem{Line: row.Line, KalkanKey: row.Key, Name: req.Name, Changed: []string{}, number: number}
+		current, found, ambiguous := imported.find(row.Key)
+		switch {
+		case ambiguous != "":
+			bad("%s", ambiguous)
+			continue
+		case found:
 			item.ID = current.ID
 			item.Key = current.Key
 			item.Changed = assetChanges(assetRequest(current), req)
@@ -254,7 +257,7 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (As
 			if len(item.Changed) > 0 {
 				item.Action = ActionUpdate
 			}
-		} else {
+		default:
 			if p := names.check(row.Line, req.Name, row.Key); p != "" {
 				problems = append(problems, p)
 				continue
@@ -269,6 +272,13 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (As
 	}
 	sort.SliceStable(plan.Items, func(i, j int) bool { return plan.Items[i].number < plan.Items[j].number })
 	return plan, nil
+}
+
+// importedAssets indexes the assets by the Kalkan key their description notes.
+func importedAssets(list []client.ComplianceAsset) kalkanIndex[client.ComplianceAsset] {
+	return newKalkanIndex(list,
+		func(a client.ComplianceAsset) *string { return a.Description },
+		func(a client.ComplianceAsset) string { return a.Key })
 }
 
 func assetChanges(have, want client.ComplianceAssetRequest) []string {
@@ -301,18 +311,18 @@ func LoadAssetImport(c *client.Client, rows []AssetRow) (AssetImportPlan, error)
 	return ValidateAssetImport(rows, existing)
 }
 
-// ApplyAssetImport creates the missing assets in ascending number of the file and updates the
-// changed ones, and returns how many were written. A created asset takes the ID and key of the
-// create's answer.
+// ApplyAssetImport creates the missing assets in ascending number of the Kalkan keys and updates
+// the changed ones, and returns how many were written. A created asset takes the ID and Kazan key
+// of the create's answer.
 func ApplyAssetImport(c *client.Client, plan AssetImportPlan) (int, error) {
 	applied := 0
 	for i, it := range plan.Items {
-		req := plan.requests[it.SourceID]
+		req := plan.requests[it.KalkanKey]
 		switch it.Action {
 		case ActionCreate:
 			created, err := c.CreateComplianceAsset(req)
 			if err != nil {
-				return applied, fmt.Errorf("asset of line %d (%s): %w", it.Line, guardrail.OneLine(it.SourceID), err)
+				return applied, fmt.Errorf("asset of line %d (%s): %w", it.Line, guardrail.OneLine(it.KalkanKey), err)
 			}
 			applied++
 			plan.Items[i].ID = created.ID
@@ -327,14 +337,13 @@ func ApplyAssetImport(c *client.Client, plan AssetImportPlan) (int, error) {
 	return applied, nil
 }
 
-// PrintImportPlan writes the plan, one line per row, and the totals.
-// extra gives the further lines of the item at an index.
+// PrintImportPlan writes the plan, one line per row with its Kalkan key, the Kazan key it maps to
+// (NewKeyLabel until created) and its name, then the totals. extra gives the further lines of the
+// item at an index.
 func PrintImportPlan(out io.Writer, what string, items []ImportItem, extra func(int) []string) {
 	for i, it := range items {
-		line := fmt.Sprintf("%-9s %s %q", it.Action, guardrail.OneLine(it.displayKey()), guardrail.OneLine(it.Name))
-		if it.Key == "" {
-			line += fmt.Sprintf(" (line %d, %s in the file)", it.Line, guardrail.OneLine(it.SourceID))
-		}
+		line := fmt.Sprintf("%-9s %s → %s %q", it.Action, guardrail.OneLine(it.KalkanKey),
+			guardrail.OneLine(it.displayKey()), guardrail.OneLine(it.Name))
 		if len(it.Changed) > 0 {
 			line += ": " + strings.Join(it.Changed, ", ")
 		}
@@ -348,4 +357,14 @@ func PrintImportPlan(out io.Writer, what string, items []ImportItem, extra func(
 	n := countItems(items)
 	_, _ = fmt.Fprintf(out, "%d %s(s): %d to create, %d to update, %d unchanged.\n",
 		len(items), what, n.Create, n.Update, n.Unchanged)
+}
+
+// PrintCreatedKeys writes the Kalkan key and the Kazan key of every item a run created, so that
+// the mapping the plan showed as NewKeyLabel is complete once the run is done.
+func PrintCreatedKeys(out io.Writer, items []ImportItem) {
+	for _, it := range items {
+		if it.Action == ActionCreate && it.Key != "" {
+			_, _ = fmt.Fprintf(out, "created   %s → %s\n", guardrail.OneLine(it.KalkanKey), guardrail.OneLine(it.Key))
+		}
+	}
 }

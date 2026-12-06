@@ -120,7 +120,7 @@ func TestRiskCreateResolvesAssetFlagsIntoAssetIDs(t *testing.T) {
 	api.Respond("GET "+assetsURL+"?key=KAST-04", http.StatusOK, data(kast04JSON))
 	api.Respond("POST "+risksURL, http.StatusCreated, one(krsk07JSON))
 	in := `{"title": "Single source", "ownerRole": "CISO", "likelihood": 4, "impact": 4, "treatment": "REDUCTION",
-	  "status": "OPEN", "approval": "DRAFT", "assetIds": ["` + idBM03 + `"]}`
+	  "status": "OPEN", "approval": "DRAFT", "assetIds": ["` + idKAST03 + `"]}`
 	out, _, err := runCLI(t, in, "kazan", "compliance", "risk", "create", "--asset", "kast-03,KAST-04")
 	if err != nil || out != `Created risk KRSK-07 "Single source" (`+idKRSK07+"), score 16 (CRITICAL)\n" {
 		t.Fatalf("out %q err %v", out, err)

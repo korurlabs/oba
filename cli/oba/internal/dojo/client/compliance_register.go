@@ -232,26 +232,34 @@ type ComplianceEvidenceControl struct {
 }
 
 // ComplianceEvidence is one evidence item (ComplianceEvidenceResponse). Exactly one of
-// PullRequestID, TicketID and BackupRunID is set, the one its Type names; a FILE item has
-// attachments instead. Raw keeps the item as the API sent it.
+// PullRequestID, TicketID and BackupRunID is set, the one its Type names, with the display fields
+// of that source; the fields of the other sources are nil. A FILE item has attachments instead.
+// BackupRunCompletedAt is an RFC 3339 instant. Raw keeps the item as the API sent it.
 type ComplianceEvidence struct {
-	ID                   string                      `json:"id"`
-	Key                  string                      `json:"key"`
-	Number               int                         `json:"number"`
-	Title                string                      `json:"title"`
-	Description          *string                     `json:"description"`
-	Type                 string                      `json:"type"`
-	PullRequestID        *string                     `json:"pullRequestId"`
-	TicketID             *string                     `json:"ticketId"`
-	BackupRunID          *string                     `json:"backupRunId"`
-	CollectedAt          *string                     `json:"collectedAt"`
-	CollectedByID        *string                     `json:"collectedById"`
-	CollectedByFirstName *string                     `json:"collectedByFirstName"`
-	CollectedByLastName  *string                     `json:"collectedByLastName"`
-	ValidUntil           *string                     `json:"validUntil"`
-	Controls             []ComplianceEvidenceControl `json:"controls"`
-	UpdatedAt            string                      `json:"updatedAt"`
-	Raw                  json.RawMessage             `json:"-"`
+	ID                    string                      `json:"id"`
+	Key                   string                      `json:"key"`
+	Number                int                         `json:"number"`
+	Title                 string                      `json:"title"`
+	Description           *string                     `json:"description"`
+	Type                  string                      `json:"type"`
+	PullRequestID         *string                     `json:"pullRequestId"`
+	PullRequestTitle      *string                     `json:"pullRequestTitle"`
+	PullRequestNumber     *int                        `json:"pullRequestNumber"`
+	PullRequestRepository *string                     `json:"pullRequestRepository"`
+	TicketID              *string                     `json:"ticketId"`
+	TicketKey             *string                     `json:"ticketKey"`
+	TicketTitle           *string                     `json:"ticketTitle"`
+	BackupRunID           *string                     `json:"backupRunId"`
+	BackupRunName         *string                     `json:"backupRunName"`
+	BackupRunCompletedAt  *string                     `json:"backupRunCompletedAt"`
+	CollectedAt           *string                     `json:"collectedAt"`
+	CollectedByID         *string                     `json:"collectedById"`
+	CollectedByFirstName  *string                     `json:"collectedByFirstName"`
+	CollectedByLastName   *string                     `json:"collectedByLastName"`
+	ValidUntil            *string                     `json:"validUntil"`
+	Controls              []ComplianceEvidenceControl `json:"controls"`
+	UpdatedAt             string                      `json:"updatedAt"`
+	Raw                   json.RawMessage             `json:"-"`
 }
 
 // UnmarshalJSON reads the typed fields and keeps the whole object in Raw.
@@ -411,4 +419,28 @@ func (c *Client) SetComplianceEvidenceControls(id string, req ComplianceEvidence
 		return ComplianceEvidence{}, err
 	}
 	return parseData[ComplianceEvidence](body, "the controls of evidence "+id)
+}
+
+// ComplianceControlAssetsRequest is the body of PUT /controls/{id}/assets: the assets the control
+// protects become exactly AssetIDs; an empty list unlinks them all.
+type ComplianceControlAssetsRequest struct {
+	AssetIDs []string `json:"assetIds"`
+}
+
+// ComplianceAssetSummary is an asset as a linked control shows it (ComplianceAssetSummaryResponse).
+type ComplianceAssetSummary struct {
+	ID          string `json:"id"`
+	Key         string `json:"key"`
+	Name        string `json:"name"`
+	Criticality string `json:"criticality"`
+}
+
+// SetComplianceControlAssets replaces the assets control id protects and returns them. The
+// control's own response carries no assets; an asset lists its controls instead.
+func (c *Client) SetComplianceControlAssets(id string, req ComplianceControlAssetsRequest) ([]ComplianceAssetSummary, error) {
+	body, err := c.Put(complianceControlPath(id)+"/assets", req)
+	if err != nil {
+		return nil, err
+	}
+	return parseData[[]ComplianceAssetSummary](body, "the assets of control "+id)
 }

@@ -10,12 +10,12 @@ import (
 
 const settingsURL = "/kazan/compliance/settings"
 
-const allPrefixesJSON = `{"data":{"controlKeyPrefix":"KCTL","riskKeyPrefix":"RSK","assetKeyPrefix":"BM","evidenceKeyPrefix":"BW"}}`
+const allPrefixesJSON = `{"data":{"controlKeyPrefix":"KCTL","riskKeyPrefix":"KRSK","assetKeyPrefix":"KAST","evidenceKeyPrefix":"KEVD"}}`
 
 const allPrefixesOut = "Control key prefix:  KCTL (KCTL-01, KCTL-02, ...)\n" +
-	"Risk key prefix:     RSK (RSK-01, RSK-02, ...)\n" +
-	"Asset key prefix:    BM (BM-01, BM-02, ...)\n" +
-	"Evidence key prefix: BW (BW-01, BW-02, ...)\n"
+	"Risk key prefix:     KRSK (KRSK-01, KRSK-02, ...)\n" +
+	"Asset key prefix:    KAST (KAST-01, KAST-02, ...)\n" +
+	"Evidence key prefix: KEVD (KEVD-01, KEVD-02, ...)\n"
 
 func TestSettingsShowsThePrefixes(t *testing.T) {
 	api := newAPI(t)
@@ -51,7 +51,7 @@ func TestSettingsJSONIsTheAPIData(t *testing.T) {
 
 func TestSettingsSetSendsThePrefix(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("PUT "+settingsURL, http.StatusOK, `{"data":{"controlKeyPrefix":"ISO27","riskKeyPrefix":"RSK","assetKeyPrefix":"BM","evidenceKeyPrefix":"BW"}}`)
+	api.Respond("PUT "+settingsURL, http.StatusOK, `{"data":{"controlKeyPrefix":"ISO27","riskKeyPrefix":"KRSK","assetKeyPrefix":"KAST","evidenceKeyPrefix":"KEVD"}}`)
 	out, _, err := runCLI(t, "", "kazan", "compliance", "settings", "set", "--prefix", "ISO27")
 	if err != nil || !strings.HasPrefix(out, "Updated the compliance settings.\nControl key prefix:  ISO27 (ISO27-01, ISO27-02, ...)\n") {
 		t.Errorf("out %q err %v", out, err)

@@ -70,8 +70,9 @@ func newAssetListCmd() *cobra.Command {
 func newAssetGetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "get <key|id>",
-		Short: "Show an asset with its risks",
-		Long: "Shows every field of an asset and the risks on it. A key no asset has exits 2.\n\n" + assetRefHelp + "\n\n" +
+		Short: "Show an asset with its risks and controls",
+		Long: "Shows every field of an asset, the risks on it and the controls that protect it (set them with " +
+			"'control update <control> --asset'). A key no asset has exits 2.\n\n" + assetRefHelp + "\n\n" +
 			"  oba kazan compliance asset get KAST-03\n" +
 			"  oba kazan compliance asset get KAST-03 --json",
 		Args: cobra.ExactArgs(1),
@@ -236,20 +237,21 @@ func newAssetImportCmd() *cobra.Command {
 		Short: "Create and update assets from a CSV file",
 		Long: "Reads a CSV file (RFC 4180, UTF-8) with the header key,name,category,owner_role,location," +
 			"confidentiality,integrity,availability,criticality,status,retirement_reason,description, in any order " +
-			"(kalkan_id may stand for key and retired_reason for retirement_reason; criticality, location, status, retirement_reason and description may be " +
-			"missing), and one asset per line, such as BM-03. Every row is checked first: a malformed or repeated " +
-			"key, a missing or invalid value, a RETIRED asset without a reason, or a criticality that is not the " +
-			"median of its C/I/A refuses the whole file, with every bad row listed, before any write. criticality " +
-			"is checked, never sent.\n\n" +
-			"An asset whose key exists is matched exactly and updated when a field differs; a missing one is " +
-			"created, in ascending number of the file, and gets the next key the API hands out (numbers are never " +
-			"reused, so it may differ from the file's): the plan shows it as \"new (key assigned on create)\" and " +
-			"the import reads it from the answer. A new row whose name (trimmed, case ignored) an existing asset " +
-			"or an earlier new row already has refuses the file, naming the key to put in it instead, so a " +
+			"(kalkan_id may stand for key and retired_reason for retirement_reason; criticality, location, status, " +
+			"retirement_reason and description may be missing), and one asset per line. key is the asset's key in " +
+			"Kalkan, such as BM-03. Every row is checked first: a malformed or repeated key, a missing or invalid " +
+			"value, a RETIRED asset without a reason, or a criticality that is not the median of its C/I/A refuses " +
+			"the whole file, with every bad row listed, before any write. criticality is checked, never sent.\n\n" +
+			"Kalkan keys are not kept. A new asset gets the next Kazan key the API hands out, such as KAST-27, and " +
+			"its description ends with the line \"Kalkan: BM-03\". A row is the asset whose description has that " +
+			"line, updated when a field differs; the plan shows each row as Kalkan key → Kazan key, \"new\" until " +
+			"the create answers, and the run then prints the keys it got. A new row whose name (trimmed, case " +
+			"ignored) an existing asset without the note or an earlier new row already has refuses the file, so a " +
 			"second run never creates an asset twice. Assets the file does not name are left alone, and a second " +
-			"run of a file whose keys all exist changes nothing.\n\n" +
+			"run of the same file changes nothing.\n\n" +
 			"The import prints the plan; --dry-run changes nothing. On a terminal it asks first, unless --yes is " +
-			"given. With --json it prints the counts and the plan. Import assets before risks.\n\n" +
+			"given; without a terminal, or with --json, it writes only with --yes. With --json it prints the counts " +
+			"and the plan. Import assets before risks.\n\n" +
 			"  oba kazan compliance asset import kalkan-assets.csv --dry-run\n" +
 			"  oba kazan compliance asset import kalkan-assets.csv --yes",
 		Args: cobra.ExactArgs(1),
@@ -269,11 +271,12 @@ func newAssetImportCmd() *cobra.Command {
 				return err
 			}
 			return runImport(cmd, importRun{
-				what:   "asset",
-				writes: plan.Writes(),
-				print:  func() { compliance.PrintImportPlan(cmd.OutOrStdout(), "asset", plan.Items, nil) },
-				report: func(dryRun bool, applied int) any { return plan.Report(dryRun, applied) },
-				apply:  func() (int, error) { return compliance.ApplyAssetImport(c, plan) },
+				what:         "asset",
+				writes:       plan.Writes(),
+				print:        func() { compliance.PrintImportPlan(cmd.OutOrStdout(), "asset", plan.Items, nil) },
+				report:       func(dryRun bool, applied int) any { return plan.Report(dryRun, applied) },
+				apply:        func() (int, error) { return compliance.ApplyAssetImport(c, plan) },
+				printApplied: func() { compliance.PrintCreatedKeys(cmd.OutOrStdout(), plan.Items) },
 			}, dryRun, yes)
 		},
 	}

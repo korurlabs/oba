@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,13 +12,6 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 )
-
-// DefaultRiskKeyPrefix is the API's default prefix of risk keys, used when the settings send none.
-const DefaultRiskKeyPrefix = "RSK"
-
-// sourceIDPattern is the id of a risk in the file: Kalkan's R-07 or a key such as RSK-07. Only its
-// number is kept; the key is the organization's risk prefix with that number.
-var sourceIDPattern = regexp.MustCompile(`^[A-Z][A-Z0-9]{0,9}-([0-9]+)$`)
 
 var riskColumns = []csvColumn{
 	{Name: "kalkan_id", Aliases: []string{"key", "risk_key"}, Required: true},
@@ -43,12 +35,12 @@ var riskColumns = []csvColumn{
 	{Name: "treatment_plan"},
 }
 
-// RiskRow is one line of a risk import file. SourceID is the id in the file, such as R-07; Score
-// is for checking only, never sent. HasVulnerabilities is false when the file has no
+// RiskRow is one line of a risk import file. KalkanKey is the risk's key in Kalkan, such as R-07;
+// Score is for checking only, never sent. HasVulnerabilities is false when the file has no
 // vulnerabilities column, so that the import leaves the risks' vulnerabilities alone.
 type RiskRow struct {
 	Line               int
-	SourceID           string
+	KalkanKey          string
 	Input              RiskInput
 	Likelihood, Impact string
 	Score              string
@@ -63,7 +55,7 @@ type RiskRow struct {
 // title, category, owner_role, likelihood, impact, score, treatment, status, residual_level,
 // approval, approved_on, approved_by, acceptance_justification, assets (or asset_keys),
 // requirements (or requirement_codes), optionally vulnerabilities, description and treatment_plan.
-// Lists are ;-separated. It checks the layout
+// kalkan_id and the assets hold Kalkan keys (R-07, BM-03). Lists are ;-separated. It checks the layout
 // only; ValidateRiskImport checks the values.
 func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 	records, err := readCSV(r, "risk", riskColumns)
@@ -75,8 +67,8 @@ func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 		_, hasVulns := rec.Values["vulnerabilities"]
 		_, hasReqs := rec.Values["requirements"]
 		rows = append(rows, RiskRow{
-			Line:     rec.Line,
-			SourceID: strings.ToUpper(rec.get("kalkan_id")),
+			Line:      rec.Line,
+			KalkanKey: strings.ToUpper(rec.get("kalkan_id")),
 			Input: RiskInput{
 				Title: rec.get("title"), Category: rec.get("category"), Description: rec.get("description"),
 				OwnerRole: rec.get("owner_role"), Treatment: rec.get("treatment"),
@@ -112,7 +104,7 @@ type RiskImportItem struct {
 	setVulnerabilities     bool
 }
 
-// RiskImportPlan is the import of one risk file, in ascending key number.
+// RiskImportPlan is the import of one risk file, in ascending number of the Kalkan keys.
 type RiskImportPlan struct {
 	FrameworkKey string           `json:"frameworkKey"`
 	Items        []RiskImportItem `json:"items"`
@@ -149,11 +141,10 @@ func (p RiskImportPlan) Report(dryRun bool, applied int) RiskImportReport {
 	return RiskImportReport{FrameworkKey: p.FrameworkKey, DryRun: dryRun, Applied: applied, Counts: p.Counts(), Items: p.Items}
 }
 
-// RiskImportData is what a risk file is checked against: the settings' prefix of new risk keys ("" for RSK), the risks and
-// assets, the requirements of the framework, and the vulnerabilities the file names, found by
-// exact key (a key absent from the map was not found).
+// RiskImportData is what a risk file is checked against: the risks and assets, the requirements
+// of the framework, and the vulnerabilities the file names, found by exact key (a key absent from
+// the map was not found).
 type RiskImportData struct {
-	Prefix          string
 	FrameworkKey    string
 	Risks           []client.ComplianceRisk
 	Assets          []client.ComplianceAsset
@@ -161,54 +152,50 @@ type RiskImportData struct {
 	Vulnerabilities map[string]client.Vulnerability
 }
 
-// ValidateRiskImport checks every row and returns the plan. A row with a malformed or repeated id,
-// an invalid value, a score that is not likelihood × impact, no asset, an asset key no asset has,
-// a code that is no requirement of the framework or a vulnerability key no vulnerability has
-// refuses the whole file with every problem listed, as does a missing risk whose title an existing
-// risk or an earlier new row has (trimmed, case ignored). Each risk the file names gets exactly the
-// fields, assets and requirements of its row, and its vulnerabilities when the file has that
-// column.
+// ValidateRiskImport checks every row and returns the plan. A row with a malformed or repeated
+// Kalkan key, an invalid value, a score that is not likelihood × impact, no asset, an asset that is
+// not imported, a code that is no requirement of the framework or a vulnerability key no
+// vulnerability has refuses the whole file with every problem listed, as does a missing risk whose
+// title an existing risk or an earlier new row has (trimmed, case ignored). Kalkan keys are not
+// kept: a row is the existing risk whose description notes "Kalkan: <key>", and is otherwise
+// created with the next Kazan key and that note. An asset key of a row is mapped through the same
+// notes to the asset imported from it (BM-07 links the asset noted "Kalkan: BM-07"); a key no note
+// names may still be the Kazan key of an asset. Each risk the file names gets exactly the fields,
+// assets and requirements of its row, and its vulnerabilities when the file has that column.
 func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error) {
-	prefix := d.Prefix
-	if prefix == "" {
-		prefix = DefaultRiskKeyPrefix
-	}
 	plan := RiskImportPlan{FrameworkKey: d.FrameworkKey, Items: []RiskImportItem{}}
-	riskByKey := map[string]client.ComplianceRisk{}
+	imported := newKalkanIndex(d.Risks,
+		func(r client.ComplianceRisk) *string { return r.Description },
+		func(r client.ComplianceRisk) string { return r.Key })
 	titles := newNewNameGuard()
 	for _, r := range d.Risks {
-		riskByKey[strings.ToUpper(r.Key)] = r
 		titles.add(r.Title, r.Key)
 	}
-	assetByKey := map[string]client.ComplianceAsset{}
-	for _, a := range d.Assets {
-		assetByKey[strings.ToUpper(a.Key)] = a
-	}
+	assetLinks := newAssetLinkMap(d.Assets)
 	requirementByCode := map[string]client.ComplianceRequirement{}
 	for _, r := range d.Requirements {
 		requirementByCode[strings.ToUpper(r.Code)] = r
 	}
 	var problems []string
-	seen := map[int]int{}
+	seen := map[string]int{}
 	for _, row := range rows {
 		var rowProblems []string
 		bad := func(format string, args ...any) {
 			rowProblems = append(rowProblems, fmt.Sprintf(format, args...))
 		}
-		m := sourceIDPattern.FindStringSubmatch(row.SourceID)
-		if m == nil {
-			problems = append(problems, fmt.Sprintf("line %d: %q is not a risk id, such as R-07 or RSK-07",
-				row.Line, guardrail.OneLine(row.SourceID)))
+		number, ok := kalkanNumber(row.KalkanKey)
+		if !ok {
+			problems = append(problems, fmt.Sprintf("line %d: %q is not a Kalkan risk key, such as R-07",
+				row.Line, guardrail.OneLine(row.KalkanKey)))
 			continue
 		}
-		number, _ := strconv.Atoi(m[1])
-		key := fmt.Sprintf("%s-%s", prefix, keyNumber(m[1]))
-		if first, dup := seen[number]; dup {
-			problems = append(problems, fmt.Sprintf("line %d: %s is already on line %d", row.Line, row.SourceID, first))
+		if first, dup := seen[row.KalkanKey]; dup {
+			problems = append(problems, fmt.Sprintf("line %d: %s is already on line %d", row.Line, row.KalkanKey, first))
 			continue
 		}
-		seen[number] = row.Line
+		seen[row.KalkanKey] = row.Line
 		in := row.Input
+		in.Description = withKalkanNote(in.Description, row.KalkanKey)
 		var err error
 		if in.Likelihood, err = ParseLevelValue("likelihood", row.Likelihood); err != nil {
 			bad("%s", err)
@@ -227,11 +214,15 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		}
 		req.AssetIDs = []string{}
 		for _, k := range in.Assets {
-			if a, ok := assetByKey[k]; ok {
-				req.AssetIDs = append(req.AssetIDs, a.ID)
-			} else if storedKeyPattern.MatchString(k) {
-				bad("asset %s not found in this organization", k)
+			if _, ok := kalkanNumber(k); !ok {
+				continue // Request has reported the malformed key.
 			}
+			id, problem := assetLinks.resolve(k)
+			if problem != "" {
+				bad("%s", problem)
+				continue
+			}
+			req.AssetIDs = append(req.AssetIDs, id)
 		}
 		var requirementIDs []string
 		for _, code := range row.Requirements {
@@ -250,18 +241,22 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 			}
 		}
 		if len(rowProblems) > 0 {
-			problems = append(problems, fmt.Sprintf("line %d: %s: %s", row.Line, row.SourceID, strings.Join(rowProblems, "; ")))
+			problems = append(problems, fmt.Sprintf("line %d: %s: %s", row.Line, row.KalkanKey, strings.Join(rowProblems, "; ")))
 			continue
 		}
 		it := RiskImportItem{
-			ImportItem: ImportItem{Line: row.Line, SourceID: row.SourceID, Name: req.Title, Changed: []string{},
+			ImportItem: ImportItem{Line: row.Line, KalkanKey: row.KalkanKey, Name: req.Title, Changed: []string{},
 				number: number},
 			RequirementsAdded: []string{}, RequirementsRemoved: []string{},
 			VulnerabilitiesAdded: []string{}, VulnerabilitiesRemoved: []string{}, request: req,
 		}
-		current, exists := riskByKey[key]
+		current, exists, ambiguous := imported.find(row.KalkanKey)
+		if ambiguous != "" {
+			problems = append(problems, fmt.Sprintf("line %d: %s", row.Line, ambiguous))
+			continue
+		}
 		if !exists {
-			if p := titles.check(row.Line, req.Title, row.SourceID); p != "" {
+			if p := titles.check(row.Line, req.Title, row.KalkanKey); p != "" {
 				problems = append(problems, p)
 				continue
 			}
@@ -393,8 +388,8 @@ func riskChanges(have, want client.ComplianceRiskRequest) []string {
 	return changed
 }
 
-// LoadRiskImport reads, out of --json, the settings, the risks, the assets and the requirements of
-// the framework once each, and every vulnerability the file names through the exact key filter,
+// LoadRiskImport reads, out of --json, the risks, the assets and the requirements of the framework
+// once each, and every vulnerability the file names through the exact key filter,
 // and validates rows against them. A framework with no requirements is refused as not found.
 func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (RiskImportPlan, error) {
 	requirements, err := frameworkRequirements(c, frameworkKey)
@@ -403,10 +398,6 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 	}
 	frameworkKey = strings.TrimSpace(frameworkKey)
 	lookup := c.Unrecorded()
-	settings, err := lookup.GetComplianceSettings()
-	if err != nil {
-		return RiskImportPlan{}, err
-	}
 	existing, err := lookup.ListComplianceRisks(client.ComplianceListQuery{})
 	if err != nil {
 		return RiskImportPlan{}, err
@@ -418,7 +409,7 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 	vulns := map[string]client.Vulnerability{}
 	for _, row := range rows {
 		for _, k := range row.Vulnerabilities {
-			if _, done := vulns[k]; done || !storedKeyPattern.MatchString(k) {
+			if _, done := vulns[k]; done || !kalkanKeyPattern.MatchString(k) {
 				continue
 			}
 			v, err := ResolveVulnerability(c, k)
@@ -433,15 +424,15 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 		}
 	}
 	return ValidateRiskImport(rows, RiskImportData{
-		Prefix: settings.RiskKeyPrefix, FrameworkKey: frameworkKey, Risks: existing, Assets: allAssets,
+		FrameworkKey: frameworkKey, Risks: existing, Assets: allAssets,
 		Requirements: requirements, Vulnerabilities: vulns,
 	})
 }
 
-// ApplyRiskImport creates the missing risks in ascending number of the file and updates the changed
-// ones, then replaces the requirement and vulnerability links that differ, and returns how many
-// risks were written. A created risk takes the ID and key of the create's answer, and its links
-// are set through that ID.
+// ApplyRiskImport creates the missing risks in ascending number of the Kalkan keys and updates the
+// changed ones, then replaces the requirement and vulnerability links that differ, and returns how many
+// risks were written. A created risk takes the ID and Kazan key of the create's answer, and its
+// links are set through that ID.
 func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 	applied := 0
 	for i := range plan.Items {
@@ -452,7 +443,7 @@ func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 		if it.Action == ActionCreate {
 			created, err := c.CreateComplianceRisk(it.request)
 			if err != nil {
-				return applied, fmt.Errorf("risk of line %d (%s): %w", it.Line, guardrail.OneLine(it.SourceID), err)
+				return applied, fmt.Errorf("risk of line %d (%s): %w", it.Line, guardrail.OneLine(it.KalkanKey), err)
 			}
 			it.ID = created.ID
 			it.Key = created.Key
@@ -498,4 +489,42 @@ func PrintRiskImportPlan(out io.Writer, plan RiskImportPlan) {
 		}
 		return lines
 	})
+}
+
+// PrintCreatedRiskKeys writes the Kalkan key and the Kazan key of every risk a run created.
+func PrintCreatedRiskKeys(out io.Writer, plan RiskImportPlan) {
+	PrintCreatedKeys(out, plan.importItems())
+}
+
+// assetLinkMap maps the asset keys of a risk file to assets: a Kalkan key to the asset whose
+// description notes it, which is how a risk row naming BM-07 links the asset imported from BM-07,
+// and otherwise a Kazan key to the asset that has it.
+type assetLinkMap struct {
+	imported kalkanIndex[client.ComplianceAsset]
+	byKey    map[string]client.ComplianceAsset
+}
+
+func newAssetLinkMap(list []client.ComplianceAsset) assetLinkMap {
+	m := assetLinkMap{imported: importedAssets(list), byKey: map[string]client.ComplianceAsset{}}
+	for _, a := range list {
+		m.byKey[strings.ToUpper(a.Key)] = a
+	}
+	return m
+}
+
+// resolve returns the id of the asset key names, or the problem: a Kalkan key noted on several
+// assets, or a key that no note names and no asset has.
+func (m assetLinkMap) resolve(key string) (string, string) {
+	a, found, ambiguous := m.imported.find(key)
+	if ambiguous != "" {
+		return "", "asset " + ambiguous
+	}
+	if found {
+		return a.ID, ""
+	}
+	if a, ok := m.byKey[key]; ok {
+		return a.ID, ""
+	}
+	return "", fmt.Sprintf("asset %s is not imported: no asset has the note %q or the key %s; import the assets first",
+		key, kalkanNotePrefix+key, key)
 }

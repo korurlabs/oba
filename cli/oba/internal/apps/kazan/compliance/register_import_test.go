@@ -69,7 +69,7 @@ func parseAssets(t *testing.T, body string) []AssetRow {
 
 func TestValidateAssetImportListsEveryBadRow(t *testing.T) {
 	rows := parseAssets(t, ""+
-		"BM-1,Short key,Software,CISO,,High,High,High,,,,\n"+
+		"BM1,No dash,Software,CISO,,High,High,High,,,,\n"+
 		"BM-02,Bad enum,Spaceship,CISO,,Huge,High,High,,,,\n"+
 		"BM-03,Retired,Software,CISO,,High,High,High,,Retired,,\n"+
 		"BM-04,Wrong criticality,Software,CISO,,Low,High,Medium,High,,,\n"+
@@ -81,25 +81,18 @@ func TestValidateAssetImportListsEveryBadRow(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	want := []string{
-		`line 2: "BM-1" is not an asset key`,
-		`line 3: BM-02: invalid category "Spaceship"`,
+		`line 2: "BM1" is not a Kalkan asset key, such as BM-03`,
 		`line 3: BM-02: invalid category "Spaceship": use one of SOFTWARE, THIRD_PARTY_SERVICE, INFORMATION, INFRASTRUCTURE, HARDWARE, PHYSICAL, ACCOUNT; invalid confidentiality "Huge"`,
-		"line 4: BM-03: --retirement-reason is required for a RETIRED asset",
+		"line 4: BM-03: retirement_reason is required for a RETIRED asset",
 		"line 5: BM-04: criticality HIGH is not the median of C/I/A LOW/HIGH/MEDIUM, which is MEDIUM",
 		"line 7: BM-05 is already on line 6",
 	}
-	if len(ie.Problems) != 5 {
+	if len(ie.Problems) != len(want) {
 		t.Fatalf("problems = %q", ie.Problems)
 	}
-	for _, w := range want {
-		found := false
-		for _, p := range ie.Problems {
-			if strings.HasPrefix(p, w) {
-				found = true
-			}
-		}
-		if !found {
-			t.Errorf("no problem starting %q in %q", w, ie.Problems)
+	for i, w := range want {
+		if !strings.HasPrefix(ie.Problems[i], w) {
+			t.Errorf("problem %d = %q, want prefix %q", i, ie.Problems[i], w)
 		}
 	}
 	if !strings.Contains(err.Error(), "nothing was changed") {
@@ -107,17 +100,23 @@ func TestValidateAssetImportListsEveryBadRow(t *testing.T) {
 	}
 }
 
-func TestValidateAssetImportPlansCreateUpdateUnchanged(t *testing.T) {
+func strPtr(s string) *string { return &s }
+
+// A row is the asset whose description notes its Kalkan key; the plan maps each Kalkan key to the
+// Kazan key of that asset, or to "new".
+func TestValidateAssetImportMapsKalkanKeysThroughTheNote(t *testing.T) {
 	loc := "Azure West Europe"
 	existing := []client.ComplianceAsset{
-		{ID: "a1", Key: "BM-01", Number: 1, Name: "GitHub organization", Category: "THIRD_PARTY_SERVICE", OwnerRole: "CISO",
-			Confidentiality: "HIGH", Integrity: "HIGH", Availability: "MEDIUM", Status: "ACTIVE"},
-		{ID: "a2", Key: "BM-02", Number: 2, Name: "Source code", Category: "SOFTWARE", OwnerRole: "CISO", Location: &loc,
-			Confidentiality: "HIGH", Integrity: "HIGH", Availability: "MEDIUM", Status: "ACTIVE"},
+		{ID: "a1", Key: "KAST-01", Number: 1, Name: "GitHub organization", Category: "THIRD_PARTY_SERVICE", OwnerRole: "CISO",
+			Confidentiality: "HIGH", Integrity: "HIGH", Availability: "MEDIUM", Status: "ACTIVE",
+			Description: strPtr("Kalkan: BM-01")},
+		{ID: "a2", Key: "KAST-02", Number: 2, Name: "Source code", Category: "SOFTWARE", OwnerRole: "CISO", Location: &loc,
+			Confidentiality: "HIGH", Integrity: "HIGH", Availability: "MEDIUM", Status: "ACTIVE",
+			Description: strPtr("All repositories.\n\nKalkan: BM-02")},
 	}
 	rows := parseAssets(t, ""+
-		"BM-04,Cloud,Third-party service,CISO,,High,High,High,High,,,\n"+
-		"BM-02,Source code,Software,CISO,Azure West Europe,High,High,High,,,,\n"+
+		"BM-04,Cloud,Third-party service,CISO,,High,High,High,High,,,The Azure tenant\n"+
+		"BM-02,Source code,Software,CISO,Azure West Europe,High,High,High,,,,All repositories.\n"+
 		"BM-01,GitHub organization,Third-party service,CISO,,High,High,Medium,High,,,\n"+
 		"BM-03,AKS,Infrastructure,CISO,,High,High,High,,,,\n")
 	plan, err := ValidateAssetImport(rows, existing)
@@ -126,59 +125,60 @@ func TestValidateAssetImportPlansCreateUpdateUnchanged(t *testing.T) {
 	}
 	var got []string
 	for _, it := range plan.Items {
-		got = append(got, it.SourceID+" "+it.displayKey()+" "+it.Action+" "+strings.Join(it.Changed, ","))
+		got = append(got, it.KalkanKey+" "+it.displayKey()+" "+it.Action+" "+strings.Join(it.Changed, ","))
 	}
-	want := []string{"BM-01 BM-01 unchanged ", "BM-02 BM-02 update availability",
-		"BM-03 " + NewKeyLabel + " create ", "BM-04 " + NewKeyLabel + " create "}
+	want := []string{"BM-01 KAST-01 unchanged ", "BM-02 KAST-02 update availability",
+		"BM-03 new create ", "BM-04 new create "}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("plan = %q", got)
 	}
 	if plan.Writes() != 3 {
 		t.Errorf("writes = %d", plan.Writes())
 	}
+	if d := plan.requests["BM-04"].Description; d == nil || *d != "The Azure tenant\n\nKalkan: BM-04" {
+		t.Errorf("BM-04 description = %v", d)
+	}
+	if d := plan.requests["BM-03"].Description; d == nil || *d != "Kalkan: BM-03" {
+		t.Errorf("BM-03 description = %v", d)
+	}
 }
 
-// The API hands out new keys from a counter that never reuses a number, so the plan guesses no key:
-// a gap or another prefix in the file is a create whose key comes from the create's answer.
-func TestValidateAssetImportPredictsNoNewKey(t *testing.T) {
-	existing := []client.ComplianceAsset{{ID: "a1", Key: "BM-01", Number: 1}}
-	rows := parseAssets(t, ""+
-		"BM-03,Gap,Software,CISO,,High,High,High,,,,\n"+
-		"XY-02,Prefix,Software,CISO,,High,High,High,,,,\n")
+// Kalkan keys are not kept, so an asset that has the file's key but not the note is not the row.
+func TestValidateAssetImportDoesNotMatchByKey(t *testing.T) {
+	existing := []client.ComplianceAsset{{ID: "a3", Key: "BM-03", Number: 3, Name: "Made by hand"}}
+	rows := parseAssets(t, "BM-03,AKS,Software,CISO,,High,High,High,,,,\n")
 	plan, err := ValidateAssetImport(rows, existing)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Items) != 2 {
-		t.Fatalf("plan = %+v", plan.Items)
-	}
-	for _, it := range plan.Items {
-		if it.Action != ActionCreate || it.Key != "" || it.displayKey() != NewKeyLabel {
-			t.Errorf("item = %+v", it)
-		}
-	}
-	if plan.Items[0].SourceID != "XY-02" || plan.Items[1].SourceID != "BM-03" {
-		t.Errorf("order = %+v", plan.Items)
+	if len(plan.Items) != 1 || plan.Items[0].Action != ActionCreate || plan.Items[0].Key != "" {
+		t.Errorf("plan = %+v", plan.Items)
 	}
 }
 
-// A re-run of a file whose new row was created under another key is refused, as is a name that two
-// new rows of the file take; a name nobody has yet is still created.
-func TestValidateAssetImportGuardsAgainstDuplicateNames(t *testing.T) {
-	existing := []client.ComplianceAsset{{ID: "a7", Key: "BM-07", Number: 7, Name: "Production AKS cluster"}}
+// An asset made by hand under the row's name, or a name that two new rows take, is refused; a
+// note copied onto two assets is refused for that key.
+func TestValidateAssetImportGuardsAgainstDuplicates(t *testing.T) {
+	existing := []client.ComplianceAsset{
+		{ID: "a7", Key: "KAST-07", Number: 7, Name: "Production AKS cluster"},
+		{ID: "a8", Key: "KAST-08", Number: 8, Name: "Vault", Description: strPtr("Kalkan: BM-09")},
+		{ID: "a9", Key: "KAST-09", Number: 9, Name: "Vault copy", Description: strPtr("Copied\nKalkan: BM-09")},
+	}
 	rows := parseAssets(t, ""+
 		"BM-02,Fresh,Software,CISO,,High,High,High,,,,\n"+
 		"BM-04,  production aks CLUSTER ,Infrastructure,CISO,,High,High,High,,,,\n"+
 		"BM-05,Backups,Software,CISO,,High,High,High,,,,\n"+
-		"BM-06,BACKUPS,Software,CISO,,High,High,High,,,,\n")
+		"BM-06,BACKUPS,Software,CISO,,High,High,High,,,,\n"+
+		"BM-09,Vault,Software,CISO,,High,High,High,,,,\n")
 	_, err := ValidateAssetImport(rows, existing)
 	var ie *ImportError
 	if !errors.As(err, &ie) {
 		t.Fatalf("err = %v", err)
 	}
 	want := []string{
-		`line 3: "production aks CLUSTER" already exists as BM-07; put BM-07 in the file instead of BM-04`,
+		`line 3: "production aks CLUSTER" already exists as KAST-07 without the note "Kalkan: BM-04"; add that line to its description to import BM-04 into it, or rename the row`,
 		`line 5: "BACKUPS" is already a new row on line 4`,
+		`line 6: BM-09 is noted ("Kalkan: BM-09") on KAST-08, KAST-09; keep the note on one of them`,
 	}
 	if len(ie.Problems) != len(want) {
 		t.Fatalf("problems = %q", ie.Problems)
@@ -203,7 +203,9 @@ func riskData() RiskImportData {
 	return RiskImportData{
 		FrameworkKey: "ISO27001:2022",
 		Assets: []client.ComplianceAsset{
-			{ID: "a3", Key: "BM-03"}, {ID: "a4", Key: "BM-04"},
+			{ID: "a3", Key: "KAST-03", Description: strPtr("Kalkan: BM-03")},
+			{ID: "a4", Key: "KAST-04", Description: strPtr("Cloud\n\nKalkan: BM-04")},
+			{ID: "a5", Key: "KAST-05"},
 		},
 		Requirements: []client.ComplianceRequirement{
 			{ID: "r59", Code: "A.5.9"}, {ID: "r89", Code: "A.8.9"}, {ID: "r813", Code: "A.8.13"},
@@ -237,15 +239,15 @@ func TestValidateRiskImportListsEveryBadRow(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	want := []string{
-		"line 2: R-01: a risk needs at least one asset",
-		"line 3: R-02: asset BM-99 not found in this organization",
+		"line 2: R-01: a risk needs at least one asset in the assets column",
+		`line 3: R-02: asset BM-99 is not imported: no asset has the note "Kalkan: BM-99" or the key BM-99; import the assets first`,
 		`line 4: R-03: "A.8.1" is not a requirement of ISO27001:2022; "6.1.3" is not a requirement of ISO27001:2022`,
 		"line 5: R-04: score 15 is not likelihood 4 × impact 4",
-		"line 6: R-05: an APPROVED risk needs --approved-on and --approved-by",
-		"line 7: R-06: treatment ACCEPTANCE needs --acceptance-justification",
+		"line 6: R-05: an APPROVED risk needs approved_on and approved_by",
+		"line 7: R-06: treatment ACCEPTANCE needs an acceptance_justification",
 		"line 8: R-07: impact must be a whole number from 1 to 5",
 		"line 9: R-07 is already on line 8",
-		`line 10: "X" is not a risk id`,
+		`line 10: "X" is not a Kalkan risk key, such as R-07`,
 	}
 	if len(ie.Problems) != len(want) {
 		t.Fatalf("problems = %q", ie.Problems)
@@ -255,7 +257,7 @@ func TestValidateRiskImportListsEveryBadRow(t *testing.T) {
 			t.Errorf("problem %d = %q, want prefix %q", i, ie.Problems[i], w)
 		}
 	}
-	if !strings.Contains(ie.Problems[6], "--likelihood must be between 1 and 5, got 6") {
+	if !strings.Contains(ie.Problems[6], "likelihood must be between 1 and 5, got 6") {
 		t.Errorf("problem 6 = %q", ie.Problems[6])
 	}
 }
@@ -264,13 +266,13 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 	rows := parseRisks(t, ""+
 		"R-02,Backups untested,Operations,CISO,3,5,15,REDUCTION,IN_TREATMENT,MEDIUM,APPROVED,2026-11-18,"+
 		"\"Merthan Tukus (CISO) and Berkhan Tukus (CEO)\",,BM-04,A.8.13,\"Summary\n\nScenario\",\"| Action |\"\n"+
-		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03;BM-04,A.5.9;a.8.9,,\n")
+		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03;bm-04,A.5.9;a.8.9,,\n")
 	d := riskData()
 	plan, err := ValidateRiskImport(rows, d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Items) != 2 || plan.Items[0].SourceID != "R-01" || plan.Items[1].SourceID != "R-02" ||
+	if len(plan.Items) != 2 || plan.Items[0].KalkanKey != "R-01" || plan.Items[1].KalkanKey != "R-02" ||
 		plan.Items[0].Key != "" || plan.Items[1].Key != "" ||
 		plan.Items[0].Action != ActionCreate || plan.Items[1].Action != ActionCreate {
 		t.Fatalf("plan = %+v", plan.Items)
@@ -278,35 +280,36 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 	first := plan.Items[0]
 	if !reflect.DeepEqual(first.request.AssetIDs, []string{"a3", "a4"}) ||
 		!reflect.DeepEqual(first.requirementIDs, []string{"r59", "r89"}) ||
-		!reflect.DeepEqual(first.RequirementsAdded, []string{"A.5.9", "A.8.9"}) {
+		!reflect.DeepEqual(first.RequirementsAdded, []string{"A.5.9", "A.8.9"}) ||
+		first.request.Description == nil || *first.request.Description != "Kalkan: R-01" {
 		t.Errorf("first = %+v", first)
 	}
 	second := plan.Items[1].request
 	if second.ApprovedOn == nil || *second.ApprovedOn != "2026-11-18" || second.Description == nil ||
-		*second.Description != "Summary\n\nScenario" {
+		*second.Description != "Summary\n\nScenario\n\nKalkan: R-02" {
 		t.Errorf("second = %+v", second)
 	}
 
 	// The register as the API would answer after the import: a second run changes nothing.
-	str := func(s string) *string { return &s }
 	medium := "MEDIUM"
 	d.Risks = []client.ComplianceRisk{
-		{ID: "k1", Key: "RSK-01", Number: 1, Title: "Single source", Category: str("Configuration"), OwnerRole: "CISO",
-			Likelihood: 4, Impact: 4, Treatment: "REDUCTION", ResidualLevel: &medium, Status: "CONTROLLED", Approval: "DRAFT",
-			Assets:       []client.ComplianceRiskAsset{{ID: "a4", Key: "BM-04"}, {ID: "a3", Key: "BM-03"}},
+		{ID: "k1", Key: "KRSK-01", Number: 1, Title: "Single source", Category: strPtr("Configuration"), OwnerRole: "CISO",
+			Description: strPtr("Kalkan: R-01"),
+			Likelihood:  4, Impact: 4, Treatment: "REDUCTION", ResidualLevel: &medium, Status: "CONTROLLED", Approval: "DRAFT",
+			Assets:       []client.ComplianceRiskAsset{{ID: "a4", Key: "KAST-04"}, {ID: "a3", Key: "KAST-03"}},
 			Requirements: []client.ComplianceRiskRequirement{{ID: "r59", Code: "A.5.9"}, {ID: "r89", Code: "A.8.9"}}},
-		{ID: "k2", Key: "RSK-02", Number: 2, Title: "Backups untested", Category: str("Operations"), OwnerRole: "CISO",
+		{ID: "k2", Key: "KRSK-02", Number: 2, Title: "Backups untested", Category: strPtr("Operations"), OwnerRole: "CISO",
 			Likelihood: 3, Impact: 5, Treatment: "REDUCTION", ResidualLevel: &medium, Status: "IN_TREATMENT",
-			Approval: "APPROVED", ApprovedOn: str("2026-11-18"), ApprovedBy: str("Merthan Tukus (CISO) and Berkhan Tukus (CEO)"),
-			Description: str("Summary\n\nScenario"), TreatmentPlan: str("| Action |"),
-			Assets:       []client.ComplianceRiskAsset{{ID: "a4", Key: "BM-04"}},
+			Approval: "APPROVED", ApprovedOn: strPtr("2026-11-18"), ApprovedBy: strPtr("Merthan Tukus (CISO) and Berkhan Tukus (CEO)"),
+			Description: strPtr("Summary\n\nScenario\n\nKalkan: R-02"), TreatmentPlan: strPtr("| Action |"),
+			Assets:       []client.ComplianceRiskAsset{{ID: "a4", Key: "KAST-04"}},
 			Requirements: []client.ComplianceRiskRequirement{{ID: "r813", Code: "A.8.13"}}},
 	}
 	again, err := ValidateRiskImport(rows, d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.Writes() != 0 {
+	if again.Writes() != 0 || again.Items[0].Key != "KRSK-01" || again.Items[1].Key != "KRSK-02" {
 		t.Errorf("second run = %+v", again.Items)
 	}
 
@@ -324,34 +327,40 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestValidateRiskImportMatchesThePrefixAndPredictsNoNewKey(t *testing.T) {
+// A risk is matched by its note, never by a key that happens to equal the Kalkan key, and an asset
+// key no note names may be the Kazan key of an asset.
+func TestValidateRiskImportMatchesByNoteAndLinksKazanKeys(t *testing.T) {
 	rows := parseRisks(t, ""+
-		"R-07,Gap,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
+		"R-07,Gap,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03;KAST-05,,,\n"+
 		"R-09,After a deleted one,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
 	d := riskData()
-	d.Prefix = "RISK"
-	d.Risks = []client.ComplianceRisk{{ID: "k7", Key: "RISK-07", Number: 7, Title: "Old", OwnerRole: "CISO",
-		Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
-		Assets: []client.ComplianceRiskAsset{{ID: "a3", Key: "BM-03"}}}}
+	d.Risks = []client.ComplianceRisk{
+		{ID: "k3", Key: "KRSK-03", Number: 3, Title: "Old", OwnerRole: "CISO", Description: strPtr("Kalkan: R-07"),
+			Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
+			Assets: []client.ComplianceRiskAsset{{ID: "a3", Key: "KAST-03"}}},
+		{ID: "k9", Key: "R-09", Number: 9, Title: "Made by hand", OwnerRole: "CISO",
+			Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT"},
+	}
 	plan, err := ValidateRiskImport(rows, d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	first, second := plan.Items[0], plan.Items[1]
-	if first.Key != "RISK-07" || first.ID != "k7" || first.Action != ActionUpdate ||
-		!reflect.DeepEqual(first.Changed, []string{"title", "category"}) {
+	if first.Key != "KRSK-03" || first.ID != "k3" || first.Action != ActionUpdate ||
+		!reflect.DeepEqual(first.Changed, []string{"title", "category", "assets"}) ||
+		!reflect.DeepEqual(first.request.AssetIDs, []string{"a3", "a5"}) {
 		t.Errorf("first = %+v", first)
 	}
-	if second.SourceID != "R-09" || second.Key != "" || second.Action != ActionCreate {
+	if second.KalkanKey != "R-09" || second.Key != "" || second.Action != ActionCreate {
 		t.Errorf("second = %+v", second)
 	}
 }
 
 func TestValidateRiskImportGuardsAgainstDuplicateTitles(t *testing.T) {
 	d := riskData()
-	d.Risks = []client.ComplianceRisk{{ID: "k9", Key: "RSK-09", Number: 9, Title: "Single source", OwnerRole: "CISO",
+	d.Risks = []client.ComplianceRisk{{ID: "k9", Key: "KRSK-09", Number: 9, Title: "Single source", OwnerRole: "CISO",
 		Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
-		Assets: []client.ComplianceRiskAsset{{ID: "a3", Key: "BM-03"}}}}
+		Assets: []client.ComplianceRiskAsset{{ID: "a3", Key: "KAST-03"}}}}
 	rows := parseRisks(t, ""+
 		"R-01,single source ,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
 		"R-02,Backups untested,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
@@ -359,7 +368,7 @@ func TestValidateRiskImportGuardsAgainstDuplicateTitles(t *testing.T) {
 	_, err := ValidateRiskImport(rows, d)
 	var ie *ImportError
 	if !errors.As(err, &ie) || len(ie.Problems) != 2 ||
-		ie.Problems[0] != `line 2: "single source" already exists as RSK-09; put RSK-09 in the file instead of R-01` ||
+		ie.Problems[0] != `line 2: "single source" already exists as KRSK-09 without the note "Kalkan: R-01"; add that line to its description to import R-01 into it, or rename the row` ||
 		!strings.HasPrefix(ie.Problems[1], `line 4: "Backups Untested" is already a new row on line 3`) {
 		t.Fatalf("err = %v", err)
 	}
@@ -368,6 +377,26 @@ func TestValidateRiskImportGuardsAgainstDuplicateTitles(t *testing.T) {
 	plan, err := ValidateRiskImport(fresh, d)
 	if err != nil || len(plan.Items) != 1 || plan.Items[0].Action != ActionCreate {
 		t.Errorf("plan = %+v err %v", plan.Items, err)
+	}
+}
+
+func TestWithKalkanNote(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"", "Kalkan: BM-07"},
+		{"  ", "Kalkan: BM-07"},
+		{"Cluster\n", "Cluster\n\nKalkan: BM-07"},
+	} {
+		got := withKalkanNote(tc.in, "BM-07")
+		if got != tc.want {
+			t.Errorf("withKalkanNote(%q) = %q", tc.in, got)
+		}
+		if keys := kalkanKeys(&got); !reflect.DeepEqual(keys, []string{"BM-07"}) {
+			t.Errorf("kalkanKeys(%q) = %q", got, keys)
+		}
+	}
+	// Only a line of its own counts as the note.
+	if keys := kalkanKeys(strPtr("See Kalkan: BM-07 for details")); keys != nil {
+		t.Errorf("keys = %q", keys)
 	}
 }
 
@@ -392,7 +421,7 @@ func TestParseSort(t *testing.T) {
 func TestRiskInputApprovalAndAssets(t *testing.T) {
 	in := RiskInput{Title: "T", OwnerRole: "CISO", Likelihood: 2, Impact: 3, Treatment: "reduction", Status: "open",
 		ApprovedOn: "2026-11-18", Assets: []string{"BM-03"}}
-	if _, err := in.Request(); err == nil || !strings.Contains(err.Error(), "a DRAFT risk takes no --approved-on") {
+	if _, err := in.Request(); err == nil || !strings.Contains(err.Error(), "a DRAFT risk takes no approved_on") {
 		t.Errorf("err = %v", err)
 	}
 	in.Approval, in.ApprovedBy = "approved", "CISO"

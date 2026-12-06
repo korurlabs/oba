@@ -25,7 +25,7 @@ func newEvidenceCmd() *cobra.Command {
 			"proves.\n\n" + evidenceRefHelp,
 	}
 	cmd.AddCommand(newEvidenceListCmd(), newEvidenceGetCmd(), newEvidenceCreateCmd(), newEvidenceUpdateCmd(),
-		newEvidenceDeleteCmd(), newEvidenceLinkCmd(true), newEvidenceLinkCmd(false))
+		newEvidenceDeleteCmd(), newEvidenceLinkCmd(true), newEvidenceLinkCmd(false), newEvidenceFileCmd())
 	return cmd
 }
 

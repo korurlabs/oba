@@ -107,7 +107,7 @@ func PrintAssets(out io.Writer, list []client.ComplianceAsset) error {
 	return w.Flush()
 }
 
-// PrintAsset writes one asset as labelled lines with its risks.
+// PrintAsset writes one asset as labelled lines with its risks and the controls that protect it.
 func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 	line := func(label, value string) {
 		_, _ = fmt.Fprintf(out, "%-16s %s\n", label, value)
@@ -138,13 +138,22 @@ func PrintAsset(out io.Writer, a client.ComplianceAsset) {
 			_, _ = fmt.Fprintf(out, "  %s  %s  %s\n", guardrail.OneLine(r.Key), guardrail.OneLine(r.Level), guardrail.OneLine(r.Title))
 		}
 	}
+	if len(a.Controls) == 0 {
+		line("Controls:", "-")
+	} else {
+		line("Controls:", "")
+		for _, ct := range a.Controls {
+			_, _ = fmt.Fprintf(out, "  %s  %s  %s\n", guardrail.OneLine(ct.Key), guardrail.OneLine(ct.Outcome), guardrail.OneLine(ct.Name))
+		}
+	}
 	if a.UpdatedAt != "" {
 		line("Updated:", dates.FormatInstant(a.UpdatedAt))
 	}
 }
 
-// AssetInput is a new asset. Name, Category, OwnerRole and the three C/I/A values are required.
-// Status is ACTIVE unless given; a RETIRED asset needs RetirementReason.
+// AssetInput is an asset as one row of an asset import file gives it. Name, Category, OwnerRole
+// and the three C/I/A values are required. Status is ACTIVE unless given; a RETIRED asset needs
+// RetirementReason.
 type AssetInput struct {
 	Name             string
 	Category         string
@@ -158,8 +167,8 @@ type AssetInput struct {
 	RetirementReason string
 }
 
-// Request builds the API body and refuses a missing or invalid value, before any call. Enum
-// values are read with case ignored and "-" or a space read as "_".
+// Request builds the API body and refuses a missing or invalid value, before any call, naming the
+// file's column. Enum values are read with case ignored and "-" or a space read as "_".
 func (in AssetInput) Request() (client.ComplianceAssetRequest, error) {
 	var problems []string
 	req := client.ComplianceAssetRequest{
@@ -169,46 +178,46 @@ func (in AssetInput) Request() (client.ComplianceAssetRequest, error) {
 		Description:      optionalTrimmed(in.Description),
 		RetirementReason: optionalTrimmed(in.RetirementReason),
 	}
-	enum := func(flag, raw string, values []string) string {
+	enum := func(column, raw string, values []string) string {
 		if strings.TrimSpace(raw) == "" {
-			problems = append(problems, flag+" is required")
+			problems = append(problems, column+" is required")
 			return ""
 		}
-		v, err := parseEnum(strings.TrimPrefix(flag, "--"), raw, values)
+		v, err := parseEnum(column, raw, values)
 		if err != nil {
 			problems = append(problems, err.Error())
 		}
 		return v
 	}
-	if err := checkRequiredText("--name", req.Name, maxNameLength); err != nil {
+	if err := checkRequiredText("name", req.Name, maxNameLength); err != nil {
 		problems = append(problems, err.Error())
 	}
-	req.Category = enum("--category", in.Category, AssetCategories)
-	if err := checkRequiredText("--owner", req.OwnerRole, maxOwnerRoleLength); err != nil {
+	req.Category = enum("category", in.Category, AssetCategories)
+	if err := checkRequiredText("owner_role", req.OwnerRole, maxOwnerRoleLength); err != nil {
 		problems = append(problems, err.Error())
 	}
-	req.Confidentiality = enum("--confidentiality", in.Confidentiality, CIALevels)
-	req.Integrity = enum("--integrity", in.Integrity, CIALevels)
-	req.Availability = enum("--availability", in.Availability, CIALevels)
+	req.Confidentiality = enum("confidentiality", in.Confidentiality, CIALevels)
+	req.Integrity = enum("integrity", in.Integrity, CIALevels)
+	req.Availability = enum("availability", in.Availability, CIALevels)
 	status := in.Status
 	if strings.TrimSpace(status) == "" {
 		status = "ACTIVE"
 	}
-	req.Status = enum("--status", status, AssetStatuses)
-	if err := checkLength("--location", deref(req.Location), maxLocationLength); err != nil {
+	req.Status = enum("status", status, AssetStatuses)
+	if err := checkLength("location", deref(req.Location), maxLocationLength); err != nil {
 		problems = append(problems, err.Error())
 	}
-	if err := checkLength("--description", deref(req.Description), maxDescriptionLength); err != nil {
+	if err := checkLength("description", deref(req.Description), maxDescriptionLength); err != nil {
 		problems = append(problems, err.Error())
 	}
-	if err := checkLength("--retirement-reason", deref(req.RetirementReason), maxRetirementReasonLength); err != nil {
+	if err := checkLength("retirement_reason", deref(req.RetirementReason), maxRetirementReasonLength); err != nil {
 		problems = append(problems, err.Error())
 	}
 	switch {
 	case req.Status == "RETIRED" && req.RetirementReason == nil:
-		problems = append(problems, "--retirement-reason is required for a RETIRED asset")
+		problems = append(problems, "retirement_reason is required for a RETIRED asset")
 	case req.Status == "ACTIVE" && req.RetirementReason != nil:
-		problems = append(problems, "--retirement-reason is only for a RETIRED asset")
+		problems = append(problems, "retirement_reason is only for a RETIRED asset")
 	}
 	if len(problems) > 0 {
 		return client.ComplianceAssetRequest{}, errors.New(strings.Join(problems, "; "))

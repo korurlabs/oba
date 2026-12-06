@@ -201,7 +201,7 @@ func LinkRisk(c *client.Client, arg string, l RiskLinks, add bool) (LinkResult, 
 	return res, nil
 }
 
-// Summary describes what a link result changed, such as "assets BM-03; requirements A.8.13".
+// Summary describes what a link result changed, such as "assets KAST-03; requirements A.8.13".
 func (r LinkResult) Summary() string {
 	var parts []string
 	for _, p := range []struct {
@@ -215,7 +215,7 @@ func (r LinkResult) Summary() string {
 	return guardrail.OneLine(strings.Join(parts, "; "))
 }
 
-// Written describes the links written before a failure, such as "assets BM-03".
+// Written describes the links written before a failure, such as "assets KAST-03".
 func (r LinkResult) Written() string {
 	return guardrail.OneLine(strings.Join(r.written, "; "))
 }

@@ -81,14 +81,14 @@ func optionalDate(flag, value string) (*string, error) {
 type keyed[T any] struct {
 	kind    string // asset, risk, evidence
 	code    string // the API's not-found code
-	example string // BM-03
+	example string // KAST-03
 	list    func(client.ComplianceListQuery) ([]T, error)
 	id      func(T) string
 	key     func(T) string
 	label   func(T) string
 }
 
-// resolve finds the one item arg names: a key, such as BM-03, through the exact key filter of the
+// resolve finds the one item arg names: a key, such as KAST-03, through the exact key filter of the
 // list, case ignored; an id among the whole list. Nothing is matched in part, and no by-key
 // endpoint is read. None exits 2; more than one is refused as ambiguous.
 func (k keyed[T]) resolve(arg string) (T, error) {

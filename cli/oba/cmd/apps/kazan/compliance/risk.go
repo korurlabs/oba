@@ -333,23 +333,26 @@ func newRiskImportCmd() *cobra.Command {
 			"kalkan_id,title,category,owner_role,likelihood,impact,score,treatment,status,residual_level,approval," +
 			"approved_on,approved_by,acceptance_justification,assets,requirements,description,treatment_plan and " +
 			"optionally vulnerabilities, in any order, one risk per line. Lists are ;-separated (BM-03;BM-04, " +
-			"A.5.9;A.8.9). kalkan_id is R-07 or a key such as RSK-07: R-07 matches the risk with the " +
-			"organization's prefix and 07.\n\n" +
+			"A.5.9;A.8.9). kalkan_id is the risk's key in Kalkan, such as R-07, and assets holds Kalkan asset keys.\n\n" +
 			"Every row is checked first: an invalid value, a score that is not likelihood × impact, inconsistent " +
-			"approval fields, a risk without an asset, an asset key no asset has, a code that is no requirement of " +
-			"--framework or a vulnerability key no vulnerability has refuses the whole file, with every bad row " +
-			"listed, before any write. Keys and codes are matched exactly, never in part. score is checked, never " +
-			"sent.\n\n" +
-			"A risk whose key exists is updated when a field or its assets differ; a missing one is created, in " +
-			"ascending number of the file, and gets the next key the API hands out (numbers are never reused, so " +
-			"it may differ from the file's): the plan shows it as \"new (key assigned on create)\" and the import " +
-			"reads it from the answer. Each risk gets exactly the requirements of its row in the framework, and " +
-			"exactly its vulnerabilities when the file has that column. Risks the file does not name are left " +
-			"alone. A new row whose title (trimmed, case ignored) an existing risk or an earlier new row already " +
-			"has refuses the file, naming the key to put in it instead, so a second run never creates a risk " +
-			"twice; a second run of a file whose keys all exist changes nothing. Import the assets first.\n\n" +
+			"approval fields, a risk without an asset, an asset that is not imported, a code that is no requirement " +
+			"of --framework or a vulnerability key no vulnerability has refuses the whole file, with every bad row " +
+			"listed, before any write, also in a dry run. Keys and codes are matched exactly, never in part. score " +
+			"is checked, never sent.\n\n" +
+			"Kalkan keys are not kept. A new risk gets the next Kazan key the API hands out, such as KRSK-27, and " +
+			"its description ends with the line \"Kalkan: R-07\". A row is the risk whose description has that line, " +
+			"updated when a field or a link differs. An asset key is mapped the same way: BM-03 links the asset " +
+			"whose description has the line \"Kalkan: BM-03\", which asset import wrote; a key no such line names " +
+			"must be the Kazan key of an asset, such as KAST-03. The plan shows each row as Kalkan key → Kazan key, " +
+			"\"new\" until the create answers, and the run then prints the keys it got. Each risk gets exactly the " +
+			"requirements of its row in the framework, and exactly its vulnerabilities when the file has that " +
+			"column. Risks the file does not name are left alone. A new row whose title (trimmed, case ignored) an " +
+			"existing risk without the note or an earlier new row already has refuses the file, so a second run " +
+			"never creates a risk twice, and a second run of the same file changes nothing. Import the assets " +
+			"first.\n\n" +
 			"The import prints the plan; --dry-run changes nothing. On a terminal it asks first, unless --yes is " +
-			"given. With --json it prints the counts and the plan.\n\n" +
+			"given; without a terminal, or with --json, it writes only with --yes. With --json it prints the counts " +
+			"and the plan.\n\n" +
 			"  oba kazan compliance risk import kalkan-risks.csv --dry-run\n" +
 			"  oba kazan compliance risk import kalkan-risks.csv --yes",
 		Args: cobra.ExactArgs(1),
@@ -369,11 +372,12 @@ func newRiskImportCmd() *cobra.Command {
 				return err
 			}
 			return runImport(cmd, importRun{
-				what:   "risk",
-				writes: plan.Writes(),
-				print:  func() { compliance.PrintRiskImportPlan(cmd.OutOrStdout(), plan) },
-				report: func(dryRun bool, applied int) any { return plan.Report(dryRun, applied) },
-				apply:  func() (int, error) { return compliance.ApplyRiskImport(c, plan) },
+				what:         "risk",
+				writes:       plan.Writes(),
+				print:        func() { compliance.PrintRiskImportPlan(cmd.OutOrStdout(), plan) },
+				report:       func(dryRun bool, applied int) any { return plan.Report(dryRun, applied) },
+				apply:        func() (int, error) { return compliance.ApplyRiskImport(c, plan) },
+				printApplied: func() { compliance.PrintCreatedRiskKeys(cmd.OutOrStdout(), plan) },
 			}, dryRun, yes)
 		},
 	}

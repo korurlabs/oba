@@ -235,9 +235,9 @@ func PrintRisk(out io.Writer, r client.ComplianceRisk) {
 	}
 }
 
-// RiskInput is a risk's fields as the user or a file gives them. Assets are asset keys, at least
-// one. Approval is DRAFT unless given; APPROVED needs ApprovedOn and ApprovedBy, DRAFT refuses
-// them; ACCEPTANCE needs AcceptanceJustification.
+// RiskInput is a risk as one row of a risk import file gives it. Assets are asset keys, at least
+// one: Kalkan keys, such as BM-03, or Kazan keys. Approval is DRAFT unless given; APPROVED needs
+// ApprovedOn and ApprovedBy, DRAFT refuses them; ACCEPTANCE needs AcceptanceJustification.
 type RiskInput struct {
 	Title, Category, Description, OwnerRole string
 	Likelihood, Impact                      int
@@ -248,7 +248,7 @@ type RiskInput struct {
 }
 
 // Request checks every field before any call and builds the API body without the asset ids, which
-// the caller resolves. All problems are reported together.
+// the caller resolves. All problems are reported together, each naming the file's column.
 func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 	var problems []string
 	add := func(err error) {
@@ -268,57 +268,57 @@ func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 		AcceptanceJustification: optionalTrimmed(in.AcceptanceJustification),
 		AssetIDs:                []string{},
 	}
-	enum := func(flag, raw string, values []string) string {
+	enum := func(column, raw string, values []string) string {
 		if strings.TrimSpace(raw) == "" {
-			problems = append(problems, flag+" is required")
+			problems = append(problems, column+" is required")
 			return ""
 		}
-		v, err := parseEnum(strings.TrimPrefix(flag, "--"), raw, values)
+		v, err := parseEnum(column, raw, values)
 		add(err)
 		return v
 	}
-	add(checkRequiredText("--title", req.Title, maxTitleLength))
-	add(checkLength("--category", deref(req.Category), maxCategoryLength))
-	add(checkLength("--description", deref(req.Description), maxMarkdownLength))
-	add(checkRequiredText("--owner", req.OwnerRole, maxOwnerRoleLength))
-	add(checkRange("--likelihood", in.Likelihood, minRiskValue, maxRiskValue))
-	add(checkRange("--impact", in.Impact, minRiskValue, maxRiskValue))
-	req.Treatment = enum("--treatment", in.Treatment, RiskTreatments)
-	add(checkLength("--treatment-plan", deref(req.TreatmentPlan), maxMarkdownLength))
+	add(checkRequiredText("title", req.Title, maxTitleLength))
+	add(checkLength("category", deref(req.Category), maxCategoryLength))
+	add(checkLength("description", deref(req.Description), maxMarkdownLength))
+	add(checkRequiredText("owner_role", req.OwnerRole, maxOwnerRoleLength))
+	add(checkRange("likelihood", in.Likelihood, minRiskValue, maxRiskValue))
+	add(checkRange("impact", in.Impact, minRiskValue, maxRiskValue))
+	req.Treatment = enum("treatment", in.Treatment, RiskTreatments)
+	add(checkLength("treatment_plan", deref(req.TreatmentPlan), maxMarkdownLength))
 	if strings.TrimSpace(in.ResidualLevel) != "" {
-		v, err := parseEnum("residual level", in.ResidualLevel, RiskLevels)
+		v, err := parseEnum("residual_level", in.ResidualLevel, RiskLevels)
 		add(err)
 		req.ResidualLevel = &v
 	}
-	req.Status = enum("--status", in.Status, RiskStatuses)
+	req.Status = enum("status", in.Status, RiskStatuses)
 	approval := in.Approval
 	if strings.TrimSpace(approval) == "" {
 		approval = "DRAFT"
 	}
-	req.Approval = enum("--approval", approval, RiskApprovals)
-	approvedOn, err := optionalDate("--approved-on", in.ApprovedOn)
+	req.Approval = enum("approval", approval, RiskApprovals)
+	approvedOn, err := optionalDate("approved_on", in.ApprovedOn)
 	add(err)
 	req.ApprovedOn = approvedOn
-	add(checkLength("--approved-by", deref(req.ApprovedBy), maxApprovedByLength))
-	add(checkLength("--acceptance-justification", deref(req.AcceptanceJustification), maxReasonLength))
+	add(checkLength("approved_by", deref(req.ApprovedBy), maxApprovedByLength))
+	add(checkLength("acceptance_justification", deref(req.AcceptanceJustification), maxReasonLength))
 	switch req.Approval {
 	case "APPROVED":
 		if req.ApprovedOn == nil || req.ApprovedBy == nil {
-			problems = append(problems, "an APPROVED risk needs --approved-on and --approved-by")
+			problems = append(problems, "an APPROVED risk needs approved_on and approved_by")
 		}
 	case "DRAFT":
 		if req.ApprovedOn != nil || req.ApprovedBy != nil {
-			problems = append(problems, "a DRAFT risk takes no --approved-on or --approved-by; use --approval approved")
+			problems = append(problems, "a DRAFT risk takes no approved_on or approved_by; set approval to APPROVED")
 		}
 	}
 	if req.Treatment == "ACCEPTANCE" && req.AcceptanceJustification == nil {
-		problems = append(problems, "treatment ACCEPTANCE needs --acceptance-justification")
+		problems = append(problems, "treatment ACCEPTANCE needs an acceptance_justification")
 	}
 	if len(in.Assets) == 0 {
-		problems = append(problems, "a risk needs at least one asset: --asset BM-03")
+		problems = append(problems, "a risk needs at least one asset in the assets column, such as BM-03")
 	}
 	for _, a := range in.Assets {
-		if !storedKeyPattern.MatchString(strings.ToUpper(strings.TrimSpace(a))) {
+		if _, ok := kalkanNumber(strings.ToUpper(strings.TrimSpace(a))); !ok {
 			problems = append(problems, fmt.Sprintf("%q is not an asset key, such as BM-03", guardrail.OneLine(a)))
 		}
 	}

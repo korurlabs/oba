@@ -114,11 +114,15 @@ func PrintEvidence(out io.Writer, e client.ComplianceEvidence) {
 	line("Type:", guardrail.OneLine(e.Type))
 	switch {
 	case e.PullRequestID != nil:
-		line("Pull request:", guardrail.OneLine(*e.PullRequestID))
+		line("Pull request:", pullRequestSource(e))
 	case e.TicketID != nil:
-		line("Ticket:", guardrail.OneLine(*e.TicketID))
+		line("Ticket:", joinSource(*e.TicketID, deref(e.TicketKey), deref(e.TicketTitle)))
 	case e.BackupRunID != nil:
-		line("Backup run:", guardrail.OneLine(*e.BackupRunID))
+		run := deref(e.BackupRunName)
+		if e.BackupRunCompletedAt != nil && *e.BackupRunCompletedAt != "" {
+			run = strings.TrimSpace(run + ", completed " + dates.FormatInstant(*e.BackupRunCompletedAt))
+		}
+		line("Backup run:", joinSource(*e.BackupRunID, run, ""))
 	}
 	line("Collected:", orDash(e.CollectedAt))
 	if e.CollectedByID != nil {
@@ -140,6 +144,26 @@ func PrintEvidence(out io.Writer, e client.ComplianceEvidence) {
 		_, _ = fmt.Fprintln(out)
 		line("Updated:", dates.FormatInstant(e.UpdatedAt))
 	}
+}
+
+// pullRequestSource names the pull request of an evidence item as owner/name#number and its title,
+// such as "acme/infrastructure#207 Collect logs outside the cluster".
+func pullRequestSource(e client.ComplianceEvidence) string {
+	ref := deref(e.PullRequestRepository)
+	if e.PullRequestNumber != nil {
+		ref += fmt.Sprintf("#%d", *e.PullRequestNumber)
+	}
+	return joinSource(*e.PullRequestID, ref, deref(e.PullRequestTitle))
+}
+
+// joinSource is the reference and title of an evidence source on one line, or its id when the API
+// sent neither, as for a source deleted since.
+func joinSource(id, ref, title string) string {
+	text := strings.TrimSpace(strings.TrimSpace(ref) + " " + strings.TrimSpace(title))
+	if text == "" {
+		return guardrail.OneLine(id)
+	}
+	return guardrail.OneLine(text)
 }
 
 // DeleteEvidence deletes evidence item e, found with ResolveEvidence.
