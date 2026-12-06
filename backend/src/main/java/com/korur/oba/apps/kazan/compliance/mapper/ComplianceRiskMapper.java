@@ -79,8 +79,8 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "score", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "riskStrip")
@@ -119,8 +119,8 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "score", ignore = true)
     @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "riskStrip")
@@ -145,6 +145,10 @@ public interface ComplianceRiskMapper {
      * from the impact score, the same way the vulnerability register derives it.
      *
      * Step 3 - Resolve the editor:
+     * The editor's id is the risk's own {@link ComplianceRisk#getUpdatedById()}; its
+     * name comes from the {@link User} the caller resolved, for a whole page at once,
+     * through
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds}.
      * A deleted editor leaves the editor fields null instead of failing the read.
      *
      * Step 4 - Build the response:
@@ -156,6 +160,7 @@ public interface ComplianceRiskMapper {
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param risk               the risk
+     * @param updatedBy          the {@link User} behind the risk's updatedById, or null when there is none
      * @param level              the level of the risk's score
      * @param assets             the risk's assets with their criticality, by asset number
      * @param requirementLinks   the risk's requirement links, in framework and document order
@@ -163,12 +168,11 @@ public interface ComplianceRiskMapper {
      * @param vulnerabilityLinks the risk's links to live vulnerabilities, by vulnerability number
      * @return the response
      */
-    default ComplianceRiskResponse toResponse(ComplianceRisk risk, ComplianceRiskLevel level,
+    default ComplianceRiskResponse toResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
                                               List<ComplianceAssetSummaryResponse> assets,
                                               List<ComplianceRiskRequirementLinkProjection> requirementLinks,
                                               List<ComplianceRequirementControlLinkProjection> controlLinks,
                                               List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks) {
-        User updatedBy = risk.getUpdatedBy();
 
         // 1. Map the requirements
         List<ComplianceControlRequirementResponse> requirements = new ArrayList<>();
@@ -196,19 +200,14 @@ public interface ComplianceRiskMapper {
         }
 
         // 3. Resolve the editor
-        UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
 
-        // The detail shows who saved the risk last. The member can be deleted; the fields stay empty then.
-        if (updatedBy != null) {
-            updatedById = updatedBy.getId();
-
-            // A member without a profile has no name to show, so only the ID is filled.
-            if (updatedBy.getProfile() != null) {
-                updatedByFirstName = updatedBy.getProfile().getFirstName();
-                updatedByLastName = updatedBy.getProfile().getLastName();
-            }
+        // The detail shows who saved the risk last. A member without a profile, or one the caller did not find,
+        // has no name to show, so only the stored ID is filled.
+        if (updatedBy != null && updatedBy.getProfile() != null) {
+            updatedByFirstName = updatedBy.getProfile().getFirstName();
+            updatedByLastName = updatedBy.getProfile().getLastName();
         }
 
         // 4. Build the response
@@ -236,7 +235,7 @@ public interface ComplianceRiskMapper {
                 requirements,
                 deriveControls(requirementIds, controlLinks),
                 vulnerabilities,
-                updatedById,
+                risk.getUpdatedById(),
                 updatedByFirstName,
                 updatedByLastName,
                 risk.getCreatedAt(),

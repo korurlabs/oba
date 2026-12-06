@@ -233,7 +233,8 @@ class ComplianceRiskMapperUnitTest {
         assertThat(risk.getNumber()).isZero();
         assertThat(risk.getKey()).isNull();
         assertThat(risk.getScore()).isZero();
-        assertThat(risk.getCreatedBy()).isNull();
+        assertThat(risk.getCreatedById()).isNull();
+        assertThat(risk.getUpdatedById()).isNull();
         assertThat(risk.getAssets()).isEmpty();
         assertThat(risk.getAcceptanceJustification()).isEqualTo("small");
         assertThat(risk.getVersion()).isZero();
@@ -297,7 +298,7 @@ class ComplianceRiskMapperUnitTest {
         ComplianceRequirementControlLinkProjection otherLink = controlLink(otherRequirementId,
                 UUID.randomUUID(), "KCTL-02", "Backups", ComplianceControlOutcome.FAIL);
 
-        ComplianceRiskResponse response = riskMapper.toResponse(risk, ComplianceRiskLevel.HIGH, List.of(asset),
+        ComplianceRiskResponse response = riskMapper.toResponse(risk, null, ComplianceRiskLevel.HIGH, List.of(asset),
                 List.of(requirementLink(risk.getId(), requirementId)), List.of(controlLink, otherLink),
                 List.of(vulnerabilityLink(risk.getId(), vulnerabilityId)));
 
@@ -332,9 +333,10 @@ class ComplianceRiskMapperUnitTest {
         User editor = User.builder().id(UUID.randomUUID()).build();
         editor.getProfile().setFirstName("Ada");
         editor.getProfile().setLastName("Lovelace");
-        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).updatedBy(editor).version(5).build();
+        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).updatedById(editor.getId()).version(5)
+                .build();
 
-        ComplianceRiskResponse response = riskMapper.toResponse(risk, ComplianceRiskLevel.LOW, List.of(), List.of(),
+        ComplianceRiskResponse response = riskMapper.toResponse(risk, editor, ComplianceRiskLevel.LOW, List.of(), List.of(),
                 List.of(), List.of());
 
         assertThat(response.updatedById()).isEqualTo(editor.getId());

@@ -7,9 +7,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
@@ -30,7 +27,6 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.dojo.entity.BaseEntity;
-import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -51,6 +47,13 @@ import com.korur.oba.shrine.identity.entity.User;
  * it read, from {@link #getVersion()}, and the write is refused with 409 when the
  * stored version differs, so two admins who edit the same asset cannot overwrite
  * each other unseen.
+ *
+ * The members who created and last saved the asset are plain user ids, not
+ * relations, as in {@link com.korur.oba.apps.kalkan.page.entity.KalkanPage}: the asset
+ * domain never walks into the user domain, and a response that shows a name loads the
+ * users of a whole page in one call through
+ * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds}.
+ * The foreign keys stay in the database, which clears an id when its user is deleted.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -100,6 +103,16 @@ public class ComplianceAsset extends BaseEntity {
     @Column(name = "retirement_reason", length = ComplianceAssetConstant.RETIREMENT_REASON_MAX_LENGTH, nullable = true)
     private String retirementReason;
 
+    // Member who created the asset, as a plain user id; null once that user is deleted, which the foreign key's
+    // ON DELETE SET NULL does. The name for a response comes from the user domain's query service.
+    @Column(name = "created_by_id", nullable = true, updatable = false)
+    private UUID createdById;
+
+    // Member who last saved the asset, as a plain user id; null once that user is deleted. The detail shows this
+    // member's name, loaded through the user domain's query service.
+    @Column(name = "updated_by_id", nullable = true)
+    private UUID updatedById;
+
     // Optimistic locking counter, bumped by every write of the asset, so a client that edits an older version
     // is refused instead of overwriting a newer change.
     @Version
@@ -138,18 +151,4 @@ public class ComplianceAsset extends BaseEntity {
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "status", nullable = false)
     private ComplianceAssetStatus status = ComplianceAssetStatus.ACTIVE;
-
-    // -------------Relations-----------//
-
-    // Member who created the asset; null once that user is deleted. No cascade: user lifecycle is independent.
-    // Fetch EAGER, as for the other user references in kazan.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "created_by_id", nullable = true, updatable = false)
-    private User createdBy;
-
-    // Member who last saved the asset; null once that user is deleted. No cascade: user lifecycle is independent.
-    // Fetch EAGER, as for the other user references in kazan.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "updated_by_id", nullable = true)
-    private User updatedBy;
 }

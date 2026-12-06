@@ -12,7 +12,6 @@ import org.mapstruct.Named;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
@@ -65,12 +64,12 @@ public interface ComplianceEvidenceMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "collectedBy", ignore = true)
-    @Mapping(target = "pullRequest", ignore = true)
-    @Mapping(target = "ticket", ignore = true)
-    @Mapping(target = "backupRun", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "collectedById", ignore = true)
+    @Mapping(target = "pullRequestShareId", ignore = true)
+    @Mapping(target = "ticketId", ignore = true)
+    @Mapping(target = "backupRunId", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "evidenceStrip")
     @Mapping(target = "description", source = "description", qualifiedByName = "evidenceBlankToNull")
     ComplianceEvidence toEntity(ComplianceEvidenceRequest request);
@@ -98,12 +97,12 @@ public interface ComplianceEvidenceMapper {
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "number", ignore = true)
     @Mapping(target = "key", ignore = true)
-    @Mapping(target = "collectedBy", ignore = true)
-    @Mapping(target = "pullRequest", ignore = true)
-    @Mapping(target = "ticket", ignore = true)
-    @Mapping(target = "backupRun", ignore = true)
-    @Mapping(target = "createdBy", ignore = true)
-    @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "collectedById", ignore = true)
+    @Mapping(target = "pullRequestShareId", ignore = true)
+    @Mapping(target = "ticketId", ignore = true)
+    @Mapping(target = "backupRunId", ignore = true)
+    @Mapping(target = "createdById", ignore = true)
+    @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "evidenceStrip")
     @Mapping(target = "description", source = "description", qualifiedByName = "evidenceBlankToNull")
     void updateEntity(@MappingTarget ComplianceEvidence evidence, ComplianceEvidenceRequest request);
@@ -116,38 +115,25 @@ public interface ComplianceEvidenceMapper {
      * Bigger picture:
      * Exposes only the ID of the source, so the evidence register links to the pull
      * request, ticket or backup run without copying their data, and the controls come
-     * from the caller's link query instead of a lazy load per row.
+     * from the caller's link query instead of a lazy load per row. The user ids are
+     * the evidence's own {@link ComplianceEvidence#getCollectedById()} and
+     * {@link ComplianceEvidence#getUpdatedById()}; the caller resolves the users behind
+     * them, for a whole page at once, through
+     * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds},
+     * so a list never loads one user per row.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param evidence    the evidence
+     * @param collectedBy the {@link User} behind the evidence's collectedById, or null when there is none
+     * @param updatedBy   the {@link User} behind the evidence's updatedById, or null when there is none
      * @param controls    the organization's control links of the evidence, by control number
      * @return the response
      */
-    default ComplianceEvidenceResponse toResponse(ComplianceEvidence evidence,
+    default ComplianceEvidenceResponse toResponse(ComplianceEvidence evidence, User collectedBy, User updatedBy,
                                                   List<ComplianceControlLinkProjection> controls) {
-        User collectedBy = evidence.getCollectedBy();
-        User updatedBy = evidence.getUpdatedBy();
-        UUID pullRequestId = null;
-
-        // Only the type's own source is set; the other two stay null, so each is read only when present.
-        if (evidence.getPullRequest() != null) {
-            pullRequestId = evidence.getPullRequest().getId();
-        }
-
-        // Set only for TICKET evidence.
-        UUID ticketId = null;
-        if (evidence.getTicket() != null) {
-            ticketId = evidence.getTicket().getId();
-        }
-        UUID backupRunId = null;
-
-        // Set only for BACKUP_RUN evidence.
-        if (evidence.getBackupRun() != null) {
-            backupRunId = evidence.getBackupRun().getId();
-        }
         List<ComplianceRequirementControlResponse> controlResponses = new ArrayList<>();
 
         // Goal: an auditor sees which controls the evidence proves.
@@ -157,34 +143,24 @@ public interface ComplianceEvidenceMapper {
                     link.getControlName(), link.getOutcome()));
         }
 
-        UUID collectedById = null;
         String collectedByFirstName = null;
         String collectedByLastName = null;
 
-        // The detail shows who collected the evidence. The member can be deleted; the fields stay empty then.
-        if (collectedBy != null) {
-            collectedById = collectedBy.getId();
-
-            // A member without a profile has no name to show, so only the ID is filled.
-            if (collectedBy.getProfile() != null) {
-                collectedByFirstName = collectedBy.getProfile().getFirstName();
-                collectedByLastName = collectedBy.getProfile().getLastName();
-            }
+        // The detail shows who collected the evidence. A member without a profile, or one the caller did not find,
+        // has no name to show, so only the stored ID is filled.
+        if (collectedBy != null && collectedBy.getProfile() != null) {
+            collectedByFirstName = collectedBy.getProfile().getFirstName();
+            collectedByLastName = collectedBy.getProfile().getLastName();
         }
 
-        UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
 
-        // The detail shows who saved the evidence last. The member can be deleted; the fields stay empty then.
-        if (updatedBy != null) {
-            updatedById = updatedBy.getId();
-
-            // A member without a profile has no name to show, so only the ID is filled.
-            if (updatedBy.getProfile() != null) {
-                updatedByFirstName = updatedBy.getProfile().getFirstName();
-                updatedByLastName = updatedBy.getProfile().getLastName();
-            }
+        // The detail shows who saved the evidence last. A member without a profile, or one the caller did not find,
+        // has no name to show, so only the stored ID is filled.
+        if (updatedBy != null && updatedBy.getProfile() != null) {
+            updatedByFirstName = updatedBy.getProfile().getFirstName();
+            updatedByLastName = updatedBy.getProfile().getLastName();
         }
 
         return new ComplianceEvidenceResponse(
@@ -194,16 +170,16 @@ public interface ComplianceEvidenceMapper {
                 evidence.getTitle(),
                 evidence.getDescription(),
                 evidence.getType(),
-                pullRequestId,
-                ticketId,
-                backupRunId,
+                evidence.getPullRequestShareId(),
+                evidence.getTicketId(),
+                evidence.getBackupRunId(),
                 evidence.getCollectedAt(),
-                collectedById,
+                evidence.getCollectedById(),
                 collectedByFirstName,
                 collectedByLastName,
                 evidence.getValidUntil(),
                 controlResponses,
-                updatedById,
+                evidence.getUpdatedById(),
                 updatedByFirstName,
                 updatedByLastName,
                 evidence.getCreatedAt(),

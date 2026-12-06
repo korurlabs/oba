@@ -11,7 +11,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
-import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AccessLevel;
@@ -40,7 +39,6 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.dojo.entity.SoftDeleteBaseEntity;
-import com.korur.oba.shrine.identity.entity.User;
 
 /**
  * Purpose:
@@ -64,6 +62,13 @@ import com.korur.oba.shrine.identity.entity.User;
  * stored version differs, so two admins who edit the same risk cannot overwrite
  * each other unseen. A change of a link set bumps it too, since the risk owns the join
  * rows.
+ *
+ * The members who created and last saved the risk are plain user ids, not relations,
+ * as in {@link com.korur.oba.apps.kalkan.page.entity.KalkanPage}: the risk domain never
+ * walks into the user domain, and a response that shows a name loads the users of a
+ * whole page in one call through
+ * {@link com.korur.oba.shrine.identity.service.UserQueryService#getUserEntitiesByIds}.
+ * The foreign keys stay in the database, which clears an id when its user is deleted.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -140,6 +145,16 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     @Column(name = "approved_on", nullable = true)
     private LocalDate approvedOn;
 
+    // Member who created the risk, as a plain user id; null once that user is deleted, which the foreign key's
+    // ON DELETE SET NULL does. The name for a response comes from the user domain's query service.
+    @Column(name = "created_by_id", nullable = true, updatable = false)
+    private UUID createdById;
+
+    // Member who last saved the risk, as a plain user id; null once that user is deleted. The detail shows this
+    // member's name, loaded through the user domain's query service.
+    @Column(name = "updated_by_id", nullable = true)
+    private UUID updatedById;
+
     // Optimistic locking counter, bumped by every write of the risk or of its links, so a client that edits an
     // older version is refused instead of overwriting a newer change.
     @Version
@@ -173,16 +188,6 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     private ComplianceRiskApproval approval;
 
     // -------------Relations-----------//
-
-    // The member who created the risk; null once that user is deleted.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "created_by_id", nullable = true, updatable = false)
-    private User createdBy;
-
-    // The member who saved the risk last; null once that user is deleted.
-    @ManyToOne(fetch = FetchType.EAGER, optional = true)
-    @JoinColumn(name = "updated_by_id", nullable = true)
-    private User updatedBy;
 
     // Assets of the organization the risk is a scenario on, at least one; no cascade, links stay on delete.
     @Builder.Default

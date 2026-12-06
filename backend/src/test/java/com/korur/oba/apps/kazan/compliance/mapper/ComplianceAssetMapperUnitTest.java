@@ -213,8 +213,8 @@ class ComplianceAssetMapperUnitTest {
         assertThat(asset.getOrganizationId()).isNull();
         assertThat(asset.getNumber()).isZero();
         assertThat(asset.getKey()).isNull();
-        assertThat(asset.getCreatedBy()).isNull();
-        assertThat(asset.getUpdatedBy()).isNull();
+        assertThat(asset.getCreatedById()).isNull();
+        assertThat(asset.getUpdatedById()).isNull();
         assertThat(asset.getVersion()).isZero();
     }
 
@@ -262,13 +262,14 @@ class ComplianceAssetMapperUnitTest {
     void toResponse_links_carriesCriticalityRisksControlsEditorAndVersion() {
         UUID riskId = UUID.randomUUID();
         UUID controlId = UUID.randomUUID();
+        User editor = user("Ada", "Lovelace");
         ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).number(3).key("KAST-03").name("Oba")
                 .category(ComplianceAssetCategory.SOFTWARE).ownerRole("CTO")
                 .confidentiality(ComplianceAssetLevel.HIGH).integrity(ComplianceAssetLevel.HIGH)
                 .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
-                .updatedBy(user("Ada", "Lovelace")).version(4).build();
+                .updatedById(editor.getId()).version(4).build();
 
-        ComplianceAssetResponse response = assetMapper.toResponse(asset, ComplianceAssetLevel.HIGH,
+        ComplianceAssetResponse response = assetMapper.toResponse(asset, editor, ComplianceAssetLevel.HIGH,
                 List.of(assetMapper.toAssetRisk(riskLink(riskId, asset.getId()), ComplianceRiskLevel.CRITICAL)),
                 List.of(controlLink(asset.getId(), controlId)));
 
@@ -280,6 +281,7 @@ class ComplianceAssetMapperUnitTest {
         assertThat(response.controls()).hasSize(1);
         assertThat(response.controls().get(0).id()).isEqualTo(controlId);
         assertThat(response.controls().get(0).outcome()).isEqualTo(ComplianceControlOutcome.PASS);
+        assertThat(response.updatedById()).isEqualTo(editor.getId());
         assertThat(response.updatedByFirstName()).isEqualTo("Ada");
         assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
         assertThat(response.version()).isEqualTo(4);
@@ -302,7 +304,7 @@ class ComplianceAssetMapperUnitTest {
         ComplianceAsset asset = ComplianceAsset.builder().confidentiality(ComplianceAssetLevel.LOW)
                 .integrity(ComplianceAssetLevel.MEDIUM).availability(ComplianceAssetLevel.HIGH).build();
 
-        ComplianceAssetResponse response = assetMapper.toResponse(asset, ComplianceAssetLevel.MEDIUM, List.of(),
+        ComplianceAssetResponse response = assetMapper.toResponse(asset, null, ComplianceAssetLevel.MEDIUM, List.of(),
                 List.of());
 
         assertThat(response.criticality()).isEqualTo(ComplianceAssetLevel.MEDIUM);

@@ -19,7 +19,6 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceRespon
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
-import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -87,13 +86,13 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(evidence.getTitle()).isEqualTo("Restore test");
         assertThat(evidence.getDescription()).isNull();
         assertThat(evidence.getType()).isEqualTo(ComplianceEvidenceType.TICKET);
-        assertThat(evidence.getTicket()).isNull();
+        assertThat(evidence.getTicketId()).isNull();
         assertThat(evidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
         assertThat(evidence.getValidUntil()).isEqualTo(LocalDate.of(2027, 12, 1));
         assertThat(evidence.getOrganizationId()).isNull();
         assertThat(evidence.getNumber()).isZero();
         assertThat(evidence.getKey()).isNull();
-        assertThat(evidence.getCollectedBy()).isNull();
+        assertThat(evidence.getCollectedById()).isNull();
         assertThat(evidence.getControls()).isEmpty();
     }
 
@@ -113,21 +112,21 @@ class ComplianceEvidenceMapperUnitTest {
     @Test
     void toResponse_sourceUsersAndControls_mapsThemAll() {
         UUID controlId = UUID.randomUUID();
-        Ticket ticket = Ticket.builder().id(UUID.randomUUID()).build();
+        UUID ticketId = UUID.randomUUID();
         User collector = user("Grace", "Hopper");
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("KEVD-02")
-                .title("Restore test").type(ComplianceEvidenceType.TICKET).ticket(ticket)
-                .collectedAt(LocalDate.of(2026, 12, 1)).collectedBy(collector).build();
+                .title("Restore test").type(ComplianceEvidenceType.TICKET).ticketId(ticketId)
+                .collectedAt(LocalDate.of(2026, 12, 1)).collectedById(collector.getId()).build();
         ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
         when(link.getControlId()).thenReturn(controlId);
         when(link.getControlKey()).thenReturn("KCTL-04");
         when(link.getControlName()).thenReturn("Backups");
         when(link.getOutcome()).thenReturn(ComplianceControlOutcome.PASS);
 
-        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, List.of(link));
+        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, collector, null, List.of(link));
 
         assertThat(response.key()).isEqualTo("KEVD-02");
-        assertThat(response.ticketId()).isEqualTo(ticket.getId());
+        assertThat(response.ticketId()).isEqualTo(ticketId);
         assertThat(response.pullRequestId()).isNull();
         assertThat(response.backupRunId()).isNull();
         assertThat(response.collectedById()).isEqualTo(collector.getId());
@@ -156,7 +155,7 @@ class ComplianceEvidenceMapperUnitTest {
         User collector = user("Grace", "Hopper");
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("KEVD-02")
                 .title("Old").description("Old text").type(ComplianceEvidenceType.FILE)
-                .collectedAt(LocalDate.of(2026, 11, 1)).collectedBy(collector).build();
+                .collectedAt(LocalDate.of(2026, 11, 1)).collectedById(collector.getId()).build();
 
         evidenceMapper.updateEntity(evidence, new ComplianceEvidenceRequest(" New ", " ", ComplianceEvidenceType.FILE,
                 null, null, null, LocalDate.of(2026, 12, 1), null));
@@ -167,7 +166,7 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(evidence.getValidUntil()).isNull();
         assertThat(evidence.getNumber()).isEqualTo(2);
         assertThat(evidence.getKey()).isEqualTo("KEVD-02");
-        assertThat(evidence.getCollectedBy()).isSameAs(collector);
+        assertThat(evidence.getCollectedById()).isEqualTo(collector.getId());
     }
 
     /**
@@ -186,9 +185,9 @@ class ComplianceEvidenceMapperUnitTest {
     void toResponse_savedEditor_carriesTheEditorFields() {
         User editor = user("Ada", "Lovelace");
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
-                .updatedBy(editor).build();
+                .updatedById(editor.getId()).build();
 
-        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, List.of());
+        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, null, editor, List.of());
 
         assertThat(response.updatedById()).isEqualTo(editor.getId());
         assertThat(response.updatedByFirstName()).isEqualTo("Ada");
