@@ -95,8 +95,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     // A Statement of Applicability must justify every excluded requirement.
     VAL_COMPLIANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_067", "A requirement that does not apply needs a justification.", ExceptionCategory.VAL),
 
-    // Control links are replaced per framework, so a foreign requirement is refused.
-    VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK("KAZ_VAL_068", "Every requirement must belong to the framework named in the request.", ExceptionCategory.VAL),
+    // A control may link only requirements that exist, so an unknown requirement id is refused.
+    VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND("KAZ_VAL_068", "One or more requirements do not exist.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),

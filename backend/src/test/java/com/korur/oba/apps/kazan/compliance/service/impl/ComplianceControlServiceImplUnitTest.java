@@ -426,7 +426,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(control);
             UUID unknown = UUID.randomUUID();
             when(frameworkValidator.ensureRequirementsExist(Set.of(unknown), controlId, organizationId))
-                    .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK,
+                    .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND,
                             Map.of("requirementIds", List.of(unknown))));
 
             assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,

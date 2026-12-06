@@ -346,7 +346,7 @@ class ComplianceFrameworkValidatorUnitTest {
             assertThatThrownBy(() -> validator.ensureRequirementsExist(ids, controlId, organizationId))
                     .isInstanceOf(ValidationException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
-                            ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK.getCode())
+                            ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND.getCode())
                     .extracting("errorValues.requirementIds").isEqualTo(List.of(outside));
         }
     }

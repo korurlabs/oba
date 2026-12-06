@@ -206,7 +206,7 @@ public class ComplianceFrameworkValidator {
         // 3. Log and refuse, naming the unknown IDs
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
                 ComplianceFrameworkExceptionLogConstant.REQUIREMENTS_NOT_FOUND, unknown, controlId, organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK,
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND,
                 Map.of(ComplianceFrameworkConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(unknown)));
     }
 }
