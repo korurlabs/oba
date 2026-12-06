@@ -24,7 +24,8 @@ type ComplianceScoreTrendPoint struct {
 
 // ComplianceControl is one control behind the score (ComplianceControlResponse). Key, such as
 // KCTL-07, is handed out by the API on create and never changes. Description and Category are nil
-// when the control has none. Raw keeps the control as the API sent it, for the
+// when the control has none. Version goes up by one on every change of the control, its requirement
+// links included; every write of the control sends the version it was based on. Raw keeps the control as the API sent it, for the
 // --json result of a control picked from the list.
 type ComplianceControl struct {
 	ID          string          `json:"id"`
@@ -37,6 +38,7 @@ type ComplianceControl struct {
 	Category    *string         `json:"category"`
 	Outcome     string          `json:"outcome"`
 	Status      string          `json:"status"`
+	Version     int64           `json:"version"`
 	UpdatedAt   string          `json:"updatedAt"`
 	Raw         json.RawMessage `json:"-"`
 }
@@ -53,10 +55,9 @@ func (ct *ComplianceControl) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// ComplianceControlRequest is the body of POST /kazan/compliance/controls and of PUT
-// /kazan/compliance/controls/{id}. The PUT replaces every field: a nil Description or Category
-// clears it. A nil Outcome is TODO on create and keeps the stored outcome on change; a nil Status
-// is derived from the outcome.
+// ComplianceControlRequest is the body of POST /kazan/compliance/controls. A nil Outcome is TODO;
+// a nil Status is derived from the outcome. A new control has no version yet, so the body carries
+// none; the PUT of a change is built from the JSON the user gives.
 type ComplianceControlRequest struct {
 	Name        string  `json:"name"`
 	Description *string `json:"description,omitempty"`
@@ -68,13 +69,17 @@ type ComplianceControlRequest struct {
 }
 
 // ComplianceControlOutcomeRequest is the body of PUT /kazan/compliance/controls/{id}/outcome.
+// Version is the control version the outcome was recorded against.
 type ComplianceControlOutcomeRequest struct {
 	Outcome string `json:"outcome"`
+	Version int64  `json:"version"`
 }
 
 // ComplianceControlStatusRequest is the body of PUT /kazan/compliance/controls/{id}/status.
+// Version is the control version the status was set against.
 type ComplianceControlStatusRequest struct {
-	Status string `json:"status"`
+	Status  string `json:"status"`
+	Version int64  `json:"version"`
 }
 
 // ComplianceSettings is the compliance settings of the organization (ComplianceSettingResponse),

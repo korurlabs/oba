@@ -118,6 +118,7 @@ type ControlPlan struct {
 	Unchanged      []string `json:"unchanged"`
 	Unnamed        bool     `json:"unnamed"`
 	RequirementIDs []string `json:"-"`
+	Version        int64    `json:"-"`
 }
 
 // Changed reports whether the control's links differ from the file.
@@ -237,7 +238,7 @@ func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.C
 	order = append(order, unnamed...)
 
 	for i, ch := range order {
-		p := ControlPlan{ControlID: ch.ID, ControlKey: ch.Key, ControlName: ch.Name, Unnamed: i >= named,
+		p := ControlPlan{ControlID: ch.ID, ControlKey: ch.Key, ControlName: ch.Name, Version: ch.Version, Unnamed: i >= named,
 			Added: []string{}, Removed: []string{}, Unchanged: []string{}, RequirementIDs: []string{}}
 		// The requirements come in the API's order, so the codes and the ids sent keep it.
 		for _, r := range requirements {
@@ -364,7 +365,9 @@ func LoadMapping(c *client.Client, rows []MappingRow, frameworkKey string) (Mapp
 }
 
 // ApplyMapping sends one replace per changed control and returns how many were written; an
-// unchanged control is not sent, so a second run of the same file writes nothing.
+// unchanged control is not sent, so a second run of the same file writes nothing. Each replace
+// carries the control version of the control list the plan was made from, so a control changed
+// after that read is refused with the stale-version message and the run stops there.
 func ApplyMapping(c *client.Client, plan MappingPlan) (int, error) {
 	applied := 0
 	for _, p := range plan.Controls {
@@ -372,9 +375,12 @@ func ApplyMapping(c *client.Client, plan MappingPlan) (int, error) {
 			continue
 		}
 		_, err := c.SetComplianceControlRequirements(p.ControlID, client.ComplianceControlRequirementsRequest{
-			FrameworkKey: plan.FrameworkKey, RequirementIDs: p.RequirementIDs,
+			FrameworkKey: plan.FrameworkKey, RequirementIDs: p.RequirementIDs, Version: p.Version,
 		})
 		if err != nil {
+			if err = explainStale(err, p.ControlKey); isStale(err) {
+				return applied, err
+			}
 			return applied, fmt.Errorf("control %s: %w", guardrail.OneLine(p.ControlKey), err)
 		}
 		applied++

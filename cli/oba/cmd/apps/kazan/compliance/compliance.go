@@ -57,15 +57,6 @@ func confirm(cmd *cobra.Command, question string) (bool, error) {
 	return terminal.Confirm(bufio.NewReader(src), src, cmd.OutOrStdout(), question)
 }
 
-// changed returns the flag's value when the flag was given, else nil, so that an empty value
-// given on purpose is still sent.
-func changed(cmd *cobra.Command, name, value string) *string {
-	if !cmd.Flags().Changed(name) {
-		return nil
-	}
-	return &value
-}
-
 // changedInt returns the number flag's value when the flag was given, else nil.
 func changedInt(cmd *cobra.Command, name string, value int) *int {
 	if !cmd.Flags().Changed(name) {

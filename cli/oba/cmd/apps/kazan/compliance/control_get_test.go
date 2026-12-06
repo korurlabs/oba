@@ -15,7 +15,7 @@ func TestControlGetByMultiWordName(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Name:        MFA enforced\n", "ID:          " + idMFA + "\n", "Category:    IDENTITY\n",
-		"Weight:      10\n", "Outcome:     PASS\n", "Expected:    Every account signs in with MFA\n", "Description: Why\n"} {
+		"Weight:      10\n", "Outcome:     PASS\n", "Expected:    Every account signs in with MFA\n", "Version:     3\n", "Description: Why\n"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("out misses %q:\n%s", want, out)
 		}
@@ -29,6 +29,7 @@ func TestControlGetJSONIsTheRawItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(strings.TrimSpace(out), "{") || !strings.Contains(out, `"description": null`) ||
+		!strings.Contains(out, `"version": 7`) ||
 		strings.Contains(out, "MFA enforced") {
 		t.Errorf("out = %s", out)
 	}

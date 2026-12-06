@@ -110,10 +110,12 @@ type ComplianceRequirementQuery struct {
 }
 
 // ComplianceControlRequirementsRequest is the body of PUT /kazan/compliance/controls/{id}/requirements:
-// the control's links to requirements of FrameworkKey become exactly RequirementIDs.
+// the control's links to requirements of FrameworkKey become exactly RequirementIDs. Version is the
+// control version the replace is based on; the answer carries no new version.
 type ComplianceControlRequirementsRequest struct {
 	FrameworkKey   string   `json:"frameworkKey"`
 	RequirementIDs []string `json:"requirementIds"`
+	Version        int64    `json:"version"`
 }
 
 // ListComplianceFrameworks reads the frameworks that match q, each with the organization's readiness.

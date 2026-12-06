@@ -60,7 +60,7 @@ func TestMappingImportAppliesChangedControlsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if body := api.Request(put).Body; body != `{"frameworkKey":"ISO27001:2022","requirementIds":["`+idA516+`"]}` {
+	if body := api.Request(put).Body; body != `{"frameworkKey":"ISO27001:2022","requirementIds":["`+idA516+`"],"version":3}` {
 		t.Errorf("body = %s", body)
 	}
 	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + requirementsURL, "GET " + controlsURL, put}) {
@@ -118,7 +118,7 @@ func TestMappingImportPlansRemovalForControlsNotInTheFile(t *testing.T) {
 	if _, err := runJSON(t, "kazan", "compliance", "mapping", "import", writeCSV(t, csv), "--yes"); err != nil {
 		t.Fatal(err)
 	}
-	if body := api.Request(put).Body; body != `{"frameworkKey":"ISO27001:2022","requirementIds":[]}` {
+	if body := api.Request(put).Body; body != `{"frameworkKey":"ISO27001:2022","requirementIds":[],"version":7}` {
 		t.Errorf("body = %s", body)
 	}
 	if calls := api.Calls(); !reflect.DeepEqual(calls[len(calls)-2:], []string{mfaPut, put}) {
@@ -214,5 +214,14 @@ func TestMappingImportNeverClearsASkippedControl(t *testing.T) {
 	}
 	if !strings.Contains(out, `"skippedControls": 1`) || !strings.Contains(out, `"controlKey": "KCTL-02"`) {
 		t.Errorf("json:\n%s", out)
+	}
+}
+
+func TestMappingImportStaleVersionStopsWithReloadHint(t *testing.T) {
+	api, put := mappingAPI(t)
+	api.Respond(put, http.StatusConflict, staleJSON)
+	_, _, err := runCLI(t, "", "kazan", "compliance", "mapping", "import", writeCSV(t, mappingCSV), "--yes")
+	if err == nil || !strings.HasPrefix(err.Error(), staleMessage+" (0 control(s) were written before the failure)") {
+		t.Errorf("err = %v", err)
 	}
 }

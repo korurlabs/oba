@@ -1,6 +1,7 @@
 package client
 
 import (
+	"encoding/json"
 	"net/url"
 	"strconv"
 )
@@ -43,6 +44,10 @@ func (c *Client) GetComplianceScoreTrend(days int) ([]ComplianceScoreTrendPoint,
 // CodeComplianceControlNotFound is the API's code for a control that is missing or of another
 // organization.
 const CodeComplianceControlNotFound = "KAZ_NOT_020"
+
+// CodeComplianceControlStale is the API's code for a control write based on another version than
+// the stored one; its errorValues carry the control id and the stored version. Nothing was written.
+const CodeComplianceControlStale = "KAZ_STA_031"
 
 // ComplianceControlQuery is the query of the control list (ComplianceControlQueryRequest); an empty
 // field is not sent. Status is a status name; Search matches the key or the name, partial and case
@@ -102,28 +107,30 @@ func (c *Client) CreateComplianceControl(req ComplianceControlRequest) (Complian
 	return parseData[ComplianceControl](body, "the created control")
 }
 
-// UpdateComplianceControl replaces every field of control id with req and returns it.
-func (c *Client) UpdateComplianceControl(id string, req ComplianceControlRequest) (ComplianceControl, error) {
-	body, err := c.Put(complianceControlPath(id), req)
+// UpdateComplianceControl replaces every field of control id with body, which carries the version
+// the change is based on, and returns the control with its new version.
+func (c *Client) UpdateComplianceControl(id string, body map[string]json.RawMessage) (ComplianceControl, error) {
+	resp, err := c.Put(complianceControlPath(id), body)
 	if err != nil {
 		return ComplianceControl{}, err
 	}
-	return parseData[ComplianceControl](body, "the updated control")
+	return parseData[ComplianceControl](resp, "the updated control")
 }
 
-// SetComplianceControlOutcome records the outcome of control id and returns it with the status
-// the API derived from that outcome.
-func (c *Client) SetComplianceControlOutcome(id, outcome string) (ComplianceControl, error) {
-	body, err := c.Put(complianceControlPath(id)+"/outcome", ComplianceControlOutcomeRequest{Outcome: outcome})
+// SetComplianceControlOutcome records the outcome of control id against version and returns it with
+// the status the API derived from that outcome.
+func (c *Client) SetComplianceControlOutcome(id, outcome string, version int64) (ComplianceControl, error) {
+	body, err := c.Put(complianceControlPath(id)+"/outcome", ComplianceControlOutcomeRequest{Outcome: outcome, Version: version})
 	if err != nil {
 		return ComplianceControl{}, err
 	}
 	return parseData[ComplianceControl](body, "control "+id)
 }
 
-// SetComplianceControlStatus sets the status of control id, and nothing else, and returns it.
-func (c *Client) SetComplianceControlStatus(id, status string) (ComplianceControl, error) {
-	body, err := c.Put(complianceControlPath(id)+"/status", ComplianceControlStatusRequest{Status: status})
+// SetComplianceControlStatus sets the status of control id against version, and nothing else, and
+// returns it.
+func (c *Client) SetComplianceControlStatus(id, status string, version int64) (ComplianceControl, error) {
+	body, err := c.Put(complianceControlPath(id)+"/status", ComplianceControlStatusRequest{Status: status, Version: version})
 	if err != nil {
 		return ComplianceControl{}, err
 	}
