@@ -1883,12 +1883,13 @@
     },
     "register": {
       "loadError": "Deze lijst kon niet worden geladen.",
-      "notAvailable": "Dit register is nog niet beschikbaar op de server. Probeer het opnieuw zodra het is ingeschakeld."
+      "notAvailable": "Dit register is nog niet beschikbaar op de server. Probeer het opnieuw zodra het is ingeschakeld.",
+      "pickerError": "De opties konden niet worden geladen."
     },
     "assets": {
       "title": "Assets",
       "subtitle": "Wat we beschermen.",
-      "back": "Terug naar Compliance",
+      "back": "Terug naar Veld",
       "empty": "Nog geen assets",
       "emptyDescription": "Voeg de informatie, software en diensten toe die de organisatie beschermt.",
       "emptyFiltered": "Geen assets voor deze filters",
@@ -1928,7 +1929,6 @@
         "criticality": "Kriticiteit",
         "criticalityHint": "De mediaan van de drie niveaus.",
         "description": "Beschrijving",
-        "markdownHint": "Markdown wordt ondersteund.",
         "status": "Status",
         "retirementReason": "Reden van uitfasering"
       },
@@ -1978,7 +1978,7 @@
     "risks": {
       "title": "Risico's",
       "subtitle": "Wat er mis kan gaan.",
-      "back": "Terug naar Compliance",
+      "back": "Terug naar Veld",
       "empty": "Nog geen risico's",
       "emptyDescription": "Voeg een risico toe als scenario op een of meer assets.",
       "emptyFiltered": "Geen risico's voor deze filters",
@@ -2026,7 +2026,6 @@
         "assetsHint": "Elk risico is een scenario op minstens één asset.",
         "assetsPlaceholder": "Kies assets",
         "description": "Beschrijving",
-        "markdownHint": "Markdown wordt ondersteund.",
         "likelihood": "Kans (1–5)",
         "impact": "Impact (1–5)",
         "score": "Score",
@@ -2109,13 +2108,14 @@
         "updated": "Risico opgeslagen",
         "deleted": "Risico verwijderd",
         "saveError": "Het risico kon niet worden opgeslagen.",
-        "deleteError": "Het risico kon niet worden verwijderd."
+        "deleteError": "Het risico kon niet worden verwijderd.",
+        "linksFailed": "{key} is opgeslagen, maar de koppelingen met eisen niet. Sla opnieuw op om het nog eens te proberen."
       }
     },
     "evidence": {
       "title": "Bewijs",
       "subtitle": "Bewijs dat het werkt.",
-      "back": "Terug naar Compliance",
+      "back": "Terug naar Veld",
       "empty": "Nog geen bewijs",
       "emptyDescription": "Voeg een pull request, ticket, back-uprun of bestand toe dat bewijst dat een maatregel werkt.",
       "emptyFiltered": "Geen bewijs voor deze filters",
@@ -2188,7 +2188,9 @@
         "updated": "Bewijs opgeslagen",
         "deleted": "Bewijs verwijderd",
         "saveError": "Het bewijs kon niet worden opgeslagen.",
-        "deleteError": "Het bewijs kon niet worden verwijderd."
+        "deleteError": "Het bewijs kon niet worden verwijderd.",
+        "filesFailed": "{key} is opgeslagen, maar de bestanden zijn niet geüpload. Voeg ze opnieuw toe en sla op.",
+        "filesFailedHint": "Het uploaden is mislukt. Het bewijs blijft bewaard; alleen de bestanden ontbreken."
       }
     }
   },

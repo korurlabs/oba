@@ -1,3 +1,4 @@
+import { SEVERITY_CHIP_CLASSES } from "@/features/vulnerabilities/lib/vulnerability-severity";
 import { CIA_LEVELS, RISK_RATINGS, RiskLevel, type CiaLevel, type Risk } from "../schemas";
 
 /*
@@ -24,34 +25,38 @@ export function assetCriticality(
   integrity: CiaLevel,
   availability: CiaLevel
 ): CiaLevel {
-  const ranks = [confidentiality, integrity, availability]
-    .map((level) => CIA_LEVELS.indexOf(level))
-    .sort((a, b) => a - b);
-  return CIA_LEVELS[ranks[1]!]!;
+  const [, median] = [confidentiality, integrity, availability].sort(
+    (a, b) => CIA_LEVELS.indexOf(a) - CIA_LEVELS.indexOf(b)
+  );
+  return median ?? integrity;
 }
 
 /**
- * Chip inks per risk level, on the same scale as the vulnerability severities:
- * red for critical, orange for high, amber for medium, green for low. The
- * chip always spells the label, so the colour only ranks it.
+ * Chip inks per risk level: the vulnerability severity inks, so "High" has
+ * one colour across the product: red for critical and high, amber for
+ * medium, green for low. The chip always spells the label, so the colour
+ * only ranks it.
  */
 export const RISK_LEVEL_CHIP_CLASSES: Record<RiskLevel, string> = {
-  [RiskLevel.CRITICAL]:
-    "border-red-600/60 bg-red-600/10 text-red-700 dark:text-red-400 font-semibold",
-  [RiskLevel.HIGH]: "border-orange-600/50 text-orange-700 dark:text-orange-400",
-  [RiskLevel.MEDIUM]: "border-amber-600/50 text-amber-700 dark:text-amber-400",
-  [RiskLevel.LOW]: "border-green-600/40 text-green-700 dark:text-green-400",
+  [RiskLevel.CRITICAL]: SEVERITY_CHIP_CLASSES.CRITICAL,
+  [RiskLevel.HIGH]: SEVERITY_CHIP_CLASSES.HIGH,
+  [RiskLevel.MEDIUM]: SEVERITY_CHIP_CLASSES.MEDIUM,
+  [RiskLevel.LOW]: SEVERITY_CHIP_CLASSES.LOW,
 };
 
-/** Fill of a heat map cell per level; an empty cell keeps a lighter tint of its band. */
+/**
+ * Fill of a heat map cell per level, on the same scale as the chips: high
+ * and critical are both red, critical the deeper fill, so the two bands stay
+ * apart on the map. An empty cell keeps a light tint of its band.
+ */
 export const RISK_LEVEL_CELL_CLASSES: Record<RiskLevel, { filled: string; empty: string }> = {
   [RiskLevel.CRITICAL]: {
     filled: "bg-red-600/80 text-white",
     empty: "bg-red-600/10 text-red-700/60 dark:text-red-400/60",
   },
   [RiskLevel.HIGH]: {
-    filled: "bg-orange-500/80 text-white",
-    empty: "bg-orange-500/10 text-orange-700/60 dark:text-orange-400/60",
+    filled: "bg-red-500/55 text-white",
+    empty: "bg-red-500/5 text-red-700/50 dark:text-red-400/50",
   },
   [RiskLevel.MEDIUM]: {
     filled: "bg-amber-400/80 text-amber-950",
@@ -71,32 +76,35 @@ export interface HeatMapCell {
   count: number;
 }
 
+/** One row of the heat map: the cells of one likelihood, impact 1 first. */
+export interface HeatMapRow {
+  likelihood: number;
+  cells: HeatMapCell[];
+}
+
 /**
  * The 5 × 5 heat map of `risks`: one row per likelihood, 5 first, so
  * likelihood reads upward; in each row one cell per impact, 1 first, so
  * impact reads across. Each cell counts the risks rated exactly there; a
  * rating outside 1–5 is not counted.
  */
-export function buildRiskHeatMap(risks: readonly Pick<Risk, "likelihood" | "impact">[]) {
+export function buildRiskHeatMap(
+  risks: readonly Pick<Risk, "likelihood" | "impact">[]
+): HeatMapRow[] {
   const counts = new Map<string, number>();
   for (const risk of risks) {
     const cellKey = `${risk.likelihood}x${risk.impact}`;
     counts.set(cellKey, (counts.get(cellKey) ?? 0) + 1);
   }
-  const rows: HeatMapCell[][] = [];
-  for (const likelihood of [...RISK_RATINGS].reverse()) {
-    const row: HeatMapCell[] = [];
-    for (const impact of RISK_RATINGS) {
-      row.push({
-        likelihood,
-        impact,
-        level: riskLevelFromScore(likelihood * impact),
-        count: counts.get(`${likelihood}x${impact}`) ?? 0,
-      });
-    }
-    rows.push(row);
-  }
-  return rows;
+  return [...RISK_RATINGS].reverse().map((likelihood) => ({
+    likelihood,
+    cells: RISK_RATINGS.map((impact) => ({
+      likelihood,
+      impact,
+      level: riskLevelFromScore(likelihood * impact),
+      count: counts.get(`${likelihood}x${impact}`) ?? 0,
+    })),
+  }));
 }
 
 /**

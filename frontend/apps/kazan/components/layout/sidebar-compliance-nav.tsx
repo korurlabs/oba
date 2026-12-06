@@ -84,8 +84,8 @@ export function isComplianceChildActive(pathname: string, href: string): boolean
 
 /**
  * The "Compliance" group: a row that folds open and shut, with Field,
- * Assets, Risks, Requirements, Controls and Evidence under it, built from the menu primitives as the
- * Chats row is. It starts open on a compliance route and closed elsewhere;
+ * Assets, Risks, Requirements, Controls and Evidence under it, built from
+ * the menu primitives as the Chats row is. It starts open on a compliance route and closed elsewhere;
  * once the reader folds it, that choice holds for the visit. The active
  * child is highlighted, and so is the row while it is folded over the
  * active page. The collapsed rail hides the children, so there the row is a

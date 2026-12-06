@@ -3,14 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { evidenceErrorKey } from "../lib/register-errors";
 import {
   ATTACHMENT_KEYS,
   StorageEntityType,
   uploadAttachments,
 } from "@oba/shared/features/attachments";
 import { createEvidence, deleteEvidence, listEvidence, updateEvidence } from "../api";
-import type { EvidenceListParams, EvidenceRequest } from "../schemas";
+import { evidenceErrorKey } from "../lib/register-errors";
+import type { Evidence, EvidenceListParams, EvidenceRequest } from "../schemas";
 import { EVIDENCE_KEYS } from "./query-keys";
 
 export { EVIDENCE_KEYS };
@@ -23,66 +23,98 @@ export function useEvidenceList(params: EvidenceListParams) {
   });
 }
 
-interface SaveEvidenceVariables {
-  /** The evidence to update; absent on create. */
-  evidenceId?: string;
-  data: EvidenceRequest;
-  /** Files picked before a file evidence existed, uploaded once it is created. */
-  stagedFiles: File[];
-}
-
-/**
- * The toast text of a failed evidence write: a known refusal in the app's
- * words, else the server's message, else the fallback.
+/*
+ * Known refusals are named in the app's words; anything else falls back to
+ * the server's message.
+ *
+ * A new file evidence is saved in two steps: the evidence, then the files
+ * picked before it existed. When the evidence is created and the upload
+ * fails, it exists: the result carries it with the upload error, the toast
+ * says that only the files failed, and the dialog switches to editing that
+ * evidence, where files upload straight to it, so a retry never creates a
+ * second one.
  */
-function useEvidenceErrorMessage() {
+
+function useEvidenceErrorToast() {
   const t = useTranslations("compliance.evidence");
   return (error: Error, fallbackKey: "toast.saveError" | "toast.deleteError") => {
     const key = evidenceErrorKey(error);
-    return key ? t(`errors.${key}`) : error.message || t(fallbackKey);
+    toast.error(key ? t(`errors.${key}`) : error.message || t(fallbackKey));
   };
 }
 
-/**
- * Creates or updates an evidence item. A new file evidence uploads its staged
- * files right after the create, so the user sees one save. A failure is
- * reported with the server's own message.
- */
-export function useSaveEvidence() {
+/** A created evidence item, and the error of its file upload when only that failed. */
+export interface CreatedEvidence {
+  evidence: Evidence;
+  uploadError: Error | null;
+}
+
+interface CreateEvidenceVariables {
+  data: EvidenceRequest;
+  /** Files picked before the evidence existed, uploaded once it is created. */
+  stagedFiles: File[];
+}
+
+export function useCreateEvidence() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.evidence");
-  const errorMessage = useEvidenceErrorMessage();
+  const showError = useEvidenceErrorToast();
 
   return useMutation({
-    mutationFn: async ({ evidenceId, data, stagedFiles }: SaveEvidenceVariables) => {
-      const saved = evidenceId
-        ? await updateEvidence(evidenceId, data)
-        : await createEvidence(data);
-      const savedId = saved.data?.id;
-      if (savedId && stagedFiles.length > 0) {
-        await uploadAttachments(StorageEntityType.EVIDENCE, savedId, stagedFiles);
-        void queryClient.invalidateQueries({
-          queryKey: ATTACHMENT_KEYS.list(StorageEntityType.EVIDENCE, savedId),
-        });
+    mutationFn: async ({
+      data,
+      stagedFiles,
+    }: CreateEvidenceVariables): Promise<CreatedEvidence> => {
+      const evidence = (await createEvidence(data)).data;
+      if (!evidence) throw new Error(t("toast.saveError"));
+      if (stagedFiles.length === 0) return { evidence, uploadError: null };
+      try {
+        await uploadAttachments(StorageEntityType.EVIDENCE, evidence.id, stagedFiles);
+        return { evidence, uploadError: null };
+      } catch (error) {
+        return {
+          evidence,
+          uploadError: error instanceof Error ? error : new Error(String(error)),
+        };
       }
-      return saved;
     },
-    onSuccess: (_data, { evidenceId }) => {
-      toast.success(evidenceId ? t("toast.updated") : t("toast.created"));
+    onSuccess: ({ evidence, uploadError }) => {
+      if (uploadError) {
+        toast.warning(t("toast.filesFailed", { key: evidence.key }), {
+          description: uploadError.message || t("toast.filesFailedHint"),
+        });
+      } else {
+        toast.success(t("toast.created"));
+      }
+      void queryClient.invalidateQueries({
+        queryKey: ATTACHMENT_KEYS.list(StorageEntityType.EVIDENCE, evidence.id),
+      });
       return queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
     },
-    onError: (error: Error) => {
-      toast.error(errorMessage(error, "toast.saveError"));
-      // A create may have gone through before the upload failed.
-      void queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
+    onError: (error: Error) => showError(error, "toast.saveError"),
+  });
+}
+
+export function useUpdateEvidence() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("compliance.evidence");
+  const showError = useEvidenceErrorToast();
+
+  return useMutation({
+    mutationFn: ({ evidenceId, data }: { evidenceId: string; data: EvidenceRequest }) =>
+      updateEvidence(evidenceId, data),
+    onSuccess: () => {
+      toast.success(t("toast.updated"));
+      return queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
     },
+    onError: (error: Error) => showError(error, "toast.saveError"),
   });
 }
 
 export function useDeleteEvidence() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.evidence");
-  const errorMessage = useEvidenceErrorMessage();
+  const showError = useEvidenceErrorToast();
 
   return useMutation({
     mutationFn: (evidenceId: string) => deleteEvidence(evidenceId),
@@ -90,6 +122,6 @@ export function useDeleteEvidence() {
       toast.success(t("toast.deleted"));
       return queryClient.invalidateQueries({ queryKey: EVIDENCE_KEYS.all });
     },
-    onError: (error: Error) => toast.error(errorMessage(error, "toast.deleteError")),
+    onError: (error: Error) => showError(error, "toast.deleteError"),
   });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
 import {
@@ -15,51 +15,35 @@ import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SEVERITY_CHIP_CLASSES } from "@/features/vulnerabilities/lib/vulnerability-severity";
-import {
-  VulnerabilitySeveritySchema,
-  VulnerabilityStatusSchema,
+import type {
+  VulnerabilitySeverity,
+  VulnerabilityStatus,
 } from "@/features/vulnerabilities/schemas";
-import { COMPLIANCE_ROUTES, controlSearchHref } from "../lib/compliance-routes";
-import { ControlOutcomeSchema, type Risk } from "../schemas";
-import { DetailRow } from "./asset-detail-sheet";
+import {
+  assetDetailHref,
+  controlSearchHref,
+  vulnerabilitySearchHref,
+} from "../lib/compliance-routes";
+import type { Risk } from "../schemas";
+import { DetailRow } from "./detail-row";
 import { ControlOutcomeChip } from "./control-outcome-chip";
 import { CriticalityChip, RiskLevelChip } from "./register-chips";
 
-/** The asset list with one asset's panel open. */
-function assetDetailHref(assetId: string): string {
-  return `${COMPLIANCE_ROUTES.assets}?selected=${encodeURIComponent(assetId)}`;
-}
-
-/** The vulnerability list narrowed to one vulnerability by its key. */
-function vulnerabilitySearchHref(key: string): string {
-  return `/vulnerabilities?search=${encodeURIComponent(key)}`;
-}
-
-/** A derived control's outcome; a value this app does not know is shown as sent. */
-function OutcomeChip({ outcome }: { outcome: string }) {
-  const parsed = ControlOutcomeSchema.safeParse(outcome);
-  if (parsed.success) return <ControlOutcomeChip outcome={parsed.data} />;
-  return <span className="kazan-grid-chip">{outcome}</span>;
-}
-
 /** A linked vulnerability's severity chip and status, in the vulnerability page's words. */
-function VulnerabilityStateChips({ severity, status }: { severity: string; status: string }) {
+function VulnerabilityStateChips({
+  severity,
+  status,
+}: {
+  severity: VulnerabilitySeverity;
+  status: VulnerabilityStatus;
+}) {
   const t = useTranslations("vulnerabilities");
-  const parsedSeverity = VulnerabilitySeveritySchema.safeParse(severity);
-  const parsedStatus = VulnerabilityStatusSchema.safeParse(status);
   return (
     <span className="flex items-center gap-2">
-      <span
-        className={cn(
-          "kazan-grid-chip",
-          parsedSeverity.success && SEVERITY_CHIP_CLASSES[parsedSeverity.data]
-        )}
-      >
-        {parsedSeverity.success ? t(`severities.${parsedSeverity.data}`) : severity}
+      <span className={cn("kazan-grid-chip", SEVERITY_CHIP_CLASSES[severity])}>
+        {t(`severities.${severity}`)}
       </span>
-      <span className="text-muted-foreground text-xs">
-        {parsedStatus.success ? t(`statuses.${parsedStatus.data}`) : status}
-      </span>
+      <span className="text-muted-foreground text-xs">{t(`statuses.${status}`)}</span>
     </span>
   );
 }
@@ -99,7 +83,7 @@ interface RiskDetailSheetProps {
  * make it more likely.
  */
 export function RiskDetailSheet({
-  risk,
+  risk: current,
   open,
   canManage,
   onOpenChange,
@@ -107,6 +91,9 @@ export function RiskDetailSheet({
 }: RiskDetailSheetProps) {
   const t = useTranslations("compliance.risks");
   const locale = useLocale();
+  // The panel keeps showing the last risk while it slides closed.
+  const [risk, setRisk] = useState(current);
+  if (current && current !== risk) setRisk(current);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -234,7 +221,7 @@ export function RiskDetailSheet({
                         {control.key}
                       </Link>
                       <span className="min-w-0 flex-1 truncate text-sm">{control.name}</span>
-                      <OutcomeChip outcome={control.outcome} />
+                      <ControlOutcomeChip outcome={control.outcome} />
                     </li>
                   ))}
                 </ul>

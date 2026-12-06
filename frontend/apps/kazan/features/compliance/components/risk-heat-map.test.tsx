@@ -27,7 +27,8 @@ describe("RiskHeatMap", () => {
       { likelihood: 3, impact: 5 },
       { likelihood: 4, impact: 4 },
     ]);
-    expect(html.match(/role="gridcell"/g)).toHaveLength(25);
+    expect(html.match(/<button/g)).toHaveLength(25);
+    expect(html).toContain('role="group"');
     expect(html).toContain("Likelihood 3, impact 5: 2 risks, High");
     expect(html).toContain("Likelihood 4, impact 4: 1 risk, Critical");
     expect(html).toContain("Likelihood 1, impact 1: no risks, Low");
@@ -35,7 +36,8 @@ describe("RiskHeatMap", () => {
 
   test("marks the chosen cell", () => {
     const html = markup([{ likelihood: 2, impact: 4 }], { likelihood: 2, impact: 4 });
-    expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
-    expect(html).toMatch(/aria-selected="true"[^>]*aria-label="Likelihood 2, impact 4/);
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(24);
+    expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="Likelihood 2, impact 4/);
   });
 });

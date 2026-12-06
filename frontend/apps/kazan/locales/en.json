@@ -1883,12 +1883,13 @@
     },
     "register": {
       "loadError": "Could not load this list.",
-      "notAvailable": "This register is not available on the server yet. Try again once it is enabled."
+      "notAvailable": "This register is not available on the server yet. Try again once it is enabled.",
+      "pickerError": "The options could not be loaded."
     },
     "assets": {
       "title": "Assets",
       "subtitle": "What we protect.",
-      "back": "Back to Compliance",
+      "back": "Back to Field",
       "empty": "No assets yet",
       "emptyDescription": "Add the information, software and services the organization protects.",
       "emptyFiltered": "No assets match these filters",
@@ -1928,7 +1929,6 @@
         "criticality": "Criticality",
         "criticalityHint": "The median of the three levels.",
         "description": "Description",
-        "markdownHint": "Markdown is supported.",
         "status": "Status",
         "retirementReason": "Reason for retirement"
       },
@@ -1978,7 +1978,7 @@
     "risks": {
       "title": "Risks",
       "subtitle": "What can go wrong with it.",
-      "back": "Back to Compliance",
+      "back": "Back to Field",
       "empty": "No risks yet",
       "emptyDescription": "Add a risk as a scenario on one or more assets.",
       "emptyFiltered": "No risks match these filters",
@@ -2026,7 +2026,6 @@
         "assetsHint": "Every risk is a scenario on at least one asset.",
         "assetsPlaceholder": "Choose assets",
         "description": "Description",
-        "markdownHint": "Markdown is supported.",
         "likelihood": "Likelihood (1–5)",
         "impact": "Impact (1–5)",
         "score": "Score",
@@ -2109,13 +2108,14 @@
         "updated": "Risk saved",
         "deleted": "Risk deleted",
         "saveError": "Could not save the risk.",
-        "deleteError": "Could not delete the risk."
+        "deleteError": "Could not delete the risk.",
+        "linksFailed": "{key} is saved, but its requirement links were not. Save again to retry them."
       }
     },
     "evidence": {
       "title": "Evidence",
       "subtitle": "Proof that it works.",
-      "back": "Back to Compliance",
+      "back": "Back to Field",
       "empty": "No evidence yet",
       "emptyDescription": "Add a pull request, ticket, backup run or file that proves a control works.",
       "emptyFiltered": "No evidence matches these filters",
@@ -2188,7 +2188,9 @@
         "updated": "Evidence saved",
         "deleted": "Evidence deleted",
         "saveError": "Could not save the evidence.",
-        "deleteError": "Could not delete the evidence."
+        "deleteError": "Could not delete the evidence.",
+        "filesFailed": "{key} is saved, but its files were not uploaded. Add them again and save.",
+        "filesFailedHint": "The upload failed. The evidence is kept; only the files are missing."
       }
     }
   },

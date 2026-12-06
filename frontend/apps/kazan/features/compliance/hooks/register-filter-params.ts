@@ -9,6 +9,7 @@ import {
   RISK_SORT_BY,
   RISK_STATUSES,
   RISK_TREATMENTS,
+  SortDirectionSchema,
   type AssetCategory,
   type AssetListParams,
   type AssetSortBy,
@@ -32,7 +33,7 @@ import {
  */
 
 const sortDirection = (fallback: SortDirection) =>
-  parseAsStringEnum<SortDirection>(["asc", "desc"]).withDefault(fallback);
+  parseAsStringEnum<SortDirection>([...SortDirectionSchema.options]).withDefault(fallback);
 
 export const assetFilterParams = {
   search: parseAsString,

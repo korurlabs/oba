@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { FormProvider, useForm, useWatch, type Control as FormControlType } from "react-hook-form";
+import { useMemo, useState } from "react";
+import { FormProvider, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import {
@@ -23,7 +23,7 @@ import {
 } from "@oba/shared/features/form";
 import { useVulnerabilities } from "@/features/vulnerabilities/hooks/use-vulnerabilities";
 import { useAllAssets } from "../hooks/use-assets";
-import { useSaveRisk } from "../hooks/use-risks";
+import { useCreateRisk, useUpdateRisk, type SavedRisk } from "../hooks/use-risks";
 import { useRequirements } from "../hooks/use-statement-of-applicability";
 import { riskLevelFromScore } from "../lib/risk-register";
 import { riskFormDefaults, riskFormToRequest, sameIds } from "../lib/register-forms";
@@ -35,19 +35,24 @@ import {
   RISK_JUSTIFICATION_MAX_LENGTH,
   RISK_LEVELS,
   RISK_OWNER_ROLE_MAX_LENGTH,
+  RISK_RATING_MIN,
   RISK_RATINGS,
+  RISK_SCORE_MAX,
   RISK_STATUSES,
   RISK_TEXT_MAX_LENGTH,
   RISK_TITLE_MAX_LENGTH,
   RISK_TREATMENTS,
+  RequirementSortBySchema,
   RiskApproval,
   RiskLevelSchema,
   RiskTreatment,
+  SortDirection,
   createRiskFormSchema,
   type Risk,
   type RiskFormInput,
   type RiskFormValues,
 } from "../schemas";
+import { PickerLoadError } from "./picker-load-error";
 import { RiskLevelChip } from "./register-chips";
 
 /** Vulnerabilities offered at once by the picker; the search narrows them on the server. */
@@ -67,7 +72,10 @@ function ScorePreview() {
     name: ["likelihood", "impact"],
   });
   const score = Number(likelihood) * Number(impact);
-  const valid = Number.isInteger(score) && score >= 1 && score <= 25;
+  const valid =
+    Number.isInteger(score) &&
+    score >= RISK_RATING_MIN * RISK_RATING_MIN &&
+    score <= RISK_SCORE_MAX;
   return (
     <div className="flex min-h-8 items-center gap-3" aria-live="polite">
       <span className="kazan-grid-label">{t("fields.score")}</span>
@@ -84,135 +92,93 @@ function ScorePreview() {
   );
 }
 
-interface MultiSelectFormFieldProps {
-  control: FormControlType<RiskFormInput, unknown, RiskFormValues>;
-  name: "assetIds" | "requirementIds" | "vulnerabilityIds";
-  label: string;
-  description?: string;
-  required?: boolean;
-  options: SelectOption[];
-  placeholder: string;
-  isLoading: boolean;
-  disabled: boolean;
-  onSearchChange?: (search: string) => void;
+/** Options keyed by id, the linked items first so a saved link keeps its label. */
+function mergeOptions(...lists: SelectOption[][]): SelectOption[] {
+  const byId = new Map<string, SelectOption>();
+  for (const list of lists) for (const option of list) byId.set(option.value, option);
+  return [...byId.values()];
 }
 
-/** A multi-select bound to one of the risk's link lists. */
-function MultiSelectFormField({
-  control,
-  name,
-  label,
-  description,
-  required,
-  options,
-  placeholder,
-  isLoading,
-  disabled,
-  onSearchChange,
-}: MultiSelectFormFieldProps) {
-  return (
-    <FormField
-      control={control}
-      name={name}
-      render={({ field }) => (
-        <FormItem>
-          <div className="flex items-center gap-1 leading-5">
-            <FormLabel>{label}</FormLabel>
-            {required && <span className="text-destructive text-sm">*</span>}
-          </div>
-          <FormControl>
-            <SelectFieldStandalone
-              isMulti
-              value={field.value}
-              onValueChange={field.onChange}
-              options={options}
-              placeholder={placeholder}
-              isLoading={isLoading}
-              disabled={disabled}
-              onSearchChange={onSearchChange}
-            />
-          </FormControl>
-          {description && <p className="text-muted-foreground text-xs">{description}</p>}
-          <FormMessage />
-        </FormItem>
-      )}
-    />
-  );
+interface RiskFormProps {
+  risk?: Risk;
+  createRisk: ReturnType<typeof useCreateRisk>;
+  updateRisk: ReturnType<typeof useUpdateRisk>;
+  onClose: () => void;
 }
 
 /**
- * Adds or edits a risk: a scenario on at least one asset, rated for
- * likelihood and impact before the organization's own controls, with its
- * treatment, approval and links to Annex A requirements and vulnerabilities.
- * The score and level preview live; approval date and approvers show only
- * for an approved risk, the justification only for acceptance. The Kazan
- * controls of the risk follow from its requirements and are shown read-only.
+ * The form inside the open dialog. It mounts with the dialog's content, so
+ * its picker queries run only while the dialog is open and each opening
+ * starts from the risk it was opened for. When a new risk is saved but its
+ * requirement links fail, the form keeps editing that risk, so a retry
+ * updates it instead of creating a second one.
  */
-export function RiskDialog({ risk, open, onOpenChange }: RiskDialogProps) {
+function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   const t = useTranslations("compliance");
   const tRisks = useTranslations("compliance.risks");
   const tCommon = useTranslations("common");
   const schema = useMemo(() => createRiskFormSchema(t), [t]);
-  const saveRisk = useSaveRisk();
-  const isPending = saveRisk.isPending;
+  const [created, setCreated] = useState<Risk | undefined>(undefined);
+  const target = risk ?? created;
+  const isPending = createRisk.isPending || updateRisk.isPending;
 
   const assetsQuery = useAllAssets();
   const requirementsQuery = useRequirements({
     frameworkKey: ISO27001_FRAMEWORK_KEY,
-    sortBy: "sortOrder",
-    sortDirection: "asc",
+    sortBy: RequirementSortBySchema.enum.sortOrder,
+    sortDirection: SortDirection.asc,
   });
   const [vulnerabilitySearch, setVulnerabilitySearch] = useState("");
   const vulnerabilitiesQuery = useVulnerabilities({
     page: 1,
     amount: VULNERABILITY_PICKER_AMOUNT,
     sortBy: "key",
-    sortDirection: "asc",
+    sortDirection: SortDirection.asc,
     search: vulnerabilitySearch.trim() || undefined,
   });
 
-  const assetOptions = useMemo((): SelectOption[] => {
-    const options = new Map<string, SelectOption>();
-    for (const asset of risk?.assets ?? []) {
-      options.set(asset.id, { value: asset.id, label: `${asset.key} · ${asset.name}` });
-    }
-    for (const asset of assetsQuery.data?.data ?? []) {
-      options.set(asset.id, { value: asset.id, label: `${asset.key} · ${asset.name}` });
-    }
-    return [...options.values()];
-  }, [risk?.assets, assetsQuery.data?.data]);
-  const requirementOptions = useMemo((): SelectOption[] => {
-    const options = new Map<string, SelectOption>();
-    for (const requirement of risk?.requirements ?? []) {
-      options.set(requirement.id, {
-        value: requirement.id,
-        label: `${requirement.code} ${requirement.title}`,
-      });
-    }
-    for (const requirement of requirementsQuery.data?.data ?? []) {
-      options.set(requirement.id, {
-        value: requirement.id,
-        label: `${requirement.code} ${requirement.title}`,
-      });
-    }
-    return [...options.values()];
-  }, [risk?.requirements, requirementsQuery.data?.data]);
-  const vulnerabilityOptions = useMemo((): SelectOption[] => {
-    const options = new Map<string, SelectOption>();
-    for (const vulnerability of risk?.vulnerabilities ?? []) {
-      options.set(vulnerability.id, {
-        value: vulnerability.id,
-        label: `${vulnerability.key} · ${vulnerability.title}`,
-      });
-    }
-    for (const vulnerability of vulnerabilitiesQuery.data?.data ?? []) {
-      options.set(vulnerability.id, {
-        value: vulnerability.id,
-        label: `${vulnerability.key} · ${vulnerability.title}`,
-      });
-    }
-    return [...options.values()];
-  }, [risk?.vulnerabilities, vulnerabilitiesQuery.data?.data]);
+  const assetOptions = useMemo(
+    () =>
+      mergeOptions(
+        (target?.assets ?? []).map((asset) => ({
+          value: asset.id,
+          label: `${asset.key} · ${asset.name}`,
+        })),
+        (assetsQuery.data?.data ?? []).map((asset) => ({
+          value: asset.id,
+          label: `${asset.key} · ${asset.name}`,
+        }))
+      ),
+    [target?.assets, assetsQuery.data?.data]
+  );
+  const requirementOptions = useMemo(
+    () =>
+      mergeOptions(
+        (target?.requirements ?? []).map((requirement) => ({
+          value: requirement.id,
+          label: `${requirement.code} ${requirement.title}`,
+        })),
+        (requirementsQuery.data?.data ?? []).map((requirement) => ({
+          value: requirement.id,
+          label: `${requirement.code} ${requirement.title}`,
+        }))
+      ),
+    [target?.requirements, requirementsQuery.data?.data]
+  );
+  const vulnerabilityOptions = useMemo(
+    () =>
+      mergeOptions(
+        (target?.vulnerabilities ?? []).map((vulnerability) => ({
+          value: vulnerability.id,
+          label: `${vulnerability.key} · ${vulnerability.title}`,
+        })),
+        (vulnerabilitiesQuery.data?.data ?? []).map((vulnerability) => ({
+          value: vulnerability.id,
+          label: `${vulnerability.key} · ${vulnerability.title}`,
+        }))
+      ),
+    [target?.vulnerabilities, vulnerabilitiesQuery.data?.data]
+  );
 
   const ratingOptions = useMemo(
     (): SelectOption[] =>
@@ -249,24 +215,297 @@ export function RiskDialog({ risk, open, onOpenChange }: RiskDialogProps) {
     name: ["approval", "treatment"],
   });
 
-  // The dialog stays mounted between uses, so each opening starts from the
-  // risk it was opened for.
-  useEffect(() => {
-    if (open) form.reset(riskFormDefaults(risk));
-  }, [open, risk, form]);
-
+  // A failed request is surfaced by the mutation's toast; the dialog then
+  // stays open with the entered values. A save whose links failed keeps
+  // editing the saved risk.
   const onSubmit = (values: RiskFormValues) => {
-    const initialRequirementIds = risk?.requirements.map((requirement) => requirement.id) ?? [];
-    const requirementsChanged = !sameIds(initialRequirementIds, values.requirementIds);
-    saveRisk.mutate(
-      {
-        riskId: risk?.id,
-        data: riskFormToRequest(values),
-        requirementIds: requirementsChanged ? values.requirementIds : null,
-      },
-      { onSuccess: () => onOpenChange(false) }
-    );
+    const initialRequirementIds = target?.requirements.map((requirement) => requirement.id) ?? [];
+    const requirementIds = sameIds(initialRequirementIds, values.requirementIds)
+      ? null
+      : values.requirementIds;
+    const data = riskFormToRequest(values);
+    const onSuccess = (saved: SavedRisk) => {
+      if (saved.linkError) {
+        setCreated(saved.risk);
+        return;
+      }
+      onClose();
+    };
+    if (target) {
+      updateRisk.mutate({ riskId: target.id, data, requirementIds }, { onSuccess });
+      return;
+    }
+    createRisk.mutate({ data, requirementIds }, { onSuccess });
   };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>
+          {target ? tRisks("editTitle", { key: target.key }) : tRisks("add")}
+        </DialogTitle>
+        <DialogDescription>{tRisks("dialogDescription")}</DialogDescription>
+      </DialogHeader>
+
+      <FormProvider {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-2">
+          <TextField
+            name="title"
+            label={tRisks("fields.title")}
+            control={form.control}
+            required
+            autoComplete="off"
+            maxLength={RISK_TITLE_MAX_LENGTH}
+            disabled={isPending}
+          />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <TextField
+              name="category"
+              label={tRisks("fields.category")}
+              control={form.control}
+              autoComplete="off"
+              maxLength={RISK_CATEGORY_MAX_LENGTH}
+              disabled={isPending}
+            />
+            <TextField
+              name="ownerRole"
+              label={tRisks("fields.ownerRole")}
+              description={tRisks("fields.ownerRoleHint")}
+              control={form.control}
+              required
+              autoComplete="off"
+              maxLength={RISK_OWNER_ROLE_MAX_LENGTH}
+              disabled={isPending}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <SelectField
+              isMulti
+              name="assetIds"
+              label={tRisks("fields.assets")}
+              description={tRisks("fields.assetsHint")}
+              control={form.control}
+              required
+              options={assetOptions}
+              placeholder={tRisks("fields.assetsPlaceholder")}
+              isLoading={assetsQuery.isPending}
+              disabled={isPending}
+            />
+            {assetsQuery.isError && (
+              <PickerLoadError
+                isRetrying={assetsQuery.isFetching}
+                onRetry={() => void assetsQuery.refetch()}
+              />
+            )}
+          </div>
+
+          <TextareaField
+            name="description"
+            label={tRisks("fields.description")}
+            control={form.control}
+            rows={4}
+            maxLength={RISK_TEXT_MAX_LENGTH}
+            disabled={isPending}
+          />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              name="likelihood"
+              label={tRisks("fields.likelihood")}
+              control={form.control}
+              required
+              options={ratingOptions}
+              disabled={isPending}
+            />
+            <SelectField
+              name="impact"
+              label={tRisks("fields.impact")}
+              control={form.control}
+              required
+              options={ratingOptions}
+              disabled={isPending}
+            />
+          </div>
+
+          <ScorePreview />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SelectField
+              name="treatment"
+              label={tRisks("fields.treatment")}
+              control={form.control}
+              required
+              options={treatmentOptions}
+              disabled={isPending}
+            />
+            <SelectField
+              name="status"
+              label={tRisks("fields.status")}
+              control={form.control}
+              required
+              options={statusOptions}
+              disabled={isPending}
+            />
+          </div>
+
+          {treatment === RiskTreatment.ACCEPTANCE && (
+            <TextareaField
+              name="acceptanceJustification"
+              label={tRisks("fields.acceptanceJustification")}
+              description={tRisks("fields.acceptanceHint")}
+              control={form.control}
+              required
+              rows={3}
+              maxLength={RISK_JUSTIFICATION_MAX_LENGTH}
+              disabled={isPending}
+            />
+          )}
+
+          <TextareaField
+            name="treatmentPlan"
+            label={tRisks("fields.treatmentPlan")}
+            control={form.control}
+            rows={4}
+            maxLength={RISK_TEXT_MAX_LENGTH}
+            disabled={isPending}
+          />
+
+          {/* The select holds "" for no choice, the form holds null for "not assessed yet". */}
+          <FormField
+            control={form.control}
+            name="residualLevel"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{tRisks("fields.residualLevel")}</FormLabel>
+                <FormControl>
+                  <SelectFieldStandalone
+                    value={field.value ?? ""}
+                    onValueChange={(value) => {
+                      const parsed = RiskLevelSchema.safeParse(value);
+                      field.onChange(parsed.success ? parsed.data : null);
+                    }}
+                    options={levelOptions}
+                    placeholder={tRisks("fields.residualPlaceholder")}
+                    clearable
+                    disabled={isPending}
+                  />
+                </FormControl>
+                <p className="text-muted-foreground text-xs">{tRisks("fields.residualHint")}</p>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <SelectField
+            name="approval"
+            label={tRisks("fields.approval")}
+            control={form.control}
+            required
+            options={approvalOptions}
+            disabled={isPending}
+          />
+
+          {approval === RiskApproval.APPROVED && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField
+                name="approvedOn"
+                type="date"
+                label={tRisks("fields.approvedOn")}
+                control={form.control}
+                required
+                disabled={isPending}
+              />
+              <TextField
+                name="approvedBy"
+                label={tRisks("fields.approvedBy")}
+                description={tRisks("fields.approvedByHint")}
+                control={form.control}
+                required
+                autoComplete="off"
+                maxLength={RISK_APPROVED_BY_MAX_LENGTH}
+                disabled={isPending}
+              />
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1">
+            <SelectField
+              isMulti
+              name="requirementIds"
+              label={tRisks("fields.requirements")}
+              description={tRisks("fields.requirementsHint")}
+              control={form.control}
+              options={requirementOptions}
+              placeholder={tRisks("fields.requirementsPlaceholder")}
+              isLoading={requirementsQuery.isPending}
+              disabled={isPending}
+            />
+            {requirementsQuery.isError && (
+              <PickerLoadError
+                isRetrying={requirementsQuery.isFetching}
+                onRetry={() => void requirementsQuery.refetch()}
+              />
+            )}
+          </div>
+
+          {target && target.controls.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <span className="kazan-grid-label">{tRisks("fields.derivedControls")}</span>
+              <p className="text-muted-foreground text-xs">
+                {target.controls.map((control) => control.key).join(", ")}
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1">
+            <SelectField
+              isMulti
+              name="vulnerabilityIds"
+              label={tRisks("fields.vulnerabilities")}
+              description={tRisks("fields.vulnerabilitiesHint")}
+              control={form.control}
+              options={vulnerabilityOptions}
+              placeholder={tRisks("fields.vulnerabilitiesPlaceholder")}
+              isLoading={vulnerabilitiesQuery.isFetching}
+              disabled={isPending}
+              onSearchChange={setVulnerabilitySearch}
+            />
+            {vulnerabilitiesQuery.isError && (
+              <PickerLoadError
+                isRetrying={vulnerabilitiesQuery.isFetching}
+                onRetry={() => void vulnerabilitiesQuery.refetch()}
+              />
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={onClose} disabled={isPending}>
+              {tCommon("cancel")}
+            </Button>
+            <Button type="submit" disabled={isPending || !form.formState.isValid}>
+              {isPending ? tCommon("saving") : tCommon("save")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </FormProvider>
+    </>
+  );
+}
+
+/**
+ * Adds or edits a risk: a scenario on at least one asset, rated for
+ * likelihood and impact before the organization's own controls, with its
+ * treatment, approval and links to Annex A requirements and vulnerabilities.
+ * The score and level preview live; approval date and approvers show only
+ * for an approved risk, the justification only for acceptance. The Kazan
+ * controls of the risk follow from its requirements and are shown read-only.
+ */
+export function RiskDialog({ risk, open, onOpenChange }: RiskDialogProps) {
+  const createRisk = useCreateRisk();
+  const updateRisk = useUpdateRisk();
+  const isPending = createRisk.isPending || updateRisk.isPending;
 
   const handleOpenChange = (isOpen: boolean) => {
     // Closing under a running request would hide its outcome.
@@ -277,234 +516,12 @@ export function RiskDialog({ risk, open, onOpenChange }: RiskDialogProps) {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]">
-        <DialogHeader>
-          <DialogTitle>{risk ? tRisks("editTitle", { key: risk.key }) : tRisks("add")}</DialogTitle>
-          <DialogDescription>{tRisks("dialogDescription")}</DialogDescription>
-        </DialogHeader>
-
-        <FormProvider {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 py-2">
-            <TextField
-              name="title"
-              label={tRisks("fields.title")}
-              control={form.control}
-              required
-              autoComplete="off"
-              maxLength={RISK_TITLE_MAX_LENGTH}
-              disabled={isPending}
-            />
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <TextField
-                name="category"
-                label={tRisks("fields.category")}
-                control={form.control}
-                autoComplete="off"
-                maxLength={RISK_CATEGORY_MAX_LENGTH}
-                disabled={isPending}
-              />
-              <TextField
-                name="ownerRole"
-                label={tRisks("fields.ownerRole")}
-                description={tRisks("fields.ownerRoleHint")}
-                control={form.control}
-                required
-                autoComplete="off"
-                maxLength={RISK_OWNER_ROLE_MAX_LENGTH}
-                disabled={isPending}
-              />
-            </div>
-
-            <MultiSelectFormField
-              control={form.control}
-              name="assetIds"
-              label={tRisks("fields.assets")}
-              description={tRisks("fields.assetsHint")}
-              required
-              options={assetOptions}
-              placeholder={tRisks("fields.assetsPlaceholder")}
-              isLoading={assetsQuery.isPending}
-              disabled={isPending}
-            />
-
-            <TextareaField
-              name="description"
-              label={tRisks("fields.description")}
-              description={tRisks("fields.markdownHint")}
-              control={form.control}
-              rows={4}
-              maxLength={RISK_TEXT_MAX_LENGTH}
-              disabled={isPending}
-            />
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <SelectField
-                name="likelihood"
-                label={tRisks("fields.likelihood")}
-                control={form.control}
-                required
-                options={ratingOptions}
-                disabled={isPending}
-              />
-              <SelectField
-                name="impact"
-                label={tRisks("fields.impact")}
-                control={form.control}
-                required
-                options={ratingOptions}
-                disabled={isPending}
-              />
-            </div>
-
-            <ScorePreview />
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <SelectField
-                name="treatment"
-                label={tRisks("fields.treatment")}
-                control={form.control}
-                required
-                options={treatmentOptions}
-                disabled={isPending}
-              />
-              <SelectField
-                name="status"
-                label={tRisks("fields.status")}
-                control={form.control}
-                required
-                options={statusOptions}
-                disabled={isPending}
-              />
-            </div>
-
-            {treatment === RiskTreatment.ACCEPTANCE && (
-              <TextareaField
-                name="acceptanceJustification"
-                label={tRisks("fields.acceptanceJustification")}
-                description={tRisks("fields.acceptanceHint")}
-                control={form.control}
-                required
-                rows={3}
-                maxLength={RISK_JUSTIFICATION_MAX_LENGTH}
-                disabled={isPending}
-              />
-            )}
-
-            <TextareaField
-              name="treatmentPlan"
-              label={tRisks("fields.treatmentPlan")}
-              description={tRisks("fields.markdownHint")}
-              control={form.control}
-              rows={4}
-              maxLength={RISK_TEXT_MAX_LENGTH}
-              disabled={isPending}
-            />
-
-            {/* The select holds "" for no choice, the form holds null for "not assessed yet". */}
-            <FormField
-              control={form.control}
-              name="residualLevel"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{tRisks("fields.residualLevel")}</FormLabel>
-                  <FormControl>
-                    <SelectFieldStandalone
-                      value={field.value ?? ""}
-                      onValueChange={(value) => {
-                        const parsed = RiskLevelSchema.safeParse(value);
-                        field.onChange(parsed.success ? parsed.data : null);
-                      }}
-                      options={levelOptions}
-                      placeholder={tRisks("fields.residualPlaceholder")}
-                      clearable
-                      disabled={isPending}
-                    />
-                  </FormControl>
-                  <p className="text-muted-foreground text-xs">{tRisks("fields.residualHint")}</p>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <SelectField
-              name="approval"
-              label={tRisks("fields.approval")}
-              control={form.control}
-              required
-              options={approvalOptions}
-              disabled={isPending}
-            />
-
-            {approval === RiskApproval.APPROVED && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <TextField
-                  name="approvedOn"
-                  type="date"
-                  label={tRisks("fields.approvedOn")}
-                  control={form.control}
-                  required
-                  disabled={isPending}
-                />
-                <TextField
-                  name="approvedBy"
-                  label={tRisks("fields.approvedBy")}
-                  description={tRisks("fields.approvedByHint")}
-                  control={form.control}
-                  required
-                  autoComplete="off"
-                  maxLength={RISK_APPROVED_BY_MAX_LENGTH}
-                  disabled={isPending}
-                />
-              </div>
-            )}
-
-            <MultiSelectFormField
-              control={form.control}
-              name="requirementIds"
-              label={tRisks("fields.requirements")}
-              description={tRisks("fields.requirementsHint")}
-              options={requirementOptions}
-              placeholder={tRisks("fields.requirementsPlaceholder")}
-              isLoading={requirementsQuery.isPending}
-              disabled={isPending}
-            />
-
-            {risk && risk.controls.length > 0 && (
-              <div className="flex flex-col gap-1">
-                <span className="kazan-grid-label">{tRisks("fields.derivedControls")}</span>
-                <p className="text-muted-foreground text-xs">
-                  {risk.controls.map((control) => control.key).join(", ")}
-                </p>
-              </div>
-            )}
-
-            <MultiSelectFormField
-              control={form.control}
-              name="vulnerabilityIds"
-              label={tRisks("fields.vulnerabilities")}
-              description={tRisks("fields.vulnerabilitiesHint")}
-              options={vulnerabilityOptions}
-              placeholder={tRisks("fields.vulnerabilitiesPlaceholder")}
-              isLoading={vulnerabilitiesQuery.isFetching}
-              disabled={isPending}
-              onSearchChange={setVulnerabilitySearch}
-            />
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => handleOpenChange(false)}
-                disabled={isPending}
-              >
-                {tCommon("cancel")}
-              </Button>
-              <Button type="submit" disabled={isPending || !form.formState.isValid}>
-                {isPending ? tCommon("saving") : tCommon("save")}
-              </Button>
-            </DialogFooter>
-          </form>
-        </FormProvider>
+        <RiskForm
+          risk={risk}
+          createRisk={createRisk}
+          updateRisk={updateRisk}
+          onClose={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );

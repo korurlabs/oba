@@ -1883,12 +1883,13 @@
     },
     "register": {
       "loadError": "Bu liste yüklenemedi.",
-      "notAvailable": "Bu kayıt henüz sunucuda kullanılamıyor. Etkinleştirildiğinde yeniden deneyin."
+      "notAvailable": "Bu kayıt henüz sunucuda kullanılamıyor. Etkinleştirildiğinde yeniden deneyin.",
+      "pickerError": "Seçenekler yüklenemedi."
     },
     "assets": {
       "title": "Varlıklar",
       "subtitle": "Neyi koruyoruz.",
-      "back": "Uyumluluğa dön",
+      "back": "Sahaya dön",
       "empty": "Henüz varlık yok",
       "emptyDescription": "Kuruluşun koruduğu bilgi, yazılım ve hizmetleri ekleyin.",
       "emptyFiltered": "Bu filtrelere uyan varlık yok",
@@ -1928,7 +1929,6 @@
         "criticality": "Kritiklik",
         "criticalityHint": "Üç düzeyin ortancası.",
         "description": "Açıklama",
-        "markdownHint": "Markdown desteklenir.",
         "status": "Durum",
         "retirementReason": "Kullanımdan kaldırılma nedeni"
       },
@@ -1978,7 +1978,7 @@
     "risks": {
       "title": "Riskler",
       "subtitle": "Neler ters gidebilir.",
-      "back": "Uyumluluğa dön",
+      "back": "Sahaya dön",
       "empty": "Henüz risk yok",
       "emptyDescription": "Bir veya daha fazla varlık üzerinde bir senaryo olarak risk ekleyin.",
       "emptyFiltered": "Bu filtrelere uyan risk yok",
@@ -2026,7 +2026,6 @@
         "assetsHint": "Her risk en az bir varlık üzerindeki bir senaryodur.",
         "assetsPlaceholder": "Varlık seçin",
         "description": "Açıklama",
-        "markdownHint": "Markdown desteklenir.",
         "likelihood": "Olasılık (1–5)",
         "impact": "Etki (1–5)",
         "score": "Puan",
@@ -2109,13 +2108,14 @@
         "updated": "Risk kaydedildi",
         "deleted": "Risk silindi",
         "saveError": "Risk kaydedilemedi.",
-        "deleteError": "Risk silinemedi."
+        "deleteError": "Risk silinemedi.",
+        "linksFailed": "{key} kaydedildi, ancak gereksinim bağlantıları kaydedilmedi. Yeniden denemek için tekrar kaydedin."
       }
     },
     "evidence": {
       "title": "Kanıtlar",
       "subtitle": "İşe yaradığının kanıtı.",
-      "back": "Uyumluluğa dön",
+      "back": "Sahaya dön",
       "empty": "Henüz kanıt yok",
       "emptyDescription": "Bir kontrolün çalıştığını kanıtlayan bir pull request, talep, yedekleme çalışması veya dosya ekleyin.",
       "emptyFiltered": "Bu filtrelere uyan kanıt yok",
@@ -2188,7 +2188,9 @@
         "updated": "Kanıt kaydedildi",
         "deleted": "Kanıt silindi",
         "saveError": "Kanıt kaydedilemedi.",
-        "deleteError": "Kanıt silinemedi."
+        "deleteError": "Kanıt silinemedi.",
+        "filesFailed": "{key} kaydedildi, ancak dosyaları yüklenmedi. Dosyaları yeniden ekleyip kaydedin.",
+        "filesFailedHint": "Yükleme başarısız oldu. Kanıt korundu; yalnızca dosyalar eksik."
       }
     }
   },

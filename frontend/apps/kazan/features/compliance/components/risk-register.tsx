@@ -32,7 +32,8 @@ import { RegisterDeleteDialog } from "./register-delete-dialog";
 import { RegisterLoadError } from "./register-load-error";
 import { RiskDetailSheet } from "./risk-detail-sheet";
 import { RiskDialog } from "./risk-dialog";
-import { RiskHeatMap } from "./risk-heat-map";
+import { PickerLoadError } from "./picker-load-error";
+import { RiskHeatMap, RiskHeatMapSkeleton } from "./risk-heat-map";
 
 /**
  * The risk register: what can go wrong with the organization's assets, each
@@ -57,7 +58,11 @@ export function RiskRegister() {
     () => filterRisksByCell(risks, filters.likelihood, filters.impact),
     [risks, filters.likelihood, filters.impact]
   );
-  const hasCell = filters.likelihood !== null && filters.impact !== null;
+  const cell =
+    filters.likelihood !== null && filters.impact !== null
+      ? { likelihood: filters.likelihood, impact: filters.impact }
+      : null;
+  const hasCell = cell !== null;
   const isNarrowed = Boolean(
     params.search || params.status || params.treatment || params.assetId || hasCell
   );
@@ -164,7 +169,8 @@ export function RiskRegister() {
         )}
       </PageHeader>
 
-      {!query.isError && !query.isPending && (
+      {query.isPending && <RiskHeatMapSkeleton />}
+      {query.isSuccess && (
         <RiskHeatMap
           risks={risks}
           likelihood={filters.likelihood}
@@ -219,15 +225,21 @@ export function RiskRegister() {
             isLoading={assetsQuery.isPending}
             clearable
           />
+          {assetsQuery.isError && (
+            <PickerLoadError
+              isRetrying={assetsQuery.isFetching}
+              onRetry={() => void assetsQuery.refetch()}
+            />
+          )}
         </div>
-        {hasCell && (
+        {cell && (
           <Button
             variant="outline"
             size="sm"
             className="gap-1.5"
             onClick={() => void setFilters({ likelihood: null, impact: null })}
           >
-            {t("filter.cell", { likelihood: filters.likelihood!, impact: filters.impact! })}
+            {t("filter.cell", { likelihood: cell.likelihood, impact: cell.impact })}
             <X className="size-3.5" aria-hidden />
           </Button>
         )}

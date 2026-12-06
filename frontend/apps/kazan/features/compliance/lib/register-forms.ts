@@ -1,4 +1,5 @@
 import { todayDateOnly } from "@oba/shared/lib/date-only";
+import { pullRequestIdFromInput } from "./evidence-source";
 import {
   AssetCategory,
   AssetStatus,
@@ -7,7 +8,6 @@ import {
   RiskApproval,
   RiskStatus,
   RiskTreatment,
-  pullRequestIdFromInput,
   type Asset,
   type AssetFormInput,
   type AssetFormValues,
@@ -89,11 +89,8 @@ export function assetFormToRequest(values: AssetFormValues): AssetRequest {
  */
 export const RISK_DEFAULT_OWNER_ROLE = "CISO";
 
-/**
- * Form values of the create dialog, or of the edit dialog for `risk`. A new
- * risk may start on an asset, as when it is added from that asset's panel.
- */
-export function riskFormDefaults(risk?: Risk, assetIds: string[] = []): RiskFormInput {
+/** Form values of the create dialog, or of the edit dialog for `risk`. */
+export function riskFormDefaults(risk?: Risk): RiskFormInput {
   if (!risk) {
     return {
       title: "",
@@ -110,7 +107,7 @@ export function riskFormDefaults(risk?: Risk, assetIds: string[] = []): RiskForm
       approvedOn: "",
       approvedBy: "",
       acceptanceJustification: "",
-      assetIds,
+      assetIds: [],
       requirementIds: [],
       vulnerabilityIds: [],
     };

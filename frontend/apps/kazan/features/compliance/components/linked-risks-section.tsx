@@ -2,9 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { Link } from "@oba/shared/libs/i18n/navigation";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRisksOfVulnerability } from "../hooks/use-risks";
-import { riskDetailHref } from "./asset-detail-sheet";
+import { riskDetailHref } from "../lib/compliance-routes";
 import { RiskLevelChip } from "./register-chips";
 import { RegisterLoadError } from "./register-load-error";
 
@@ -19,7 +20,8 @@ export function LinkedRisksSection({ vulnerabilityId }: { vulnerabilityId: strin
   const risks = query.data?.data ?? [];
 
   return (
-    <section className="border-border flex flex-col gap-2 border-t pt-3">
+    <section className="flex flex-col gap-2">
+      <Separator />
       <h3 className="text-sm font-semibold">{t("title")}</h3>
       {query.isPending ? (
         <div className="flex flex-col gap-2" aria-busy="true">

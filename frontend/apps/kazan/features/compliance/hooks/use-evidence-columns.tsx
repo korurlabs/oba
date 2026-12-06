@@ -2,54 +2,16 @@
 
 import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ExternalLink, Pencil, Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { formatDateOnly } from "@oba/shared/lib/date-only";
 import { Link } from "@oba/shared/libs/i18n/navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { EvidenceType, type Evidence } from "../schemas";
+import type { Evidence } from "../schemas";
 import { controlSearchHref } from "../lib/compliance-routes";
 import { NO_VALUE } from "../lib/display";
-
-/** Where an evidence item's proof lives: a pull request, a ticket, a backup run or its files. */
-function EvidenceSource({ evidence }: { evidence: Evidence }) {
-  const t = useTranslations("compliance.evidence");
-  const linkClass =
-    "text-primary inline-flex items-center gap-1 text-xs underline-offset-2 hover:underline";
-
-  switch (evidence.type) {
-    case EvidenceType.PULL_REQUEST:
-      if (!evidence.pullRequest) return <span className="text-muted-foreground">{NO_VALUE}</span>;
-      return evidence.pullRequest.url ? (
-        <a href={evidence.pullRequest.url} target="_blank" rel="noreferrer" className={linkClass}>
-          <span className="truncate">{evidence.pullRequest.title}</span>
-          <ExternalLink className="size-3 shrink-0" aria-hidden />
-        </a>
-      ) : (
-        <span className="text-xs">{evidence.pullRequest.title}</span>
-      );
-    case EvidenceType.TICKET:
-      if (!evidence.ticket) return <span className="text-muted-foreground">{NO_VALUE}</span>;
-      return (
-        <Link
-          href={`/ticket/${encodeURIComponent(evidence.ticket.key)}`}
-          className={linkClass}
-          title={evidence.ticket.title}
-        >
-          <span className="font-mono">{evidence.ticket.key}</span>
-        </Link>
-      );
-    case EvidenceType.BACKUP_RUN:
-      return (
-        <Link href="/backup-runs" className={linkClass}>
-          {t("source.backupRun")}
-        </Link>
-      );
-    case EvidenceType.FILE:
-      return <span className="text-xs">{t("source.files")}</span>;
-  }
-}
+import { EvidenceSource } from "../components/evidence-source";
 
 export interface EvidenceColumnsOptions {
   canManage: boolean;
@@ -122,11 +84,9 @@ export function useEvidenceColumns({ canManage, today, onEdit, onDelete }: Evide
           if (!validUntil) return <span className="text-muted-foreground">{NO_VALUE}</span>;
           const expired = validUntil < today;
           return (
-            <span
-              className={cn("text-xs tabular-nums", expired && "text-red-700 dark:text-red-400")}
-              title={expired ? t("expired") : undefined}
-            >
+            <span className={cn("text-xs tabular-nums", expired && "text-destructive font-medium")}>
               {formatDateOnly(validUntil, locale)}
+              {expired && <span className="sr-only">{` (${t("expired")})`}</span>}
             </span>
           );
         },

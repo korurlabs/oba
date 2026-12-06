@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Pencil } from "lucide-react";
 import {
@@ -15,25 +15,11 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { NO_VALUE } from "../lib/display";
 import { useRisksOfAsset } from "../hooks/use-risks";
-import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
+import { riskDetailHref } from "../lib/compliance-routes";
 import type { Asset } from "../schemas";
+import { DetailRow } from "./detail-row";
 import { CiaTriple, CriticalityChip, RiskLevelChip } from "./register-chips";
 import { RegisterLoadError } from "./register-load-error";
-
-/** A label and its value in a detail panel. */
-export function DetailRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-start gap-3 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="text-foreground min-w-0 break-words">{children}</dd>
-    </div>
-  );
-}
-
-/** The risk list narrowed to one risk, opened in its detail panel. */
-export function riskDetailHref(riskId: string): string {
-  return `${COMPLIANCE_ROUTES.risks}?selected=${encodeURIComponent(riskId)}`;
-}
 
 /** The risks on the asset, from the risk list filtered by the asset. */
 function AssetRisks({ assetId }: { assetId: string }) {
@@ -89,13 +75,16 @@ interface AssetDetailSheetProps {
 
 /** The asset's fields and the risks on it, in a panel beside the list. */
 export function AssetDetailSheet({
-  asset,
+  asset: current,
   open,
   canManage,
   onOpenChange,
   onEdit,
 }: AssetDetailSheetProps) {
   const t = useTranslations("compliance.assets");
+  // The panel keeps showing the last asset while it slides closed.
+  const [asset, setAsset] = useState(current);
+  if (current && current !== asset) setAsset(current);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

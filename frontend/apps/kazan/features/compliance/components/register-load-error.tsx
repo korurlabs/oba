@@ -1,13 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { isApiError } from "@oba/shared/api/axios";
+import { isNotImplemented } from "../lib/register-errors";
 import { ComplianceLoadError } from "./compliance-load-error";
-
-/** True when the server answered that the endpoint is not built yet (501). */
-export function isNotImplemented(error: unknown): boolean {
-  return isApiError(error) && error.status === 501;
-}
 
 interface RegisterLoadErrorProps {
   error: unknown;

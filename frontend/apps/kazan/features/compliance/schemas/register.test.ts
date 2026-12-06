@@ -7,11 +7,12 @@ import {
   riskFormDefaults,
   riskFormToRequest,
 } from "../lib/register-forms";
+import { isSafeHttpUrl, pullRequestIdFromInput } from "../lib/evidence-source";
 import {
   createAssetFormSchema,
   createEvidenceFormSchema,
   createRiskFormSchema,
-  pullRequestIdFromInput,
+  evidencePullRequestSchema,
   riskRequestSchema,
   type RiskFormInput,
 } from ".";
@@ -21,7 +22,8 @@ const TODAY = "2026-12-06";
 
 function riskForm(overrides: Partial<RiskFormInput> = {}): RiskFormInput {
   return {
-    ...riskFormDefaults(undefined, ["asset-1"]),
+    ...riskFormDefaults(),
+    assetIds: ["asset-1"],
     title: "Leaked deploy key",
     ...overrides,
   };
@@ -188,5 +190,27 @@ describe("evidence form", () => {
   test("pullRequestIdFromInput finds the id in a link or alone", () => {
     expect(pullRequestIdFromInput(prId.toUpperCase())).toBe(prId);
     expect(pullRequestIdFromInput("not a link")).toBeNull();
+    expect(pullRequestIdFromInput(`https://kazan.example/pull-requests/${prId}`)).toBe(prId);
+  });
+
+  test("pullRequestIdFromInput refuses a link with a scheme other than http(s)", () => {
+    expect(pullRequestIdFromInput(`javascript:alert(1)//${prId}`)).toBeNull();
+    expect(pullRequestIdFromInput(`data:text/html,${prId}`)).toBeNull();
+  });
+
+  test("isSafeHttpUrl allows only absolute http(s) links", () => {
+    expect(isSafeHttpUrl("https://kazan.example/pr/1")).toBe(true);
+    expect(isSafeHttpUrl("http://kazan.example")).toBe(true);
+    expect(isSafeHttpUrl("javascript:alert(1)")).toBe(false);
+    expect(isSafeHttpUrl("JAVASCRIPT:alert(1)")).toBe(false);
+    expect(isSafeHttpUrl("/relative/path")).toBe(false);
+    expect(isSafeHttpUrl(null)).toBe(false);
+  });
+
+  test("a pull request evidence with an unsafe link is refused", () => {
+    expect(
+      evidencePullRequestSchema.safeParse({ id: prId, title: "Fix", url: "javascript:alert(1)" })
+        .success
+    ).toBe(false);
   });
 });

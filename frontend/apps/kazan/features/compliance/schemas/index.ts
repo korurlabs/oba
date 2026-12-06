@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { dateOnlySchema, instantSchema } from "@oba/shared/lib/date-schemas";
 import { todayDateOnly } from "@oba/shared/lib/date-only";
-import {
-  VulnerabilitySeveritySchema,
-  VulnerabilityStatusSchema,
+import type {
+  VulnerabilitySeverity,
+  VulnerabilityStatus,
 } from "@/features/vulnerabilities/schemas";
+import { isSafeHttpUrl, pullRequestIdFromInput } from "../lib/evidence-source";
 
 // ── Limits (mirror the control request on the server) ─────────────────
 
@@ -465,6 +466,7 @@ export const ASSET_STATUSES: readonly AssetStatus[] = AssetStatusSchema.options;
 /** Server sort keys of the asset list; `key` sorts by the number behind it. */
 export const AssetSortBySchema = z.enum(["key", "name", "category", "ownerRole", "status"]);
 export type AssetSortBy = z.infer<typeof AssetSortBySchema>;
+export const AssetSortBy = AssetSortBySchema.enum;
 export const ASSET_SORT_BY: readonly AssetSortBy[] = AssetSortBySchema.options;
 
 // ── Request Schemas ─────────────────────────────────────────────────
@@ -587,7 +589,12 @@ export const RISK_LINKS_MAX = 100;
 /** Likelihood and impact are each rated 1 to 5; their product is the score. */
 export const RISK_RATING_MIN = 1;
 export const RISK_RATING_MAX = 5;
-export const RISK_RATINGS: readonly number[] = [1, 2, 3, 4, 5];
+export const RISK_RATINGS: readonly number[] = Array.from(
+  { length: RISK_RATING_MAX - RISK_RATING_MIN + 1 },
+  (_, index) => RISK_RATING_MIN + index
+);
+/** The highest score, likelihood and impact both at their maximum. */
+export const RISK_SCORE_MAX = RISK_RATING_MAX * RISK_RATING_MAX;
 
 // ── Enum Schemas ────────────────────────────────────────────────────
 
@@ -620,6 +627,7 @@ export const RiskSortBySchema = z.enum([
   "updatedAt",
 ]);
 export type RiskSortBy = z.infer<typeof RiskSortBySchema>;
+export const RiskSortBy = RiskSortBySchema.enum;
 export const RISK_SORT_BY: readonly RiskSortBy[] = RiskSortBySchema.options;
 
 // ── Request Schemas ─────────────────────────────────────────────────
@@ -783,8 +791,8 @@ export const riskVulnerabilitySchema = z.object({
   id: z.string(),
   key: z.string(),
   title: z.string(),
-  severity: VulnerabilitySeveritySchema,
-  status: VulnerabilityStatusSchema,
+  severity: z.custom<VulnerabilitySeverity>((value) => typeof value === "string"),
+  status: z.custom<VulnerabilityStatus>((value) => typeof value === "string"),
 });
 
 /**
@@ -855,6 +863,7 @@ export const EVIDENCE_TYPES: readonly EvidenceType[] = EvidenceTypeSchema.option
 /** Server sort keys of the evidence list; `key` sorts by the number behind it. */
 export const EvidenceSortBySchema = z.enum(["key", "title", "type", "collectedAt", "validUntil"]);
 export type EvidenceSortBy = z.infer<typeof EvidenceSortBySchema>;
+export const EvidenceSortBy = EvidenceSortBySchema.enum;
 export const EVIDENCE_SORT_BY: readonly EvidenceSortBy[] = EvidenceSortBySchema.options;
 
 // ── Request Schemas ─────────────────────────────────────────────────
@@ -886,15 +895,6 @@ export const evidenceRequestSchema = z.object({
 });
 
 // ── Form Schema ─────────────────────────────────────────────────────
-
-/** A UUID anywhere in a pasted value, such as a Kazan pull request link. */
-const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-
-/** The Kazan pull request id in a pasted link or id, or null when there is none. */
-export function pullRequestIdFromInput(input: string): string | null {
-  const match = UUID_PATTERN.exec(input.trim());
-  return match ? match[0].toLowerCase() : null;
-}
 
 interface EvidenceFormOptions {
   /**
@@ -997,7 +997,8 @@ export const createEvidenceFormSchema = (
 export const evidencePullRequestSchema = z.object({
   id: z.string(),
   title: z.string(),
-  url: z.string().nullable(),
+  /** The pull request on GitHub; only an http(s) link is accepted, so it is safe to open. */
+  url: z.string().refine(isSafeHttpUrl).nullable(),
 });
 
 export const evidenceTicketSchema = z.object({

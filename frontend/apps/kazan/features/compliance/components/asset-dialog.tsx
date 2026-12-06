@@ -19,7 +19,7 @@ import {
   TextareaField,
   type SelectOption,
 } from "@oba/shared/features/form";
-import { useSaveAsset } from "../hooks/use-assets";
+import { useCreateAsset, useUpdateAsset } from "../hooks/use-assets";
 import { assetCriticality } from "../lib/risk-register";
 import { assetFormDefaults, assetFormToRequest } from "../lib/register-forms";
 import {
@@ -72,8 +72,9 @@ export function AssetDialog({ asset, open, onOpenChange }: AssetDialogProps) {
   const tAssets = useTranslations("compliance.assets");
   const tCommon = useTranslations("common");
   const schema = useMemo(() => createAssetFormSchema(t), [t]);
-  const saveAsset = useSaveAsset();
-  const isPending = saveAsset.isPending;
+  const createAsset = useCreateAsset();
+  const updateAsset = useUpdateAsset();
+  const isPending = createAsset.isPending || updateAsset.isPending;
 
   const categoryOptions = useMemo(
     (): SelectOption[] =>
@@ -104,10 +105,13 @@ export function AssetDialog({ asset, open, onOpenChange }: AssetDialogProps) {
   }, [open, asset, form]);
 
   const onSubmit = (values: AssetFormValues) => {
-    saveAsset.mutate(
-      { assetId: asset?.id, data: assetFormToRequest(values) },
-      { onSuccess: () => onOpenChange(false) }
-    );
+    const data = assetFormToRequest(values);
+    const onSuccess = () => onOpenChange(false);
+    if (asset) {
+      updateAsset.mutate({ assetId: asset.id, data }, { onSuccess });
+      return;
+    }
+    createAsset.mutate(data, { onSuccess });
   };
 
   const handleOpenChange = (isOpen: boolean) => {
@@ -200,7 +204,6 @@ export function AssetDialog({ asset, open, onOpenChange }: AssetDialogProps) {
             <TextareaField
               name="description"
               label={tAssets("fields.description")}
-              description={tAssets("fields.markdownHint")}
               control={form.control}
               rows={4}
               maxLength={ASSET_DESCRIPTION_MAX_LENGTH}

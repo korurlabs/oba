@@ -3,30 +3,31 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
-import { assetErrorKey } from "../lib/register-errors";
 import { createAsset, deleteAsset, listAssets, updateAsset } from "../api";
-import type { AssetListParams, AssetRequest } from "../schemas";
+import { assetErrorKey } from "../lib/register-errors";
+import { AssetSortBy, SortDirection, type AssetListParams, type AssetRequest } from "../schemas";
 import { ASSET_KEYS, RISK_KEYS } from "./query-keys";
 
 export { ASSET_KEYS };
 
 /** The organization's assets, filtered and sorted on the server. */
-export function useAssets(params: AssetListParams) {
+export function useAssets(params: AssetListParams, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ASSET_KEYS.list(params),
     queryFn: () => listAssets(params),
+    enabled: options?.enabled ?? true,
   });
 }
 
 /** Every asset by key, for the pickers and filters that link risks to assets. */
-export function useAllAssets() {
-  return useAssets({ sortBy: "key", sortDirection: "asc" });
+export function useAllAssets(options?: { enabled?: boolean }) {
+  return useAssets({ sortBy: AssetSortBy.key, sortDirection: SortDirection.asc }, options);
 }
 
 /*
  * A risk shows the name and criticality of its assets, so an asset write
- * refreshes the risks as well. A failure is reported with the server's own
- * message.
+ * refreshes the risks as well. Known refusals are named in the app's words;
+ * anything else falls back to the server's message.
  */
 
 function invalidateAssetsAndRisks(queryClient: QueryClient) {
@@ -36,38 +37,49 @@ function invalidateAssetsAndRisks(queryClient: QueryClient) {
   ]);
 }
 
-/**
- * The toast text of a failed asset write: a known refusal in the app's
- * words, else the server's message, else the fallback.
- */
-function useAssetErrorMessage() {
+function useAssetErrorToast() {
   const t = useTranslations("compliance.assets");
   return (error: Error, fallbackKey: "toast.saveError" | "toast.deleteError") => {
     const key = assetErrorKey(error);
-    return key ? t(`errors.${key}`) : error.message || t(fallbackKey);
+    toast.error(key ? t(`errors.${key}`) : error.message || t(fallbackKey));
   };
 }
 
-export function useSaveAsset() {
+export function useCreateAsset() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.assets");
-  const errorMessage = useAssetErrorMessage();
+  const showError = useAssetErrorToast();
 
   return useMutation({
-    mutationFn: ({ assetId, data }: { assetId?: string; data: AssetRequest }) =>
-      assetId ? updateAsset(assetId, data) : createAsset(data),
-    onSuccess: (_data, { assetId }) => {
-      toast.success(assetId ? t("toast.updated") : t("toast.created"));
+    mutationFn: (data: AssetRequest) => createAsset(data),
+    onSuccess: () => {
+      toast.success(t("toast.created"));
       return invalidateAssetsAndRisks(queryClient);
     },
-    onError: (error: Error) => toast.error(errorMessage(error, "toast.saveError")),
+    onError: (error: Error) => showError(error, "toast.saveError"),
+  });
+}
+
+export function useUpdateAsset() {
+  const queryClient = useQueryClient();
+  const t = useTranslations("compliance.assets");
+  const showError = useAssetErrorToast();
+
+  return useMutation({
+    mutationFn: ({ assetId, data }: { assetId: string; data: AssetRequest }) =>
+      updateAsset(assetId, data),
+    onSuccess: () => {
+      toast.success(t("toast.updated"));
+      return invalidateAssetsAndRisks(queryClient);
+    },
+    onError: (error: Error) => showError(error, "toast.saveError"),
   });
 }
 
 export function useDeleteAsset() {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.assets");
-  const errorMessage = useAssetErrorMessage();
+  const showError = useAssetErrorToast();
 
   return useMutation({
     mutationFn: (assetId: string) => deleteAsset(assetId),
@@ -75,6 +87,6 @@ export function useDeleteAsset() {
       toast.success(t("toast.deleted"));
       return invalidateAssetsAndRisks(queryClient);
     },
-    onError: (error: Error) => toast.error(errorMessage(error, "toast.deleteError")),
+    onError: (error: Error) => showError(error, "toast.deleteError"),
   });
 }
