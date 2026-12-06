@@ -1,5 +1,5 @@
 -- Oba Database Schema - Kazan: Add Compliance Asset Discovery
--- V1_2_170__Kazan_Add_Compliance_Asset_Discovery.sql
+-- V1_2_172__Kazan_Add_Compliance_Asset_Discovery.sql
 --
 -- Kazan finds an organization's cloud assets through its Azure connections and the
 -- GitHub App. A find is a row of kazan.compliance_assets with source AZURE or GITHUB
