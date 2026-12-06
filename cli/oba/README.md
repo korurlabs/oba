@@ -738,10 +738,11 @@ oba kaya propose --reason "..." --remove .agents/rules/old.md
 
 ## Kaya lessons
 
-The Kaya app holds the lessons of an organization, each for one repository or for the whole organization. `oba kaya lessons` reads and records them with the machine token. `add`, `list` and `import` work in a checkout with a remote on the cached repository list, Delivered or NotCutOver, and name its repository by that remote; in any other checkout they refuse and send nothing. `show` and `remove` take a lesson id and need no checkout.
+The Kaya app holds the lessons of an organization, each for one repository or for the whole organization. `oba kaya lessons` reads and proposes them with the machine token. `add`, `recur`, `list` and `import` work in a checkout with a remote on the cached repository list, Delivered or NotCutOver, and name its repository by that remote; in any other checkout they refuse and send nothing. `show` and `remove` take a lesson id and need no checkout.
 
 ```sh
-oba kaya lessons add --title "<the rule as a sentence>" --body-file /tmp/lesson.md [--repo-wide] [--session <id>]
+oba kaya lessons add --title "<the rule as a sentence>" --body-file /tmp/lesson.md [--source <source> --url <url> --excerpt-file /tmp/excerpt.txt] [--repo-wide] [--session <id>]
+oba kaya lessons recur <id> --source <source> --url <url> --excerpt-file /tmp/excerpt.txt [--session <id>]   # --json for scripts
 oba kaya lessons list [--search <topic>]   # --json for scripts
 oba kaya lessons show <id>
 oba kaya lessons remove <id>
@@ -749,17 +750,21 @@ oba kaya lessons import <file> [--repo-wide]
 ```
 
 - A title is the rule, at most 300 characters on one line; the body, at most 4000 characters, says what went wrong, why, and the correct approach. `add` prints the lesson's id and web URL. Without `--repo-wide` the lesson belongs to the checkout's repository.
-- The session of a lesson is `--session`, else the session record of the Claude Code process that runs the command, else the only live session; with none known the lesson has no session link.
+- Every lesson that `add` and `import` send is proposed: it waits for a person to approve it in the Kaya app, and `add` says so. Until then no session gets it, and `list`, `show`, `recur` and the skip of `import` do not see it.
+- `--source`, `--url` and `--excerpt-file` name the correction a lesson comes from, all three or none, for the person who approves it; sessions never get them. The source is `PLAN_CHANGES_REQUESTED`, `PR_REVIEW`, `CI_FAILURE` or `HUMAN_CORRECTION`, the URL links the correction over https (Kaya takes github.com and the host of the ticket URL template of any of the organization's repositories, at most 500 characters), and the file holds the correction's own words, 1 to 2000 characters. The command checks what it can before any call: all three or none, the source, https, and the lengths.
+- `recur` records that a correction met an approved lesson again, with the same three flags, all required; the lesson's text does not change, and Kaya counts the recurrences since the lesson was last approved. A lesson that is not approved, or of another organization, is not found. It prints `Recorded a recurrence of lesson <id>.`, and with `--json` the id of the recurrence.
+- The session of a lesson or a recurrence is `--session`, else the session record of the Claude Code process that runs the command, else the only live session; with none known it has no session link.
 - `list` prints `- <id> <title>` lines for every lesson of the checkout's repository and every organization-wide one, newest first; it reads them 100 per page, for 60 seconds at most in all, and `--json` prints them as one array. A read takes at most 100 pages (10 000 lessons) and stops at the page count of page 1; when Kaya reports more pages, the command fails. `--search` matches title and text, prints the text as well, and gives at most the 100 newest matches. `show` prints a whole lesson. `remove` deletes one for good; only its author, an ADMIN or an OWNER may.
-- `import` splits a file at lines starting `### ` outside code fences, heading as title and the rest as body, and adds each block unless the same title exists in the same scope. It checks every block first and refuses the whole file when one breaks a limit. Run twice, it creates nothing the second time.
+- `import` splits a file at lines starting `### ` outside code fences, heading as title and the rest as body, and proposes each block unless the same title exists among the approved lessons of the same scope. It checks every block first and refuses the whole file when one breaks a limit. Run again once its lessons are approved, it creates nothing; run again before that, it proposes the waiting titles a second time.
 - Every failed call exits non-zero.
 
 `oba kaya hook session-start` keeps a delivered checkout up to date, and never fails on this step:
 
 - It sends the stored `lessonsEtag` of `.kaya/state.json` as `If-None-Match` on page 1 and the stored `lessonsSeenAt` as `since` on every page, for 2 seconds at most in all. A 304 on page 1 skips every page.
 - It reads the list 100 lessons per page until the last page, at most the page count of page 1 and never more than 100 pages. Every later page names the ETag of page 1, without the `W/` of a weak one (a proxy that compresses the list answers it weak; `lessonsEtag` and `If-None-Match` keep it, since HTTP compares them weakly); when the lessons change between two pages, Kaya refuses with `KAY_VAL_017` and the hook starts again at page 1, at most twice. Only a list read to its last page is written and stored.
+- The list holds the approved lessons only, and approving or retiring one changes it, so the next session names a newly approved lesson.
 - On a 200 it rewrites `.kaya/lessons.md`, the titles of the list, and adds to the session's context `Kaya lessons new or edited since your last session here:` with the changed titles, then `and N more, see oba kaya lessons list` for every lesson of the list it did not name. Lessons come last in the 10 000 characters: titles that do not fit count as "more". Unchanged lessons add nothing.
-- `lessonsSeenAt` is the newest `updatedAt` Kaya answered, not the machine's clock, so a skewed clock neither misses nor repeats a lesson. It belongs to the checkout, so people who share a checkout share it. A checkout's first answer marks nothing as changed; it fills the file. When the answer is a list of no lessons, the first lessons added later are all named.
+- `lessonsSeenAt` is the newest `updatedAt` Kaya answered, not the machine's clock, so a skewed clock neither misses nor repeats a lesson. It belongs to the checkout, so people who share a checkout share it. A checkout's first answer, with no seen time, names every title, so a new cloud VM gets them all, and fills the file. When the answer is a list of no lessons, the first lessons added later are all named.
 - `lessonsEtag`, `lessonsSeenAt` and the file are stored together once the context is written. On a 304, offline, on any refusal (an archived repository answers `KAY_VAL_002`), when the 2 seconds run out before the last page, when Kaya reports more than 100 pages, or when the lessons keep changing between pages, the cached file and the stored values stay, the error goes to stderr and the session starts. Changed titles that find no room at all are stored by a later session, which names them.
 
 In a NotCutOver checkout `oba kaya hook session-start` reads the same list and writes nothing into the checkout, since its agent config is tracked and a file there would show in `git status`:

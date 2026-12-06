@@ -3,7 +3,11 @@
 package lessons
 
 import (
+	"errors"
 	"fmt"
+	"net/url"
+	"os"
+	"slices"
 	"strings"
 	"unicode/utf16"
 
@@ -15,7 +19,68 @@ const (
 	maxBody  = 4000
 	// maxSearch is the longest search Kaya takes.
 	maxSearch = 200
+	// maxExcerpt and maxEvidenceURL are the longest excerpt and evidence URL Kaya takes.
+	maxExcerpt     = 2000
+	maxEvidenceURL = 500
 )
+
+// Sources are the kinds of correction a lesson can come from, as Kaya names them.
+var Sources = []string{"PLAN_CHANGES_REQUESTED", "PR_REVIEW", "CI_FAILURE", "HUMAN_CORRECTION"}
+
+// Evidence is the correction a lesson comes from or recurs in: its kind, its link and its own
+// words, for the person who approves the lesson. Sessions never get it.
+type Evidence struct {
+	Source, URL, Excerpt string
+}
+
+// ReadEvidence reads the evidence that --source, --url and --excerpt-file give: all three or
+// none, and none answers nil. It refuses evidence Kaya would refuse before anything is sent.
+func ReadEvidence(source, link, excerptFile string) (*Evidence, error) {
+	source, link = strings.TrimSpace(source), strings.TrimSpace(link)
+	given := 0
+	for _, value := range []string{source, link, excerptFile} {
+		if value != "" {
+			given++
+		}
+	}
+	if given == 0 {
+		return nil, nil
+	}
+	if given < 3 {
+		return nil, errors.New("pass --source, --url and --excerpt-file together, or none of them")
+	}
+	raw, err := os.ReadFile(excerptFile) // #nosec G304 -- the file the user names
+	if err != nil {
+		return nil, fmt.Errorf("read the excerpt: %w", err)
+	}
+	evidence := Evidence{Source: source, URL: link, Excerpt: strings.TrimSpace(string(raw))}
+	if err := checkEvidence(evidence); err != nil {
+		return nil, err
+	}
+	return &evidence, nil
+}
+
+// checkEvidence refuses evidence Kaya would refuse. Kaya also takes only a URL on github.com or on
+// the host of the ticket URL template of one of the organization's repositories, which only Kaya
+// can check.
+func checkEvidence(evidence Evidence) error {
+	if !slices.Contains(Sources, evidence.Source) {
+		return fmt.Errorf("--source %q is none of %s", evidence.Source, strings.Join(Sources, ", "))
+	}
+	if parsed, err := url.Parse(evidence.URL); err != nil || parsed.Scheme != "https" || parsed.Host == "" {
+		return fmt.Errorf("--url %q is not an https URL", evidence.URL)
+	}
+	if size := length(evidence.URL); size > maxEvidenceURL {
+		return fmt.Errorf("--url has %d characters; Kaya takes at most %d", size, maxEvidenceURL)
+	}
+	if evidence.Excerpt == "" {
+		return fmt.Errorf("the excerpt is empty; quote the correction's own words, 1 to %d characters", maxExcerpt)
+	}
+	if size := length(evidence.Excerpt); size > maxExcerpt {
+		return fmt.Errorf("the excerpt has %d characters; Kaya takes at most %d", size, maxExcerpt)
+	}
+	return nil
+}
 
 // length counts characters as Java counts them, the way Kaya checks its limits.
 func length(text string) int {
