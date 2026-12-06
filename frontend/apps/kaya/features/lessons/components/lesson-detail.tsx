@@ -10,7 +10,6 @@ import { PageHeading } from "@oba/ui/sky/page-heading";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { safeHttpsUrl } from "@/features/agent-runs/lib/agent-run-state";
-import { Markdown } from "@/features/sessions/components/markdown";
 import { describeError } from "@/lib/api/error-text";
 import { ERROR_CODES, KayaApiError } from "@/lib/api/errors";
 import { dateTimeText } from "@/lib/format-time";
@@ -173,7 +172,11 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
           <p className="text-sm break-words whitespace-pre-wrap">{lesson.decisionReason}</p>
         </section>
       )}
-      <Markdown source={lesson.body} />
+      {/* Raw text, not markdown: sessions receive the body as it is, so the
+          approver must see every character the session will read. */}
+      <pre className="bg-muted rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap">
+        {lesson.body}
+      </pre>
       <section className="flex flex-col gap-3" aria-labelledby="evidence-title">
         <h2 id="evidence-title">Evidence</h2>
         <Evidence evidence={lesson.evidence} />
@@ -183,9 +186,9 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
 }
 
 /**
- * One lesson with its text as markdown, its status, last decision and
- * evidence. Edit and Delete show only with `canEdit`, the decisions only with
- * `canDecide`; the server still refuses anyone else.
+ * One lesson with its text exactly as sessions receive it, its status, last
+ * decision and evidence. Edit and Delete show only with `canEdit`, the
+ * decisions only with `canDecide`; the server still refuses anyone else.
  */
 export function LessonDetail({ lessonId }: { lessonId: string }) {
   const lesson = useLesson(lessonId);
