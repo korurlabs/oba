@@ -7,6 +7,7 @@ import {
   parseMarkdown,
   safeHref,
   type InlinePart,
+  type ListItem,
   type MarkdownBlock,
   type TableAlign,
 } from "./markdown-blocks";
@@ -37,23 +38,33 @@ function Inline({ text }: { text: string }) {
         }
         if (part.kind === "link") {
           const href = safeHref(part.href);
+          // The address shows beside the words, so a reader sees where a link leads without hovering.
+          const address =
+            part.href === part.text ? null : (
+              <span className="text-muted-foreground break-all"> ({part.href})</span>
+            );
           if (href === null) {
             return (
-              <span key={index} className="underline decoration-dotted" title={part.href}>
-                {part.text}
-              </span>
+              <Fragment key={index}>
+                <span className="underline decoration-dotted" title={part.href}>
+                  {part.text}
+                </span>
+                {address}
+              </Fragment>
             );
           }
           return (
-            <a
-              key={index}
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary underline underline-offset-2"
-            >
-              {part.text}
-            </a>
+            <Fragment key={index}>
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline underline-offset-2"
+              >
+                {part.text}
+              </a>
+              {address}
+            </Fragment>
           );
         }
         return <Fragment key={index}>{part.text}</Fragment>;
@@ -98,9 +109,10 @@ function Block({ block }: { block: MarkdownBlock }) {
         <List
           className={cn("flex flex-col gap-1 pl-5", block.ordered ? "list-decimal" : "list-disc")}
         >
-          {block.items.map((item, index: number) => (
+          {block.items.map((item: ListItem, index: number) => (
             <li
               key={index}
+              value={item.number}
               className="break-words"
               style={item.depth > 0 ? { marginLeft: `${item.depth * 1.25}rem` } : undefined}
             >
@@ -113,6 +125,7 @@ function Block({ block }: { block: MarkdownBlock }) {
     case "code":
       return (
         <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed">
+          {block.info !== "" && <span className="text-muted-foreground block">{block.info}</span>}
           <code>{block.text}</code>
         </pre>
       );
@@ -170,7 +183,8 @@ function Block({ block }: { block: MarkdownBlock }) {
  * Renders Markdown with the text style of Kalkan's prose blocks. Headings,
  * lists, paragraphs, code fences, quotes, pipe tables, inline code, bold text
  * and links are read; everything else, raw HTML included, is shown as the
- * text it is.
+ * text it is. A fence's info string, a list's written numbers and a link's
+ * address stay visible, so nothing an agent wrote is hidden from the reader.
  */
 export function Markdown({ source, className }: MarkdownProps) {
   return (

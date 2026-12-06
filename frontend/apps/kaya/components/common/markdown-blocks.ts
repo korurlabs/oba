@@ -5,7 +5,10 @@
  *
  * The text comes from agents and members and may quote anything, HTML
  * included, so the result is plain data that the renderer turns into React
- * text nodes; nothing in it is ever interpreted as markup.
+ * text nodes; nothing in it is ever interpreted as markup. People approve
+ * plans and rules on pages that render through this reader, so every word of
+ * the source stays in the result: what the reader does not understand is
+ * shown as the text it is, never left out.
  */
 
 export type InlinePart =
@@ -14,17 +17,20 @@ export type InlinePart =
 
 export type TableAlign = "left" | "center" | "right" | null;
 
+/** One list item; an ordered item keeps the number it was written with. */
+export type ListItem = { text: string; depth: number; number?: number };
+
 export type MarkdownBlock =
   | { kind: "heading"; level: number; text: string }
   | { kind: "paragraph"; text: string }
-  | { kind: "list"; ordered: boolean; items: { text: string; depth: number }[] }
-  | { kind: "code"; language: string; text: string }
+  | { kind: "list"; ordered: boolean; items: ListItem[] }
+  | { kind: "code"; info: string; text: string }
   | { kind: "quote"; blocks: MarkdownBlock[] }
   | { kind: "table"; header: string[]; align: TableAlign[]; rows: string[][] };
 
 const HEADING = /^(#{1,6})\s+(.*)$/;
-const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
-const FENCE = /^\s*(```|~~~)\s*([\w-]*)/;
+const LIST_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
 const QUOTE = /^\s{0,3}>\s?(.*)$/;
 const TABLE_SEPARATOR = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const INDENT_PER_LEVEL = 2;
@@ -44,6 +50,16 @@ function alignOf(cell: string): TableAlign {
   if (right) return "right";
   if (left) return "left";
   return null;
+}
+
+/**
+ * Whether a line closes the fence that the marker opened. As in CommonMark,
+ * only a line of the same character, at least as long, with nothing else but
+ * whitespace closes it; any other line, "``` rm -rf" included, is code.
+ */
+function closesFence(line: string, marker: string): boolean {
+  const run = line.trim();
+  return run.length >= marker.length && run === (marker[0] ?? "`").repeat(run.length);
 }
 
 /** Whether a line and the next open a pipe table: a row with a pipe, then a separator row. */
@@ -72,11 +88,12 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
       const marker = fence[1] ?? "```";
       const body: string[] = [];
       at += 1;
-      while (at < lines.length && !(lines[at] ?? "").trim().startsWith(marker)) {
+      while (at < lines.length && !closesFence(lines[at] ?? "", marker)) {
         body.push(lines[at] ?? "");
         at += 1;
       }
-      blocks.push({ kind: "code", language: fence[2] ?? "", text: body.join("\n") });
+      // The whole info string stays, not only its first word: the renderer shows it as the label.
+      blocks.push({ kind: "code", info: (fence[2] ?? "").trim(), text: body.join("\n") });
       continue;
     }
     if (line.trim() === "") {
@@ -112,13 +129,18 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
       const rows: string[][] = [];
       at += 2;
       while (at < lines.length && (lines[at] ?? "").includes("|") && (lines[at] ?? "").trim()) {
-        const cells = tableCells(lines[at] ?? "");
-        // Every row has the header's width, so a short row is padded and a long one cut.
-        rows.push(header.map((_cell: string, index: number) => cells[index] ?? ""));
+        rows.push(tableCells(lines[at] ?? ""));
         at += 1;
       }
       at -= 1;
-      blocks.push({ kind: "table", header, align, rows });
+      // Every row gets the widest row's width, so a short row is padded and no cell is cut.
+      const width = rows.reduce(
+        (max: number, row: string[]) => Math.max(max, row.length),
+        header.length
+      );
+      const pad = (cells: string[]): string[] =>
+        Array.from({ length: width }, (_cell: unknown, index: number) => cells[index] ?? "");
+      blocks.push({ kind: "table", header: pad(header), align, rows: rows.map(pad) });
       continue;
     }
     const item = LIST_ITEM.exec(line);
@@ -127,8 +149,11 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
       const ordered = /\d/.test(item[2] ?? "");
       const depth = Math.floor((item[1] ?? "").replace(/\t/g, "  ").length / INDENT_PER_LEVEL);
       const last = blocks[blocks.length - 1];
-      const entry = { text: item[3] ?? "", depth };
-      if (last?.kind === "list" && (depth > 0 || last.ordered === ordered)) {
+      const entry: ListItem = ordered
+        ? { text: item[3] ?? "", depth, number: Number.parseInt(item[2] ?? "", 10) }
+        : { text: item[3] ?? "", depth };
+      // A list holds one kind of item, so a nested item of the other kind keeps its own marker.
+      if (last?.kind === "list" && last.ordered === ordered) {
         last.items.push(entry);
       } else {
         blocks.push({ kind: "list", ordered, items: [entry] });
@@ -150,7 +175,8 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
   return blocks;
 }
 
-const INLINE = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+// A link with a title is left as text, so the title is never hidden.
+const INLINE = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
 
 /** Splits one line of text into plain text, inline code, bold and link parts. */
 export function parseInline(text: string): InlinePart[] {

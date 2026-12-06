@@ -10,7 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@oba/ui/sky/table";
-import { Markdown } from "@/features/sessions/components/markdown";
+import { Markdown } from "@/components/common/markdown";
 
 import type { PlanHandoffResponse, PlanKind } from "../schemas";
 import {
