@@ -153,9 +153,9 @@ class ComplianceFrameworkQueryServiceImplUnitTest {
 
         service.listFrameworks(organizationId, query);
 
-        verify(frameworkMapper).toResponse(iso, new ComplianceReadinessResponse(2, 2, 0, 1, 0, 1, 50));
-        verify(frameworkMapper).toResponse(other, new ComplianceReadinessResponse(1, 0, 1, 0, 0, 0, 0));
-        verify(frameworkMapper).toResponse(empty, new ComplianceReadinessResponse(0, 0, 0, 0, 0, 0, 0));
+        verify(frameworkMapper).toListResponse(iso, new ComplianceReadinessResponse(2, 2, 0, 1, 0, 1, 50));
+        verify(frameworkMapper).toListResponse(other, new ComplianceReadinessResponse(1, 0, 1, 0, 0, 0, 0));
+        verify(frameworkMapper).toListResponse(empty, new ComplianceReadinessResponse(0, 0, 0, 0, 0, 0, 0));
     }
 
     /**

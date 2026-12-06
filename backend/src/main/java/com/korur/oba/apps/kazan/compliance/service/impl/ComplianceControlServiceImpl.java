@@ -25,7 +25,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRe
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
@@ -145,13 +145,14 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param user           the admin who creates, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param request        the fields of the new control
-     * @return the created control
+     * @return the created control, as a {@link ComplianceControlDetailResponse} with version 0 and no
+     *         requirement IDs
      * @throws ConflictException if the organization already has a control with the name
      */
     @Override
     @Transactional
-    public ComplianceControlResponse createControl(User user, UUID organizationId,
-                                                   ComplianceControlCreateRequest request) {
+    public ComplianceControlDetailResponse createControl(User user, UUID organizationId,
+                                                         ComplianceControlCreateRequest request) {
         // 1. Lock the score and check the name
         complianceScoreService.lockScore(organizationId);
         controlValidator.ensureNameIsUnique(organizationId, request.name());
@@ -188,7 +189,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_CREATED, control.getId(), organizationId, key,
                 control.getWeight(), control.getCategory(), outcome, status);
 
-        return controlMapper.toResponse(control);
+        return controlMapper.toDetailResponse(control);
     }
 
     /**
@@ -226,7 +227,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param organizationId the organization of the request
      * @param controlId      the control
      * @param request        the new fields, the full set of requirement IDs and the version they are based on
-     * @return the updated control with its new version
+     * @return the updated control, as a {@link ComplianceControlDetailResponse} with its new version and
+     *         requirement IDs
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
      * @throws ConflictException if the control changed since the client read it, or another control
@@ -236,8 +238,8 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      */
     @Override
     @Transactional
-    public ComplianceControlResponse updateControl(User user, UUID organizationId, UUID controlId,
-                                                   ComplianceControlUpdateRequest request) {
+    public ComplianceControlDetailResponse updateControl(User user, UUID organizationId, UUID controlId,
+                                                         ComplianceControlUpdateRequest request) {
         // 1. Lock the score, load the control, check version and name, resolve the requirements
         complianceScoreService.lockScore(organizationId);
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
@@ -275,7 +277,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_UPDATED, controlId, organizationId, loggedEvent);
 
-        return controlMapper.toResponse(control);
+        return controlMapper.toDetailResponse(control);
     }
 
     /**
@@ -303,15 +305,16 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param organizationId the organization of the request
      * @param controlId      the control
      * @param request        the outcome and the version it is based on
-     * @return the updated control with its new version
+     * @return the updated control, as a {@link ComplianceControlDetailResponse} with its new version and
+     *         requirement IDs
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
      * @throws ConflictException if the control changed since the client read it
      */
     @Override
     @Transactional
-    public ComplianceControlResponse setControlOutcome(User user, UUID organizationId, UUID controlId,
-                                                       ComplianceControlOutcomeUpdateRequest request) {
+    public ComplianceControlDetailResponse setControlOutcome(User user, UUID organizationId, UUID controlId,
+                                                             ComplianceControlOutcomeUpdateRequest request) {
         // 1. Lock the score, load the control and check its version
         complianceScoreService.lockScore(organizationId);
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
@@ -336,7 +339,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_OUTCOME_SET, controlId, organizationId,
                 request.outcome(), status, outcomeChanged);
 
-        return controlMapper.toResponse(control);
+        return controlMapper.toDetailResponse(control);
     }
 
     /**
@@ -358,15 +361,16 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param organizationId the organization of the request
      * @param controlId      the control
      * @param request        the status and the version it is based on
-     * @return the updated control with its new version
+     * @return the updated control, as a {@link ComplianceControlDetailResponse} with its new version and
+     *         requirement IDs
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
      * @throws ConflictException if the control changed since the client read it
      */
     @Override
     @Transactional
-    public ComplianceControlResponse setControlStatus(UUID organizationId, UUID controlId,
-                                                      ComplianceControlStatusUpdateRequest request) {
+    public ComplianceControlDetailResponse setControlStatus(UUID organizationId, UUID controlId,
+                                                            ComplianceControlStatusUpdateRequest request) {
         // 1. Lock the score, load the control and check its version
         complianceScoreService.lockScore(organizationId);
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
@@ -379,7 +383,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_STATUS_SET, controlId, organizationId,
                 request.status());
 
-        return controlMapper.toResponse(control);
+        return controlMapper.toDetailResponse(control);
     }
 
     /**

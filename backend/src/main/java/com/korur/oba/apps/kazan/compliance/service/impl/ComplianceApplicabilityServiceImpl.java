@@ -13,7 +13,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceApplicabilityServiceLogConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceApplicabilityService;
@@ -87,7 +87,7 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
      *
      * Step 4 - Log the decision and return the recomputed row:
      * The decision is logged with the requirement, the organization and the value, and
-     * the requirement's row is recomputed by {@link ComplianceRequirementQueryService#toRow}
+     * the requirement's row is recomputed by {@link ComplianceRequirementQueryService#toDetail}
      * so the client shows the new status at once.
      *
      * @docType GUIDE
@@ -98,15 +98,15 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
      * @param organizationId the organization of the request
      * @param requirementId  the requirement
      * @param request        applicable and the justification
-     * @return the requirement's recomputed row
+     * @return the requirement's recomputed {@link ComplianceRequirementDetailResponse}
      * @throws NotFoundException if the requirement does not exist
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if a not applicable
      *         requirement has no justification
      */
     @Override
     @Transactional
-    public ComplianceRequirementResponse setApplicability(User user, UUID organizationId, UUID requirementId,
-                                                          ComplianceApplicabilityUpdateRequest request) {
+    public ComplianceRequirementDetailResponse setApplicability(User user, UUID organizationId, UUID requirementId,
+                                                                ComplianceApplicabilityUpdateRequest request) {
         // 1. Ensure the requirement exists
         ComplianceRequirement requirement = frameworkValidator.ensureRequirementExists(requirementId);
 
@@ -127,6 +127,6 @@ public class ComplianceApplicabilityServiceImpl implements ComplianceApplicabili
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, ComplianceApplicabilityServiceLogConstant.APPLICABILITY_SET,
                 requirementId, organizationId, applicable);
 
-        return requirementQueryService.toRow(organizationId, requirement);
+        return requirementQueryService.toDetail(organizationId, requirement);
     }
 }

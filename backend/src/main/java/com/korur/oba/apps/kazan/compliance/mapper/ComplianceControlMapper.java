@@ -7,21 +7,30 @@ import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
+import org.mapstruct.Named;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 
 /**
  * Purpose:
  * Maps control requests ({@link ComplianceControlCreateRequest},
  * {@link ComplianceControlUpdateRequest}) to {@link ComplianceControl} entities and
- * controls to their {@link ComplianceControlResponse}.
+ * controls to their {@link ComplianceControlListResponse} rows and
+ * {@link ComplianceControlDetailResponse}.
  *
  * Bigger picture:
  * Used by {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl} and
@@ -101,35 +110,94 @@ public interface ComplianceControlMapper {
 
     /**
      * Purpose:
-     * Maps a control to its {@link ComplianceControlResponse}, including its version.
+     * Maps a control to its {@link ComplianceControlListResponse}, a row of the control register.
      *
      * Bigger picture:
-     * Shapes every control the controls API returns. The version in the response is the
-     * one a client sends back on its next write.
+     * Shapes each control of GET /kazan/compliance/controls. The row has no version and no
+     * requirement IDs, so mapping it never touches the lazy requirement set and the list
+     * issues no query per control.
      *
      * @docType STANDARD
      * @author Merthan Tukus
-     * @since 2026-12-05
+     * @since 2026-12-06
      * @updated 2026-12-06
      * @param control the control
-     * @return the response
+     * @return the row
      */
-    ComplianceControlResponse toResponse(ComplianceControl control);
+    ComplianceControlListResponse toListResponse(ComplianceControl control);
 
     /**
      * Purpose:
-     * Maps controls to their responses, keeping their order.
+     * Maps controls to their list rows, keeping their order.
      *
      * Bigger picture:
      * Keeps the display order the query chose for the control list. MapStruct calls
-     * {@link #toResponse} for each control.
+     * {@link #toListResponse} for each control.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-05
      * @updated 2026-12-06
      * @param controls the controls, in display order
-     * @return the responses, in the same order
+     * @return the rows, in the same order
      */
-    List<ComplianceControlResponse> toResponses(List<ComplianceControl> controls);
+    List<ComplianceControlListResponse> toListResponses(List<ComplianceControl> controls);
+
+    /**
+     * Purpose:
+     * Maps a control to its {@link ComplianceControlDetailResponse}, with its version and
+     * the sorted IDs of every requirement it serves.
+     *
+     * Bigger picture:
+     * Shapes the single control that the get, create, update, outcome and status
+     * endpoints return. The IDs come from the control's own link set through
+     * {@link #toRequirementIds}, so the caller must still be inside the transaction
+     * that loaded the control. The version is the one a client sends back on its next
+     * write, together with the IDs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param control the control, with its requirement set still loadable
+     * @return the detail response
+     */
+    @Mapping(target = "requirementIds", source = "requirements", qualifiedByName = "toRequirementIds")
+    ComplianceControlDetailResponse toDetailResponse(ComplianceControl control);
+
+    /**
+     * Purpose:
+     * Turns a control's linked requirements into their IDs, sorted by their text form.
+     *
+     * Bigger picture:
+     * Fills {@link ComplianceControlDetailResponse#requirementIds()}. The text order is the
+     * order PostgreSQL gives UUIDs, so a client that sorts the same way sees an unchanged
+     * set as an unchanged list. A missing set reads as no links, so the answer is never
+     * null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirements the control's linked requirements, of every framework; may be null
+     * @return the requirement IDs, sorted; empty when there are none
+     */
+    @Named("toRequirementIds")
+    default List<UUID> toRequirementIds(Set<ComplianceRequirement> requirements) {
+        // 1. Answer an empty list when there is no link set
+        // Goal: clients always get a list they can send back. A control built without its set has no links, so we
+        // answer an empty list instead of null.
+        if (requirements == null) {
+            return new ArrayList<>();
+        }
+
+        // 2. Sort the IDs by their text form
+        Map<String, UUID> sorted = new TreeMap<>();
+        // Goal: a stable order the edit screen can compare. We file each linked requirement's ID under its text,
+        // and the tree map keeps the texts sorted.
+        for (ComplianceRequirement requirement : requirements) {
+            sorted.put(requirement.getId().toString(), requirement.getId());
+        }
+        return new ArrayList<>(sorted.values());
+    }
 }

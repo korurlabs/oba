@@ -860,6 +860,74 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
 
     /**
      * Purpose:
+     * Checks that create, update and get answer the control's version and its requirement
+     * IDs of every framework, sorted, and that the list rows carry neither.
+     *
+     * Bigger picture:
+     * An edit screen loads the detail and sends its version and requirement IDs back with
+     * the update, so the detail must hold the full set; the register list stays without
+     * links. A member may read the detail, a control of another organization reads as missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception when the request cannot be performed or its body read
+     */
+    @Test
+    void controlDetail_createUpdateAndGetAnswerVersionAndSortedRequirementIds_listRowsCarryNeither()
+            throws Exception {
+        Tenant tenant = newTenant();
+        String otherRequirement = insertOtherFramework("D-" + uniqueSuffix());
+        String backup = requirementId("A.8.13");
+
+        // 1. Create answers version 0 and an empty id list
+        MvcResult created = mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(tenant.admin().getUser()),
+                        "{\"name\":\"Backups\",\"expected\":\"expected\",\"weight\":5}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.version").value(0))
+                .andExpect(jsonPath("$.data.requirementIds").isArray())
+                .andExpect(jsonPath("$.data.requirementIds").isEmpty())
+                .andReturn();
+        String control = read(created, "$.data.id");
+
+        // 2. Update answers the new version and both links, sorted by their text
+        List<String> sorted = new ArrayList<>(List.of(backup, otherRequirement));
+        sorted.sort(null);
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control), jwtOf(tenant.admin().getUser()),
+                        linksBody("Backups", 0, otherRequirement, backup)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(1))
+                .andExpect(jsonPath("$.data.requirementIds.length()").value(2))
+                .andExpect(jsonPath("$.data.requirementIds[0]").value(sorted.get(0)))
+                .andExpect(jsonPath("$.data.requirementIds[1]").value(sorted.get(1)));
+
+        // 3. A member's get answers the same set and version
+        mockMvc.perform(in(tenant, get(CONTROLS + "/" + control), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(control))
+                .andExpect(jsonPath("$.data.version").value(1))
+                .andExpect(jsonPath("$.data.requirementIds[0]").value(sorted.get(0)))
+                .andExpect(jsonPath("$.data.requirementIds[1]").value(sorted.get(1)));
+
+        // 4. The list row of the same control has no version and no requirement ids
+        mockMvc.perform(in(tenant, get(CONTROLS), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(control))
+                .andExpect(jsonPath("$.data[0].version").doesNotExist())
+                .andExpect(jsonPath("$.data[0].requirementIds").doesNotExist());
+
+        // 5. Another organization's get answers 404, an unknown id too
+        Tenant other = newTenant();
+        mockMvc.perform(in(other, get(CONTROLS + "/" + control), jwtOf(other.admin().getUser()), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_020"));
+        mockMvc.perform(in(tenant, get(CONTROLS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isNotFound());
+    }
+
+    /**
+     * Purpose:
      * Checks that an update adds and removes links, also when the owner sends it.
      *
      * Bigger picture:
@@ -931,9 +999,11 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         // 3. An update based on the stored version that changes only the links passes and bumps it
         assertThat(link(tenant, control, linksBody("Backups", 1, logging)).getResponse().getStatus()).isEqualTo(200);
         assertThat(versionOf(control)).isEqualTo(2);
-        mockMvc.perform(in(tenant, get(CONTROLS), jwtOf(tenant.member().getUser()), null))
+        // The bumped version is read from the control's detail, since list rows carry no version.
+        mockMvc.perform(in(tenant, get(CONTROLS + "/" + control), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[0].version").value(2));
+                .andExpect(jsonPath("$.data.version").value(2))
+                .andExpect(jsonPath("$.data.requirementIds[0]").value(logging));
     }
 
     /**

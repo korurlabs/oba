@@ -34,6 +34,9 @@ public final class ComplianceControlControllerResponseConstant {
     // Returned with the control list.
     public static final String RESPONSE_CONTROL_LIST_RETRIEVED = "Controls retrieved successfully";
 
+    // Returned with one control read by its ID.
+    public static final String RESPONSE_CONTROL_RETRIEVED = "Control retrieved successfully";
+
     // Returned with a newly created control.
     public static final String RESPONSE_CONTROL_CREATED = "Control created successfully";
 

@@ -36,7 +36,8 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryReq
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -101,7 +102,7 @@ public class ComplianceControlController {
      * @updated 2026-12-06
      * @param organizationId the organization the controls belong to
      * @param query the optional status, key and search
-     * @return the controls, wrapped in the standard response
+     * @return the controls as {@link ComplianceControlListResponse} rows, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -117,18 +118,63 @@ public class ComplianceControlController {
                     + "(GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<ComplianceControlResponse>>> listControls(
+    public ResponseEntity<CustomResponse<List<ComplianceControlListResponse>>> listControls(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceControlQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_LIST_REQUEST);
 
-        List<ComplianceControlResponse> response = controlQueryService.listControls(organizationId, query);
+        List<ComplianceControlListResponse> response = controlQueryService.listControls(organizationId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_LIST_COMPLETED);
 
         return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_LIST_RETRIEVED, response);
+    }
+
+    /**
+     * Purpose:
+     * Reads one control with its version and the IDs of every requirement it serves.
+     *
+     * Bigger picture:
+     * The edit screen of a control loads this first, because the list rows carry neither
+     * the version nor the requirement IDs, and the update must send both back. Members and
+     * above may read it, like the list. The work is done by
+     * {@link ComplianceControlQueryService#getControl}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization the controls belong to
+     * @param controlId the control to read
+     * @return the control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
+     */
+    @GetMapping("/{controlId}")
+    @RequiredUserAccess(OrganizationMemberRole.MEMBER)
+    @Operation(summary = "Get control", description = "One control with its version and requirementIds, the full "
+            + "sorted set over every framework, which an update sends back unless it edits the links")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Successful operation"),
+            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
+            @ApiResponse(responseCode = "403", description = "A guest of the organization (ORG_SEC_003), not a "
+                    + "member of it, or membership or organization disabled (ORG_SEC_001, ORG_SEC_005)"),
+            @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
+                    + "(KAZ_NOT_020)"),
+            @ApiResponse(responseCode = "500", description = "Internal server error")
+    })
+    public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> getControl(
+            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
+            @PathVariable UUID controlId) {
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceControlControllerLogConstant.CONTROL_GET_REQUEST);
+
+        ComplianceControlDetailResponse response = controlQueryService.getControl(organizationId, controlId);
+
+        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
+                ComplianceControlControllerLogConstant.CONTROL_GET_COMPLETED);
+
+        return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_RETRIEVED, response);
     }
 
     /**
@@ -148,7 +194,7 @@ public class ComplianceControlController {
      * @param user the admin who makes the change
      * @param organizationId the organization the controls belong to
      * @param request the fields of the new control
-     * @return the created control, wrapped in the standard response
+     * @return the created control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
      */
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -164,14 +210,14 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceControlResponse>> createControl(
+    public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> createControl(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @RequestBody @Valid ComplianceControlCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_CREATE_REQUEST);
 
-        ComplianceControlResponse response = controlService.createControl(user, organizationId, request);
+        ComplianceControlDetailResponse response = controlService.createControl(user, organizationId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_CREATE_COMPLETED);
@@ -199,7 +245,7 @@ public class ComplianceControlController {
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
      * @param request the new fields, the full set of requirement IDs and the version they are based on
-     * @return the updated control, wrapped in the standard response
+     * @return the updated control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
      */
     @PutMapping("/{controlId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -221,7 +267,7 @@ public class ComplianceControlController {
                     + "that names no requirement (KAZ_VAL_068, error values name the IDs)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceControlResponse>> updateControl(
+    public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> updateControl(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID controlId,
@@ -229,7 +275,7 @@ public class ComplianceControlController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_UPDATE_REQUEST);
 
-        ComplianceControlResponse response = controlService.updateControl(user, organizationId, controlId, request);
+        ComplianceControlDetailResponse response = controlService.updateControl(user, organizationId, controlId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_UPDATE_COMPLETED);
@@ -255,7 +301,7 @@ public class ComplianceControlController {
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
      * @param request the new outcome and the version it is based on
-     * @return the updated control, wrapped in the standard response
+     * @return the updated control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
      */
     @PutMapping("/{controlId}/outcome")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -273,7 +319,7 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceControlResponse>> setControlOutcome(
+    public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> setControlOutcome(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID controlId,
@@ -281,7 +327,7 @@ public class ComplianceControlController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_OUTCOME_REQUEST);
 
-        ComplianceControlResponse response = controlService.setControlOutcome(user, organizationId, controlId, request);
+        ComplianceControlDetailResponse response = controlService.setControlOutcome(user, organizationId, controlId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_OUTCOME_COMPLETED);
@@ -306,7 +352,7 @@ public class ComplianceControlController {
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
      * @param request the new status and the version it is based on
-     * @return the updated control, wrapped in the standard response
+     * @return the updated control as a {@link ComplianceControlDetailResponse}, wrapped in the standard response
      */
     @PutMapping("/{controlId}/status")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -324,14 +370,14 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceControlResponse>> setControlStatus(
+    public ResponseEntity<CustomResponse<ComplianceControlDetailResponse>> setControlStatus(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID controlId,
             @RequestBody @Valid ComplianceControlStatusUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_STATUS_REQUEST);
 
-        ComplianceControlResponse response = controlService.setControlStatus(organizationId, controlId, request);
+        ComplianceControlDetailResponse response = controlService.setControlStatus(organizationId, controlId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_STATUS_COMPLETED);

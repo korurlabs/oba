@@ -44,7 +44,7 @@ public interface ComplianceApplicabilityRepository extends JpaRepository<Complia
      * Bigger picture:
      * A requirement without a row is applicable, so callers treat a missing row as
      * applicable instead of seeding one row per requirement (see
-     * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper#toRequirementResponse}).
+     * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper#toRequirementListResponse}).
      *
      * @docType STANDARD
      * @author Merthan Tukus

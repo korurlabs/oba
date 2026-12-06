@@ -12,7 +12,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRe
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -54,11 +54,13 @@ public interface ComplianceControlService {
      * @param user           the authenticated user, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param request        the control fields
-     * @return the created control
+     * @return the created control, as a {@link ComplianceControlDetailResponse} with version 0 and no
+     *         requirement IDs
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the organization
      *         already has a control with the name
      */
-    ComplianceControlResponse createControl(User user, UUID organizationId, ComplianceControlCreateRequest request);
+    ComplianceControlDetailResponse createControl(User user, UUID organizationId,
+                                                  ComplianceControlCreateRequest request);
 
     /**
      * Purpose:
@@ -77,14 +79,15 @@ public interface ComplianceControlService {
      * @param organizationId the organization of the request
      * @param controlId      the control identifier
      * @param request        the control fields and the version they are based on
-     * @return the updated control with its new version
+     * @return the updated control, as a {@link ComplianceControlDetailResponse} with its new version and
+     *         requirement IDs
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the control changed
      *         since the client read it, or another control has the name
      */
-    ComplianceControlResponse updateControl(User user, UUID organizationId, UUID controlId,
-                                            ComplianceControlUpdateRequest request);
+    ComplianceControlDetailResponse updateControl(User user, UUID organizationId, UUID controlId,
+                                                  ComplianceControlUpdateRequest request);
 
     /**
      * Purpose:
@@ -103,14 +106,15 @@ public interface ComplianceControlService {
      * @param organizationId the organization of the request
      * @param controlId      the control identifier
      * @param request        the new outcome and the version it is based on
-     * @return the updated control with its new version
+     * @return the updated control, as a {@link ComplianceControlDetailResponse} with its new version and
+     *         requirement IDs
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the control changed
      *         since the client read it
      */
-    ComplianceControlResponse setControlOutcome(User user, UUID organizationId, UUID controlId,
-                                                ComplianceControlOutcomeUpdateRequest request);
+    ComplianceControlDetailResponse setControlOutcome(User user, UUID organizationId, UUID controlId,
+                                                      ComplianceControlOutcomeUpdateRequest request);
 
     /**
      * Purpose:
@@ -127,14 +131,15 @@ public interface ComplianceControlService {
      * @param organizationId the organization of the request
      * @param controlId      the control identifier
      * @param request        the new status and the version it is based on
-     * @return the updated control with its new version
+     * @return the updated control, as a {@link ComplianceControlDetailResponse} with its new version and
+     *         requirement IDs
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
      * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the control changed
      *         since the client read it
      */
-    ComplianceControlResponse setControlStatus(UUID organizationId, UUID controlId,
-                                               ComplianceControlStatusUpdateRequest request);
+    ComplianceControlDetailResponse setControlStatus(UUID organizationId, UUID controlId,
+                                                     ComplianceControlStatusUpdateRequest request);
 
     /**
      * Purpose:

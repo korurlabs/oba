@@ -40,7 +40,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRe
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlCategory;
@@ -149,11 +149,13 @@ class ComplianceControlServiceImplUnitTest {
 
         @Test
         void noOutcomeAndNoStatus_startsAsTodoNotStartedAndRecalculates() {
-            ComplianceControlResponse response = service.createControl(user, organizationId,
+            ComplianceControlDetailResponse response = service.createControl(user, organizationId,
                     request("n", 5, ComplianceControlCategory.DEVICES, null, null));
 
             assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.TODO);
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.NOT_STARTED);
+            assertThat(response.version()).isZero();
+            assertThat(response.requirementIds()).isNotNull().isEmpty();
             InOrder order = inOrder(complianceScoreService, controlRepository);
             order.verify(complianceScoreService).lockScore(organizationId);
             order.verify(controlRepository).saveAndFlush(any(ComplianceControl.class));
@@ -162,7 +164,7 @@ class ComplianceControlServiceImplUnitTest {
 
         @Test
         void keyIsThePrefixInForceAndTheNextNumberWithoutPadding() {
-            ComplianceControlResponse response = service.createControl(user, organizationId,
+            ComplianceControlDetailResponse response = service.createControl(user, organizationId,
                     request("n", 5, null, null, null));
 
             assertThat(response.key()).isEqualTo("KCTL-89");
@@ -184,7 +186,7 @@ class ComplianceControlServiceImplUnitTest {
 
         @Test
         void outcomeInTheBody_derivesTheStatusFromIt() {
-            ComplianceControlResponse response = service.createControl(user, organizationId,
+            ComplianceControlDetailResponse response = service.createControl(user, organizationId,
                     request("n", 5, null, ComplianceControlOutcome.PASS, null));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
@@ -192,7 +194,7 @@ class ComplianceControlServiceImplUnitTest {
 
         @Test
         void statusInTheBody_winsOverTheDerivedOne() {
-            ComplianceControlResponse response = service.createControl(user, organizationId,
+            ComplianceControlDetailResponse response = service.createControl(user, organizationId,
                     request("n", 5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
@@ -255,7 +257,7 @@ class ComplianceControlServiceImplUnitTest {
         void textOnlyEdit_keepsOutcomeAndStatusAndDoesNotRecalculate() {
             givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
 
-            ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
+            ComplianceControlDetailResponse response = service.updateControl(user, organizationId, controlId,
                     update("renamed", 5, ComplianceControlCategory.DEVICES, null, null));
 
             assertThat(response.name()).isEqualTo("renamed");
@@ -269,7 +271,7 @@ class ComplianceControlServiceImplUnitTest {
         void statusOnlyEditThroughTheBody_doesNotRecalculate() {
             givenStored(stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
 
-            ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
+            ComplianceControlDetailResponse response = service.updateControl(user, organizationId, controlId,
                     update("name", 5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.IN_PROGRESS));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
@@ -298,7 +300,7 @@ class ComplianceControlServiceImplUnitTest {
         void outcomeOnlyChange_recalculatesAsOutcomeChangedAndDerivesTheStatus() {
             givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
 
-            ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
+            ComplianceControlDetailResponse response = service.updateControl(user, organizationId, controlId,
                     update("name", 5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.FAIL, null));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
@@ -320,7 +322,7 @@ class ComplianceControlServiceImplUnitTest {
         void outcomeChangeWithStatusInTheBody_bodyStatusWins() {
             givenStored(stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
 
-            ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
+            ComplianceControlDetailResponse response = service.updateControl(user, organizationId, controlId,
                     update("name", 5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
@@ -399,11 +401,18 @@ class ComplianceControlServiceImplUnitTest {
             when(frameworkValidator.ensureRequirementsExist(wanted, controlId, organizationId))
                     .thenReturn(List.of(kept, added));
 
-            service.updateControl(user, organizationId, controlId, new ComplianceControlUpdateRequest("name",
-                    "description", "expected", 5, null, null, null,
-                    List.of(kept.getId(), added.getId(), kept.getId()), 0L));
+            ComplianceControlDetailResponse response = service.updateControl(user, organizationId, controlId,
+                    new ComplianceControlUpdateRequest("name", "description", "expected", 5, null, null, null,
+                            List.of(kept.getId(), added.getId(), kept.getId()), 0L));
 
             assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, added);
+            // The answer carries the new set sorted by text, so the client can send it back on its next edit.
+            List<UUID> expectedIds = List.of(kept.getId(), added.getId());
+            // The random IDs may come in either order; the expected list follows the text order the mapper uses.
+            if (kept.getId().toString().compareTo(added.getId().toString()) > 0) {
+                expectedIds = List.of(added.getId(), kept.getId());
+            }
+            assertThat(response.requirementIds()).containsExactlyElementsOf(expectedIds);
             verify(controlRepository).saveAndFlush(control);
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
         }
@@ -448,7 +457,7 @@ class ComplianceControlServiceImplUnitTest {
             ComplianceControlOutcome current = outcome == ComplianceControlOutcome.FAIL ? ComplianceControlOutcome.PASS : ComplianceControlOutcome.FAIL;
             givenStored(stored(5, null, current, ComplianceControlStatus.IN_PROGRESS));
 
-            ComplianceControlResponse response = service.setControlOutcome(user, organizationId, controlId,
+            ComplianceControlDetailResponse response = service.setControlOutcome(user, organizationId, controlId,
                     new ComplianceControlOutcomeUpdateRequest(outcome, 0L));
 
             assertThat(response.outcome()).isEqualTo(outcome);
@@ -460,7 +469,7 @@ class ComplianceControlServiceImplUnitTest {
         void sameOutcome_setsTheDerivedStatusWithoutRecalculating() {
             givenStored(stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
 
-            ComplianceControlResponse response = service.setControlOutcome(user, organizationId, controlId,
+            ComplianceControlDetailResponse response = service.setControlOutcome(user, organizationId, controlId,
                     new ComplianceControlOutcomeUpdateRequest(ComplianceControlOutcome.PASS, 0L));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
@@ -510,7 +519,7 @@ class ComplianceControlServiceImplUnitTest {
         void validStatus_setsItWithoutRecalculatingButStillLocks() {
             givenStored(stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE));
 
-            ComplianceControlResponse response = service.setControlStatus(organizationId, controlId,
+            ComplianceControlDetailResponse response = service.setControlStatus(organizationId, controlId,
                     new ComplianceControlStatusUpdateRequest(ComplianceControlStatus.IN_PROGRESS, 0L));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);

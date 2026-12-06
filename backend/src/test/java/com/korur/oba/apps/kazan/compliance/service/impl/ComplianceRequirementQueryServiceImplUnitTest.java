@@ -27,7 +27,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
@@ -172,20 +173,22 @@ class ComplianceRequirementQueryServiceImplUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toRow_passesTheRowAndTheLinksToTheMapper() {
+    void toDetail_passesTheRowAndTheLinksToTheMapperAndAnswersTheDetailOfThatRow() {
         ComplianceRequirement requirement = requirement();
         User decider = User.builder().id(UUID.randomUUID()).build();
         ComplianceApplicability row = applicability(requirement, false, decider);
         ComplianceRequirementControlLinkProjection link = link(requirement, ComplianceControlOutcome.FAIL);
-        ComplianceRequirementResponse response = mock(ComplianceRequirementResponse.class);
+        ComplianceRequirementListResponse listRow = mock(ComplianceRequirementListResponse.class);
+        ComplianceRequirementDetailResponse response = mock(ComplianceRequirementDetailResponse.class);
         when(applicabilityRepository.findRows(eq(organizationId), anyCollection())).thenReturn(List.of(row));
         when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of(link));
         when(frameworkRepository.findByIdInOrderByKeyAsc(anyCollection())).thenReturn(List.of(ISO));
         when(userQueryService.getUserEntitiesByIds(List.of(decider.getId()))).thenReturn(List.of(decider));
-        when(frameworkMapper.toRequirementResponse(requirement, "ISO27001:2022", row, decider,
-                ComplianceRequirementStatus.NOT_APPLICABLE, List.of(link))).thenReturn(response);
+        when(frameworkMapper.toRequirementListResponse(requirement, "ISO27001:2022", row, decider,
+                ComplianceRequirementStatus.NOT_APPLICABLE, List.of(link))).thenReturn(listRow);
+        when(frameworkMapper.toRequirementDetailResponse(listRow)).thenReturn(response);
 
-        assertThat(service.toRow(organizationId, requirement)).isSameAs(response);
+        assertThat(service.toDetail(organizationId, requirement)).isSameAs(response);
     }
 
     /**
@@ -201,14 +204,14 @@ class ComplianceRequirementQueryServiceImplUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toRow_noRowAndNoLinks_isNotImplemented() {
+    void toDetail_noRowAndNoLinks_isNotImplemented() {
         ComplianceRequirement requirement = requirement();
         when(applicabilityRepository.findRows(eq(organizationId), anyCollection())).thenReturn(List.of());
         when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of());
 
-        service.toRow(organizationId, requirement);
+        service.toDetail(organizationId, requirement);
 
-        verify(frameworkMapper).toRequirementResponse(requirement, null, null, null,
+        verify(frameworkMapper).toRequirementListResponse(requirement, null, null, null,
                 ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
         verify(userQueryService, never()).getUserEntitiesByIds(any());
     }
@@ -242,17 +245,17 @@ class ComplianceRequirementQueryServiceImplUnitTest {
         when(requirementRepository.findAll(any(Specification.class), eq(sort)))
                 .thenReturn(List.of(nisFirst, isoFirst, isoSecond));
         when(frameworkRepository.findByIdInOrderByKeyAsc(anyCollection())).thenReturn(List.of(ISO, nis2));
-        when(frameworkMapper.toRequirementResponse(any(), any(), any(), any(), any(), any()))
-                .thenReturn(mock(ComplianceRequirementResponse.class));
+        when(frameworkMapper.toRequirementListResponse(any(), any(), any(), any(), any(), any()))
+                .thenReturn(mock(ComplianceRequirementListResponse.class));
 
         service.listRequirements(organizationId, query);
 
         InOrder inOrder = inOrder(frameworkMapper);
-        inOrder.verify(frameworkMapper).toRequirementResponse(eq(isoFirst), eq("ISO27001:2022"), any(), any(), any(),
+        inOrder.verify(frameworkMapper).toRequirementListResponse(eq(isoFirst), eq("ISO27001:2022"), any(), any(), any(),
                 any());
-        inOrder.verify(frameworkMapper).toRequirementResponse(eq(isoSecond), eq("ISO27001:2022"), any(), any(), any(),
+        inOrder.verify(frameworkMapper).toRequirementListResponse(eq(isoSecond), eq("ISO27001:2022"), any(), any(), any(),
                 any());
-        inOrder.verify(frameworkMapper).toRequirementResponse(eq(nisFirst), eq("NIS2"), any(), any(), any(), any());
+        inOrder.verify(frameworkMapper).toRequirementListResponse(eq(nisFirst), eq("NIS2"), any(), any(), any(), any());
     }
 
     /**

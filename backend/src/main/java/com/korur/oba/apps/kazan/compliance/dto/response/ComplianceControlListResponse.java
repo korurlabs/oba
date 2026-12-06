@@ -16,16 +16,19 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 
 /**
  * Purpose:
- * Shapes one control of an organization as the controls API returns it.
+ * Shapes one control of an organization as a row of the control register.
  *
  * Bigger picture:
- * Feeds the control register of the web app and the CLI. The version is the one a
- * client sends back with its next write of the control, so a write against a
- * control that changed since is refused instead of overwriting the newer change.
+ * Returned by GET /kazan/compliance/controls, built by
+ * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper#toListResponse}.
+ * A row carries no version and no requirement IDs: a list of tens of controls then
+ * needs no link lookup, and an edit screen reads the control's
+ * {@link ComplianceControlDetailResponse} first, whose version and requirement IDs it
+ * sends back with the update.
  *
  * @docType STANDARD
  * @author Merthan Tukus
- * @since 2026-12-05
+ * @since 2026-12-06
  * @updated 2026-12-06
  * @param id control ID
  * @param key key, unique in the organization and never reused
@@ -37,11 +40,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
  * @param category category; null for an uncategorized control
  * @param outcome current outcome
  * @param status workflow status
- * @param version the version to send with the next write of the control
  * @param updatedAt last update timestamp
  */
-@Schema(description = "Control response")
-public record ComplianceControlResponse(
+@Schema(description = "Control list response")
+public record ComplianceControlListResponse(
 
         // Identity of the control in every later request.
         @Schema(description = "Control id", example = "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c")
@@ -84,10 +86,6 @@ public record ComplianceControlResponse(
         // Workflow progress, kept out of the score.
         @Schema(description = "Workflow status", example = "DONE")
         ComplianceControlStatus status,
-
-        // The optimistic locking counter the client sends back with its next write.
-        @Schema(description = "Version to send with the next change", example = "3")
-        long version,
 
         // When the control was last written.
         @Schema(description = "Last update timestamp", example = "2026-11-25T09:30:00Z")

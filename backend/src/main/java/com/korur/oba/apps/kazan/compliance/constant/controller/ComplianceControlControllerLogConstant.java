@@ -38,6 +38,12 @@ public final class ComplianceControlControllerLogConstant {
     // Logged when a control list request completes.
     public static final String CONTROL_LIST_COMPLETED = "List controls request completed";
 
+    // Logged when a request to read one control arrives.
+    public static final String CONTROL_GET_REQUEST = "Received request to get control";
+
+    // Logged when a request to read one control completes.
+    public static final String CONTROL_GET_COMPLETED = "Get control request completed";
+
     // Logged when a control create request arrives.
     public static final String CONTROL_CREATE_REQUEST = "Received request to create control";
 
