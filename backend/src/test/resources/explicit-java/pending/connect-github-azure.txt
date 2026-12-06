@@ -1,0 +1,13 @@
+connect/azure/client/
+connect/azure/config/
+connect/azure/helper/
+connect/azure/mock_data/
+connect/azure/service/impl/
+connect/github/client/
+connect/github/controller/integration/
+connect/github/dto/
+connect/github/helper/
+connect/github/mapper/
+connect/github/mock_data/
+connect/github/service/impl/
+connect/github/validator/

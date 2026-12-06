@@ -1,0 +1,5 @@
+apps/kaya/link/service/impl/
+apps/kaya/skill/service/impl/
+apps/kaya/validation/helper/
+apps/kaya/validation/integration/
+apps/kaya/validation/service/impl/

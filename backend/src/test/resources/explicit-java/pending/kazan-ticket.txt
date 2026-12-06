@@ -1,0 +1,9 @@
+apps/kazan/ticket/controller/
+apps/kazan/ticket/entity/
+apps/kazan/ticket/helper/
+apps/kazan/ticket/integration/
+apps/kazan/ticket/listener/
+apps/kazan/ticket/repository/integration/
+apps/kazan/ticket/service/impl/
+apps/kazan/ticket/specification/
+apps/kazan/ticket/validator/

@@ -1,0 +1,9 @@
+apps/kaya/ingest/dto/request/
+apps/kaya/ingest/helper/
+apps/kaya/ingest/integration/
+apps/kaya/ingest/service/impl/
+apps/kaya/machine/service/impl/
+apps/kaya/session/helper/
+apps/kaya/session/integration/
+apps/kaya/session/mapper/
+apps/kaya/session/service/impl/

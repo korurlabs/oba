@@ -2,9 +2,12 @@ package com.korur.oba.apps.kazan.chat.service.impl;
 
 // 1. Framework-level
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -80,80 +83,138 @@ class ChatChannelQueryServiceImplUnitTest {
         return channel;
     }
 
-    private void givenRole(OrganizationMemberRole role) {
-        when(organizationMemberQueryService.findMember(organizationId, user.getId()))
-                .thenReturn(Optional.of(OrganizationMember.builder().role(role).build()));
+    /** A public channel of the organization: everyone in the organization may see it and counts as in it. */
+    private ChatChannel aPublicChannel(String name) {
+        return channel(name, ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
+    }
+
+    /** A private channel of the organization: only its members, owners and admins may see it. */
+    private ChatChannel aPrivateChannel(String name) {
+        return channel(name, ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
+    }
+
+    /** The user holds this role in the organization, and the organization has these channels, oldest first. */
+    private void anOrganizationWhereTheUserIsA(OrganizationMemberRole role, ChatChannel... organizationChannels) {
+        when(organizationMemberQueryService.findMember(organizationId, user.getId())).thenReturn(Optional.of(OrganizationMember.builder().role(role).build()));
+        when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT)).thenReturn(List.of(organizationChannels));
     }
 
     @Nested
+    @DisplayName("Listing the channels a user may see")
     class ListChannels {
 
         @Test
-        void member_seesPublicChannelsAndOwnPrivateOnesInCreationOrder() {
+        @DisplayName("A public channel is shown to everyone, with everyone active in the organization as its head count")
+        void publicChannel_isShownToEveryoneWithTheOrganizationHeadCount() {
             // Arrange
-            ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-            ChatChannel updates = channel("Updates", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.DAILY_UPDATES);
-            ChatChannel joined = channel("Release", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            ChatChannel hidden = channel("Board", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            givenRole(OrganizationMemberRole.MEMBER);
-            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
-                    .thenReturn(List.of(general, updates, joined, hidden));
-            when(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(),
-                    List.of(joined.getId(), hidden.getId()))).thenReturn(List.of(joined.getId()));
-            when(chatChannelMemberRepository.countMembersByChannelIds(List.of(joined.getId(), hidden.getId())))
-                    .thenReturn(List.of(new MemberCount(joined.getId(), 3), new MemberCount(hidden.getId(), 2)));
+            // A guest, the lowest role, belongs to an organization with one public channel.
+            ChatChannel general = aPublicChannel("General");
+            anOrganizationWhereTheUserIsA(OrganizationMemberRole.GUEST, general);
+            // Twelve people are active in the organization.
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(12L);
 
-            // Act
-            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
+            // Act: the user opens the channel list.
+            List<ChatChannelResponse> channelList = service.listChannels(user, organizationId);
 
-            // Assert
-            assertThat(channels).extracting(ChatChannelResponse::id)
-                    .containsExactly(general.getId(), updates.getId(), joined.getId());
-            assertThat(channels.get(0).member()).isTrue();
-            assertThat(channels.get(0).memberCount()).isEqualTo(12);
-            assertThat(channels.get(1).purpose()).isEqualTo(ChatChannelPurpose.DAILY_UPDATES);
-            assertThat(channels.get(2).member()).isTrue();
-            assertThat(channels.get(2).memberCount()).isEqualTo(3);
+            // Assert: the guest sees the channel, counts as in it, and sees twelve people in it.
+            assertThat(channelList).extracting(ChatChannelResponse::id).containsExactly(general.getId());
+            assertThat(channelList.getFirst().member()).isTrue();
+            assertThat(channelList.getFirst().memberCount()).isEqualTo(12);
         }
 
         @Test
-        void admin_seesEveryPrivateChannelWithMemberFalseWhereNotOnTheList() {
+        @DisplayName("A private channel is hidden from an ordinary member who has not joined it")
+        void privateChannelNotJoined_isHiddenFromAMember() {
             // Arrange
-            ChatChannel hidden = channel("Board", ChatChannelVisibility.PRIVATE, ChatChannelPurpose.GENERAL);
-            givenRole(OrganizationMemberRole.ADMIN);
-            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
-                    .thenReturn(List.of(hidden));
-            when(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(),
-                    List.of(hidden.getId()))).thenReturn(List.of());
-            when(chatChannelMemberRepository.countMembersByChannelIds(List.of(hidden.getId())))
-                    .thenReturn(List.of(new MemberCount(hidden.getId(), 2)));
+            // An ordinary member belongs to an organization with a public and a private channel.
+            ChatChannel general = aPublicChannel("General");
+            ChatChannel board = aPrivateChannel("Board");
+            anOrganizationWhereTheUserIsA(OrganizationMemberRole.MEMBER, general, board);
+            // The member has not joined the private channel.
+            when(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(), List.of(board.getId()))).thenReturn(List.of());
 
-            // Act
-            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
+            // Act: the user opens the channel list.
+            List<ChatChannelResponse> channelList = service.listChannels(user, organizationId);
 
-            // Assert
-            assertThat(channels).hasSize(1);
-            assertThat(channels.getFirst().member()).isFalse();
-            assertThat(channels.getFirst().memberCount()).isEqualTo(2);
-            verify(organizationMemberQueryService, never()).countActiveMembers(any());
+            // Assert: only the public channel is listed.
+            assertThat(channelList).extracting(ChatChannelResponse::id).containsExactly(general.getId());
         }
 
         @Test
-        void onlyPublicChannels_readsNoMemberRows() {
+        @DisplayName("A private channel the member has joined is shown after older channels, marked as joined, with its own head count")
+        void privateChannelJoined_isShownInCreationOrderWithItsOwnHeadCount() {
             // Arrange
-            ChatChannel general = channel("General", ChatChannelVisibility.PUBLIC, ChatChannelPurpose.GENERAL);
-            givenRole(OrganizationMemberRole.GUEST);
-            when(chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT))
-                    .thenReturn(List.of(general));
+            // An ordinary member belongs to an organization with a public channel and, created after it, a private one.
+            ChatChannel general = aPublicChannel("General");
+            ChatChannel release = aPrivateChannel("Release");
+            anOrganizationWhereTheUserIsA(OrganizationMemberRole.MEMBER, general, release);
+            // The member has joined the private channel, which three people are in.
+            when(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(), List.of(release.getId()))).thenReturn(List.of(release.getId()));
+            when(chatChannelMemberRepository.countMembersByChannelIds(List.of(release.getId()))).thenReturn(List.of(new MemberCount(release.getId(), 3)));
+            // Twelve people are active in the organization.
+            when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(12L);
+
+            // Act: the user opens the channel list.
+            List<ChatChannelResponse> channelList = service.listChannels(user, organizationId);
+
+            // Assert: both channels are listed, oldest first; the private one says the member is in it and shows its three people.
+            assertThat(channelList).extracting(ChatChannelResponse::id).containsExactly(general.getId(), release.getId());
+            assertThat(channelList.get(1).member()).isTrue();
+            assertThat(channelList.get(1).memberCount()).isEqualTo(3);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = OrganizationMemberRole.class, names = {"OWNER", "ADMIN"})
+        @DisplayName("An owner or admin sees a private channel they have not joined, marked as not in it")
+        void ownerOrAdmin_seesAPrivateChannelNotJoinedMarkedAsNotInIt(OrganizationMemberRole role) {
+            // Arrange
+            // An owner or admin belongs to an organization with one private channel.
+            ChatChannel board = aPrivateChannel("Board");
+            anOrganizationWhereTheUserIsA(role, board);
+            // They have not joined it.
+            when(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(), List.of(board.getId()))).thenReturn(List.of());
+
+            // Act: the user opens the channel list.
+            List<ChatChannelResponse> channelList = service.listChannels(user, organizationId);
+
+            // Assert: the channel is listed, and the list says they are not in it.
+            assertThat(channelList).extracting(ChatChannelResponse::id).containsExactly(board.getId());
+            assertThat(channelList.getFirst().member()).isFalse();
+        }
+
+        @Test
+        @DisplayName("Without a private channel, no channel membership is looked up")
+        void noPrivateChannel_looksUpNoMemberships() {
+            // Arrange
+            // An ordinary member belongs to an organization with only a public channel; four people are active in it.
+            ChatChannel general = aPublicChannel("General");
+            anOrganizationWhereTheUserIsA(OrganizationMemberRole.MEMBER, general);
             when(organizationMemberQueryService.countActiveMembers(organizationId)).thenReturn(4L);
 
-            // Act
-            List<ChatChannelResponse> channels = service.listChannels(user, organizationId);
+            // Act: the user opens the channel list.
+            List<ChatChannelResponse> channelList = service.listChannels(user, organizationId);
 
-            // Assert
-            assertThat(channels).extracting(ChatChannelResponse::memberCount).containsExactly(4);
+            // Assert: the channel shows the four people, and no member list was read.
+            assertThat(channelList).extracting(ChatChannelResponse::memberCount).containsExactly(4);
             verifyNoInteractions(chatChannelMemberRepository);
+        }
+
+        @Test
+        @DisplayName("When every channel is private, the organization's head count is not read")
+        void onlyPrivateChannels_readsNoOrganizationHeadCount() {
+            // Arrange
+            // An ordinary member has joined the organization's only channel, a private one with three people.
+            ChatChannel release = aPrivateChannel("Release");
+            anOrganizationWhereTheUserIsA(OrganizationMemberRole.MEMBER, release);
+            when(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(), List.of(release.getId()))).thenReturn(List.of(release.getId()));
+            when(chatChannelMemberRepository.countMembersByChannelIds(List.of(release.getId()))).thenReturn(List.of(new MemberCount(release.getId(), 3)));
+
+            // Act: the user opens the channel list.
+            List<ChatChannelResponse> channelList = service.listChannels(user, organizationId);
+
+            // Assert: the channel shows its own three people, and the organization's head count was never asked for.
+            assertThat(channelList).extracting(ChatChannelResponse::memberCount).containsExactly(3);
+            verify(organizationMemberQueryService, never()).countActiveMembers(any());
         }
     }
 

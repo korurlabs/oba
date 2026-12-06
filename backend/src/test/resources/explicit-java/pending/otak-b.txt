@@ -1,0 +1,14 @@
+apps/otak/event/controller/
+apps/otak/event/dto/request/
+apps/otak/event/integration/
+apps/otak/event/specification/
+apps/otak/event/validator/
+apps/otak/icp/controller/
+apps/otak/icp/integration/
+apps/otak/icp/service/impl/
+apps/otak/icp/validator/
+apps/otak/outreach/controller/
+apps/otak/outreach/dto/request/
+apps/otak/outreach/integration/
+apps/otak/outreach/service/impl/
+apps/otak/outreach/validator/

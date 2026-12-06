@@ -16,7 +16,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
 
 // 4. Internal
 
@@ -33,13 +32,16 @@ class ConnectIndependenceUnitTest {
 
     private static List<String> violations(Path root) throws IOException {
         List<String> found = new ArrayList<>();
-        try (Stream<Path> files = Files.walk(root)) {
-            for (Path file : files.filter(path -> path.toString().endsWith(".java")).sorted().toList()) {
-                List<String> lines = Files.readAllLines(file);
-                for (int index = 0; index < lines.size(); index++) {
-                    if (lines.get(index).contains(FORBIDDEN)) {
-                        found.add(file + ":" + (index + 1));
-                    }
+        // Read every Java file under the root, in path order; other files are not code.
+        for (Path file : ProjectFiles.findFilesUnder(root)) {
+            if (!file.toString().endsWith(".java")) {
+                continue;
+            }
+            List<String> lines = Files.readAllLines(file);
+            // Report every line that names an app class.
+            for (int index = 0; index < lines.size(); index++) {
+                if (lines.get(index).contains(FORBIDDEN)) {
+                    found.add(file + ":" + (index + 1));
                 }
             }
         }

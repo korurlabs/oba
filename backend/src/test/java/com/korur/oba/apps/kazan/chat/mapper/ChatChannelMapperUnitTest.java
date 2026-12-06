@@ -1,6 +1,8 @@
 package com.korur.oba.apps.kazan.chat.mapper;
 
 // 1. Framework-level
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -85,5 +87,29 @@ class ChatChannelMapperUnitTest {
         // Assert
         assertThat(response).isEqualTo(new ChatChannelResponse(channel.getId(), "Release", "release", ChatChannelType.TEXT,
                 ChatChannelPurpose.GENERAL, ChatChannelVisibility.PRIVATE, false, 5, channel.getCreatedAt()));
+    }
+
+    @Nested
+    @DisplayName("Describing a channel for the channel list")
+    class ToResponse {
+
+        @Test
+        @DisplayName("A daily updates channel keeps its purpose, so the channel list can tell it apart")
+        void dailyUpdatesChannel_keepsItsPurpose() {
+            // Arrange
+            // A public channel that receives the organization's daily updates.
+            ChatChannel channel = ChatChannel.builder()
+                    .name("Updates")
+                    .visibility(ChatChannelVisibility.PUBLIC)
+                    .purpose(ChatChannelPurpose.DAILY_UPDATES)
+                    .build();
+            channel.setId(UUID.randomUUID());
+
+            // Act: the channel is described for the channel list.
+            ChatChannelResponse listedChannel = mapper.toResponse(channel, true, 12);
+
+            // Assert: the list still knows the channel is the daily updates channel.
+            assertThat(listedChannel.purpose()).isEqualTo(ChatChannelPurpose.DAILY_UPDATES);
+        }
     }
 }

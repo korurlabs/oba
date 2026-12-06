@@ -1,0 +1,3 @@
+apps/kaya/render/controller/
+apps/kaya/render/mock_data/
+apps/kaya/render/service/impl/

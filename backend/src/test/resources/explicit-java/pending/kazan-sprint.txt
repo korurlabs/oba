@@ -1,0 +1,8 @@
+apps/kazan/sprint/controller/
+apps/kazan/sprint/dto/request/
+apps/kazan/sprint/helper/
+apps/kazan/sprint/mapper/
+apps/kazan/sprint/processor/
+apps/kazan/sprint/repository/integration/
+apps/kazan/sprint/service/impl/
+apps/kazan/sprint/validator/

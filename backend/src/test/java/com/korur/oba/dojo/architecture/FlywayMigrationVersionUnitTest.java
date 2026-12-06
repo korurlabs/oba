@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 // 4. Internal
 
@@ -58,17 +57,30 @@ class FlywayMigrationVersionUnitTest {
 
     private static Map<String, List<String>> duplicateVersions(Path directory) throws IOException {
         Map<String, List<String>> byVersion = new TreeMap<>();
-        try (Stream<Path> files = Files.walk(directory)) {
-            for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
-                String name = file.getFileName().toString();
-                Matcher matcher = VERSIONED.matcher(name);
-                if (matcher.matches()) {
-                    byVersion.computeIfAbsent(normalise(matcher.group(1)), key -> new ArrayList<>()).add(name);
-                }
+        // Group the versioned migrations by the version Flyway sees, in path order; repeatable ones have none.
+        for (Path file : ProjectFiles.findFilesUnder(directory)) {
+            String name = file.getFileName().toString();
+            Matcher matcher = VERSIONED.matcher(name);
+            if (!matcher.matches()) {
+                continue;
+            }
+            String version = normalise(matcher.group(1));
+            List<String> names = byVersion.get(version);
+            // The first file of a version opens its group.
+            if (names == null) {
+                names = new ArrayList<>();
+                byVersion.put(version, names);
+            }
+            names.add(name);
+        }
+        Map<String, List<String>> duplicates = new TreeMap<>();
+        // Keep only the versions that more than one file claims.
+        for (Map.Entry<String, List<String>> group : byVersion.entrySet()) {
+            if (group.getValue().size() > 1) {
+                duplicates.put(group.getKey(), group.getValue());
             }
         }
-        byVersion.values().removeIf(names -> names.size() < 2);
-        return byVersion;
+        return duplicates;
     }
 
     @Test

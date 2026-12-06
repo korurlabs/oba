@@ -1,0 +1,11 @@
+shrine/azureconnection/integration/
+shrine/identity/mapper/
+shrine/identity/service/impl/
+shrine/identity/validator/
+shrine/invitation/service/impl/
+shrine/legalentity/dto/request/
+shrine/legalentity/service/impl/
+shrine/legalentity/validator/
+shrine/organization/controller/integration/
+shrine/organization/dto/request/
+shrine/organization/service/impl/

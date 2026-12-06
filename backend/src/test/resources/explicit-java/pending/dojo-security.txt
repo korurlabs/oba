@@ -1,0 +1,3 @@
+dojo/security/filter/
+dojo/security/interceptor/
+dojo/security/token/helper/

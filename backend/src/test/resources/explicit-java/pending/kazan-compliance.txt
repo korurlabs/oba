@@ -1,0 +1,11 @@
+apps/kazan/backup/dto/request/
+apps/kazan/backup/integration/
+apps/kazan/backup/mapper/
+apps/kazan/backup/service/impl/
+apps/kazan/compliance/controller/integration/
+apps/kazan/compliance/repository/integration/
+apps/kazan/compliance/service/impl/
+apps/kazan/vulnerability/controller/integration/
+apps/kazan/vulnerability/dto/request/
+apps/kazan/vulnerability/mapper/
+apps/kazan/vulnerability/service/impl/

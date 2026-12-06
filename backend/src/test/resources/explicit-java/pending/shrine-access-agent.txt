@@ -1,0 +1,13 @@
+shrine/access/controller/integration/
+shrine/access/controller/unit/
+shrine/access/dto/request/
+shrine/access/enums/
+shrine/access/helper/
+shrine/access/mapper/
+shrine/access/service/impl/
+shrine/access/validator/
+shrine/agent/event/
+shrine/agent/integration/
+shrine/agent/routine/service/impl/
+shrine/agent/service/impl/
+shrine/agent/validator/

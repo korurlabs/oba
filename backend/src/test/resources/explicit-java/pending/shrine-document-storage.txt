@@ -1,0 +1,12 @@
+shrine/document/controller/document/
+shrine/document/controller/template/
+shrine/document/dto/request/template/
+shrine/document/helper/common/
+shrine/document/mapper/document/
+shrine/document/service/document/impl/
+shrine/document/service/template/impl/
+shrine/document/validator/template/
+shrine/storage/helper/attachment/
+shrine/storage/repository/integration/
+shrine/storage/service/attachment/impl/
+shrine/storage/validator/attachment/

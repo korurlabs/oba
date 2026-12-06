@@ -1,0 +1,7 @@
+apps/kalkan/page/controller/integration/
+apps/kalkan/page/entity/
+apps/kalkan/page/mapper/
+apps/kalkan/page/service/impl/
+apps/kalkan/permission/enums/
+apps/kalkan/permission/service/impl/
+apps/kalkan/support/

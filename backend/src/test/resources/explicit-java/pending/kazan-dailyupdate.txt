@@ -1,0 +1,5 @@
+apps/kazan/dailyupdate/dto/request/
+apps/kazan/dailyupdate/helper/
+apps/kazan/dailyupdate/mapper/
+apps/kazan/dailyupdate/service/impl/
+apps/kazan/dailyupdate/validator/

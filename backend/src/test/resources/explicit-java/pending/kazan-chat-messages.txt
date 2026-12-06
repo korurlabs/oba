@@ -1,0 +1,3 @@
+apps/kazan/chat/mapper/ChatMessageMapper
+apps/kazan/chat/service/impl/ChatMessageQueryServiceImpl
+apps/kazan/chat/service/impl/ChatMessageServiceImpl

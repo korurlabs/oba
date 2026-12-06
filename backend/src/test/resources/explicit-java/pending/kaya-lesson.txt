@@ -1,0 +1,6 @@
+apps/kaya/lesson/controller/
+apps/kaya/lesson/helper/
+apps/kaya/lesson/integration/
+apps/kaya/lesson/mock_data/
+apps/kaya/lesson/service/impl/
+apps/kaya/lesson/specification/

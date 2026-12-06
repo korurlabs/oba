@@ -1,0 +1,8 @@
+apps/kazan/board/dto/request/
+apps/kazan/board/dto/response/
+apps/kazan/board/helper/
+apps/kazan/board/integration/
+apps/kazan/board/service/impl/
+apps/kazan/milestone/helper/
+apps/kazan/milestone/service/impl/
+apps/kazan/milestone/validator/

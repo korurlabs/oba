@@ -1,0 +1,8 @@
+apps/kazan/chat/controller/websocket/
+apps/kazan/chat/dto/request/
+apps/kazan/chat/event/
+apps/kazan/chat/helper/
+apps/kazan/chat/integration/
+apps/kazan/chat/listener/
+apps/kazan/chat/repository/integration/
+apps/kazan/chat/validator/

@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -66,33 +67,25 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
 
     @Override
     public List<ChatChannelResponse> listChannels(User user, UUID organizationId) {
-        boolean admin = isOwnerOrAdmin(organizationId, user.getId());
-
-        List<ChatChannel> channels = chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT);
-        List<UUID> privateIds = channels.stream()
-                .filter(channel -> channel.getVisibility() == ChatChannelVisibility.PRIVATE)
-                .map(ChatChannel::getId)
-                .toList();
-        Set<UUID> memberOf = privateIds.isEmpty()
-                ? Set.of()
-                : new HashSet<>(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(user.getId(),
-                        privateIds));
-        Map<UUID, Integer> privateCounts = countPrivateMembers(privateIds);
-        boolean anyPublic = privateIds.size() < channels.size();
-        int organizationCount = anyPublic ? (int) organizationMemberQueryService.countActiveMembers(organizationId) : 0;
-
-        List<ChatChannelResponse> responses = channels.stream()
-                .filter(channel -> channel.getVisibility() == ChatChannelVisibility.PUBLIC
-                        || admin
-                        || memberOf.contains(channel.getId()))
-                .map(channel -> channel.getVisibility() == ChatChannelVisibility.PUBLIC
-                        ? chatChannelMapper.toResponse(channel, true, organizationCount)
-                        : chatChannelMapper.toResponse(channel, memberOf.contains(channel.getId()),
-                                privateCounts.getOrDefault(channel.getId(), 0)))
-                .toList();
-        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTED,
-                user.getId(), organizationId, responses.size());
-        return responses;
+        // Record who asks for the list and where, so a slow or surprising list can be traced to its request.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTING, user.getId(), organizationId);
+        // Owners and admins may see every private channel, so the user's role is checked first.
+        boolean userIsOwnerOrAdmin = isOwnerOrAdminOfTheOrganization(organizationId, user.getId());
+        // Read the organization's channels, oldest first; direct messages have their own list and are left out.
+        List<ChatChannel> organizationChannels = chatChannelRepository.findByOrganizationIdAndVisibilityNotOrderByCreatedAtAscIdAsc(organizationId, ChatChannelVisibility.DIRECT);
+        // Only a private channel has a member list, so only private channels need the next two lookups.
+        List<UUID> privateChannels = selectPrivateChannels(organizationChannels);
+        // A person who joined a private channel may see it and counts as being in it.
+        Set<UUID> channelsTheUserHasJoined = findChannelsTheUserHasJoined(user.getId(), privateChannels);
+        // The list shows next to each channel how many people are in it.
+        Map<UUID, Integer> peopleInEachChannel = countPeopleInEachChannel(organizationId, organizationChannels, privateChannels);
+        // Hide the private channels the user has no right to see.
+        List<ChatChannel> channelsTheUserMaySee = selectChannelsTheUserMaySee(organizationChannels, userIsOwnerOrAdmin, channelsTheUserHasJoined);
+        // Put together what the screen shows per channel: the channel, whether the user is in it, and its head count.
+        List<ChatChannelResponse> channelList = buildChannelListForTheUser(channelsTheUserMaySee, channelsTheUserHasJoined, peopleInEachChannel);
+        // Record how many channels the user got, to explain a list that looks too short.
+        loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, ChatServiceLogConstant.CHAT_CHANNELS_LISTED, user.getId(), organizationId, channelList.size());
+        return channelList;
     }
 
     @Override
@@ -153,29 +146,103 @@ public class ChatChannelQueryServiceImpl implements ChatChannelQueryService {
                 });
     }
 
+    /** Picks the private channels out of the organization's channels; only they have a member list to look up. */
+    private List<UUID> selectPrivateChannels(List<ChatChannel> organizationChannels) {
+        List<UUID> privateChannels = new ArrayList<>();
+        // Look at every channel of the organization.
+        for (ChatChannel channel : organizationChannels) {
+            // Note a private channel; a public one is open to everyone and needs no lookup.
+            if (channel.getVisibility() == ChatChannelVisibility.PRIVATE) {
+                privateChannels.add(channel.getId());
+            }
+        }
+        return privateChannels;
+    }
+
+    /** Which private channels the user has joined. */
+    private Set<UUID> findChannelsTheUserHasJoined(UUID userId, List<UUID> privateChannels) {
+        // Without a private channel the user has joined none, so the database is not asked.
+        if (privateChannels.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(chatChannelMemberRepository.findChannelIdsByUserIdAndChannelIds(userId, privateChannels));
+    }
+
+    /** How many people are in each channel: a private channel counts its member list, a public one everyone in the organization. */
+    private Map<UUID, Integer> countPeopleInEachChannel(UUID organizationId, List<ChatChannel> organizationChannels, List<UUID> privateChannels) {
+        Map<UUID, Integer> peopleInEachChannel = new HashMap<>(countPeopleInEachPrivateChannel(privateChannels));
+        // When every channel is private, no channel needs the organization's head count, so it is not read.
+        if (privateChannels.size() == organizationChannels.size()) {
+            return peopleInEachChannel;
+        }
+        int peopleInTheOrganization = (int) organizationMemberQueryService.countActiveMembers(organizationId);
+        // Look at every channel of the organization.
+        for (ChatChannel channel : organizationChannels) {
+            // A public channel is open to everyone, so everyone active in the organization counts as in it.
+            if (channel.getVisibility() == ChatChannelVisibility.PUBLIC) {
+                peopleInEachChannel.put(channel.getId(), peopleInTheOrganization);
+            }
+        }
+        return peopleInEachChannel;
+    }
+
+    /** The channels the user may see: every public channel; a private one only for owners, admins and its members. */
+    private List<ChatChannel> selectChannelsTheUserMaySee(List<ChatChannel> organizationChannels, boolean userIsOwnerOrAdmin, Set<UUID> channelsTheUserHasJoined) {
+        List<ChatChannel> channelsTheUserMaySee = new ArrayList<>();
+        // Look at every channel in creation order, so the list keeps that order.
+        for (ChatChannel channel : organizationChannels) {
+            // Show a public channel, any channel to an owner or admin, and a private channel the user joined; hide the rest.
+            if (channel.getVisibility() == ChatChannelVisibility.PUBLIC || userIsOwnerOrAdmin || channelsTheUserHasJoined.contains(channel.getId())) {
+                channelsTheUserMaySee.add(channel);
+            }
+        }
+        return channelsTheUserMaySee;
+    }
+
+    /** What the channel list shows for each channel: the channel, whether the user is in it, and how many people are. */
+    private List<ChatChannelResponse> buildChannelListForTheUser(List<ChatChannel> channelsTheUserMaySee, Set<UUID> channelsTheUserHasJoined, Map<UUID, Integer> peopleInEachChannel) {
+        List<ChatChannelResponse> channelList = new ArrayList<>();
+        // Describe every channel the user may see, in the same order.
+        for (ChatChannel channel : channelsTheUserMaySee) {
+            // Everyone is in a public channel; in a private one only the people who joined it, so an owner or admin may see a channel without being in it.
+            boolean userIsInTheChannel = channel.getVisibility() == ChatChannelVisibility.PUBLIC || channelsTheUserHasJoined.contains(channel.getId());
+            channelList.add(chatChannelMapper.toResponse(channel, userIsInTheChannel, peopleInEachChannel.getOrDefault(channel.getId(), 0)));
+        }
+        return channelList;
+    }
+
     /**
      * Tells whether the user owns or administers the organization; those see
      * every private channel in the list, without reading its content.
      */
-    private boolean isOwnerOrAdmin(UUID organizationId, UUID userId) {
-        OrganizationMemberRole role = organizationMemberQueryService.findMember(organizationId, userId)
-                .map(OrganizationMember::getRole)
-                .orElse(null);
-        return role == OrganizationMemberRole.OWNER || role == OrganizationMemberRole.ADMIN;
+    private boolean isOwnerOrAdminOfTheOrganization(UUID organizationId, UUID userId) {
+        OrganizationMember member = organizationMemberQueryService.findMember(organizationId, userId).orElse(null);
+        // Someone outside the organization runs nothing in it.
+        if (member == null) {
+            return false;
+        }
+        return member.getRole() == OrganizationMemberRole.OWNER || member.getRole() == OrganizationMemberRole.ADMIN;
     }
 
     /**
      * The member list sizes of the private channels; a channel without
      * members is absent and counts 0.
      */
-    private Map<UUID, Integer> countPrivateMembers(List<UUID> privateIds) {
-        if (privateIds.isEmpty()) {
+    private Map<UUID, Integer> countPeopleInEachPrivateChannel(List<UUID> privateChannels) {
+        // Without a private channel there is no member list to count, so the database is not asked.
+        if (privateChannels.isEmpty()) {
             return Map.of();
         }
-        Map<UUID, Integer> counts = new HashMap<>();
-        for (ChatChannelMemberCountProjection row : chatChannelMemberRepository.countMembersByChannelIds(privateIds)) {
-            counts.put(row.getChannelId(), row.getMemberCount() == null ? 0 : row.getMemberCount());
+        Map<UUID, Integer> peopleInEachPrivateChannel = new HashMap<>();
+        // Note the head count of every private channel that has members.
+        for (ChatChannelMemberCountProjection row : chatChannelMemberRepository.countMembersByChannelIds(privateChannels)) {
+            int peopleInTheChannel = 0;
+            // Take the stored count when there is one; a count the database leaves empty means nobody is in the channel.
+            if (row.getMemberCount() != null) {
+                peopleInTheChannel = row.getMemberCount();
+            }
+            peopleInEachPrivateChannel.put(row.getChannelId(), peopleInTheChannel);
         }
-        return counts;
+        return peopleInEachPrivateChannel;
     }
 }

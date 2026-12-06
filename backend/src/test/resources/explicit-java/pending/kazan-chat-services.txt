@@ -1,0 +1,12 @@
+apps/kazan/chat/mapper/ChatChannelMapper
+apps/kazan/chat/mapper/ChatDirectMapper
+apps/kazan/chat/mapper/ChatThreadMapperHelper
+apps/kazan/chat/service/impl/ChatChannelQueryServiceImpl
+apps/kazan/chat/service/impl/ChatChannelServiceImpl
+apps/kazan/chat/service/impl/ChatDirectQueryServiceImpl
+apps/kazan/chat/service/impl/ChatDirectServiceImpl
+apps/kazan/chat/service/impl/ChatMemberQueryServiceImpl
+apps/kazan/chat/service/impl/ChatReactionServiceImpl
+apps/kazan/chat/service/impl/ChatReadStateQueryServiceImpl
+apps/kazan/chat/service/impl/ChatReadStateServiceImpl
+apps/kazan/chat/service/impl/ChatThreadQueryServiceImpl

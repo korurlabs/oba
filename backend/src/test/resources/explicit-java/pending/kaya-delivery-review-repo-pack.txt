@@ -1,0 +1,11 @@
+apps/kaya/delivery/helper/
+apps/kaya/delivery/integration/
+apps/kaya/delivery/service/impl/
+apps/kaya/pack/integration/
+apps/kaya/pack/service/impl/
+apps/kaya/repository/helper/
+apps/kaya/repository/integration/
+apps/kaya/repository/mapper/
+apps/kaya/review/helper/
+apps/kaya/review/integration/
+apps/kaya/review/service/impl/

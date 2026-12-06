@@ -1,0 +1,4 @@
+apps/kaya/version/helper/
+apps/kaya/version/integration/
+apps/kaya/version/mapper/
+apps/kaya/version/service/impl/

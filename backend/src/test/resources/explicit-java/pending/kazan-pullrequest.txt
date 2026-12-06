@@ -1,0 +1,8 @@
+apps/kazan/pullrequest/helper/
+apps/kazan/pullrequest/mapper/
+apps/kazan/pullrequest/service/impl/
+apps/kazan/pullrequest/validator/
+apps/kazan/pullrequestapproval/listener/
+apps/kazan/pullrequestapproval/service/impl/
+apps/kazan/pullrequestapproval/service/integration/
+apps/kazan/pullrequestapproval/validator/

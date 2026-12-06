@@ -1,0 +1,12 @@
+apps/kazan/access/integration/
+apps/kazan/agenttokenexpiry/service/impl/
+apps/kazan/agenttokenexpiry/service/integration/
+apps/kazan/ai/service/impl/
+apps/kazan/alertroute/helper/
+apps/kazan/alertroute/mapper/
+apps/kazan/alertroute/repository/integration/
+apps/kazan/alertroute/service/impl/
+apps/kazan/comment/service/impl/
+apps/kazan/label/dto/request/
+apps/kazan/label/service/impl/
+apps/kazan/project/service/impl/

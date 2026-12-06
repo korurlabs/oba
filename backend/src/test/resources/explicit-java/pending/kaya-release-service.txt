@@ -1,0 +1,3 @@
+apps/kaya/release/integration/
+apps/kaya/release/mapper/
+apps/kaya/release/service/impl/

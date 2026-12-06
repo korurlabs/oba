@@ -1,0 +1,7 @@
+apps/kaya/agentwork/controller/
+apps/kaya/agentwork/helper/
+apps/kaya/agentwork/listener/
+apps/kaya/agentwork/mapper/
+apps/kaya/agentwork/repository/integration/
+apps/kaya/agentwork/support/
+apps/kaya/agentwork/validator/

@@ -1,0 +1,3 @@
+apps/kaya/seed/integration/
+apps/kaya/seed/mapper/
+apps/kaya/seed/service/impl/
