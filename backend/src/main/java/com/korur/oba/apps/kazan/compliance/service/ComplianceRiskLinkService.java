@@ -22,11 +22,11 @@ import com.korur.oba.shrine.identity.entity.User;
  * interceptor.
  *
  * Bigger picture:
- * Called by ComplianceRiskController for the three link endpoints. Kept apart from
- * ComplianceRiskService because links are replaced as whole lists, one kind at a time, while the risk
- * fields are written as one record. The risk owns the join rows, so a link change bumps its version:
- * every request names the version the client read, and a write against a risk that changed since is
- * refused with 409 and the stored version instead of overwriting the newer change.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController} for the three link
+ * endpoints. Kept apart from {@link ComplianceRiskService} because links are replaced as whole lists, one kind
+ * at a time, while the risk fields are written as one record. The risk owns the join rows, so a link change
+ * bumps its version: every request names the version the client read, and a write against a risk that changed
+ * since is refused with 409 and the stored version instead of overwriting the newer change.
  *
  * @docType STANDARD
  * @author Merthan Tukus

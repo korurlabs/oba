@@ -131,20 +131,27 @@ public interface ComplianceEvidenceMapper {
         User collectedBy = evidence.getCollectedBy();
         User updatedBy = evidence.getUpdatedBy();
         UUID pullRequestId = null;
+
+        // Only the type's own source is set; the other two stay null, so each is read only when present.
         if (evidence.getPullRequest() != null) {
             pullRequestId = evidence.getPullRequest().getId();
         }
 
-        // Only the type's own source is set; the other two stay null.
+        // Set only for TICKET evidence.
         UUID ticketId = null;
         if (evidence.getTicket() != null) {
             ticketId = evidence.getTicket().getId();
         }
         UUID backupRunId = null;
+
+        // Set only for BACKUP_RUN evidence.
         if (evidence.getBackupRun() != null) {
             backupRunId = evidence.getBackupRun().getId();
         }
         List<ComplianceRequirementControlResponse> controlResponses = new ArrayList<>();
+
+        // Goal: an auditor sees which controls the evidence proves.
+        // Each link becomes one control summary, in the order the query returned them, which is by control number.
         for (ComplianceControlLinkProjection link : controls) {
             controlResponses.add(new ComplianceRequirementControlResponse(link.getControlId(), link.getControlKey(),
                     link.getControlName(), link.getOutcome()));
@@ -153,8 +160,12 @@ public interface ComplianceEvidenceMapper {
         UUID collectedById = null;
         String collectedByFirstName = null;
         String collectedByLastName = null;
+
+        // The detail shows who collected the evidence. The member can be deleted; the fields stay empty then.
         if (collectedBy != null) {
             collectedById = collectedBy.getId();
+
+            // A member without a profile has no name to show, so only the ID is filled.
             if (collectedBy.getProfile() != null) {
                 collectedByFirstName = collectedBy.getProfile().getFirstName();
                 collectedByLastName = collectedBy.getProfile().getLastName();
@@ -164,8 +175,12 @@ public interface ComplianceEvidenceMapper {
         UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
+
+        // The detail shows who saved the evidence last. The member can be deleted; the fields stay empty then.
         if (updatedBy != null) {
             updatedById = updatedBy.getId();
+
+            // A member without a profile has no name to show, so only the ID is filled.
             if (updatedBy.getProfile() != null) {
                 updatedByFirstName = updatedBy.getProfile().getFirstName();
                 updatedByLastName = updatedBy.getProfile().getLastName();
@@ -212,6 +227,7 @@ public interface ComplianceEvidenceMapper {
      */
     @Named("evidenceStrip")
     default String strip(String value) {
+        // A missing text stays missing; there is nothing to strip.
         if (value == null) {
             return null;
         }
@@ -235,6 +251,7 @@ public interface ComplianceEvidenceMapper {
      */
     @Named("evidenceBlankToNull")
     default String blankToNull(String value) {
+        // A missing or blank text is stored as null, so an optional field has one empty state.
         if (value == null || value.isBlank()) {
             return null;
         }

@@ -142,8 +142,12 @@ public interface ComplianceAssetMapper {
         UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
+
+        // The detail shows who saved the asset last. The member can be deleted; the fields stay empty then.
         if (updatedBy != null) {
             updatedById = updatedBy.getId();
+
+            // A member without a profile has no name to show, so only the ID is filled.
             if (updatedBy.getProfile() != null) {
                 updatedByFirstName = updatedBy.getProfile().getFirstName();
                 updatedByLastName = updatedBy.getProfile().getLastName();
@@ -253,6 +257,9 @@ public interface ComplianceAssetMapper {
      */
     default List<ComplianceRequirementControlResponse> toControlResponses(List<ComplianceControlLinkProjection> links) {
         List<ComplianceRequirementControlResponse> controls = new ArrayList<>();
+
+        // Goal: the asset detail lists the controls that protect the asset.
+        // Each link becomes one control summary, in the order the query returned them, which is by control number.
         for (ComplianceControlLinkProjection link : links) {
             controls.add(new ComplianceRequirementControlResponse(link.getControlId(), link.getControlKey(),
                     link.getControlName(), link.getOutcome()));
@@ -277,6 +284,7 @@ public interface ComplianceAssetMapper {
      */
     @Named("assetStrip")
     default String strip(String value) {
+        // A missing text stays missing; there is nothing to strip.
         if (value == null) {
             return null;
         }
@@ -300,6 +308,7 @@ public interface ComplianceAssetMapper {
      */
     @Named("assetBlankToNull")
     default String blankToNull(String value) {
+        // A missing or blank text is stored as null, so an optional field has one empty state.
         if (value == null || value.isBlank()) {
             return null;
         }

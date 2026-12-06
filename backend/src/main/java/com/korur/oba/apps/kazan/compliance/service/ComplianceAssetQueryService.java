@@ -18,9 +18,9 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
  * Read service of an organization's asset inventory.
  *
  * Bigger picture:
- * Called by ComplianceAssetController for the inventory list, and by the asset write service to answer
- * a write with the same shape the list shows. Reads only; the implementation runs in a read-only
- * transaction.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceAssetController} for the inventory
+ * list, and by {@link ComplianceAssetService} to answer a write with the same shape the list shows. Reads only;
+ * the implementation runs in a read-only transaction.
  *
  * @docType STANDARD
  * @author Merthan Tukus

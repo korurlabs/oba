@@ -19,8 +19,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * role is checked by the access interceptor.
  *
  * Bigger picture:
- * Called by ComplianceControlController. Kept apart from the control write service because asset links
- * never move the compliance score, while every control write may.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceControlController}. Kept apart from
+ * {@link ComplianceControlService} because asset links never move the compliance score, while every control
+ * write may.
  *
  * @docType STANDARD
  * @author Merthan Tukus

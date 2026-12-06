@@ -19,9 +19,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * access interceptor before these methods run.
  *
  * Bigger picture:
- * Called by ComplianceAssetController for create, update and delete. The asset inventory is what risks
- * are scenarios on and what controls protect, so its rules keep a risk from losing its last asset.
- * Answers go through {@link ComplianceAssetQueryService}.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceAssetController} for create, update
+ * and delete. The asset inventory is what risks are scenarios on and what controls protect, so its rules keep a
+ * risk from losing its last asset. Answers go through {@link ComplianceAssetQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus

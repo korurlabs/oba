@@ -18,8 +18,9 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
  * Read service of an organization's evidence.
  *
  * Bigger picture:
- * Called by ComplianceEvidenceController for the evidence list, and by the evidence write service to
- * answer a write with the same shape the list shows. Reads only.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceEvidenceController} for the evidence
+ * list, and by {@link ComplianceEvidenceService} to answer a write with the same shape the list shows. Reads
+ * only.
  *
  * @docType STANDARD
  * @author Merthan Tukus

@@ -173,6 +173,7 @@ public interface ComplianceRiskMapper {
         // 1. Map the requirements
         List<ComplianceControlRequirementResponse> requirements = new ArrayList<>();
         Set<UUID> requirementIds = new HashSet<>();
+
         // Goal: the risk detail lists the requirements it relates to and shows the controls that treat it.
         // Each link becomes a summary in the response, and its requirement ID is kept so step 4 can pick the
         // control links that belong to this risk.
@@ -184,6 +185,7 @@ public interface ComplianceRiskMapper {
 
         // 2. Map the vulnerabilities
         List<ComplianceRiskVulnerabilityResponse> vulnerabilities = new ArrayList<>();
+
         // Goal: the risk detail shows which known vulnerabilities make the risk more likely.
         // Each link becomes a summary whose severity is derived from the impact score, so it matches the
         // severity the vulnerability register shows.
@@ -197,8 +199,12 @@ public interface ComplianceRiskMapper {
         UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
+
+        // The detail shows who saved the risk last. The member can be deleted; the fields stay empty then.
         if (updatedBy != null) {
             updatedById = updatedBy.getId();
+
+            // A member without a profile has no name to show, so only the ID is filled.
             if (updatedBy.getProfile() != null) {
                 updatedByFirstName = updatedBy.getProfile().getFirstName();
                 updatedByLastName = updatedBy.getProfile().getLastName();
@@ -260,7 +266,12 @@ public interface ComplianceRiskMapper {
                                                                      List<ComplianceRequirementControlLinkProjection> controlLinks) {
         List<ComplianceRequirementControlResponse> controls = new ArrayList<>();
         Set<UUID> seen = new HashSet<>();
+
+        // Goal: the risk detail shows the controls that treat the risk through its requirements.
+        // The links arrive by control number; seen remembers the controls already added.
         for (ComplianceRequirementControlLinkProjection link : controlLinks) {
+            // Keep a link only when it belongs to one of the risk's requirements and its control is new,
+            // so a control that meets two of the requirements is listed once.
             if (requirementIds.contains(link.getRequirementId()) && seen.add(link.getControlId())) {
                 controls.add(new ComplianceRequirementControlResponse(link.getControlId(), link.getControlKey(),
                         link.getControlName(), link.getOutcome()));
@@ -286,6 +297,7 @@ public interface ComplianceRiskMapper {
      */
     @Named("riskStrip")
     default String strip(String value) {
+        // A missing text stays missing; there is nothing to strip.
         if (value == null) {
             return null;
         }
@@ -309,6 +321,7 @@ public interface ComplianceRiskMapper {
      */
     @Named("riskBlankToNull")
     default String blankToNull(String value) {
+        // A missing or blank text is stored as null, so an optional field has one empty state.
         if (value == null || value.isBlank()) {
             return null;
         }

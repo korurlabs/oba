@@ -50,7 +50,7 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * so a failed insert of the control rolls the number back. A native INSERT ...
      * RETURNING, read as the query's result as
      * {@link com.korur.oba.apps.kazan.vulnerability.repository.VulnerabilitySettingRepository#incrementAndGetKeyCounter}
-     * does, so it carries no Modifying annotation.
+     * does, so it carries no {@link Modifying} annotation.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -101,7 +101,7 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * One INSERT ... ON CONFLICT, because a select followed by an insert fails with
      * a primary key violation when a first create inserts the row through
      * {@link #incrementAndGetControlKeyCounter} in between. Read as the query's
-     * result, as that method is, so it carries no Modifying annotation.
+     * result, as that method is, so it carries no {@link Modifying} annotation.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -142,6 +142,8 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * @param organizationId the organization whose counter is raised
      * @return the new counter value, from 1
      */
+    // Native SQL: INSERT ... ON CONFLICT DO UPDATE ... RETURNING raises and reads the counter in one statement,
+    // so two concurrent creates never get the same number; JPQL has neither ON CONFLICT nor RETURNING.
     @Query(value = """
             INSERT INTO kazan.compliance_settings (organization_id, risk_key_counter)
             VALUES (:organizationId, 1)
@@ -167,6 +169,8 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * @param organizationId the organization whose counter is raised
      * @return the new counter value, from 1
      */
+    // Native SQL: INSERT ... ON CONFLICT DO UPDATE ... RETURNING raises and reads the counter in one statement,
+    // so two concurrent creates never get the same number; JPQL has neither ON CONFLICT nor RETURNING.
     @Query(value = """
             INSERT INTO kazan.compliance_settings (organization_id, asset_key_counter)
             VALUES (:organizationId, 1)
@@ -231,6 +235,8 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * @param riskKeyPrefix  the new prefix, already validated
      * @return the number of rows changed
      */
+    // Native SQL: a plain one-column UPDATE, written native like the other writes of this table, so every
+    // write of the settings row is SQL and no managed entity is involved.
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE kazan.compliance_settings SET risk_key_prefix = :riskKeyPrefix
@@ -256,6 +262,8 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * @param assetKeyPrefix the new prefix, already validated
      * @return the number of rows changed
      */
+    // Native SQL: a plain one-column UPDATE, written native like the other writes of this table, so every
+    // write of the settings row is SQL and no managed entity is involved.
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE kazan.compliance_settings SET asset_key_prefix = :assetKeyPrefix
@@ -280,6 +288,8 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * @param organizationId the organization whose counter is raised
      * @return the new counter value, from 1
      */
+    // Native SQL: INSERT ... ON CONFLICT DO UPDATE ... RETURNING raises and reads the counter in one statement,
+    // so two concurrent creates never get the same number; JPQL has neither ON CONFLICT nor RETURNING.
     @Query(value = """
             INSERT INTO kazan.compliance_settings (organization_id, evidence_key_counter)
             VALUES (:organizationId, 1)
@@ -325,6 +335,8 @@ public interface ComplianceSettingRepository extends JpaRepository<ComplianceSet
      * @param evidenceKeyPrefix the new prefix, already validated
      * @return the number of rows changed
      */
+    // Native SQL: a plain one-column UPDATE, written native like the other writes of this table, so every
+    // write of the settings row is SQL and no managed entity is involved.
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE kazan.compliance_settings SET evidence_key_prefix = :evidenceKeyPrefix

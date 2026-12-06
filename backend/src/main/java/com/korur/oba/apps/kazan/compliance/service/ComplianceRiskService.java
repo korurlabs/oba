@@ -19,9 +19,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * access interceptor before these methods run.
  *
  * Bigger picture:
- * Called by ComplianceRiskController. The risk register records the risk assessment of ISO/IEC 27001
- * 6.1.2 and the treatment of 6.1.3; links beyond the assets go through {@link ComplianceRiskLinkService}, and
- * answers through {@link ComplianceRiskQueryService}.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController}. The risk register
+ * records the risk assessment of ISO/IEC 27001 6.1.2 and the treatment of 6.1.3; links beyond the assets go
+ * through {@link ComplianceRiskLinkService}, and answers through {@link ComplianceRiskQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
