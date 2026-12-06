@@ -32,7 +32,9 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.backup.dto.request.BackupRunQueryRequest;
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.mapper.BackupRunMapperImpl;
+import com.korur.oba.apps.kazan.backup.entity.BackupSource;
 import com.korur.oba.apps.kazan.backup.repository.BackupRunRepository;
+import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
@@ -48,11 +50,14 @@ class BackupRunQueryServiceImplUnitTest {
     @Mock
     private BackupRunRepository runRepository;
 
+    @Mock
+    private BackupSourceRepository sourceRepository;
+
     private BackupRunQueryServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new BackupRunQueryServiceImpl(runRepository, new BackupRunMapperImpl(), new SortResolver(new LoggingService()));
+        service = new BackupRunQueryServiceImpl(runRepository, sourceRepository, new BackupRunMapperImpl(), new SortResolver(new LoggingService()));
     }
 
     @SuppressWarnings("unchecked")
@@ -128,5 +133,24 @@ class BackupRunQueryServiceImplUnitTest {
         when(runRepository.findByIdAndOrganizationId(runId, organizationId)).thenReturn(Optional.empty());
 
         assertThat(service.findRun(organizationId, runId)).isEmpty();
+    }
+
+    @Test
+    void lockLiveSource_liveSourceOfTheOrganization_locksItsRowAndAnswersTrue() {
+        UUID sourceId = UUID.randomUUID();
+        when(sourceRepository.findByIdAndOrganizationIdForUpdate(sourceId, organizationId))
+                .thenReturn(Optional.of(BackupSource.builder().id(sourceId).build()));
+
+        assertThat(service.lockLiveSource(organizationId, sourceId)).isTrue();
+        verify(sourceRepository).findByIdAndOrganizationIdForUpdate(sourceId, organizationId);
+    }
+
+    @Test
+    void lockLiveSource_deletedOrForeignSource_answersFalse() {
+        UUID sourceId = UUID.randomUUID();
+        when(sourceRepository.findByIdAndOrganizationIdForUpdate(sourceId, organizationId))
+                .thenReturn(Optional.empty());
+
+        assertThat(service.lockLiveSource(organizationId, sourceId)).isFalse();
     }
 }

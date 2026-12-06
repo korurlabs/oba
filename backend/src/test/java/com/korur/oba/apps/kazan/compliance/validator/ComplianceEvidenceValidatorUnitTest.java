@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -13,8 +14,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -244,21 +249,57 @@ class ComplianceEvidenceValidatorUnitTest {
         }
 
         @Test
-        void runOfTheOrganization_returnsIt() {
-            BackupRun run = BackupRun.builder().id(sourceId).build();
+        void runOfTheOrganization_locksItsSourceThenReadsTheRunAgainAndReturnsIt() {
+            UUID backupSourceId = UUID.randomUUID();
+            BackupRun run = BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
             when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.of(run));
+            when(backupRunQueryService.lockLiveSource(organizationId, backupSourceId)).thenReturn(true);
 
             assertThat(validator.ensureBackupRun(organizationId, sourceId)).isSameAs(run);
+
+            InOrder order = inOrder(backupRunQueryService);
+            order.verify(backupRunQueryService).findRun(organizationId, sourceId);
+            order.verify(backupRunQueryService).lockLiveSource(organizationId, backupSourceId);
+            order.verify(backupRunQueryService).findRun(organizationId, sourceId);
         }
 
         @Test
-        void runOfAnotherOrganization_throwsValidation() {
+        void runHiddenByADeleteThatFinishedDuringTheLockWait_throwsValidation() {
+            UUID backupSourceId = UUID.randomUUID();
+            BackupRun run = BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
+            when(backupRunQueryService.findRun(organizationId, sourceId))
+                    .thenReturn(Optional.of(run))
+                    .thenReturn(Optional.empty());
+            when(backupRunQueryService.lockLiveSource(organizationId, backupSourceId)).thenReturn(true);
+
+            assertThatThrownBy(() -> validator.ensureBackupRun(organizationId, sourceId))
+                    .isInstanceOf(ValidationException.class)
+                    .satisfies(exception -> assertCode(exception,
+                            ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID));
+        }
+
+        @Test
+        void sourceDeletedBeforeTheLock_throwsValidation() {
+            UUID backupSourceId = UUID.randomUUID();
+            BackupRun run = BackupRun.builder().id(sourceId).sourceId(backupSourceId).build();
+            when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.of(run));
+            when(backupRunQueryService.lockLiveSource(organizationId, backupSourceId)).thenReturn(false);
+
+            assertThatThrownBy(() -> validator.ensureBackupRun(organizationId, sourceId))
+                    .isInstanceOf(ValidationException.class)
+                    .satisfies(exception -> assertCode(exception,
+                            ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID));
+        }
+
+        @Test
+        void runOfAnotherOrganization_throwsValidationWithoutLocking() {
             when(backupRunQueryService.findRun(organizationId, sourceId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> validator.ensureBackupRun(organizationId, sourceId))
                     .isInstanceOf(ValidationException.class)
                     .satisfies(exception -> assertCode(exception,
                             ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID));
+            verify(backupRunQueryService, never()).lockLiveSource(any(), any());
         }
     }
 

@@ -103,9 +103,11 @@ public class BackupSourceServiceImpl implements BackupSourceService {
      *
      * Bigger picture:
      * Refused while live evidence uses a run of the source. The rows stay, so deleted
-     * evidence that cited a run keeps a valid reference. The source is marked first:
-     * that update waits for a sync holding the source row, so the runs the sync stored
-     * are marked with the others, and a later sync skips the deleted source.
+     * evidence that cited a run keeps a valid reference. The source row is locked before
+     * the evidence check, and an evidence write that cites a run takes the same lock, so
+     * no evidence can be written on a run between the check and the delete. The lock
+     * also waits for a sync holding the source row, so the runs the sync stored are
+     * marked with the others, and a later sync skips the deleted source.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -117,6 +119,9 @@ public class BackupSourceServiceImpl implements BackupSourceService {
     @Override
     @Transactional
     public void deleteSource(UUID organizationId, UUID sourceId) {
+        // The lock comes before every check, so the checks below read the state after any
+        // evidence write or sync that held the row; the lookup that follows answers 404.
+        sourceRepository.findByIdAndOrganizationIdForUpdate(sourceId, organizationId);
         BackupSource source = sourceValidator.ensureSourceExists(organizationId, sourceId);
         sourceValidator.ensureSourceDeletable(organizationId, sourceId);
 

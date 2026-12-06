@@ -4,6 +4,7 @@ package com.korur.oba.apps.kazan.backup.service.impl;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
@@ -19,6 +20,7 @@ import com.korur.oba.apps.kazan.backup.dto.response.BackupRunResponse;
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.mapper.BackupRunMapper;
 import com.korur.oba.apps.kazan.backup.repository.BackupRunRepository;
+import com.korur.oba.apps.kazan.backup.repository.BackupSourceRepository;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.backup.specification.BackupRunSpecification;
 import com.korur.oba.dojo.dto.SortResolver;
@@ -38,6 +40,8 @@ import com.korur.oba.dojo.dto.SortResolver;
 public class BackupRunQueryServiceImpl implements BackupRunQueryService {
 
     private final BackupRunRepository runRepository;
+    // Takes the source row lock that serializes a run reference with the source delete.
+    private final BackupSourceRepository sourceRepository;
     private final BackupRunMapper runMapper;
     private final SortResolver sortResolver;
 
@@ -51,5 +55,15 @@ public class BackupRunQueryServiceImpl implements BackupRunQueryService {
     @Override
     public Optional<BackupRun> findRun(UUID organizationId, UUID runId) {
         return runRepository.findByIdAndOrganizationId(runId, organizationId);
+    }
+
+    /**
+     * Runs in the caller's read-write transaction because PostgreSQL refuses FOR UPDATE
+     * inside the read-only transaction of this class.
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockLiveSource(UUID organizationId, UUID sourceId) {
+        return sourceRepository.findByIdAndOrganizationIdForUpdate(sourceId, organizationId).isPresent();
     }
 }

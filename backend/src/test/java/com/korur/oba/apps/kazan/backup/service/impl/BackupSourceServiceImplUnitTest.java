@@ -380,6 +380,21 @@ class BackupSourceServiceImplUnitTest {
         }
 
         @Test
+        void locksTheSourceRowBeforeTheEvidenceCheck() {
+            BackupSource source = source();
+            when(sourceValidator.ensureSourceExists(organizationId, sourceId)).thenReturn(source);
+
+            service.deleteSource(organizationId, sourceId);
+
+            InOrder order = inOrder(sourceRepository, sourceValidator, runRepository);
+            order.verify(sourceRepository).findByIdAndOrganizationIdForUpdate(sourceId, organizationId);
+            order.verify(sourceValidator).ensureSourceExists(organizationId, sourceId);
+            order.verify(sourceValidator).ensureSourceDeletable(organizationId, sourceId);
+            order.verify(sourceRepository).deleteByIdWithoutRelations(sourceId);
+            order.verify(runRepository).softDeleteBySourceId(sourceId);
+        }
+
+        @Test
         void evidenceOfItsRuns_isRefusedBeforeTheDelete() {
             BackupSource source = source();
             when(sourceValidator.ensureSourceExists(organizationId, sourceId)).thenReturn(source);

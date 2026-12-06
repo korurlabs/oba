@@ -37,4 +37,25 @@ public interface BackupRunQueryService {
      * @return the run; empty when absent or of another organization
      */
     Optional<BackupRun> findRun(UUID organizationId, UUID runId);
+
+    /**
+     * Purpose:
+     * Locks the row of a live source of the organization until the caller's transaction
+     * ends, and tells whether the source is still live.
+     *
+     * Bigger picture:
+     * A domain that writes a reference to a run, such as compliance evidence, takes this
+     * lock before it checks the run again. The source delete takes the same lock before
+     * its evidence check, so the two never interleave and live evidence never points at
+     * a run that the delete hid. Must run inside a read-write transaction of the caller.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param sourceId       the source of the run
+     * @return true when the source is live and now locked; false when it is deleted or of another organization
+     */
+    boolean lockLiveSource(UUID organizationId, UUID sourceId);
 }

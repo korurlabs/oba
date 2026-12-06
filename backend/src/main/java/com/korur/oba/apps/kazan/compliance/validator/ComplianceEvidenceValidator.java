@@ -173,19 +173,41 @@ public class ComplianceEvidenceValidator {
     }
 
     /**
-     * Ensures the backup run is a run of the organization and returns it.
+     * Purpose:
+     * Ensures the backup run is a live run of the organization, with its source locked,
+     * and returns it.
      *
+     * Bigger picture:
+     * A source delete hides the source and its runs after it found no live evidence on
+     * them. To keep live evidence from pointing at a hidden run, this check locks the
+     * run's source row, which the delete locks before its evidence check, and then reads
+     * the run again: a delete that finished while this waited leaves the source or the
+     * run deleted, and the request is refused as if the run were missing. Must run
+     * inside the read-write transaction of the evidence write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId organization of the request
      * @param runId          ID of the run
-     * @return the run
-     * @throws ValidationException if the organization has no run with the ID
+     * @return the run, read after its source was locked
+     * @throws ValidationException if the organization has no live run with the ID, or its source is deleted
      */
     public BackupRun ensureBackupRun(UUID organizationId, UUID runId) {
         Optional<BackupRun> run = backupRunQueryService.findRun(organizationId, runId);
         if (run.isEmpty()) {
             throw sourceNotFound(ComplianceEvidenceType.BACKUP_RUN, runId, organizationId);
         }
-        return run.get();
+
+        // Liveness is read again after the lock: the first read may predate a delete
+        // that committed while this request waited for the source row.
+        boolean sourceLive = backupRunQueryService.lockLiveSource(organizationId, run.get().getSourceId());
+        Optional<BackupRun> liveRun = backupRunQueryService.findRun(organizationId, runId);
+        if (!sourceLive || liveRun.isEmpty()) {
+            throw sourceNotFound(ComplianceEvidenceType.BACKUP_RUN, runId, organizationId);
+        }
+        return liveRun.get();
     }
 
     /**
