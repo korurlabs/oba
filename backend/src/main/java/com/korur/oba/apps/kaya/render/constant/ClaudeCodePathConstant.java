@@ -17,8 +17,8 @@ import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
  * Verified against Claude Code 2.1.337 and its documentation: code.claude.com/docs/en/memory.md
  * (AGENTS.md, read since 2.1.277 unless CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md exists; the
  * .claude/rules directory, symlinks followed), skills.md (.claude/skills/name), sub-agents.md and
- * claude-directory.md. Claude Code reads neither .agents/AGENTS.md nor .claude/templates, so it needs the
- * root AGENTS.md link and no templates link.
+ * claude-directory.md. Claude Code does not read .agents/AGENTS.md, so it needs the root AGENTS.md
+ * link.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */

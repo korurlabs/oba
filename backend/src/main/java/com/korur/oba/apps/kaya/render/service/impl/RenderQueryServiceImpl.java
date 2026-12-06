@@ -173,10 +173,11 @@ public class RenderQueryServiceImpl implements RenderQueryService {
             return files;
         }
         DeliveryPath target = delivery.get();
-        // A tool link such as .claude/rules is never stored in a version: Kaya derives it in a release
-        // from its source, so no version answers the path. AGENTS.md classifies as the root agents file
-        // here and is looked up below like any stored file.
-        if (target.kind() == FileKind.TOOL_LINK) {
+        // A tool link such as .claude/rules and a tool file such as .codex/hooks.json are never stored in a
+        // version: Kaya builds them only when it puts a release together, so no version has an answer for
+        // the path and the result is empty. AGENTS.md classifies as the root agents file here and is looked
+        // up below like any stored file.
+        if (target.kind() == FileKind.TOOL_LINK || target.kind() == FileKind.TOOL_FILE) {
             return files;
         }
         Map<UUID, Placed> found = new LinkedHashMap<>();
@@ -335,7 +336,10 @@ public class RenderQueryServiceImpl implements RenderQueryService {
                     .map(settings -> new Placed(RenderConstant.SETTINGS_FILE, FileMode.FILE, settings.getContentBlobId(), null,
                             EntityKind.SETTINGS, settings.getId()))
                     .toList();
-            case SKILL, SKILL_LINK, TOOL_LINK -> throw new IllegalArgumentException(kind.name());
+            // These kinds have no rows of their own to read here: skills and skill links are placed by
+            // placeSkill and skillLink, and tool links and tool files exist only in a release, so a caller
+            // that asks for one of them has a bug.
+            case SKILL, SKILL_LINK, TOOL_LINK, TOOL_FILE -> throw new IllegalArgumentException(kind.name());
         };
     }
 

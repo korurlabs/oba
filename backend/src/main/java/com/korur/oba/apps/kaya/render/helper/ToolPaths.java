@@ -24,6 +24,7 @@ import com.korur.oba.apps.kaya.render.dto.embedded.ToolPath;
 import com.korur.oba.apps.kaya.render.dto.embedded.ToolPathCount;
 import com.korur.oba.apps.kaya.render.enums.AgentTool;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
+import com.korur.oba.apps.kaya.render.enums.ToolFileName;
 import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.render.enums.ToolLoading;
 import com.korur.oba.apps.kaya.render.enums.ToolPathState;
@@ -188,9 +189,19 @@ public final class ToolPaths {
         List<ToolPath> paths = new ArrayList<>();
         paths.add(agentsFile(tool, null));
         paths.add(mountAgentsFile(tool, ToolLoading.ALWAYS, CodexPathConstant.TOOL_NOTE_MOUNT_AGENTS_FILE_MERGED));
+        paths.add(toolFile(tool, ToolFileName.CODEX_HOOKS, CodexPathConstant.TOOL_NOTE_HOOKS_FILE));
+        paths.add(toolFile(tool, ToolFileName.CODEX_RULES, CodexPathConstant.TOOL_NOTE_RULES_FILE));
         paths.add(direct(tool, kind(FileKind.SKILL), ToolLoading.ON_DEMAND, RenderConstant.TOOL_NOTE_SKILL));
         paths.addAll(namedByAgentsFile(tool));
         return List.copyOf(paths);
+    }
+
+    // A file Kaya generates in the tool's own format from .claude/settings.json: the tool reads it directly
+    // at start, and the release holds it whenever the settings file counts, which is why the settings are
+    // the source and the generated file is the regular file at the read path.
+    private static ToolPath toolFile(AgentTool tool, ToolFileName name, String note) {
+        return new ToolPath(tool, DeliveryPaths.toolFilePath(name), ToolLoading.ALWAYS, null, DeliveryPaths.toolFileMapping(name),
+                kind(FileKind.SETTINGS), note);
     }
 
     private static List<ToolPath> cursor() {
@@ -262,9 +273,7 @@ public final class ToolPaths {
         gaps.put(AgentTool.CODEX, List.of(
                 new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_CONFIG, CodexPathConstant.TOOL_GAP_CODEX_CONFIG_NOTE),
                 new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_PROJECT_CONFIG, CodexPathConstant.TOOL_GAP_CODEX_PROJECT_CONFIG_NOTE),
-                new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_AGENTS, CodexPathConstant.TOOL_GAP_CODEX_AGENTS_NOTE),
-                new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_RULES, CodexPathConstant.TOOL_GAP_CODEX_RULES_NOTE),
-                new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_HOOKS, CodexPathConstant.TOOL_GAP_CODEX_HOOKS_NOTE)));
+                new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_AGENTS, CodexPathConstant.TOOL_GAP_CODEX_AGENTS_NOTE)));
         gaps.put(AgentTool.CURSOR, List.of(
                 new ToolGap(CursorPathConstant.TOOL_GAP_CURSOR_RULES, CursorPathConstant.TOOL_GAP_CURSOR_RULES_NOTE),
                 new ToolGap(CursorPathConstant.TOOL_GAP_CURSOR_MCP, CursorPathConstant.TOOL_GAP_CURSOR_MCP_NOTE)));

@@ -1,0 +1,24 @@
+package com.korur.oba.apps.kaya.render.enums;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+
+// 4. Internal
+
+/**
+ * The files Kaya writes in a tool's own format, because the tool cannot read the tool-neutral source
+ * under .agents/ or .claude/settings.json. Each name stands for one fixed path and source, which
+ * {@link com.korur.oba.apps.kaya.render.constant.RenderConstant} keeps. No pack stores such a file:
+ * {@link com.korur.oba.apps.kaya.render.helper.CodexFiles} writes it in every release whose settings
+ * give something to translate.
+ */
+public enum ToolFileName {
+    // .codex/hooks.json, the hooks of .claude/settings.json in the shape Codex reads.
+    CODEX_HOOKS,
+    // .codex/rules/kaya.rules, the Bash permissions of .claude/settings.json and the guardrails' deny rules
+    // as Codex exec policy rules.
+    CODEX_RULES
+}

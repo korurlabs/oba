@@ -35,11 +35,14 @@ import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
+import com.korur.oba.apps.kaya.render.helper.CodexFiles;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.Frontmatter;
 import com.korur.oba.apps.kaya.render.helper.FrontmatterParser;
 import com.korur.oba.apps.kaya.render.helper.ToolLinks;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.settings.helper.SettingsDocument;
+import com.korur.oba.apps.kaya.settings.helper.SettingsHook;
 import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
@@ -75,7 +78,10 @@ import com.korur.oba.apps.kaya.version.service.VersionQueryService;
  * Once every pack is composed, the composition gets the tool links of {@link ToolLinks#derivable},
  * the root AGENTS.md and .claude/rules, whenever it delivers their source under .agents/. No pack
  * stores a link, and deriving it for the whole release gives one link even when several packs
- * deliver rules.
+ * deliver rules. Then {@link CodexFiles} writes the hooks and the Bash rules of the composed
+ * .claude/settings.json and the guardrails' deny rules into .codex/hooks.json and
+ * .codex/rules/kaya.rules, so Codex enforces what Claude Code enforces; both files are owned by the
+ * settings file's pack.
  *
  * Used by {@link com.korur.oba.apps.kaya.release.service.ReleaseService},
  * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService} and
@@ -90,6 +96,7 @@ public class Composer {
     private final PackQueryService packQueryService;
     private final VersionQueryService versionQueryService;
     private final SettingsParser settingsParser;
+    private final CodexFiles codexFiles;
 
     // One file a pack at the root gives, before the deepest pack of its path is chosen.
     private record Candidate(UUID packId, UUID versionId, RenderedFile file) {
@@ -231,6 +238,14 @@ public class Composer {
         mountViolations.addAll(applyOverrides(repositoryId, mountList, byPath, contents, narrowedContents));
         contents.putAll(narrowedContents);
         addToolLinks(byPath);
+        ComposedFile settings = byPath.get(ValidationConstant.SETTINGS_PATH);
+        byte[] settingsContent = settings == null || settings.sha256() == null ? null : contents.get(settings.sha256());
+        Optional<SettingsDocument> settingsDocument = settingsContent == null ? Optional.empty() : settingsParser.parse(settingsContent);
+        // Codex files need the settings: without a readable settings file the release has no hooks or
+        // Bash rules to translate, and no pack to own the files.
+        if (settingsDocument.isPresent()) {
+            addCodexFiles(byPath, contents, settings, settingsDocument.get());
+        }
 
         List<ComposedFile> files = byPath.values().stream()
                 .map(file -> withAlwaysOn(file, contents))
@@ -242,13 +257,7 @@ public class Composer {
                         ReleaseConstant.PATH_IN_TWO_OWNERS_MESSAGE, repositoryId,
                         entry.getValue().stream().sorted().toList()))
                 .toList();
-        ComposedFile settings = byPath.get(ValidationConstant.SETTINGS_PATH);
-        byte[] settingsContent = settings == null || settings.sha256() == null ? null : contents.get(settings.sha256());
-        List<HookRegistration> settingsHooks = settingsContent == null ? null : settingsParser.parse(settingsContent)
-                .map(document -> document.hooks().stream()
-                        .map(hook -> new HookRegistration(hook.event(), hook.command()))
-                        .toList())
-                .orElse(null);
+        List<HookRegistration> settingsHooks = settingsDocument.isPresent() ? hookRegistrations(settingsDocument.get()) : null;
         Set<String> delivered = files.stream().map(ComposedFile::sha256).collect(Collectors.toSet());
         contents.keySet().retainAll(delivered);
         return new Composition(repositoryId, files, conflicts, versions, settingsHooks, mountList,
@@ -344,6 +353,66 @@ public class Composer {
             byPath.put(linkPath, new ComposedFile(linkPath, FileMode.SYMLINK, null, null, DeliveryPaths.toolLinkTarget(link),
                     false, source.ownerId(), source.versionId(), null, null, null));
         }
+    }
+
+    /**
+     * Adds the Codex files of {@link CodexFiles#render} to the composition, once for the whole release
+     * and after the tool links, as regular files: Codex skips a rules file that is a symlink. Each file is
+     * owned by the pack and version of the settings file, whose hooks and permissions it carries, and
+     * its bytes join the composed contents as a narrowed rule's do, so the release stores and signs them
+     * like any other file.
+     *
+     * @param byPath   the composed files by path; the Codex files are added to it
+     * @param contents the composed bytes by sha256; the Codex files' bytes are added to it
+     * @param settings the composed .claude/settings.json
+     * @param document its parsed content
+     */
+    private void addCodexFiles(Map<String, ComposedFile> byPath, Map<String, byte[]> contents, ComposedFile settings,
+                               SettingsDocument document) {
+        Map<String, byte[]> generated = codexFiles.render(document, guardrailDeny(byPath, contents));
+        // Add each generated file under its fixed path, so the CLI writes it where Codex looks.
+        for (Map.Entry<String, byte[]> file : generated.entrySet()) {
+            byte[] bytes = file.getValue();
+            String sha256 = sha256Of(bytes);
+            contents.put(sha256, bytes);
+            byPath.put(file.getKey(), new ComposedFile(file.getKey(), FileMode.FILE, sha256, bytes.length, null, false,
+                    settings.ownerId(), settings.versionId(), null, null, null));
+        }
+    }
+
+    /**
+     * The deny rules of every guardrail the composition delivers, read from the frontmatter as
+     * {@link #withDeny} reads them for the manifest, in path order so the rules file comes out the same
+     * from one release to the next.
+     */
+    private static List<CodexFiles.DenySource> guardrailDeny(Map<String, ComposedFile> byPath, Map<String, byte[]> contents) {
+        List<String> paths = new ArrayList<>(byPath.keySet());
+        paths.sort(Comparator.naturalOrder());
+        List<CodexFiles.DenySource> sources = new ArrayList<>();
+        // Visit every composed path in sorted order and keep the guardrails that name deny rules.
+        for (String path : paths) {
+            ComposedFile guarded = withDeny(byPath.get(path), contents);
+            // A file without deny rules (any file but a guardrail, or a guardrail that names none) gives
+            // Codex nothing to forbid, so skip it.
+            if (guarded.deny() == null) {
+                continue;
+            }
+            sources.add(new CodexFiles.DenySource(path, guarded.deny()));
+        }
+        return sources;
+    }
+
+    /**
+     * The hook registrations the composition rules check, one per hook command of the settings, in the
+     * settings' order.
+     */
+    private static List<HookRegistration> hookRegistrations(SettingsDocument document) {
+        List<HookRegistration> registrations = new ArrayList<>();
+        // Turn every registered hook into the event and command the dispatcher check reads.
+        for (SettingsHook hook : document.hooks()) {
+            registrations.add(new HookRegistration(hook.event(), hook.command()));
+        }
+        return registrations;
     }
 
     /**

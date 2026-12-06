@@ -15,6 +15,7 @@ import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.enums.FileFormat;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
+import com.korur.oba.apps.kaya.render.enums.ToolFileName;
 import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
 
@@ -44,14 +45,15 @@ public final class DeliveryPaths {
      * Classifies a file and holds it to what its kind stores: only the link of a skill is a symlink, a
      * link is never a file, and a skill's link points at its own directory. A tool link is refused in
      * every form, a removal included, because {@link ToolLinks#derivable} adds it to each release that
-     * delivers its source and no pack stores it.
+     * delivers its source and no pack stores it. A tool file is refused the same way, because
+     * {@link CodexFiles} generates it in each release from the settings and the guardrails.
      *
      * @param file            the {@link SourceFile}, or a removal, which is only classified
      * @param mountRootPath   the mount folder whose AGENTS.md the file may be; null for a stored
      *                        version, whose files keep their repository paths
      * @return the delivery path of the file
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_028
-     *         NOT_DELIVERABLE for a path no kind accepts, a tool link or a symlink where a file belongs,
+     *         NOT_DELIVERABLE for a path no kind accepts, a tool link, a tool file or a symlink where a file belongs,
      *         and KAY_CFG_027 INVALID_FILE for a skill link with another target
      */
     public static DeliveryPath requireDeliverable(SourceFile file, String mountRootPath) {
@@ -60,6 +62,11 @@ public final class DeliveryPaths {
         if (delivery.kind() == FileKind.TOOL_LINK) {
             throw RenderRefusals.notDeliverable(file.path(), String.format(RenderConstant.TOOL_LINK_DERIVED_REASON,
                     toolLinkPath(delivery.toolLink()), RenderConstant.TOOL_LINK_SOURCES.get(delivery.toolLink())));
+        }
+        if (delivery.kind() == FileKind.TOOL_FILE) {
+            ToolFileName toolFile = toolFileOf(file.path()).orElseThrow(() -> new IllegalStateException(file.path()));
+            throw RenderRefusals.notDeliverable(file.path(), String.format(RenderConstant.TOOL_FILE_GENERATED_REASON,
+                    toolFilePath(toolFile), RenderConstant.TOOL_FILE_SOURCES.get(toolFile)));
         }
         if (file.isRemoval()) {
             return delivery;
@@ -91,7 +98,8 @@ public final class DeliveryPaths {
      * Classifies a delivered path. AGENTS.md is the only path two kinds share: as a symlink it is the
      * tool link to .agents/AGENTS.md, otherwise the agents file of the root. .claude/rules is a tool link
      * whatever the mode. Both links are still recognised, although {@link #requireDeliverable} refuses
-     * them, so that the refusal names the link and its source.
+     * them, so that the refusal names the link and its source; the same holds for the tool files
+     * .codex/hooks.json and .codex/rules/kaya.rules, which {@link CodexFiles} generates.
      *
      * @param path            the path relative to the repository root
      * @param mountRootPath   the mount folder whose AGENTS.md the file may be; null for a stored
@@ -106,6 +114,9 @@ public final class DeliveryPaths {
         Optional<ToolLinkName> toolLink = toolLinkOf(path);
         if (toolLink.isPresent() && (symlink || toolLink.get() != ToolLinkName.ROOT_AGENTS_FILE)) {
             return Optional.of(new DeliveryPath(path, FileKind.TOOL_LINK, null, null, null, toolLink.get()));
+        }
+        if (toolFileOf(path).isPresent()) {
+            return Optional.of(new DeliveryPath(path, FileKind.TOOL_FILE, null, null, null, null));
         }
         if (path.equals(RenderConstant.AGENTS_FILE)) {
             return Optional.of(agents(path, AgentsFilePlacement.ROOT));
@@ -183,7 +194,7 @@ public final class DeliveryPaths {
             case TEMPLATE -> RenderConstant.TEMPLATES_FOLDER;
             case HOOK -> RenderConstant.HOOKS_FOLDER;
             case SUBAGENT -> RenderConstant.SUBAGENTS_FOLDER;
-            case AGENTS_FILE, SETTINGS, SKILL, SKILL_LINK, TOOL_LINK -> throw new IllegalArgumentException(kind.name());
+            case AGENTS_FILE, SETTINGS, SKILL, SKILL_LINK, TOOL_LINK, TOOL_FILE -> throw new IllegalArgumentException(kind.name());
         };
     }
 
@@ -227,6 +238,48 @@ public final class DeliveryPaths {
         return RenderConstant.TOOL_LINK_TARGETS.get(name);
     }
 
+    /** The path a tool file is generated at, such as .codex/hooks.json. */
+    public static String toolFilePath(ToolFileName name) {
+        return RenderConstant.TOOL_FILE_PATHS.get(name);
+    }
+
+    /**
+     * The tool file that lies at a path.
+     *
+     * @param path the path relative to the repository root
+     * @return the {@link ToolFileName}; empty when no tool file lies there
+     */
+    public static Optional<ToolFileName> toolFileOf(String path) {
+        // Compare the path with each tool file's fixed path; there are only two, so a loop is enough.
+        for (ToolFileName name : ToolFileName.values()) {
+            // The first match is the only one, because every tool file has its own path.
+            if (toolFilePath(name).equals(path)) {
+                return Optional.of(name);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The {@link #mappings} row of a tool file. Both tool file rows share kind, part, placement and link,
+     * so {@link #mappingOf} cannot tell them apart; this lookup goes by the row's path instead.
+     *
+     * @param name the tool file
+     * @return the row
+     * @throws IllegalArgumentException when no row lies at the tool file's path
+     */
+    public static PathMapping toolFileMapping(ToolFileName name) {
+        String path = toolFilePath(name);
+        // Find the tool file row at the file's path among all rows.
+        for (PathMapping mapping : MAPPINGS) {
+            // A row matches when it is a tool file row and its pattern is the fixed path of this file.
+            if (mapping.kind() == FileKind.TOOL_FILE && mapping.pathPattern().equals(path)) {
+                return mapping;
+            }
+        }
+        throw new IllegalArgumentException(name.name());
+    }
+
     /**
      * The tool link that lies at a path.
      *
@@ -245,7 +298,8 @@ public final class DeliveryPaths {
     /**
      * Where every kind lives in a repository: one row per agents file placement, per kind with a
      * folder or a fixed file, for SKILL.md, per part of a skill directory, for the skill link and per
-     * tool link of {@link ToolLinkName}, in the order a reader looks for them. The rows sit beside {@link #classify} and are built from the
+     * tool link of {@link ToolLinkName} and per tool file of {@link ToolFileName}, in the order a reader
+     * looks for them. The rows sit beside {@link #classify} and are built from the
      * same {@link RenderConstant} folders and file names, so the path mapping page and the delivery
      * share one source; a test classifies an example path of every row and expects that row back.
      *
@@ -262,7 +316,8 @@ public final class DeliveryPaths {
      * @param part      the part of a skill directory for a file of a skill other than its SKILL.md; null otherwise
      * @param placement the placement of an agents file; null otherwise
      * @param link      the name of a tool link; null otherwise
-     * @return the row
+     * @return the row; for {@link FileKind#TOOL_FILE} use {@link #toolFileMapping}, since two rows share
+     *         the kind
      * @throws IllegalArgumentException when no row has that kind, part, placement and link
      */
     public static PathMapping mappingOf(FileKind kind, SkillPartKind part, AgentsFilePlacement placement, ToolLinkName link) {
@@ -319,7 +374,9 @@ public final class DeliveryPaths {
                 kindMapping(FileKind.SKILL_LINK, skillLink(RenderConstant.PATTERN_NAME), skillLink(packPrefix + RenderConstant.PATTERN_NAME),
                         List.of(FileFormat.SYMLINK), false, RenderConstant.NOTE_SKILL_LINK),
                 toolLinkMapping(ToolLinkName.ROOT_AGENTS_FILE),
-                toolLinkMapping(ToolLinkName.CLAUDE_RULES)
+                toolLinkMapping(ToolLinkName.CLAUDE_RULES),
+                toolFileRow(ToolFileName.CODEX_HOOKS, json),
+                toolFileRow(ToolFileName.CODEX_RULES, any)
         );
     }
 
@@ -335,6 +392,13 @@ public final class DeliveryPaths {
     private static PathMapping toolLinkMapping(ToolLinkName link) {
         return new PathMapping(FileKind.TOOL_LINK, null, null, link, toolLinkPath(link), null, List.of(FileFormat.SYMLINK), false,
                 String.format(RenderConstant.NOTE_TOOL_LINK, toolLinkTarget(link)));
+    }
+
+    // A tool file is generated for the whole release, like a tool link, so a mounted pack has none and
+    // the row describes a generated file, never a stored one.
+    private static PathMapping toolFileRow(ToolFileName name, List<FileFormat> formats) {
+        return new PathMapping(FileKind.TOOL_FILE, null, null, null, toolFilePath(name), null, formats, false,
+                String.format(RenderConstant.NOTE_TOOL_FILE, RenderConstant.TOOL_FILE_SOURCES.get(name)));
     }
 
     private static PathMapping kindMapping(FileKind kind, String pathPattern, String mountedPattern, List<FileFormat> formats,

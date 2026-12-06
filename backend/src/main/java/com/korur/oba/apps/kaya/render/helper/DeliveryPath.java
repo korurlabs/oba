@@ -20,7 +20,7 @@ import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
  * @param path         the delivered path, relative to the repository root
  * @param kind         the kind of the file
  * @param relativePath the path inside the kind's folder, or inside the skill directory for
- *                     {@link FileKind#SKILL}; null for an agents file, the settings and a link
+ *                     {@link FileKind#SKILL}; null for an agents file, the settings, a link and a tool file
  * @param skillName    the skill directory name for {@link FileKind#SKILL} and {@link FileKind#SKILL_LINK};
  *                     null otherwise
  * @param toolLink     the name of a {@link FileKind#TOOL_LINK}; null otherwise
@@ -42,11 +42,11 @@ public record DeliveryPath(
      * the dependencies of a file all name a file's entity this way, so they cannot disagree.
      *
      * @param mode the mode of the file; {@link FileMode#EXECUTABLE} makes any skill part a script
-     * @return the {@link EntityKind}, or null for a {@link FileKind#SKILL_LINK} or a {@link FileKind#TOOL_LINK},
-     *         which is no entity
+     * @return the {@link EntityKind}, or null for a {@link FileKind#SKILL_LINK}, a {@link FileKind#TOOL_LINK}
+     *         or a {@link FileKind#TOOL_FILE}, which is no entity
      */
     public EntityKind entityKind(FileMode mode) {
-        if (kind == FileKind.SKILL_LINK || kind == FileKind.TOOL_LINK) {
+        if (kind == FileKind.SKILL_LINK || kind == FileKind.TOOL_LINK || kind == FileKind.TOOL_FILE) {
             return null;
         }
         if (kind != FileKind.SKILL) {
