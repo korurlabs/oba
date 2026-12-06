@@ -99,7 +99,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.data[0].id").value(asset))
                 .andExpect(jsonPath("$.data[0].criticality").value("HIGH"));
 
-        mockMvc.perform(in(tenant, get(ASSETS + "?key=bm-01"), jwtOf(tenant.member().getUser()), null))
+        mockMvc.perform(in(tenant, get(ASSETS + "?key=kast-01"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
                 .andExpect(jsonPath("$.data[0].risks[0].key").value("KRSK-01"))
