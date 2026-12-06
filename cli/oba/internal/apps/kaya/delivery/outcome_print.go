@@ -3,6 +3,8 @@ package delivery
 import (
 	"fmt"
 	"io"
+
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine"
 )
 
 // Summary is the one-line state of a checkout's release, as the commands and the session start
@@ -11,8 +13,17 @@ func Summary(checkout *Checkout, out Outcome, state State) string {
 	name := checkout.Name(state)
 	switch out.State {
 	case StateNone:
+		if machine.Cloud() {
+			// The tool guard refuses oba kaya sync here, and a cloud session has no terminal of a
+			// person to run it in; only the start of a new session fetches the config there.
+			return fmt.Sprintf("No Kaya config on this machine for %s: the session start could not fetch it from Kaya. Start a new session.", name)
+		}
 		return fmt.Sprintf("No Kaya config on this machine for %s. Run `oba kaya sync` online once.", name)
 	case StateUnverified:
+		if machine.Cloud() {
+			return fmt.Sprintf("The Kaya config of %s does not verify, and the session start could not fetch it again from Kaya; "+
+				"tools are refused. Start a new session.", name)
+		}
 		return fmt.Sprintf("The Kaya config of %s does not verify; tools are refused until `oba kaya sync` restores it.", name)
 	}
 	line := fmt.Sprintf("%s: config release %d (%s)", name, out.Active, out.State)

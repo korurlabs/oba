@@ -436,9 +436,14 @@ public class OutreachServiceImpl implements OutreachService {
      *         (AZR_UPS_002) if an attachment cannot be read from blob storage; this happens after the
      *         claim, so the outreach is FAILED
      * @throws BadGatewayException
-     *         {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION} if Microsoft
-     *         Graph fails the shared mailbox lookup (before the claim, outreach unchanged) or
-     *         the send (after the claim, outreach FAILED)
+     *         {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN} if Oba's
+     *         Graph app may not look up the shared mailbox, or
+     *         {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION} if Microsoft Graph
+     *         fails that lookup (both before the claim, outreach unchanged);
+     *         {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_MAIL_SEND_FORBIDDEN} if Oba's Graph
+     *         app may not send from the mailbox, or
+     *         {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION} if Microsoft Graph
+     *         fails the send (both after the claim, outreach FAILED)
      * @see OutreachService#send
      */
     @Override
@@ -492,10 +497,10 @@ public class OutreachServiceImpl implements OutreachService {
         try {
             msGraphClient.sendEmail(message);
         } catch (RuntimeException e) {
-            // The cause is logged by markFailed; the caller gets one stable upstream code
-            // instead of Graph's own error, whatever Graph answered.
+            // The cause is logged by markFailed; the caller gets a stable upstream code instead
+            // of Graph's own error: a missing send permission, or else the generic failure.
             markFailed(organizationId, outreachId, e);
-            throw new BadGatewayException(ExceptionDomainNotificationError.UPS_MS_GRAPH_COMMUNICATION);
+            throw MsGraphClient.sendFailure(e);
         }
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, OUTREACH_SENT, outreachId, organizationId,
@@ -735,6 +740,8 @@ public class OutreachServiceImpl implements OutreachService {
      *         {@link com.korur.oba.apps.otak.exception.ExceptionDomainOtakError#VAL_SHARED_MAILBOX_NOT_FOUND}
      *         if the shared mailbox is no longer in the tenant
      * @throws BadGatewayException
+     *         {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_MAILBOX_LOOKUP_FORBIDDEN} if Oba's
+     *         Graph app may not look up mailboxes, or
      *         {@link ExceptionDomainNotificationError#UPS_MS_GRAPH_COMMUNICATION} if Microsoft
      *         Graph cannot answer the lookup
      */

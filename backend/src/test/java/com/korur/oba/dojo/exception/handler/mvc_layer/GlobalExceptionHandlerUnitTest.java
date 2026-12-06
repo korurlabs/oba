@@ -1,6 +1,7 @@
 package com.korur.oba.dojo.exception.handler.mvc_layer;
 
 // 1. Framework-level
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,21 +12,33 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
 
 // 3. Java SDK
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.dojo.dto.CustomResponse;
+import com.korur.oba.dojo.exception.constant.ExceptionConstant;
 import com.korur.oba.dojo.exception.enums.ExceptionApiError;
 import com.korur.oba.dojo.exception.enums.ExceptionUpstreamError;
+import com.korur.oba.dojo.exception.enums.ExceptionValidationError;
 import com.korur.oba.dojo.exception.internal.business.TooManyRequestsException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ServiceUnavailableException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @ExtendWith(MockitoExtension.class)
 class GlobalExceptionHandlerUnitTest {
@@ -88,6 +101,189 @@ class GlobalExceptionHandlerUnitTest {
                     new TooManyRequestsException(ExceptionApiError.TOO_MANY_REQUESTS));
 
             assertFalse(response.getHeaders().containsHeader(HttpHeaders.RETRY_AFTER));
+        }
+    }
+
+    /**
+     * Purpose:
+     * A body with required primitives, read by the default Jackson mapper of Spring MVC, which
+     * refuses null for a primitive.
+     *
+     * Bigger picture:
+     * Stands in for any request record of the API with a field such as "long version".
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    record PrimitiveBody(long version, boolean flag, List<PrimitiveItem> items) {
+    }
+
+    /**
+     * Purpose:
+     * A list element with a required primitive, so a nested path can be checked.
+     *
+     * Bigger picture:
+     * Shows that the answer names the exact list item, such as "items[1].quantity".
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    record PrimitiveItem(int quantity) {
+    }
+
+    /**
+     * Purpose:
+     * The smallest endpoint that reads a {@link PrimitiveBody}.
+     *
+     * Bigger picture:
+     * The request runs through Spring's real message conversion and the real
+     * {@link GlobalExceptionHandler}, so the tests see the answers the API serves.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @RestController
+    static class PrimitiveBodyController {
+
+        /**
+         * Purpose:
+         * Accepts a {@link PrimitiveBody} and does nothing with it.
+         *
+         * Bigger picture:
+         * Declaring the body is enough to make Jackson read it, which is what the tests exercise.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         * @param body the body Jackson read
+         */
+        @PostMapping("/primitive-body")
+        void accept(@RequestBody PrimitiveBody body) {
+            // Nothing to do: the body is declared only so that Jackson reads it, and the tests look at
+            // the error answers.
+        }
+    }
+
+    @Nested
+    class UnreadableBody {
+
+        private MockMvc mockMvc;
+
+        /**
+         * Purpose:
+         * Builds a standalone MockMvc with {@link PrimitiveBodyController} and the real handler.
+         *
+         * Bigger picture:
+         * No Spring context is needed to check how an unreadable body is answered.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @BeforeEach
+        void setUp() {
+            mockMvc = MockMvcBuilders.standaloneSetup(new PrimitiveBodyController())
+                    .setControllerAdvice(new GlobalExceptionHandler(loggingService))
+                    .build();
+        }
+
+        /**
+         * Purpose:
+         * Posts the given raw JSON to {@link PrimitiveBodyController}.
+         *
+         * Bigger picture:
+         * Raw text lets a test send a missing field, a null or broken syntax exactly as a client would.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         * @param json the request body as written
+         * @return the result to assert on
+         */
+        private ResultActions send(String json) throws Exception {
+            return mockMvc.perform(post("/primitive-body").contentType(MediaType.APPLICATION_JSON).content(json));
+        }
+
+        /**
+         * Purpose:
+         * Asserts the 422 validation answer that names the given field as required.
+         *
+         * Bigger picture:
+         * Checks the same shape {@link GlobalExceptionHandler#handleMethodArgumentNotValidException}
+         * gives, so clients read one validation format.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         * @param result the answer to check
+         * @param field the field path that must be reported as required
+         */
+        private void assertRequired(ResultActions result, String field) throws Exception {
+            result.andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.message").value(ExceptionConstant.MSG_VALIDATION_ERROR))
+                    .andExpect(jsonPath("$.error.code").value(ExceptionValidationError.VALIDATION.getCode()))
+                    .andExpect(jsonPath("$.error.errorValues['" + field + "']").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        }
+
+        @Test
+        void missingLong_answers422NamingTheField() throws Exception {
+            assertRequired(send("{\"flag\": true}"), "version");
+        }
+
+        @Test
+        void nullLong_answers422NamingTheField() throws Exception {
+            assertRequired(send("{\"version\": null, \"flag\": true}"), "version");
+        }
+
+        @Test
+        void missingBoolean_answers422NamingTheField() throws Exception {
+            assertRequired(send("{\"version\": 1}"), "flag");
+        }
+
+        @Test
+        void nullBoolean_answers422NamingTheField() throws Exception {
+            assertRequired(send("{\"version\": 1, \"flag\": null}"), "flag");
+        }
+
+        @Test
+        void missingPrimitiveInAListElement_answers422WithTheFullPath() throws Exception {
+            assertRequired(send("{\"version\": 1, \"flag\": true, \"items\": [{\"quantity\": 2}, {}]}"), "items[1].quantity");
+        }
+
+        @Test
+        void wrongTypeString_keepsThe400InvalidValue() throws Exception {
+            send("{\"version\": \"abc\", \"flag\": true}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(ExceptionConstant.MSG_INVALID_FIELD_VALUE))
+                    .andExpect(jsonPath("$.error.code").value(ExceptionApiError.BAD_REQUEST.getCode()))
+                    .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_INVALID_VALUE));
+        }
+
+        @Test
+        void wrongTypeArrayForAPrimitive_keepsThe400MalformedJson() throws Exception {
+            send("{\"version\": [1], \"flag\": true}")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(ExceptionConstant.MSG_MALFORMED_JSON))
+                    .andExpect(jsonPath("$.error.code").value(ExceptionApiError.BAD_REQUEST.getCode()));
+        }
+
+        @Test
+        void brokenJson_keepsThe400MalformedJson() throws Exception {
+            send("{\"version\": 1,")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value(ExceptionConstant.MSG_MALFORMED_JSON))
+                    .andExpect(jsonPath("$.error.code").value(ExceptionApiError.BAD_REQUEST.getCode()))
+                    .andExpect(jsonPath("$.error.errorValues.error").value(ExceptionConstant.MSG_MALFORMED_JSON));
         }
     }
 }
