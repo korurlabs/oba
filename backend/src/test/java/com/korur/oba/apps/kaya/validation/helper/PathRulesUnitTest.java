@@ -26,7 +26,7 @@ class PathRulesUnitTest {
             ".agents/skills/kazan/SKILL.md", ".agents/hooks/dispatch.sh", ".claude/agents/coding-engineer.md",
             ".claude/skills/plan/SKILL.md", ".claude/skills/kazan", ".agents/templates/HANDOFF_TEMPLATE.md",
             "docs/private/conventions/a.md", "docs/private/conventions/backend/32-soft-delete-convention.md",
-            "projects/kagi/AGENTS.md", "a/AGENTS.md", "a/b/c/d/AGENTS.md", "_x/y.z-w/AGENTS.md", ".claude/rules", ".claude/templates"})
+            "projects/kagi/AGENTS.md", "a/AGENTS.md", "a/b/c/d/AGENTS.md", "_x/y.z-w/AGENTS.md", ".claude/rules"})
     void isAllowedPath_deliveredPath_isAllowed(String path) {
         assertTrue(PathRules.isAllowedPath(path));
     }
@@ -41,7 +41,7 @@ class PathRulesUnitTest {
             "docs/private/conventions/../x.md", "docs/private/conventions//a.md", "docs/other/a.md", "docs/private/a.md",
             "a/b/c/d/e/AGENTS.md", ".x/AGENTS.md", "x/../AGENTS.md", "projects/.kagi/AGENTS.md", "projects/kagi/CLAUDE.md",
             "projects/kagi/agents.md", "-x/AGENTS.md", "projects//AGENTS.md", ".claude/rules/x.md", ".claude/rules/",
-            ".claude/templates/HANDOFF.md", ".claude/rulesx", ".claude/roles", "projects/kagi/.claude/rules",
+            ".claude/templates", ".claude/templates/HANDOFF.md", ".codex/hooks.json", ".claude/rulesx", ".claude/roles", "projects/kagi/.claude/rules",
             ".claude/commands/plan.md", ".claude/commands/x.md"})
     void isAllowedPath_otherPath_isRefused(String path) {
         assertFalse(PathRules.isAllowedPath(path));

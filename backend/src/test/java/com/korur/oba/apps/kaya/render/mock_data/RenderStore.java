@@ -25,7 +25,6 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import tools.jackson.databind.ObjectMapper;
 import com.korur.oba.dojo.entity.BaseEntity;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -92,9 +91,6 @@ import com.korur.oba.apps.kaya.template.dto.embedded.TemplateIndex;
 import com.korur.oba.apps.kaya.template.entity.Template;
 import com.korur.oba.apps.kaya.template.service.TemplateQueryService;
 import com.korur.oba.apps.kaya.template.service.TemplateService;
-import com.korur.oba.apps.kaya.toollink.entity.ToolLink;
-import com.korur.oba.apps.kaya.toollink.service.ToolLinkQueryService;
-import com.korur.oba.apps.kaya.toollink.service.ToolLinkService;
 import com.korur.oba.apps.kaya.toolparameter.dto.embedded.ToolParameterIndex;
 import com.korur.oba.apps.kaya.toolparameter.entity.ToolParameter;
 import com.korur.oba.apps.kaya.toolparameter.service.ToolParameterQueryService;
@@ -134,7 +130,6 @@ public final class RenderStore {
     public final List<Hook> hooks = new ArrayList<>();
     public final List<Subagent> subagents = new ArrayList<>();
     public final List<Settings> settings = new ArrayList<>();
-    public final List<ToolLink> toolLinks = new ArrayList<>();
     public final List<Script> scripts = new ArrayList<>();
     public final List<Reference> references = new ArrayList<>();
     public final List<ToolParameter> toolParameters = new ArrayList<>();
@@ -151,7 +146,6 @@ public final class RenderStore {
     public final HookService hookService = Mockito.mock(HookService.class);
     public final SubagentService subagentService = Mockito.mock(SubagentService.class);
     public final SettingsService settingsService = Mockito.mock(SettingsService.class);
-    public final ToolLinkService toolLinkService = Mockito.mock(ToolLinkService.class);
     public final ScriptService scriptService = Mockito.mock(ScriptService.class);
     public final ReferenceService referenceService = Mockito.mock(ReferenceService.class);
     public final ToolParameterService toolParameterService = Mockito.mock(ToolParameterService.class);
@@ -168,7 +162,6 @@ public final class RenderStore {
     private final HookQueryService hookQueryService = Mockito.mock(HookQueryService.class);
     private final SubagentQueryService subagentQueryService = Mockito.mock(SubagentQueryService.class);
     private final SettingsQueryService settingsQueryService = Mockito.mock(SettingsQueryService.class);
-    private final ToolLinkQueryService toolLinkQueryService = Mockito.mock(ToolLinkQueryService.class);
     private final ScriptQueryService scriptQueryService = Mockito.mock(ScriptQueryService.class);
     private final ReferenceQueryService referenceQueryService = Mockito.mock(ReferenceQueryService.class);
     private final ToolParameterQueryService toolParameterQueryService = Mockito.mock(ToolParameterQueryService.class);
@@ -185,14 +178,14 @@ public final class RenderStore {
         SettingsParser settingsParser = new SettingsParser(new ObjectMapper());
         renderQueryService = new RenderQueryServiceImpl(agentsFileQueryService, ruleQueryService, guardrailQueryService, conventionQueryService,
                 roleQueryService, workflowQueryService, templateQueryService, hookQueryService, subagentQueryService,
-                settingsQueryService, toolLinkQueryService, skillQueryService, scriptQueryService, referenceQueryService,
+                settingsQueryService, skillQueryService, scriptQueryService, referenceQueryService,
                 toolParameterQueryService, blobQueryService, settingsParser, loggingService);
         ValidationQueryServiceImpl validationQueryService = new ValidationQueryServiceImpl(new FileRules(), new CompositionRules(),
                 loggingService);
         renderService = new RenderServiceImpl(renderQueryService, validationQueryService, blobService,
                 settingsParser, agentsFileService, ruleService, guardrailService, conventionService, conventionQueryService,
                 roleService, workflowService, workflowQueryService, templateService, hookService, subagentService,
-                subagentQueryService, settingsService, toolLinkService, scriptService, scriptQueryService, referenceService,
+                subagentQueryService, settingsService, scriptService, scriptQueryService, referenceService,
                 referenceQueryService, toolParameterService, toolParameterQueryService, skillService, skillQueryService,
                 loggingService);
     }
@@ -201,7 +194,7 @@ public final class RenderStore {
     public List<Integer> rowCounts() {
         return List.of(agentsFiles.size(), rules.size(), conventions.size(), roles.size(), workflows.size(), templates.size(),
                 hooks.size(), subagents.size(), settings.size(), scripts.size(), references.size(),
-                toolParameters.size(), skills.size(), toolLinks.size(), guardrails.size());
+                toolParameters.size(), skills.size(), guardrails.size());
     }
 
     private void stubBlobs() {
@@ -235,11 +228,6 @@ public final class RenderStore {
         lenient().when(subagentQueryService.getEntitiesByVersionId(any(), any())).thenAnswer(invocation -> ofOrganization(invocation, subagents));
         lenient().when(settingsQueryService.getEntityByVersionId(any(), any()))
                 .thenAnswer(invocation -> ofOrganization(invocation, settings).stream().findFirst());
-        lenient().when(toolLinkQueryService.getEntitiesByVersionId(any(), any())).thenAnswer(invocation -> ofOrganization(invocation, toolLinks));
-        lenient().when(toolLinkQueryService.getEntitiesByVersionIds(any(), anyCollection())).thenAnswer(invocation -> {
-            Collection<UUID> versionIds = invocation.getArgument(1);
-            return ofOrganization(invocation, toolLinks).stream().filter(link -> versionIds.contains(link.getVersionId())).toList();
-        });
         lenient().when(scriptQueryService.getEntitiesByVersionId(any(), any())).thenAnswer(invocation -> ofOrganization(invocation, scripts));
         lenient().when(referenceQueryService.getEntitiesByVersionId(any(), any())).thenAnswer(invocation -> ofOrganization(invocation, references));
         lenient().when(toolParameterQueryService.getEntitiesByVersionId(any(), any()))
@@ -305,21 +293,6 @@ public final class RenderStore {
             return Optional.of(add(settings, Settings.builder().id(UUID.randomUUID()).organizationId(organizationId)
                     .versionId(versionId).contentBlobId(index.contentBlobId()).build()));
         });
-        lenient().when(toolLinkService.replaceVersion(any(), any(), anyCollection())).thenAnswer(invocation -> {
-            Collection<ToolLinkName> names = invocation.getArgument(2);
-            toolLinks.clear();
-            names.forEach(name -> toolLinks.add(toolLink(name)));
-            return List.copyOf(toolLinks);
-        });
-        lenient().when(toolLinkService.saveLink(any(), any(), any())).thenAnswer(invocation -> {
-            ToolLinkName name = invocation.getArgument(2);
-            return toolLinks.stream().filter(row -> row.getName() == name).findFirst().orElseGet(() -> add(toolLinks, toolLink(name)));
-        });
-        lenient().when(toolLinkService.deleteLink(any(), any(), any())).thenAnswer(invocation -> {
-            ToolLinkName name = invocation.getArgument(2);
-            return toolLinks.removeIf(row -> row.getName() == name) ? 1 : 0;
-        });
-
         stubParts(() -> workflowService.replaceVersion(any(), any(), anyList()), () -> workflowService.savePart(any(), any(), any()), () -> workflowService.deleteParts(any(), any(), anyCollection()), workflows, this::workflow,
                 row -> row.getRelativePath() == null);
         stubParts(() -> conventionService.replaceVersion(any(), any(), anyList()), () -> conventionService.savePart(any(), any(), any()), () -> conventionService.deleteParts(any(), any(), anyCollection()), conventions, this::convention,
@@ -410,10 +383,6 @@ public final class RenderStore {
         return entity;
     }
 
-    /** A tool link of the store's version. */
-    public ToolLink toolLink(ToolLinkName name) {
-        return ToolLink.builder().id(UUID.randomUUID()).organizationId(organizationId).versionId(versionId).name(name).build();
-    }
 
     private AgentsFile agentsFile(AgentsFileIndex index) {
         return AgentsFile.builder().id(UUID.randomUUID()).organizationId(organizationId).versionId(versionId)
