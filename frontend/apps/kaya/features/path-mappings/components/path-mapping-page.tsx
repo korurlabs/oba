@@ -18,16 +18,16 @@ import {
   usePathMappingFilterParams,
   type PathMappingFilterParams,
 } from "../hooks/use-path-mapping-filter-params";
-import { PATH_MAPPING_VERSIONS_MAX, useToolComparison } from "../hooks/use-tool-comparison";
-import type { ToolComparisonResponse } from "../schemas";
+import { PATH_MAPPING_VERSIONS_MAX, useProviderComparison } from "../hooks/use-provider-comparison";
+import type { ProviderComparisonResponse } from "../schemas";
 import {
   NO_PATH_MAPPING_FILTERS,
   OnlyDifferencesToggle,
   PathMappingFilterPanel,
 } from "./path-mapping-filter-panel";
 import { ScopeCountNotes } from "./scope-count-notes";
-import { filterComparisonRows, hasActiveFilter, shownTools } from "./tool-comparison";
-import { DeliveryLegend, ToolComparisonTable } from "./tool-comparison-table";
+import { filterComparisonRows, hasActiveFilter, shownProviders } from "./provider-comparison";
+import { DeliveryLegend, ProviderComparisonTable } from "./provider-comparison-table";
 
 /** Which versions the counts read: still loading, or the scope's versions (none for no scope). */
 export type CountedVersions =
@@ -64,7 +64,7 @@ export function requestedVersionIds(versionIds: readonly string[]): string[] {
 }
 
 export type PathMappingBodyProps = {
-  rows: readonly ToolComparisonResponse[] | undefined;
+  rows: readonly ProviderComparisonResponse[] | undefined;
   loading: boolean;
   error: unknown;
   onRetry: () => void;
@@ -101,7 +101,7 @@ export function PathMappingBody({
     );
   }
   if (loading || !rows) return <TableLoading label="Loading the path mapping" />;
-  const tools = shownTools(filters.tools);
+  const providers = shownProviders(filters.providers);
   const shown = filterComparisonRows(rows, filters);
   return (
     <div className="flex flex-col gap-3">
@@ -125,7 +125,7 @@ export function PathMappingBody({
         />
       ) : (
         <>
-          <ToolComparisonTable rows={shown} tools={tools} />
+          <ProviderComparisonTable rows={shown} providers={providers} />
           <DeliveryLegend />
         </>
       )}
@@ -135,8 +135,8 @@ export function PathMappingBody({
 
 /**
  * Every source under `.agents/` beside the pack tree, read left to right into
- * how it reaches each AI tool, with the number of its files in the chosen
- * scope. The search, the filters and the extra tool columns live in the URL.
+ * how it reaches each provider, with the number of its files in the chosen
+ * scope. The search, the filters and the extra provider columns live in the URL.
  * The page only reads, so it has no draft bar.
  */
 export function PathMappingPage() {
@@ -149,7 +149,10 @@ export function PathMappingPage() {
     content
   );
   const versionIds = counted.status === "ready" ? counted.versionIds : [];
-  const comparison = useToolComparison(requestedVersionIds(versionIds), counted.status === "ready");
+  const comparison = useProviderComparison(
+    requestedVersionIds(versionIds),
+    counted.status === "ready"
+  );
   const scope = scopeState.scope === null ? null : scopeValue(scopeState.scope);
   const onChange = (change: Partial<PathMappingFilterParams>) => void setFilters(change);
 
@@ -168,7 +171,7 @@ export function PathMappingPage() {
         <OnlyDifferencesToggle
           filters={filters}
           onChange={onChange}
-          tools={shownTools(filters.tools)}
+          providers={shownProviders(filters.providers)}
         />
       }
       filters={<PathMappingFilterPanel filters={filters} onChange={onChange} />}
@@ -217,7 +220,7 @@ export function PathMappingPage() {
     <div className="flex flex-col gap-6">
       <PageHeading
         title="Path mapping"
-        description="How each source in .agents/ reaches every AI tool: by a shortcut, as a generated file, read by the tool itself, or not read."
+        description="How each source in .agents/ reaches every provider: by a shortcut, as a generated file, read by the provider itself, or not read."
       />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
         <aside className="lg:border-r lg:pr-4">

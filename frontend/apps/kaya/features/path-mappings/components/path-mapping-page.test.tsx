@@ -5,13 +5,13 @@ import type { ScopeContent } from "@/features/scope/hooks/use-scope-content";
 import type { ScopeFile } from "@/features/scope/components/scope-files";
 
 import type { PathMappingFilterParams } from "../hooks/use-path-mapping-filter-params";
-import { TOOL_COMPARISON_ROWS, withCounts } from "../schemas/tool-comparison.fixture";
+import { PROVIDER_COMPARISON_ROWS, withCounts } from "../schemas/provider-comparison.fixture";
 import { countedVersions, PathMappingBody, requestedVersionIds } from "./path-mapping-page";
 
 const noop = () => undefined;
 
 const NO_FILTERS: PathMappingFilterParams = {
-  tools: [],
+  providers: [],
   kinds: [],
   delivery: [],
   diff: false,
@@ -34,7 +34,7 @@ function file(path: string, versionId: string): ScopeFile {
 function body(props: Partial<Parameters<typeof PathMappingBody>[0]>): string {
   return renderToStaticMarkup(
     <PathMappingBody
-      rows={TOOL_COMPARISON_ROWS}
+      rows={PROVIDER_COMPARISON_ROWS}
       loading={false}
       error={null}
       onRetry={noop}
