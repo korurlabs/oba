@@ -17,7 +17,7 @@ const MaxBlobBytes = 5 << 20
 const ConventionsDir = "docs/private/conventions"
 
 // allowedPath is the server's path allow-list: only these paths are delivered. .claude/rules is
-// the tool link Claude Code finds the shared rules of .agents/ through; it is allowed exactly,
+// the provider link Claude Code finds the shared rules of .agents/ through; it is allowed exactly,
 // never a path below it, so that a release cannot write into .agents/ through the link. The last
 // alternative is the AGENTS.md of a pack mounted in a folder: one to four segments that never
 // start with a dot, so that it can name neither .agents/, .claude/ nor a parent directory.
@@ -92,16 +92,16 @@ func IsAllowedPath(path string) bool {
 	return true
 }
 
-// The tool links Kaya adds to every release that delivers their source (.agents/AGENTS.md, a file
-// below .agents/rules/). A pack never stores them, so the seed does not upload them.
+// The provider links Kaya adds to every release that delivers their source (.agents/AGENTS.md, a
+// file below .agents/rules/). A pack never stores them, so the seed does not upload them.
 const (
 	RootAgentsLink  = "AGENTS.md"
 	ClaudeRulesLink = ".claude/rules"
 )
 
-// RetiredTemplatesLink is a tool link no tool reads; Kaya no longer delivers it. Releases signed
-// before it was dropped still hold it, so delivery accepts it as a link to switch away from such
-// a release and remove it, while the seed never imports it.
+// RetiredTemplatesLink is a provider link no provider reads; Kaya no longer delivers it. Releases
+// signed before it was dropped still hold it, so delivery accepts it as a link to switch away from
+// such a release and remove it, while the seed never imports it.
 const RetiredTemplatesLink = ".claude/templates"
 
 // The Codex files Kaya generates from .claude/settings.json and the guardrails in every release
@@ -117,9 +117,9 @@ func IsGeneratedPath(path string) bool {
 	return path == CodexHooksPath || path == CodexRulesPath
 }
 
-// WrittenByKaya is why an entry at path is not uploaded although a release holds it: a tool link
-// Kaya derives, or a file Kaya generates. It is empty for every other entry. A root AGENTS.md is
-// derived only as a link; a regular root AGENTS.md is the repository's own file.
+// WrittenByKaya is why an entry at path is not uploaded although a release holds it: a provider
+// link Kaya derives, or a file Kaya generates. It is empty for every other entry. A root AGENTS.md
+// is derived only as a link; a regular root AGENTS.md is the repository's own file.
 func WrittenByKaya(path string, symlink bool) string {
 	switch {
 	case path == RootAgentsLink && symlink, path == ClaudeRulesLink:
@@ -161,10 +161,10 @@ const (
 	// ReasonDeprecatedPack is a pack of korurlabs/agents Kaya no longer imports, and each managed
 	// file of a repository that only such a pack holds.
 	ReasonDeprecatedPack = "Deprecated pack"
-	// ReasonDerivedLink is a tool link that Kaya adds to a release itself.
+	// ReasonDerivedLink is a provider link that Kaya adds to a release itself.
 	ReasonDerivedLink = "Kaya adds this link to every release that delivers its source"
-	// ReasonDroppedLink is .claude/templates, which no tool reads.
-	ReasonDroppedLink = "No tool reads this link; Kaya no longer delivers it"
+	// ReasonDroppedLink is .claude/templates, which no provider reads.
+	ReasonDroppedLink = "No provider reads this link; Kaya no longer delivers it"
 	// ReasonGeneratedFile is a Codex file that Kaya writes into a release itself.
 	ReasonGeneratedFile = "Kaya generates this file in each release from .claude/settings.json and the guardrails"
 )
