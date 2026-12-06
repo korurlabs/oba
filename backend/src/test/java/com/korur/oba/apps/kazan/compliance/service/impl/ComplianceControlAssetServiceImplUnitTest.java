@@ -127,7 +127,7 @@ class ComplianceControlAssetServiceImplUnitTest {
                 .thenReturn(List.of(rated, unrated));
 
         List<ComplianceAssetSummaryResponse> responses = service.setControlAssets(user, organizationId, controlId,
-                new ComplianceControlAssetsRequest(List.of(rated.getId(), unrated.getId())));
+                new ComplianceControlAssetsRequest(List.of(rated.getId(), unrated.getId()), 0L));
 
         assertThat(control.getAssets()).containsExactlyInAnyOrder(rated, unrated);
         verify(controlRepository).saveAndFlush(control);
@@ -157,7 +157,7 @@ class ComplianceControlAssetServiceImplUnitTest {
                 .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND, Map.of()));
 
         assertThatThrownBy(() -> service.setControlAssets(user, organizationId, controlId,
-                new ComplianceControlAssetsRequest(List.of(foreign)))).isInstanceOf(ValidationException.class);
+                new ComplianceControlAssetsRequest(List.of(foreign), 0L))).isInstanceOf(ValidationException.class);
 
         verify(controlRepository, never()).saveAndFlush(any());
     }

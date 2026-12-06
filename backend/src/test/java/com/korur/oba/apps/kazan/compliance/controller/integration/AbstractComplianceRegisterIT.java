@@ -167,6 +167,47 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
 
     /**
      * Purpose:
+     * Builds the risk update request matching {@link #riskBody}: the same fields, no asset IDs, based on version 0.
+     *
+     * Bigger picture:
+     * A risk update carries no links, since links change only through the link writes, and every client write
+     * names the version it read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param title the risk title
+     * @return the JSON body
+     */
+    protected static String riskUpdateBody(String title) {
+        return """
+                {"title":"%s","ownerRole":"CISO","likelihood":4,"impact":3,"treatment":"REDUCTION",
+                 "status":"OPEN","approval":"DRAFT","version":0}""".formatted(title);
+    }
+
+    /**
+     * Purpose:
+     * Adds a version field to a JSON object body, such as an asset body or a link replace.
+     *
+     * Bigger picture:
+     * Updates and link replaces must name the version the client read, or they are refused before the controller.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param body a JSON object without a version field
+     * @param version the version to send
+     * @return the JSON body with the version as its last field
+     */
+    protected static String withVersion(String body, long version) {
+        int end = body.lastIndexOf('}');
+        return body.substring(0, end) + ",\"version\":" + version + "}";
+    }
+
+    /**
+     * Purpose:
      * Posts a body as the tenant's admin.
      *
      * Bigger picture:

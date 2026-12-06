@@ -13,11 +13,13 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceSettingRespons
 /**
  * Purpose:
  * Reads the compliance settings of an organization: the key prefixes of new controls, risks, assets and evidence. An
- * organization without a settings row reads as the default prefixes.
+ * organization without a settings row reads as the default prefixes, so nobody has to save settings before creating
+ * an item.
  *
  * Bigger picture:
  * Called by the settings controller and by the create services of controls, risks, assets and evidence, which build
- * each new key from the prefix in force. Reads only.
+ * each new key from the prefix in force. Reads only. Writes go through {@link ComplianceSettingService}; the
+ * implementation is {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingQueryServiceImpl}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -31,7 +33,8 @@ public interface ComplianceSettingQueryService {
      * Returns the compliance settings of the organization.
      *
      * Bigger picture:
-     * Feeds the compliance settings screen, which shows the prefixes before any were saved.
+     * Feeds the compliance settings screen and the CLI settings command, which show the prefixes before any were
+     * saved.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -47,7 +50,8 @@ public interface ComplianceSettingQueryService {
      * Returns the key prefix in force for new controls of the organization.
      *
      * Bigger picture:
-     * Read by the control create, which joins the prefix and the next number into the key.
+     * Read by {@link ComplianceControlService#createControl}, which joins the prefix and the next number into the
+     * key of a new control, such as KCTL-23.
      *
      * @docType STANDARD
      * @author Merthan Tukus

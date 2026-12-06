@@ -20,7 +20,8 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
@@ -38,8 +39,10 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * Organization, number, key and the users are set by the service, and the score is
- * computed by the database, never taken from a body. The assets of a request are
- * written as links by the service. Texts are stored stripped, a blank optional text
+ * computed by the database, never taken from a body. The assets of a create request
+ * are written as links by the service; an update request carries no links. The
+ * version is never mapped from a request: Hibernate counts it, and the response
+ * returns it for the client's next write. Texts are stored stripped, a blank optional text
  * as null. The level of the score and the controls of the risk are derived on every
  * read, so a changed control link shows on the risk at once.
  *
@@ -59,7 +62,7 @@ public interface ComplianceRiskMapper {
      * Bigger picture:
      * Fills only the fields a client may set; links are written by the service, and the
      * score is a generated column, so a body can never set a score that disagrees with
-     * its likelihood and impact.
+     * its likelihood and impact. The version starts at 0 and is Hibernate's to count.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -80,6 +83,7 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "updatedBy", ignore = true)
     @Mapping(target = "score", ignore = true)
+    @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "riskStrip")
     @Mapping(target = "ownerRole", source = "ownerRole", qualifiedByName = "riskStrip")
     @Mapping(target = "category", source = "category", qualifiedByName = "riskBlankToNull")
@@ -88,7 +92,7 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "approvedBy", source = "approvedBy", qualifiedByName = "riskBlankToNull")
     @Mapping(target = "acceptanceJustification", source = "acceptanceJustification",
             qualifiedByName = "riskBlankToNull")
-    ComplianceRisk toEntity(ComplianceRiskRequest request);
+    ComplianceRisk toEntity(ComplianceRiskCreateRequest request);
 
     /**
      * Purpose:
@@ -97,7 +101,8 @@ public interface ComplianceRiskMapper {
      * Bigger picture:
      * An edit is a full replace of what the client owns, so a risk register entry
      * always shows the last submitted assessment. Number, key and links never change
-     * here.
+     * here. The version in the request is only compared with the stored one by the
+     * service and never copied, since Hibernate alone bumps it on flush.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -118,6 +123,7 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "updatedBy", ignore = true)
     @Mapping(target = "score", ignore = true)
+    @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "riskStrip")
     @Mapping(target = "ownerRole", source = "ownerRole", qualifiedByName = "riskStrip")
     @Mapping(target = "category", source = "category", qualifiedByName = "riskBlankToNull")
@@ -126,7 +132,7 @@ public interface ComplianceRiskMapper {
     @Mapping(target = "approvedBy", source = "approvedBy", qualifiedByName = "riskBlankToNull")
     @Mapping(target = "acceptanceJustification", source = "acceptanceJustification",
             qualifiedByName = "riskBlankToNull")
-    void updateEntity(@MappingTarget ComplianceRisk risk, ComplianceRiskRequest request);
+    void updateEntity(@MappingTarget ComplianceRisk risk, ComplianceRiskUpdateRequest request);
 
     /**
      * Builds the response of a risk with its links and its derived controls.
@@ -168,6 +174,10 @@ public interface ComplianceRiskMapper {
         // 1. Map the requirements
         List<ComplianceControlRequirementResponse> requirements = new ArrayList<>();
         Set<UUID> requirementIds = new HashSet<>();
+
+        // Goal: the risk detail lists the requirements it relates to and shows the controls that treat it.
+        // Each link becomes a summary in the response, and its requirement ID is kept so step 4 can pick the
+        // control links that belong to this risk.
         for (ComplianceRiskRequirementLinkProjection link : requirementLinks) {
             requirements.add(new ComplianceControlRequirementResponse(link.getRequirementId(), link.getRequirementKey(),
                     link.getCode(), link.getTitle()));
@@ -176,6 +186,10 @@ public interface ComplianceRiskMapper {
 
         // 2. Map the vulnerabilities
         List<ComplianceRiskVulnerabilityResponse> vulnerabilities = new ArrayList<>();
+
+        // Goal: the risk detail shows which known vulnerabilities make the risk more likely.
+        // Each link becomes a summary whose severity is derived from the impact score, so it matches the
+        // severity the vulnerability register shows.
         for (ComplianceRiskVulnerabilityLinkProjection link : vulnerabilityLinks) {
             vulnerabilities.add(new ComplianceRiskVulnerabilityResponse(link.getVulnerabilityId(),
                     link.getVulnerabilityKey(), link.getVulnerabilityTitle(),
@@ -186,8 +200,12 @@ public interface ComplianceRiskMapper {
         UUID updatedById = null;
         String updatedByFirstName = null;
         String updatedByLastName = null;
+
+        // The detail shows who saved the risk last. The member can be deleted; the fields stay empty then.
         if (updatedBy != null) {
             updatedById = updatedBy.getId();
+
+            // A member without a profile has no name to show, so only the ID is filled.
             if (updatedBy.getProfile() != null) {
                 updatedByFirstName = updatedBy.getProfile().getFirstName();
                 updatedByLastName = updatedBy.getProfile().getLastName();
@@ -223,6 +241,7 @@ public interface ComplianceRiskMapper {
                 updatedByFirstName,
                 updatedByLastName,
                 risk.getCreatedAt(),
+                risk.getVersion(),
                 risk.getUpdatedAt());
     }
 
@@ -248,7 +267,12 @@ public interface ComplianceRiskMapper {
                                                                      List<ComplianceRequirementControlLinkProjection> controlLinks) {
         List<ComplianceRequirementControlResponse> controls = new ArrayList<>();
         Set<UUID> seen = new HashSet<>();
+
+        // Goal: the risk detail shows the controls that treat the risk through its requirements.
+        // The links arrive by control number; seen remembers the controls already added.
         for (ComplianceRequirementControlLinkProjection link : controlLinks) {
+            // Keep a link only when it belongs to one of the risk's requirements and its control is new,
+            // so a control that meets two of the requirements is listed once.
             if (requirementIds.contains(link.getRequirementId()) && seen.add(link.getControlId())) {
                 controls.add(new ComplianceRequirementControlResponse(link.getControlId(), link.getControlKey(),
                         link.getControlName(), link.getOutcome()));
@@ -297,6 +321,7 @@ public interface ComplianceRiskMapper {
      */
     @Named("riskStrip")
     default String strip(String value) {
+        // A missing text stays missing; there is nothing to strip.
         if (value == null) {
             return null;
         }
@@ -320,6 +345,7 @@ public interface ComplianceRiskMapper {
      */
     @Named("riskBlankToNull")
     default String blankToNull(String value) {
+        // A missing or blank text is stored as null, so an optional field has one empty state.
         if (value == null || value.isBlank()) {
             return null;
         }

@@ -42,7 +42,9 @@ import com.korur.oba.dojo.dto.SortResolver;
  * (Specification), the organization's applicability rows of those requirements, its
  * links joined with its controls, and the members who decided. No query runs per
  * row. Only the organization's applicability rows and links are read, so another
- * organization's decisions never show.
+ * organization's decisions never show. The status rules live in
+ * {@link ComplianceReadinessCalculator#status}, shared with the framework readiness of
+ * {@link com.korur.oba.apps.kazan.compliance.service.ComplianceFrameworkQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -96,7 +98,8 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
          * Returns the organization's applicability row of one requirement.
          *
          * Bigger picture:
-         * A requirement without a row applies, which the caller decides from null.
+         * A requirement without a row applies, which the caller ({@link #statusOf}) decides
+     * from null; no row means the organization never changed the default.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -125,6 +128,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
          */
         List<ComplianceRequirementControlLinkProjection> linksOf(UUID requirementId) {
             List<ComplianceRequirementControlLinkProjection> requirementLinks = links.get(requirementId);
+            // No control of the organization covers this requirement yet (a gap). An empty list lets the status say so.
             if (requirementLinks == null) {
                 return List.of();
             }
@@ -137,8 +141,9 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * Lists the requirements that match the filters as the organization's rows.
      *
      * Bigger picture:
-     * Backs the Statement of Applicability table; the sort comes from the request
-     * through the whitelisting {@link SortResolver}.
+     * Backs the Statement of Applicability table; the filters come from
+     * {@link ComplianceRequirementSpecification#filterBy} and the sort from the request
+     * through the whitelisting {@link SortResolver}. The rows are built by {@link #toRows}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -161,7 +166,9 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * Builds the row of one requirement for the organization.
      *
      * Bigger picture:
-     * Reuses the list path, so a write answers with exactly the row the list shows.
+     * Reuses the list path ({@link #toRows}), so a write such as
+     * {@link com.korur.oba.apps.kazan.compliance.service.ComplianceApplicabilityService#setApplicability}
+     * answers with exactly the row the list shows.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -181,8 +188,9 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * Derives the organization's status of each requirement.
      *
      * Bigger picture:
-     * Lets the framework reads compute readiness from the same rules as the rows,
-     * without mapping full responses.
+     * Lets the framework reads compute readiness from the same rules as the rows
+     * ({@link #statusOf}), without mapping full responses. The state is loaded once by
+     * {@link #load}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -197,6 +205,8 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
                                                             Collection<ComplianceRequirement> requirements) {
         State state = load(organizationId, requirements);
         List<ComplianceRequirementStatus> statuses = new ArrayList<>();
+        // Goal: framework readiness counts implemented requirements. We derive each status in the input order,
+        // because the caller pairs status i with requirement i.
         for (ComplianceRequirement requirement : requirements) {
             statuses.add(statusOf(state, requirement.getId()));
         }
@@ -208,7 +218,8 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * Maps requirements to the organization's rows, keeping their order.
      *
      * Bigger picture:
-     * Shared by the list and the single row, so both load the state in one batch.
+     * Shared by the list and the single row, so both load the state in one batch through
+     * {@link #load} and map each row with {@link ComplianceFrameworkMapper#toRequirementResponse}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -220,11 +231,14 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      */
     private List<ComplianceRequirementResponse> toRows(UUID organizationId, List<ComplianceRequirement> requirements) {
         List<ComplianceRequirementResponse> rows = new ArrayList<>();
+        // Nothing matched the filters, so there is no state to load and the table shows no rows.
         if (requirements.isEmpty()) {
             return rows;
         }
         State state = load(organizationId, requirements);
 
+        // Goal: each Statement of Applicability row shows applicability, status and linked controls together.
+        // We walk the requirements in display order and build each row from the state loaded above.
         for (ComplianceRequirement requirement : requirements) {
             UUID requirementId = requirement.getId();
             rows.add(frameworkMapper.toRequirementResponse(requirement, state.applicabilityOf(requirementId),
@@ -252,9 +266,11 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      */
     private ComplianceRequirementStatus statusOf(State state, UUID requirementId) {
         ComplianceApplicability row = state.applicabilityOf(requirementId);
+        // No row means the organization never decided, and a requirement applies by default.
         boolean applicable = row == null || row.isApplicable();
 
         List<ComplianceControlOutcome> outcomes = new ArrayList<>();
+        // A requirement is met through its linked controls, so we collect the outcome of each one for the status rules.
         for (ComplianceRequirementControlLinkProjection link : state.linksOf(requirementId)) {
             outcomes.add(link.getOutcome());
         }
@@ -268,7 +284,9 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      *
      * Bigger picture:
      * Keeps the number of queries of a list fixed whatever its size, and reads only
-     * the organization's rows, so another organization's decisions never show.
+     * the organization's rows, so another organization's decisions never show. The
+     * queries are {@link ComplianceApplicabilityRepository#findRows} and
+     * {@link ComplianceControlRepository#findRequirementLinks}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -281,22 +299,27 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
     private State load(UUID organizationId, Collection<ComplianceRequirement> requirements) {
         Map<UUID, ComplianceApplicability> applicabilities = new HashMap<>();
         Map<UUID, List<ComplianceRequirementControlLinkProjection>> links = new HashMap<>();
+        // An IN query with no IDs is pointless, so an empty input gets an empty state without touching the database.
         if (requirements.isEmpty()) {
             return new State(applicabilities, links);
         }
 
         List<UUID> ids = new ArrayList<>();
+        // Collect the requirement IDs, so the two queries below read the whole list at once instead of once per row.
         for (ComplianceRequirement requirement : requirements) {
             ids.add(requirement.getId());
         }
 
+        // File each applicability row under its requirement, so a row is found by ID without another query.
         for (ComplianceApplicability row : applicabilityRepository.findRows(organizationId, ids)) {
             applicabilities.put(row.getRequirement().getId(), row);
         }
 
-        // The query orders by control number, and appending keeps that order per requirement.
+        // Goal: each row lists its linked controls (KCTL-1, KCTL-2...) and the status reads their outcomes. We file
+        // each link under its requirement; the query orders by control number, and appending keeps that order.
         for (ComplianceRequirementControlLinkProjection link : controlRepository.findRequirementLinks(organizationId, ids)) {
             List<ComplianceRequirementControlLinkProjection> requirementLinks = links.get(link.getRequirementId());
+            // The first link of a requirement we meet has no list yet, so we start one and file it in the map.
             if (requirementLinks == null) {
                 requirementLinks = new ArrayList<>();
                 links.put(link.getRequirementId(), requirementLinks);

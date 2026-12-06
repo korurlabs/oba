@@ -91,7 +91,7 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param riskId         the risk
-     * @param request        the IDs of the assets the risk is on from now on
+     * @param request        the IDs of the assets the risk is on from now on, and the risk version they are based on
      * @return the risk with its new links
      */
     @Override
@@ -135,8 +135,9 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param riskId         the risk
-     * @param request        the framework key and the IDs of its requirements the risk links from now on
-     * @return the risk with its new links
+     * @param request        the framework key, the IDs of its requirements the risk links from now on, and the risk
+     *                       version they are based on
+     * @return the risk with its new links and derived controls
      */
     @Override
     @Transactional
@@ -183,7 +184,8 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param riskId         the risk
-     * @param request        the IDs of the vulnerabilities the risk links from now on
+     * @param request        the IDs of the vulnerabilities the risk links from now on, and the risk version they are
+     *                       based on
      * @return the risk with its new links
      */
     @Override

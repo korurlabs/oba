@@ -31,6 +31,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 // 2. Third-party
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.exc.InvalidFormatException;
+import tools.jackson.databind.exc.MismatchedInputException;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolation;
@@ -71,8 +72,9 @@ import com.korur.oba.dojo.util.ResponseUtil;
  *   <tr><th>Exception</th><th>Status</th><th>When</th></tr>
  *   <tr>
  *     <td>{@link HttpMessageNotReadableException}</td>
- *     <td>400</td>
- *     <td>Malformed JSON or invalid field value in {@code @RequestBody}</td>
+ *     <td>400 / 422</td>
+ *     <td>Malformed JSON or invalid field value in {@code @RequestBody}; 422 when a required
+ *     primitive field is missing or null</td>
  *   </tr>
  * </table>
  *
@@ -163,73 +165,75 @@ public class GlobalExceptionHandler {
     // ========= SYNTAX / PARSE ERRORS ========= //
 
     /**
-     * Handles {@link HttpMessageNotReadableException} thrown when Spring cannot read or parse the
-     * HTTP request body during JSON deserialization (Jackson).
+     * Turns a request body that Jackson could not read into the answer that tells the client what
+     * to fix.
      *
-     * <p><b>When is this triggered?</b> Any {@code POST}, {@code PUT}, or {@code PATCH} endpoint
-     * that accepts a {@code @RequestBody} can trigger this exception. There are three distinct cases:
+     * Step 1 - Look at what Jackson reported:
+     * Spring wraps the Jackson failure in {@link HttpMessageNotReadableException}; its cause says
+     * what went wrong. Any POST, PUT or PATCH endpoint with a request body can end up here.
      *
-     * <ol>
-     *   <li><b>Invalid format for a specific field</b> ({@link InvalidFormatException}) — The JSON
-     *       is syntactically valid, but a field value cannot be converted to its target Java type.
-     *       <ul>
-     *         <li><b>Enum mismatch:</b> e.g., {@code {"role": "INVALID_ROLE"}} — returns the field
-     *             path with {@link ExceptionConstant#MSG_INVALID_ENUM_VALUE}.</li>
-     *         <li><b>Type mismatch:</b> e.g., {@code {"count": "not-a-number"}} — returns the field
-     *             path with {@link ExceptionConstant#MSG_INVALID_VALUE}.</li>
-     *         <li><b>Nested fields:</b> e.g., {@code {"organization": {"contact": {"email": 123}}}} —
-     *             the field path is built as {@code "organization.contact.email"} using Jackson's
-     *             {@link JacksonException.Reference} chain.</li>
-     *       </ul>
-     *       The outer message is {@link ExceptionConstant#MSG_INVALID_FIELD_VALUE}.</li>
+     * Step 2 - A value of the wrong type ({@link InvalidFormatException}):
+     * The JSON is valid, but a value cannot become its Java type, such as "INVALID_ROLE" for an
+     * enum or "not-a-number" for a number. The answer is 400 {@link ExceptionApiError#BAD_REQUEST}
+     * with {@link ExceptionConstant#MSG_INVALID_FIELD_VALUE}, and the field path, built by
+     * {@link #fieldPathOf(JacksonException)}, maps to {@link ExceptionConstant#MSG_INVALID_ENUM_VALUE}
+     * or {@link ExceptionConstant#MSG_INVALID_VALUE}.
      *
-     *   <li><b>Malformed JSON</b> (any other cause) — The JSON itself is broken: missing braces,
-     *       trailing commas, unquoted keys, etc.
-     *       The outer message is {@link ExceptionConstant#MSG_MALFORMED_JSON}.</li>
+     * Step 3 - A required primitive left out or sent as null ({@link MismatchedInputException}):
+     * A number or true/false field of a primitive type, such as "long version", cannot hold null,
+     * so Jackson refuses the body when the field is missing or null, see
+     * {@link #isNullForPrimitive(MismatchedInputException)}. That is a missing value, not
+     * broken JSON, so {@link #requiredPrimitiveMissing(MismatchedInputException, HttpMessageNotReadableException)}
+     * answers 422 in the same shape as {@link #handleMethodArgumentNotValidException}. This check
+     * comes after step 2 because {@link InvalidFormatException} is itself a
+     * {@link MismatchedInputException}, and a wrong-type value keeps its 400.
      *
-     *   <li><b>No cause at all</b> — The request body is completely empty or unreadable.
-     *       Falls through with an empty details map and the default
-     *       {@link ExceptionConstant#MSG_MALFORMED_JSON} outer message.</li>
-     * </ol>
+     * Step 4 - Anything else:
+     * Broken syntax (missing braces, trailing commas, unquoted keys) and every other mismatch
+     * answer 400 with {@link ExceptionConstant#MSG_MALFORMED_JSON}. An empty or unreadable body
+     * has no cause at all and gets the same message with empty details.
      *
-     * @param ex the HttpMessageNotReadableException thrown during JSON deserialization
-     * @return 400 BAD REQUEST with field-specific feedback for InvalidFormatException,
-     *         or a generic malformed JSON message otherwise
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param ex the failure Spring raised while reading the request body
+     * @return 422 UNPROCESSABLE ENTITY for a missing required primitive, otherwise 400 BAD REQUEST
+     *         with field feedback for a wrong-type value or the malformed JSON message
      */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<CustomResponse<Void>> handleHttpMessageNotReadableException(HttpMessageNotReadableException ex) {
         Map<String, Object> badRequestDetails = new HashMap<>();
         String outerMessage = ExceptionConstant.MSG_MALFORMED_JSON;
 
+        // Only a body Jackson actually tried to read has a cause; an empty body skips straight to the
+        // generic answer, because there is no field to point the client at.
         if (ex.getCause() != null) {
+            // Pick the answer by the kind of Jackson failure, so that each client mistake gets the
+            // most precise message the handler can give.
             switch (ex.getCause()) {
+                // A value of the wrong type, such as text for a number: the client is told which field
+                // holds the bad value, so it can correct that value instead of guessing.
                 case InvalidFormatException ife -> {
                     outerMessage = ExceptionConstant.MSG_INVALID_FIELD_VALUE;
-                    String field = ExceptionConstant.FALLBACK_UNKNOWN_FIELD;
+                    String field = fieldPathOf(ife);
 
-                    if (!ife.getPath().isEmpty()) {
-                        StringBuilder pathBuilder = new StringBuilder();
-                        for (JacksonException.Reference ref : ife.getPath()) {
-                            if (ref.getPropertyName() != null) {
-                                if (!pathBuilder.isEmpty()) {
-                                    pathBuilder.append(".");
-                                }
-                                pathBuilder.append(ref.getPropertyName());
-                            } else if (ref.getIndex() >= 0) {
-                                pathBuilder.append("[").append(ref.getIndex()).append("]");
-                            }
-                        }
-                        if (!pathBuilder.isEmpty()) {
-                            field = pathBuilder.toString();
-                        }
-                    }
-
+                    // An enum gets its own message so the client knows to pick one of the allowed
+                    // options rather than fix a format.
                     if (ife.getTargetType() != null && ife.getTargetType().isEnum()) {
                         badRequestDetails.put(field, ExceptionConstant.MSG_INVALID_ENUM_VALUE);
                     } else {
                         badRequestDetails.put(field, ExceptionConstant.MSG_INVALID_VALUE);
                     }
                 }
+                // A primitive cannot hold null, so this mismatch means a required number or true/false
+                // was left out or sent as null; the client is told which field is missing, in the
+                // validation format, instead of "malformed JSON".
+                case MismatchedInputException mie when isNullForPrimitive(mie) -> {
+                    return requiredPrimitiveMissing(mie, ex);
+                }
+                // Broken syntax or any other mismatch has no single field to blame, so the client gets
+                // the general "malformed JSON" answer it has today.
                 default -> badRequestDetails.put(ExceptionConstant.ERROR, ExceptionConstant.MSG_MALFORMED_JSON);
             }
         }
@@ -240,6 +244,126 @@ public class GlobalExceptionHandler {
                 ExceptionApiError.BAD_REQUEST.getMessage(),
                 badRequestDetails
         )));
+    }
+
+    /**
+     * Background:
+     * Jackson runs with FAIL_ON_NULL_FOR_PRIMITIVES on, so a primitive field such as "long version"
+     * or "boolean flag" that a request body leaves out, or sends as null, fails with
+     * {@link MismatchedInputException} whose target type is that primitive.
+     *
+     * The Problem:
+     * A primitive that gets an array, an object or a boolean where a number belongs fails with the
+     * same exception type and the same primitive target type. Checking the target type alone would
+     * tell that client its field is missing, when it actually sent a value of the wrong type.
+     *
+     * Troubleshoot:
+     * The exception carries no flag or subtype for the null case, and its parser is already
+     * released when Spring hands it over, so the current token cannot be read either. Jackson
+     * writes the null case in one place only, with a message that starts with
+     * {@link ExceptionConstant#JACKSON_NULL_FOR_PRIMITIVE_PREFIX}.
+     *
+     * Solution:
+     * A failure counts as a missing primitive only when its target type is primitive and its
+     * original message starts with that prefix. Every other mismatch keeps the 400 malformed JSON
+     * answer. The handler tests send a missing and a null field, so a Jackson upgrade that changes
+     * the message fails the build instead of quietly bringing the 400 back.
+     *
+     * @docType PROBLEM
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param mie the Jackson failure to classify
+     * @return true when a required primitive field was left out or sent as null
+     */
+    private static boolean isNullForPrimitive(MismatchedInputException mie) {
+        Class<?> targetType = mie.getTargetType();
+        String originalMessage = mie.getOriginalMessage();
+
+        // Without a primitive target or a message there is nothing to show the value was missing, so
+        // the failure stays a malformed body.
+        if (targetType == null || !targetType.isPrimitive() || originalMessage == null) {
+            return false;
+        }
+        return originalMessage.startsWith(ExceptionConstant.JACKSON_NULL_FOR_PRIMITIVE_PREFIX);
+    }
+
+    /**
+     * Purpose:
+     * Answers a request body that left out a required primitive field, or sent null for it, with
+     * the field path mapped to {@link ExceptionConstant#MSG_REQUIRED_VALUE}.
+     *
+     * Bigger picture:
+     * A client that forgets a required number should learn which field is missing. The answer is
+     * 422 {@link ExceptionValidationError#VALIDATION} with {@link ExceptionConstant#MSG_VALIDATION_ERROR},
+     * the same shape {@link #handleMethodArgumentNotValidException} gives, so clients read one
+     * validation format whether Jackson or Bean Validation found the gap. It is logged as a warning,
+     * because a client leaving out a field is a client mistake, not a server error.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param mie the Jackson failure that names the primitive field without a value
+     * @param ex the Spring failure that wraps it, whose message is logged
+     * @return 422 UNPROCESSABLE ENTITY with the missing field in the error details
+     */
+    private ResponseEntity<CustomResponse<Void>> requiredPrimitiveMissing(MismatchedInputException mie,
+                                                                         HttpMessageNotReadableException ex) {
+        Map<String, Object> validationErrors = new HashMap<>();
+        validationErrors.put(fieldPathOf(mie), ExceptionConstant.MSG_REQUIRED_VALUE);
+
+        loggingService.warn(LOG_PREFIX, LogLayer.HANDLER, ExceptionHandlerLogConstant.LOG_REQUIRED_PRIMITIVE_MISSING, ex.getMessage());
+        return asJson(ResponseUtil.error(HttpStatus.UNPROCESSABLE_ENTITY, ExceptionConstant.MSG_VALIDATION_ERROR, new ErrorResponse(
+                ExceptionValidationError.VALIDATION.getCode(),
+                ExceptionValidationError.VALIDATION.getMessage(),
+                validationErrors
+        )));
+    }
+
+    /**
+     * Purpose:
+     * Builds the dotted path of the field Jackson failed on from its {@link JacksonException.Reference}
+     * chain, such as "organization.contact.email" or "items[2].quantity".
+     *
+     * Bigger picture:
+     * Both {@link #handleHttpMessageNotReadableException} for a wrong-type value and
+     * {@link #requiredPrimitiveMissing(MismatchedInputException, HttpMessageNotReadableException)}
+     * name the field this way, so a nested field reads the same in every answer. When Jackson gives
+     * no usable path, {@link ExceptionConstant#FALLBACK_UNKNOWN_FIELD} is returned.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param failure the Jackson failure that carries the path to the field
+     * @return the field path, or {@link ExceptionConstant#FALLBACK_UNKNOWN_FIELD} when there is none
+     */
+    private static String fieldPathOf(JacksonException failure) {
+        StringBuilder pathBuilder = new StringBuilder();
+
+        // Walk from the outer object down to the failing field, so the client sees the full path to
+        // a nested field and not only its last name.
+        for (JacksonException.Reference ref : failure.getPath()) {
+            // A named property joins the path with a dot; an array element adds its index in
+            // brackets, so the client can find the exact item in a list.
+            if (ref.getPropertyName() != null) {
+                // The first name starts the path; every later one is separated by a dot.
+                if (!pathBuilder.isEmpty()) {
+                    pathBuilder.append(".");
+                }
+                pathBuilder.append(ref.getPropertyName());
+            } else if (ref.getIndex() >= 0) {
+                pathBuilder.append("[").append(ref.getIndex()).append("]");
+            }
+        }
+
+        // Without a single name or index the client would get an empty key, so name the field
+        // "unknown" instead.
+        if (pathBuilder.isEmpty()) {
+            return ExceptionConstant.FALLBACK_UNKNOWN_FIELD;
+        }
+        return pathBuilder.toString();
     }
 
     // ========= VALIDATION ERRORS ========= //

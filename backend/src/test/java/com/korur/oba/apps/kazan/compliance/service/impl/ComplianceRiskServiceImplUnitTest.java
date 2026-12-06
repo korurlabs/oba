@@ -28,7 +28,8 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
@@ -130,7 +131,7 @@ class ComplianceRiskServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds an approved, open risk request with likelihood 4, impact 3 and the one test asset.
+     * Builds an approved, open risk create request with likelihood 4, impact 3 and the one test asset.
      *
      * Bigger picture:
      * Tests vary only the treatment and the acceptance justification, the fields the acceptance rule reads.
@@ -141,12 +142,34 @@ class ComplianceRiskServiceImplUnitTest {
      * @updated 2026-12-06
      * @param treatment the chosen treatment
      * @param justification the acceptance justification, or null
-     * @return the risk request
+     * @return the risk create request
      */
-    private ComplianceRiskRequest request(ComplianceRiskTreatment treatment, String justification) {
-        return new ComplianceRiskRequest("Leak", "Data", null, "CISO", 4, 3, treatment, null,
+    private ComplianceRiskCreateRequest createRequest(ComplianceRiskTreatment treatment, String justification) {
+        return new ComplianceRiskCreateRequest("Leak", "Data", null, "CISO", 4, 3, treatment, null,
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED,
                 LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, List.of(asset.getId()));
+    }
+
+    /**
+     * Purpose:
+     * Builds the same risk fields as {@link #createRequest} as an update request based on version 0, without assets.
+     *
+     * Bigger picture:
+     * An update carries no links, since links change only through the link writes; these unit tests do not check
+     * the version, so it is always 0.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param treatment the chosen treatment
+     * @param justification the acceptance justification, or null
+     * @return the risk update request
+     */
+    private ComplianceRiskUpdateRequest updateRequest(ComplianceRiskTreatment treatment, String justification) {
+        return new ComplianceRiskUpdateRequest("Leak", "Data", null, "CISO", 4, 3, treatment, null,
+                ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED,
+                LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, 0L);
     }
 
     /**
@@ -203,7 +226,7 @@ class ComplianceRiskServiceImplUnitTest {
             when(settingService.nextRiskNumber(organizationId)).thenReturn(4);
             when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("KRSK");
 
-            service.createRisk(user, organizationId, request(ComplianceRiskTreatment.REDUCTION, null));
+            service.createRisk(user, organizationId, createRequest(ComplianceRiskTreatment.REDUCTION, null));
 
             ComplianceRisk risk = saved();
             assertThat(risk.getOrganizationId()).isEqualTo(organizationId);
@@ -241,7 +264,7 @@ class ComplianceRiskServiceImplUnitTest {
                     .when(riskValidator).validateAcceptance(ComplianceRiskTreatment.ACCEPTANCE, null);
 
             assertThatThrownBy(() -> service.createRisk(user, organizationId,
-                    request(ComplianceRiskTreatment.ACCEPTANCE, null))).isInstanceOf(ValidationException.class);
+                    createRequest(ComplianceRiskTreatment.ACCEPTANCE, null))).isInstanceOf(ValidationException.class);
 
             verify(settingService, never()).nextRiskNumber(organizationId);
             verify(riskRepository, never()).saveAndFlush(any());
@@ -265,11 +288,12 @@ class ComplianceRiskServiceImplUnitTest {
 
         /**
          * Purpose:
-         * Pins that an update replaces the assets and the title, keeps key KRSK-02, records the editor and checks the
-         * acceptance again.
+         * Pins that an update replaces the title, keeps key KRSK-02 and the asset links, records the editor and checks
+         * the acceptance again.
          *
          * Bigger picture:
-         * Records that cite KRSK-02 must still point at the same risk after any edit.
+         * Records that cite KRSK-02 must still point at the same risk after any edit, and a field edit must never
+         * drop a link, since links change only through the link writes.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -277,21 +301,21 @@ class ComplianceRiskServiceImplUnitTest {
          * @updated 2026-12-06
          */
         @Test
-        void validRequest_replacesTheAssetsAndKeepsTheKey() {
+        void validRequest_keepsTheAssetsAndTheKey() {
             ComplianceAsset old = ComplianceAsset.builder().id(UUID.randomUUID()).build();
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
                     .key("KRSK-02").build();
             risk.getAssets().add(old);
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
-            when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
 
-            service.updateRisk(user, organizationId, riskId, request(ComplianceRiskTreatment.REDUCTION, null));
+            service.updateRisk(user, organizationId, riskId, updateRequest(ComplianceRiskTreatment.REDUCTION, null));
 
             ComplianceRisk updated = saved();
-            assertThat(updated.getAssets()).containsExactly(asset);
+            assertThat(updated.getAssets()).containsExactly(old);
             assertThat(updated.getKey()).isEqualTo("KRSK-02");
             assertThat(updated.getTitle()).isEqualTo("Leak");
             assertThat(updated.getUpdatedBy()).isSameAs(user);
+            verify(assetValidator, never()).ensureAssetsExist(any(), any());
             verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
         }
     }

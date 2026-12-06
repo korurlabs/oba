@@ -38,7 +38,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * atomic upsert of {@link ComplianceSettingRepository#upsertControlKeyPrefix}, so a first prefix save and a first
  * create of an organization cannot both insert its row; the risk, asset and evidence prefixes are optional and, when
  * given, updated on that row afterwards. Each old prefix is read before its write only for the log line. The
- * organization ADMIN role for a prefix change is checked by the access interceptor before these methods run.
+ * organization ADMIN role for a prefix change is checked by the access interceptor
+ * ({@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor}) before these methods run.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -67,9 +68,10 @@ public class ComplianceSettingServiceImpl implements ComplianceSettingService {
      * the settings row with the default prefixes when the organization has none.
      *
      * Bigger picture:
-     * Runs only inside the caller's transaction ({@link Propagation#MANDATORY}), so the row lock of the upsert orders
-     * concurrent creates and a failed create rolls the number back. The control create joins it with the control prefix
-     * into the key.
+     * Runs only inside the control create's transaction ({@link Propagation#MANDATORY}).
+     * {@link ComplianceSettingRepository#incrementAndGetControlKeyCounter} holds its row lock until the transaction
+     * ends, so concurrent creates get distinct numbers and a failed create rolls its number back. The control create
+     * joins the number with the control prefix into the key.
      *
      * @docType STANDARD
      * @author Merthan Tukus

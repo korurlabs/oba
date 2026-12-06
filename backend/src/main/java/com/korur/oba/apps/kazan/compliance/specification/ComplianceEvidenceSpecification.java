@@ -23,10 +23,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * Builds the JPA specifications of the evidence list.
  *
  * Bigger picture:
- * Every public builder starts with byOrganization, so evidence is only ever listed
+ * Every public builder starts with {@link #byOrganization}, so evidence is only ever listed
  * within its own organization. The control filter is an EXISTS subquery on the
  * evidence's own join table. Deleted evidence is left out by the Hibernate
- * soft-delete restriction. Uses noOp() with cb.conjunction() for null parameters to
+ * soft-delete restriction. Uses {@link #noOp()} with cb.conjunction() for null parameters to
  * ensure correct AND chaining.
  *
  * @docType STANDARD
@@ -58,8 +58,8 @@ public final class ComplianceEvidenceSpecification {
      * Uses cb.conjunction() which translates to SQL TRUE (or 1=1).
      *
      * Bigger picture:
-     * Stands in for an absent filter, so the AND chain of filterBy stays unbroken.
-     * Specification.anyOf() must not be used here: with no arguments it matches nothing.
+     * Stands in for an absent filter, so the AND chain of {@link #filterBy} stays unbroken.
+     * {@link Specification#anyOf} must not be used here: with no arguments it matches nothing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -88,6 +88,7 @@ public final class ComplianceEvidenceSpecification {
      * @return the organization filter
      */
     private static Specification<ComplianceEvidence> byOrganization(UUID organizationId) {
+        // Without an organization we must not fall back to "all organizations"; we return nothing instead.
         if (organizationId == null) {
             return (root, query, cb) -> cb.disjunction();
         }
@@ -110,6 +111,7 @@ public final class ComplianceEvidenceSpecification {
      * @return the type filter
      */
     private static Specification<ComplianceEvidence> byType(ComplianceEvidenceType type) {
+        // No type chosen means every type is shown, so the filter adds no condition.
         if (type == null) {
             return noOp();
         }
@@ -132,6 +134,7 @@ public final class ComplianceEvidenceSpecification {
      * @return the key filter
      */
     private static Specification<ComplianceEvidence> byKey(String key) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (key == null || key.isBlank()) {
             return noOp();
         }
@@ -155,6 +158,7 @@ public final class ComplianceEvidenceSpecification {
      * @return the search filter
      */
     private static Specification<ComplianceEvidence> bySearch(String keyword) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
@@ -185,6 +189,7 @@ public final class ComplianceEvidenceSpecification {
      * @return the control filter
      */
     private static Specification<ComplianceEvidence> byControl(UUID controlId) {
+        // No control chosen means the evidence of every control is shown, so the filter adds no condition.
         if (controlId == null) {
             return noOp();
         }
@@ -218,6 +223,7 @@ public final class ComplianceEvidenceSpecification {
     public static Specification<ComplianceEvidence> filterBy(UUID organizationId,
             ComplianceEvidenceQueryRequest request) {
         Specification<ComplianceEvidence> spec = byOrganization(organizationId);
+        // Without a query request only the organization filter applies.
         if (request == null) {
             return spec;
         }

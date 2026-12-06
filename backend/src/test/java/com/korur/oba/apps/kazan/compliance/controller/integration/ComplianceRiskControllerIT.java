@@ -179,10 +179,12 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
     /**
      * Purpose:
-     * Pins that a full update with a new asset list replaces the old asset and keeps KRSK-01.
+     * Pins that a full update changes the title, keeps KRSK-01 and keeps the old asset, even when the body still
+     * names another asset.
      *
      * Bigger picture:
-     * A full update sets the whole risk, so the asset list is the one sent, while the key stays the cited one.
+     * Links change only through the link replaces, so a field edit from an older client never drops or swaps an
+     * asset, while the key stays the cited one.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -191,19 +193,19 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
      * @throws Exception if the request cannot be performed
      */
     @Test
-    void updateRisk_newAssets_replaceTheOldOnes() throws Exception {
+    void updateRisk_assetIdsInTheBody_keepTheLinkedAssets() throws Exception {
         Tenant tenant = newTenant();
         String oldAsset = createAsset(tenant, "AKS");
         String newAsset = createAsset(tenant, "Laptop");
         String risk = createRisk(tenant, "Leak", oldAsset);
 
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()),
-                        riskBody("Leak of data", newAsset)))
+                        withVersion(riskBody("Leak of data", newAsset), 0)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.key").value("KRSK-01"))
                 .andExpect(jsonPath("$.data.title").value("Leak of data"))
                 .andExpect(jsonPath("$.data.assets.length()").value(1))
-                .andExpect(jsonPath("$.data.assets[0].id").value(newAsset));
+                .andExpect(jsonPath("$.data.assets[0].id").value(oldAsset));
     }
 
     /**
@@ -227,7 +229,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         String risk = createRisk(tenant, "Leak", first);
 
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/assets"), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":" + idArray(second) + "}"))
+                        "{\"assetIds\":" + idArray(second) + ",\"version\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.assets.length()").value(1))
                 .andExpect(jsonPath("$.data.assets[0].id").value(second));
@@ -255,14 +257,14 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         String a813 = requirementId(tenant, "A.8.13");
         String control = createControl(tenant, "Backups");
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/requirements"), jwtOf(tenant.admin().getUser()),
-                "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a813) + "}"))
+                "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a813) + ",\"version\":0}"))
                 .andExpect(status().isOk());
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/requirements"), jwtOf(tenant.admin().getUser()),
-                "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a59) + "}"))
+                "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a59) + ",\"version\":0}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/requirements"), jwtOf(tenant.admin().getUser()),
-                        "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a813) + "}"))
+                        "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a813) + ",\"version\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.requirements.length()").value(1))
                 .andExpect(jsonPath("$.data.requirements[0].code").value("A.8.13"))
@@ -288,7 +290,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
 
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/requirements"), jwtOf(tenant.admin().getUser()),
-                        "{\"frameworkKey\":\"NOPE:1\",\"requirementIds\":[]}"))
+                        "{\"frameworkKey\":\"NOPE:1\",\"requirementIds\":[],\"version\":0}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_025"));
     }
@@ -313,7 +315,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         String vulnerability = createVulnerability(tenant, "Open port");
 
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"), jwtOf(tenant.admin().getUser()),
-                        "{\"vulnerabilityIds\":" + idArray(vulnerability) + "}"))
+                        "{\"vulnerabilityIds\":" + idArray(vulnerability) + ",\"version\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.vulnerabilities[0].id").value(vulnerability))
                 .andExpect(jsonPath("$.data.vulnerabilities[0].severity").value("CRITICAL"));
@@ -339,7 +341,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         String asset = createAsset(tenant, "AKS");
         String risk = createRisk(tenant, "Leak", asset);
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"), jwtOf(tenant.admin().getUser()),
-                "{\"vulnerabilityIds\":" + idArray(createVulnerability(tenant, "Open port")) + "}"))
+                "{\"vulnerabilityIds\":" + idArray(createVulnerability(tenant, "Open port")) + ",\"version\":0}"))
                 .andExpect(status().isOk());
 
         mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))
@@ -354,7 +356,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         mockMvc.perform(in(tenant, get(RISKS), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), riskBody("Leak", asset)))
+        mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), riskUpdateBody("Leak")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_026"));
         mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))

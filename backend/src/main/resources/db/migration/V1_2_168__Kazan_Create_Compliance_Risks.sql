@@ -26,6 +26,11 @@
 -- data) and that a risk has at least one asset. An asset that a live risk links to
 -- cannot be deleted; the application refuses it.
 --
+-- version is the optimistic locking counter. Every write of a risk by a client names
+-- the version it read, and a write against an older version is refused instead of
+-- overwriting a newer change, also a change of the risk's links, since the risk owns
+-- the join tables. New risks start at 0.
+--
 -- Delete rules:
 --   compliance_risks_organization_id_fk ON DELETE CASCADE: deleting an organization
 --     deletes its risks, soft deleted ones included.
@@ -78,28 +83,39 @@ ALTER TABLE kazan.compliance_settings
 -- 3. Create tables
 -- =====================================================
 
+-- The risk register: one row per risk scenario, assessed before the organization's own controls.
 CREATE TABLE kazan.compliance_risks (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL,
+    -- Sequence number per organization from risk_key_counter; never reused, soft deleted rows included.
     number INTEGER NOT NULL,
+    -- Readable key such as KRSK-07: the prefix in force at creation plus the number.
     key VARCHAR(32) NOT NULL,
     title VARCHAR(255) NOT NULL,
     category VARCHAR(100) NULL,
     description VARCHAR(20000) NULL,
+    -- A role, never a person, so the register stays valid when someone changes role.
     owner_role VARCHAR(100) NOT NULL,
     likelihood INTEGER NOT NULL,
     impact INTEGER NOT NULL,
+    -- likelihood x impact, kept by the database so it can never disagree with its inputs; the level derives from it.
     score INTEGER GENERATED ALWAYS AS (likelihood * impact) STORED NOT NULL,
     treatment kazan_compliance_risk_treatment_enum NOT NULL,
     treatment_plan VARCHAR(20000) NULL,
+    -- The level left after treatment; null until the residual risk is assessed.
     residual_level kazan_compliance_risk_level_enum NULL,
     status kazan_compliance_risk_status_enum NOT NULL,
     approval kazan_compliance_risk_approval_enum NOT NULL,
+    -- Approval date and approvers: both set for an APPROVED risk, both null for a DRAFT.
     approved_on DATE NULL,
     approved_by VARCHAR(255) NULL,
+    -- Why management accepts the risk; required for ACCEPTANCE and kept when the treatment changes.
     acceptance_justification VARCHAR(2000) NULL,
+    -- Optimistic locking counter, bumped by writes of the risk and of its links.
+    version BIGINT NOT NULL DEFAULT 0,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
+    -- Soft delete flag, so a key once handed out keeps pointing to the same risk.
     deleted BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -114,14 +130,17 @@ CREATE TABLE kazan.compliance_risks (
     CONSTRAINT compliance_risks_owner_role_ck CHECK (btrim(owner_role) <> ''),
     CONSTRAINT compliance_risks_likelihood_ck CHECK (likelihood BETWEEN 1 AND 5),
     CONSTRAINT compliance_risks_impact_ck CHECK (impact BETWEEN 1 AND 5),
+    -- The register never shows an approval nobody gave, nor a draft with approval data.
     CONSTRAINT compliance_risks_approval_ck CHECK (
         (approval = 'APPROVED' AND approved_on IS NOT NULL AND approved_by IS NOT NULL AND btrim(approved_by) <> '')
         OR (approval = 'DRAFT' AND approved_on IS NULL AND approved_by IS NULL)),
+    -- Accepting a risk is a management decision, so it must carry its justification.
     CONSTRAINT compliance_risks_acceptance_justification_ck CHECK (
         treatment <> 'ACCEPTANCE'
         OR (acceptance_justification IS NOT NULL AND btrim(acceptance_justification) <> ''))
 );
 
+-- Join table of a risk and the assets it is a scenario on; the risk owns it.
 CREATE TABLE kazan.compliance_risk_assets (
     risk_id UUID NOT NULL,
     asset_id UUID NOT NULL,
@@ -130,6 +149,7 @@ CREATE TABLE kazan.compliance_risk_assets (
     CONSTRAINT compliance_risk_assets_asset_id_fk FOREIGN KEY (asset_id) REFERENCES kazan.compliance_assets (id) ON DELETE CASCADE
 );
 
+-- Join table of a risk and the framework requirements it relates to; the risk owns it.
 CREATE TABLE kazan.compliance_risk_requirements (
     risk_id UUID NOT NULL,
     requirement_id UUID NOT NULL,
@@ -138,6 +158,7 @@ CREATE TABLE kazan.compliance_risk_requirements (
     CONSTRAINT compliance_risk_requirements_requirement_id_fk FOREIGN KEY (requirement_id) REFERENCES kazan.compliance_requirements (id) ON DELETE RESTRICT
 );
 
+-- Join table of a risk and the vulnerabilities that make it more likely; the risk owns it.
 CREATE TABLE kazan.compliance_risk_vulnerabilities (
     risk_id UUID NOT NULL,
     vulnerability_id UUID NOT NULL,

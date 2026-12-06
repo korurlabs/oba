@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -23,7 +24,6 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceFrameworkRepository;
@@ -43,9 +43,9 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * Bigger picture:
  * The applicability decision and its justification are the core of a Statement of
- * Applicability. The first save inserts the row, a later save locks and updates it so
- * two admins cannot overwrite each other unseen, and a requirement set as not
- * applicable always carries a justification.
+ * Applicability. Every save is one upsert, so the first save inserts the row and a
+ * later one updates it without a collision, and a requirement set as not applicable
+ * always carries a justification.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -64,7 +64,7 @@ class ComplianceApplicabilityServiceImplUnitTest {
     // The admin who decides, recorded as creator and updater.
     private final UUID userId = UUID.randomUUID();
 
-    // Inserts or locks the organization's applicability row.
+    // Inserts or updates the organization's applicability row in one statement.
     @Mock
     private ComplianceApplicabilityRepository applicabilityRepository;
 
@@ -118,11 +118,12 @@ class ComplianceApplicabilityServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Checks that the first save inserts the row with the stripped justification, takes no
-     * row lock, and returns the requirement row.
+     * Checks that a save writes the decision with the stripped justification through the one
+     * upsert and returns the recomputed requirement row.
      *
      * Bigger picture:
-     * The insert is atomic, so the first decision needs no lock; surrounding spaces never reach the record.
+     * One statement inserts the first decision or updates the existing one, so two saves
+     * at once cannot collide; surrounding spaces never reach the record.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -130,27 +131,27 @@ class ComplianceApplicabilityServiceImplUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void firstSave_insertsTheStrippedTextAndReturnsTheRow() {
+    void save_upsertsTheStrippedTextAndReturnsTheRow() {
         ComplianceRequirementResponse row = mock(ComplianceRequirementResponse.class);
         when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
-        when(applicabilityRepository.insertIfAbsent(organizationId, requirementId, false, "No premises", userId))
-                .thenReturn(1);
+        when(applicabilityRepository.upsert(organizationId, requirementId, false, "No premises", userId)).thenReturn(1);
         when(requirementQueryService.toRow(organizationId, requirement)).thenReturn(row);
 
         ComplianceRequirementResponse response = service.setApplicability(user, organizationId, requirementId,
                 new ComplianceApplicabilityRequest(false, "  No premises  "));
 
         assertThat(response).isSameAs(row);
-        verify(applicabilityRepository, never()).findForUpdate(any(), any());
+        verify(applicabilityRepository).upsert(organizationId, requirementId, false, "No premises", userId);
+        verifyNoMoreInteractions(applicabilityRepository);
     }
 
     /**
      * Purpose:
-     * Checks that a later save locks and updates the existing row, stores a blank
-     * justification as null, and records the updater.
+     * Checks that an applicable save with a blank justification upserts null, so the stored
+     * reason for inclusion is cleared.
      *
      * Bigger picture:
-     * Changing a decision keeps one row per requirement and shows who changed it last.
+     * Changing a decision keeps one row per requirement; a blank reason is no reason.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -158,48 +159,14 @@ class ComplianceApplicabilityServiceImplUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void laterSave_locksAndUpdatesTheRowWithABlankJustificationAsNull() {
-        ComplianceApplicability existing = ComplianceApplicability.builder().organizationId(organizationId)
-                .requirement(requirement).applicable(false).justification("No premises").build();
+    void applicableWithBlankJustification_upsertsNull() {
         when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
-        when(applicabilityRepository.insertIfAbsent(organizationId, requirementId, true, null, userId)).thenReturn(0);
-        when(applicabilityRepository.findForUpdate(organizationId, requirementId)).thenReturn(Optional.of(existing));
+        when(applicabilityRepository.upsert(organizationId, requirementId, true, null, userId)).thenReturn(1);
 
         service.setApplicability(user, organizationId, requirementId, new ComplianceApplicabilityRequest(true, "   "));
 
-        assertThat(existing.isApplicable()).isTrue();
-        assertThat(existing.getJustification()).isNull();
-        assertThat(existing.getUpdatedBy()).isSameAs(user);
-        verify(applicabilityRepository).saveAndFlush(existing);
-    }
-
-    /**
-     * Purpose:
-     * Checks that a save whose existing row is gone by the time it is locked fails with
-     * not found and writes nothing.
-     *
-     * Bigger picture:
-     * The insert saw the row, but it was deleted before the lock; answering success would
-     * report a decision that was never stored.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     */
-    @Test
-    void rowDeletedBeforeTheLock_throwsNotFoundAndWritesNothing() {
-        when(requirementRepository.findById(requirementId)).thenReturn(Optional.of(requirement));
-        when(applicabilityRepository.insertIfAbsent(organizationId, requirementId, true, null, userId)).thenReturn(0);
-        when(applicabilityRepository.findForUpdate(organizationId, requirementId)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> service.setApplicability(user, organizationId, requirementId,
-                new ComplianceApplicabilityRequest(true, null)))
-                .isInstanceOf(NotFoundException.class)
-                .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.NOT_COMPLIANCE_REQUIREMENT_FOUND.getCode());
-
-        verify(applicabilityRepository, never()).saveAndFlush(any());
-        verify(requirementQueryService, never()).toRow(any(), any());
+        verify(applicabilityRepository).upsert(organizationId, requirementId, true, null, userId);
+        verifyNoMoreInteractions(applicabilityRepository);
     }
 
     /**
@@ -224,7 +191,7 @@ class ComplianceApplicabilityServiceImplUnitTest {
                 .isInstanceOf(ValidationException.class)
                 .extracting("errorCode").isEqualTo(ExceptionDomainKazanError.VAL_COMPLIANCE_JUSTIFICATION_REQUIRED.getCode());
 
-        verify(applicabilityRepository, never()).insertIfAbsent(any(), any(), anyBoolean(), any(), any());
+        verify(applicabilityRepository, never()).upsert(any(), any(), anyBoolean(), any(), any());
     }
 
     /**
@@ -247,6 +214,6 @@ class ComplianceApplicabilityServiceImplUnitTest {
                 new ComplianceApplicabilityRequest(true, null)))
                 .isInstanceOf(NotFoundException.class);
 
-        verify(applicabilityRepository, never()).insertIfAbsent(any(), any(), anyBoolean(), any(), any());
+        verify(applicabilityRepository, never()).upsert(any(), any(), anyBoolean(), any(), any());
     }
 }

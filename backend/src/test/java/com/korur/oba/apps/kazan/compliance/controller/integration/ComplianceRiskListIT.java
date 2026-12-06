@@ -259,11 +259,12 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
 
         String requirement = requirementId(tenant, "A.5.9");
         mockMvc.perform(in(tenant, put(RISKS + "/" + third + "/requirements"), jwtOf(tenant.admin().getUser()),
-                        "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(requirement) + "}"))
+                        "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(requirement)
+                                + ",\"version\":0}"))
                 .andExpect(status().isOk());
         String vulnerability = createVulnerability(tenant, "Open port");
         mockMvc.perform(in(tenant, put(RISKS + "/" + fourth + "/vulnerabilities"), jwtOf(tenant.admin().getUser()),
-                        "{\"vulnerabilityIds\":" + idArray(vulnerability) + "}"))
+                        "{\"vulnerabilityIds\":" + idArray(vulnerability) + ",\"version\":0}"))
                 .andExpect(status().isOk());
         return new Register(firstAsset, secondAsset, requirement, vulnerability);
     }
@@ -481,7 +482,7 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
         String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
         String linked = createVulnerability(tenant, "Open port");
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"), jwtOf(tenant.admin().getUser()),
-                "{\"vulnerabilityIds\":" + idArray(linked) + "}")).andExpect(status().isOk());
+                "{\"vulnerabilityIds\":" + idArray(linked) + ",\"version\":0}")).andExpect(status().isOk());
         String foreign = createVulnerability(other, "Foreign port");
         String deleted = createVulnerability(tenant, "Closed port");
         mockMvc.perform(in(tenant, delete(VULNERABILITIES + "/" + deleted), jwtOf(tenant.admin().getUser()), null))
@@ -490,7 +491,8 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
 
         for (String missing : List.of(foreign, deleted, unknown)) {
             mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"),
-                            jwtOf(tenant.admin().getUser()), "{\"vulnerabilityIds\":" + idArray(linked, missing) + "}"))
+                            jwtOf(tenant.admin().getUser()),
+                            "{\"vulnerabilityIds\":" + idArray(linked, missing) + ",\"version\":0}"))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_071"))
                     .andExpect(jsonPath("$.error.errorValues.vulnerabilityIds.length()").value(1))

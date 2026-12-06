@@ -17,7 +17,8 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
@@ -70,13 +71,36 @@ class ComplianceRiskMapperUnitTest {
      * @param category the category, possibly blank or null
      * @param treatment the chosen treatment
      * @param justification the acceptance justification, or null
-     * @return the risk request
+     * @return the {@link ComplianceRiskCreateRequest}
      */
-    private static ComplianceRiskRequest riskRequest(String title, String category, ComplianceRiskTreatment treatment,
-                                                     String justification) {
-        return new ComplianceRiskRequest(title, category, "   ", "  CTO  ", 4, 3, treatment, "  plan  ",
+    private static ComplianceRiskCreateRequest riskRequest(String title, String category,
+                                                           ComplianceRiskTreatment treatment, String justification) {
+        return new ComplianceRiskCreateRequest(title, category, "   ", "  CTO  ", 4, 3, treatment, "  plan  ",
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ",
                 justification, List.of(UUID.randomUUID()));
+    }
+
+    /**
+     * Purpose:
+     * Builds an open draft risk update request with likelihood 4, impact 3, padded texts and the given version.
+     *
+     * Bigger picture:
+     * An update carries no links and names the version the client read; tests pass one that differs from the risk's
+     * to show the mapper never copies it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param title the risk title
+     * @param category the category, possibly blank or null
+     * @param version the version the client read
+     * @return the {@link ComplianceRiskUpdateRequest}
+     */
+    private static ComplianceRiskUpdateRequest riskUpdateRequest(String title, String category, long version) {
+        return new ComplianceRiskUpdateRequest(title, category, null, "  CTO  ", 4, 3, ComplianceRiskTreatment.REDUCTION,
+                "  plan  ", ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.DRAFT, null, "  ",
+                null, version);
     }
 
     /**
@@ -213,14 +237,16 @@ class ComplianceRiskMapperUnitTest {
         assertThat(risk.getCreatedBy()).isNull();
         assertThat(risk.getAssets()).isEmpty();
         assertThat(risk.getAcceptanceJustification()).isEqualTo("small");
+        assertThat(risk.getVersion()).isZero();
     }
 
     /**
      * Purpose:
-     * Checks that an update replaces the title and clears optional texts sent as null.
+     * Checks that an update replaces the title, clears optional texts sent as null and keeps the stored version.
      *
      * Bigger picture:
-     * An update replaces the whole risk, so leaving a field out removes its old value.
+     * An update replaces the whole risk, so leaving a field out removes its old value. The version in the request is
+     * only compared by the service; copying it would let a client reset the optimistic lock.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -228,14 +254,16 @@ class ComplianceRiskMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void updateEntity_nullOptional_clearsIt() {
-        ComplianceRisk risk = ComplianceRisk.builder().title("old").category("Access").description("old").build();
+    void updateEntity_nullOptional_clearsItAndKeepsTheVersion() {
+        ComplianceRisk risk = ComplianceRisk.builder().title("old").category("Access").description("old").version(2)
+                .build();
 
-        riskMapper.updateEntity(risk, riskRequest("new", null, ComplianceRiskTreatment.REDUCTION, null));
+        riskMapper.updateEntity(risk, riskUpdateRequest("new", null, 9));
 
         assertThat(risk.getTitle()).isEqualTo("new");
         assertThat(risk.getCategory()).isNull();
         assertThat(risk.getDescription()).isNull();
+        assertThat(risk.getVersion()).isEqualTo(2);
     }
 
     /**
@@ -289,10 +317,11 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the response carries the id and name of the last editor.
+     * Checks that the response carries the id and name of the last editor and the version.
      *
      * Bigger picture:
-     * Reviewers of the risk register see who last changed a risk.
+     * Reviewers of the risk register see who last changed a risk, and the client sends the version back with its next
+     * write.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -300,11 +329,11 @@ class ComplianceRiskMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_savedEditor_carriesTheEditorFields() {
+    void toResponse_savedEditor_carriesTheEditorFieldsAndTheVersion() {
         User editor = User.builder().id(UUID.randomUUID()).build();
         editor.getProfile().setFirstName("Ada");
         editor.getProfile().setLastName("Lovelace");
-        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).updatedBy(editor).build();
+        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).updatedBy(editor).version(5).build();
 
         ComplianceRiskResponse response = riskMapper.toResponse(risk, ComplianceRiskLevel.LOW, List.of(), List.of(),
                 List.of(), List.of());
@@ -312,6 +341,7 @@ class ComplianceRiskMapperUnitTest {
         assertThat(response.updatedById()).isEqualTo(editor.getId());
         assertThat(response.updatedByFirstName()).isEqualTo("Ada");
         assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
+        assertThat(response.version()).isEqualTo(5);
     }
 
     /**

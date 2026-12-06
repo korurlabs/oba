@@ -18,8 +18,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * the counters their numbers come from.
  *
  * Bigger picture:
- * Keys such as KRSK-7 are what audit records cite, so numbers come from one counter per organization and kind and are
- * never reused, and a prefix change leaves existing keys alone.
+ * Keys such as KRSK-7 are what people quote in tickets and audit records, so numbers come from one counter per
+ * organization and kind and are never reused, and a prefix change leaves existing keys alone. Reads go through
+ * {@link ComplianceSettingQueryService}; the implementation is
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceSettingServiceImpl}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -35,8 +37,8 @@ public interface ComplianceSettingService {
      * concurrent creates and a failed create rolls the number back.
      *
      * Bigger picture:
-     * Called by the control create inside its transaction, so the key it builds is unique per organization even under
-     * concurrent creates.
+     * Called by {@link ComplianceControlService#createControl} inside its transaction, so the key it builds is unique
+     * per organization even under concurrent creates.
      *
      * @docType STANDARD
      * @author Merthan Tukus

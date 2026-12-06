@@ -26,14 +26,22 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreLevel;
 import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
- * Entity holding the live compliance score of an organization, computed from its
+ * Purpose:
+ * Holds the live compliance score of an organization, computed from its
  * {@link ComplianceControl} rows.
  *
+ * Bigger picture:
  * One row per organization, which a unique constraint enforces. The row is
  * created on the first scoring change and doubles as the lock that makes the
  * scoring writes of one organization run one after another. Percentage and
  * level are stored, so the trend reads one row; the percentage per category is
- * computed from the controls when the score is read.
+ * computed from the controls when the score is read. Every change that moves the
+ * score also writes a {@link ComplianceScoreSnapshot} for the history.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-25
+ * @updated 2026-12-06
  */
 @Entity
 @Table(name = "compliance_scores", schema = "kazan")
@@ -46,23 +54,22 @@ public class ComplianceScore extends BaseEntity {
 
     // -------------Atts-----------//
 
-    /**
-     * Organization the score belongs to, set once on create and never from a body.
-     */
+    // Organization the score belongs to, set once on create and never from a request body.
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
-    // From 0 to 100; the database checks the range.
+    // Achieved share of the scorable weight, from 0 to 100; the database checks the range.
     @Builder.Default
     @Column(name = "score_percentage", nullable = false)
     private int scorePercentage = 0;
 
-    // Null until the first calculation.
+    // Moment of the last recalculation; null until the first one.
     @Column(name = "last_calculated_at", columnDefinition = "TIMESTAMP WITH TIME ZONE", nullable = true)
     private Instant lastCalculatedAt;
 
     // -------------Enums-----------//
 
+    // Risk band of the percentage; UNKNOWN while no control is scorable.
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)

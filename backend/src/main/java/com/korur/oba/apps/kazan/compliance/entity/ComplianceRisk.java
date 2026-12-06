@@ -13,6 +13,7 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -57,6 +58,12 @@ import com.korur.oba.shrine.identity.entity.User;
  * and every read leaves it out. It is deleted through
  * {@link com.korur.oba.dojo.repository.SoftDeleteRepository#deleteByIdWithoutRelations},
  * since a JPA delete would also remove its join rows.
+ *
+ * The version is Hibernate's optimistic lock. Every client write names the version
+ * it read, from {@link #getVersion()}, and the write is refused with 409 when the
+ * stored version differs, so two admins who edit the same risk cannot overwrite
+ * each other unseen. A change of a link set bumps it too, since the risk owns the join
+ * rows.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -132,6 +139,12 @@ public class ComplianceRisk extends SoftDeleteBaseEntity {
     // Set exactly when the risk is approved; the database checks it.
     @Column(name = "approved_on", nullable = true)
     private LocalDate approvedOn;
+
+    // Optimistic locking counter, bumped by every write of the risk or of its links, so a client that edits an
+    // older version is refused instead of overwriting a newer change.
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 
     // -------------Enums-----------//
 

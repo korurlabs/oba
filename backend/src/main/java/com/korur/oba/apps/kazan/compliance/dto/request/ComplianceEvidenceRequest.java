@@ -33,9 +33,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * @param title the evidence title
  * @param description what the evidence proves, in Markdown; optional
  * @param type where the evidence comes from
- * @param pullRequestId the pull request share of the organization; only for PULL_REQUEST
+ * @param pullRequestId the pull request share of the organization; only for {@link ComplianceEvidenceType#PULL_REQUEST}
  * @param ticketId the ticket of the organization; only for TICKET
- * @param backupRunId the backup run of the organization; only for BACKUP_RUN
+ * @param backupRunId the backup run of the organization; only for {@link ComplianceEvidenceType#BACKUP_RUN}
  * @param collectedAt the date the evidence was collected
  * @param validUntil the last date the evidence is valid, not before collectedAt; optional
  */

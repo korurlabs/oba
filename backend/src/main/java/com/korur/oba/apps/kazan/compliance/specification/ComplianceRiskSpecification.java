@@ -25,11 +25,11 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * Builds the JPA specifications of the risk list.
  *
  * Bigger picture:
- * Every public builder starts with byOrganization, so a risk is only ever listed
+ * Every public builder starts with {@link #byOrganization}, so a risk is only ever listed
  * within its own organization. The filters on linked assets, requirements and
  * vulnerabilities are EXISTS subqueries on the risk's own join tables. Deleted
  * risks, and links to deleted vulnerabilities, are left out by the Hibernate
- * soft-delete restriction. Uses noOp() with cb.conjunction() for null parameters to
+ * soft-delete restriction. Uses {@link #noOp()} with cb.conjunction() for null parameters to
  * ensure correct AND chaining.
  *
  * @docType STANDARD
@@ -61,8 +61,8 @@ public final class ComplianceRiskSpecification {
      * Uses cb.conjunction() which translates to SQL TRUE (or 1=1).
      *
      * Bigger picture:
-     * Stands in for an absent filter, so the AND chain of filterBy stays unbroken.
-     * Specification.anyOf() must not be used here: with no arguments it matches nothing.
+     * Stands in for an absent filter, so the AND chain of {@link #filterBy} stays unbroken.
+     * {@link Specification#anyOf} must not be used here: with no arguments it matches nothing.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -91,6 +91,7 @@ public final class ComplianceRiskSpecification {
      * @return the organization filter
      */
     private static Specification<ComplianceRisk> byOrganization(UUID organizationId) {
+        // Without an organization we must not fall back to "all organizations"; we return nothing instead.
         if (organizationId == null) {
             return (root, query, cb) -> cb.disjunction();
         }
@@ -112,6 +113,7 @@ public final class ComplianceRiskSpecification {
      * @return the status filter
      */
     private static Specification<ComplianceRisk> byStatus(ComplianceRiskStatus status) {
+        // No status chosen means every status is shown, so the filter adds no condition.
         if (status == null) {
             return noOp();
         }
@@ -134,6 +136,7 @@ public final class ComplianceRiskSpecification {
      * @return the treatment filter
      */
     private static Specification<ComplianceRisk> byTreatment(ComplianceRiskTreatment treatment) {
+        // No treatment chosen means every option is shown, so the filter adds no condition.
         if (treatment == null) {
             return noOp();
         }
@@ -156,6 +159,7 @@ public final class ComplianceRiskSpecification {
      * @return the approval filter
      */
     private static Specification<ComplianceRisk> byApproval(ComplianceRiskApproval approval) {
+        // No approval chosen means drafts and approved risks are shown, so the filter adds no condition.
         if (approval == null) {
             return noOp();
         }
@@ -178,6 +182,7 @@ public final class ComplianceRiskSpecification {
      * @return the key filter
      */
     private static Specification<ComplianceRisk> byKey(String key) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (key == null || key.isBlank()) {
             return noOp();
         }
@@ -202,6 +207,7 @@ public final class ComplianceRiskSpecification {
      * @return the owner role filter
      */
     private static Specification<ComplianceRisk> byOwnerRole(String ownerRole) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (ownerRole == null || ownerRole.isBlank()) {
             return noOp();
         }
@@ -225,6 +231,7 @@ public final class ComplianceRiskSpecification {
      * @return the search filter
      */
     private static Specification<ComplianceRisk> bySearch(String keyword) {
+        // An absent or blank filter adds no condition, so the list is not narrowed by it.
         if (keyword == null || keyword.isBlank()) {
             return noOp();
         }
@@ -302,9 +309,9 @@ public final class ComplianceRiskSpecification {
      *
      * The Problem:
      * Risks and vulnerabilities are both soft deleted. With a subquery root correlated
-     * to the outer risk, Hibernate fails with an AssertionError in
-     * CorrelatedTableGroup.addTableGroupJoin when it adds the join to the vulnerability
-     * and its soft-delete restriction.
+     * to the outer risk, Hibernate fails with an {@link AssertionError} in
+     * {@link org.hibernate.sql.ast.tree.from.CorrelatedTableGroup#addTableGroupJoin}
+     * when it adds the join to the vulnerability and its soft-delete restriction.
      *
      * Troubleshoot:
      * The asset and requirement filters, whose targets are not soft deleted, worked
@@ -324,6 +331,7 @@ public final class ComplianceRiskSpecification {
      * @return the filter, or no-op when linkedId is null
      */
     private static Specification<ComplianceRisk> byLinked(String association, UUID linkedId) {
+        // No linked record chosen means the filter adds no condition, so the list is not narrowed by it.
         if (linkedId == null) {
             return noOp();
         }
@@ -358,6 +366,7 @@ public final class ComplianceRiskSpecification {
      */
     public static Specification<ComplianceRisk> filterBy(UUID organizationId, ComplianceRiskQueryRequest request) {
         Specification<ComplianceRisk> spec = byOrganization(organizationId);
+        // Without a query request only the organization filter applies.
         if (request == null) {
             return spec;
         }

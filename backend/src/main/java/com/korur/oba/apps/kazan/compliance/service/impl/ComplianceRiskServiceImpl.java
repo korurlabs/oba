@@ -16,7 +16,8 @@ import java.util.UUID;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceRiskServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
@@ -118,7 +119,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      */
     @Override
     @Transactional
-    public ComplianceRiskResponse createRisk(User user, UUID organizationId, ComplianceRiskRequest request) {
+    public ComplianceRiskResponse createRisk(User user, UUID organizationId, ComplianceRiskCreateRequest request) {
         // 1. Validate the assessment and the assets
         ComplianceRisk risk = riskMapper.toEntity(request);
         validateAssessment(risk);
@@ -149,8 +150,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
 
     /**
      * Purpose:
-     * Replaces the fields and the assets of a risk of the organization; the key and
-     * number stay.
+     * Replaces the fields of a risk of the organization; the key, the number and the
+     * links to assets, requirements and vulnerabilities stay.
      *
      * Bigger picture:
      * The approval and acceptance are checked on the resulting fields, so an approved
@@ -164,25 +165,25 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param riskId         the risk
-     * @param request        the new risk fields and the IDs of its assets
+     * @param request        the new risk fields and the version they are based on
      * @return the updated risk
      */
     @Override
     @Transactional
     public ComplianceRiskResponse updateRisk(User user, UUID organizationId, UUID riskId,
-                                             ComplianceRiskRequest request) {
+                                             ComplianceRiskUpdateRequest request) {
+        // Load the risk of this organization; a risk of another organization or a deleted one answers 404.
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
+
+        // Copy the new fields and check approval and acceptance on the result, so a refused request changes nothing.
+        // The asset, requirement and vulnerability links stay as they are: they change only through the link PUTs,
+        // so a field edit made from an older screen never drops a link someone added meanwhile.
         riskMapper.updateEntity(risk, request);
         validateAssessment(risk);
-        List<ComplianceAsset> assets = assetValidator.ensureAssetsExist(organizationId, request.assetIds());
-
-        risk.getAssets().clear();
-        risk.getAssets().addAll(assets);
         risk.setUpdatedBy(user);
         risk = riskRepository.saveAndFlush(risk);
 
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_UPDATED, riskId, organizationId, risk.getScore(),
-                assets.size());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_UPDATED, riskId, organizationId, risk.getScore());
 
         return riskQueryService.toResponse(organizationId, risk);
     }

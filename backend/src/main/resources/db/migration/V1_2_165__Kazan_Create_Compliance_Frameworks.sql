@@ -25,6 +25,11 @@
 -- belongs to the organization of the request. Requirement status and readiness are
 -- derived from these links and the controls' outcomes on every read and never stored.
 --
+-- kazan.compliance_controls gains version, the optimistic locking counter. Every
+-- write of a control by a client names the version it read, and a write against an
+-- older version is refused instead of overwriting a newer change, also a change of
+-- the control's requirement links. Existing controls start at 0.
+--
 -- Delete rules:
 --   compliance_requirements_framework_id_fk ON DELETE RESTRICT: a framework with
 --     requirements cannot be deleted.
@@ -52,7 +57,7 @@
 --                                                      links of the requirements for the SoA read.
 --   compliance_applicabilities_organization_id_requirement_id_uk
 --                                                      one decision per organization and requirement; the
---                                                      conflict target of the first insert; serves the
+--                                                      conflict target of the save's upsert; serves the
 --                                                      organization_id foreign key.
 
 -- =====================================================
@@ -122,6 +127,9 @@ CREATE TABLE kazan.compliance_control_requirements (
     CONSTRAINT compliance_control_requirements_control_id_fk FOREIGN KEY (control_id) REFERENCES kazan.compliance_controls (id) ON DELETE CASCADE,
     CONSTRAINT compliance_control_requirements_requirement_id_fk FOREIGN KEY (requirement_id) REFERENCES kazan.compliance_requirements (id) ON DELETE RESTRICT
 );
+
+ALTER TABLE kazan.compliance_controls
+    ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
 
 -- =====================================================
 -- 3. Create indexes

@@ -38,6 +38,9 @@ import com.korur.oba.dojo.dto.SortResolver;
  * Bigger picture:
  * The readiness of each framework is derived over all its requirements for the
  * request's organization on every read, so it is never stale and nothing is stored.
+ * The statuses come from {@link ComplianceRequirementQueryService#deriveStatuses} and
+ * the percentage from {@link ComplianceReadinessCalculator#readiness}, so the
+ * Compliance Score page and the Statement of Applicability always agree.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -68,14 +71,17 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
     private final SortResolver sortResolver;
 
     /**
-     * Lists the frameworks that match the query, each with the organization's readiness.
+     * Lists the frameworks that match the query, each with the organization's readiness,
+     * for the readiness rows of the Compliance Score page.
      *
      * Step 1 - Read the matching frameworks:
-     * The frameworks that match the filters are read in the requested order. When none
+     * The frameworks that match {@link ComplianceFrameworkSpecification#filterBy} are read
+     * in the order {@link SortResolver#toSort} allows. When none
      * match, an empty list is returned without further queries.
      *
      * Step 2 - Derive the status of every requirement:
-     * All requirements of those frameworks are read at once and the organization's status
+     * All requirements of those frameworks are read at once through
+     * {@link ComplianceRequirementRepository#findByFramework_IdIn} and the organization's status
      * of each is derived in one pass, so the cost does not grow with the number of frameworks.
      *
      * Step 3 - Group the statuses by framework:
@@ -84,8 +90,10 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
      * together and each status is filed under its requirement's framework.
      *
      * Step 4 - Compute each framework's readiness and map the responses:
-     * Each framework's readiness is computed from its statuses, a framework without
-     * requirements giving 0, and the responses keep the order of step 1.
+     * Each framework's readiness is computed from its statuses by
+     * {@link ComplianceReadinessCalculator#readiness}, a framework without requirements
+     * giving 0, and {@link ComplianceFrameworkMapper#toResponse} maps each response in
+     * the order of step 1.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -101,12 +109,14 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
         List<ComplianceFramework> frameworks = frameworkRepository.findAll(
                 ComplianceFrameworkSpecification.filterBy(query), sortResolver.toSort(query));
         List<ComplianceFrameworkResponse> responses = new ArrayList<>();
+        // No framework matches the search, so there is no readiness to compute and we skip the other queries.
         if (frameworks.isEmpty()) {
             return responses;
         }
 
         // 2. Derive the status of every requirement of those frameworks
         List<UUID> frameworkIds = new ArrayList<>();
+        // Collect the framework IDs, so one query reads all their requirements instead of one query per framework.
         for (ComplianceFramework framework : frameworks) {
             frameworkIds.add(framework.getId());
         }
@@ -118,9 +128,12 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
 
         // deriveStatuses returns one status per requirement, in the same order.
         Map<UUID, List<ComplianceRequirementStatus>> statusesByFramework = new HashMap<>();
+        // Goal: each framework's readiness counts only its own requirements. We walk the requirements by index,
+        // because index i of the requirement list and of the status list belong to the same requirement.
         for (int i = 0; i < requirements.size(); i++) {
             UUID frameworkId = requirements.get(i).getFramework().getId();
             List<ComplianceRequirementStatus> frameworkStatuses = statusesByFramework.get(frameworkId);
+            // The first requirement of a framework we meet has no list yet, so we start one and file it in the map.
             if (frameworkStatuses == null) {
                 frameworkStatuses = new ArrayList<>();
                 statusesByFramework.put(frameworkId, frameworkStatuses);
@@ -129,8 +142,13 @@ public class ComplianceFrameworkQueryServiceImpl implements ComplianceFrameworkQ
         }
 
         // 4. Compute each framework's readiness and map the responses
+
+        // Goal: the Compliance Score page shows one readiness percentage per framework (ISO 27001, NIS2...).
+        // We walk every framework in the requested order and build its row for that page.
         for (ComplianceFramework framework : frameworks) {
+            // Take the requirement statuses we grouped by framework above.
             List<ComplianceRequirementStatus> frameworkStatuses = statusesByFramework.get(framework.getId());
+            // A framework without requirements has no map entry. Use an empty list so it shows 0% instead of failing.
             if (frameworkStatuses == null) {
                 frameworkStatuses = new ArrayList<>();
             }

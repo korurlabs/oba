@@ -19,9 +19,10 @@ import com.korur.oba.shrine.identity.entity.User;
  * interceptor before these methods run.
  *
  * Bigger picture:
- * Called by ComplianceEvidenceController. Evidence is what proves to an auditor that a control works,
- * so each item points at its source in Kazan (a pull request share, ticket or backup run) or carries
- * uploaded files. Answers go through {@link ComplianceEvidenceQueryService}.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceEvidenceController}. Evidence is
+ * what proves to an auditor that a control works, so each item points at its source in Kazan (a pull request
+ * share, ticket or backup run) or carries uploaded files. Answers go through {@link
+ * ComplianceEvidenceQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus

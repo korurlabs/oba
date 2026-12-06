@@ -27,7 +27,8 @@ import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
@@ -119,7 +120,7 @@ class ComplianceAssetServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds an infrastructure asset request with a padded name and HIGH, MEDIUM and LOW ratings.
+     * Builds an infrastructure asset create request with a padded name and HIGH, MEDIUM and LOW ratings.
      *
      * Bigger picture:
      * Tests vary only the status and the retirement reason, the fields the retirement rule reads.
@@ -128,14 +129,35 @@ class ComplianceAssetServiceImplUnitTest {
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param status the requested status, or null to keep or default it
+     * @param status the requested status, or null to default it
      * @param retirementReason the retirement reason, or null
-     * @return the asset request
+     * @return the asset create request
      */
-    private static ComplianceAssetRequest request(ComplianceAssetStatus status, String retirementReason) {
-        return new ComplianceAssetRequest("  AKS production  ", ComplianceAssetCategory.INFRASTRUCTURE, "Lead Engineer",
-                "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM, ComplianceAssetLevel.LOW, null,
-                status, retirementReason);
+    private static ComplianceAssetCreateRequest createRequest(ComplianceAssetStatus status, String retirementReason) {
+        return new ComplianceAssetCreateRequest("  AKS production  ", ComplianceAssetCategory.INFRASTRUCTURE,
+                "Lead Engineer", "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
+                ComplianceAssetLevel.LOW, null, status, retirementReason);
+    }
+
+    /**
+     * Purpose:
+     * Builds the same asset fields as {@link #createRequest} as an update request based on version 0.
+     *
+     * Bigger picture:
+     * An update carries the version the client read; these unit tests do not check it, so it is always 0.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param status the requested status, or null to keep it
+     * @param retirementReason the retirement reason, or null
+     * @return the asset update request
+     */
+    private static ComplianceAssetUpdateRequest updateRequest(ComplianceAssetStatus status, String retirementReason) {
+        return new ComplianceAssetUpdateRequest("  AKS production  ", ComplianceAssetCategory.INFRASTRUCTURE,
+                "Lead Engineer", "Azure", ComplianceAssetLevel.HIGH, ComplianceAssetLevel.MEDIUM,
+                ComplianceAssetLevel.LOW, null, status, retirementReason, 0L);
     }
 
     /**
@@ -210,7 +232,7 @@ class ComplianceAssetServiceImplUnitTest {
             when(settingService.nextAssetNumber(organizationId)).thenReturn(7);
             when(settingQueryService.getAssetKeyPrefix(organizationId)).thenReturn("AST");
 
-            service.createAsset(user, organizationId, request(null, null));
+            service.createAsset(user, organizationId, createRequest(null, null));
 
             ComplianceAsset asset = saved();
             assertThat(asset.getOrganizationId()).isEqualTo(organizationId);
@@ -248,7 +270,7 @@ class ComplianceAssetServiceImplUnitTest {
                 when(settingService.nextAssetNumber(organizationId)).thenReturn(12);
                 when(settingQueryService.getAssetKeyPrefix(organizationId)).thenReturn("AST");
 
-                service.createAsset(user, organizationId, request(null, null));
+                service.createAsset(user, organizationId, createRequest(null, null));
 
                 assertThat(saved().getKey()).isEqualTo("AST-12");
             } finally {
@@ -274,7 +296,7 @@ class ComplianceAssetServiceImplUnitTest {
                     Map.of())).when(assetValidator).validateRetirement(ComplianceAssetStatus.RETIRED, null);
 
             assertThatThrownBy(() -> service.createAsset(user, organizationId,
-                    request(ComplianceAssetStatus.RETIRED, null))).isInstanceOf(ValidationException.class);
+                    createRequest(ComplianceAssetStatus.RETIRED, null))).isInstanceOf(ValidationException.class);
 
             verify(settingService, never()).nextAssetNumber(organizationId);
             verify(assetRepository, never()).saveAndFlush(any());
@@ -315,7 +337,7 @@ class ComplianceAssetServiceImplUnitTest {
             asset.setRetirementReason("Replaced");
             when(assetValidator.ensureAssetExists(organizationId, assetId)).thenReturn(asset);
 
-            service.updateAsset(user, organizationId, assetId, request(null, "Replaced by AKS"));
+            service.updateAsset(user, organizationId, assetId, updateRequest(null, "Replaced by AKS"));
 
             ComplianceAsset updated = saved();
             assertThat(updated.getStatus()).isEqualTo(ComplianceAssetStatus.RETIRED);
@@ -342,7 +364,7 @@ class ComplianceAssetServiceImplUnitTest {
             when(assetValidator.ensureAssetExists(organizationId, assetId))
                     .thenReturn(stored(ComplianceAssetStatus.ACTIVE));
 
-            service.updateAsset(user, organizationId, assetId, request(ComplianceAssetStatus.RETIRED, "Gone"));
+            service.updateAsset(user, organizationId, assetId, updateRequest(ComplianceAssetStatus.RETIRED, "Gone"));
 
             assertThat(saved().getStatus()).isEqualTo(ComplianceAssetStatus.RETIRED);
             verify(assetValidator).validateRetirement(ComplianceAssetStatus.RETIRED, "Gone");

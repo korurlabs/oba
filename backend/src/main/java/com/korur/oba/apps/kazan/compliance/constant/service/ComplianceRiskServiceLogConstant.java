@@ -34,8 +34,8 @@ public final class ComplianceRiskServiceLogConstant {
     // Logged after a new risk is saved with its key, score and assets.
     public static final String RISK_CREATED = "Risk created: id={}, organizationId={}, key={}, score={}, assets={}";
 
-    // Logged after a risk is saved with its new score and assets.
-    public static final String RISK_UPDATED = "Risk updated: id={}, organizationId={}, score={}, assets={}";
+    // Logged after the fields of a risk are saved, with its new score; links change only through the link writes.
+    public static final String RISK_UPDATED = "Risk updated: id={}, organizationId={}, score={}";
 
     // Logged after a risk is marked deleted.
     public static final String RISK_DELETED = "Risk deleted: id={}, organizationId={}";

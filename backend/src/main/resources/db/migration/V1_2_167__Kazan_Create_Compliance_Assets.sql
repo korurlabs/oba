@@ -18,6 +18,10 @@
 -- handed out is never handed out again. An asset that a risk links to cannot be
 -- deleted; the application refuses it.
 --
+-- version is the optimistic locking counter. Every write of an asset by a client
+-- names the version it read, and a write against an older version is refused
+-- instead of overwriting a newer change. New assets start at 0.
+--
 -- kazan.compliance_control_assets is the join table of the many-to-many from a
 -- control to the assets it protects; the control owns it. It holds only the pair.
 -- The application checks that control and asset belong to the same organization.
@@ -67,21 +71,29 @@ ALTER TABLE kazan.compliance_settings
 -- 3. Create tables
 -- =====================================================
 
+-- The asset inventory: one row per thing the organization protects, the target of risks and controls.
 CREATE TABLE kazan.compliance_assets (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL,
+    -- Sequence number per organization from asset_key_counter; never reused, and the key sorts by it.
     number INTEGER NOT NULL,
+    -- Readable key such as KAST-03: the prefix in force at creation plus the number.
     key VARCHAR(32) NOT NULL,
     name VARCHAR(255) NOT NULL,
     category kazan_compliance_asset_category_enum NOT NULL,
+    -- A role, never a person, so the inventory stays valid when someone changes role.
     owner_role VARCHAR(100) NOT NULL,
     location VARCHAR(500) NULL,
+    -- The three classification levels; the criticality is their median, derived on read and never stored.
     confidentiality kazan_compliance_asset_level_enum NOT NULL,
     integrity kazan_compliance_asset_level_enum NOT NULL,
     availability kazan_compliance_asset_level_enum NOT NULL,
     description VARCHAR(20000) NULL,
     status kazan_compliance_asset_status_enum NOT NULL DEFAULT 'ACTIVE',
+    -- Why a RETIRED asset left the inventory; null while the asset is ACTIVE.
     retirement_reason VARCHAR(2000) NULL,
+    -- Optimistic locking counter: a write naming an older version is refused.
+    version BIGINT NOT NULL DEFAULT 0,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -95,11 +107,13 @@ CREATE TABLE kazan.compliance_assets (
     CONSTRAINT compliance_assets_number_ck CHECK (number >= 1),
     CONSTRAINT compliance_assets_name_ck CHECK (btrim(name) <> ''),
     CONSTRAINT compliance_assets_owner_role_ck CHECK (btrim(owner_role) <> ''),
+    -- A retired asset keeps a non-blank reason; an active asset has none.
     CONSTRAINT compliance_assets_retirement_reason_ck CHECK (
         (status = 'RETIRED' AND retirement_reason IS NOT NULL AND btrim(retirement_reason) <> '')
         OR (status = 'ACTIVE' AND retirement_reason IS NULL))
 );
 
+-- Join table of the controls and the assets they protect; the control side owns it.
 CREATE TABLE kazan.compliance_control_assets (
     control_id UUID NOT NULL,
     asset_id UUID NOT NULL,

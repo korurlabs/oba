@@ -30,25 +30,70 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreTrendService;
 
 /**
- * Implementation of compliance score read operations.
+ * Purpose:
+ * Implements {@link ComplianceScoreQueryService}: reads an organization's compliance
+ * score and its trend for the Compliance Score page.
  *
+ * Bigger picture:
  * All methods run within a read-only transaction. The organization role is
- * checked once per request by the access interceptor, and every lookup is
- * scoped by the request's organization.
+ * checked once per request by the access interceptor
+ * ({@link com.korur.oba.dojo.security.interceptor.RequiredUserAccessInterceptor}), and
+ * every lookup is scoped by the request's organization. The stored percentage and
+ * level come from {@link com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService};
+ * the breakdown per category is computed here on every read.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-25
+ * @updated 2026-12-06
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceScoreQueryServiceImpl implements ComplianceScoreQueryService {
 
+    // Reads the organization's stored score row.
     private final ComplianceScoreRepository complianceScoreRepository;
+
+    // Reads the organization's controls for the breakdown per category.
     private final ComplianceControlRepository controlRepository;
+
+    // Applies the score formula to the controls.
     private final ComplianceScoreCalculateService complianceScoreCalculateService;
+
+    // Builds the day-by-day trend points.
     private final ComplianceScoreTrendService complianceScoreTrendService;
+
+    // Maps the score and the trend to the responses.
     private final ComplianceScoreMapper complianceScoreMapper;
 
+    /**
+     * Returns the organization's current score with its breakdown per category.
+     *
+     * Step 1 - Read the stored score row:
+     * The row appears with the first scoring change. An organization without it has
+     * no control yet and gets the not-yet-scored shape (0,
+     * {@link ComplianceScoreLevel#UNKNOWN}, no breakdown), and nothing is written.
+     *
+     * Step 2 - Compute the breakdown from the controls:
+     * The percentage per category is computed by
+     * {@link ComplianceScoreCalculateService#calculate} on every read instead of being
+     * stored, so it always matches the controls.
+     *
+     * Step 3 - Map the response:
+     * {@link ComplianceScoreMapper#toResponse} combines the stored row, the breakdown and
+     * the count of scorable controls from {@link #countScorableControls}.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-11-25
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @return the current score
+     */
     @Override
     public ComplianceScoreResponse getCurrent(UUID organizationId) {
+        // 1. Read the stored score row
         Optional<ComplianceScore> row = complianceScoreRepository.findByOrganizationId(organizationId);
         // The row appears with the first scoring change, so an organization
         // without it has no control yet and gets the not-yet-scored shape.
@@ -56,27 +101,64 @@ public class ComplianceScoreQueryServiceImpl implements ComplianceScoreQueryServ
             return new ComplianceScoreResponse(0, ComplianceScoreLevel.UNKNOWN, Map.of(), 0, null);
         }
 
+        // 2. Compute the breakdown from the controls
+
         // The percentage per category is computed from the controls on every read
         // instead of being stored, so it always matches them.
         List<ComplianceControl> controls =
                 controlRepository.findByOrganizationIdOrderByCategoryAscNumberAsc(organizationId);
         ComplianceScoreCalculation calculation = complianceScoreCalculateService.calculate(controls);
 
+        // 3. Map the response
         return complianceScoreMapper.toResponse(row.get(), calculation, countScorableControls(controls));
     }
 
+    /**
+     * Purpose:
+     * Returns the organization's score per business day for the trend chart.
+     *
+     * Bigger picture:
+     * A request without a window length gets {@link ComplianceScoreConstant#DEFAULT_TREND_DAYS};
+     * the points come from {@link ComplianceScoreTrendService#buildTrend} and are mapped by
+     * {@link ComplianceScoreMapper#toTrendPointResponses}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-25
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param query          the trend window; a missing length means the default
+     * @return the trend points, oldest first; empty when never scored
+     */
     @Override
     public List<ComplianceScoreTrendPointResponse> getTrend(UUID organizationId, ComplianceScoreTrendQueryRequest query) {
+        // A missing window length falls back to the default, so the chart always has a range to draw.
         int days = query.getDays() != null ? query.getDays() : ComplianceScoreConstant.DEFAULT_TREND_DAYS;
         return complianceScoreMapper.toTrendPointResponses(complianceScoreTrendService.buildTrend(organizationId, days));
     }
 
     /**
+     * Purpose:
      * Counts the controls whose outcome takes part in the score.
+     *
+     * Bigger picture:
+     * The Compliance Score page shows how many controls the score is based on, so an
+     * admin can tell a score over three controls from one over eighty. A control counts
+     * when {@link com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome#scoreFactor}
+     * gives it a factor.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-25
+     * @updated 2026-12-06
+     * @param controls the organization's controls
+     * @return the number of scorable controls
      */
     private static int countScorableControls(List<ComplianceControl> controls) {
         int scorable = 0;
+        // Walk every control to count those the score formula takes into account.
         for (ComplianceControl control : controls) {
+            // Only an outcome with a factor counts; no license and not applicable are left out of the score.
             if (control.getOutcome().scoreFactor().isPresent()) {
                 scorable++;
             }

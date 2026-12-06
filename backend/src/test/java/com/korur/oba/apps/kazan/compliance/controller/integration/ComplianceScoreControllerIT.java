@@ -55,6 +55,46 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
                 .formatted(name, weight, category == null ? "null" : "\"" + category + "\"");
     }
 
+    /**
+     * Purpose:
+     * Builds the body of a control edit based on the given version.
+     *
+     * Bigger picture:
+     * Every edit names the version it read, or it is refused.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param name the new name
+     * @param weight the new weight
+     * @param category the new category, or null
+     * @param version the version the edit is based on
+     * @return the request body
+     */
+    private static String updateBody(String name, int weight, String category, long version) {
+        String body = body(name, weight, category);
+        return body.substring(0, body.length() - 1) + ",\"version\":" + version + "}";
+    }
+
+    /**
+     * Purpose:
+     * Reads the stored version of a control.
+     *
+     * Bigger picture:
+     * A write must name the version stored now, so each test reads it right before the write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param controlId the control
+     * @return its stored version
+     */
+    private long versionOf(String controlId) {
+        return count("SELECT version FROM kazan.compliance_controls WHERE id = ?::uuid", controlId);
+    }
+
     private String createControl(Tenant tenant, User caller, String name, int weight, String category) throws Exception {
         MvcResult result = mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(caller), body(name, weight, category)))
                 .andExpect(status().isCreated()).andReturn();
@@ -62,7 +102,8 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
     }
 
     private MockHttpServletRequestBuilder setOutcome(Tenant tenant, User caller, String controlId, String outcome) {
-        return in(tenant, put(CONTROLS + "/" + controlId + "/outcome"), jwtOf(caller), "{\"outcome\":\"" + outcome + "\"}");
+        return in(tenant, put(CONTROLS + "/" + controlId + "/outcome"), jwtOf(caller),
+                "{\"outcome\":\"" + outcome + "\",\"version\":" + versionOf(controlId) + "}");
     }
 
     private ComplianceScoreCalculation formulaOverCommittedControls(Tenant tenant) {
@@ -113,7 +154,7 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.data.scoreLevel").value("LOW"))
                 .andExpect(jsonPath("$.data.breakdownByCategory.DEVICES").value(63));
 
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + first), jwtOf(admin), body("first", 30, "DEVICES")))
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + first), jwtOf(admin), updateBody("first", 30, "DEVICES", versionOf(first))))
                 .andExpect(status().isOk());
         // (30 + 15) of 60 is 75.
         mockMvc.perform(in(tenant, get(SCORE), jwtOf(admin), null))
@@ -139,14 +180,97 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
         mockMvc.perform(setOutcome(tenant, admin, id, "PASS")).andExpect(status().isOk());
         long before = snapshotCount(tenant);
 
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(admin), body("renamed", 10, "DEVICES")))
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(admin), updateBody("renamed", 10, "DEVICES", versionOf(id))))
                 .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id + "/status"), jwtOf(admin), "{\"status\":\"IN_PROGRESS\"}"))
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id + "/status"), jwtOf(admin),
+                        "{\"status\":\"IN_PROGRESS\",\"version\":" + versionOf(id) + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("IN_PROGRESS"));
         mockMvc.perform(setOutcome(tenant, admin, id, "PASS")).andExpect(status().isOk());
 
         assertEquals(before, snapshotCount(tenant));
+    }
+
+    /**
+     * Purpose:
+     * Checks that an edit based on an older version answers 409 KAZ_STA_031 with the stored
+     * version and changes nothing, and that an edit based on the stored version answers 200
+     * with the version one higher.
+     *
+     * Bigger picture:
+     * Two admins who opened the same control must not overwrite each other unseen; the client
+     * sends back the version of its last read and shows a reload hint on 409.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @Test
+    void updateControl_staleVersionIs409WithTheStoredVersion_currentVersionIs200AndBumpsIt() throws Exception {
+        Tenant tenant = newTenant();
+        User admin = tenant.admin().getUser();
+        MvcResult created = mockMvc.perform(in(tenant, post(CONTROLS), jwtOf(admin), body("first", 10, "DEVICES")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.version").value(0))
+                .andReturn();
+        String id = read(created, "$.data.id");
+
+        // 1. The other admin saves first, based on version 0
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(admin), updateBody("second", 10, "DEVICES", 0)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(1));
+
+        // 2. A save still based on version 0 is refused with the stored version
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(admin), updateBody("stale", 40, "DEVICES", 0)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_031"))
+                .andExpect(jsonPath("$.error.errorValues.version").value(1));
+        assertEquals(1, count("SELECT count(*) FROM kazan.compliance_controls WHERE id = ?::uuid AND name = 'second' "
+                + "AND weight = 10", id));
+
+        // 3. A save based on the stored version passes and bumps it
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(admin), updateBody("third", 10, "DEVICES", 1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("third"))
+                .andExpect(jsonPath("$.data.version").value(2));
+        assertEquals(2, versionOf(id));
+    }
+
+    /**
+     * Purpose:
+     * Checks that the outcome and status writes require a version and refuse a stale one.
+     *
+     * Bigger picture:
+     * Every client write of a control is checked, not only the full edit.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @Test
+    void outcomeAndStatus_withoutVersionAre422_withStaleVersionAre409() throws Exception {
+        Tenant tenant = newTenant();
+        User admin = tenant.admin().getUser();
+        String id = createControl(tenant, admin, "control", 10, "DEVICES");
+        mockMvc.perform(setOutcome(tenant, admin, id, "PASS")).andExpect(status().isOk());
+
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id + "/outcome"), jwtOf(admin), "{\"outcome\":\"FAIL\"}"))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id + "/outcome"), jwtOf(admin),
+                        "{\"outcome\":\"FAIL\",\"version\":0}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_031"))
+                .andExpect(jsonPath("$.error.errorValues.version").value(1));
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + id + "/status"), jwtOf(admin),
+                        "{\"status\":\"IN_PROGRESS\",\"version\":0}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_031"));
+        assertEquals(1, count("SELECT count(*) FROM kazan.compliance_controls WHERE id = ?::uuid AND outcome = 'PASS' "
+                + "AND status = 'DONE'", id));
     }
 
     @Test
@@ -184,10 +308,11 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
         String idOfA = createControl(tenantA, tenantA.admin().getUser(), "private", 10, "DEVICES");
         User adminB = tenantB.admin().getUser();
 
-        mockMvc.perform(in(tenantB, put(CONTROLS + "/" + idOfA), jwtOf(adminB), body("x", 10, null)))
+        mockMvc.perform(in(tenantB, put(CONTROLS + "/" + idOfA), jwtOf(adminB), updateBody("x", 10, null, 0)))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAZ_NOT_020"));
         mockMvc.perform(setOutcome(tenantB, adminB, idOfA, "PASS")).andExpect(status().isNotFound());
-        mockMvc.perform(in(tenantB, put(CONTROLS + "/" + idOfA + "/status"), jwtOf(adminB), "{\"status\":\"DONE\"}"))
+        mockMvc.perform(in(tenantB, put(CONTROLS + "/" + idOfA + "/status"), jwtOf(adminB),
+                        "{\"status\":\"DONE\",\"version\":0}"))
                 .andExpect(status().isNotFound());
         mockMvc.perform(in(tenantB, delete(CONTROLS + "/" + idOfA), jwtOf(adminB), null))
                 .andExpect(status().isNotFound());

@@ -32,9 +32,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlCategory;
@@ -90,9 +91,33 @@ class ComplianceControlServiceImplUnitTest {
         lenient().when(settingQueryService.getControlKeyPrefix(organizationId)).thenReturn("KCTL");
     }
 
-    private static ComplianceControlRequest request(String name, int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome,
-                                        ComplianceControlStatus status) {
-        return new ComplianceControlRequest(name, "description", "expected", weight, category, outcome, status);
+    private static ComplianceControlCreateRequest request(String name, int weight, ComplianceControlCategory category,
+                                                          ComplianceControlOutcome outcome, ComplianceControlStatus status) {
+        return new ComplianceControlCreateRequest(name, "description", "expected", weight, category, outcome, status);
+    }
+
+    /**
+     * Purpose:
+     * Builds an update request based on version 0, the version of every stored control of these tests.
+     *
+     * Bigger picture:
+     * Every edit names the version it read, so the update cases send the stored one and pass
+     * {@link ComplianceControlValidator#ensureVersion}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param name the new name
+     * @param weight the new weight
+     * @param category the new category, or null
+     * @param outcome the new outcome, or null to keep it
+     * @param status the new status, or null
+     * @return the update request
+     */
+    private static ComplianceControlUpdateRequest update(String name, int weight, ComplianceControlCategory category,
+                                                         ComplianceControlOutcome outcome, ComplianceControlStatus status) {
+        return new ComplianceControlUpdateRequest(name, "description", "expected", weight, category, outcome, status, 0L);
     }
 
     private ComplianceControl stored(int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome, ComplianceControlStatus status) {
@@ -204,7 +229,7 @@ class ComplianceControlServiceImplUnitTest {
             when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
-                    request("n", 5, null, null, null)))
+                    update("n", 5, null, null, null)))
                     .isInstanceOfSatisfying(NotFoundException.class, exception -> assertThat(exception.getErrorCode())
                             .isEqualTo(ExceptionDomainKazanError.NOT_CONTROL_FOUND.getCode()));
 
@@ -216,7 +241,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
 
             ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
-                    request("renamed", 5, ComplianceControlCategory.DEVICES, null, null));
+                    update("renamed", 5, ComplianceControlCategory.DEVICES, null, null));
 
             assertThat(response.name()).isEqualTo("renamed");
             assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.PASS);
@@ -230,7 +255,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
 
             ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
-                    request("name", 5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.IN_PROGRESS));
+                    update("name", 5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.IN_PROGRESS));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
@@ -240,7 +265,7 @@ class ComplianceControlServiceImplUnitTest {
         void weightChange_recalculatesAsUpdated() {
             givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE));
 
-            service.updateControl(user, organizationId, controlId, request("name", 9, ComplianceControlCategory.DEVICES, null, null));
+            service.updateControl(user, organizationId, controlId, update("name", 9, ComplianceControlCategory.DEVICES, null, null));
 
             verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_UPDATED, userId);
         }
@@ -249,7 +274,7 @@ class ComplianceControlServiceImplUnitTest {
         void categoryChange_recalculatesAsUpdated() {
             givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE));
 
-            service.updateControl(user, organizationId, controlId, request("name", 5, null, null, null));
+            service.updateControl(user, organizationId, controlId, update("name", 5, null, null, null));
 
             verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_UPDATED, userId);
         }
@@ -259,7 +284,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
 
             ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
-                    request("name", 5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.FAIL, null));
+                    update("name", 5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.FAIL, null));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
             verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_OUTCOME_CHANGED, userId);
@@ -270,7 +295,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
 
             service.updateControl(user, organizationId, controlId,
-                    request("name", 8, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.PASS, null));
+                    update("name", 8, ComplianceControlCategory.DEVICES, ComplianceControlOutcome.PASS, null));
 
             verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_UPDATED, userId);
             verify(complianceScoreService, org.mockito.Mockito.times(1)).recalculate(any(), any(), any());
@@ -281,7 +306,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED));
 
             ComplianceControlResponse response = service.updateControl(user, organizationId, controlId,
-                    request("name", 5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
+                    update("name", 5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
             verify(complianceScoreService).recalculate(organizationId, ComplianceScoreSnapshotEventType.CONTROL_OUTCOME_CHANGED, userId);
@@ -293,9 +318,40 @@ class ComplianceControlServiceImplUnitTest {
             when(controlRepository.existsByOrganizationIdAndNameAndIdNot(organizationId, "taken", controlId)).thenReturn(true);
 
             assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
-                    request("taken", 5, null, null, null))).isInstanceOf(ConflictException.class);
+                    update("taken", 5, null, null, null))).isInstanceOf(ConflictException.class);
 
             verify(controlRepository, never()).saveAndFlush(any());
+        }
+
+        /**
+         * Purpose:
+         * Checks that an edit based on another version than the stored one is refused with
+         * KAZ_STA_031 and the stored version, and nothing is written or recalculated.
+         *
+         * Bigger picture:
+         * An admin who loaded the control before someone else saved it must not overwrite that change unseen.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void staleVersion_throwsConflictWithTheStoredVersionAndWritesNothing() {
+            ComplianceControl control = stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED);
+            control.setVersion(4L);
+            givenStored(control);
+
+            assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
+                    new ComplianceControlUpdateRequest("n", "d", "e", 9, null, null, null, 3L)))
+                    .isInstanceOfSatisfying(ConflictException.class, exception -> {
+                        assertThat(exception.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_CONTROL_VERSION_OUTDATED.getCode());
+                        assertThat(exception.getErrorValues()).containsEntry("version", 4L);
+                    });
+
+            verify(controlRepository, never()).saveAndFlush(any());
+            verify(complianceScoreService, never()).recalculate(any(), any(), any());
         }
     }
 
@@ -310,7 +366,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, current, ComplianceControlStatus.IN_PROGRESS));
 
             ComplianceControlResponse response = service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(outcome));
+                    new ComplianceControlOutcomeRequest(outcome, 0L));
 
             assertThat(response.outcome()).isEqualTo(outcome);
             assertThat(response.status()).isEqualTo(expected);
@@ -322,7 +378,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.IN_PROGRESS));
 
             ComplianceControlResponse response = service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS));
+                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS, 0L));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.DONE);
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
@@ -333,7 +389,34 @@ class ComplianceControlServiceImplUnitTest {
             when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.setControlOutcome(user, organizationId, controlId,
-                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS))).isInstanceOf(NotFoundException.class);
+                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS, 0L))).isInstanceOf(NotFoundException.class);
+        }
+
+        /**
+         * Purpose:
+         * Checks that an outcome based on another version than the stored one is refused and nothing is written.
+         *
+         * Bigger picture:
+         * The outcome feeds the score, so a stale one must not replace a newer recorded result.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void staleVersion_throwsConflictAndWritesNothing() {
+            ComplianceControl control = stored(5, null, ComplianceControlOutcome.FAIL, ComplianceControlStatus.DONE);
+            control.setVersion(2L);
+            givenStored(control);
+
+            assertThatThrownBy(() -> service.setControlOutcome(user, organizationId, controlId,
+                    new ComplianceControlOutcomeRequest(ComplianceControlOutcome.PASS, 1L)))
+                    .isInstanceOf(ConflictException.class);
+
+            assertThat(control.getOutcome()).isEqualTo(ComplianceControlOutcome.FAIL);
+            verify(controlRepository, never()).saveAndFlush(any());
+            verify(complianceScoreService, never()).recalculate(any(), any(), any());
         }
     }
 
@@ -345,7 +428,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE));
 
             ComplianceControlResponse response = service.setControlStatus(organizationId, controlId,
-                    new ComplianceControlStatusRequest(ComplianceControlStatus.IN_PROGRESS));
+                    new ComplianceControlStatusRequest(ComplianceControlStatus.IN_PROGRESS, 0L));
 
             assertThat(response.status()).isEqualTo(ComplianceControlStatus.IN_PROGRESS);
             assertThat(response.outcome()).isEqualTo(ComplianceControlOutcome.PASS);
@@ -358,7 +441,33 @@ class ComplianceControlServiceImplUnitTest {
             when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.setControlStatus(organizationId, controlId,
-                    new ComplianceControlStatusRequest(ComplianceControlStatus.DONE))).isInstanceOf(NotFoundException.class);
+                    new ComplianceControlStatusRequest(ComplianceControlStatus.DONE, 0L))).isInstanceOf(NotFoundException.class);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a status based on another version than the stored one is refused and nothing is written.
+         *
+         * Bigger picture:
+         * A status change also overwrites the row, so it must not undo a newer change either.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void staleVersion_throwsConflictAndWritesNothing() {
+            ComplianceControl control = stored(5, null, ComplianceControlOutcome.PASS, ComplianceControlStatus.DONE);
+            control.setVersion(7L);
+            givenStored(control);
+
+            assertThatThrownBy(() -> service.setControlStatus(organizationId, controlId,
+                    new ComplianceControlStatusRequest(ComplianceControlStatus.IN_PROGRESS, 8L)))
+                    .isInstanceOf(ConflictException.class);
+
+            assertThat(control.getStatus()).isEqualTo(ComplianceControlStatus.DONE);
+            verify(controlRepository, never()).saveAndFlush(any());
         }
     }
 

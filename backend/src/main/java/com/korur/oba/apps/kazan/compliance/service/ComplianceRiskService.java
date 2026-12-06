@@ -8,7 +8,8 @@ package com.korur.oba.apps.kazan.compliance.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -18,9 +19,9 @@ import com.korur.oba.shrine.identity.entity.User;
  * access interceptor before these methods run.
  *
  * Bigger picture:
- * Called by ComplianceRiskController. The risk register records the risk assessment of ISO/IEC 27001
- * 6.1.2 and the treatment of 6.1.3; links beyond the assets go through {@link ComplianceRiskLinkService}, and
- * answers through {@link ComplianceRiskQueryService}.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController}. The risk register
+ * records the risk assessment of ISO/IEC 27001 6.1.2 and the treatment of 6.1.3; links beyond the assets go
+ * through {@link ComplianceRiskLinkService}, and answers through {@link ComplianceRiskQueryService}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -50,16 +51,19 @@ public interface ComplianceRiskService {
      * @param request the fields and assets of the risk
      * @return the created risk
      */
-    ComplianceRiskResponse createRisk(User user, UUID organizationId, ComplianceRiskRequest request);
+    ComplianceRiskResponse createRisk(User user, UUID organizationId, ComplianceRiskCreateRequest request);
 
     /**
      * Purpose:
-     * Replaces the fields and the assets of a risk of the organization, with the same rules as a create.
-     * Number and key never change; the approval is not reset by a change of the assessment.
+     * Replaces the fields of a risk of the organization, with the same rules as a create. The links stay
+     * as they are; number and key never change; the approval is not reset by a change of the assessment.
      *
      * Bigger picture:
      * Number and key identify the risk in audit records, so an edit keeps them; the approval stays until
-     * the owner records a new one.
+     * the owner records a new one. The assets change only through
+     * {@link ComplianceRiskLinkService#setRiskAssets}, so a text edit never drops a link. The request names
+     * the version the client read, and the edit is refused with 409 and the stored version when the risk
+     * changed since, so two admins cannot overwrite each other unseen.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -68,10 +72,10 @@ public interface ComplianceRiskService {
      * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
      * @param riskId the risk
-     * @param request the new fields and assets
-     * @return the updated risk
+     * @param request the new fields and the version they are based on
+     * @return the updated risk with its new version
      */
-    ComplianceRiskResponse updateRisk(User user, UUID organizationId, UUID riskId, ComplianceRiskRequest request);
+    ComplianceRiskResponse updateRisk(User user, UUID organizationId, UUID riskId, ComplianceRiskUpdateRequest request);
 
     /**
      * Purpose:

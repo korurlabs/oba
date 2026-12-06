@@ -88,9 +88,12 @@ ALTER TABLE kazan.compliance_settings
     ADD CONSTRAINT compliance_settings_evidence_key_prefix_ck CHECK (evidence_key_prefix ~ '^[A-Z][A-Z0-9]{1,9}$'),
     ADD CONSTRAINT compliance_settings_evidence_key_counter_ck CHECK (evidence_key_counter >= 0);
 
+-- Lets evidence reference a pull request share together with its organization, so the foreign key itself
+-- keeps evidence from pointing at a share of another organization.
 ALTER TABLE kazan.pull_request_shares
     ADD CONSTRAINT pull_request_shares_id_organization_id_uk UNIQUE (id, organization_id);
 
+-- The same for backup runs: the composite key the evidence foreign key references.
 ALTER TABLE kazan.backup_runs
     ADD CONSTRAINT backup_runs_id_organization_id_uk UNIQUE (id, organization_id);
 
@@ -98,22 +101,30 @@ ALTER TABLE kazan.backup_runs
 -- 3. Create tables
 -- =====================================================
 
+-- The evidence register: one row per proof that a control works, pointing at its source or holding files.
 CREATE TABLE kazan.compliance_evidence (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL,
+    -- Sequence number per organization from evidence_key_counter; never reused, soft deleted rows included.
     number INTEGER NOT NULL,
+    -- Readable key such as KEVD-12: the prefix in force at creation plus the number.
     key VARCHAR(32) NOT NULL,
     title VARCHAR(255) NOT NULL,
     description VARCHAR(20000) NULL,
     type kazan_compliance_evidence_type_enum NOT NULL,
+    -- The source of the evidence: exactly the column of its type is set, none for FILE, whose files live in
+    -- shrine.attachments.
     pull_request_id UUID NULL,
     ticket_id UUID NULL,
     backup_run_id UUID NULL,
+    -- The day the proof was gathered, and the member who gathered it.
     collected_at DATE NOT NULL,
     collected_by_id UUID NULL,
+    -- Last day the proof counts; null when it does not expire.
     valid_until DATE NULL,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
+    -- Soft delete flag, so a key once handed out keeps pointing to the same evidence.
     deleted BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -121,6 +132,7 @@ CREATE TABLE kazan.compliance_evidence (
     CONSTRAINT compliance_evidence_organization_id_number_uk UNIQUE (organization_id, number),
     CONSTRAINT compliance_evidence_organization_id_key_uk UNIQUE (organization_id, key),
     CONSTRAINT compliance_evidence_organization_id_fk FOREIGN KEY (organization_id) REFERENCES shrine.organizations (id) ON DELETE CASCADE,
+    -- The composite foreign keys tie a pull request share or backup run to the evidence's own organization.
     CONSTRAINT compliance_evidence_pull_request_id_organization_id_fk FOREIGN KEY (pull_request_id, organization_id) REFERENCES kazan.pull_request_shares (id, organization_id) ON DELETE NO ACTION,
     CONSTRAINT compliance_evidence_ticket_id_fk FOREIGN KEY (ticket_id) REFERENCES kazan.tickets (id) ON DELETE NO ACTION,
     CONSTRAINT compliance_evidence_backup_run_id_organization_id_fk FOREIGN KEY (backup_run_id, organization_id) REFERENCES kazan.backup_runs (id, organization_id) ON DELETE NO ACTION,
@@ -129,7 +141,9 @@ CREATE TABLE kazan.compliance_evidence (
     CONSTRAINT compliance_evidence_updated_by_id_fk FOREIGN KEY (updated_by_id) REFERENCES shrine.users (id) ON DELETE SET NULL,
     CONSTRAINT compliance_evidence_number_ck CHECK (number >= 1),
     CONSTRAINT compliance_evidence_title_ck CHECK (btrim(title) <> ''),
+    -- Evidence cannot expire before it was collected.
     CONSTRAINT compliance_evidence_valid_until_ck CHECK (valid_until IS NULL OR valid_until >= collected_at),
+    -- Each type points at exactly its own source, so an auditor can follow it; a file points at none.
     CONSTRAINT compliance_evidence_type_ck CHECK (
         (type = 'PULL_REQUEST' AND pull_request_id IS NOT NULL AND ticket_id IS NULL AND backup_run_id IS NULL)
         OR (type = 'TICKET' AND ticket_id IS NOT NULL AND pull_request_id IS NULL AND backup_run_id IS NULL)
@@ -137,6 +151,7 @@ CREATE TABLE kazan.compliance_evidence (
         OR (type = 'FILE' AND pull_request_id IS NULL AND ticket_id IS NULL AND backup_run_id IS NULL))
 );
 
+-- Join table of evidence and the controls it proves; the evidence owns it.
 CREATE TABLE kazan.compliance_evidence_controls (
     evidence_id UUID NOT NULL,
     control_id UUID NOT NULL,

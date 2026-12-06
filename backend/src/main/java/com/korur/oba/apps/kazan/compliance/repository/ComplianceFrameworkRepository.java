@@ -18,7 +18,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 
 /**
  * Purpose:
- * Reads the compliance frameworks, such as ISO/IEC 27001.
+ * Reads the {@link ComplianceFramework}s, such as ISO/IEC 27001.
  *
  * Bigger picture:
  * Frameworks are global seed data, so no lookup takes an organization. The list of
@@ -40,7 +40,8 @@ public interface ComplianceFrameworkRepository
      *
      * Bigger picture:
      * Compares as the unique index on lower(key) does, so a key that the index treats
-     * as taken is also the one found here.
+     * as taken is also the one found here. Called through
+     * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator#ensureFrameworkExists}.
      *
      * @docType STANDARD
      * @author Merthan Tukus

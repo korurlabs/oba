@@ -56,7 +56,7 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_072"))
                 .andExpect(jsonPath("$.error.errorValues.assetIds[0]").value(foreignAsset));
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/assets"), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":" + idArray(foreignAsset) + "}"))
+                        "{\"assetIds\":" + idArray(foreignAsset) + ",\"version\":0}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_072"));
 
@@ -86,7 +86,7 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
         String control = createControl(tenant, "Backups");
 
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":" + idArray(foreignAsset) + "}"))
+                        "{\"assetIds\":" + idArray(foreignAsset) + ",\"version\":0}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_072"));
 
@@ -188,7 +188,7 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
                 .andExpect(jsonPath("$.data.length()").value(0));
 
         mockMvc.perform(in(tenant, put(ASSETS + "/" + asset), jwtOf(tenant.admin().getUser()),
-                assetBody("Mine", null, null))).andExpect(status().isNotFound())
+                withVersion(assetBody("Mine", null, null), 0))).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_027"));
         mockMvc.perform(in(tenant, delete(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.error.code").value("KAZ_NOT_026"));

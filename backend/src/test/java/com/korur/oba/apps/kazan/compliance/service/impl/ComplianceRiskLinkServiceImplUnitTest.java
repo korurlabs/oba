@@ -136,7 +136,8 @@ class ComplianceRiskLinkServiceImplUnitTest {
         risk.getAssets().add(ComplianceAsset.builder().id(UUID.randomUUID()).build());
         when(assetValidator.ensureAssetsExist(organizationId, List.of(kept.getId()))).thenReturn(List.of(kept));
 
-        service.setRiskAssets(user, organizationId, riskId, new ComplianceRiskAssetsRequest(List.of(kept.getId())));
+        service.setRiskAssets(user, organizationId, riskId,
+                new ComplianceRiskAssetsRequest(List.of(kept.getId()), 0L));
 
         assertThat(risk.getAssets()).containsExactly(kept);
         assertThat(risk.getUpdatedBy()).isSameAs(user);
@@ -165,7 +166,7 @@ class ComplianceRiskLinkServiceImplUnitTest {
                 .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND, Map.of()));
 
         assertThatThrownBy(() -> service.setRiskAssets(user, organizationId, riskId,
-                new ComplianceRiskAssetsRequest(List.of(foreign)))).isInstanceOf(ValidationException.class);
+                new ComplianceRiskAssetsRequest(List.of(foreign), 0L))).isInstanceOf(ValidationException.class);
 
         assertThat(risk.getAssets()).containsExactly(linked);
         verify(riskRepository, never()).saveAndFlush(any());
@@ -197,7 +198,7 @@ class ComplianceRiskLinkServiceImplUnitTest {
                 .thenReturn(List.of(newIso));
 
         service.setRiskRequirements(user, organizationId, riskId,
-                new ComplianceRiskRequirementsRequest("ISO27001:2022", List.of(newIso.getId())));
+                new ComplianceRiskRequirementsRequest("ISO27001:2022", List.of(newIso.getId()), 0L));
 
         assertThat(risk.getRequirements()).containsExactlyInAnyOrder(keptNis2, newIso);
         assertThat(risk.getUpdatedBy()).isSameAs(user);
@@ -225,7 +226,7 @@ class ComplianceRiskLinkServiceImplUnitTest {
                 .thenReturn(List.of(vulnerability));
 
         service.setRiskVulnerabilities(user, organizationId, riskId,
-                new ComplianceRiskVulnerabilitiesRequest(List.of(vulnerability.getId())));
+                new ComplianceRiskVulnerabilitiesRequest(List.of(vulnerability.getId()), 0L));
 
         assertThat(risk.getVulnerabilities()).containsExactly(vulnerability);
         assertThat(risk.getUpdatedBy()).isSameAs(user);

@@ -24,7 +24,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 
 /**
  * Purpose:
- * Carries the fields to create a risk or to replace them, together with its assets.
+ * Carries the fields of a new risk together with the assets it is a scenario on.
  *
  * Bigger picture:
  * Feeds the risk register. Key, number and score are never sent: the key comes from
@@ -33,7 +33,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * scenario on an asset, so assetIds must name at least one asset of the organization
  * (GEN_VAL_001, KAZ_VAL_072). An approved risk needs approvedOn and approvedBy, a draft
  * neither (KAZ_VAL_069); the treatment ACCEPTANCE needs an acceptance justification
- * (KAZ_VAL_070), which is kept for other treatments.
+ * (KAZ_VAL_070), which is kept for other treatments. Only the create carries assets:
+ * an edit goes through {@link ComplianceRiskUpdateRequest}, and the assets of an
+ * existing risk change only through {@link ComplianceRiskAssetsRequest}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -55,23 +57,28 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param acceptanceJustification why the risk is accepted; required when the treatment is ACCEPTANCE
  * @param assetIds the IDs of the assets the risk is about; at least one, duplicates collapse
  */
-@Schema(description = "Risk request")
-public record ComplianceRiskRequest(
+@Schema(description = "Risk create request")
+public record ComplianceRiskCreateRequest(
 
+
+        // Short name of the scenario; stored stripped.
         @Schema(description = "Title", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "No single source of truth for critical infrastructure")
         @NotBlank(message = ComplianceRiskConstant.TITLE_REQUIRED_MESSAGE)
         @Size(max = ComplianceRiskConstant.TITLE_MAX_LENGTH, message = ComplianceRiskConstant.TITLE_SIZE_MESSAGE)
         String title,
 
+        // Free text such as "Access control"; a blank one is stored as null.
         @Schema(description = "Category, free text", nullable = true, example = "Configuration management")
         @Size(max = ComplianceRiskConstant.CATEGORY_MAX_LENGTH, message = ComplianceRiskConstant.CATEGORY_SIZE_MESSAGE)
         String category,
 
+        // Summary, scenario and findings in Markdown; a blank one is stored as null.
         @Schema(description = "Description, Markdown", nullable = true)
         @Size(max = ComplianceRiskConstant.TEXT_MAX_LENGTH, message = ComplianceRiskConstant.DESCRIPTION_SIZE_MESSAGE)
         String description,
 
+        // A role, never a person, so the register stays valid when someone changes role.
         @Schema(description = "Owner, a role rather than a person", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "CISO")
         @NotBlank(message = ComplianceRiskConstant.OWNER_ROLE_REQUIRED_MESSAGE)
@@ -79,6 +86,7 @@ public record ComplianceRiskRequest(
                 message = ComplianceRiskConstant.OWNER_ROLE_SIZE_MESSAGE)
         String ownerRole,
 
+        // From 1 to 5, before the own controls; boxed so a missing value is refused, not read as 0.
         @Schema(description = "Likelihood, 1 to 5, before the organization's own controls",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "4")
         @NotNull(message = ComplianceRiskConstant.LIKELIHOOD_REQUIRED_MESSAGE)
@@ -86,6 +94,7 @@ public record ComplianceRiskRequest(
         @Max(value = ComplianceRiskConstant.MAX_RATING, message = ComplianceRiskConstant.LIKELIHOOD_RANGE_MESSAGE)
         Integer likelihood,
 
+        // From 1 to 5, before the own controls; boxed for the same reason.
         @Schema(description = "Impact, 1 to 5, before the organization's own controls",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "4")
         @NotNull(message = ComplianceRiskConstant.IMPACT_REQUIRED_MESSAGE)
@@ -93,41 +102,50 @@ public record ComplianceRiskRequest(
         @Max(value = ComplianceRiskConstant.MAX_RATING, message = ComplianceRiskConstant.IMPACT_RANGE_MESSAGE)
         Integer impact,
 
+        // How the organization answers the risk.
         @Schema(description = "Treatment option", requiredMode = Schema.RequiredMode.REQUIRED, example = "REDUCTION")
         @NotNull(message = ComplianceRiskConstant.TREATMENT_REQUIRED_MESSAGE)
         ComplianceRiskTreatment treatment,
 
+        // What is done and by whom, in Markdown; a blank one is stored as null.
         @Schema(description = "Treatment plan, Markdown, with the treatment actions", nullable = true)
         @Size(max = ComplianceRiskConstant.TEXT_MAX_LENGTH,
                 message = ComplianceRiskConstant.TREATMENT_PLAN_SIZE_MESSAGE)
         String treatmentPlan,
 
+        // Level left after treatment; null until assessed.
         @Schema(description = "Residual level after treatment; null until assessed", nullable = true, example = "LOW")
         ComplianceRiskLevel residualLevel,
 
+        // Where the treatment stands.
         @Schema(description = "Status", requiredMode = Schema.RequiredMode.REQUIRED, example = "IN_TREATMENT")
         @NotNull(message = ComplianceRiskConstant.STATUS_REQUIRED_MESSAGE)
         ComplianceRiskStatus status,
 
+        // Draft or approved by the risk owners.
         @Schema(description = "Approval", requiredMode = Schema.RequiredMode.REQUIRED, example = "APPROVED")
         @NotNull(message = ComplianceRiskConstant.APPROVAL_REQUIRED_MESSAGE)
         ComplianceRiskApproval approval,
 
+        // Approval date; required when APPROVED, refused when DRAFT.
         @Schema(description = "Approval date, not in the future; required when APPROVED, refused when DRAFT",
                 nullable = true, example = "2026-11-18")
         LocalDate approvedOn,
 
+        // Approvers with their roles; required when APPROVED, refused when DRAFT.
         @Schema(description = "Approvers with their roles; required when APPROVED, refused when DRAFT",
                 nullable = true, example = "Ada Lovelace (CISO) and Grace Hopper (CEO)")
         @Size(max = ComplianceRiskConstant.APPROVED_BY_MAX_LENGTH,
                 message = ComplianceRiskConstant.APPROVED_BY_SIZE_MESSAGE)
         String approvedBy,
 
+        // Why the risk is accepted; required for ACCEPTANCE, kept for the other treatments.
         @Schema(description = "Acceptance justification; required when the treatment is ACCEPTANCE", nullable = true)
         @Size(max = ComplianceRiskConstant.ACCEPTANCE_JUSTIFICATION_MAX_LENGTH,
                 message = ComplianceRiskConstant.ACCEPTANCE_JUSTIFICATION_SIZE_MESSAGE)
         String acceptanceJustification,
 
+        // Assets the risk is a scenario on; at least one, since a risk without an asset has nothing to assess.
         @Schema(description = "IDs of the assets the risk is a scenario on; at least one, duplicates collapse",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "[\"3f6c1d2e-8a4b-4c5d-9e0f-1a2b3c4d5e6f\"]")
         @NotNull(message = ComplianceRiskConstant.ASSET_IDS_REQUIRED_MESSAGE)

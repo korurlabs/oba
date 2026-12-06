@@ -15,7 +15,8 @@ import java.util.UUID;
 import static com.korur.oba.apps.kazan.compliance.constant.service.ComplianceAssetServiceLogConstant.*;
 
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
@@ -112,7 +113,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      */
     @Override
     @Transactional
-    public ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetRequest request) {
+    public ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetCreateRequest request) {
         // 1. Resolve the status and validate the retirement
         ComplianceAssetStatus status = request.status();
         if (status == null) {
@@ -159,13 +160,13 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @param user           the admin who saves
      * @param organizationId the organization of the request
      * @param assetId        the asset
-     * @param request        the new asset fields
+     * @param request        the new fields and the version they are based on
      * @return the updated asset
      */
     @Override
     @Transactional
     public ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId,
-                                               ComplianceAssetRequest request) {
+                                               ComplianceAssetUpdateRequest request) {
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
 
         // A missing status keeps the current one.

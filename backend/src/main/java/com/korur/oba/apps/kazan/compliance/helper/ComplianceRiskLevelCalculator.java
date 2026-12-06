@@ -44,7 +44,10 @@ public class ComplianceRiskLevelCalculator {
      * @throws IllegalArgumentException if the score is outside 1 to 25
      */
     public ComplianceRiskLevel levelOf(int score) {
+        // Goal: every risk shows the level its score falls in, the same on every screen.
+        // The levels are walked from low to high; their ranges do not overlap, so the first match is the only one.
         for (ComplianceRiskLevel level : ComplianceRiskLevel.values()) {
+            // The score lies inside this level's range, so this is the risk's level and the walk stops.
             if (score >= level.getMinScore() && score <= level.getMaxScore()) {
                 return level;
             }

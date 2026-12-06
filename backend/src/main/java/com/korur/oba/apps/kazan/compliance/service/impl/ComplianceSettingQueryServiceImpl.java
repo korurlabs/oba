@@ -20,11 +20,12 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService
 
 /**
  * Purpose:
- * Implements {@link ComplianceSettingQueryService}: the reads of an organization's compliance settings.
+ * Implements {@link ComplianceSettingQueryService}: the reads of an organization's compliance settings, the key
+ * prefixes of new controls, risks, assets and evidence.
  *
  * Bigger picture:
  * All methods run within a read-only transaction, or join the caller's. An organization without a settings row reads as
- * an unsaved row, so the default prefixes live in one place, the entity's defaults.
+ * an unsaved row, so the default prefixes live in one place, the defaults of {@link ComplianceSetting}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -47,7 +48,8 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
      * Returns the compliance settings of the organization.
      *
      * Bigger picture:
-     * Feeds the compliance settings screen, which shows the prefixes in force before any were saved.
+     * Feeds the compliance settings screen and the CLI, which show the prefixes in force before any were saved. The
+     * row, or its defaults, comes from {@link #findOrDefault} and is mapped by {@link ComplianceSettingMapper#toResponse}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -66,7 +68,8 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
      * Returns the key prefix in force for new controls of the organization.
      *
      * Bigger picture:
-     * Read by the control create, which joins the prefix and the next number into the key inside the same transaction.
+     * Read by {@link com.korur.oba.apps.kazan.compliance.service.ComplianceControlService#createControl} after it took
+     * the control number, inside the same transaction, so a prefix change that committed first is used.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -154,6 +157,7 @@ public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQuery
      */
     private ComplianceSetting findOrDefault(UUID organizationId) {
         Optional<ComplianceSetting> setting = settingRepository.findById(organizationId);
+        // The organization saved its settings once, so its own prefix is used.
         if (setting.isPresent()) {
             return setting.get();
         }

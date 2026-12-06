@@ -117,16 +117,38 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param frameworkKey the framework whose links are replaced
+     * @param version the control version the replace is based on
      * @param requirementIds the requirement ids to link, duplicates allowed
      * @return the request body
      */
-    private static String linksBody(String frameworkKey, String... requirementIds) {
+    private static String linksBody(String frameworkKey, long version, String... requirementIds) {
         List<String> quoted = new ArrayList<>();
+        // Goal: build the JSON id list of the request. We quote every requirement id as a JSON string.
         for (String id : requirementIds) {
             quoted.add("\"" + id + "\"");
         }
         String ids = String.join(",", quoted);
-        return "{\"frameworkKey\":\"%s\",\"requirementIds\":[%s]}".formatted(frameworkKey, ids);
+        return "{\"frameworkKey\":\"%s\",\"requirementIds\":[%s],\"version\":%d}".formatted(frameworkKey, ids,
+                version);
+    }
+
+    /**
+     * Purpose:
+     * Reads the stored version of a control.
+     *
+     * Bigger picture:
+     * A link replace must name the version stored now, and every replace that changes a
+     * link bumps it, so each test reads it right before the request.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param controlId the control
+     * @return its stored version
+     */
+    private long versionOf(String controlId) {
+        return count("SELECT version FROM kazan.compliance_controls WHERE id = ?::uuid", controlId);
     }
 
     /**
@@ -722,7 +744,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
 
         // 1. Link the passing control twice to A.8.13 and once to A.5.1
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + passing + "/requirements"), jwtOf(tenant.admin().getUser()),
-                        linksBody(ISO, backup, backup, policies)))
+                        linksBody(ISO, versionOf(passing), backup, backup, policies)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].code").value("A.5.1"))
@@ -738,7 +760,8 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         assertThat(JsonPath.<String>read(json, "$.data[0].controls[0].name")).isEqualTo("Backups");
 
         // 3. Link the failing control and check that status and readiness drop
-        assertThat(link(tenant, failing, linksBody(ISO, backup)).getResponse().getStatus()).isEqualTo(200);
+        assertThat(link(tenant, failing, linksBody(ISO, versionOf(failing), backup)).getResponse().getStatus())
+                .isEqualTo(200);
 
         json = listJson(tenant, "?frameworkKey=" + ISO + "&search=A.8.13");
         assertThat(JsonPath.<String>read(json, "$.data[0].status")).isEqualTo("NOT_IMPLEMENTED");
@@ -770,12 +793,14 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         String control = createControl(tenant, "Backups", "PASS");
         String backup = requirementId("A.8.13");
 
-        assertThat(link(tenant, control, linksBody(ISO, backup)).getResponse().getStatus()).isEqualTo(200);
-        assertThat(link(tenant, control, linksBody(otherKey.toLowerCase(), otherRequirement)).getResponse().getStatus())
+        assertThat(link(tenant, control, linksBody(ISO, versionOf(control), backup)).getResponse().getStatus())
+                .isEqualTo(200);
+        assertThat(link(tenant, control, linksBody(otherKey.toLowerCase(), versionOf(control), otherRequirement))
+                .getResponse().getStatus())
                 .isEqualTo(200);
         assertThat(linkCount(control)).isEqualTo(2);
 
-        MvcResult cleared = link(tenant, control, linksBody(ISO));
+        MvcResult cleared = link(tenant, control, linksBody(ISO, versionOf(control)));
 
         assertThat(cleared.getResponse().getStatus()).isEqualTo(200);
         assertThat(JsonPath.<List<Object>>read(cleared.getResponse().getContentAsString(), "$.data")).isEmpty();
@@ -803,17 +828,63 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         String control = createControl(tenant, "Backups", "PASS");
         String backup = requirementId("A.8.13");
         String logging = requirementId("A.8.15");
-        link(tenant, control, linksBody(ISO, backup));
+        link(tenant, control, linksBody(ISO, versionOf(control), backup));
 
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/requirements"), jwtOf(tenant.owner().getUser()),
-                linksBody(ISO, backup, logging))).andExpect(status().isOk());
+                linksBody(ISO, versionOf(control), backup, logging))).andExpect(status().isOk());
         assertThat(linkCount(control)).isEqualTo(2);
 
-        link(tenant, control, linksBody(ISO, logging));
+        link(tenant, control, linksBody(ISO, versionOf(control), logging));
 
         assertThat(linkCount(control)).isEqualTo(1);
         assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
                 + "AND requirement_id = ?::uuid", control, logging)).isEqualTo(1);
+    }
+
+    /**
+     * Purpose:
+     * Checks that a link replace based on an older version answers 409 KAZ_STA_031 with the
+     * stored version and changes no link, and that a replace based on the stored version
+     * answers 200 and bumps the control's version by one, which the control list then shows.
+     *
+     * Bigger picture:
+     * Two admins who opened the same control must not silently replace each other's links;
+     * the links belong to the control, so changing them counts as a change of the control.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception when the request cannot be performed or its body read
+     */
+    @Test
+    void setControlRequirements_staleVersionIs409WithTheStoredVersion_currentVersionIs200AndBumpsIt() throws Exception {
+        Tenant tenant = newTenant();
+        String control = createControl(tenant, "Backups", "PASS");
+        String backup = requirementId("A.8.13");
+        String logging = requirementId("A.8.15");
+
+        // 1. The other admin links A.8.13 first, based on version 0
+        assertThat(link(tenant, control, linksBody(ISO, 0, backup)).getResponse().getStatus()).isEqualTo(200);
+        assertThat(versionOf(control)).isEqualTo(1);
+
+        // 2. A replace still based on version 0 is refused with the stored version and changes nothing
+        MvcResult stale = link(tenant, control, linksBody(ISO, 0, logging));
+        assertThat(stale.getResponse().getStatus()).isEqualTo(409);
+        assertThat(JsonPath.<String>read(stale.getResponse().getContentAsString(), "$.error.code"))
+                .isEqualTo("KAZ_STA_031");
+        assertThat(JsonPath.<Integer>read(stale.getResponse().getContentAsString(), "$.error.errorValues.version"))
+                .isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
+                + "AND requirement_id = ?::uuid", control, backup)).isEqualTo(1);
+        assertThat(linkCount(control)).isEqualTo(1);
+
+        // 3. A replace based on the stored version passes and bumps it
+        assertThat(link(tenant, control, linksBody(ISO, 1, logging)).getResponse().getStatus()).isEqualTo(200);
+        assertThat(versionOf(control)).isEqualTo(2);
+        mockMvc.perform(in(tenant, get(CONTROLS), jwtOf(tenant.member().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].version").value(2));
     }
 
     /**
@@ -840,10 +911,12 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         String backup = requirementId("A.8.13");
         String unknownId = UUID.randomUUID().toString();
 
-        MvcResult wrongFramework = link(tenant, control, linksBody(ISO, backup, otherRequirement, unknownId));
-        MvcResult unknownFramework = link(tenant, control, linksBody("NIS2", backup));
-        MvcResult foreign = link(tenant, foreignControl, linksBody(ISO, backup));
-        MvcResult missingIds = link(tenant, control, "{\"frameworkKey\":\"" + ISO + "\"}");
+        MvcResult wrongFramework = link(tenant, control, linksBody(ISO, versionOf(control), backup, otherRequirement,
+                unknownId));
+        MvcResult unknownFramework = link(tenant, control, linksBody("NIS2", versionOf(control), backup));
+        MvcResult foreign = link(tenant, foreignControl, linksBody(ISO, versionOf(foreignControl), backup));
+        MvcResult missingIds = link(tenant, control, "{\"frameworkKey\":\"" + ISO + "\",\"version\":"
+                + versionOf(control) + "}");
 
         assertThat(wrongFramework.getResponse().getStatus()).isEqualTo(422);
         assertThat(read(wrongFramework, "$.error.code")).isEqualTo("KAZ_VAL_068");
@@ -875,7 +948,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
     void deleteControl_removesItsLinks() throws Exception {
         Tenant tenant = newTenant();
         String control = createControl(tenant, "Backups", "PASS");
-        link(tenant, control, linksBody(ISO, requirementId("A.8.13")));
+        link(tenant, control, linksBody(ISO, versionOf(control), requirementId("A.8.13")));
         assertThat(linkCount(control)).isEqualTo(1);
 
         mockMvc.perform(in(tenant, delete(CONTROLS + "/" + control), jwtOf(tenant.admin().getUser()), null))
@@ -902,7 +975,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         Tenant tenant = newTenant();
         String control = createControl(tenant, "Backups", "PASS");
         String backup = requirementId("A.8.13");
-        link(tenant, control, linksBody(ISO, backup));
+        link(tenant, control, linksBody(ISO, versionOf(control), backup));
 
         assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO kazan.compliance_control_requirements "
                         + "(control_id, requirement_id) VALUES (?::uuid, ?::uuid)", control, backup))
@@ -928,7 +1001,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         Tenant a = newTenant();
         Tenant b = newTenant();
         String theirs = createControl(b, "Theirs", "PASS");
-        link(b, theirs, linksBody(ISO, requirementId("A.8.13")));
+        link(b, theirs, linksBody(ISO, versionOf(theirs), requirementId("A.8.13")));
 
         String json = listJson(a, "?frameworkKey=" + ISO + "&search=A.8.13");
 

@@ -154,10 +154,10 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
         Tenant tenant = newTenant();
         String id = createAsset(tenant, "AKS");
         mockMvc.perform(in(tenant, put(ASSETS + "/" + id), jwtOf(tenant.admin().getUser()),
-                assetBody("AKS", "RETIRED", "Replaced"))).andExpect(status().isOk());
+                withVersion(assetBody("AKS", "RETIRED", "Replaced"), 0))).andExpect(status().isOk());
 
         mockMvc.perform(in(tenant, put(ASSETS + "/" + id), jwtOf(tenant.admin().getUser()),
-                        assetBody("AKS cluster", null, "Replaced by AKS 2")))
+                        withVersion(assetBody("AKS cluster", null, "Replaced by AKS 2"), 0)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.key").value("KAST-01"))
                 .andExpect(jsonPath("$.data.name").value("AKS cluster"))
@@ -188,7 +188,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
         createRisk(tenant, "Leak", asset);
         String control = createControl(tenant, "Backups");
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                        "{\"assetIds\":" + idArray(asset) + "}"))
+                        "{\"assetIds\":" + idArray(asset) + ",\"version\":0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].id").value(asset))
                 .andExpect(jsonPath("$.data[0].criticality").value("HIGH"));
@@ -220,10 +220,11 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
         String asset = createAsset(tenant, "AKS");
         String control = createControl(tenant, "Backups");
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                "{\"assetIds\":" + idArray(asset) + "}")).andExpect(status().isOk());
+                "{\"assetIds\":" + idArray(asset) + ",\"version\":0}")).andExpect(status().isOk());
 
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                "{\"assetIds\":[]}")).andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+                "{\"assetIds\":[],\"version\":0}")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
 
         assertThat(count("SELECT count(*) FROM kazan.compliance_control_assets WHERE control_id = ?::uuid",
                 control)).isZero();
@@ -276,7 +277,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
         String asset = createAsset(tenant, "AKS");
         String control = createControl(tenant, "Backups");
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                "{\"assetIds\":" + idArray(asset) + "}")).andExpect(status().isOk());
+                "{\"assetIds\":" + idArray(asset) + ",\"version\":0}")).andExpect(status().isOk());
 
         mockMvc.perform(in(tenant, delete(ASSETS + "/" + asset), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isOk());

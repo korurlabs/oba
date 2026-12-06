@@ -22,9 +22,11 @@ import com.korur.oba.shrine.identity.entity.User;
  * interceptor.
  *
  * Bigger picture:
- * Called by ComplianceRiskController for the three link endpoints. Kept apart from
- * ComplianceRiskService because links are replaced as whole lists, one kind at a time, while the risk
- * fields are written as one record.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController} for the three link
+ * endpoints. Kept apart from {@link ComplianceRiskService} because links are replaced as whole lists, one kind
+ * at a time, while the risk fields are written as one record. The risk owns the join rows, so a link change
+ * bumps its version: every request names the version the client read, and a write against a risk that changed
+ * since is refused with 409 and the stored version instead of overwriting the newer change.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -49,7 +51,7 @@ public interface ComplianceRiskLinkService {
      * @param user the authenticated user, recorded as the risk's last editor
      * @param organizationId the organization of the request
      * @param riskId the risk
-     * @param request the asset IDs
+     * @param request the asset IDs and the risk version they are based on
      * @return the risk with its new assets
      */
     ComplianceRiskResponse setRiskAssets(User user, UUID organizationId, UUID riskId,
@@ -73,7 +75,7 @@ public interface ComplianceRiskLinkService {
      * @param user the authenticated user, recorded as the risk's last editor
      * @param organizationId the organization of the request
      * @param riskId the risk
-     * @param request the framework key and the requirement IDs
+     * @param request the framework key, the requirement IDs and the risk version they are based on
      * @return the risk with its new requirements and derived controls
      */
     ComplianceRiskResponse setRiskRequirements(User user, UUID organizationId, UUID riskId,
@@ -95,7 +97,7 @@ public interface ComplianceRiskLinkService {
      * @param user the authenticated user, recorded as the risk's last editor
      * @param organizationId the organization of the request
      * @param riskId the risk
-     * @param request the vulnerability IDs
+     * @param request the vulnerability IDs and the risk version they are based on
      * @return the risk with its new vulnerabilities
      */
     ComplianceRiskResponse setRiskVulnerabilities(User user, UUID organizationId, UUID riskId,
