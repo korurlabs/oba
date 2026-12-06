@@ -2,6 +2,7 @@ package compliance
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -16,13 +17,12 @@ const staleJSON = `{"success":false,"error":{"code":"KAZ_STA_031","message":"The
 
 const staleMessage = "control KCTL-01 changed since you read it (now version 4), run get again"
 
-// newUpdateAPI is newAPI that also serves the control update request schema and the requirements of
-// every framework, where KCTL-01 is linked to the NIS2 requirement only.
+// newUpdateAPI is newAPI that also serves the control update request schema. The detail of KCTL-01
+// serves the NIS2 requirement only.
 func newUpdateAPI(t *testing.T) *clitest.MockAPI {
 	t.Helper()
 	api := newAPI(t)
 	api.ServeDocs("testdata/api-docs-control-update.json")
-	api.Respond("GET "+requirementsURL, http.StatusOK, allRequirementsJSON)
 	return api
 }
 
@@ -30,7 +30,8 @@ func updatedMFA() string {
 	return `{"data":` + strings.Replace(strings.Replace(mfaJSON, `"weight":10`, `"weight":20`, 1), `"version":3`, `"version":4`, 1) + `}`
 }
 
-func TestControlUpdateSendsVersionFromStdin(t *testing.T) {
+// The body is the detail's fields, version and requirement ids with the given keys laid over them.
+func TestControlUpdateSendsTheDetailWithTheGivenKeys(t *testing.T) {
 	api := newUpdateAPI(t)
 	api.Respond(controlRoute("PUT", idMFA, ""), http.StatusOK, updatedMFA())
 	out, _, err := runCLI(t, `{"version": 3, "weight": 20, "description": null}`,
@@ -43,19 +44,30 @@ func TestControlUpdateSendsVersionFromStdin(t *testing.T) {
 	if body := api.Request(controlRoute("PUT", idMFA, "")).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
+	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + controlsURL, controlRoute("GET", idMFA, ""),
+		controlRoute("PUT", idMFA, "")}) {
+		t.Errorf("calls = %v", calls)
+	}
 }
 
-func TestControlUpdateKeepsCurrentRequirementIDs(t *testing.T) {
+// The links come from the control's detail, over every framework, and never from the requirement list.
+func TestControlUpdateKeepsTheDetailsRequirementIDs(t *testing.T) {
 	api := newUpdateAPI(t)
-	linked := strings.Replace(a516JSON, `"controls":[]`, `"controls":[{"id":"`+idMFA+`","key":"KCTL-01","name":"MFA enforced","outcome":"PASS"}]`, 1)
-	api.Respond("GET "+requirementsURL, http.StatusOK, `{"data":[`+linked+`,`+a813JSON+`,`+nis2JSON+`]}`)
+	linked := strings.Replace(mfaJSON, `["`+idNIS2+`"]`, `["`+idA516+`","`+idNIS2+`"]`, 1)
+	api.Respond(controlRoute("GET", idMFA, ""), http.StatusOK, `{"data":`+linked+`}`)
 	api.Respond(controlRoute("PUT", idMFA, ""), http.StatusOK, updatedMFA())
 	if _, _, err := runCLI(t, `{"version": 3, "name": "MFA everywhere"}`, "kazan", "compliance", "control", "update", "KCTL-01"); err != nil {
 		t.Fatal(err)
 	}
-	body := api.Request(controlRoute("PUT", idMFA, "")).Body
-	if want := `"requirementIds":["` + idA516 + `","` + idNIS2 + `"]`; !strings.Contains(body, want) {
-		t.Errorf("body lacks %s: %s", want, body)
+	want := `{"category":"IDENTITY","description":"Why","expected":"Every account signs in with MFA",` +
+		`"name":"MFA everywhere","outcome":"PASS","requirementIds":["` + idA516 + `","` + idNIS2 + `"],"version":3,"weight":10}`
+	if body := api.Request(controlRoute("PUT", idMFA, "")).Body; body != want {
+		t.Errorf("body = %s", body)
+	}
+	for _, call := range api.Calls() {
+		if strings.HasPrefix(call, "GET "+requirementsURL) {
+			t.Errorf("unexpected call %s", call)
+		}
 	}
 }
 
@@ -174,9 +186,10 @@ func TestControlUpdateWithTerminalStdinRefuses(t *testing.T) {
 	}
 }
 
-func TestControlUpdateUnlistedIDExitsTwo(t *testing.T) {
+func TestControlUpdateUnknownIDExitsTwo(t *testing.T) {
 	api := newUpdateAPI(t)
 	const other = "c0000000-0000-4000-8000-000000000099"
+	api.Respond(controlRoute("GET", other, ""), http.StatusNotFound, `{"error":{"code":"KAZ_NOT_020","message":"Control not found"}}`)
 	_, _, err := runCLI(t, `{"version": 3, "weight": 20}`, "kazan", "compliance", "control", "update", other)
 	if client.ExitCode(err) != 2 {
 		t.Errorf("err %v exit %d", err, client.ExitCode(err))

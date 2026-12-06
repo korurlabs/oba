@@ -76,10 +76,10 @@ func runControlUpdate(cmd *cobra.Command, args []string) error {
 	}
 	out := cmd.OutOrStdout()
 	if !sent {
-		_, _ = fmt.Fprintf(out, "Nothing to update: control %s already has these values.\n", compliance.Label(result))
+		_, _ = fmt.Fprintf(out, "Nothing to update: control %s already has these values.\n", compliance.Label(result.Key, result.Name, result.ID))
 		return nil
 	}
-	_, _ = fmt.Fprintf(out, "Updated control %s (version %d)\n", compliance.Label(result), result.Version)
+	_, _ = fmt.Fprintf(out, "Updated control %s (version %d)\n", compliance.Label(result.Key, result.Name, result.ID), result.Version)
 	return nil
 }
 

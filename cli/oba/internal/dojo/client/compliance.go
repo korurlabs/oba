@@ -59,7 +59,7 @@ type ComplianceControlQuery struct {
 
 // ListComplianceControls reads the controls of the organization in the API's order (category,
 // then number), only those that match every field of q that is not empty.
-func (c *Client) ListComplianceControls(q ComplianceControlQuery) ([]ComplianceControl, error) {
+func (c *Client) ListComplianceControls(q ComplianceControlQuery) ([]ComplianceControlListItem, error) {
 	query := url.Values{}
 	if q.Status != "" {
 		query.Set("status", q.Status)
@@ -74,7 +74,18 @@ func (c *Client) ListComplianceControls(q ComplianceControlQuery) ([]ComplianceC
 	if err != nil {
 		return nil, err
 	}
-	return parseData[[]ComplianceControl](body, "the compliance controls")
+	return parseData[[]ComplianceControlListItem](body, "the compliance controls")
+}
+
+// GetComplianceControl reads control id with its version and its requirement ids over every
+// framework, which every write of the control starts from. A control that is missing or of another
+// organization is a 404 with CodeComplianceControlNotFound.
+func (c *Client) GetComplianceControl(id string) (ComplianceControlDetail, error) {
+	body, err := c.Get(complianceControlPath(id))
+	if err != nil {
+		return ComplianceControlDetail{}, err
+	}
+	return parseData[ComplianceControlDetail](body, "control "+id)
 }
 
 // GetComplianceSettings reads the compliance settings of the organization: the prefix of new
@@ -98,44 +109,44 @@ func (c *Client) UpdateComplianceSettings(req ComplianceSettings) (ComplianceSet
 }
 
 // CreateComplianceControl creates a control and returns it.
-func (c *Client) CreateComplianceControl(req ComplianceControlRequest) (ComplianceControl, error) {
+func (c *Client) CreateComplianceControl(req ComplianceControlCreateRequest) (ComplianceControlDetail, error) {
 	body, err := c.Post(complianceControlsPath, req)
 	if err != nil {
-		return ComplianceControl{}, err
+		return ComplianceControlDetail{}, err
 	}
-	return parseData[ComplianceControl](body, "the created control")
+	return parseData[ComplianceControlDetail](body, "the created control")
 }
 
 // UpdateComplianceControl replaces every field and every requirement link of control id with body,
 // which carries the version the change is based on, and returns the control with its new version.
 // body is a ComplianceControlUpdateRequest, or the JSON object the control update command merges
 // from the fields of the live request schema; either way it holds the full set of requirement ids.
-func (c *Client) UpdateComplianceControl(id string, body any) (ComplianceControl, error) {
+func (c *Client) UpdateComplianceControl(id string, body any) (ComplianceControlDetail, error) {
 	resp, err := c.Put(complianceControlPath(id), body)
 	if err != nil {
-		return ComplianceControl{}, err
+		return ComplianceControlDetail{}, err
 	}
-	return parseData[ComplianceControl](resp, "the updated control")
+	return parseData[ComplianceControlDetail](resp, "the updated control")
 }
 
 // SetComplianceControlOutcome records the outcome of control id against version and returns it with
 // the status the API derived from that outcome.
-func (c *Client) SetComplianceControlOutcome(id, outcome string, version int64) (ComplianceControl, error) {
+func (c *Client) SetComplianceControlOutcome(id, outcome string, version int64) (ComplianceControlDetail, error) {
 	body, err := c.Put(complianceControlPath(id)+"/outcome", ComplianceControlOutcomeUpdateRequest{Outcome: outcome, Version: version})
 	if err != nil {
-		return ComplianceControl{}, err
+		return ComplianceControlDetail{}, err
 	}
-	return parseData[ComplianceControl](body, "control "+id)
+	return parseData[ComplianceControlDetail](body, "control "+id)
 }
 
 // SetComplianceControlStatus sets the status of control id against version, and nothing else, and
 // returns it.
-func (c *Client) SetComplianceControlStatus(id, status string, version int64) (ComplianceControl, error) {
+func (c *Client) SetComplianceControlStatus(id, status string, version int64) (ComplianceControlDetail, error) {
 	body, err := c.Put(complianceControlPath(id)+"/status", ComplianceControlStatusUpdateRequest{Status: status, Version: version})
 	if err != nil {
-		return ComplianceControl{}, err
+		return ComplianceControlDetail{}, err
 	}
-	return parseData[ComplianceControl](body, "control "+id)
+	return parseData[ComplianceControlDetail](body, "control "+id)
 }
 
 // DeleteComplianceControl deletes control id.

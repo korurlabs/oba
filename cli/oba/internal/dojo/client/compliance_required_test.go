@@ -31,7 +31,7 @@ func assertKeys(t *testing.T, body any, want map[string]string) {
 }
 
 func TestComplianceControlRequestSendsZeroWeight(t *testing.T) {
-	assertKeys(t, ComplianceControlRequest{}, map[string]string{"weight": "0"})
+	assertKeys(t, ComplianceControlCreateRequest{}, map[string]string{"weight": "0"})
 }
 
 func TestComplianceControlOutcomeUpdateRequestSendsZeroVersion(t *testing.T) {

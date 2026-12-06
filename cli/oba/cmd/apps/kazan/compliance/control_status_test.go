@@ -33,8 +33,10 @@ func TestControlStatusSendsTheVersionRead(t *testing.T) {
 	if _, _, err := runCLI(t, "", "kazan", "compliance", "control", "status", "KCTL-01", "done"); err != nil {
 		t.Fatal(err)
 	}
+	// The key finds the id in the list; the version comes from the control's detail.
 	calls := api.Calls()
-	if len(calls) != 2 || !strings.HasPrefix(calls[0], "GET "+controlsURL) || calls[1] != controlRoute("PUT", idMFA, "/status") {
+	if len(calls) != 3 || calls[0] != "GET "+controlsURL || calls[1] != controlRoute("GET", idMFA, "") ||
+		calls[2] != controlRoute("PUT", idMFA, "/status") {
 		t.Errorf("calls = %v", calls)
 	}
 	if body := api.Request(controlRoute("PUT", idMFA, "/status")).Body; body != `{"status":"DONE","version":3}` {

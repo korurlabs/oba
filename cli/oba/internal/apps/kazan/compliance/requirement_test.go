@@ -32,7 +32,7 @@ const (
 )
 
 // twoFrameworks holds A.8.1 in ISO and in another framework, so the bare code is ambiguous.
-var twoFrameworks = []client.ComplianceRequirement{
+var twoFrameworks = []client.ComplianceRequirementListItem{
 	{ID: idISO, Key: "ISO27001:2022/A.8.1", FrameworkKey: "ISO27001:2022", Code: "A.8.1"},
 	{ID: idOther, Key: "OTHER/A.8.1", FrameworkKey: "OTHER", Code: "A.8.1"},
 	{ID: "a0000000-0000-4000-8000-000000000003", Key: "ISO27001:2022/A.8.13", FrameworkKey: "ISO27001:2022", Code: "A.8.13"},

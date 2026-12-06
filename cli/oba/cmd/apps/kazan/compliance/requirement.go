@@ -180,7 +180,7 @@ func newRequirementApplicabilitySetCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			line := fmt.Sprintf("Requirement %s: applicable %s", compliance.RequirementLabel(r), compliance.YesNo(r.Applicable))
+			line := fmt.Sprintf("Requirement %s: applicable %s", compliance.RequirementLabel(r.ComplianceRequirementListItem), compliance.YesNo(r.Applicable))
 			if r.Justification != nil && *r.Justification != "" {
 				line += fmt.Sprintf(" (%s: %s)", compliance.JustificationLabel(r.Applicable), guardrail.OneLine(*r.Justification))
 			}

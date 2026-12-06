@@ -51,12 +51,12 @@ func TestParseMappingRefusesBadLayout(t *testing.T) {
 const iso = "ISO27001:2022"
 
 var (
-	testControls = []client.ComplianceControl{
+	testControls = []client.ComplianceControlListItem{
 		{ID: "c1", Key: "KCTL-01", Name: "MFA"},
 		{ID: "c2", Key: "KCTL-02", Name: "Backups"},
 		{ID: "c3", Key: "KCTL-03", Name: "Logging"},
 	}
-	testRequirements = []client.ComplianceRequirement{
+	testRequirements = []client.ComplianceRequirementListItem{
 		{ID: "r1", FrameworkKey: iso, Code: "A.5.16"},
 		{ID: "r2", FrameworkKey: iso, Code: "A.8.1"},
 		{ID: "r3", FrameworkKey: iso, Code: "A.8.13", Controls: []client.ComplianceRequirementControl{{ID: "c2", Key: "KCTL-02"}}},
@@ -85,7 +85,7 @@ func TestValidateMappingPlansPerControl(t *testing.T) {
 	backups, mfa, logging := plan.Controls[0], plan.Controls[1], plan.Controls[2]
 	if backups.ControlKey != "KCTL-02" || !reflect.DeepEqual(backups.Added, []string{"A.8.1"}) ||
 		!reflect.DeepEqual(backups.Removed, []string{"A.8.15"}) || !reflect.DeepEqual(backups.Unchanged, []string{"A.8.13"}) ||
-		!reflect.DeepEqual(backups.RequirementIDs, []string{"r2", "r3"}) {
+		!reflect.DeepEqual(backups.WantedIDs, []string{"r2", "r3"}) {
 		t.Errorf("KCTL-02 plan = %+v", backups)
 	}
 	if mfa.ControlKey != "KCTL-01" || !reflect.DeepEqual(mfa.Added, []string{"A.5.16"}) || len(mfa.Removed) != 0 {
@@ -93,7 +93,7 @@ func TestValidateMappingPlansPerControl(t *testing.T) {
 	}
 	// KCTL-03 is not in the file, so its link to A.8.15 goes.
 	if logging.ControlKey != "KCTL-03" || !logging.Unnamed || !reflect.DeepEqual(logging.Removed, []string{"A.8.15"}) ||
-		len(logging.RequirementIDs) != 0 || backups.Unnamed || mfa.Unnamed {
+		len(logging.WantedIDs) != 0 || backups.Unnamed || mfa.Unnamed {
 		t.Errorf("KCTL-03 plan = %+v", logging)
 	}
 	if !reflect.DeepEqual(plan.Skipped, []SkippedRow{{Line: 5, ControlKey: "KCTL-01", ISOID: "6.1.3"}}) {
@@ -117,7 +117,7 @@ func TestValidateMappingClearsControlsNotInTheFile(t *testing.T) {
 	// in the order of the control list.
 	backups, logging := plan.Controls[1], plan.Controls[2]
 	if backups.ControlKey != "KCTL-02" || !backups.Unnamed || !reflect.DeepEqual(backups.Removed, []string{"A.8.13", "A.8.15"}) ||
-		len(backups.RequirementIDs) != 0 || backups.RequirementIDs == nil {
+		len(backups.WantedIDs) != 0 || backups.WantedIDs == nil {
 		t.Errorf("KCTL-02 plan = %+v", backups)
 	}
 	if logging.ControlKey != "KCTL-03" || !logging.Unnamed || !reflect.DeepEqual(logging.Removed, []string{"A.8.15"}) {
@@ -129,7 +129,7 @@ func TestValidateMappingClearsControlsNotInTheFile(t *testing.T) {
 }
 
 func TestValidateMappingClearsLinkedControlMissingFromTheList(t *testing.T) {
-	requirements := []client.ComplianceRequirement{
+	requirements := []client.ComplianceRequirementListItem{
 		{ID: "r1", FrameworkKey: iso, Code: "A.5.16"},
 		{ID: "r9", FrameworkKey: iso, Code: "A.8.9", Controls: []client.ComplianceRequirementControl{{ID: "c9", Key: "KCTL-09", Name: "Gone"}}},
 	}
@@ -144,7 +144,7 @@ func TestValidateMappingClearsLinkedControlMissingFromTheList(t *testing.T) {
 }
 
 func TestValidateMappingKeepsOtherFrameworksLinks(t *testing.T) {
-	requirements := append([]client.ComplianceRequirement{{ID: "n1", FrameworkKey: "NIS2", Code: "A.9.9",
+	requirements := append([]client.ComplianceRequirementListItem{{ID: "n1", FrameworkKey: "NIS2", Code: "A.9.9",
 		Controls: []client.ComplianceRequirementControl{{ID: "c3", Key: "KCTL-03"}}}}, testRequirements[:3]...)
 	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-02", "A.8.13")}, iso, testControls, requirements)
 	if err != nil {
@@ -207,46 +207,33 @@ func TestValidateMappingListsEveryProblem(t *testing.T) {
 }
 
 func TestValidateMappingIgnoresOtherFrameworks(t *testing.T) {
-	requirements := append([]client.ComplianceRequirement{{ID: "n1", FrameworkKey: "NIS2", Code: "A.9.9"}}, testRequirements...)
+	requirements := append([]client.ComplianceRequirementListItem{{ID: "n1", FrameworkKey: "NIS2", Code: "A.9.9"}}, testRequirements...)
 	_, err := ValidateMapping([]MappingRow{row(2, "KCTL-01", "A.9.9")}, iso, testControls, requirements)
 	if err == nil {
 		t.Fatal("a code of another framework was accepted")
 	}
 }
 
-func TestValidateMappingSendsOtherFrameworksLinksInTheFullSet(t *testing.T) {
-	requirements := append([]client.ComplianceRequirement{{ID: "n1", FrameworkKey: "NIS2", Code: "21.2.j",
+func TestUpdateRequestKeepsOtherFrameworksLinksFromTheDetail(t *testing.T) {
+	requirements := append([]client.ComplianceRequirementListItem{{ID: "n1", FrameworkKey: "NIS2", Code: "21.2.j",
 		Controls: []client.ComplianceRequirementControl{{ID: "c2", Key: "KCTL-02"}}}}, testRequirements...)
 	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-02", "A.5.16"), row(3, "KCTL-03", "A.8.15")}, iso, testControls, requirements)
 	if err != nil {
 		t.Fatal(err)
 	}
 	backups := plan.Controls[0]
-	// The NIS2 link stays; the ISO links become exactly the file's, so A.8.13 and A.8.15 go.
-	if !reflect.DeepEqual(backups.RequirementIDs, []string{"n1", "r1"}) || !reflect.DeepEqual(backups.Removed, []string{"A.8.13", "A.8.15"}) {
+	// The ISO links become exactly the file's, so A.8.13 and A.8.15 go.
+	if !reflect.DeepEqual(backups.WantedIDs, []string{"r1"}) || !reflect.DeepEqual(backups.Removed, []string{"A.8.13", "A.8.15"}) {
 		t.Errorf("KCTL-02 plan = %+v", backups)
 	}
-	req := backups.updateRequest()
-	if req.Name != "Backups" || !reflect.DeepEqual(req.RequirementIDs, []string{"n1", "r1"}) || req.Outcome != nil || req.Status != nil {
+	// The detail holds the NIS2 link, the ISO links and an id the requirement list does not know: every
+	// id that is not of ISO is sent back, in the detail's order, then the file's ISO ids.
+	detail := client.ComplianceControlDetail{ID: "c2", Key: "KCTL-02", Name: "Backups", Expected: "Restored", Weight: 5,
+		RequirementIDs: []string{"N1", "r3", "r4", "x7"}, Version: 4}
+	req := backups.updateRequest(detail, plan.frameworkIDs)
+	want := client.ComplianceControlUpdateRequest{Name: "Backups", Expected: "Restored", Weight: 5,
+		RequirementIDs: []string{"N1", "x7", "r1"}, Version: 4}
+	if !reflect.DeepEqual(req, want) {
 		t.Errorf("request = %+v", req)
-	}
-}
-
-func TestApplyMappingRefusesUnlistedControlBeforeAnyWrite(t *testing.T) {
-	requirements := []client.ComplianceRequirement{
-		{ID: "r1", FrameworkKey: iso, Code: "A.5.16"},
-		{ID: "r9", FrameworkKey: iso, Code: "A.8.9", Controls: []client.ComplianceRequirementControl{{ID: "c9", Key: "KCTL-09", Name: "Gone"}}},
-	}
-	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-01", "A.5.16")}, iso, testControls, requirements)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !plan.Controls[0].Listed || plan.Controls[1].Listed {
-		t.Fatalf("controls = %+v", plan.Controls)
-	}
-	// A nil client proves the refusal comes before the first call.
-	applied, err := ApplyMapping(nil, plan)
-	if applied != 0 || err == nil || !strings.Contains(err.Error(), "control KCTL-09 is linked in ISO27001:2022 but missing from the control list") {
-		t.Errorf("applied %d err %v", applied, err)
 	}
 }

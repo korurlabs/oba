@@ -41,12 +41,12 @@ func (f RequirementFilter) Query() (client.ComplianceRequirementQuery, error) {
 }
 
 // ListRequirements reads the SoA rows that match q, in the API's order.
-func ListRequirements(c *client.Client, q client.ComplianceRequirementQuery) ([]client.ComplianceRequirement, error) {
+func ListRequirements(c *client.Client, q client.ComplianceRequirementQuery) ([]client.ComplianceRequirementListItem, error) {
 	return c.ListComplianceRequirements(q)
 }
 
 // PrintRequirements writes the SoA rows as a table, or "No requirements found." when there are none.
-func PrintRequirements(out io.Writer, requirements []client.ComplianceRequirement) error {
+func PrintRequirements(out io.Writer, requirements []client.ComplianceRequirementListItem) error {
 	if len(requirements) == 0 {
 		_, _ = fmt.Fprintln(out, "No requirements found.")
 		return nil
@@ -63,7 +63,7 @@ func PrintRequirements(out io.Writer, requirements []client.ComplianceRequiremen
 // PrintRequirement writes one requirement as labelled lines: code, title, theme, applicability with
 // its justification, status, linked controls with their outcomes, and what it asks and means in
 // practice when the API has them.
-func PrintRequirement(out io.Writer, r client.ComplianceRequirement) {
+func PrintRequirement(out io.Writer, r client.ComplianceRequirementListItem) {
 	line := func(label, value string) {
 		_, _ = fmt.Fprintf(out, "%-22s %s\n", label, value)
 	}
@@ -95,7 +95,7 @@ func PrintRequirement(out io.Writer, r client.ComplianceRequirement) {
 }
 
 // RequirementLabel names a requirement in command output by its code and title.
-func RequirementLabel(r client.ComplianceRequirement) string {
+func RequirementLabel(r client.ComplianceRequirementListItem) string {
 	return guardrail.OneLine(r.Code) + " " + guardrail.OneLine(r.Title)
 }
 
@@ -149,18 +149,18 @@ func CheckRequirementRef(ref string) error {
 // SetApplicability checks the keys of obj against fields, resolves the requirement ref names
 // (narrowed to frameworkKey when set) and sends body, the text obj was parsed from, as it is. The API
 // alone judges the values, so a justification reaches it whether the requirement applies or not, and
-// an exclusion without one gets the API's own refusal. It returns the recomputed SoA row.
+// an exclusion without one gets the API's own refusal. It returns the recomputed requirement.
 func SetApplicability(c *client.Client, fields []apidocs.Field, ref, frameworkKey string, body json.RawMessage,
-	obj map[string]json.RawMessage) (client.ComplianceRequirement, error) {
+	obj map[string]json.RawMessage) (client.ComplianceRequirementDetail, error) {
 	if err := CheckRequirementRef(ref); err != nil {
-		return client.ComplianceRequirement{}, err
+		return client.ComplianceRequirementDetail{}, err
 	}
 	if err := apidocs.CheckKeys(obj, fields); err != nil {
-		return client.ComplianceRequirement{}, err
+		return client.ComplianceRequirementDetail{}, err
 	}
 	r, err := ResolveRequirement(c, ref, frameworkKey)
 	if err != nil {
-		return client.ComplianceRequirement{}, err
+		return client.ComplianceRequirementDetail{}, err
 	}
 	return c.SetComplianceRequirementApplicability(r.ID, body)
 }
@@ -170,15 +170,15 @@ func SetApplicability(c *client.Client, fields []apidocs.Field, ref, frameworkKe
 // whole, narrowed to frameworkKey through the exact frameworkKey filter when one is given, and
 // matched locally in that order: an id, else a key, else a code, each equal with case ignored and
 // never in part, so A.8.1 never finds A.8.13. The read stays out of --json.
-func ResolveRequirement(c *client.Client, arg, frameworkKey string) (client.ComplianceRequirement, error) {
+func ResolveRequirement(c *client.Client, arg, frameworkKey string) (client.ComplianceRequirementListItem, error) {
 	arg = strings.TrimSpace(arg)
 	if arg == "" {
-		return client.ComplianceRequirement{}, errNoRequirement
+		return client.ComplianceRequirementListItem{}, errNoRequirement
 	}
 	q := client.ComplianceRequirementQuery{FrameworkKey: strings.TrimSpace(frameworkKey)}
 	requirements, err := c.Unrecorded().ListComplianceRequirements(q)
 	if err != nil {
-		return client.ComplianceRequirement{}, err
+		return client.ComplianceRequirementListItem{}, err
 	}
 	return matchRequirement(requirements, arg)
 }
@@ -186,8 +186,8 @@ func ResolveRequirement(c *client.Client, arg, frameworkKey string) (client.Comp
 // matchRequirement picks the requirement arg names: an id, else a key (it has a slash), else a code.
 // None exits 2 as the API's not found would. A code found in several frameworks is refused with the
 // candidates' ids and keys, so that the id, the key or --framework picks one.
-func matchRequirement(requirements []client.ComplianceRequirement, arg string) (client.ComplianceRequirement, error) {
-	var matches []client.ComplianceRequirement
+func matchRequirement(requirements []client.ComplianceRequirementListItem, arg string) (client.ComplianceRequirementListItem, error) {
+	var matches []client.ComplianceRequirementListItem
 	what := "code"
 	switch {
 	case userinput.IsID(arg):
@@ -215,7 +215,7 @@ func matchRequirement(requirements []client.ComplianceRequirement, arg string) (
 	case 1:
 		return matches[0], nil
 	case 0:
-		return client.ComplianceRequirement{}, &client.APIError{
+		return client.ComplianceRequirementListItem{}, &client.APIError{
 			Status:  http.StatusNotFound,
 			Code:    client.CodeComplianceRequirementNotFound,
 			Message: fmt.Sprintf("requirement %s not found", guardrail.OneLine(arg)),
@@ -225,7 +225,7 @@ func matchRequirement(requirements []client.ComplianceRequirement, arg string) (
 		for i, r := range matches {
 			lines[i] = fmt.Sprintf("  %s  %s", r.ID, guardrail.OneLine(r.Key))
 		}
-		return client.ComplianceRequirement{}, fmt.Errorf("%d requirements have %s %s, so it is ambiguous; pass the id, "+
+		return client.ComplianceRequirementListItem{}, fmt.Errorf("%d requirements have %s %s, so it is ambiguous; pass the id, "+
 			"the key or --framework instead:\n%s", len(matches), what, guardrail.OneLine(arg), strings.Join(lines, "\n"))
 	}
 }

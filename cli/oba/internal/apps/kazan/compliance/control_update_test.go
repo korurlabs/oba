@@ -84,7 +84,7 @@ func TestSplitReadOnlyKeepsIDAndKeyApart(t *testing.T) {
 
 func TestSameControlRefusesAnotherControl(t *testing.T) {
 	stored := rawObject(t, storedJSON)
-	current := client.ComplianceControl{ID: idMFA, Key: "KCTL-01"}
+	current := client.ComplianceControlDetail{ID: idMFA, Key: "KCTL-01"}
 	if err := sameControl(current, stored, rawObject(t, `{"id":"`+idMFA+`","key":"kctl-01"}`)); err != nil {
 		t.Errorf("same control refused: %v", err)
 	}

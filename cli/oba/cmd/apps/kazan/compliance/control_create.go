@@ -37,7 +37,7 @@ func newControlCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created control %s\n", compliance.Label(created))
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created control %s\n", compliance.Label(created.Key, created.Name, created.ID))
 			return nil
 		},
 	}

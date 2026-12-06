@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -109,29 +110,34 @@ func ParseMapping(r io.Reader) ([]MappingRow, error) {
 
 // ControlPlan is what the import does to one control: the codes it adds, removes and keeps.
 // Unnamed is true for a control the file does not name, whose links in the framework all go.
-// RequirementIDs is the control's full new set over every framework, as the control update takes
-// it: the links of other frameworks as read, then the framework's links the file gives. Control is
-// the control as the control list sent it, whose fields and version the update sends back; Listed
-// is false for a linked control that list did not hold, which has no fields to send.
+// WantedIDs are the ids of the framework's requirements the file links the control to, in the API's
+// order; the links of other frameworks are added from the control's detail when the plan is applied.
 type ControlPlan struct {
-	ControlID      string                   `json:"controlId"`
-	ControlKey     string                   `json:"controlKey"`
-	ControlName    string                   `json:"controlName"`
-	Added          []string                 `json:"added"`
-	Removed        []string                 `json:"removed"`
-	Unchanged      []string                 `json:"unchanged"`
-	Unnamed        bool                     `json:"unnamed"`
-	RequirementIDs []string                 `json:"-"`
-	Control        client.ComplianceControl `json:"-"`
-	Listed         bool                     `json:"-"`
+	ControlID   string   `json:"controlId"`
+	ControlKey  string   `json:"controlKey"`
+	ControlName string   `json:"controlName"`
+	Added       []string `json:"added"`
+	Removed     []string `json:"removed"`
+	Unchanged   []string `json:"unchanged"`
+	Unnamed     bool     `json:"unnamed"`
+	WantedIDs   []string `json:"-"`
 }
 
-// updateRequest is the control update that gives the control its planned links: its fields and
-// version as read, a nil outcome and status so the API keeps both, and the full set of ids.
-func (p ControlPlan) updateRequest() client.ComplianceControlUpdateRequest {
-	ct := p.Control
+// updateRequest is the control update that gives control ct its planned links: its fields and
+// version as its detail has them, a nil outcome and status so the API keeps both, and the full set of
+// ids over every framework. The update replaces the whole set while the file maps one framework, so
+// every id of ct that is not a requirement of that framework (frameworkIDs) is sent back as it is,
+// followed by the framework's ids the file gives.
+func (p ControlPlan) updateRequest(ct client.ComplianceControlDetail, frameworkIDs map[string]bool) client.ComplianceControlUpdateRequest {
+	ids := []string{}
+	for _, id := range ct.RequirementIDs {
+		if !frameworkIDs[strings.ToLower(id)] {
+			ids = append(ids, id)
+		}
+	}
+	ids = append(ids, p.WantedIDs...)
 	return client.ComplianceControlUpdateRequest{Name: ct.Name, Description: ct.Description, Expected: ct.Expected,
-		Weight: ct.Weight, Category: ct.Category, RequirementIDs: p.RequirementIDs, Version: ct.Version}
+		Weight: ct.Weight, Category: ct.Category, RequirementIDs: ids, Version: ct.Version}
 }
 
 // Changed reports whether the control's links differ from the file.
@@ -149,12 +155,14 @@ type SkippedControl struct {
 
 // MappingPlan is the import of one file: one plan per control the file names, in the order of the
 // file, then one per other control linked in the framework, which loses those links; the controls
-// left alone and the rows left out.
+// left alone and the rows left out. frameworkIDs holds the ids of the framework's requirements, in
+// lower case, which tell the framework's links of a control from those of other frameworks.
 type MappingPlan struct {
 	FrameworkKey    string           `json:"frameworkKey"`
 	Controls        []ControlPlan    `json:"controls"`
 	SkippedControls []SkippedControl `json:"skippedControls"`
 	Skipped         []SkippedRow     `json:"skipped"`
+	frameworkIDs    map[string]bool
 }
 
 // ValidateMapping checks every row against the organization's controls and the framework's
@@ -165,22 +173,23 @@ type MappingPlan struct {
 // the file lacks is removed. The file is the complete mapping of the framework, so a control it does
 // not name loses its links in the framework. A control named only on skipped rows is skipped too,
 // reported and left alone, since its rows were meant for clauses the catalogue lacks. requirements
-// may hold other frameworks too: their links are kept in each control's new set.
-func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.ComplianceControl,
-	requirements []client.ComplianceRequirement) (MappingPlan, error) {
+// may hold other frameworks too; they are ignored here, and their links are kept when it is applied.
+func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.ComplianceControlListItem,
+	requirements []client.ComplianceRequirementListItem) (MappingPlan, error) {
 	plan := MappingPlan{FrameworkKey: frameworkKey, Controls: []ControlPlan{}, SkippedControls: []SkippedControl{},
-		Skipped: []SkippedRow{}}
-	controlByKey := map[string]client.ComplianceControl{}
+		Skipped: []SkippedRow{}, frameworkIDs: map[string]bool{}}
+	controlByKey := map[string]client.ComplianceControlListItem{}
 	for _, ch := range controls {
 		controlByKey[strings.ToUpper(ch.Key)] = ch
 	}
-	requirementByCode := map[string]client.ComplianceRequirement{}
+	requirementByCode := map[string]client.ComplianceRequirementListItem{}
 	current := map[string]map[string]bool{}
 	for _, r := range requirements {
 		if !strings.EqualFold(r.FrameworkKey, frameworkKey) {
 			continue
 		}
 		requirementByCode[strings.ToUpper(r.Code)] = r
+		plan.frameworkIDs[strings.ToLower(r.ID)] = true
 		for _, ct := range r.Controls {
 			if current[ct.ID] == nil {
 				current[ct.ID] = map[string]bool{}
@@ -192,7 +201,7 @@ func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.C
 	var problems []string
 	seen := map[string]int{}
 	wanted := map[string]map[string]bool{}
-	var order []client.ComplianceControl
+	var order []client.ComplianceControlListItem
 	for _, row := range rows {
 		bad := func(format string, args ...any) {
 			problems = append(problems, fmt.Sprintf("line %d: ", row.Line)+fmt.Sprintf(format, args...))
@@ -250,23 +259,13 @@ func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.C
 	unnamed := unnamedLinkedControls(requirements, frameworkKey, controls, wanted, skippedSeen)
 	named := len(order)
 	order = append(order, unnamed...)
-	listed := make(map[string]bool, len(controls))
-	for _, ch := range controls {
-		listed[ch.ID] = true
-	}
 
 	for i, ch := range order {
 		p := ControlPlan{ControlID: ch.ID, ControlKey: ch.Key, ControlName: ch.Name, Unnamed: i >= named,
-			Added: []string{}, Removed: []string{}, Unchanged: []string{}, RequirementIDs: []string{},
-			Control: ch, Listed: listed[ch.ID]}
+			Added: []string{}, Removed: []string{}, Unchanged: []string{}, WantedIDs: []string{}}
 		// The requirements come in the API's order, so the codes and the ids sent keep it.
 		for _, r := range requirements {
 			if !strings.EqualFold(r.FrameworkKey, frameworkKey) {
-				// The file maps one framework only, and the update replaces the whole set, so a
-				// link to another framework is sent back as it is.
-				if linksControl(r, ch.ID) {
-					p.RequirementIDs = append(p.RequirementIDs, r.ID)
-				}
 				continue
 			}
 			want, have := wanted[ch.ID][r.ID], current[ch.ID][r.ID]
@@ -279,7 +278,7 @@ func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.C
 				p.Removed = append(p.Removed, r.Code)
 			}
 			if want {
-				p.RequirementIDs = append(p.RequirementIDs, r.ID)
+				p.WantedIDs = append(p.WantedIDs, r.ID)
 			}
 		}
 		plan.Controls = append(plan.Controls, p)
@@ -290,9 +289,9 @@ func ValidateMapping(rows []MappingRow, frameworkKey string, controls []client.C
 // unnamedLinkedControls returns the controls linked to a requirement of frameworkKey that the file
 // neither names nor skips, in the order of the control list; a linked control missing from that list
 // follows, named as the requirement row names it, so that no link the file lacks survives.
-func unnamedLinkedControls(requirements []client.ComplianceRequirement, frameworkKey string,
-	controls []client.ComplianceControl, wanted map[string]map[string]bool, skipped map[string]bool) []client.ComplianceControl {
-	linked := map[string]client.ComplianceControl{}
+func unnamedLinkedControls(requirements []client.ComplianceRequirementListItem, frameworkKey string,
+	controls []client.ComplianceControlListItem, wanted map[string]map[string]bool, skipped map[string]bool) []client.ComplianceControlListItem {
+	linked := map[string]client.ComplianceControlListItem{}
 	var linkedOrder []string
 	for _, r := range requirements {
 		if !strings.EqualFold(r.FrameworkKey, frameworkKey) {
@@ -302,11 +301,11 @@ func unnamedLinkedControls(requirements []client.ComplianceRequirement, framewor
 			if _, seen := linked[ct.ID]; seen || wanted[ct.ID] != nil || skipped[ct.ID] {
 				continue
 			}
-			linked[ct.ID] = client.ComplianceControl{ID: ct.ID, Key: ct.Key, Name: ct.Name}
+			linked[ct.ID] = client.ComplianceControlListItem{ID: ct.ID, Key: ct.Key, Name: ct.Name}
 			linkedOrder = append(linkedOrder, ct.ID)
 		}
 	}
-	var unnamed []client.ComplianceControl
+	var unnamed []client.ComplianceControlListItem
 	listed := map[string]bool{}
 	for _, ch := range controls {
 		if _, ok := linked[ch.ID]; ok && !listed[ch.ID] {
@@ -365,9 +364,9 @@ func (p MappingPlan) Report(dryRun bool, applied int) MappingReport {
 }
 
 // LoadMapping reads the organization's controls and the requirements of every framework once each,
-// out of --json, and validates rows against them. Every framework is read because the control update
-// replaces a control's whole set of links, so the links of other frameworks must be known to keep
-// them. A framework with no requirements is refused as not found (exit 2).
+// out of --json, and validates rows against them. Every framework is read, so that the existence of
+// frameworkKey is checked on the same read. A framework with no requirements is refused as not found
+// (exit 2).
 func LoadMapping(c *client.Client, rows []MappingRow, frameworkKey string) (MappingPlan, error) {
 	frameworkKey = strings.TrimSpace(frameworkKey)
 	if frameworkKey == "" {
@@ -390,7 +389,7 @@ func LoadMapping(c *client.Client, rows []MappingRow, frameworkKey string) (Mapp
 }
 
 // hasFramework reports whether any requirement belongs to frameworkKey, case ignored.
-func hasFramework(requirements []client.ComplianceRequirement, frameworkKey string) bool {
+func hasFramework(requirements []client.ComplianceRequirementListItem, frameworkKey string) bool {
 	for _, r := range requirements {
 		if strings.EqualFold(r.FrameworkKey, frameworkKey) {
 			return true
@@ -400,25 +399,27 @@ func hasFramework(requirements []client.ComplianceRequirement, frameworkKey stri
 }
 
 // ApplyMapping sends one control update per changed control and returns how many were written; an
-// unchanged control is not sent, so a second run of the same file writes nothing. Each update sends
-// the control's fields and version from the control list the plan was made from and its full set of
-// links, so a control changed after that read is refused with the stale-version message and the run
-// stops there. A changed control the list did not hold is refused before any write: without its
-// fields the update would overwrite them with blanks.
+// unchanged control is not sent, so a second run of the same file writes nothing. Before each update
+// it reads the control's detail, out of --json, and sends its fields, its version and its links of
+// other frameworks back with the framework's links the file gives, so the import changes nothing else.
+// A control whose links already equal the new set is not sent. A control changed between that read
+// and the update is refused with the stale-version message and the run stops there.
 func ApplyMapping(c *client.Client, plan MappingPlan) (int, error) {
-	for _, p := range plan.Controls {
-		if p.Changed() && !p.Listed {
-			return 0, fmt.Errorf("control %s is linked in %s but missing from the control list, so its fields "+
-				"cannot be sent back; nothing was changed", guardrail.OneLine(p.ControlKey), plan.FrameworkKey)
-		}
-	}
+	lookup := c.Unrecorded()
 	applied := 0
 	for _, p := range plan.Controls {
 		if !p.Changed() {
 			continue
 		}
-		_, err := c.UpdateComplianceControl(p.ControlID, p.updateRequest())
+		detail, err := lookup.GetComplianceControl(p.ControlID)
 		if err != nil {
+			return applied, fmt.Errorf("control %s: %w", guardrail.OneLine(p.ControlKey), err)
+		}
+		req := p.updateRequest(detail, plan.frameworkIDs)
+		if reflect.DeepEqual(idSet(req.RequirementIDs), idSet(detail.RequirementIDs)) {
+			continue
+		}
+		if _, err := c.UpdateComplianceControl(p.ControlID, req); err != nil {
 			if err = explainStale(err, p.ControlKey); isStale(err) {
 				return applied, err
 			}

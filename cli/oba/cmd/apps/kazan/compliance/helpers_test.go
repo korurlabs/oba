@@ -16,11 +16,21 @@ const (
 	idMFA       = "c0000000-0000-4000-8000-000000000001"
 	idBackup    = "c0000000-0000-4000-8000-000000000002"
 	controlsURL = "/kazan/compliance/controls"
-	mfaJSON     = `{"id":"` + idMFA + `","key":"KCTL-01","number":1,"name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA",` +
-		`"weight":10,"category":"IDENTITY","outcome":"PASS","status":"DONE","version":3,"updatedAt":"2026-11-25T10:00:00Z"}`
+	// mfaRowJSON and backupRowJSON are the controls as the control list sends them: no version and no
+	// requirement ids.
+	mfaRowJSON = `{"id":"` + idMFA + `","key":"KCTL-01","number":1,"name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA",` +
+		`"weight":10,"category":"IDENTITY","outcome":"PASS","status":"DONE","updatedAt":"2026-11-25T10:00:00Z"}`
+	backupRowJSON = `{"id":"` + idBackup + `","key":"KCTL-02","number":2,"name":"Backups tested","description":null,"expected":"A restore ran this quarter",` +
+		`"weight":5,"category":null,"outcome":"TODO","status":"NOT_STARTED","updatedAt":"2026-11-25T10:00:00Z"}`
+	controlsJSON = `{"data":[` + mfaRowJSON + `,` + backupRowJSON + `]}`
+	// mfaJSON and backupJSON are the details of the same controls, as their read and every write answer
+	// them: KCTL-01 serves the NIS2 requirement, KCTL-02 serves A.8.13.
+	mfaJSON = `{"id":"` + idMFA + `","key":"KCTL-01","number":1,"name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA",` +
+		`"weight":10,"category":"IDENTITY","outcome":"PASS","status":"DONE","requirementIds":["` + idNIS2 + `"],"version":3,` +
+		`"updatedAt":"2026-11-25T10:00:00Z"}`
 	backupJSON = `{"id":"` + idBackup + `","key":"KCTL-02","number":2,"name":"Backups tested","description":null,"expected":"A restore ran this quarter",` +
-		`"weight":5,"category":null,"outcome":"TODO","status":"NOT_STARTED","version":7,"updatedAt":"2026-11-25T10:00:00Z"}`
-	controlsJSON = `{"data":[` + mfaJSON + `,` + backupJSON + `]}`
+		`"weight":5,"category":null,"outcome":"TODO","status":"NOT_STARTED","requirementIds":["` + idA813 + `"],"version":7,` +
+		`"updatedAt":"2026-11-25T10:00:00Z"}`
 )
 
 // newRoot builds oba kazan with the persistent --board flag the real group has, so that a test
@@ -52,7 +62,7 @@ func runJSON(t *testing.T, args ...string) (string, error) {
 	return buf.String(), nil
 }
 
-// newAPI starts a mock API serving the two controls, signed in to Acme with no default board, and
+// newAPI starts a mock API serving the two controls, as list rows and as details, signed in to Acme with no default board, and
 // with stdin not a terminal.
 func newAPI(t *testing.T) *clitest.MockAPI {
 	t.Helper()
@@ -60,6 +70,8 @@ func newAPI(t *testing.T) *clitest.MockAPI {
 	clitest.FakeTerminal(t, &stdinIsTerminal, false)
 	api := clitest.NewMockAPI(t)
 	api.Respond("GET "+controlsURL, http.StatusOK, controlsJSON)
+	api.Respond(controlRoute("GET", idMFA, ""), http.StatusOK, `{"data":`+mfaJSON+`}`)
+	api.Respond(controlRoute("GET", idBackup, ""), http.StatusOK, `{"data":`+backupJSON+`}`)
 	clitest.LoginTo(t, api.URL(), clitest.OrgIDAcme)
 	return api
 }

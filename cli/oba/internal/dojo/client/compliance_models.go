@@ -22,12 +22,11 @@ type ComplianceScoreTrendPoint struct {
 	ScoreLevel      string `json:"scoreLevel"`
 }
 
-// ComplianceControl is one control behind the score (ComplianceControlResponse). Key, such as
-// KCTL-07, is handed out by the API on create and never changes. Description and Category are nil
-// when the control has none. Version goes up by one on every change of the control, its requirement
-// links included; every write of the control sends the version it was based on. Raw keeps the control as the API sent it, for the
-// --json result of a control picked from the list.
-type ComplianceControl struct {
+// ComplianceControlListItem is one row of the control register (ComplianceControlListResponse).
+// Key, such as KCTL-07, is handed out by the API on create and never changes. Description and
+// Category are nil when the control has none. A row carries neither the version nor the requirement
+// links: a write reads the ComplianceControlDetail first. Raw keeps the row as the API sent it.
+type ComplianceControlListItem struct {
 	ID          string          `json:"id"`
 	Key         string          `json:"key"`
 	Number      int             `json:"number"`
@@ -38,27 +37,60 @@ type ComplianceControl struct {
 	Category    *string         `json:"category"`
 	Outcome     string          `json:"outcome"`
 	Status      string          `json:"status"`
-	Version     int64           `json:"version"`
 	UpdatedAt   string          `json:"updatedAt"`
 	Raw         json.RawMessage `json:"-"`
 }
 
 // UnmarshalJSON reads the typed fields and keeps the whole object in Raw.
-func (ct *ComplianceControl) UnmarshalJSON(data []byte) error {
-	type plain ComplianceControl
+func (ct *ComplianceControlListItem) UnmarshalJSON(data []byte) error {
+	type plain ComplianceControlListItem
 	var typed plain
 	if err := json.Unmarshal(data, &typed); err != nil {
 		return err
 	}
 	typed.Raw = append(json.RawMessage(nil), data...)
-	*ct = ComplianceControl(typed)
+	*ct = ComplianceControlListItem(typed)
 	return nil
 }
 
-// ComplianceControlRequest is the body of POST /kazan/compliance/controls. A nil Outcome is TODO;
+// ComplianceControlDetail is one control with what a write needs (ComplianceControlDetailResponse):
+// every field of the list row, the ids of every requirement it serves over every framework, sorted
+// and never nil, and its version. Version goes up by one on every change of the control, its links
+// included; every write sends the version it was based on, and an update sends RequirementIDs back
+// unless the links change, since the update replaces them. Raw keeps the control as the API sent it.
+type ComplianceControlDetail struct {
+	ID             string          `json:"id"`
+	Key            string          `json:"key"`
+	Number         int             `json:"number"`
+	Name           string          `json:"name"`
+	Description    *string         `json:"description"`
+	Expected       string          `json:"expected"`
+	Weight         int             `json:"weight"`
+	Category       *string         `json:"category"`
+	Outcome        string          `json:"outcome"`
+	Status         string          `json:"status"`
+	RequirementIDs []string        `json:"requirementIds"`
+	Version        int64           `json:"version"`
+	UpdatedAt      string          `json:"updatedAt"`
+	Raw            json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON reads the typed fields and keeps the whole object in Raw.
+func (ct *ComplianceControlDetail) UnmarshalJSON(data []byte) error {
+	type plain ComplianceControlDetail
+	var typed plain
+	if err := json.Unmarshal(data, &typed); err != nil {
+		return err
+	}
+	typed.Raw = append(json.RawMessage(nil), data...)
+	*ct = ComplianceControlDetail(typed)
+	return nil
+}
+
+// ComplianceControlCreateRequest is the body of POST /kazan/compliance/controls. A nil Outcome is TODO;
 // a nil Status is derived from the outcome. A new control has no version yet, so the body carries
 // none; a change is a ComplianceControlUpdateRequest.
-type ComplianceControlRequest struct {
+type ComplianceControlCreateRequest struct {
 	Name        string  `json:"name"`
 	Description *string `json:"description,omitempty"`
 	Expected    string  `json:"expected"`

@@ -30,9 +30,10 @@ func mappingAPI(t *testing.T) (*clitest.MockAPI, string) {
 }
 
 // mfaUpdateBody is the control update of KCTL-01 that links it to A.5.16 and keeps its NIS2 link:
-// its fields and version as listed, outcome and status null so the API keeps them.
+// its fields, version and ids of other frameworks as its detail has them, then the file's ISO ids;
+// outcome and status null so the API keeps them.
 const mfaUpdateBody = `{"name":"MFA enforced","description":"Why","expected":"Every account signs in with MFA","weight":10,` +
-	`"category":"IDENTITY","outcome":null,"status":null,"requirementIds":["` + idA516 + `","` + idNIS2 + `"],"version":3}`
+	`"category":"IDENTITY","outcome":null,"status":null,"requirementIds":["` + idNIS2 + `","` + idA516 + `"],"version":3}`
 
 const mappingCSV = "control_key,iso_id,confidence\nKCTL-01,A.5.16,high\nKCTL-01,6.1.3,medium\nKCTL-02,A.8.13,high\n"
 
@@ -69,7 +70,8 @@ func TestMappingImportAppliesChangedControlsOnly(t *testing.T) {
 	if body := api.Request(put).Body; body != mfaUpdateBody {
 		t.Errorf("body = %s", body)
 	}
-	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + requirementsURL, "GET " + controlsURL, put}) {
+	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + requirementsURL, "GET " + controlsURL,
+		controlRoute("GET", idMFA, ""), put}) {
 		t.Errorf("calls = %v", calls)
 	}
 	for _, want := range []string{`"dryRun": false`, `"applied": 1`, `"changedControls": 1`, `"skipped": 1`, `"isoId": "6.1.3"`} {
@@ -129,7 +131,8 @@ func TestMappingImportPlansRemovalForControlsNotInTheFile(t *testing.T) {
 	if body := api.Request(put).Body; body != want {
 		t.Errorf("body = %s", body)
 	}
-	if calls := api.Calls(); !reflect.DeepEqual(calls[len(calls)-2:], []string{mfaPut, put}) {
+	if calls := api.Calls(); !reflect.DeepEqual(calls[len(calls)-4:], []string{controlRoute("GET", idMFA, ""), mfaPut,
+		controlRoute("GET", idBackup, ""), put}) {
 		t.Errorf("calls = %v", calls)
 	}
 }
@@ -216,7 +219,8 @@ func TestMappingImportNeverClearsASkippedControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + requirementsURL, "GET " + controlsURL, put}) {
+	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + requirementsURL, "GET " + controlsURL,
+		controlRoute("GET", idMFA, ""), put}) {
 		t.Errorf("calls = %v", calls)
 	}
 	if !strings.Contains(out, `"skippedControls": 1`) || !strings.Contains(out, `"controlKey": "KCTL-02"`) {
@@ -230,5 +234,23 @@ func TestMappingImportStaleVersionStopsWithReloadHint(t *testing.T) {
 	_, _, err := runCLI(t, "", "kazan", "compliance", "mapping", "import", writeCSV(t, mappingCSV), "--yes")
 	if err == nil || !strings.HasPrefix(err.Error(), staleMessage+" (0 control(s) were written before the failure)") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// The detail is read just before the write; when it already holds the new set, nothing is sent.
+func TestMappingImportSkipsControlWhoseDetailHasTheSet(t *testing.T) {
+	api, put := mappingAPI(t)
+	linked := strings.Replace(mfaJSON, `["`+idNIS2+`"]`, `["`+idA516+`","`+idNIS2+`"]`, 1)
+	api.Respond(controlRoute("GET", idMFA, ""), http.StatusOK, `{"data":`+linked+`}`)
+	out, err := runJSON(t, "kazan", "compliance", "mapping", "import", writeCSV(t, mappingCSV), "--yes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls := api.Calls(); !reflect.DeepEqual(calls, []string{"GET " + requirementsURL, "GET " + controlsURL,
+		controlRoute("GET", idMFA, "")}) {
+		t.Errorf("calls = %v (update %s)", calls, put)
+	}
+	if !strings.Contains(out, `"applied": 0`) {
+		t.Errorf("json:\n%s", out)
 	}
 }

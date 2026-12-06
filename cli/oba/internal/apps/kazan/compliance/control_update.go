@@ -35,48 +35,45 @@ const (
 // has its value, nothing is, and the read is the command's result. A version older than the stored
 // one is refused by the API, and the error says the control changed since it was read. The request
 // replaces the control's requirement links with the requirementIds it carries, so unless the JSON
-// gives that list the current links are read and sent back, and a field edit unlinks nothing.
-func UpdateControl(c *client.Client, fields []apidocs.Field, arg string, given map[string]json.RawMessage) (client.ComplianceControl, bool, error) {
+// gives that list the ids of the control's detail are sent back, and a field edit unlinks nothing.
+func UpdateControl(c *client.Client, fields []apidocs.Field, arg string, given map[string]json.RawMessage) (client.ComplianceControlDetail, bool, error) {
 	given, refs := splitReadOnly(given, fields)
 	if err := apidocs.CheckKeys(given, fields); err != nil {
-		return client.ComplianceControl{}, false, err
+		return client.ComplianceControlDetail{}, false, err
 	}
 	version, ok := given[versionField]
 	if !ok || !isVersion(version) {
-		return client.ComplianceControl{}, false, fmt.Errorf("%q is required: the control's version as "+
+		return client.ComplianceControlDetail{}, false, fmt.Errorf("%q is required: the control's version as "+
 			"'oba kazan compliance control get <control> --json' prints it", versionField)
 	}
 	if len(given) == 1 {
-		return client.ComplianceControl{}, false, terminal.ErrNothingToUpdate
+		return client.ComplianceControlDetail{}, false, terminal.ErrNothingToUpdate
 	}
 	if ids, ok := given[requirementIDsField]; ok && !isIDList(ids) {
-		return client.ComplianceControl{}, false, fmt.Errorf("%q must be the control's full list of requirement "+
+		return client.ComplianceControlDetail{}, false, fmt.Errorf("%q must be the control's full list of requirement "+
 			"ids; [] unlinks all", requirementIDsField)
 	}
-	current, err := ResolveControl(c, arg)
+	current, err := ResolveControlDetail(c, arg)
 	if err != nil {
-		return client.ComplianceControl{}, false, err
+		return client.ComplianceControlDetail{}, false, err
 	}
 	stored, err := storedValues(current)
 	if err != nil {
-		return client.ComplianceControl{}, false, err
+		return client.ComplianceControlDetail{}, false, err
 	}
 	if err := sameControl(current, stored, refs); err != nil {
-		return client.ComplianceControl{}, false, err
-	}
-	if err := withCurrentLinks(c, current, stored, fields); err != nil {
-		return client.ComplianceControl{}, false, err
+		return client.ComplianceControlDetail{}, false, err
 	}
 	if !changes(stored, given) {
 		return current, false, nil
 	}
 	body, err := mergeUpdate(stored, given, fields)
 	if err != nil {
-		return client.ComplianceControl{}, false, err
+		return client.ComplianceControlDetail{}, false, err
 	}
 	updated, err := c.UpdateComplianceControl(current.ID, body)
 	if err != nil {
-		return client.ComplianceControl{}, false, explainStale(err, current.Key)
+		return client.ComplianceControlDetail{}, false, explainStale(err, current.Key)
 	}
 	return updated, true, nil
 }
@@ -111,8 +108,9 @@ func isVersion(value json.RawMessage) bool {
 	return text != "" && text[0] >= '0' && text[0] <= '9' && json.Unmarshal(value, &v) == nil
 }
 
-// storedValues is the control as the API sent it, one raw value per key.
-func storedValues(current client.ComplianceControl) (map[string]json.RawMessage, error) {
+// storedValues is the control as the API sent it, one raw value per key; the detail carries the
+// version and the requirement ids, so the merge sends the links back unless they are given.
+func storedValues(current client.ComplianceControlDetail) (map[string]json.RawMessage, error) {
 	var stored map[string]json.RawMessage
 	if err := json.Unmarshal(current.Raw, &stored); err != nil {
 		return nil, fmt.Errorf("failed to read control %s: %w", guardrail.OneLine(current.Key), err)
@@ -122,7 +120,7 @@ func storedValues(current client.ComplianceControl) (map[string]json.RawMessage,
 
 // sameControl refuses an id or a key in the JSON that is not the control the argument names, so a
 // printed control piped into the update of another one changes neither.
-func sameControl(current client.ComplianceControl, stored, refs map[string]json.RawMessage) error {
+func sameControl(current client.ComplianceControlDetail, stored, refs map[string]json.RawMessage) error {
 	for _, key := range []string{readOnlyID, readOnlyKey} {
 		value, ok := refs[key]
 		if !ok {
