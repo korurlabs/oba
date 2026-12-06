@@ -10,8 +10,8 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.toollink.entity.ToolLink;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 
 /**
  * Writes the {@link ToolLink}s of a version. It checks no path or target, which the render domain

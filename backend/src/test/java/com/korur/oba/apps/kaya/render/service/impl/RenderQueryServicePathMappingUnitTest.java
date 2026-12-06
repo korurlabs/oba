@@ -21,12 +21,12 @@ import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.mock_data.PathMappingRows;
 import com.korur.oba.apps.kaya.render.mock_data.RenderStore;
 import com.korur.oba.apps.kaya.render.mock_data.RenderTrees;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 
 import static com.korur.oba.apps.kaya.render.mock_data.RenderStore.utf8;
 import static org.junit.jupiter.api.Assertions.assertEquals;

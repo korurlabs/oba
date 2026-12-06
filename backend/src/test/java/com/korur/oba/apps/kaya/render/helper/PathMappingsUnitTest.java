@@ -17,9 +17,9 @@ import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
 import com.korur.oba.apps.kaya.render.enums.FileFormat;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.render.mock_data.PathMappingRows;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.validation.helper.MountPaths;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

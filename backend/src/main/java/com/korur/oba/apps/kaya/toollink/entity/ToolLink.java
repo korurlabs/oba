@@ -20,8 +20,8 @@ import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.dojo.entity.BaseEntity;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 
 /**
  * One tool link of a {@link com.korur.oba.apps.kaya.version.entity.Version}: a symlink such as

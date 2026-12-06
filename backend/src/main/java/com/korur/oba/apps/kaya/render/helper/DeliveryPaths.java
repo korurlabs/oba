@@ -15,8 +15,8 @@ import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.enums.FileFormat;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 
 /**
  * The delivery path of every kind, in both directions: {@link #classify} maps a delivered path to its
@@ -41,35 +41,35 @@ public final class DeliveryPaths {
     }
 
     /**
-     * Classifies a file and holds it to what its kind stores: only the link of a skill and the tool
-     * links are symlinks, a link is never a file, a skill's link points at its own directory and a tool
-     * link at its fixed target.
+     * Classifies a file and holds it to what its kind stores: only the link of a skill is a symlink, a
+     * link is never a file, and a skill's link points at its own directory. A tool link is refused in
+     * every form, a removal included, because {@link ToolLinks#derivable} adds it to each release that
+     * delivers its source and no pack stores it.
      *
      * @param file            the {@link SourceFile}, or a removal, which is only classified
      * @param mountRootPath   the mount folder whose AGENTS.md the file may be; null for a stored
      *                        version, whose files keep their repository paths
      * @return the delivery path of the file
      * @throws com.korur.oba.dojo.exception.internal.business.ValidationException KAY_CFG_028
-     *         NOT_DELIVERABLE for a path no kind accepts or a symlink where a file belongs, and
-     *         KAY_CFG_027 INVALID_FILE for a skill link or a tool link with another target
+     *         NOT_DELIVERABLE for a path no kind accepts, a tool link or a symlink where a file belongs,
+     *         and KAY_CFG_027 INVALID_FILE for a skill link with another target
      */
     public static DeliveryPath requireDeliverable(SourceFile file, String mountRootPath) {
         DeliveryPath delivery = classify(file.path(), mountRootPath, file.isSymlink())
                 .orElseThrow(() -> RenderRefusals.notDeliverable(String.valueOf(file.path()), RenderConstant.NOT_DELIVERABLE_REASON));
+        if (delivery.kind() == FileKind.TOOL_LINK) {
+            throw RenderRefusals.notDeliverable(file.path(), String.format(RenderConstant.TOOL_LINK_DERIVED_REASON,
+                    toolLinkPath(delivery.toolLink()), RenderConstant.TOOL_LINK_SOURCES.get(delivery.toolLink())));
+        }
         if (file.isRemoval()) {
             return delivery;
         }
-        boolean link = delivery.kind() == FileKind.SKILL_LINK || delivery.kind() == FileKind.TOOL_LINK;
+        boolean link = delivery.kind() == FileKind.SKILL_LINK;
         if (link != file.isSymlink()) {
             throw RenderRefusals.notDeliverable(file.path(), RenderConstant.SYMLINK_NOT_STORED_REASON);
         }
         if (delivery.kind() == FileKind.SKILL_LINK && !skillLinkTarget(delivery.skillName()).equals(file.symlinkTarget())) {
             throw RenderRefusals.invalidFile(file.path(), String.format(RenderConstant.SKILL_LINK_TARGET_REASON, delivery.skillName()));
-        }
-        String toolLinkTarget = delivery.kind() == FileKind.TOOL_LINK ? toolLinkTarget(delivery.toolLink()) : null;
-        if (toolLinkTarget != null && !toolLinkTarget.equals(file.symlinkTarget())) {
-            throw RenderRefusals.invalidFile(file.path(), String.format(RenderConstant.TOOL_LINK_TARGET_REASON, file.path(),
-                    toolLinkTarget));
         }
         return delivery;
     }
@@ -89,9 +89,9 @@ public final class DeliveryPaths {
 
     /**
      * Classifies a delivered path. AGENTS.md is the only path two kinds share: as a symlink it is the
-     * tool link to .agents/AGENTS.md, otherwise the agents file of the root. .claude/rules and
-     * .claude/templates are tool links whatever the mode, so a regular file there is refused as a file
-     * where a link belongs.
+     * tool link to .agents/AGENTS.md, otherwise the agents file of the root. .claude/rules is a tool link
+     * whatever the mode. Both links are still recognised, although {@link #requireDeliverable} refuses
+     * them, so that the refusal names the link and its source.
      *
      * @param path            the path relative to the repository root
      * @param mountRootPath   the mount folder whose AGENTS.md the file may be; null for a stored
@@ -245,7 +245,7 @@ public final class DeliveryPaths {
     /**
      * Where every kind lives in a repository: one row per agents file placement, per kind with a
      * folder or a fixed file, for SKILL.md, per part of a skill directory, for the skill link and per
-     * tool link, in the order a reader looks for them. The rows sit beside {@link #classify} and are built from the
+     * tool link of {@link ToolLinkName}, in the order a reader looks for them. The rows sit beside {@link #classify} and are built from the
      * same {@link RenderConstant} folders and file names, so the path mapping page and the delivery
      * share one source; a test classifies an example path of every row and expects that row back.
      *
@@ -319,8 +319,7 @@ public final class DeliveryPaths {
                 kindMapping(FileKind.SKILL_LINK, skillLink(RenderConstant.PATTERN_NAME), skillLink(packPrefix + RenderConstant.PATTERN_NAME),
                         List.of(FileFormat.SYMLINK), false, RenderConstant.NOTE_SKILL_LINK),
                 toolLinkMapping(ToolLinkName.ROOT_AGENTS_FILE),
-                toolLinkMapping(ToolLinkName.CLAUDE_RULES),
-                toolLinkMapping(ToolLinkName.CLAUDE_TEMPLATES)
+                toolLinkMapping(ToolLinkName.CLAUDE_RULES)
         );
     }
 
@@ -331,7 +330,8 @@ public final class DeliveryPaths {
                 false, note);
     }
 
-    // A mounted pack delivers no tool link: the links lead every tool to the root's sources.
+    // A mounted pack delivers no tool link: the links lead every tool to the root's sources. A release
+    // gets the link from its source, so the row describes a derived link, never a stored one.
     private static PathMapping toolLinkMapping(ToolLinkName link) {
         return new PathMapping(FileKind.TOOL_LINK, null, null, link, toolLinkPath(link), null, List.of(FileFormat.SYMLINK), false,
                 String.format(RenderConstant.NOTE_TOOL_LINK, toolLinkTarget(link)));

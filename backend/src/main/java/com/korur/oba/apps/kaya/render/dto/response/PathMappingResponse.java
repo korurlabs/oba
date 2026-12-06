@@ -12,8 +12,8 @@ import java.util.List;
 import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
 import com.korur.oba.apps.kaya.render.enums.FileFormat;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.skill.enums.SkillPartKind;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 
 /**
  * One row of the path mapping page: where a kind lives in a repository and how many files of it the

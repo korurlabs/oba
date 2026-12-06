@@ -14,13 +14,12 @@ package com.korur.oba.apps.kaya.render.enums;
  *
  * - DIRECT: a regular file sits at the path the tool reads, or the tool reads the source without a
  *   link and the source is delivered.
- * - LINKED: the link the tool passes and the source it ends at are both delivered.
- * - LINK_MISSING: the source is delivered but the link is not, so the tool does not see those files.
+ * - LINKED: the tool reads the source through a link, and the source is delivered; Kaya adds the link
+ *   to every release that delivers its source, so a delivered source always has its link.
  * - NOT_DELIVERED: the scope delivers no source for the path.
  */
 public enum ToolPathState {
     DIRECT,
     LINKED,
-    LINK_MISSING,
     NOT_DELIVERED
 }

@@ -16,8 +16,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.toollink.entity.ToolLink;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 
 /**
  * Reads and writes the {@link ToolLink} rows of the tool link domain.

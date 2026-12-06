@@ -21,9 +21,9 @@ import com.korur.oba.apps.kaya.render.dto.embedded.ToolPath;
 import com.korur.oba.apps.kaya.render.dto.embedded.ToolPathCount;
 import com.korur.oba.apps.kaya.render.enums.AgentTool;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.render.enums.ToolLoading;
 import com.korur.oba.apps.kaya.render.enums.ToolPathState;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.validation.helper.PathRules;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

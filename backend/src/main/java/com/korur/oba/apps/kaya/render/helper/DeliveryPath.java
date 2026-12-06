@@ -12,7 +12,7 @@ import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 
 /**
  * Where a delivered path belongs, as {@link DeliveryPaths#classify} reads it.

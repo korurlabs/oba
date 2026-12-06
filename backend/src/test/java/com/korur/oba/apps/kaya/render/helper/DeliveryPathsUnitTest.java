@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;

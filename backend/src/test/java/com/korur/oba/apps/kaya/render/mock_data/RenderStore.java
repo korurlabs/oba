@@ -25,6 +25,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import tools.jackson.databind.ObjectMapper;
 import com.korur.oba.dojo.entity.BaseEntity;
 import com.korur.oba.dojo.logging.service.LoggingService;
@@ -92,7 +93,6 @@ import com.korur.oba.apps.kaya.template.entity.Template;
 import com.korur.oba.apps.kaya.template.service.TemplateQueryService;
 import com.korur.oba.apps.kaya.template.service.TemplateService;
 import com.korur.oba.apps.kaya.toollink.entity.ToolLink;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.toollink.service.ToolLinkQueryService;
 import com.korur.oba.apps.kaya.toollink.service.ToolLinkService;
 import com.korur.oba.apps.kaya.toolparameter.dto.embedded.ToolParameterIndex;

@@ -13,6 +13,10 @@ import java.util.Map;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
+import com.korur.oba.apps.kaya.render.constant.ClaudeCodePathConstant;
+import com.korur.oba.apps.kaya.render.constant.CodexPathConstant;
+import com.korur.oba.apps.kaya.render.constant.CursorPathConstant;
+import com.korur.oba.apps.kaya.render.constant.GeminiCliPathConstant;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
 import com.korur.oba.apps.kaya.render.dto.embedded.ToolGap;
@@ -20,15 +24,16 @@ import com.korur.oba.apps.kaya.render.dto.embedded.ToolPath;
 import com.korur.oba.apps.kaya.render.dto.embedded.ToolPathCount;
 import com.korur.oba.apps.kaya.render.enums.AgentTool;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.render.enums.ToolLoading;
 import com.korur.oba.apps.kaya.render.enums.ToolPathState;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
 
 /**
  * Which paths each {@link AgentTool} reads, when it loads them, the link it passes on the way and the
  * {@link DeliveryPaths#mappings} row of the source it ends at. The table describes the tools as their
  * documentation and the pack layout state them, not data Kaya stores: when a tool changes what it
- * reads, this class is the one place to change.
+ * reads, this class and the tool's constant class ({@link ClaudeCodePathConstant}, {@link CodexPathConstant},
+ * {@link CursorPathConstant} or {@link GeminiCliPathConstant}) are the places to change.
  *
  * It sits beside {@link DeliveryPaths} and takes every source and link from its rows through
  * {@link DeliveryPaths#mappingOf}, so the tool view cannot name a path Kaya does not deliver, and the
@@ -72,10 +77,10 @@ public final class ToolPaths {
      */
     public static String name(AgentTool tool) {
         return switch (tool) {
-            case CLAUDE_CODE -> RenderConstant.TOOL_NAME_CLAUDE_CODE;
-            case CODEX -> RenderConstant.TOOL_NAME_CODEX;
-            case CURSOR -> RenderConstant.TOOL_NAME_CURSOR;
-            case GEMINI_CLI -> RenderConstant.TOOL_NAME_GEMINI_CLI;
+            case CLAUDE_CODE -> ClaudeCodePathConstant.TOOL_NAME_CLAUDE_CODE;
+            case CODEX -> CodexPathConstant.TOOL_NAME_CODEX;
+            case CURSOR -> CursorPathConstant.TOOL_NAME_CURSOR;
+            case GEMINI_CLI -> GeminiCliPathConstant.TOOL_NAME_GEMINI_CLI;
         };
     }
 
@@ -87,10 +92,10 @@ public final class ToolPaths {
      */
     public static String summary(AgentTool tool) {
         return switch (tool) {
-            case CLAUDE_CODE -> RenderConstant.TOOL_SUMMARY_CLAUDE_CODE;
-            case CODEX -> RenderConstant.TOOL_SUMMARY_CODEX;
-            case CURSOR -> RenderConstant.TOOL_SUMMARY_CURSOR;
-            case GEMINI_CLI -> RenderConstant.TOOL_SUMMARY_GEMINI_CLI;
+            case CLAUDE_CODE -> ClaudeCodePathConstant.TOOL_SUMMARY_CLAUDE_CODE;
+            case CODEX -> CodexPathConstant.TOOL_SUMMARY_CODEX;
+            case CURSOR -> CursorPathConstant.TOOL_SUMMARY_CURSOR;
+            case GEMINI_CLI -> GeminiCliPathConstant.TOOL_SUMMARY_GEMINI_CLI;
         };
     }
 
@@ -117,8 +122,8 @@ public final class ToolPaths {
     /**
      * What a scope delivers of one read, from the path mapping counts: DIRECT when a regular file
      * counts at the read path, or when the tool reads the source directly and it counts; LINKED when
-     * the link and the source count; LINK_MISSING when only the source counts, so the tool cannot see
-     * it; NOT_DELIVERED otherwise.
+     * the tool reads through a link and the source counts, because {@link ToolLinks#derivable} adds the
+     * link to every release that delivers the source; NOT_DELIVERED otherwise.
      *
      * @param path   the read
      * @param counts the count of every row in the scope; null when no version was asked for
@@ -139,8 +144,7 @@ public final class ToolPaths {
         if (path.link() == null) {
             return new ToolPathCount(path, ToolPathState.DIRECT, source);
         }
-        ToolPathState state = counts.getOrDefault(path.link(), 0) > 0 ? ToolPathState.LINKED : ToolPathState.LINK_MISSING;
-        return new ToolPathCount(path, state, source);
+        return new ToolPathCount(path, ToolPathState.LINKED, source);
     }
 
     private static Map<AgentTool, List<ToolPath>> buildPaths() {
@@ -158,21 +162,21 @@ public final class ToolPaths {
         PathMapping skillLink = kind(FileKind.SKILL_LINK);
         return List.of(
                 agentsFile(tool, null),
-                new ToolPath(tool, RenderConstant.CLAUDE_RULES_LINK + markdownFile, ToolLoading.ALWAYS,
-                        toolLink(ToolLinkName.CLAUDE_RULES), null, kind(FileKind.RULE), RenderConstant.TOOL_NOTE_CLAUDE_RULES),
+                new ToolPath(tool, ClaudeCodePathConstant.CLAUDE_RULES_LINK + markdownFile, ToolLoading.ALWAYS,
+                        toolLink(ToolLinkName.CLAUDE_RULES), null, kind(FileKind.RULE), ClaudeCodePathConstant.TOOL_NOTE_CLAUDE_RULES),
                 // A guardrail lies below .agents/rules, so Claude Code reaches it through the same link.
-                new ToolPath(tool, RenderConstant.CLAUDE_RULES_LINK + RenderConstant.PATH_SEPARATOR
+                new ToolPath(tool, ClaudeCodePathConstant.CLAUDE_RULES_LINK + RenderConstant.PATH_SEPARATOR
                         + RenderConstant.GUARDRAILS_FOLDER.substring(RenderConstant.RULES_FOLDER.length())
                         + RenderConstant.PATTERN_NAME + RenderConstant.MARKDOWN_SUFFIX, ToolLoading.ALWAYS,
                         toolLink(ToolLinkName.CLAUDE_RULES), null, kind(FileKind.GUARDRAIL), RenderConstant.TOOL_NOTE_GUARDRAIL),
                 direct(tool, kind(FileKind.SETTINGS), ToolLoading.ALWAYS, null),
                 new ToolPath(tool, skillLink.pathPattern() + RenderConstant.PATH_SEPARATOR + RenderConstant.SKILL_FILE,
                         ToolLoading.ON_DEMAND, skillLink, null, kind(FileKind.SKILL), RenderConstant.TOOL_NOTE_SKILL),
-                direct(tool, kind(FileKind.SUBAGENT), ToolLoading.ON_DEMAND, RenderConstant.TOOL_NOTE_SUBAGENT),
+                direct(tool, kind(FileKind.SUBAGENT), ToolLoading.ON_DEMAND, ClaudeCodePathConstant.TOOL_NOTE_SUBAGENT),
                 mountAgentsFile(tool, ToolLoading.ON_DEMAND, RenderConstant.TOOL_NOTE_MOUNT_AGENTS_FILE),
-                direct(tool, kind(FileKind.HOOK), ToolLoading.ON_REFERENCE, RenderConstant.TOOL_NOTE_HOOK),
-                new ToolPath(tool, RenderConstant.CLAUDE_TEMPLATES_LINK + markdownFile, ToolLoading.ON_REFERENCE,
-                        toolLink(ToolLinkName.CLAUDE_TEMPLATES), null, kind(FileKind.TEMPLATE), RenderConstant.TOOL_NOTE_NAMED),
+                direct(tool, kind(FileKind.HOOK), ToolLoading.ON_REFERENCE, ClaudeCodePathConstant.TOOL_NOTE_HOOK),
+                // Claude Code opens a template at its source under .agents/templates, when a file names it.
+                direct(tool, kind(FileKind.TEMPLATE), ToolLoading.ON_REFERENCE, RenderConstant.TOOL_NOTE_NAMED),
                 direct(tool, kind(FileKind.ROLE), ToolLoading.ON_REFERENCE, RenderConstant.TOOL_NOTE_NAMED),
                 direct(tool, kind(FileKind.WORKFLOW), ToolLoading.ON_REFERENCE, RenderConstant.TOOL_NOTE_NAMED),
                 direct(tool, kind(FileKind.CONVENTION), ToolLoading.ON_REFERENCE, RenderConstant.TOOL_NOTE_NAMED)
@@ -183,7 +187,7 @@ public final class ToolPaths {
         AgentTool tool = AgentTool.CODEX;
         List<ToolPath> paths = new ArrayList<>();
         paths.add(agentsFile(tool, null));
-        paths.add(mountAgentsFile(tool, ToolLoading.ALWAYS, RenderConstant.TOOL_NOTE_MOUNT_AGENTS_FILE_MERGED));
+        paths.add(mountAgentsFile(tool, ToolLoading.ALWAYS, CodexPathConstant.TOOL_NOTE_MOUNT_AGENTS_FILE_MERGED));
         paths.add(direct(tool, kind(FileKind.SKILL), ToolLoading.ON_DEMAND, RenderConstant.TOOL_NOTE_SKILL));
         paths.addAll(namedByAgentsFile(tool));
         return List.copyOf(paths);
@@ -202,7 +206,7 @@ public final class ToolPaths {
     private static List<ToolPath> geminiCli() {
         AgentTool tool = AgentTool.GEMINI_CLI;
         List<ToolPath> paths = new ArrayList<>();
-        paths.add(agentsFile(tool, RenderConstant.TOOL_NOTE_GEMINI_AGENTS_FILE));
+        paths.add(agentsFile(tool, GeminiCliPathConstant.TOOL_NOTE_GEMINI_AGENTS_FILE));
         paths.add(mountAgentsFile(tool, ToolLoading.ON_DEMAND, RenderConstant.TOOL_NOTE_MOUNT_AGENTS_FILE));
         paths.add(direct(tool, kind(FileKind.SKILL), ToolLoading.ON_DEMAND, RenderConstant.TOOL_NOTE_SKILL));
         paths.addAll(namedByAgentsFile(tool));
@@ -252,18 +256,21 @@ public final class ToolPaths {
     private static Map<AgentTool, List<ToolGap>> buildGaps() {
         Map<AgentTool, List<ToolGap>> gaps = new EnumMap<>(AgentTool.class);
         gaps.put(AgentTool.CLAUDE_CODE, List.of(
-                new ToolGap(RenderConstant.TOOL_GAP_CLAUDE_FILE, RenderConstant.TOOL_GAP_CLAUDE_FILE_NOTE),
-                new ToolGap(RenderConstant.TOOL_GAP_CLAUDE_LOCAL_FILE, RenderConstant.TOOL_GAP_CLAUDE_LOCAL_FILE_NOTE),
-                new ToolGap(RenderConstant.TOOL_GAP_CLAUDE_LOCAL_SETTINGS, RenderConstant.TOOL_GAP_CLAUDE_LOCAL_SETTINGS_NOTE)));
+                new ToolGap(ClaudeCodePathConstant.TOOL_GAP_CLAUDE_FILE, ClaudeCodePathConstant.TOOL_GAP_CLAUDE_FILE_NOTE),
+                new ToolGap(ClaudeCodePathConstant.TOOL_GAP_CLAUDE_LOCAL_FILE, ClaudeCodePathConstant.TOOL_GAP_CLAUDE_LOCAL_FILE_NOTE),
+                new ToolGap(ClaudeCodePathConstant.TOOL_GAP_CLAUDE_LOCAL_SETTINGS, ClaudeCodePathConstant.TOOL_GAP_CLAUDE_LOCAL_SETTINGS_NOTE)));
         gaps.put(AgentTool.CODEX, List.of(
-                new ToolGap(RenderConstant.TOOL_GAP_CODEX_CONFIG, RenderConstant.TOOL_GAP_CODEX_CONFIG_NOTE),
-                new ToolGap(RenderConstant.TOOL_GAP_CODEX_PROJECT_CONFIG, RenderConstant.TOOL_GAP_CODEX_PROJECT_CONFIG_NOTE)));
+                new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_CONFIG, CodexPathConstant.TOOL_GAP_CODEX_CONFIG_NOTE),
+                new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_PROJECT_CONFIG, CodexPathConstant.TOOL_GAP_CODEX_PROJECT_CONFIG_NOTE),
+                new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_AGENTS, CodexPathConstant.TOOL_GAP_CODEX_AGENTS_NOTE),
+                new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_RULES, CodexPathConstant.TOOL_GAP_CODEX_RULES_NOTE),
+                new ToolGap(CodexPathConstant.TOOL_GAP_CODEX_HOOKS, CodexPathConstant.TOOL_GAP_CODEX_HOOKS_NOTE)));
         gaps.put(AgentTool.CURSOR, List.of(
-                new ToolGap(RenderConstant.TOOL_GAP_CURSOR_RULES, RenderConstant.TOOL_GAP_CURSOR_RULES_NOTE),
-                new ToolGap(RenderConstant.TOOL_GAP_CURSOR_MCP, RenderConstant.TOOL_GAP_CURSOR_MCP_NOTE)));
+                new ToolGap(CursorPathConstant.TOOL_GAP_CURSOR_RULES, CursorPathConstant.TOOL_GAP_CURSOR_RULES_NOTE),
+                new ToolGap(CursorPathConstant.TOOL_GAP_CURSOR_MCP, CursorPathConstant.TOOL_GAP_CURSOR_MCP_NOTE)));
         gaps.put(AgentTool.GEMINI_CLI, List.of(
-                new ToolGap(RenderConstant.TOOL_GAP_GEMINI_FILE, RenderConstant.TOOL_GAP_GEMINI_FILE_NOTE),
-                new ToolGap(RenderConstant.TOOL_GAP_GEMINI_SETTINGS, RenderConstant.TOOL_GAP_GEMINI_SETTINGS_NOTE)));
+                new ToolGap(GeminiCliPathConstant.TOOL_GAP_GEMINI_FILE, GeminiCliPathConstant.TOOL_GAP_GEMINI_FILE_NOTE),
+                new ToolGap(GeminiCliPathConstant.TOOL_GAP_GEMINI_SETTINGS, GeminiCliPathConstant.TOOL_GAP_GEMINI_SETTINGS_NOTE)));
         return Collections.unmodifiableMap(gaps);
     }
 }
