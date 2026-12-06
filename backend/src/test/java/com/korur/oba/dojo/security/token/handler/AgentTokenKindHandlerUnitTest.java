@@ -105,10 +105,10 @@ class AgentTokenKindHandlerUnitTest {
     }
 
     @Test
-    void refusedPaths_agentToken_refusesKayaWithAgentActionRefused() {
+    void refusedPaths_agentToken_refusesKayaAndKazanGithubWithAgentActionRefused() {
         ApiTokenRefusedPaths refused = handler.refusedPaths().orElseThrow();
 
-        assertEquals(List.of("/kaya/**"), refused.pathPatterns());
+        assertEquals(List.of("/kaya/**", "/kazan/github/**"), refused.pathPatterns());
         assertEquals("AGT_SEC_002", refused.refusedError().getCode());
         assertEquals(Map.of("action", "KAYA_ACCESS"), refused.errorValues());
     }

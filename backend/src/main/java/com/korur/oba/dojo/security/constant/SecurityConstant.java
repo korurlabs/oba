@@ -123,7 +123,13 @@ public class SecurityConstant {
     // transcripts and changes the lessons and plan feedback delivered into people's sessions. The
     // agent's runs reach Kaya with the machine token an admin registered for the agent instead.
     public static final String AGENT_TOKEN_REFUSED_KAYA_PATH = "/kaya/**";
-    public static final List<String> AGENT_TOKEN_REFUSED_PATHS = List.of(AGENT_TOKEN_REFUSED_KAYA_PATH);
+    // Kazan's GitHub pull request reads are refused to an agent token as well. A run's session can be
+    // steered by text it reads, and these reads list the titles, branches, authors and states of the pull
+    // requests in every repository of the organization the GitHub App sees. No agent flow needs them.
+    public static final String AGENT_TOKEN_REFUSED_KAZAN_GITHUB_PATH = "/kazan/github/**";
+    public static final List<String> AGENT_TOKEN_REFUSED_PATHS = List.of(
+            AGENT_TOKEN_REFUSED_KAYA_PATH,
+            AGENT_TOKEN_REFUSED_KAZAN_GITHUB_PATH);
     // Requests one agent token may send per minute, as many as a machine token may send batches. A run
     // calls the API from the steps of its hosted session, each of which waits on the model, so two a
     // second leaves room for a burst of reads, while a run stuck in a loop or steered into flooding the

@@ -34,7 +34,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * no configuration, takes over no person's spec and ends when the agent is disabled, deleted or loses its Kaya
  * grant, on the Agents page or the app grants page. While the organization is disabled, its machine tokens, the
  * agent's and a person's, record nothing but stay valid, and record again once it is enabled; once it is deleted,
- * they are refused for good.
+ * they are refused for good. The agent token is refused on Kazan's GitHub pull request reads too, which a
+ * person's JWT still reaches.
  */
 class AgentKayaAccessIT extends AbstractAgentIT {
 
@@ -143,6 +144,33 @@ class AgentKayaAccessIT extends AbstractAgentIT {
                 .andExpect(status().isOk());
         mockMvc.perform(in(tenant, get("/kaya/sessions"), ownerJwt(tenant), null))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    void agentToken_onKazanGithubReads_answers403AgentActionRefused() throws Exception {
+        Tenant tenant = newTenant();
+        String token = issueToken(tenant, routineAgent(tenant));
+        List<String> paths = List.of(
+                "/kazan/github/repositories",
+                "/kazan/github/repositories/1/contributors",
+                "/kazan/github/repositories/1/pull-requests",
+                "/kazan/github/repositories/1/pull-requests/1");
+
+        for (String path : paths) {
+            mockMvc.perform(bearer(get(path), token).header("X-Organization-ID", tenant.id()))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.error.code").value(AGENT_ACTION_REFUSED));
+        }
+    }
+
+    @Test
+    void personJwt_onKazanGithubReads_stillReachesTheHandler() throws Exception {
+        Tenant tenant = newTenant();
+
+        // The tenant has no GitHub connection, so the 404 comes from the handler, past the token checks
+        mockMvc.perform(in(tenant, get("/kazan/github/repositories"), ownerJwt(tenant), null))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("KAZ_NOT_016"));
     }
 
     @Test
