@@ -56,6 +56,7 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
@@ -88,16 +89,24 @@ class ComplianceControlServiceImplUnitTest {
     @Mock
     private ComplianceFrameworkValidator frameworkValidator;
 
+    // Only list reads sort; the detail answer of a write never touches it.
+    @Mock
+    private SortResolver sortResolver;
+
     private ComplianceControlServiceImpl service;
     private User user;
 
     @BeforeEach
     void setUp() {
-        // The real mapper and validator run over the mocked repository, so mapping rules and error codes are the production ones.
+        // The real mapper, validator and query service run over the mocked repository, so mapping rules, error codes and the
+        // detail answer are the production ones.
         ComplianceControlValidator validator = new ComplianceControlValidator(controlRepository, loggingService);
         ComplianceControlMapperHelper mapperHelper = new ComplianceControlMapperHelper(frameworkValidator);
-        service = new ComplianceControlServiceImpl(controlRepository, Mappers.getMapper(ComplianceControlMapper.class),
-                mapperHelper, validator, complianceScoreService, settingService, settingQueryService, loggingService);
+        ComplianceControlMapper mapper = Mappers.getMapper(ComplianceControlMapper.class);
+        ComplianceControlQueryServiceImpl queryService = new ComplianceControlQueryServiceImpl(controlRepository, mapper,
+                validator, sortResolver);
+        service = new ComplianceControlServiceImpl(controlRepository, mapper, mapperHelper, validator, queryService,
+                complianceScoreService, settingService, settingQueryService, loggingService);
         user = User.builder().id(userId).build();
         lenient().when(controlRepository.saveAndFlush(any(ComplianceControl.class))).thenAnswer(call -> call.getArgument(0));
         lenient().when(settingService.nextControlNumber(organizationId)).thenReturn(89);

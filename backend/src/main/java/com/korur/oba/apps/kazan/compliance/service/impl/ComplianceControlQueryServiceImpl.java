@@ -91,9 +91,7 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
      * Bigger picture:
      * Backs GET /kazan/compliance/controls/{controlId}, which an edit screen calls before
      * it shows the form. {@link ComplianceControlValidator#ensureControlExists} scopes the
-     * read to the organization, {@link #sortedRequirementIds} reads the requirement IDs
-     * from the control's own link set inside this read-only transaction, and
-     * {@link ComplianceControlMapper#toDetailResponse} copies them with the fields.
+     * read to the organization, and {@link #toDetailResponse} shapes the answer.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -108,6 +106,29 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
     @Override
     public ComplianceControlDetailResponse getControl(UUID organizationId, UUID controlId) {
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
+        return toDetailResponse(control);
+    }
+
+    /**
+     * Purpose:
+     * Builds the detail of a control the caller already loaded and checked.
+     *
+     * Bigger picture:
+     * The single place that shapes a {@link ComplianceControlDetailResponse}: {@link #getControl}
+     * and every write of {@link ComplianceControlServiceImpl} answer through it.
+     * {@link #sortedRequirementIds} reads the requirement IDs from the control's own link
+     * set inside the caller's transaction, and {@link ComplianceControlMapper#toDetailResponse}
+     * copies them with the fields.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param control the control, with its requirement set still loadable in this transaction
+     * @return the control's {@link ComplianceControlDetailResponse}
+     */
+    @Override
+    public ComplianceControlDetailResponse toDetailResponse(ComplianceControl control) {
         return controlMapper.toDetailResponse(control, sortedRequirementIds(control));
     }
 
@@ -118,7 +139,8 @@ public class ComplianceControlQueryServiceImpl implements ComplianceControlQuery
      *
      * Bigger picture:
      * Fills {@link ComplianceControlDetailResponse#requirementIds()} through
-     * {@link ComplianceControlMapper#toDetailResponse}, so the edit screen reads the links in the order it will compare them. The text order is the order
+     * {@link ComplianceControlMapper#toDetailResponse}, so the edit screen reads the links in the
+     * order it will compare them, after a read and after every write. The text order is the order
      * PostgreSQL gives UUIDs (Java's {@link UUID#compareTo} compares signed numbers and
      * differs), so a client that sorts the same way sees an unchanged set as an unchanged
      * list. A missing set reads as no links, so the answer is never null and a client can

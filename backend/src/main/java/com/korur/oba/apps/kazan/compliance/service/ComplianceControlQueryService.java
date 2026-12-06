@@ -12,6 +12,7 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
  * Purpose:
@@ -69,5 +70,24 @@ public interface ComplianceControlQueryService {
      *         no control with the ID
      */
     ComplianceControlDetailResponse getControl(UUID organizationId, UUID controlId);
+
+    /**
+     * Purpose:
+     * Builds the detail of a control the caller already loaded and checked.
+     *
+     * Bigger picture:
+     * Every write of {@link ComplianceControlService} answers with this detail, so a write
+     * and {@link #getControl} return the same fields and the requirement IDs in the same
+     * order. The control must belong to the request's organization; this method does not
+     * check it again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param control the control, with its requirement set still loadable in this transaction
+     * @return the control's {@link ComplianceControlDetailResponse}
+     */
+    ComplianceControlDetailResponse toDetailResponse(ComplianceControl control);
 
 }

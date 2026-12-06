@@ -8,7 +8,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 // 2. Third-party
 import org.mapstruct.factory.Mappers;
@@ -89,7 +90,8 @@ class ComplianceControlQueryServiceImplUnitTest {
                 new ComplianceControlValidator(controlRepository, loggingService), sortResolver);
         control = ComplianceControl.builder().id(controlId).organizationId(organizationId).number(7).key("KCTL-7")
                 .name("Backups").expected("Restores are tested").weight(10).version(3).build();
-        when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.of(control));
+        // Lenient because the detail of an already loaded control never reads the repository.
+        lenient().when(controlRepository.findByIdAndOrganizationId(controlId, organizationId)).thenReturn(Optional.of(control));
     }
 
     /**
@@ -161,5 +163,34 @@ class ComplianceControlQueryServiceImplUnitTest {
         ComplianceControlDetailResponse response = service.getControl(organizationId, controlId);
 
         assertThat(response.requirementIds()).isNotNull().isEmpty();
+    }
+
+    /**
+     * Purpose:
+     * Checks that the detail of a control a write already holds is shaped from that control,
+     * with the IDs sorted by text, without a second read.
+     *
+     * Bigger picture:
+     * Every control write answers through this method, so its answer must match
+     * {@link ComplianceControlQueryServiceImpl#getControl} for the same control.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toDetailResponse_loadedControl_answersTheIdsSortedByTextWithoutReading() {
+        UUID high = UUID.fromString("ff000000-0000-4000-8000-000000000004");
+        UUID low = UUID.fromString("0b000000-0000-4000-8000-000000000005");
+        control.getRequirements().add(ComplianceRequirement.builder().id(high).frameworkId(UUID.randomUUID()).build());
+        control.getRequirements().add(ComplianceRequirement.builder().id(low).frameworkId(UUID.randomUUID()).build());
+
+        ComplianceControlDetailResponse response = service.toDetailResponse(control);
+
+        assertThat(response.id()).isEqualTo(controlId);
+        assertThat(response.version()).isEqualTo(3L);
+        assertThat(response.requirementIds()).containsExactly(low, high);
+        verifyNoInteractions(controlRepository);
     }
 }
