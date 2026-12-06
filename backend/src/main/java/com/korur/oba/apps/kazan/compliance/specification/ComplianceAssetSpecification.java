@@ -17,31 +17,71 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 
 /**
- * JPA Specification builder for ComplianceAsset entity queries.
+ * Purpose:
+ * JPA Specification builder for {@link ComplianceAsset} entity queries.
  *
+ * Bigger picture:
  * Every public builder starts with byOrganization, so an asset is only ever listed
  * within its own organization. Uses noOp() with cb.conjunction() for null
  * parameters to ensure correct AND chaining.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public final class ComplianceAssetSpecification {
 
+    /**
+     * Purpose:
+     * Prevents instances of this static builder.
+     *
+     * Bigger picture:
+     * The class only holds static specification factories, so an instance has no use.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     private ComplianceAssetSpecification() {
         throw new UnsupportedOperationException("Utility class");
     }
 
     /**
+     * Purpose:
      * Returns a no-op specification that matches all records.
      * Uses cb.conjunction() which translates to SQL TRUE (or 1=1).
      *
-     * WARNING: Do NOT use Specification.anyOf() here -- it matches NOTHING!
+     * Bigger picture:
+     * Stands in for an absent filter, so the AND chain of filterBy stays unbroken.
+     * Specification.anyOf() must not be used here: with no arguments it matches nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return a specification that matches every asset
      */
     private static Specification<ComplianceAsset> noOp() {
         return (root, query, cb) -> cb.conjunction();
     }
 
     /**
+     * Purpose:
      * Keeps the assets of one organization.
      * Returns a disjunction (SQL FALSE / match-nothing) if organizationId is null.
+     *
+     * Bigger picture:
+     * The tenant boundary of the asset list: a missing organization never lists the
+     * assets of every organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the request's organization
+     * @return the organization filter
      */
     private static Specification<ComplianceAsset> byOrganization(UUID organizationId) {
         if (organizationId == null) {
@@ -51,7 +91,19 @@ public final class ComplianceAssetSpecification {
     }
 
     /**
+     * Purpose:
      * Filters by category. Returns no-op if category is null.
+     *
+     * Bigger picture:
+     * Lets the asset register be narrowed to one kind of asset, such as software or
+     * hardware.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param category the category to keep, or null for all
+     * @return the category filter
      */
     private static Specification<ComplianceAsset> byCategory(ComplianceAssetCategory category) {
         if (category == null) {
@@ -61,7 +113,18 @@ public final class ComplianceAssetSpecification {
     }
 
     /**
+     * Purpose:
      * Filters by status. Returns no-op if status is null.
+     *
+     * Bigger picture:
+     * Lets the asset register show only active or only retired assets.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param status the status to keep, or null for all
+     * @return the status filter
      */
     private static Specification<ComplianceAsset> byStatus(ComplianceAssetStatus status) {
         if (status == null) {
@@ -71,9 +134,19 @@ public final class ComplianceAssetSpecification {
     }
 
     /**
-     * Keeps the asset with this key, case ignored: keys are stored in upper case and
-     * unique per organization, so at most one asset matches.
-     * Returns no-op if key is null or blank.
+     * Purpose:
+     * Keeps the asset with this key, case ignored. Returns no-op if key is null or blank.
+     *
+     * Bigger picture:
+     * Keys are stored in upper case and unique per organization, so at most one asset
+     * matches; lookups by key go through the list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param key the asset key, any case
+     * @return the key filter
      */
     private static Specification<ComplianceAsset> byKey(String key) {
         if (key == null || key.isBlank()) {
@@ -84,8 +157,19 @@ public final class ComplianceAssetSpecification {
     }
 
     /**
-     * Matches the key or the name, case ignored, with the wildcards of LIKE escaped.
-     * Returns no-op if keyword is null or blank.
+     * Purpose:
+     * Matches the key or the name, case ignored. Returns no-op if keyword is null or blank.
+     *
+     * Bigger picture:
+     * The wildcards of LIKE are escaped, so a search for "100%" matches only that text
+     * and a user cannot widen the search by accident.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param keyword the partial key or name
+     * @return the search filter
      */
     private static Specification<ComplianceAsset> bySearch(String keyword) {
         if (keyword == null || keyword.isBlank()) {
@@ -103,9 +187,18 @@ public final class ComplianceAssetSpecification {
     }
 
     /**
+     * Purpose:
      * Builds the composite specification of the asset list: the assets of the
      * organization, narrowed by the request's category, status, key and search.
      *
+     * Bigger picture:
+     * The only entry point of the asset list query; the filters combine with AND, so
+     * every extra filter narrows the list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
      * @return combined specification with all applicable filters

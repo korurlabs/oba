@@ -14,57 +14,101 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceRespon
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Write service of an organization's evidence. The organization ADMIN role is
- * checked by the access interceptor before these methods run.
+ * Purpose:
+ * Write service of an organization's evidence. The organization ADMIN role is checked by the access
+ * interceptor before these methods run.
+ *
+ * Bigger picture:
+ * Called by ComplianceEvidenceController. Evidence is what proves to an auditor that a control works,
+ * so each item points at its source in Kazan (a pull request share, ticket or backup run) or carries
+ * uploaded files. Answers go through {@link ComplianceEvidenceQueryService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public interface ComplianceEvidenceService {
 
     /**
-     * Creates evidence with the next evidence number of the organization and the
-     * evidence key prefix in force, collected by the caller. Exactly the source of
-     * the type is set: a pull request share, ticket or backup run of the
-     * organization, or none for FILE, whose files are attached afterwards through the
+     * Purpose:
+     * Creates evidence with the next evidence number of the organization and the evidence key prefix in
+     * force, collected by the caller. Exactly the source of the type is set: a pull request share, ticket
+     * or backup run of the organization, or none for FILE, whose files are attached afterwards through the
      * shrine attachments API. valid_until is never before collected_at.
      *
-     * @param user           the authenticated user, recorded as collector, creator and last editor
+     * Bigger picture:
+     * The number and key come from the organization's compliance setting counter, so a key is never handed
+     * out twice. The source must belong to the same organization, so evidence never points at another
+     * tenant's data.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as collector, creator and last editor
      * @param organizationId the organization of the request
-     * @param request        the fields of the evidence
+     * @param request the fields of the evidence
      * @return the created evidence
      */
     ComplianceEvidenceResponse createEvidence(User user, UUID organizationId, ComplianceEvidenceRequest request);
 
     /**
-     * Replaces the fields of evidence of the organization, with the same source rules
-     * as a create. Number, key and collector never change.
+     * Purpose:
+     * Replaces the fields of evidence of the organization, with the same source rules as a create. Number,
+     * key and collector never change.
      *
-     * @param user           the authenticated user, recorded as last editor
+     * Bigger picture:
+     * Number, key and collector identify the item in audit records, so an edit keeps them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as last editor
      * @param organizationId the organization of the request
-     * @param evidenceId     the evidence
-     * @param request        the new fields
+     * @param evidenceId the evidence
+     * @param request the new fields
      * @return the updated evidence
      */
     ComplianceEvidenceResponse updateEvidence(User user, UUID organizationId, UUID evidenceId,
                                               ComplianceEvidenceRequest request);
 
     /**
-     * Deletes evidence of the organization with its control links and attachments.
-     * The number is never handed out again.
+     * Purpose:
+     * Soft deletes evidence of the organization. The number is never handed out again.
      *
-     * @param user           the authenticated user
+     * Bigger picture:
+     * Evidence is soft deleted, so its number and key stay taken and an audit trail that cited it still
+     * resolves; its control links stay in place but are no longer read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user
      * @param organizationId the organization of the request
-     * @param evidenceId     the evidence
+     * @param evidenceId the evidence
      */
     void deleteEvidence(User user, UUID organizationId, UUID evidenceId);
 
     /**
-     * Replaces the controls evidence of the organization proves; a link holds only the
-     * two IDs, and an empty list unlinks them all. Every control must belong to
-     * the organization.
+     * Purpose:
+     * Replaces the controls evidence of the organization proves; a link holds only the two IDs, and an
+     * empty list unlinks them all. Every control must belong to the organization.
      *
-     * @param user           the authenticated user, recorded as the evidence's last editor
+     * Bigger picture:
+     * One item may prove several controls; replacing the whole list keeps the client's view and the stored
+     * links equal.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as the evidence's last editor
      * @param organizationId the organization of the request
-     * @param evidenceId     the evidence
-     * @param request        the control IDs
+     * @param evidenceId the evidence
+     * @param request the control IDs
      * @return the evidence with its new controls
      */
     ComplianceEvidenceResponse setEvidenceControls(User user, UUID organizationId, UUID evidenceId,

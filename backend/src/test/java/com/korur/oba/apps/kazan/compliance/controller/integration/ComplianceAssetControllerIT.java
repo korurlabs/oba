@@ -29,13 +29,13 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
 
         postAsAdmin(tenant, ASSETS, assetBody("  AKS production  ", null, null))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.key").value("BM-01"))
+                .andExpect(jsonPath("$.data.key").value("KAST-01"))
                 .andExpect(jsonPath("$.data.name").value("AKS production"))
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.data.criticality").value("HIGH"))
                 .andExpect(jsonPath("$.data.updatedById").value(tenant.admin().getUser().getId().toString()));
         postAsAdmin(tenant, ASSETS, assetBody("Laptop", null, null))
-                .andExpect(jsonPath("$.data.key").value("BM-02"));
+                .andExpect(jsonPath("$.data.key").value("KAST-02"));
     }
 
     @Test
@@ -57,7 +57,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_073"));
 
-        postAsAdmin(tenant, ASSETS, assetBody("new", null, null)).andExpect(jsonPath("$.data.key").value("BM-01"));
+        postAsAdmin(tenant, ASSETS, assetBody("new", null, null)).andExpect(jsonPath("$.data.key").value("KAST-01"));
     }
 
     @Test
@@ -80,7 +80,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
         mockMvc.perform(in(tenant, put(ASSETS + "/" + id), jwtOf(tenant.admin().getUser()),
                         assetBody("AKS cluster", null, "Replaced by AKS 2")))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.key").value("BM-01"))
+                .andExpect(jsonPath("$.data.key").value("KAST-01"))
                 .andExpect(jsonPath("$.data.name").value("AKS cluster"))
                 .andExpect(jsonPath("$.data.status").value("RETIRED"))
                 .andExpect(jsonPath("$.data.retirementReason").value("Replaced by AKS 2"));
@@ -102,7 +102,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
         mockMvc.perform(in(tenant, get(ASSETS + "?key=bm-01"), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].risks[0].key").value("RSK-01"))
+                .andExpect(jsonPath("$.data[0].risks[0].key").value("KRSK-01"))
                 .andExpect(jsonPath("$.data[0].risks[0].level").value("HIGH"))
                 .andExpect(jsonPath("$.data[0].controls[0].id").value(control));
     }
@@ -131,7 +131,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
         mockMvc.perform(in(tenant, delete(ASSETS + "/" + asset), jwtOf(tenant.admin().getUser()), null))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("KAZ_STA_026"))
-                .andExpect(jsonPath("$.error.errorValues.riskKeys[0]").value("RSK-01"));
+                .andExpect(jsonPath("$.error.errorValues.riskKeys[0]").value("KRSK-01"));
 
         assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?::uuid", asset)).isEqualTo(1);
     }

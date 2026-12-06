@@ -15,9 +15,19 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceRiskConstant;
 
 /**
- * Request payload for replacing a risk's assets. A risk needs at least one asset,
- * so a missing or empty list is refused (GEN_VAL_001), and every ID must be an
- * asset of the organization (KAZ_VAL_072); duplicate IDs collapse.
+ * Purpose:
+ * Carries the full set of assets a risk is a scenario on.
+ *
+ * Bigger picture:
+ * Replaces the risk's asset links in one write. A risk needs at least one asset, so a
+ * missing or empty list is refused (GEN_VAL_001), and every ID must be an asset of the
+ * organization (KAZ_VAL_072); duplicate IDs collapse.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param assetIds the IDs of the assets the risk is about; at least one
  */
 @Schema(description = "Risk assets request")
 public record ComplianceRiskAssetsRequest(

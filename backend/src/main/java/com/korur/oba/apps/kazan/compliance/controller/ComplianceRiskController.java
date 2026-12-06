@@ -52,10 +52,20 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the risk register of an organization: what can go wrong with
- * its assets. Members and above may read it, guests may not; only organization
- * admins may change it. One risk is read with the key filter of the list; there is
- * no by-key endpoint. Risks never enter the compliance score.
+ * Purpose:
+ * Serves the risk register of an organization: what can go wrong with its assets. One risk is read
+ * with the key filter of the list; there is no by-key endpoint.
+ *
+ * Bigger picture:
+ * Entry point of the risk register in Kazan Compliance. Members and above may read it, guests may not;
+ * only organization admins may change it. Risks never enter the compliance score: the score counts
+ * controls, and risks show which controls matter. Field writes go to {@link ComplianceRiskService},
+ * link writes to {@link ComplianceRiskLinkService}, reads to {@link ComplianceRiskQueryService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @RestController
 @RequiredArgsConstructor
@@ -63,15 +73,36 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @Tag(name = "Compliance risks", description = "The risk register: what can go wrong with the organization's assets")
 public class ComplianceRiskController {
 
+    // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceRiskController.class);
 
+    // Writes the risks and their assets.
     private final ComplianceRiskService riskService;
+
+    // Reads the register and builds its responses.
     private final ComplianceRiskQueryService riskQueryService;
+
+    // Replaces a risk's links to assets, requirements and vulnerabilities.
     private final ComplianceRiskLinkService riskLinkService;
+
+    // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
 
     /**
+     * Purpose:
      * Lists the risks, optionally filtered and sorted.
+     *
+     * Bigger picture:
+     * Feeds the register screen, highest score first, and the risk lists of an asset, requirement or
+     * vulnerability through the id filters.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param query the optional filters and the sort
+     * @return the risks, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -104,7 +135,20 @@ public class ComplianceRiskController {
     }
 
     /**
-     * Creates a risk with the next key, linked to its assets.
+     * Purpose:
+     * Creates a risk with the next number and key, linked to its assets.
+     *
+     * Bigger picture:
+     * A risk is a scenario on at least one asset, so the assets come with the create.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param request the fields and assets of the risk
+     * @return the created risk, wrapped in the standard response
      */
     @PostMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -136,7 +180,21 @@ public class ComplianceRiskController {
     }
 
     /**
+     * Purpose:
      * Replaces the fields and the assets of a risk.
+     *
+     * Bigger picture:
+     * Number and key never change, so audit records that cite the risk stay valid.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param riskId the risk to change
+     * @param request the fields and assets of the risk
+     * @return the updated risk, wrapped in the standard response
      */
     @PutMapping("/{riskId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -170,7 +228,20 @@ public class ComplianceRiskController {
     }
 
     /**
-     * Deletes a risk with its links.
+     * Purpose:
+     * Deletes a risk.
+     *
+     * Bigger picture:
+     * The number is never reused, so a key cited in an audit never points at another risk.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param riskId the risk to delete
+     * @return the standard response without data
      */
     @DeleteMapping("/{riskId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -201,7 +272,21 @@ public class ComplianceRiskController {
     }
 
     /**
+     * Purpose:
      * Replaces the assets of a risk.
+     *
+     * Bigger picture:
+     * A risk is a scenario on at least one asset, so an empty list is refused.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param riskId the risk to change
+     * @param request the asset IDs
+     * @return the risk with its new assets, wrapped in the standard response
      */
     @PutMapping("/{riskId}/assets")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -235,7 +320,22 @@ public class ComplianceRiskController {
     }
 
     /**
+     * Purpose:
      * Replaces the links of a risk to the requirements of one framework.
+     *
+     * Bigger picture:
+     * Links are replaced per framework, so the other frameworks keep theirs. The controls of a risk derive
+     * from these requirements, so the answer carries them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param riskId the risk to change
+     * @param request the framework key and the requirement IDs
+     * @return the risk with its new requirements and derived controls, wrapped in the standard response
      */
     @PutMapping("/{riskId}/requirements")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
@@ -271,7 +371,21 @@ public class ComplianceRiskController {
     }
 
     /**
+     * Purpose:
      * Replaces the vulnerabilities of a risk.
+     *
+     * Bigger picture:
+     * Shows why a risk is likely; the assessor sets likelihood and impact, so the score stays.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization of the request, from the X-Organization-ID header
+     * @param riskId the risk to change
+     * @param request the vulnerability IDs
+     * @return the risk with its new vulnerabilities, wrapped in the standard response
      */
     @PutMapping("/{riskId}/vulnerabilities")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)

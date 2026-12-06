@@ -179,9 +179,9 @@ class ComplianceSettingControllerIT extends AbstractTenantIT {
 
         mockMvc.perform(in(tenant, get(SETTINGS), jwtOf(tenant.member().getUser()), null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.riskKeyPrefix").value("RSK"))
-                .andExpect(jsonPath("$.data.assetKeyPrefix").value("BM"))
-                .andExpect(jsonPath("$.data.evidenceKeyPrefix").value("BW"));
+                .andExpect(jsonPath("$.data.riskKeyPrefix").value("KRSK"))
+                .andExpect(jsonPath("$.data.assetKeyPrefix").value("KAST"))
+                .andExpect(jsonPath("$.data.evidenceKeyPrefix").value("KEVD"));
     }
 
     @Test

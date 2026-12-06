@@ -49,6 +49,19 @@ class StorageEntityTypeUnitTest {
         assertFalse(StorageEntityType.EVIDENCE.isUniqueContentAcrossType());
     }
 
+    /**
+     * Purpose:
+     * Pins the seven entity types and their order.
+     *
+     * Bigger picture:
+     * The values mirror the PostgreSQL enum shrine_storage_entity_type_enum, so a type added on one side only fails
+     * here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void values_areTheSevenEntityTypes() {
         assertArrayEquals(new StorageEntityType[] {StorageEntityType.TICKET, StorageEntityType.CHAT_MESSAGE,
@@ -57,6 +70,18 @@ class StorageEntityTypeUnitTest {
                 StorageEntityType.values());
     }
 
+    /**
+     * Purpose:
+     * Checks that every entity type except evidence names the access rules that guard its attachments.
+     *
+     * Bigger picture:
+     * A type without access rules has its uploads refused, so only a type that is meant to refuse them may lack one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void findResourceAccessType_everyType_isPresent() {
         for (StorageEntityType type : StorageEntityType.values()) {
@@ -64,6 +89,19 @@ class StorageEntityTypeUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Checks that evidence names no access rules yet.
+     *
+     * Bigger picture:
+     * Evidence files must stay unreachable until rules exist that tie them to their organization, and the missing
+     * rules are what refuses their uploads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void findResourceAccessType_evidence_isTheEvidenceRule() {
         assertEquals(ResourceAccessType.EVIDENCE, StorageEntityType.EVIDENCE.findResourceAccessType().get());

@@ -17,9 +17,28 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 
 /**
- * Request payload to create an asset or replace its fields. Key and number are
- * handed out on create and never sent; the criticality is derived from the three
- * levels. Texts are stored stripped, a blank optional text as null.
+ * Purpose:
+ * Carries the fields to create an asset or to replace them.
+ *
+ * Bigger picture:
+ * Feeds the asset inventory. Key and number are handed out on create and never sent;
+ * the criticality is derived from the three levels, so it is not sent either. Texts are
+ * stored stripped, a blank optional text as null.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param name the asset name
+ * @param category the kind of asset
+ * @param ownerRole the role that owns the asset, a role rather than a person
+ * @param location where the asset lives; optional
+ * @param confidentiality the confidentiality level
+ * @param integrity the integrity level
+ * @param availability the availability level
+ * @param description the description in Markdown; optional
+ * @param status ACTIVE or RETIRED; null means ACTIVE on create and no change on update
+ * @param retirementReason why the asset was retired; required when RETIRED, refused when ACTIVE
  */
 @Schema(description = "Asset request")
 public record ComplianceAssetRequest(

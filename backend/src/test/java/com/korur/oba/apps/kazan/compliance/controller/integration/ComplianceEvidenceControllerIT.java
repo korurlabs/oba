@@ -50,7 +50,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
 
         postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.key").value("BW-01"))
+                .andExpect(jsonPath("$.data.key").value("KEVD-01"))
                 .andExpect(jsonPath("$.data.type").value("FILE"))
                 .andExpect(jsonPath("$.data.collectedAt").value("2026-12-01"))
                 .andExpect(jsonPath("$.data.collectedById").value(adminId))
@@ -94,7 +94,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_074"));
 
-        postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null)).andExpect(jsonPath("$.data.key").value("BW-01"));
+        postAsAdmin(tenant, EVIDENCE, evidenceBody("FILE", null, null)).andExpect(jsonPath("$.data.key").value("KEVD-01"));
     }
 
     @Test
@@ -117,7 +117,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
         mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()),
                         evidenceBody("BACKUP_RUN", "backupRunId", run.runId())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.key").value("BW-01"))
+                .andExpect(jsonPath("$.data.key").value("KEVD-01"))
                 .andExpect(jsonPath("$.data.type").value("BACKUP_RUN"))
                 .andExpect(jsonPath("$.data.backupRunId").value(run.runId().toString()))
                 .andExpect(jsonPath("$.data.pullRequestId").doesNotExist());

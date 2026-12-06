@@ -16,9 +16,40 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 
 /**
- * Response payload for one asset, with its derived criticality, the risks that are
- * scenarios on it and the controls that protect it. The last editor is sent as flat
- * fields, all null once that user is deleted.
+ * Purpose:
+ * Returns one asset with its derived criticality, the risks that are scenarios on it
+ * and the controls that protect it.
+ *
+ * Bigger picture:
+ * Feeds the asset inventory and the asset detail. The last editor is sent as flat
+ * fields, all null once that user is deleted, so a deleted user never breaks the read.
+ *
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param id the asset ID
+ * @param key the asset key, such as KAST-03
+ * @param number the number the key is built from
+ * @param name the asset name
+ * @param category the kind of asset
+ * @param ownerRole the role that owns the asset
+ * @param location where the asset lives, or null
+ * @param confidentiality the confidentiality level
+ * @param integrity the integrity level
+ * @param availability the availability level
+ * @param criticality the level derived from the three levels
+ * @param description the description in Markdown, or null
+ * @param status ACTIVE or RETIRED
+ * @param retirementReason why the asset was retired, or null while active
+ * @param risks the risks that are scenarios on the asset
+ * @param controls the controls that protect the asset
+ * @param updatedById the ID of the last editor, or null
+ * @param updatedByFirstName the first name of the last editor, or null
+ * @param updatedByLastName the last name of the last editor, or null
+ * @param createdAt when the asset was created
+ * @param updatedAt when the asset was last changed
  */
 @Schema(description = "Asset response")
 public record ComplianceAssetResponse(
@@ -26,7 +57,7 @@ public record ComplianceAssetResponse(
         @Schema(description = "Asset id", example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
         UUID id,
 
-        @Schema(description = "Key, unique in the organization and never reused", example = "BM-03")
+        @Schema(description = "Key, unique in the organization and never reused", example = "KAST-03")
         String key,
 
         @Schema(description = "Number within the organization, from 1", example = "3")

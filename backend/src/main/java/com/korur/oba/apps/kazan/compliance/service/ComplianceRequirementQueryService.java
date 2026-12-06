@@ -16,15 +16,34 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
 
 /**
+ * Purpose:
  * Read service of requirements as the rows of an organization's Statement of
  * Applicability, with their derived status.
+ *
+ * Bigger picture:
+ * The status is derived on every read and never stored, so the requirement list,
+ * the framework readiness and the write services all share this one derivation.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public interface ComplianceRequirementQueryService {
 
     /**
+     * Purpose:
      * Lists the requirements with the organization's applicability, derived status
-     * and linked controls. Not paged: a framework has about a hundred requirements.
+     * and linked controls.
      *
+     * Bigger picture:
+     * Backs the Statement of Applicability table. Not paged: a framework has about a
+     * hundred requirements.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param query          the optional framework, search and applicable filters and sort
      * @return the matching rows
@@ -32,8 +51,17 @@ public interface ComplianceRequirementQueryService {
     List<ComplianceRequirementResponse> listRequirements(UUID organizationId, ComplianceRequirementQueryRequest query);
 
     /**
+     * Purpose:
      * Builds the row of one requirement for the organization.
      *
+     * Bigger picture:
+     * Lets a write service answer with the same row shape the list returns, so the
+     * client can replace the row in place.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param requirement    the requirement
      * @return the row
@@ -41,8 +69,16 @@ public interface ComplianceRequirementQueryService {
     ComplianceRequirementResponse toRow(UUID organizationId, ComplianceRequirement requirement);
 
     /**
+     * Purpose:
      * Derives the organization's status of each requirement.
      *
+     * Bigger picture:
+     * Used by the framework reads to compute readiness without building full rows.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param requirements   the requirements
      * @return one status per requirement, in the same order

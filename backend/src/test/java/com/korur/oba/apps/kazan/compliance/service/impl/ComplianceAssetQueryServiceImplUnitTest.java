@@ -97,8 +97,8 @@ class ComplianceAssetQueryServiceImplUnitTest {
                 .availability(ComplianceAssetLevel.LOW).build();
         ComplianceAsset unrated = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-02").build();
         when(assetRepository.findAll(any(Specification.class), any(Sort.class))).thenReturn(List.of(rated, unrated));
-        List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(riskLink(rated.getId(), "RSK-01", 20),
-                riskLink(rated.getId(), "RSK-02", 3));
+        List<ComplianceRiskAssetLinkProjection> riskLinks = List.of(riskLink(rated.getId(), "KRSK-01", 20),
+                riskLink(rated.getId(), "KRSK-02", 3));
         List<ComplianceControlLinkProjection> controlLinks = List.of(controlLink(unrated.getId(), "KCTL-05"));
         when(riskRepository.findAssetLinksByAssetIds(organizationId, List.of(rated.getId(), unrated.getId())))
                 .thenReturn(riskLinks);
@@ -111,8 +111,8 @@ class ComplianceAssetQueryServiceImplUnitTest {
         assertThat(responses.get(0).criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
         assertThat(responses.get(0).risks())
                 .extracting(ComplianceRiskSummaryResponse::key, ComplianceRiskSummaryResponse::level)
-                .containsExactly(tuple("RSK-01", ComplianceRiskLevel.CRITICAL),
-                        tuple("RSK-02", ComplianceRiskLevel.LOW));
+                .containsExactly(tuple("KRSK-01", ComplianceRiskLevel.CRITICAL),
+                        tuple("KRSK-02", ComplianceRiskLevel.LOW));
         assertThat(responses.get(0).controls()).isEmpty();
         assertThat(responses.get(1).criticality()).isNull();
         assertThat(responses.get(1).risks()).isEmpty();

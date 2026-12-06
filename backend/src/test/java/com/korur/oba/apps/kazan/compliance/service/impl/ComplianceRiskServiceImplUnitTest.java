@@ -110,14 +110,14 @@ class ComplianceRiskServiceImplUnitTest {
         void validRequest_checksTheAssessmentAndIssuesTheKeyBeforeTheFlush() {
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
             when(settingService.nextRiskNumber(organizationId)).thenReturn(4);
-            when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("RSK");
+            when(settingQueryService.getRiskKeyPrefix(organizationId)).thenReturn("KRSK");
 
             service.createRisk(user, organizationId, request(ComplianceRiskTreatment.REDUCTION, null));
 
             ComplianceRisk risk = saved();
             assertThat(risk.getOrganizationId()).isEqualTo(organizationId);
             assertThat(risk.getNumber()).isEqualTo(4);
-            assertThat(risk.getKey()).isEqualTo("RSK-04");
+            assertThat(risk.getKey()).isEqualTo("KRSK-04");
             assertThat(risk.getAssets()).containsExactly(asset);
             assertThat(risk.getCreatedBy()).isSameAs(user);
             assertThat(risk.getUpdatedBy()).isSameAs(user);
@@ -151,7 +151,7 @@ class ComplianceRiskServiceImplUnitTest {
         void validRequest_replacesTheAssetsAndKeepsTheKey() {
             ComplianceAsset old = ComplianceAsset.builder().id(UUID.randomUUID()).build();
             ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).number(2)
-                    .key("RSK-02").build();
+                    .key("KRSK-02").build();
             risk.getAssets().add(old);
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
             when(assetValidator.ensureAssetsExist(organizationId, List.of(asset.getId()))).thenReturn(List.of(asset));
@@ -160,7 +160,7 @@ class ComplianceRiskServiceImplUnitTest {
 
             ComplianceRisk updated = saved();
             assertThat(updated.getAssets()).containsExactly(asset);
-            assertThat(updated.getKey()).isEqualTo("RSK-02");
+            assertThat(updated.getKey()).isEqualTo("KRSK-02");
             assertThat(updated.getTitle()).isEqualTo("Leak");
             assertThat(updated.getUpdatedBy()).isSameAs(user);
             verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);

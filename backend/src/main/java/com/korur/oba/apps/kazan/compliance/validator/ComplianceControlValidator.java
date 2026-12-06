@@ -24,24 +24,46 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Validator for control lookups by ID and by key, and the one-name-per-organization
- * rule.
+ * Purpose:
+ * Checks control lookups by ID and the one-name-per-organization rule, and turns a
+ * failed check into the error the client shows.
+ *
+ * Bigger picture:
+ * Keeps these business rules out of the control services, which call it before
+ * they write. Every lookup is scoped to the organization of the request.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Component
 @RequiredArgsConstructor
 public class ComplianceControlValidator {
 
+    // Tags every log line of this validator with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceControlValidator.class);
 
+    // Reads the controls the checks are about.
     private final ComplianceControlRepository controlRepository;
+
+    // Logs each refused check with the organization and the offending value.
     private final LoggingService loggingService;
 
     /**
-     * Ensures the organization has the control and returns it. A control of another
-     * organization is a missing one, so its existence does not leak.
+     * Purpose:
+     * Ensures the organization has the control and returns it.
      *
+     * Bigger picture:
+     * A control of another organization is a missing one, so its existence does not
+     * leak to a caller of another organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId organization of the request
-     * @param controlId        ID of the control
+     * @param controlId ID of the control
      * @return the control
      * @throws NotFoundException if the organization has no control with the ID
      */
@@ -56,12 +78,20 @@ public class ComplianceControlValidator {
     }
 
     /**
+     * Purpose:
      * Ensures the organization has the control and returns it with a row lock held
-     * until the transaction ends, for a write that must not interleave with another
-     * on the same control.
+     * until the transaction ends.
      *
+     * Bigger picture:
+     * Used by writes that must not interleave with another on the same control, such
+     * as replacing its requirement links.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId organization of the request
-     * @param controlId      ID of the control
+     * @param controlId ID of the control
      * @return the locked control
      * @throws NotFoundException if the organization has no control with the ID
      */
@@ -78,12 +108,19 @@ public class ComplianceControlValidator {
     }
 
     /**
-     * Ensures no control of the organization has the name yet. The unique
-     * constraint on (organization_id, name) backs this check against a
-     * concurrent write.
+     * Purpose:
+     * Ensures no control of the organization has the name yet, for a create.
      *
+     * Bigger picture:
+     * Gives the client a field error before the insert. The unique constraint on
+     * (organization_id, name) backs this check against a concurrent write.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId organization of the request
-     * @param name           name of the new control
+     * @param name name of the new control
      * @throws ConflictException if the organization already has a control with the name
      */
     public void ensureNameIsUnique(UUID organizationId, String name) {
@@ -93,11 +130,19 @@ public class ComplianceControlValidator {
     }
 
     /**
+     * Purpose:
      * Ensures no other control of the organization has the name, for an edit.
      *
+     * Bigger picture:
+     * The edited control itself is left out, so saving it without renaming it passes.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param organizationId organization of the request
-     * @param name           new name of the control
-     * @param controlId        ID of the control being edited, which may keep its name
+     * @param name new name of the control
+     * @param controlId ID of the control being edited, which may keep its name
      * @throws ConflictException if another control of the organization has the name
      */
     public void ensureNameIsUnique(UUID organizationId, String name, UUID controlId) {
@@ -107,7 +152,19 @@ public class ComplianceControlValidator {
     }
 
     /**
+     * Purpose:
      * Logs a taken name and builds the conflict the client shows on the name field.
+     *
+     * Bigger picture:
+     * Shared by the create and the edit check, so both refuse a taken name the same way.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId organization of the request
+     * @param name the taken name
+     * @return the conflict to throw
      */
     private ConflictException nameTaken(UUID organizationId, String name) {
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,

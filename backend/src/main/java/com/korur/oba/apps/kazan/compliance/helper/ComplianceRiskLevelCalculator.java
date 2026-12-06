@@ -11,16 +11,34 @@ import org.springframework.stereotype.Component;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 
 /**
- * Derives the level of a risk from its score. The score itself, likelihood x impact,
- * is a generated column of the database; the level is never stored, so it always
- * agrees with the score.
+ * Purpose:
+ * Derives the level of a risk from its score.
+ *
+ * Bigger picture:
+ * The score itself, likelihood x impact, is a generated column of the database; the
+ * level is never stored, so it always agrees with the score. The risk mapper calls it
+ * for the register and for every risk shown on an asset.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Component
 public class ComplianceRiskLevelCalculator {
 
     /**
+     * Purpose:
      * Maps a score to the level whose range holds it.
      *
+     * Bigger picture:
+     * The ranges live on {@link ComplianceRiskLevel}, so this is the one place that
+     * reads them and every screen shows the same level for the same score.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param score likelihood x impact, from 1 to 25
      * @return the level of the score
      * @throws IllegalArgumentException if the score is outside 1 to 25

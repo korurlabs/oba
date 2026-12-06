@@ -100,8 +100,8 @@ class ComplianceRiskQueryServiceImplUnitTest {
         @SuppressWarnings("unchecked")
         @Test
         void eachRiskGetsItsOwnLinksLevelAndDerivedControls() {
-            ComplianceRisk linked = ComplianceRisk.builder().id(UUID.randomUUID()).key("RSK-01").score(16).build();
-            ComplianceRisk bare = ComplianceRisk.builder().id(UUID.randomUUID()).key("RSK-02").score(2).build();
+            ComplianceRisk linked = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-01").score(16).build();
+            ComplianceRisk bare = ComplianceRisk.builder().id(UUID.randomUUID()).key("KRSK-02").score(2).build();
             List<UUID> riskIds = List.of(linked.getId(), bare.getId());
             UUID requirementId = UUID.randomUUID();
             UUID vulnerabilityId = UUID.randomUUID();
@@ -130,7 +130,7 @@ class ComplianceRiskQueryServiceImplUnitTest {
             when(controlRepository.findRequirementLinks(organizationId, Set.of(requirementId)))
                     .thenReturn(List.of(controlLink));
             List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks =
-                    List.of(vulnerabilityLink(linked.getId(), "RSK-01", vulnerabilityId, 16));
+                    List.of(vulnerabilityLink(linked.getId(), "KRSK-01", vulnerabilityId, 16));
             when(riskRepository.findVulnerabilityLinksByRiskIds(organizationId, riskIds))
                     .thenReturn(vulnerabilityLinks);
 
@@ -185,7 +185,7 @@ class ComplianceRiskQueryServiceImplUnitTest {
             UUID riskId = UUID.randomUUID();
             UUID vulnerabilityId = UUID.randomUUID();
             List<ComplianceRiskVulnerabilityLinkProjection> links =
-                    List.of(vulnerabilityLink(riskId, "RSK-01", vulnerabilityId, 4));
+                    List.of(vulnerabilityLink(riskId, "KRSK-01", vulnerabilityId, 4));
             when(riskRepository.findVulnerabilityLinksByRiskIds(organizationId, List.of(riskId))).thenReturn(links);
 
             assertThat(service.getVulnerabilityIds(organizationId, riskId)).containsExactly(vulnerabilityId);
@@ -197,8 +197,8 @@ class ComplianceRiskQueryServiceImplUnitTest {
             UUID second = UUID.randomUUID();
             List<UUID> ids = List.of(first, second);
             List<ComplianceRiskVulnerabilityLinkProjection> links = List.of(
-                    vulnerabilityLink(UUID.randomUUID(), "RSK-01", first, 20),
-                    vulnerabilityLink(UUID.randomUUID(), "RSK-02", first, 7));
+                    vulnerabilityLink(UUID.randomUUID(), "KRSK-01", first, 20),
+                    vulnerabilityLink(UUID.randomUUID(), "KRSK-02", first, 7));
             when(riskRepository.findVulnerabilityLinksByVulnerabilityIds(organizationId, ids)).thenReturn(links);
 
             Map<UUID, List<ComplianceRiskSummaryResponse>> risks = service.getRisksByVulnerabilityIds(organizationId,
@@ -206,8 +206,8 @@ class ComplianceRiskQueryServiceImplUnitTest {
 
             assertThat(risks.get(first)).extracting(ComplianceRiskSummaryResponse::key,
                     ComplianceRiskSummaryResponse::level).containsExactly(
-                    tuple("RSK-01", ComplianceRiskLevel.CRITICAL),
-                    tuple("RSK-02", ComplianceRiskLevel.MEDIUM));
+                    tuple("KRSK-01", ComplianceRiskLevel.CRITICAL),
+                    tuple("KRSK-02", ComplianceRiskLevel.MEDIUM));
             assertThat(risks).doesNotContainKey(second);
         }
 

@@ -17,19 +17,35 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 
 /**
- * Repository interface for {@link ComplianceFramework} entity reads. Frameworks are
- * global seed data, so no lookup takes an organization. The list of the frameworks
- * API goes through
+ * Purpose:
+ * Reads the compliance frameworks, such as ISO/IEC 27001.
+ *
+ * Bigger picture:
+ * Frameworks are global seed data, so no lookup takes an organization. The list of
+ * the frameworks API goes through
  * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceFrameworkSpecification}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Repository
 public interface ComplianceFrameworkRepository
         extends JpaRepository<ComplianceFramework, UUID>, JpaSpecificationExecutor<ComplianceFramework> {
 
     /**
-     * Finds the framework with this key, case ignored, as the unique index on
-     * lower(key) compares.
+     * Purpose:
+     * Finds the framework with this key, case ignored.
      *
+     * Bigger picture:
+     * Compares as the unique index on lower(key) does, so a key that the index treats
+     * as taken is also the one found here.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param key the framework key, already stripped
      * @return the framework, or empty when no framework has the key
      */

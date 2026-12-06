@@ -39,27 +39,68 @@ import com.korur.oba.apps.kazan.compliance.specification.ComplianceRiskSpecifica
 import com.korur.oba.dojo.dto.SortResolver;
 
 /**
- * Implements the reads of an organization's risk register. A list reads its links
- * in one query per link type for all listed risks, so the number of queries does not
- * grow with the number of risks. Levels, criticalities and the controls derived from
- * the requirements are computed on every read. The vulnerability services read risks
- * through this service, so it must not depend on any vulnerability service: that
- * would close a bean cycle.
+ * Purpose:
+ * Implements {@link ComplianceRiskQueryService}: the reads of an organization's risk
+ * register.
+ *
+ * Bigger picture:
+ * A list reads its links in one query per link type for all listed risks, so the
+ * number of queries does not grow with the number of risks. Levels, criticalities and
+ * the controls derived from the requirements are computed on every read. The
+ * vulnerability services read risks through this service, so it must not depend on
+ * any vulnerability service: that would close a bean cycle.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryService {
 
+    // Reads the organization's risks and their asset, requirement and vulnerability links.
     private final ComplianceRiskRepository riskRepository;
+
+    // Reads the controls that meet the linked requirements, from which a risk's controls are derived.
     private final ComplianceControlRepository controlRepository;
+
+    // Builds the risk responses and the risk summaries of the vulnerability side.
     private final ComplianceRiskMapper riskMapper;
+
+    // Builds the asset summaries inside a risk response.
     private final ComplianceAssetMapper assetMapper;
+
+    // Derives the level of a risk from its score.
     private final ComplianceRiskLevelCalculator levelCalculator;
+
+    // Derives each linked asset's criticality from its confidentiality, integrity and availability.
     private final ComplianceAssetCriticalityCalculator criticalityCalculator;
+
+    // Groups the link rows by risk or vulnerability, keeping the order of the query.
     private final ComplianceLinkGrouper linkGrouper;
+
+    // Turns the sortBy and direction of the request into a Spring sort.
     private final SortResolver sortResolver;
 
+    /**
+     * Purpose:
+     * Lists the organization's risks that match the filters, in the requested order,
+     * with their level, assets, requirements, derived controls and vulnerabilities.
+     *
+     * Bigger picture:
+     * Feeds the risk register. Not paged, since a register holds tens of risks; the
+     * links are read in one query per link type for the whole list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param query the optional search and link filters and the sort
+     * @return the matching risks
+     */
     @Override
     public List<ComplianceRiskResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query) {
         List<ComplianceRisk> risks = riskRepository.findAll(ComplianceRiskSpecification.filterBy(organizationId, query),
@@ -67,11 +108,43 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         return toResponses(organizationId, risks);
     }
 
+    /**
+     * Purpose:
+     * Builds the response of one risk of the organization, with all its links.
+     *
+     * Bigger picture:
+     * Lets a write answer with the same shape as one row of the register, so the client
+     * can replace the row without reading the list again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param risk the risk
+     * @return the response
+     */
     @Override
     public ComplianceRiskResponse toResponse(UUID organizationId, ComplianceRisk risk) {
         return toResponses(organizationId, List.of(risk)).get(0);
     }
 
+    /**
+     * Purpose:
+     * Reads the IDs of the vulnerabilities linked to a risk of the organization.
+     *
+     * Bigger picture:
+     * Feeds the riskId filter of the vulnerability list. A risk of no or another
+     * organization gives an empty list, so the filter shows nothing instead of failing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param riskId the risk
+     * @return the linked vulnerability IDs
+     */
     @Override
     public List<UUID> getVulnerabilityIds(UUID organizationId, UUID riskId) {
         List<UUID> ids = new ArrayList<>();
@@ -82,6 +155,24 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
         return ids;
     }
 
+    /**
+     * Purpose:
+     * Reads the risks linked to each of these vulnerabilities of the organization, by
+     * risk number, with the level of each risk.
+     *
+     * Bigger picture:
+     * Feeds the risks list of the vulnerability response in one query for a whole page
+     * of vulnerabilities. A vulnerability without risks has no entry, and an empty input
+     * answers without a query.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param vulnerabilityIds the vulnerabilities
+     * @return the risk summaries per vulnerability ID
+     */
     @Override
     public Map<UUID, List<ComplianceRiskSummaryResponse>> getRisksByVulnerabilityIds(UUID organizationId,
                                                                                     Collection<UUID> vulnerabilityIds) {
@@ -98,10 +189,39 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
     }
 
     /**
-     * Builds the responses of these risks, in their order, with all their links read
-     * in one query per link type.
+     * Builds the responses of these risks, in their order, with all their links.
+     *
+     * Step 1 - Collect the risk IDs:
+     * An empty list answers at once, so no link query runs for nothing. Otherwise the
+     * IDs of all risks are collected for the link queries.
+     *
+     * Step 2 - Read and group the asset links:
+     * The asset links of all risks are read in one query and grouped by risk, each
+     * turned into an asset summary with its derived criticality.
+     *
+     * Step 3 - Read the requirement links and the controls that meet them:
+     * The requirement links of all risks are read in one query and grouped by risk.
+     * The controls linked to any of those requirements are read in one more query,
+     * skipped when no risk has a requirement, so each risk's controls can be derived.
+     *
+     * Step 4 - Read and group the vulnerability links:
+     * The vulnerability links of all risks are read in one query and grouped by risk.
+     *
+     * Step 5 - Build one response per risk:
+     * Each risk gets the level of its score and its links, an empty list for a link type
+     * it has none of, in the order of the input; the mapper derives its controls from
+     * its requirements.
+     *
+     * @docType GUIDE
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param risks the risks, in the order of the answer
+     * @return one response per risk
      */
     private List<ComplianceRiskResponse> toResponses(UUID organizationId, List<ComplianceRisk> risks) {
+        // 1. Collect the risk IDs
         List<ComplianceRiskResponse> responses = new ArrayList<>();
         if (risks.isEmpty()) {
             return responses;
@@ -111,6 +231,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
             riskIds.add(risk.getId());
         }
 
+        // 2. Read and group the asset links
         Map<UUID, List<ComplianceAssetSummaryResponse>> assets = new HashMap<>();
         for (ComplianceRiskAssetLinkProjection link : riskRepository.findAssetLinksByRiskIds(organizationId,
                 riskIds)) {
@@ -119,6 +240,7 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
                             link.getAvailability())));
         }
 
+        // 3. Read the requirement links and the controls that meet them
         Map<UUID, List<ComplianceRiskRequirementLinkProjection>> requirements = new HashMap<>();
         Set<UUID> requirementIds = new LinkedHashSet<>();
         for (ComplianceRiskRequirementLinkProjection link : riskRepository.findRequirementLinksByRiskIds(
@@ -131,12 +253,14 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
             controlLinks = controlRepository.findRequirementLinks(organizationId, requirementIds);
         }
 
+        // 4. Read and group the vulnerability links
         Map<UUID, List<ComplianceRiskVulnerabilityLinkProjection>> vulnerabilities = new HashMap<>();
         for (ComplianceRiskVulnerabilityLinkProjection link : riskRepository.findVulnerabilityLinksByRiskIds(
                 organizationId, riskIds)) {
             linkGrouper.addTo(vulnerabilities, link.getRiskId(), link);
         }
 
+        // 5. Build one response per risk
         for (ComplianceRisk risk : risks) {
             responses.add(riskMapper.toResponse(risk, levelCalculator.levelOf(risk.getScore()),
                     linkGrouper.linksOf(assets, risk.getId()), linkGrouper.linksOf(requirements, risk.getId()), controlLinks,

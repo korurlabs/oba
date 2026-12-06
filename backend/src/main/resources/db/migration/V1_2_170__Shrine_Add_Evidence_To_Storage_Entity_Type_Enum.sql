@@ -1,5 +1,5 @@
 -- Oba Database Schema - Shrine: Add EVIDENCE To Storage Entity Type Enum
--- V1_2_171__Shrine_Add_Evidence_To_Storage_Entity_Type_Enum.sql
+-- V1_2_170__Shrine_Add_Evidence_To_Storage_Entity_Type_Enum.sql
 --
 -- Extends shrine_storage_entity_type_enum with EVIDENCE so that shrine.attachments
 -- can hold the files of Kazan compliance evidence of type FILE.

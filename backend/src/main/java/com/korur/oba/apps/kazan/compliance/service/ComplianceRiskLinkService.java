@@ -15,49 +15,87 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * Replaces the links of a risk to assets, requirements and vulnerabilities. A link
- * holds only the two IDs: links that stay are kept, new ones are added and missing
- * ones are deleted. Every method answers the full risk, so the derived controls refresh. The
- * organization ADMIN role is checked by the access interceptor.
+ * Purpose:
+ * Replaces the links of a risk to assets, requirements and vulnerabilities. A link holds only the two
+ * IDs: links that stay are kept, new ones are added and missing ones are deleted. Every method answers
+ * the full risk, so the derived controls refresh. The organization ADMIN role is checked by the access
+ * interceptor.
+ *
+ * Bigger picture:
+ * Called by ComplianceRiskController for the three link endpoints. Kept apart from
+ * ComplianceRiskService because links are replaced as whole lists, one kind at a time, while the risk
+ * fields are written as one record.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 public interface ComplianceRiskLinkService {
 
     /**
-     * Replaces the assets a risk of the organization is a scenario on. The list must
-     * name at least one asset, and every asset must belong to the organization.
+     * Purpose:
+     * Replaces the assets a risk of the organization is a scenario on. The list must name at least one
+     * asset, and every asset must belong to the organization.
      *
-     * @param user           the authenticated user, recorded as the risk's last editor
+     * Bigger picture:
+     * A risk is a scenario on assets, so the list may not be empty; the risk's level does not change with
+     * its assets.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as the risk's last editor
      * @param organizationId the organization of the request
-     * @param riskId         the risk
-     * @param request        the asset IDs
+     * @param riskId the risk
+     * @param request the asset IDs
      * @return the risk with its new assets
      */
     ComplianceRiskResponse setRiskAssets(User user, UUID organizationId, UUID riskId,
                                          ComplianceRiskAssetsRequest request);
 
     /**
-     * Replaces the links of a risk of the organization to the requirements of one
-     * framework; links to other frameworks stay and an empty list unlinks the
-     * framework. Every ID must be a requirement of the named framework.
+     * Purpose:
+     * Replaces the links of a risk of the organization to the requirements of one framework; links to
+     * other frameworks stay and an empty list unlinks the framework. Every ID must be a requirement of the
+     * named framework.
      *
-     * @param user           the authenticated user, recorded as the risk's last editor
+     * Bigger picture:
+     * Links are replaced per framework, so editing the ISO/IEC 27001 links never drops the links of
+     * another framework. The controls of a risk are derived from these requirements, so the answer carries
+     * the new controls.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as the risk's last editor
      * @param organizationId the organization of the request
-     * @param riskId         the risk
-     * @param request        the framework key and the requirement IDs
+     * @param riskId the risk
+     * @param request the framework key and the requirement IDs
      * @return the risk with its new requirements and derived controls
      */
     ComplianceRiskResponse setRiskRequirements(User user, UUID organizationId, UUID riskId,
                                                ComplianceRiskRequirementsRequest request);
 
     /**
-     * Replaces the vulnerabilities that make a risk of the organization more likely;
-     * an empty list unlinks them all. Every ID must be a live vulnerability of the
-     * organization. The score is not changed.
+     * Purpose:
+     * Replaces the vulnerabilities that make a risk of the organization more likely; an empty list unlinks
+     * them all. Every ID must be a live vulnerability of the organization. The score is not changed.
      *
-     * @param user           the authenticated user, recorded as the risk's last editor
+     * Bigger picture:
+     * Shows why a risk is likely. Likelihood and impact are set by the assessor, so the score stays as it
+     * is.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param user the authenticated user, recorded as the risk's last editor
      * @param organizationId the organization of the request
-     * @param riskId         the risk
-     * @param request        the vulnerability IDs
+     * @param riskId the risk
+     * @param request the vulnerability IDs
      * @return the risk with its new vulnerabilities
      */
     ComplianceRiskResponse setRiskVulnerabilities(User user, UUID organizationId, UUID riskId,

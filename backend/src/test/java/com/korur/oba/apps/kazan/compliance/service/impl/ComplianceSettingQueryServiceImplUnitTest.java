@@ -46,11 +46,11 @@ class ComplianceSettingQueryServiceImplUnitTest {
         when(settingRepository.findById(organizationId)).thenReturn(Optional.empty());
 
         assertThat(service.getComplianceSetting(organizationId))
-                .isEqualTo(new ComplianceSettingResponse("KCTL", "RSK", "BM", "BW"));
+                .isEqualTo(new ComplianceSettingResponse("KCTL", "KRSK", "KAST", "KEVD"));
         assertThat(service.getControlKeyPrefix(organizationId)).isEqualTo("KCTL");
-        assertThat(service.getRiskKeyPrefix(organizationId)).isEqualTo("RSK");
-        assertThat(service.getAssetKeyPrefix(organizationId)).isEqualTo("BM");
-        assertThat(service.getEvidenceKeyPrefix(organizationId)).isEqualTo("BW");
+        assertThat(service.getRiskKeyPrefix(organizationId)).isEqualTo("KRSK");
+        assertThat(service.getAssetKeyPrefix(organizationId)).isEqualTo("KAST");
+        assertThat(service.getEvidenceKeyPrefix(organizationId)).isEqualTo("KEVD");
     }
 
     @Test

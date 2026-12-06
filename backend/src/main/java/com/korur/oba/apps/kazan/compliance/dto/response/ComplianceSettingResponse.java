@@ -19,13 +19,13 @@ public record ComplianceSettingResponse(
         @Schema(description = "Key prefix of new controls", example = "KCTL")
         String controlKeyPrefix,
 
-        @Schema(description = "Key prefix of new risks", example = "RSK")
+        @Schema(description = "Key prefix of new risks", example = "KRSK")
         String riskKeyPrefix,
 
-        @Schema(description = "Key prefix of new assets", example = "BM")
+        @Schema(description = "Key prefix of new assets", example = "KAST")
         String assetKeyPrefix,
 
-        @Schema(description = "Key prefix of new evidence", example = "BW")
+        @Schema(description = "Key prefix of new evidence", example = "KEVD")
         String evidenceKeyPrefix
 ) {
 }

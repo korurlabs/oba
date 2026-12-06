@@ -2,12 +2,12 @@
 -- V1_2_167__Kazan_Create_Compliance_Assets.sql
 --
 -- kazan.compliance_assets is the asset inventory of an organization: what it
--- protects, such as BM-03 AKS production cluster. Every asset has a category, an
+-- protects, such as KAST-03 AKS production cluster. Every asset has a category, an
 -- owner (a role, not a person), a location and a classification on confidentiality,
 -- integrity and availability, each LOW, MEDIUM or HIGH. The criticality is the
 -- median of the three and is derived on every read, never stored.
 --
--- Every asset gets a number and a key such as BM-03, handed out on create from the
+-- Every asset gets a number and a key such as KAST-03, handed out on create from the
 -- asset key counter of its organization in kazan.compliance_settings and never
 -- reused, as compliance controls do (V1_2_160). The key is the prefix in force at
 -- creation, so a later prefix change affects new assets only. An asset that is no
@@ -58,7 +58,7 @@ CREATE TYPE kazan_compliance_asset_status_enum AS ENUM ('ACTIVE', 'RETIRED');
 -- asset_key_counter is the last asset number handed out; the application increments
 -- it under the settings row lock when it creates an asset.
 ALTER TABLE kazan.compliance_settings
-    ADD COLUMN asset_key_prefix VARCHAR(10) NOT NULL DEFAULT 'BM',
+    ADD COLUMN asset_key_prefix VARCHAR(10) NOT NULL DEFAULT 'KAST',
     ADD COLUMN asset_key_counter INTEGER NOT NULL DEFAULT 0,
     ADD CONSTRAINT compliance_settings_asset_key_prefix_ck CHECK (asset_key_prefix ~ '^[A-Z][A-Z0-9]{1,9}$'),
     ADD CONSTRAINT compliance_settings_asset_key_counter_ck CHECK (asset_key_counter >= 0);

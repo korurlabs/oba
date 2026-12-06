@@ -23,15 +23,37 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 
 /**
- * Request payload to create a risk or replace its fields and its assets. Key,
- * number and score are never sent: the key comes from the organization's counter,
- * the score from likelihood and impact. Likelihood and impact are boxed, so a
- * missing value is refused rather than read as 0.
+ * Purpose:
+ * Carries the fields to create a risk or to replace them, together with its assets.
  *
- * A risk is a scenario on an asset, so assetIds must name at least one asset of the
- * organization (GEN_VAL_001, KAZ_VAL_072). An approved risk needs approvedOn and
- * approvedBy, a draft neither (KAZ_VAL_069); the treatment ACCEPTANCE needs an
- * acceptance justification (KAZ_VAL_070), which is kept for other treatments.
+ * Bigger picture:
+ * Feeds the risk register. Key, number and score are never sent: the key comes from
+ * the organization's counter, the score from likelihood and impact. Likelihood and
+ * impact are boxed, so a missing value is refused rather than read as 0. A risk is a
+ * scenario on an asset, so assetIds must name at least one asset of the organization
+ * (GEN_VAL_001, KAZ_VAL_072). An approved risk needs approvedOn and approvedBy, a draft
+ * neither (KAZ_VAL_069); the treatment ACCEPTANCE needs an acceptance justification
+ * (KAZ_VAL_070), which is kept for other treatments.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ * @param title the risk title
+ * @param category the category, free text; optional
+ * @param description the description in Markdown; optional
+ * @param ownerRole the role that owns the risk, a role rather than a person
+ * @param likelihood the likelihood, 1 to 5, before the organization's own controls
+ * @param impact the impact, 1 to 5, before the organization's own controls
+ * @param treatment the treatment option
+ * @param treatmentPlan the treatment plan with its actions, in Markdown; optional
+ * @param residualLevel the level left after treatment; null until assessed
+ * @param status the lifecycle status
+ * @param approval whether the risk owners approved the risk
+ * @param approvedOn the approval date, not in the future; required when APPROVED, refused when DRAFT
+ * @param approvedBy the approvers with their roles; required when APPROVED, refused when DRAFT
+ * @param acceptanceJustification why the risk is accepted; required when the treatment is ACCEPTANCE
+ * @param assetIds the IDs of the assets the risk is about; at least one, duplicates collapse
  */
 @Schema(description = "Risk request")
 public record ComplianceRiskRequest(

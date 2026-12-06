@@ -32,19 +32,19 @@ public record ComplianceSettingUpdateRequest(
         String controlKeyPrefix,
 
         @Schema(description = "Key prefix of new risks, 2 to 10 upper-case letters and digits starting with a "
-                + "letter; null keeps the saved prefix", nullable = true, example = "RSK")
+                + "letter; null keeps the saved prefix", nullable = true, example = "KRSK")
         @Pattern(regexp = ComplianceSettingConstant.KEY_PREFIX_PATTERN,
                 message = ComplianceSettingConstant.RISK_KEY_PREFIX_PATTERN_MESSAGE)
         String riskKeyPrefix,
 
         @Schema(description = "Key prefix of new assets, 2 to 10 upper-case letters and digits starting with a "
-                + "letter; null keeps the saved prefix", nullable = true, example = "BM")
+                + "letter; null keeps the saved prefix", nullable = true, example = "KAST")
         @Pattern(regexp = ComplianceSettingConstant.KEY_PREFIX_PATTERN,
                 message = ComplianceSettingConstant.ASSET_KEY_PREFIX_PATTERN_MESSAGE)
         String assetKeyPrefix,
 
         @Schema(description = "Key prefix of new evidence, 2 to 10 upper-case letters and digits starting with a "
-                + "letter; null keeps the saved prefix", nullable = true, example = "BW")
+                + "letter; null keeps the saved prefix", nullable = true, example = "KEVD")
         @Pattern(regexp = ComplianceSettingConstant.KEY_PREFIX_PATTERN,
                 message = ComplianceSettingConstant.EVIDENCE_KEY_PREFIX_PATTERN_MESSAGE)
         String evidenceKeyPrefix

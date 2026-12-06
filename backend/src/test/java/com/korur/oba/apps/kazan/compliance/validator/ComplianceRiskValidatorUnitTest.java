@@ -216,7 +216,7 @@ class ComplianceRiskValidatorUnitTest {
         void requirementsOfTheFramework_returnsThem() {
             UUID id = UUID.randomUUID();
             ComplianceRequirement requirement = ComplianceRequirement.builder().id(id).build();
-            when(requirementRepository.findByFramework_IdAndIdInOrderBySortOrderAsc(eq(framework.getId()),
+            when(requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(eq(framework.getId()),
                     anyCollection())).thenReturn(List.of(requirement));
 
             assertThat(validator.ensureRequirementsInFramework(framework, List.of(id), riskId, organizationId))
@@ -226,7 +226,7 @@ class ComplianceRiskValidatorUnitTest {
         @Test
         void aRequirementOfAnotherFramework_throwsValidationNamingIt() {
             UUID foreign = UUID.randomUUID();
-            when(requirementRepository.findByFramework_IdAndIdInOrderBySortOrderAsc(eq(framework.getId()),
+            when(requirementRepository.findByFramework_IdAndIdInOrderByCodeAsc(eq(framework.getId()),
                     anyCollection())).thenReturn(List.of());
 
             assertThatThrownBy(() -> validator.ensureRequirementsInFramework(framework, List.of(foreign), riskId,

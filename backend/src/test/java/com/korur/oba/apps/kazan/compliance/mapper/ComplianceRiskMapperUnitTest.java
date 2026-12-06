@@ -34,15 +34,44 @@ import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
- * What the risk mapper stores and builds: stripped required texts, blank optional texts
- * as none, the fields only the service and the database may set left unset, the level
- * of the caller placed in the response, the controls of a risk derived from its
- * requirements, and the editor fields of the saved editor.
+ * Purpose:
+ * Pins what the risk mapper stores and builds: stripped required texts, blank optional texts as none, the fields only
+ * the service and the database may set left unset, the level the caller passes placed in the response, the controls of
+ * a risk derived from its requirements, and the editor fields of the saved editor.
+ *
+ * Bigger picture:
+ * The risk register is what an organization presents for ISO/IEC 27001 risk treatment, so the score must come from the
+ * database, the key from the counter and the controls from the requirements the risk is linked to, never from the
+ * request.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 class ComplianceRiskMapperUnitTest {
 
+    // The generated mapper needs no Spring context, so the test builds it directly.
     private final ComplianceRiskMapper riskMapper = new ComplianceRiskMapperImpl();
 
+    /**
+     * Purpose:
+     * Builds an open draft risk request with likelihood 4, impact 3, padded texts and one asset.
+     *
+     * Bigger picture:
+     * Tests vary only the title, category, treatment and acceptance justification, the fields whose mapping they
+     * check.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param title the risk title
+     * @param category the category, possibly blank or null
+     * @param treatment the chosen treatment
+     * @param justification the acceptance justification, or null
+     * @return the risk request
+     */
     private static ComplianceRiskRequest riskRequest(String title, String category, ComplianceRiskTreatment treatment,
                                                      String justification) {
         return new ComplianceRiskRequest(title, category, "   ", "  CTO  ", 4, 3, treatment, "  plan  ",
@@ -50,6 +79,21 @@ class ComplianceRiskMapperUnitTest {
                 justification, List.of(UUID.randomUUID()));
     }
 
+    /**
+     * Purpose:
+     * Mocks one row of the risk to requirement join, for Annex A control A.5.15.
+     *
+     * Bigger picture:
+     * The mapper reads links as projections, so a mock stands in for the query row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param riskId the id of the linked risk
+     * @param requirementId the id of the linked requirement
+     * @return the mocked link row
+     */
     private static ComplianceRiskRequirementLinkProjection requirementLink(UUID riskId, UUID requirementId) {
         ComplianceRiskRequirementLinkProjection link = mock(ComplianceRiskRequirementLinkProjection.class);
         when(link.getRiskId()).thenReturn(riskId);
@@ -60,6 +104,21 @@ class ComplianceRiskMapperUnitTest {
         return link;
     }
 
+    /**
+     * Purpose:
+     * Mocks one row of the risk to vulnerability join, an open vulnerability with impact score 9.1.
+     *
+     * Bigger picture:
+     * The impact score lets the test check that the mapper derives the critical severity from it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param riskId the id of the linked risk
+     * @param vulnerabilityId the id of the linked vulnerability
+     * @return the mocked link row
+     */
     private static ComplianceRiskVulnerabilityLinkProjection vulnerabilityLink(UUID riskId, UUID vulnerabilityId) {
         ComplianceRiskVulnerabilityLinkProjection link = mock(ComplianceRiskVulnerabilityLinkProjection.class);
         when(link.getRiskId()).thenReturn(riskId);
@@ -71,6 +130,24 @@ class ComplianceRiskMapperUnitTest {
         return link;
     }
 
+    /**
+     * Purpose:
+     * Mocks one row of the requirement to control join.
+     *
+     * Bigger picture:
+     * The controls of a risk come from these rows, filtered by the risk's requirements.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirementId the id of the requirement the control satisfies
+     * @param controlId the id of the control
+     * @param controlKey the key of the control
+     * @param controlName the name of the control
+     * @param outcome the outcome of the control
+     * @return the mocked link row
+     */
     private static ComplianceRequirementControlLinkProjection controlLink(UUID requirementId, UUID controlId,
                                                                           String controlKey, String controlName,
                                                                           ComplianceControlOutcome outcome) {
@@ -83,6 +160,18 @@ class ComplianceRiskMapperUnitTest {
         return link;
     }
 
+    /**
+     * Purpose:
+     * Checks that required texts are stripped, blank optional texts are stored as none and the scales are copied.
+     *
+     * Bigger picture:
+     * A blank category or description would otherwise show as an empty value instead of no value.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toEntity_paddedTextsAndBlankOptionals_stripsAndClears() {
         ComplianceRisk risk = riskMapper.toEntity(riskRequest("  Token leak  ", "  ", ComplianceRiskTreatment.REDUCTION,
@@ -98,6 +187,19 @@ class ComplianceRiskMapperUnitTest {
         assertThat(risk.getImpact()).isEqualTo(3);
     }
 
+    /**
+     * Purpose:
+     * Checks that id, organization, number, key, score, creator and links stay unset, and the acceptance justification
+     * is stripped.
+     *
+     * Bigger picture:
+     * The score is a generated column and the rest are set by the service, so a request can never choose them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toEntity_fullRequest_leavesTheFieldsOfTheServiceAndTheDatabaseUnset() {
         ComplianceRisk risk = riskMapper.toEntity(riskRequest("t", "Access", ComplianceRiskTreatment.ACCEPTANCE,
@@ -113,6 +215,18 @@ class ComplianceRiskMapperUnitTest {
         assertThat(risk.getAcceptanceJustification()).isEqualTo("small");
     }
 
+    /**
+     * Purpose:
+     * Checks that an update replaces the title and clears optional texts sent as null.
+     *
+     * Bigger picture:
+     * An update replaces the whole risk, so leaving a field out removes its old value.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void updateEntity_nullOptional_clearsIt() {
         ComplianceRisk risk = ComplianceRisk.builder().title("old").category("Access").description("old").build();
@@ -124,6 +238,20 @@ class ComplianceRiskMapperUnitTest {
         assertThat(risk.getDescription()).isNull();
     }
 
+    /**
+     * Purpose:
+     * Checks that the response carries the score, the given level, the assets, the requirements, only the controls of
+     * the linked requirements and the vulnerabilities with their derived severity.
+     *
+     * Bigger picture:
+     * The risk detail shows what is threatened, which requirements apply and which controls treat the risk in one
+     * response; a control of an unlinked requirement must not appear.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toResponse_links_carriesLevelAssetsRequirementsControlsAndVulnerabilities() {
         UUID assetId = UUID.randomUUID();
@@ -131,11 +259,11 @@ class ComplianceRiskMapperUnitTest {
         UUID otherRequirementId = UUID.randomUUID();
         UUID controlId = UUID.randomUUID();
         UUID vulnerabilityId = UUID.randomUUID();
-        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).number(7).key("RSK-07")
+        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).number(7).key("KRSK-07")
                 .title("Token leak").ownerRole("CTO").likelihood(3).impact(4).score(12)
                 .treatment(ComplianceRiskTreatment.REDUCTION).status(ComplianceRiskStatus.OPEN)
                 .approval(ComplianceRiskApproval.DRAFT).build();
-        ComplianceAssetSummaryResponse asset = new ComplianceAssetSummaryResponse(assetId, "BM-03", "Oba",
+        ComplianceAssetSummaryResponse asset = new ComplianceAssetSummaryResponse(assetId, "KAST-03", "Oba",
                 ComplianceAssetLevel.HIGH);
         ComplianceRequirementControlLinkProjection controlLink = controlLink(requirementId, controlId,
                 "KCTL-01", "MFA", ComplianceControlOutcome.PASS);
@@ -159,6 +287,18 @@ class ComplianceRiskMapperUnitTest {
         assertThat(response.updatedById()).isNull();
     }
 
+    /**
+     * Purpose:
+     * Checks that the response carries the id and name of the last editor.
+     *
+     * Bigger picture:
+     * Reviewers of the risk register see who last changed a risk.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toResponse_savedEditor_carriesTheEditorFields() {
         User editor = User.builder().id(UUID.randomUUID()).build();
@@ -174,6 +314,19 @@ class ComplianceRiskMapperUnitTest {
         assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
     }
 
+    /**
+     * Purpose:
+     * Checks that a control satisfying two linked requirements is listed once, in the order of the links.
+     *
+     * Bigger picture:
+     * One control treats the risk once however many requirements it satisfies, and a stable order keeps the list from
+     * shuffling between reads.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void deriveControls_controlOfTwoRequirements_isListedOnceInLinkOrder() {
         UUID firstRequirement = UUID.randomUUID();
@@ -196,6 +349,18 @@ class ComplianceRiskMapperUnitTest {
         assertThat(controls.get(1).id()).isEqualTo(secondControl);
     }
 
+    /**
+     * Purpose:
+     * Checks that a risk without requirements has no controls.
+     *
+     * Bigger picture:
+     * Controls reach a risk only through its requirements.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void deriveControls_noRequirement_isEmpty() {
         List<ComplianceRequirementControlLinkProjection> links = List.of(controlLink(UUID.randomUUID(),
@@ -209,12 +374,12 @@ class ComplianceRiskMapperUnitTest {
         UUID riskId = UUID.randomUUID();
         ComplianceRiskVulnerabilityLinkProjection link = mock(ComplianceRiskVulnerabilityLinkProjection.class);
         when(link.getRiskId()).thenReturn(riskId);
-        when(link.getRiskKey()).thenReturn("RSK-07");
+        when(link.getRiskKey()).thenReturn("KRSK-07");
         when(link.getRiskTitle()).thenReturn("Data leak");
 
         ComplianceRiskSummaryResponse summary = riskMapper.toSummaryResponse(link, ComplianceRiskLevel.HIGH);
 
-        assertThat(summary).isEqualTo(new ComplianceRiskSummaryResponse(riskId, "RSK-07", "Data leak",
+        assertThat(summary).isEqualTo(new ComplianceRiskSummaryResponse(riskId, "KRSK-07", "Data leak",
                 ComplianceRiskLevel.HIGH));
     }
 }

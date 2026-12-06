@@ -90,7 +90,7 @@ class ComplianceSettingServiceImplUnitTest {
             ComplianceSettingResponse response = service.updateComplianceSetting(user, organizationId,
                     new ComplianceSettingUpdateRequest("ISMS", null, null, null));
 
-            assertThat(response).isEqualTo(new ComplianceSettingResponse("ISMS", "RSK", "BM", "BW"));
+            assertThat(response).isEqualTo(new ComplianceSettingResponse("ISMS", "KRSK", "KAST", "KEVD"));
             verify(settingRepository, never()).updateRiskKeyPrefix(any(), anyString());
             verify(settingRepository, never()).updateAssetKeyPrefix(any(), anyString());
             verify(settingRepository, never()).updateEvidenceKeyPrefix(any(), anyString());
@@ -99,11 +99,11 @@ class ComplianceSettingServiceImplUnitTest {
         @Test
         void everyPrefix_isWrittenAfterTheControlUpsertAndReadBack() {
             when(settingRepository.findRiskKeyPrefixByOrganizationId(organizationId))
-                    .thenReturn(Optional.of("RSK"), Optional.of("RISK"));
+                    .thenReturn(Optional.of("KRSK"), Optional.of("RISK"));
             when(settingRepository.findAssetKeyPrefixByOrganizationId(organizationId))
-                    .thenReturn(Optional.of("BM"), Optional.of("AST"));
+                    .thenReturn(Optional.of("KAST"), Optional.of("AST"));
             when(settingRepository.findEvidenceKeyPrefixByOrganizationId(organizationId))
-                    .thenReturn(Optional.of("BW"), Optional.of("EVD"));
+                    .thenReturn(Optional.of("KEVD"), Optional.of("EVD"));
 
             ComplianceSettingResponse response = service.updateComplianceSetting(user, organizationId,
                     new ComplianceSettingUpdateRequest("ISMS", "RISK", "AST", "EVD"));

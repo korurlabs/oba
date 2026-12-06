@@ -164,13 +164,13 @@ class ComplianceAssetValidatorUnitTest {
         @Test
         void risksLinkToIt_throwsConflictNamingTheirKeys() {
             when(riskRepository.findByOrganizationIdAndAssets_Id(organizationId, assetId)).thenReturn(List.of(
-                    ComplianceRisk.builder().key("RSK-01").build(), ComplianceRisk.builder().key("RSK-04").build()));
+                    ComplianceRisk.builder().key("KRSK-01").build(), ComplianceRisk.builder().key("KRSK-04").build()));
 
             assertThatThrownBy(() -> validator.ensureDeletable(asset))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_HAS_RISKS);
                         assertThat(exception.getErrorValues()).isEqualTo(
-                                Map.of(ComplianceAssetConstant.FIELD_RISK_KEYS, List.of("RSK-01", "RSK-04")));
+                                Map.of(ComplianceAssetConstant.FIELD_RISK_KEYS, List.of("KRSK-01", "KRSK-04")));
                     });
         }
     }

@@ -44,7 +44,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
         postAsAdmin(tenant, RISKS, riskBody("  Leak  ", asset))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.data.key").value("RSK-01"))
+                .andExpect(jsonPath("$.data.key").value("KRSK-01"))
                 .andExpect(jsonPath("$.data.title").value("Leak"))
                 .andExpect(jsonPath("$.data.level").value("HIGH"))
                 .andExpect(jsonPath("$.data.assets[0].id").value(asset))
@@ -92,7 +92,7 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk), jwtOf(tenant.admin().getUser()),
                         riskBody("Leak of data", newAsset)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.key").value("RSK-01"))
+                .andExpect(jsonPath("$.data.key").value("KRSK-01"))
                 .andExpect(jsonPath("$.data.title").value("Leak of data"))
                 .andExpect(jsonPath("$.data.assets.length()").value(1))
                 .andExpect(jsonPath("$.data.assets[0].id").value(newAsset));
