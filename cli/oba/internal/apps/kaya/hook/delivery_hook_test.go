@@ -14,17 +14,25 @@ import (
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/machine/machinetest"
 )
 
+// toolsBeyondReadOnly are tools the guard refuses while it cannot vouch for the checkout's config:
+// tools that run commands or start subagents, an MCP tool, and a name Claude Code may add later.
+var toolsBeyondReadOnly = []string{"Bash", "Monitor", "PowerShell", "Workflow", "mcp__x__y", "SomeNewTool"}
+
 func TestPreToolUse_refusesToolsWithoutAReleaseAndCallsNoAPI(t *testing.T) {
 	kaya, root := kayatest.SetupDelivery(t)
 
-	out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": "ls"}}), "hook", "pre-tool-use")
-	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "No Kaya config on this machine for") ||
-		!strings.Contains(out, "Run `oba kaya sync` online once.") {
-		t.Fatalf("out = %s, err = %v", out, err)
+	for _, tool := range toolsBeyondReadOnly {
+		out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": map[string]any{"command": "ls"}}), "hook", "pre-tool-use")
+		if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "No Kaya config on this machine for") ||
+			!strings.Contains(out, "Run `oba kaya sync` online once.") {
+			t.Fatalf("%s: out = %s, err = %v", tool, out, err)
+		}
 	}
-	out, err = run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "tool_name": "Read", "tool_input": map[string]any{"file_path": "x"}}), "hook", "pre-tool-use")
-	if err != nil || out != "" {
-		t.Fatalf("Read: out = %q, err = %v", out, err)
+	for _, tool := range []string{"Read", "Grep"} {
+		out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "tool_name": tool, "tool_input": map[string]any{"file_path": "x"}}), "hook", "pre-tool-use")
+		if err != nil || out != "" {
+			t.Fatalf("%s: out = %q, err = %v", tool, out, err)
+		}
 	}
 	if kaya.Requests.Load() != 0 {
 		t.Fatalf("the hook called the API %d times", kaya.Requests.Load())
@@ -38,11 +46,19 @@ func TestPreToolUse_aCloudSessionWithoutAReleaseIsToldToStartANewSession(t *test
 	_, root := kayatest.SetupDelivery(t)
 	machinetest.Cloud(t, "0.7.0\n")
 
-	out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": "oba kaya sync"}}), "hook", "pre-tool-use")
+	for _, tool := range toolsBeyondReadOnly {
+		out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": map[string]any{"command": "oba kaya sync"}}), "hook", "pre-tool-use")
 
-	if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "the session start could not fetch it from Kaya. Start a new session.") ||
-		strings.Contains(out, "oba kaya sync") {
-		t.Fatalf("out = %s, err = %v", out, err)
+		if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "the session start could not fetch it from Kaya. Start a new session.") ||
+			strings.Contains(out, "oba kaya sync") {
+			t.Fatalf("%s: out = %s, err = %v", tool, out, err)
+		}
+	}
+	for _, tool := range []string{"Read", "Grep"} {
+		out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "tool_name": tool, "tool_input": map[string]any{"file_path": "x"}}), "hook", "pre-tool-use")
+		if err != nil || out != "" {
+			t.Fatalf("%s: out = %q, err = %v", tool, out, err)
+		}
 	}
 }
 

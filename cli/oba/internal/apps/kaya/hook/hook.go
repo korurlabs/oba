@@ -60,14 +60,18 @@ var lessonsTimeout = 2 * time.Second
 // leaves 10 s of the hook's timeout to write the answer before Claude Code cancels and discards it.
 const sessionStartBudget = time.Duration(install.SessionStartTimeout)*time.Second - 10*time.Second
 
-// guardedTools are refused while the checkout has no verified release: the tools that run
-// commands, change files or start work from skills and agents.
-var guardedTools = map[string]bool{
-	"Bash": true, "Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true,
-	"Skill": true, "Agent": true, "Task": true,
+// readOnlyTools are the only tools allowed while Kaya cannot vouch for the checkout's config: no
+// verified release, or a cloud run that cannot recognise the checkout. Claude Code keeps adding
+// tools that run code, so the guard refuses by what it keeps, MCP tools included. Named as in
+// Claude Code's tools reference, none of them runs code, changes files, starts agents or
+// workflows or reaches the network, except PushNotification, so that a session that cannot work
+// can still tell its person; the Task tools only keep the session's checklist, as TodoWrite did.
+var readOnlyTools = map[string]bool{
+	"Read": true, "Glob": true, "Grep": true, "ToolSearch": true, "AskUserQuestion": true, "PushNotification": true,
+	"TodoWrite": true, "TaskCreate": true, "TaskGet": true, "TaskList": true, "TaskUpdate": true,
 }
 
-// unknownListRefusal refuses a guarded tool in a cloud run whose checkout could not be recognised.
+// unknownListRefusal refuses a tool in a cloud run whose checkout could not be recognised.
 // As in delivery.Summary, it advises a new session, whose start fetches the list again with time
 // to spare, since the guard refuses oba kaya sync too.
 const unknownListRefusal = "Kaya cannot tell whether this checkout gets its config from Kaya: the repository list " +
@@ -784,9 +788,9 @@ func sessionEnd(ctx context.Context, in hookInput) error {
 
 // preToolUse is the guard: in a cloud run it first asks Kaya before every git push (see
 // pushRefusal) and refuses the tools of the Claude Code Remote server that the session does not
-// need (see remoteToolRefused), in any checkout, and refuses guarded tools when it cannot
-// recognise the checkout. In a delivered checkout it then refuses guarded tools without a verified
-// release and edits of delivered paths. It then runs the checkout's
+// need (see remoteToolRefused), in any checkout, and refuses every tool but readOnlyTools when it
+// cannot recognise the checkout. In a delivered checkout it then refuses every tool but
+// readOnlyTools without a verified release, and edits of delivered paths. It then runs the checkout's
 // dispatcher where neither the project settings nor the user-level launcher do, except in a cloud
 // run in a checkout Kaya did not deliver. Kaya itself refuses nothing else in a checkout that is
 // not cut over; on a laptop the checkout's own guards still can.
@@ -822,7 +826,7 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 	if err != nil {
 		// Without the repository list Kaya cannot say whether this checkout must be guarded, and
 		// a cloud run has nobody watching and runs none of the checkout's own hooks.
-		if machine.Cloud() && guardedTools[in.ToolName] {
+		if machine.Cloud() && !readOnlyTools[in.ToolName] {
 			return refuse(w, stderr, unknownListRefusal+" ("+err.Error()+")")
 		}
 		// On a laptop the checkout's own hooks still run when only its recognition failed.
@@ -1277,7 +1281,7 @@ func guardReason(ctx context.Context, checkout *delivery.Checkout, in hookInput,
 			manifest = &active.Manifest
 		}
 	}
-	if manifest == nil && guardedTools[in.ToolName] {
+	if manifest == nil && !readOnlyTools[in.ToolName] {
 		state, stateErr := checkout.LoadState()
 		if stateErr != nil {
 			_, _ = fmt.Fprintln(stderr, "oba kaya hook:", stateErr)
