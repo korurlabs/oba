@@ -1,0 +1,88 @@
+package com.korur.oba.apps.kazan.compliance.mapper;
+
+// 1. Framework-level
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+// 3. Java SDK
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
+import com.korur.oba.apps.kazan.ticket.entity.Ticket;
+import com.korur.oba.shrine.identity.entity.User;
+
+/**
+ * What the evidence mapper stores and builds: a stripped title, a blank description as
+ * none, the source, the collector and the fields only the service may set left unset,
+ * and the source, collector, editor and controls in the response.
+ */
+class ComplianceEvidenceMapperUnitTest {
+
+    private final ComplianceEvidenceMapper evidenceMapper = new ComplianceEvidenceMapperImpl();
+
+    private static User user(String firstName, String lastName) {
+        User user = User.builder().id(UUID.randomUUID()).build();
+        user.getProfile().setFirstName(firstName);
+        user.getProfile().setLastName(lastName);
+        return user;
+    }
+
+    @Test
+    void toEntity_paddedTitleAndBlankDescription_stripsAndClearsAndLeavesTheSourceToTheService() {
+        ComplianceEvidence evidence = evidenceMapper.toEntity(new ComplianceEvidenceRequest("  Restore test  ", "  ",
+                ComplianceEvidenceType.TICKET, null, UUID.randomUUID(), null, LocalDate.of(2026, 12, 1),
+                LocalDate.of(2027, 12, 1)));
+
+        assertThat(evidence.getTitle()).isEqualTo("Restore test");
+        assertThat(evidence.getDescription()).isNull();
+        assertThat(evidence.getType()).isEqualTo(ComplianceEvidenceType.TICKET);
+        assertThat(evidence.getTicket()).isNull();
+        assertThat(evidence.getCollectedAt()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(evidence.getValidUntil()).isEqualTo(LocalDate.of(2027, 12, 1));
+        assertThat(evidence.getOrganizationId()).isNull();
+        assertThat(evidence.getNumber()).isZero();
+        assertThat(evidence.getKey()).isNull();
+        assertThat(evidence.getCollectedBy()).isNull();
+        assertThat(evidence.getControls()).isEmpty();
+    }
+
+    @Test
+    void toResponse_sourceUsersAndControls_mapsThemAll() {
+        UUID controlId = UUID.randomUUID();
+        Ticket ticket = Ticket.builder().id(UUID.randomUUID()).build();
+        User collector = user("Grace", "Hopper");
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("BW-02")
+                .title("Restore test").type(ComplianceEvidenceType.TICKET).ticket(ticket)
+                .collectedAt(LocalDate.of(2026, 12, 1)).collectedBy(collector).build();
+        ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
+        when(link.getOwnerId()).thenReturn(evidence.getId());
+        when(link.getControlId()).thenReturn(controlId);
+        when(link.getControlKey()).thenReturn("KCTL-04");
+        when(link.getControlName()).thenReturn("Backups");
+        when(link.getOutcome()).thenReturn(ComplianceControlOutcome.PASS);
+
+        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, List.of(link));
+
+        assertThat(response.key()).isEqualTo("BW-02");
+        assertThat(response.ticketId()).isEqualTo(ticket.getId());
+        assertThat(response.pullRequestId()).isNull();
+        assertThat(response.backupRunId()).isNull();
+        assertThat(response.collectedById()).isEqualTo(collector.getId());
+        assertThat(response.collectedByFirstName()).isEqualTo("Grace");
+        assertThat(response.collectedByLastName()).isEqualTo("Hopper");
+        assertThat(response.updatedById()).isNull();
+        assertThat(response.controls()).hasSize(1);
+        assertThat(response.controls().get(0).id()).isEqualTo(controlId);
+    }
+}

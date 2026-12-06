@@ -3,16 +3,20 @@ package com.korur.oba.apps.kazan.compliance.repository;
 // 1. Framework-level
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 // 2. Third-party
 
 // 3. Java SDK
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 
 /**
@@ -23,7 +27,8 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
  * {@link com.korur.oba.apps.kazan.compliance.specification.ComplianceControlSpecification}
  * with the same order. The list queries sort in the database:
  * category is a PostgreSQL enum, which sorts in declaration order, and an
- * ascending sort puts null, the uncategorized controls, last.
+ * ascending sort puts null, the uncategorized controls, last. A control owns its
+ * links to the assets it protects; the asset side reads them through the queries here.
  */
 @Repository
 public interface ComplianceControlRepository
@@ -65,4 +70,49 @@ public interface ComplianceControlRepository
      * @return true when another control has the name
      */
     boolean existsByOrganizationIdAndNameAndIdNot(UUID organizationId, String name, UUID id);
+
+    /**
+     * Finds the organization's controls linked to an asset, so the asset's links can
+     * be removed when it is deleted.
+     *
+     * @param organizationId ID of the organization of the request
+     * @param assetId        ID of the asset
+     * @return the controls linked to the asset
+     */
+    List<ComplianceControl> findByOrganizationIdAndAssets_Id(UUID organizationId, UUID assetId);
+
+    /**
+     * Reads the control links of these assets with the control's fields, in one query,
+     * ordered by control number.
+     *
+     * @param organizationId ID of the organization of the request
+     * @param assetIds       IDs of the assets
+     * @return one entry per link, owned by the asset
+     */
+    @Query("""
+            SELECT a.id AS ownerId, c.id AS controlId, c.key AS controlKey, c.name AS controlName,
+                c.outcome AS outcome
+            FROM ComplianceControl c
+            JOIN c.assets a
+            WHERE c.organizationId = :organizationId AND a.organizationId = :organizationId AND a.id IN :assetIds
+            ORDER BY c.number ASC
+            """)
+    List<ComplianceControlLinkProjection> findAssetLinksByAssetIds(@Param("organizationId") UUID organizationId,
+                                                         @Param("assetIds") Collection<UUID> assetIds);
+
+    /**
+     * Reads the IDs of the live assets a control of the organization is linked to.
+     * The asset's organization is part of the filter, which also makes the query join
+     * the asset table, so soft deleted assets are left out.
+     *
+     * @param organizationId ID of the organization of the request
+     * @param controlId      ID of the control
+     * @return the linked asset IDs
+     */
+    @Query("""
+            SELECT a.id FROM ComplianceControl c
+            JOIN c.assets a
+            WHERE c.organizationId = :organizationId AND a.organizationId = :organizationId AND c.id = :controlId
+            """)
+    List<UUID> findAssetIds(@Param("organizationId") UUID organizationId, @Param("controlId") UUID controlId);
 }
