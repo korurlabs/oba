@@ -86,6 +86,7 @@ public class GuardrailServiceImpl implements GuardrailService {
                 .category(index.category())
                 .description(index.description())
                 .type(index.type())
+                .guardType(index.guardType())
                 .decision(index.decision())
                 .patterns(patterns)
                 .event(index.event())

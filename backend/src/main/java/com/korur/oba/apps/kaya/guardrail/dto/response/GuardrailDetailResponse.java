@@ -11,14 +11,15 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailToolEffect;
+import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailPatternMapping;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailCategory;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
+import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 
 /**
- * One guardrail with its index fields and the whole file as stored.
+ * One guardrail with its index fields, the whole file as stored and its {@link GuardrailPatternMapping}s.
  */
 @Schema(description = "A guardrail of a version in full, with the file as stored")
 public record GuardrailDetailResponse(
@@ -45,11 +46,15 @@ public record GuardrailDetailResponse(
                 example = "PERMISSION")
         GuardrailType type,
 
+        @Schema(description = "What the patterns of a PERMISSION guard; null for a HOOK", nullable = true,
+                example = "FILE")
+        PermissionGuardType guardType,
+
         @Schema(description = "Decision of a PERMISSION; null for a HOOK", nullable = true, example = "DENY")
         GuardrailDecision decision,
 
-        @Schema(description = "Claude Code permission patterns of a PERMISSION; empty for a HOOK",
-                example = "[\"Bash(kagi secrets delete *)\", \"Read(**/.env)\"]")
+        @Schema(description = "Tool-neutral patterns of a PERMISSION, as written; empty for a HOOK",
+                example = "[\"**/.env\", \"**/*.pem\"]")
         List<String> patterns,
 
         @Schema(description = "Event a HOOK runs on; null for a PERMISSION", nullable = true, example = "PRE_TOOL_USE")
@@ -63,14 +68,15 @@ public record GuardrailDetailResponse(
                 example = "pre-bash-attribution.sh")
         String script,
 
-        @Schema(description = "What Claude Code and Codex each enforce of the guardrail, in that order")
-        List<GuardrailToolEffect> tools,
+        @Schema(description = "Each pattern as written with what Claude Code and Codex each get for it; a HOOK has "
+                + "one row")
+        List<GuardrailPatternMapping> mappings,
 
         @Schema(description = "Byte length of the file", example = "512")
         Integer sizeBytes,
 
         @Schema(description = "The whole file as UTF-8 text, frontmatter included",
-                example = "---\ntype: PERMISSION\ncategory: SECURITY\ndecision: DENY\npatterns: [\"Read(**/.env)\"]\n---\nNever read, print or send secrets.\n")
+                example = "---\ntype: PERMISSION\ncategory: SECURITY\nguardType: FILE\ndecision: DENY\npatterns: [\"**/.env\"]\n---\nNever read, print or send secrets.\n")
         String content,
 
         @Schema(description = "When the guardrail was stored", example = "2026-10-28T09:15:00Z")

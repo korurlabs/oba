@@ -149,8 +149,8 @@ public final class IndexExtractor {
                 IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_DECISION, RenderConstant.NAME_MAX));
         List<String> patterns = guardrailPatterns(path,
                 IndexFields.textList(path, frontmatter, RenderConstant.FRONTMATTER_PATTERNS));
-        return blobId -> new GuardrailIndex(name, blobId, category, description, GuardrailType.PERMISSION, decision,
-                patterns, null, null, null);
+        return blobId -> new GuardrailIndex(name, blobId, category, description, GuardrailType.PERMISSION, null,
+                decision, patterns, null, null, null);
     }
 
     private static Function<UUID, GuardrailIndex> hookGuardrail(String path, Frontmatter frontmatter, String name,
@@ -168,8 +168,8 @@ public final class IndexExtractor {
         if (!script.matches(GuardrailConstant.SCRIPT_PATTERN)) {
             throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_SCRIPT_REASON, script));
         }
-        return blobId -> new GuardrailIndex(name, blobId, category, description, GuardrailType.HOOK, null, List.of(), event,
-                storedMatcher, script);
+        return blobId -> new GuardrailIndex(name, blobId, category, description, GuardrailType.HOOK, null, null, List.of(),
+                event, storedMatcher, script);
     }
 
     // An empty matcher matches every tool, as no matcher does, so both are stored as none.

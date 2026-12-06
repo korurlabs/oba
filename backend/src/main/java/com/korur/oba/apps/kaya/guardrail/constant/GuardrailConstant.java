@@ -32,9 +32,16 @@ public final class GuardrailConstant {
     public static final String NAME_PATTERN = "^[a-z0-9][a-z0-9-]{0,59}$";
     public static final int NAME_MAX_LENGTH = 60;
     public static final int BODY_MAX_CHARACTERS = 4000;
-    // A PERMISSION guardrail names 1 to 20 Claude Code permission patterns, each at most 500 characters.
+    // A PERMISSION guardrail names 1 to 20 tool-neutral patterns, each at most 500 characters.
     public static final int PATTERNS_MAX = 20;
     public static final int PATTERN_MAX_LENGTH = 500;
+    // A pattern is written tool-neutral, so one already in a tool's spelling, such as Bash(git push) or an
+    // mcp__ tool name, is refused: the release would spell it a second time.
+    public static final String TOOL_SPELLING_PATTERN = "^(?:[A-Z][A-Za-z0-9]*\\(.*\\)|mcp__.*)$";
+    // A DOMAIN pattern is an exact lower-case host name: no scheme, path, port or wildcard, so every tool
+    // reads it as the same single host.
+    public static final String DOMAIN_PATTERN = "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$";
+    public static final int DOMAIN_MAX_LENGTH = 253;
     // A HOOK matcher holds only the characters Claude Code and Codex both read as an exact tool list, so
     // neither tool falls back to a regex: names joined by |, or * or empty for every tool.
     public static final String MATCHER_PATTERN = "^[A-Za-z0-9_|*]{0,200}$";

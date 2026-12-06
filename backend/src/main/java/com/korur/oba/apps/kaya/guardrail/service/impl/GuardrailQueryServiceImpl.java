@@ -30,7 +30,7 @@ import com.korur.oba.apps.kaya.guardrail.constant.service.GuardrailServiceLogCon
 import com.korur.oba.apps.kaya.guardrail.dto.request.GuardrailQueryRequest;
 import com.korur.oba.apps.kaya.guardrail.dto.response.GuardrailDetailResponse;
 import com.korur.oba.apps.kaya.guardrail.dto.response.GuardrailListResponse;
-import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailToolEffect;
+import com.korur.oba.apps.kaya.guardrail.dto.response.embedded.GuardrailPatternMapping;
 import com.korur.oba.apps.kaya.guardrail.entity.Guardrail;
 import com.korur.oba.apps.kaya.guardrail.mapper.GuardrailMapper;
 import com.korur.oba.apps.kaya.guardrail.repository.GuardrailRepository;
@@ -72,9 +72,9 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
         }
         Map<UUID, Integer> sizes = blobQueryService.getSizesByIds(organizationId, blobIds);
         List<GuardrailListResponse> responses = new ArrayList<>();
-        // Map each guardrail in list order with its path, tool effects and size.
+        // Map each guardrail in list order with its path and size.
         for (Guardrail guardrail : guardrails) {
-            responses.add(guardrailMapper.toListResponse(guardrail, pathOf(guardrail), toolsOf(guardrail),
+            responses.add(guardrailMapper.toListResponse(guardrail, pathOf(guardrail),
                     sizes.get(guardrail.getContentBlobId())));
         }
         return responses;
@@ -86,7 +86,7 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
                 organizationId);
         Guardrail guardrail = getEntityById(organizationId, guardrailId);
         Blob blob = blobQueryService.getEntityById(organizationId, guardrail.getContentBlobId());
-        return guardrailMapper.toDetailResponse(guardrail, pathOf(guardrail), toolsOf(guardrail), blob.getSize(),
+        return guardrailMapper.toDetailResponse(guardrail, pathOf(guardrail), mappingsOf(guardrail), blob.getSize(),
                 new String(blob.getContent(), StandardCharsets.UTF_8));
     }
 
@@ -112,9 +112,9 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
         return guardrail.getName() + GuardrailConstant.FILE_SUFFIX;
     }
 
-    // What each tool enforces is derived from the stored fields on every read, so it always agrees with
-    // the rendering of the current release code. No tool effect is derived yet, so the list is empty.
-    private static List<GuardrailToolEffect> toolsOf(Guardrail guardrail) {
+    // What each tool gets per pattern is derived from the stored fields on every read, so it always agrees
+    // with the rendering of the current release code. No tool spelling is rendered yet, so no row is shown.
+    private static List<GuardrailPatternMapping> mappingsOf(Guardrail guardrail) {
         return List.of();
     }
 }
