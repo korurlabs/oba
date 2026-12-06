@@ -90,6 +90,7 @@ public class ComplianceRequirementController {
      * Feeds the requirement table of Kazan Compliance. The list is not paged, since a
      * framework holds about a hundred requirements; filters and sorting come from
      * {@link ComplianceRequirementQueryRequest}.
+     * The work is done by {@link ComplianceRequirementQueryService#listRequirements}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -140,6 +141,7 @@ public class ComplianceRequirementController {
      * The one write on requirements, kept to organization admins because the
      * Statement of Applicability is a formal ISMS record. The compliance score is not
      * touched; the returned row carries the newly derived status.
+     * The work is done by {@link ComplianceApplicabilityService#setApplicability}.
      *
      * @docType STANDARD
      * @author Merthan Tukus

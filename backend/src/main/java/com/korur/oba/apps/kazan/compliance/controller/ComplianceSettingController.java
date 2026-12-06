@@ -40,9 +40,18 @@ import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for an organization's compliance settings: the key prefix of new
- * controls. Members read it, because the clients show it beside the keys; only
- * admins change it, because it names every key handed out afterwards.
+ * Purpose:
+ * Serves an organization's compliance settings: the key prefix of new controls.
+ *
+ * Bigger picture:
+ * Members read it, because the clients show it beside the keys; only admins change
+ * it, because it names every key handed out afterwards. Reads go to
+ * {@link ComplianceSettingQueryService}, the change to {@link ComplianceSettingService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-11-29
+ * @updated 2026-12-06
  */
 @RestController
 @RequiredArgsConstructor
@@ -50,15 +59,33 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @Tag(name = "Compliance settings", description = "Control key prefix of an organization's compliance controls")
 public class ComplianceSettingController {
 
+    // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceSettingController.class);
 
+    // Saves a new key prefix.
     private final ComplianceSettingService complianceSettingService;
+
+    // Reads the settings, or the defaults when none were saved.
     private final ComplianceSettingQueryService complianceSettingQueryService;
+
+    // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
 
     /**
-     * Retrieves the organization's compliance settings, the default prefix when
+     * Purpose:
+     * Returns the organization's compliance settings, with the default prefix when
      * none were saved.
+     *
+     * Bigger picture:
+     * The clients show the prefix beside the control keys and in the settings form.
+     * The work is done by {@link ComplianceSettingQueryService#getComplianceSetting}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-29
+     * @updated 2026-12-06
+     * @param organizationId the organization whose settings are read
+     * @return the settings, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
@@ -87,7 +114,22 @@ public class ComplianceSettingController {
     }
 
     /**
+     * Purpose:
      * Sets the key prefix of new controls; existing keys keep theirs.
+     *
+     * Bigger picture:
+     * Keys are permanent, so a new prefix only names controls created afterwards and
+     * the numbering goes on; organization admins only. The work is done by
+     * {@link ComplianceSettingService#updateComplianceSetting}.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-11-29
+     * @updated 2026-12-06
+     * @param user the admin who makes the change
+     * @param organizationId the organization whose settings change
+     * @param request the new key prefix
+     * @return the saved settings, wrapped in the standard response
      */
     @PutMapping
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)

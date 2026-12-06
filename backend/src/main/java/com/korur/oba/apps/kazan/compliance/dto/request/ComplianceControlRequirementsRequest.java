@@ -56,10 +56,9 @@ public record ComplianceControlRequirementsRequest(
                 message = ComplianceFrameworkConstant.REQUIREMENT_IDS_SIZE_MESSAGE)
         List<@NotNull(message = ComplianceFrameworkConstant.REQUIREMENT_ID_REQUIRED_MESSAGE) UUID> requirementIds,
 
-        // The version the client read; any other than the stored version is refused with 409.
+        // The version the client read; a missing one is refused with 422, any other than the stored one with 409.
         @Schema(description = "The control version the change is based on", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "3")
-        @NotNull(message = ComplianceControlConstant.VERSION_REQUIRED_MESSAGE)
-        Long version
+        long version
 ) {
 }
