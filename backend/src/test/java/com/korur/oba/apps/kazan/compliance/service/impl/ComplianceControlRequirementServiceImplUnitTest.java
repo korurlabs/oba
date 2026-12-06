@@ -4,7 +4,6 @@ package com.korur.oba.apps.kazan.compliance.service.impl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -27,6 +26,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequire
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
@@ -92,8 +92,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
-    // The service under test, with every collaborator mocked.
-    @InjectMocks
+    // The service under test, with a real mapper helper over the mocked validator and every other collaborator mocked.
     private ComplianceControlRequirementServiceImpl service;
 
     // Linked before, left out of the request: must be unlinked.
@@ -113,10 +112,11 @@ class ComplianceControlRequirementServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds the requirements and a control linked to dropped, kept and otherFramework.
+     * Builds the service, the requirements and a control linked to dropped, kept and otherFramework.
      *
      * Bigger picture:
      * Gives every test the same starting links, so each one shows only what the replace changes.
+     * The mapper helper is real, so the tests pin the links the endpoint ends up with, not the calls.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -125,6 +125,8 @@ class ComplianceControlRequirementServiceImplUnitTest {
      */
     @BeforeEach
     void setUp() {
+        service = new ComplianceControlRequirementServiceImpl(controlRepository, controlValidator, frameworkValidator,
+                new ComplianceControlMapperHelper(frameworkValidator), frameworkMapper, loggingService);
         dropped = requirement(iso);
         kept = requirement(iso);
         added = requirement(iso);

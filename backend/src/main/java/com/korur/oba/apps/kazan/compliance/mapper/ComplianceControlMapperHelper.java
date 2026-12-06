@@ -1,0 +1,174 @@
+package com.korur.oba.apps.kazan.compliance.mapper;
+
+// 1. Framework-level
+import org.springframework.stereotype.Component;
+
+// 2. Third-party
+import lombok.RequiredArgsConstructor;
+
+// 3. Java SDK
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+// 4. Internal
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
+
+/**
+ * Purpose:
+ * Resolves the requirement IDs of a control's link request to requirements and
+ * applies them to the control's requirement set, one framework at a time.
+ *
+ * Bigger picture:
+ * {@link ComplianceControlMapper} maps only the fields a client owns and ignores
+ * the requirement links, which are written only through their own endpoint. This
+ * helper does the relational part for that endpoint, so the service only
+ * orchestrates: lock the control, resolve, apply, save. Requirements of other
+ * frameworks are never touched, because a link edit covers one framework only.
+ * The managed set is changed in place, never replaced, so Hibernate writes only
+ * the join rows that differ.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
+ */
+@Component
+@RequiredArgsConstructor
+public class ComplianceControlMapperHelper {
+
+    // Loads the requested requirements of the framework and refuses IDs it does not have.
+    private final ComplianceFrameworkValidator frameworkValidator;
+
+    /**
+     * Purpose:
+     * Resolves the requested requirement IDs to requirements of the framework.
+     *
+     * Bigger picture:
+     * Duplicate IDs collapse into one, so a client that sends an ID twice links it
+     * once. Every ID must name a requirement of this framework; the validator
+     * refuses the request otherwise and names the offending IDs.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param control the control being linked, for its ID and organization in the log
+     * @param framework the framework the requirements must belong to
+     * @param requirementIds the requested requirement IDs, possibly with duplicates
+     * @return the requirements, in natural code order; empty for no IDs
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if an ID is no
+     *         requirement of the framework
+     */
+    public List<ComplianceRequirement> resolveRequirements(ComplianceControl control, ComplianceFramework framework,
+                                                           List<UUID> requirementIds) {
+        // A LinkedHashSet collapses duplicate IDs and keeps the request's order.
+        Set<UUID> wanted = new LinkedHashSet<>(requirementIds);
+        return frameworkValidator.ensureRequirementsInFramework(framework, wanted, control.getId(),
+                control.getOrganizationId());
+    }
+
+    /**
+     * Purpose:
+     * Removes the control's links to requirements of the framework that are not wanted.
+     *
+     * Bigger picture:
+     * Links to requirements of other frameworks are skipped, since a save only ever
+     * covers one framework. The wanted links stay as they are, so their join rows are
+     * not rewritten.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param control the control whose managed requirement set is changed in place
+     * @param framework the framework whose links are replaced
+     * @param requirements the wanted requirements of the framework
+     * @return how many links were removed
+     */
+    public int removeUnwantedRequirements(ComplianceControl control, ComplianceFramework framework,
+                                          List<ComplianceRequirement> requirements) {
+        // 1. Collect the wanted IDs
+        Set<UUID> wanted = toIds(requirements);
+
+        // 2. Walk the current links and drop the unwanted ones of this framework
+        int removed = 0;
+        Iterator<ComplianceRequirement> current = control.getRequirements().iterator();
+        while (current.hasNext()) {
+            ComplianceRequirement linked = current.next();
+            if (!linked.getFramework().getId().equals(framework.getId())) {
+                continue;
+            }
+            if (!wanted.contains(linked.getId())) {
+                current.remove();
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /**
+     * Purpose:
+     * Adds the wanted requirements the control is not linked to yet.
+     *
+     * Bigger picture:
+     * Runs after {@link #removeUnwantedRequirements}, so the control then holds exactly
+     * the wanted requirements of the framework next to its links to other frameworks.
+     * A requirement already linked is matched by ID and not added again.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param control the control whose managed requirement set is changed in place
+     * @param requirements the wanted requirements of the framework
+     * @return how many links were added
+     */
+    public int addMissingRequirements(ComplianceControl control, List<ComplianceRequirement> requirements) {
+        // 1. Collect the IDs the control is linked to now
+        Set<UUID> linked = new HashSet<>();
+        for (ComplianceRequirement requirement : control.getRequirements()) {
+            linked.add(requirement.getId());
+        }
+
+        // 2. Add each wanted requirement that is not linked yet
+        int added = 0;
+        for (ComplianceRequirement requirement : requirements) {
+            if (!linked.contains(requirement.getId())) {
+                control.getRequirements().add(requirement);
+                linked.add(requirement.getId());
+                added++;
+            }
+        }
+        return added;
+    }
+
+    /**
+     * Purpose:
+     * Collects the IDs of the given requirements.
+     *
+     * Bigger picture:
+     * Links are compared by requirement ID, not by entity identity, because the
+     * requirements of a request and those already linked can be separate instances.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirements the requirements
+     * @return their IDs
+     */
+    private Set<UUID> toIds(List<ComplianceRequirement> requirements) {
+        Set<UUID> ids = new HashSet<>();
+        for (ComplianceRequirement requirement : requirements) {
+            ids.add(requirement.getId());
+        }
+        return ids;
+    }
+}

@@ -8,11 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -22,6 +18,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequire
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlRequirementService;
@@ -40,7 +37,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * Bigger picture:
  * A replace touches only the requirements of the named framework: the control's
  * requirements of that framework that are not wanted are removed from its set,
- * the wanted ones are added, and links to other frameworks stay. The control is
+ * the wanted ones are added, and links to other frameworks stay. Resolving the IDs
+ * and changing the set is done by {@link ComplianceControlMapperHelper}. The control is
  * loaded with a row lock, so two replaces of the same control run one after the
  * other. A control of another organization reads as missing. The organization
  * ADMIN role is checked once per request by the access interceptor.
@@ -63,8 +61,11 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
     // Loads the organization's control with a row lock, or throws not found.
     private final ComplianceControlValidator controlValidator;
 
-    // Resolves the framework and checks every requirement belongs to it.
+    // Resolves the framework from its key.
     private final ComplianceFrameworkValidator frameworkValidator;
+
+    // Resolves the requested requirement IDs and applies them to the control's links.
+    private final ComplianceControlMapperHelper controlMapperHelper;
 
     // Maps the framework's requirements to the response rows.
     private final ComplianceFrameworkMapper frameworkMapper;
@@ -80,13 +81,13 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
      * control's links run one after the other, and the framework is resolved from its key.
      *
      * Step 2 - Resolve the wanted requirements:
-     * Duplicate requirement IDs collapse into one, keeping the request's order, and every
-     * ID must name a requirement of this framework; otherwise the save is refused with
-     * the offending IDs.
+     * The mapper helper collapses duplicate requirement IDs into one, and every ID must
+     * name a requirement of this framework; otherwise the save is refused with the
+     * offending IDs.
      *
      * Step 3 - Keep or remove the current links of this framework:
-     * The control's current requirements of the framework are walked: the wanted ones
-     * are kept and the others removed. Links to requirements of other frameworks are
+     * The mapper helper walks the control's current requirements of the framework: the
+     * wanted ones are kept and the others removed. Links to requirements of other frameworks are
      * skipped, since a save only ever covers one framework.
      *
      * Step 4 - Add the new links and save:
@@ -115,43 +116,20 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
         ComplianceFramework framework = frameworkValidator.ensureFrameworkExists(request.frameworkKey());
 
         // 2. Resolve the wanted requirements
+        List<ComplianceRequirement> requirements = controlMapperHelper.resolveRequirements(control, framework,
+                request.requirementIds());
 
-        // A LinkedHashSet collapses duplicate IDs and keeps the request's order.
-        Set<UUID> wanted = new LinkedHashSet<>(request.requirementIds());
-        List<ComplianceRequirement> requirements = frameworkValidator.ensureRequirementsInFramework(framework, wanted,
-                controlId, organizationId);
-
-        // 3. Keep or remove the current links of this framework
-        Set<UUID> kept = new LinkedHashSet<>();
-        int removed = 0;
-        Iterator<ComplianceRequirement> current = control.getRequirements().iterator();
-        while (current.hasNext()) {
-            ComplianceRequirement linked = current.next();
-            if (!linked.getFramework().getId().equals(framework.getId())) {
-                continue;
-            }
-            if (wanted.contains(linked.getId())) {
-                kept.add(linked.getId());
-            } else {
-                current.remove();
-                removed++;
-            }
-        }
+        // 3. Remove the current links of this framework that are not wanted
+        int removed = controlMapperHelper.removeUnwantedRequirements(control, framework, requirements);
 
         // 4. Add the new links and save
-        List<ComplianceRequirement> added = new ArrayList<>();
-        for (ComplianceRequirement requirement : requirements) {
-            if (!kept.contains(requirement.getId())) {
-                added.add(requirement);
-            }
-        }
-        control.getRequirements().addAll(added);
+        int added = controlMapperHelper.addMissingRequirements(control, requirements);
         controlRepository.save(control);
 
         // 5. Log the counts and return the framework's requirements
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE,
                 ComplianceControlRequirementServiceLogConstant.CONTROL_REQUIREMENTS_SET, controlId, organizationId,
-                framework.getKey(), added.size(), removed);
+                framework.getKey(), added, removed);
 
         return frameworkMapper.toControlRequirementResponses(requirements);
     }
