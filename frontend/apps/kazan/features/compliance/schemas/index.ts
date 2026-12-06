@@ -16,7 +16,7 @@ export const COMPLIANCE_SCORE_TREND_DAYS = 30;
 /** The one framework the Statement of Applicability page shows. */
 export const ISO27001_FRAMEWORK_KEY = "ISO27001:2022";
 
-/** Limit of an exclusion's justification, as on the server. */
+/** Limit of an applicability justification, as on the server. */
 export const JUSTIFICATION_MAX_LENGTH = 2000;
 
 // ── Error Codes ─────────────────────────────────────────────────────
@@ -203,7 +203,8 @@ export const applicabilityRequestSchema = z.object({
 
 /**
  * The applicability form with translated messages; `t` is the `compliance`
- * translator. Including a requirement needs no reason, excluding one does.
+ * translator. Excluding a requirement needs a justification; the reason for
+ * including one is optional.
  */
 export const createApplicabilityFormSchema = (t: (key: string) => string) =>
   z

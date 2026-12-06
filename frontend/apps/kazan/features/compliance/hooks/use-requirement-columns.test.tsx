@@ -123,6 +123,26 @@ describe("useRequirementColumns", () => {
     expect(cellMarkup("applicable", makeRequirement())).not.toContain("Set by");
   });
 
+  test("the justification carries the label of its choice: exclusion or inclusion", () => {
+    const excluded = cellMarkup(
+      "applicable",
+      makeRequirement({ applicable: false, justification: "No offices" })
+    );
+    expect(excluded).toContain(`${soa.exclusionReason}:`);
+    expect(excluded).not.toContain(soa.inclusionReason);
+
+    const included = cellMarkup(
+      "applicable",
+      makeRequirement({ applicable: true, justification: "Customer contracts require it" })
+    );
+    expect(included).toContain(`${soa.inclusionReason}:`);
+    expect(included).toContain("Customer contracts require it");
+
+    const withoutReason = cellMarkup("applicable", makeRequirement());
+    expect(withoutReason).not.toContain(soa.inclusionReason);
+    expect(withoutReason).not.toContain(soa.exclusionReason);
+  });
+
   test("linked controls open the control list searched by key; none says so", () => {
     const html = cellMarkup(
       "controls",

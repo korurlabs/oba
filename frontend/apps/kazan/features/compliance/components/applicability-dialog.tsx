@@ -35,10 +35,10 @@ interface ApplicabilityDialogProps {
 }
 
 /**
- * Sets whether a requirement applies to the organization. Excluding one
- * requires a justification, which the Statement of Applicability shows next
- * to it; including one needs none, and a justification typed for an
- * inclusion is kept as a note.
+ * Sets whether a requirement applies to the organization. ISO 27001 asks for
+ * the reasons behind both choices: excluding a requirement needs a
+ * justification, while the reason for including one is optional. Both use the
+ * one justification field, so switching the choice keeps what was typed.
  */
 export function ApplicabilityDialog({ requirement, open, onOpenChange }: ApplicabilityDialogProps) {
   const t = useTranslations("compliance");
@@ -122,7 +122,11 @@ export function ApplicabilityDialog({ requirement, open, onOpenChange }: Applica
 
             <TextareaField
               name="justification"
-              label={t("soa.dialog.justification")}
+              label={
+                applicable === "no"
+                  ? t("soa.dialog.justification")
+                  : t("soa.dialog.inclusionReason")
+              }
               description={
                 applicable === "no"
                   ? t("soa.dialog.justificationRequiredHint")

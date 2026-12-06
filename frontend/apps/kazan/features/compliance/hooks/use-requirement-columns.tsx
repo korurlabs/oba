@@ -99,6 +99,9 @@ export function useRequirementColumns({
               </span>
               {requirement.justification && (
                 <span className="text-muted-foreground line-clamp-2 text-xs break-words whitespace-pre-line">
+                  <span className="text-foreground font-medium">
+                    {requirement.applicable ? t("inclusionReason") : t("exclusionReason")}:
+                  </span>{" "}
                   {requirement.justification}
                 </span>
               )}

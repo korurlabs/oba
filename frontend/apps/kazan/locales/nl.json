@@ -1809,6 +1809,8 @@
       "emptyFilteredDescription": "Probeer een andere zoekopdracht, of toon alle eisen.",
       "noControls": "Geen gekoppelde control",
       "decidedBy": "Ingesteld door {name}",
+      "inclusionReason": "Reden voor opname",
+      "exclusionReason": "Onderbouwing",
       "details": {
         "description": "Wat het vraagt",
         "guidance": "In de praktijk"
@@ -1861,8 +1863,9 @@
         "description": "Bepaal of deze eis op uw organisatie van toepassing is.",
         "applicable": "Is hij van toepassing?",
         "justification": "Onderbouwing",
+        "inclusionReason": "Reden voor opname (optioneel)",
         "justificationRequiredHint": "Verplicht: waarom deze eis niet op u van toepassing is.",
-        "justificationOptionalHint": "Optioneel voor een eis die van toepassing is."
+        "justificationOptionalHint": "ISO 27001 vraagt om de redenen voor het opnemen van beheersmaatregelen. Laat het leeg als u niets toe te voegen hebt."
       },
       "errors": {
         "justificationRequired": "Geef aan waarom deze eis niet van toepassing is.",

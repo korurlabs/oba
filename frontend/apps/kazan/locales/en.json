@@ -1809,6 +1809,8 @@
       "emptyFilteredDescription": "Try another search, or show every requirement.",
       "noControls": "No linked control",
       "decidedBy": "Set by {name}",
+      "inclusionReason": "Reason for inclusion",
+      "exclusionReason": "Justification",
       "details": {
         "description": "What it asks",
         "guidance": "In practice"
@@ -1861,8 +1863,9 @@
         "description": "Decide whether this requirement applies to your organization.",
         "applicable": "Does it apply?",
         "justification": "Justification",
+        "inclusionReason": "Reason for inclusion (optional)",
         "justificationRequiredHint": "Required: why this requirement does not apply to you.",
-        "justificationOptionalHint": "Optional for an applicable requirement."
+        "justificationOptionalHint": "ISO 27001 asks for the reasons for including controls. Leave it empty if you have none to add."
       },
       "errors": {
         "justificationRequired": "Enter why this requirement does not apply.",
