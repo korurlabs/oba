@@ -21,8 +21,8 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
  * Read service of an organization's risk register.
  *
  * Bigger picture:
- * Called by ComplianceRiskController for the register list, and by the risk write services to answer a
- * write with the same shape the list shows. Reads only.
+ * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController} for the register list,
+ * and by the risk write services to answer a write with the same shape the list shows. Reads only.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -70,20 +70,38 @@ public interface ComplianceRiskQueryService {
     ComplianceRiskResponse toResponse(UUID organizationId, ComplianceRisk risk);
 
     /**
-     * Reads the IDs of the vulnerabilities linked to a risk of the organization, for
-     * the riskId filter of the vulnerability list.
+     * Purpose:
+     * Reads the IDs of the vulnerabilities linked to a risk of the organization, for the riskId filter of the
+     * vulnerability list.
      *
+     * Bigger picture:
+     * Lets the vulnerability domain filter by risk through this query service instead of joining the compliance tables.
+     * This service depends on no vulnerability service, so the two domains never form a bean cycle.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId the organization of the request
-     * @param riskId         the risk
+     * @param riskId the risk
      * @return the linked vulnerability IDs; empty for a risk of no or another organization
      */
     List<UUID> getVulnerabilityIds(UUID organizationId, UUID riskId);
 
     /**
-     * Reads the risks linked to each of these vulnerabilities of the organization, by
-     * risk number, for the risks list of the vulnerability response.
+     * Purpose:
+     * Reads the risks linked to each of these vulnerabilities of the organization, by risk number, for the risks list
+     * of the vulnerability response.
      *
-     * @param organizationId   the organization of the request
+     * Bigger picture:
+     * Feeds the risks shown on each vulnerability in one query for the whole page, so the number of queries does not
+     * grow with the page size.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
      * @param vulnerabilityIds the vulnerabilities
      * @return the risk summaries per vulnerability ID; a vulnerability without risks has no entry
      */

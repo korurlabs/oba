@@ -56,23 +56,49 @@ import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * The risk reads: a list reads each link type in one query for all its risks and
- * gives every risk its own links, its level, and the controls derived from its
- * requirements; the vulnerability domain reads risk IDs and summaries from here.
+ * Purpose:
+ * Pins the risk reads: a list reads each link type in one query for all its risks and gives every risk its own links,
+ * its level and the controls derived from its requirements, and the vulnerability domain reads risk IDs and summaries
+ * from here.
+ *
+ * Bigger picture:
+ * The risk register is read on every visit, so it must not query once per risk, and the controls of a risk follow from
+ * the requirements it maps to, never from a separate link.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @ExtendWith(MockitoExtension.class)
 class ComplianceRiskQueryServiceImplUnitTest {
 
+    // The organization whose risks every test reads.
     private final UUID organizationId = UUID.randomUUID();
 
+    // Answers the risks and their asset, requirement and vulnerability links.
     @Mock
     private ComplianceRiskRepository riskRepository;
 
+    // Answers the controls that fulfil the linked requirements.
     @Mock
     private ComplianceControlRepository controlRepository;
 
+    // The service under test, with the real mappers, calculators, grouper and sort resolver.
     private ComplianceRiskQueryServiceImpl service;
 
+    /**
+     * Purpose:
+     * Builds the service with mocked repositories and the real mappers, calculators, link grouper and sort resolver.
+     *
+     * Bigger picture:
+     * Only the database is mocked, so the test pins the grouping and the derived levels the client actually gets.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @BeforeEach
     void setUp() {
         service = new ComplianceRiskQueryServiceImpl(riskRepository, controlRepository,
@@ -81,6 +107,23 @@ class ComplianceRiskQueryServiceImplUnitTest {
                 new ComplianceLinkGrouper(), new SortResolver(new LoggingService()));
     }
 
+    /**
+     * Purpose:
+     * Mocks one row of the risk to vulnerability join, for an open KVE-01 with impact score 9.1.
+     *
+     * Bigger picture:
+     * Both the risk list and the vulnerability domain read this projection, so one helper serves both sides.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param riskId ID of the risk
+     * @param riskKey key of the risk
+     * @param vulnerabilityId ID of the vulnerability
+     * @param score risk score, likelihood times impact
+     * @return the mocked link row
+     */
     private static ComplianceRiskVulnerabilityLinkProjection vulnerabilityLink(UUID riskId, String riskKey,
                                                                                UUID vulnerabilityId, int score) {
         ComplianceRiskVulnerabilityLinkProjection link = mock(ComplianceRiskVulnerabilityLinkProjection.class);
@@ -94,9 +137,35 @@ class ComplianceRiskQueryServiceImplUnitTest {
         return link;
     }
 
+    /**
+     * Purpose:
+     * Groups the tests of the risk list.
+     *
+     * Bigger picture:
+     * The list is where links are grouped, so the tests check that each risk gets exactly its own.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class ListRisks {
 
+        /**
+         * Purpose:
+         * Pins that a linked risk carries its asset with criticality, its requirement A.5.9, the control KCTL-07
+         * derived from it, its vulnerability and level CRITICAL, while an unlinked risk carries none and level LOW.
+         *
+         * Bigger picture:
+         * A treatment plan reads the controls of a risk from its requirements, so a wrong grouping would point a review
+         * at the wrong control.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @SuppressWarnings("unchecked")
         @Test
         void eachRiskGetsItsOwnLinksLevelAndDerivedControls() {
@@ -155,6 +224,18 @@ class ComplianceRiskQueryServiceImplUnitTest {
             assertThat(second.vulnerabilities()).isEmpty();
         }
 
+        /**
+         * Purpose:
+         * Pins that a risk list without requirement links reads no controls.
+         *
+         * Bigger picture:
+         * An IN query with no requirement IDs is wasted work, and on some databases invalid SQL.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @SuppressWarnings("unchecked")
         @Test
         void noRequirementLinks_readsNoControls() {
@@ -166,6 +247,18 @@ class ComplianceRiskQueryServiceImplUnitTest {
             verify(controlRepository, never()).findRequirementLinks(any(), anyCollection());
         }
 
+        /**
+         * Purpose:
+         * Pins that an empty list answers empty without reading any links.
+         *
+         * Bigger picture:
+         * An IN query with no risk IDs is wasted work, and on some databases invalid SQL.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @SuppressWarnings("unchecked")
         @Test
         void noRisks_readsNoLinks() {
@@ -177,9 +270,33 @@ class ComplianceRiskQueryServiceImplUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the reads the vulnerability domain makes.
+     *
+     * Bigger picture:
+     * The vulnerability screens show linked risks but must not read compliance tables, so they ask this service.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class VulnerabilityReads {
 
+        /**
+         * Purpose:
+         * Pins that the vulnerability IDs of one risk come from its link rows.
+         *
+         * Bigger picture:
+         * The vulnerability list filters by risk with these IDs.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void getVulnerabilityIds_returnsTheIdsLinkedToTheRisk() {
             UUID riskId = UUID.randomUUID();
@@ -191,6 +308,20 @@ class ComplianceRiskQueryServiceImplUnitTest {
             assertThat(service.getVulnerabilityIds(organizationId, riskId)).containsExactly(vulnerabilityId);
         }
 
+        /**
+         * Purpose:
+         * Pins that risk summaries are grouped under their vulnerability in row order with their levels, and a
+         * vulnerability without risks has no entry.
+         *
+         * Bigger picture:
+         * Each vulnerability shows the risks it enables, so a summary under the wrong vulnerability would misstate its
+         * impact.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void getRisksByVulnerabilityIds_groupsTheSummariesByVulnerability() {
             UUID first = UUID.randomUUID();
@@ -211,6 +342,18 @@ class ComplianceRiskQueryServiceImplUnitTest {
             assertThat(risks).doesNotContainKey(second);
         }
 
+        /**
+         * Purpose:
+         * Pins that no vulnerability IDs answer an empty map without a query.
+         *
+         * Bigger picture:
+         * An empty vulnerability page must not run an IN query with no IDs.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void getRisksByVulnerabilityIds_noIds_readsNothing() {
             assertThat(service.getRisksByVulnerabilityIds(organizationId, List.of())).isEmpty();

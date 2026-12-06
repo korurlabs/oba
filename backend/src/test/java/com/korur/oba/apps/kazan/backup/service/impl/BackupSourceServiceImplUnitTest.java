@@ -366,6 +366,19 @@ class BackupSourceServiceImplUnitTest {
     @Nested
     class DeleteSource {
 
+        /**
+         * Purpose:
+         * Proves that a delete marks the source deleted first and then its runs, and never hard deletes the source.
+         *
+         * Bigger picture:
+         * Marking the source first waits for a sync holding the row, so the runs that sync stored are marked too, and
+         * the rows stay for deleted evidence that cited them.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void sourceOfTheOrganization_marksTheSourceThenItsRunsDeleted() {
             BackupSource source = source();
@@ -379,6 +392,19 @@ class BackupSourceServiceImplUnitTest {
             verify(sourceRepository, never()).delete(any(BackupSource.class));
         }
 
+        /**
+         * Purpose:
+         * Proves the order lock, existence check, evidence check, source delete, run delete.
+         *
+         * Bigger picture:
+         * An evidence write takes the same row lock, so taking it before the evidence check means no evidence can
+         * appear on a run between the check and the delete.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void locksTheSourceRowBeforeTheEvidenceCheck() {
             BackupSource source = source();
@@ -394,6 +420,18 @@ class BackupSourceServiceImplUnitTest {
             order.verify(runRepository).softDeleteBySourceId(sourceId);
         }
 
+        /**
+         * Purpose:
+         * Proves that the evidence refusal stops the delete before anything is marked.
+         *
+         * Bigger picture:
+         * A run cited by live evidence proves a control, so the source and its runs must stay readable.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void evidenceOfItsRuns_isRefusedBeforeTheDelete() {
             BackupSource source = source();

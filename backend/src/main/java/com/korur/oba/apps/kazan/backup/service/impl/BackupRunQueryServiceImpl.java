@@ -40,8 +40,10 @@ import com.korur.oba.dojo.dto.SortResolver;
 public class BackupRunQueryServiceImpl implements BackupRunQueryService {
 
     private final BackupRunRepository runRepository;
+
     // Takes the source row lock that serializes a run reference with the source delete.
     private final BackupSourceRepository sourceRepository;
+
     private final BackupRunMapper runMapper;
     private final SortResolver sortResolver;
 
@@ -52,14 +54,54 @@ public class BackupRunQueryServiceImpl implements BackupRunQueryService {
         return page.map(runMapper::toResponse);
     }
 
+    /**
+     * Purpose:
+     * Finds a live run of the organization by ID.
+     *
+     * Bigger picture:
+     * The read other domains use to cite a run; the repository lookup takes the
+     * organization, so a run of another organization reads as absent.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param runId          the run
+     * @return the run; empty when absent, deleted or of another organization
+     */
     @Override
     public Optional<BackupRun> findRun(UUID organizationId, UUID runId) {
         return runRepository.findByIdAndOrganizationId(runId, organizationId);
     }
 
     /**
-     * Runs in the caller's read-write transaction because PostgreSQL refuses FOR UPDATE
-     * inside the read-only transaction of this class.
+     * Background:
+     * The source delete and an evidence write that cites a run must not interleave, so
+     * both lock the source row first. Compliance reaches the lock through this query
+     * service, which is the backup service it already uses for runs.
+     *
+     * The Problem:
+     * The class runs in a read-only transaction, and PostgreSQL refuses SELECT ... FOR
+     * UPDATE inside one.
+     *
+     * Troubleshoot:
+     * A backup source service would be the natural owner, but injecting one into the
+     * compliance evidence validator closes a bean cycle through the backup source
+     * validator, which reads compliance evidence.
+     *
+     * Solution:
+     * The method joins the caller's read-write transaction with MANDATORY propagation,
+     * so the lock is held until the caller commits and a call outside a transaction
+     * fails at once.
+     *
+     * @docType PROBLEM
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param sourceId       the source of the run
+     * @return true when the source is live and now locked; false when it is deleted or of another organization
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)

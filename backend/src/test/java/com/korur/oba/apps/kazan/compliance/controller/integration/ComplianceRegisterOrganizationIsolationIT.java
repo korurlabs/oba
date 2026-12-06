@@ -14,14 +14,36 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.UUID;
 
 /**
- * The risk register never mixes organizations. The join tables carry no organization
- * key, so the service checks proven here are the only guard: a link to an asset,
- * control, pull request share or backup run of another organization answers 422 and
- * stores nothing, and an asset, risk or evidence item of another organization is
- * neither listed, changed nor deleted (404).
+ * Purpose:
+ * Pins that the risk register never mixes organizations: a link to an asset, control, pull request share or
+ * backup run of another organization answers 422 and stores nothing, and an asset, risk or evidence item of another
+ * organization is neither listed, changed nor deleted (404).
+ *
+ * Bigger picture:
+ * The join tables carry no organization key, so the service checks proven here are the only guard between
+ * tenants that keep their ISMS records in the same database.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegisterIT {
 
+    /**
+     * Purpose:
+     * Pins that a risk create and a risk asset replace naming an asset of another organization answer 422
+     * KAZ_VAL_072 with the asset ID, and that no link row names that asset.
+     *
+     * Bigger picture:
+     * A risk on a foreign asset would expose that asset to the wrong tenant and corrupt both risk registers.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void riskLinks_assetOfAnotherOrganization_answers422AndLinksNothing() throws Exception {
         Tenant tenant = newTenant();
@@ -42,6 +64,20 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
                 foreignAsset)).isZero();
     }
 
+    /**
+     * Purpose:
+     * Pins that a control asset replace naming an asset of another organization answers 422 KAZ_VAL_072 and
+     * stores no link.
+     *
+     * Bigger picture:
+     * A control may only protect assets of its own organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void controlAssets_assetOfAnotherOrganization_answers422() throws Exception {
         Tenant tenant = newTenant();
@@ -58,6 +94,20 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
                 foreignAsset)).isZero();
     }
 
+    /**
+     * Purpose:
+     * Pins that evidence naming a pull request share or a backup run of another organization answers 422
+     * KAZ_VAL_074 with the source ID, and that the organization stores no evidence.
+     *
+     * Bigger picture:
+     * Proof must come from the organization's own records, never from another tenant's.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void evidenceSource_ofAnotherOrganization_answers422() throws Exception {
         Tenant tenant = newTenant();
@@ -77,6 +127,20 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
                 tenant.organization().getId())).isZero();
     }
 
+    /**
+     * Purpose:
+     * Pins that an evidence control replace naming a control of another organization answers 422
+     * KAZ_VAL_076 with the control ID and stores no link.
+     *
+     * Bigger picture:
+     * Evidence may only prove controls of its own organization.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void evidenceControls_controlOfAnotherOrganization_answers422() throws Exception {
         Tenant tenant = newTenant();
@@ -94,6 +158,20 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
                 foreignControl)).isZero();
     }
 
+    /**
+     * Purpose:
+     * Pins that the asset, risk and evidence lists leave out the other organization's items, that an update or
+     * delete of them answers 404, and that their rows stay.
+     *
+     * Bigger picture:
+     * A foreign item must look like it does not exist, so neither its presence nor its content leaks across tenants.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void itemsOfAnotherOrganization_areNotListedChangedOrDeleted() throws Exception {
         Tenant tenant = newTenant();

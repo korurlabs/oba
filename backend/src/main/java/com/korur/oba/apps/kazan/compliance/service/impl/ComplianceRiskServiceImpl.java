@@ -127,6 +127,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         // 2. Take the next number and build the key
         int number = settingService.nextRiskNumber(organizationId);
         String prefix = settingQueryService.getRiskKeyPrefix(organizationId);
+
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         String key = String.format(Locale.ROOT, ComplianceRiskConstant.KEY_FORMAT, prefix, number);
 

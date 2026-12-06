@@ -189,6 +189,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // Deleting an asset would leave its risks without the asset they were assessed on.
     STA_COMPLIANCE_ASSET_HAS_RISKS("KAZ_STA_026", "Risks are linked to this asset. Unlink them first, or retire the asset instead.", ExceptionCategory.STA),
+
+    // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
     STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────

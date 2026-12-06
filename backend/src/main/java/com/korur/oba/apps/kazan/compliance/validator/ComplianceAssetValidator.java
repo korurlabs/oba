@@ -33,24 +33,50 @@ import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 
 /**
- * Validator for asset lookups, the retirement rule and the delete rule of an asset.
+ * Purpose:
+ * Checks asset lookups, the retirement rule and the delete rule of an asset of an organization.
+ *
+ * Bigger picture:
+ * Holds the business rules of the asset inventory, so the asset, risk and control services ask one place and never
+ * check an asset of another organization themselves. The join tables carry no organization column, so these checks are
+ * the only guard against a cross-organization link.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Component
 @RequiredArgsConstructor
 public class ComplianceAssetValidator {
 
+    // Prefix that tags every log line of this validator.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceAssetValidator.class);
 
+    // Reads assets scoped by organization.
     private final ComplianceAssetRepository assetRepository;
+
+    // Finds the risks that still link to an asset before its delete.
     private final ComplianceRiskRepository riskRepository;
+
+    // Logs each refusal before it is thrown.
     private final LoggingService loggingService;
 
     /**
-     * Ensures the organization has the asset and returns it. An asset of another
-     * organization is a missing one, so its existence does not leak.
+     * Purpose:
+     * Ensures the organization has the asset and returns it. An asset of another organization is a missing one, so its
+     * existence does not leak.
      *
+     * Bigger picture:
+     * Used by the asset reads and writes that name one asset. The lookup is scoped by organization, which is what keeps
+     * one tenant from reading or changing another tenant's inventory.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId organization of the request
-     * @param assetId        ID of the asset
+     * @param assetId ID of the asset
      * @return the asset
      * @throws NotFoundException if the organization has no asset with the ID
      */
@@ -66,11 +92,19 @@ public class ComplianceAssetValidator {
     }
 
     /**
-     * Ensures every ID is an asset of the organization and returns those assets by
-     * number. Duplicate IDs count once.
+     * Purpose:
+     * Ensures every ID is an asset of the organization and returns those assets by number. Duplicate IDs count once.
      *
+     * Bigger picture:
+     * Used before the assets of a risk or a control are replaced, so a link never points at an asset of another
+     * organization. The missing IDs travel in the error values, so the client can mark the wrong ones.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId organization of the request
-     * @param assetIds       the asset IDs
+     * @param assetIds the asset IDs
      * @return the assets, by number; empty for no IDs
      * @throws ValidationException if an ID is no asset of the organization, naming the IDs
      */
@@ -95,10 +129,19 @@ public class ComplianceAssetValidator {
     }
 
     /**
-     * Ensures a retired asset has a retirement reason and an active asset none, the
-     * rule the database check also enforces.
+     * Purpose:
+     * Ensures a retired asset has a retirement reason and an active asset none, the rule the database check also
+     * enforces.
      *
-     * @param status           the status the asset will have
+     * Bigger picture:
+     * Checked before an asset is saved, so the client gets a 422 with the status instead of a database error. A retired
+     * asset keeps its history in the risk register, and the reason tells an auditor why it left the scope.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param status the status the asset will have
      * @param retirementReason the stripped reason, null when none or blank
      * @throws ValidationException if the reason does not match the status
      */
@@ -115,11 +158,19 @@ public class ComplianceAssetValidator {
     }
 
     /**
-     * Ensures the asset may be deleted: no risk of its organization links to it,
-     * since a risk needs an asset. An asset still in use as a risk scenario can be
-     * retired instead. Other delete rules join here, so the asset service has one
-     * place to ask.
+     * Purpose:
+     * Ensures the asset may be deleted: no risk of its organization links to it, since a risk needs an asset. An asset
+     * still in use as a risk scenario can be retired instead. Other delete rules join here, so the asset service has
+     * one place to ask.
      *
+     * Bigger picture:
+     * Called by the asset delete before anything is removed. Every risk scenario needs at least one asset, so deleting
+     * the last asset of a risk would leave the register with a scenario on nothing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param asset the asset to delete
      * @throws ConflictException if risks link to the asset, naming their keys
      */

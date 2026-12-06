@@ -90,10 +90,19 @@ public interface ComplianceEvidenceRepository
                                                               @Param("evidenceIds") Collection<UUID> evidenceIds);
 
     /**
-     * Checks whether evidence of the organization refers to a run of the backup source.
+     * Purpose:
+     * Checks whether live evidence of the organization refers to a run of the backup source.
      *
+     * Bigger picture:
+     * Backs the check the backup domain asks before it deletes a source and its runs. Evidence is soft deleted, and a
+     * derived query leaves deleted rows out, so only live evidence blocks the delete.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId ID of the organization of the request
-     * @param sourceId       ID of the backup source
+     * @param sourceId ID of the backup source
      * @return true when at least one evidence item refers to one of its runs
      */
     boolean existsByOrganizationIdAndBackupRun_SourceId(UUID organizationId, UUID sourceId);

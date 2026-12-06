@@ -36,6 +36,7 @@ class BackupSourceValidatorUnitTest {
     @Mock
     private BackupSourceRepository sourceRepository;
 
+    // Answers whether live compliance evidence cites a run of the source.
     @Mock
     private ComplianceEvidenceQueryService evidenceQueryService;
 
@@ -109,9 +110,33 @@ class BackupSourceValidatorUnitTest {
         }
     }
 
+    /**
+     * Purpose:
+     * Groups the cases of the delete guard on live compliance evidence.
+     *
+     * Bigger picture:
+     * A source delete hides its runs, so the guard decides whether evidence would lose its proof.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Nested
     class EnsureSourceDeletable {
 
+        /**
+         * Purpose:
+         * Proves that a source whose runs no live evidence cites may be deleted.
+         *
+         * Bigger picture:
+         * Without live evidence nothing loses its proof when the runs are hidden.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void noEvidenceOfItsRuns_passes() {
             when(evidenceQueryService.isBackupSourceInUse(organizationId, sourceId)).thenReturn(false);
@@ -120,6 +145,18 @@ class BackupSourceValidatorUnitTest {
                     .doesNotThrowAnyException();
         }
 
+        /**
+         * Purpose:
+         * Proves that live evidence on a run of the source answers 409 KAZ_STA_027.
+         *
+         * Bigger picture:
+         * The client tells the user to delete or change that evidence first.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
         @Test
         void evidenceOfItsRuns_throwsConflict() {
             when(evidenceQueryService.isBackupSourceInUse(organizationId, sourceId)).thenReturn(true);

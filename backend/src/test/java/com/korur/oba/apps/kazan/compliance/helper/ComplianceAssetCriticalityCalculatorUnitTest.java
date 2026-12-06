@@ -81,6 +81,18 @@ class ComplianceAssetCriticalityCalculatorUnitTest {
         assertThat(calculator.criticalityOf(confidentiality, integrity, availability)).isEqualTo(expected);
     }
 
+    /**
+     * Purpose:
+     * Checks that the criticality is null while any of the three levels is unset, whichever it is.
+     *
+     * Bigger picture:
+     * Without all three levels there is no median, so the asset shows no criticality instead of a guessed one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void criticalityOf_anUnsetLevel_isNull() {
         assertThat(calculator.criticalityOf(null, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH)).isNull();

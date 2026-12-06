@@ -19,48 +19,138 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceSettingRepositor
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
 
 /**
- * Implementation of compliance setting read operations.
+ * Purpose:
+ * Implements {@link ComplianceSettingQueryService}: the reads of an organization's compliance settings.
  *
- * All methods run within a read-only transaction, or join the caller's. An
- * organization without a settings row reads as an unsaved row, so the default
- * prefix lives in one place, the entity's default.
+ * Bigger picture:
+ * All methods run within a read-only transaction, or join the caller's. An organization without a settings row reads as
+ * an unsaved row, so the default prefixes live in one place, the entity's defaults.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceSettingQueryServiceImpl implements ComplianceSettingQueryService {
 
+    // Reads the settings row of an organization by its ID.
     private final ComplianceSettingRepository settingRepository;
+
+    // Builds the settings response from a saved or default row.
     private final ComplianceSettingMapper settingMapper;
 
+    /**
+     * Purpose:
+     * Returns the compliance settings of the organization.
+     *
+     * Bigger picture:
+     * Feeds the compliance settings screen, which shows the prefixes in force before any were saved.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @return the settings, with the default prefixes when the organization has saved none
+     */
     @Override
     public ComplianceSettingResponse getComplianceSetting(UUID organizationId) {
         return settingMapper.toResponse(findOrDefault(organizationId));
     }
 
+    /**
+     * Purpose:
+     * Returns the key prefix in force for new controls of the organization.
+     *
+     * Bigger picture:
+     * Read by the control create, which joins the prefix and the next number into the key inside the same transaction.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
     @Override
     public String getControlKeyPrefix(UUID organizationId) {
         return findOrDefault(organizationId).getControlKeyPrefix();
     }
 
+    /**
+     * Purpose:
+     * Returns the key prefix in force for new risks of the organization.
+     *
+     * Bigger picture:
+     * Read by the risk create, which joins the prefix and the next number into the key inside the same transaction.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
     @Override
     public String getRiskKeyPrefix(UUID organizationId) {
         return findOrDefault(organizationId).getRiskKeyPrefix();
     }
 
+    /**
+     * Purpose:
+     * Returns the key prefix in force for new assets of the organization.
+     *
+     * Bigger picture:
+     * Read by the asset create, which joins the prefix and the next number into the key inside the same transaction.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
     @Override
     public String getAssetKeyPrefix(UUID organizationId) {
         return findOrDefault(organizationId).getAssetKeyPrefix();
     }
 
+    /**
+     * Purpose:
+     * Returns the key prefix in force for new evidence of the organization.
+     *
+     * Bigger picture:
+     * Read by the evidence create, which joins the prefix and the next number into the key inside the same transaction.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @return the prefix, the default one when the organization has no settings row
+     */
     @Override
     public String getEvidenceKeyPrefix(UUID organizationId) {
         return findOrDefault(organizationId).getEvidenceKeyPrefix();
     }
 
     /**
-     * The organization's settings row, or an unsaved row with the defaults when it
-     * has none.
+     * Purpose:
+     * Reads the organization's settings row, or builds an unsaved row with the defaults when it has none.
+     *
+     * Bigger picture:
+     * Shared by every read of this service, so a missing row never needs a write and the defaults come only from the
+     * entity.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @return the saved row, or an unsaved row with the default prefixes
      */
     private ComplianceSetting findOrDefault(UUID organizationId) {
         Optional<ComplianceSetting> setting = settingRepository.findById(organizationId);

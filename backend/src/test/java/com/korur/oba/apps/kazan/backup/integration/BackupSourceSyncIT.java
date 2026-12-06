@@ -40,6 +40,7 @@ import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
  */
 class BackupSourceSyncIT extends AbstractBackupSourceIT {
 
+    // The Azure connection collection, whose delete a live source blocks.
     private static final String CONNECTIONS_PATH = "/azure/connections";
 
     private Tenant tenant;
@@ -281,6 +282,21 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
                 .andExpect(status().isUnprocessableEntity());
     }
 
+    /**
+     * Purpose:
+     * Proves that a source delete marks the source and only its runs deleted, and that the source list, the run list,
+     * the sync and a second delete all leave the deleted source out.
+     *
+     * Bigger picture:
+     * The rows stay so deleted evidence keeps its run reference, so every read must apply the soft-delete restriction
+     * or a deleted server would reappear.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if a request fails
+     */
     @Test
     void delete_marksTheSourceAndItsRunsDeleted_andEveryReadLeavesThemOut() throws Exception {
         UUID sourceId = insertSource(organizationId, connectionId, "Gone");
@@ -313,6 +329,20 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
         verifyNoInteractions(azureResourceManagerClient);
     }
 
+    /**
+     * Purpose:
+     * Proves that a connection delete answers 409 AZR_STA_002 while a live source uses it and succeeds once the
+     * source is deleted, clearing the connection on the deleted row.
+     *
+     * Bigger picture:
+     * A soft-deleted source must not block the organization from removing an Azure connection for good.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if a request fails
+     */
     @Test
     void deleteConnection_answers409WhileALiveSourceUsesIt_andSucceedsOnceTheSourceIsDeleted() throws Exception {
         UUID sourceId = insertSource(organizationId, connectionId, "Uses the connection");
@@ -328,6 +358,19 @@ class BackupSourceSyncIT extends AbstractBackupSourceIT {
                 sourceId)).isEqualTo(1L);
     }
 
+    /**
+     * Purpose:
+     * Proves that after a delete the same server can be followed again under the same name, as a new source.
+     *
+     * Bigger picture:
+     * The unique keys cover live sources only, so a deleted source never turns a re-follow into a wrong 409.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if a request fails
+     */
     @Test
     void delete_freesTheNameAndTheResource_soTheServerCanBeFollowedAgain() throws Exception {
         azureAnswers(new AzurePostgresServerPayload(7, false, null), List.of());

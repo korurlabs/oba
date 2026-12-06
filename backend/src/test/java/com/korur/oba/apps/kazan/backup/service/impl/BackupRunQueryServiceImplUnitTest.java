@@ -50,6 +50,7 @@ class BackupRunQueryServiceImplUnitTest {
     @Mock
     private BackupRunRepository runRepository;
 
+    // Answers the locking lookup of the source row.
     @Mock
     private BackupSourceRepository sourceRepository;
 
@@ -118,6 +119,18 @@ class BackupRunQueryServiceImplUnitTest {
         assertThat(pageable.getPageSize()).isEqualTo(10);
     }
 
+    /**
+     * Purpose:
+     * Proves that a run of the organization is returned as the repository found it.
+     *
+     * Bigger picture:
+     * Compliance evidence cites runs through this read, so it must hand back the stored run unchanged.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void findRun_runOfTheOrganization_isReturned() {
         UUID runId = UUID.randomUUID();
@@ -127,6 +140,19 @@ class BackupRunQueryServiceImplUnitTest {
         assertThat(service.findRun(organizationId, runId)).containsSame(run);
     }
 
+    /**
+     * Purpose:
+     * Proves that a run the organization lookup does not find reads as empty.
+     *
+     * Bigger picture:
+     * Evidence must never cite a run of another organization, so a foreign run is absent rather than an error that
+     * reveals it.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void findRun_runOfAnotherOrganization_isEmpty() {
         UUID runId = UUID.randomUUID();
@@ -135,6 +161,18 @@ class BackupRunQueryServiceImplUnitTest {
         assertThat(service.findRun(organizationId, runId)).isEmpty();
     }
 
+    /**
+     * Purpose:
+     * Proves that a live source of the organization is locked through the locking lookup and answers true.
+     *
+     * Bigger picture:
+     * The evidence write relies on this lock to serialize with the source delete.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void lockLiveSource_liveSourceOfTheOrganization_locksItsRowAndAnswersTrue() {
         UUID sourceId = UUID.randomUUID();
@@ -145,6 +183,18 @@ class BackupRunQueryServiceImplUnitTest {
         verify(sourceRepository).findByIdAndOrganizationIdForUpdate(sourceId, organizationId);
     }
 
+    /**
+     * Purpose:
+     * Proves that a deleted or foreign source answers false.
+     *
+     * Bigger picture:
+     * The evidence write then refuses the run, so live evidence never cites a run that a delete hid.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void lockLiveSource_deletedOrForeignSource_answersFalse() {
         UUID sourceId = UUID.randomUUID();

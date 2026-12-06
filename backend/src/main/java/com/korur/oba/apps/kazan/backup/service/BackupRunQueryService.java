@@ -29,9 +29,19 @@ public interface BackupRunQueryService {
     Page<BackupRunResponse> listRuns(UUID organizationId, BackupRunQueryRequest query);
 
     /**
-     * Finds a run of the organization, for a domain that references runs, such as
+     * Purpose:
+     * Finds a live run of the organization, for a domain that references runs, such as
      * compliance evidence.
      *
+     * Bigger picture:
+     * Other domains read runs only through this service, never through the backup
+     * repositories, so a run of another organization or of a deleted source is absent
+     * for them as well.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param runId          the run
      * @return the run; empty when absent or of another organization

@@ -36,7 +36,10 @@ public class BackupSourceValidator {
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(BackupSourceValidator.class);
 
     private final BackupSourceRepository sourceRepository;
+
+    // Tells whether live compliance evidence cites a run of a source, which blocks its delete.
     private final ComplianceEvidenceQueryService evidenceQueryService;
+
     private final LoggingService loggingService;
 
     /**

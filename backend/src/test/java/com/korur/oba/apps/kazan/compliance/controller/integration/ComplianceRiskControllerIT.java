@@ -13,22 +13,64 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The risk endpoints against the migrated database: a create takes the next number,
- * stores the score and links its assets, the approval and acceptance rules answer 422,
- * a full update replaces the assets, the three link writes replace their sets (the
- * requirements only within the named framework), an unknown framework answers 404, and
- * a delete hides the risk while its row and links stay in the database.
+ * Purpose:
+ * Pins the risk endpoints against the migrated database: a create takes the next number, stores the score and
+ * links its assets, the approval and acceptance rules answer 422, a full update replaces the assets, the three link
+ * writes replace their sets (the requirements only within the named framework), an unknown framework answers 404,
+ * and a delete hides the risk while its row and links stay in the database.
+ *
+ * Bigger picture:
+ * The risk register is what an organization presents for ISO/IEC 27001 risk assessment and treatment, so every
+ * risk sits on an asset, its score comes from the database, and a risk an audit cited is never lost.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
 
+    // Endpoint of the framework requirements, seeded with ISO/IEC 27001:2022.
     private static final String REQUIREMENTS = "/kazan/compliance/requirements";
 
+    /**
+     * Purpose:
+     * Looks up the ID of an ISO/IEC 27001:2022 requirement by its code through the requirement list.
+     *
+     * Bigger picture:
+     * Requirements are seeded by the migrations, so the tests resolve their IDs instead of inserting them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @param code the requirement code, such as A.5.9
+     * @return the requirement ID
+     * @throws Exception if the request cannot be performed
+     */
     private String requirementId(Tenant tenant, String code) throws Exception {
         MvcResult result = mockMvc.perform(in(tenant, get(REQUIREMENTS + "?key=ISO27001:2022/" + code),
                 jwtOf(tenant.member().getUser()), null)).andExpect(status().isOk()).andReturn();
         return read(result, "$.data[0].id");
     }
 
+    /**
+     * Purpose:
+     * Creates a vulnerability with impact score 9.1 through the API as the member.
+     *
+     * Bigger picture:
+     * A risk can name the vulnerabilities that make it likely, so the link tests need a real one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param tenant the organization and its members
+     * @param title the vulnerability title
+     * @return the vulnerability ID
+     * @throws Exception if the request cannot be performed
+     */
     private String createVulnerability(Tenant tenant, String title) throws Exception {
         MvcResult result = mockMvc.perform(in(tenant, post("/kazan/vulnerabilities"),
                         jwtOf(tenant.member().getUser()),
@@ -37,6 +79,20 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         return read(result, "$.data.id");
     }
 
+    /**
+     * Purpose:
+     * Pins that a create takes KRSK-01, stores the stripped title and score 12 (4 x 3), answers level HIGH
+     * and links the asset with its criticality.
+     *
+     * Bigger picture:
+     * The score is computed by the database from likelihood and impact, so the response and the row must agree.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void createRisk_validRequest_takesTheKeyScoreLevelAndAssets() throws Exception {
         Tenant tenant = newTenant();
@@ -54,6 +110,19 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
                 tenant.organization().getId())).isEqualTo(1);
     }
 
+    /**
+     * Purpose:
+     * Pins that a risk without an asset answers 422 GEN_VAL_001.
+     *
+     * Bigger picture:
+     * A risk is a scenario on an asset, so a risk on nothing is refused at the request level.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void createRisk_noAsset_answers422() throws Exception {
         Tenant tenant = newTenant();
@@ -62,6 +131,19 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"));
     }
 
+    /**
+     * Purpose:
+     * Pins that an APPROVED risk without an approval date answers 422 KAZ_VAL_069.
+     *
+     * Bigger picture:
+     * An approval by the risk owner must be dated, so the register shows when the treatment was accepted.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void createRisk_approvedWithoutDate_answers422() throws Exception {
         Tenant tenant = newTenant();
@@ -72,6 +154,19 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_069"));
     }
 
+    /**
+     * Purpose:
+     * Pins that an ACCEPTANCE treatment without a justification answers 422 KAZ_VAL_070.
+     *
+     * Bigger picture:
+     * Accepting a risk instead of treating it must be justified, as ISO/IEC 27001 risk treatment expects.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void createRisk_acceptanceWithoutJustification_answers422() throws Exception {
         Tenant tenant = newTenant();
@@ -82,6 +177,19 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_070"));
     }
 
+    /**
+     * Purpose:
+     * Pins that a full update with a new asset list replaces the old asset and keeps KRSK-01.
+     *
+     * Bigger picture:
+     * A full update sets the whole risk, so the asset list is the one sent, while the key stays the cited one.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void updateRisk_newAssets_replaceTheOldOnes() throws Exception {
         Tenant tenant = newTenant();
@@ -98,6 +206,19 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.data.assets[0].id").value(newAsset));
     }
 
+    /**
+     * Purpose:
+     * Pins that the risk asset replace swaps the first asset for the second.
+     *
+     * Bigger picture:
+     * A replace sets the full list, so the links are exactly what the client sent.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void setRiskAssets_replacesTheAssets() throws Exception {
         Tenant tenant = newTenant();
@@ -112,6 +233,20 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.data.assets[0].id").value(second));
     }
 
+    /**
+     * Purpose:
+     * Pins that replacing the ISO/IEC 27001:2022 requirements of a risk swaps A.5.9 for A.8.13, and that the
+     * risk answers the control linked to A.8.13.
+     *
+     * Bigger picture:
+     * Controls of a risk are derived from its requirements on every read, so they follow the replaced list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void setRiskRequirements_replacesTheFrameworkRequirementsAndDerivesTheirControls() throws Exception {
         Tenant tenant = newTenant();
@@ -134,6 +269,19 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.data.controls[0].id").value(control));
     }
 
+    /**
+     * Purpose:
+     * Pins that a requirement replace naming an unknown framework answers 404 KAZ_NOT_025.
+     *
+     * Bigger picture:
+     * Requirements are replaced per framework, so a wrong framework key must be reported, not treated as empty.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void setRiskRequirements_unknownFramework_answers404() throws Exception {
         Tenant tenant = newTenant();
@@ -145,6 +293,19 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_025"));
     }
 
+    /**
+     * Purpose:
+     * Pins that the vulnerability replace links the vulnerability and answers it with severity CRITICAL.
+     *
+     * Bigger picture:
+     * The register shows which known weaknesses make a risk likely and how severe they are.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void setRiskVulnerabilities_replacesTheVulnerabilities() throws Exception {
         Tenant tenant = newTenant();
@@ -158,6 +319,20 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(jsonPath("$.data.vulnerabilities[0].severity").value("CRITICAL"));
     }
 
+    /**
+     * Purpose:
+     * Pins that a delete leaves the risk row marked deleted with its asset and vulnerability links, hides it from
+     * the list, answers 404 on a later update or delete, and frees its asset for deletion.
+     *
+     * Bigger picture:
+     * A risk an audit cited must stay retrievable in the database, so the delete is a soft delete.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception if the request cannot be performed
+     */
     @Test
     void deleteRisk_hidesTheRiskAndKeepsItsRowAndLinks() throws Exception {
         Tenant tenant = newTenant();

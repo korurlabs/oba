@@ -128,6 +128,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
         // 2. Take the next number and build the key
         int number = settingService.nextEvidenceNumber(organizationId);
         String prefix = settingQueryService.getEvidenceKeyPrefix(organizationId);
+
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         String key = String.format(Locale.ROOT, ComplianceEvidenceConstant.KEY_FORMAT, prefix, number);
 

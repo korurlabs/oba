@@ -50,9 +50,10 @@ import com.korur.oba.shrine.identity.entity.User;
  *
  * A sync record first locks the source row, so two syncs of one source record one after the other
  * and see each other's runs, and a delete waits for the record; a source deleted before the lock
- * is skipped. A delete is soft and marks the source and its runs. Runs are only inserted, once per Azure backup name and source, so a backup Azure no
- * longer lists stays. The latest backup is the newest completed run stored, which keeps it right
- * after Azure's retention dropped older runs, and the status follows from its age.
+ * is skipped. A delete is soft and marks the source and its runs. Runs are only inserted, once per
+ * Azure backup name and source, so a backup Azure no longer lists stays. The latest backup is the
+ * newest completed run stored, which keeps it right after Azure's retention dropped older runs, and
+ * the status follows from its age.
  *
  * The organization ADMIN role is checked once per request by the access interceptor, and a source
  * of another organization reads as missing.

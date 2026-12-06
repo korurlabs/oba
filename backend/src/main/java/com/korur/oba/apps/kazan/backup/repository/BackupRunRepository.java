@@ -58,8 +58,17 @@ public interface BackupRunRepository extends SoftDeleteRepository<BackupRun, UUI
     Optional<Instant> findLatestCompletedAtBySourceId(@Param("sourceId") UUID sourceId);
 
     /**
-     * Finds a run of the organization by ID.
+     * Purpose:
+     * Finds a live run of the organization by ID.
      *
+     * Bigger picture:
+     * Domains that cite a run, such as compliance evidence, read it through this lookup,
+     * so a run of another organization or of a deleted source reads as absent.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
      * @param id             ID of the run
      * @param organizationId ID of the organization of the request
      * @return the run, or empty when the organization has no such run

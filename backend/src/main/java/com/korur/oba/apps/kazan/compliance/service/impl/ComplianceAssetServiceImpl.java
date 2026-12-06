@@ -124,6 +124,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
         // 2. Take the next number and build the key
         int number = settingService.nextAssetNumber(organizationId);
         String prefix = settingQueryService.getAssetKeyPrefix(organizationId);
+
         // Locale.ROOT keeps the digits ASCII whatever the server's default locale.
         String key = String.format(Locale.ROOT, ComplianceAssetConstant.KEY_FORMAT, prefix, number);
 
@@ -166,6 +167,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
     public ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId,
                                                ComplianceAssetRequest request) {
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
+
         // A missing status keeps the current one.
         ComplianceAssetStatus status = request.status();
         if (status == null) {

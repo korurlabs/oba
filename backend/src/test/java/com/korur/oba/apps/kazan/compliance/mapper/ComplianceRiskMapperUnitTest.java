@@ -369,6 +369,19 @@ class ComplianceRiskMapperUnitTest {
         assertThat(riskMapper.deriveControls(Set.of(), links)).isEmpty();
     }
 
+    /**
+     * Purpose:
+     * Checks that a vulnerability link row becomes a risk summary with the risk ID, key, title and the level the caller
+     * passes.
+     *
+     * Bigger picture:
+     * A vulnerability shows the risks it is linked to; the level comes from the level calculator, never from the row.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
     @Test
     void toSummaryResponse_vulnerabilityLink_carriesTheRiskAndItsLevel() {
         UUID riskId = UUID.randomUUID();
