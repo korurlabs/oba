@@ -2150,7 +2150,6 @@
       "source": {
         "backupRun": "Yedekleme çalışması",
         "files": "Ekli dosyalar",
-        "pullRequest": "Pull request",
         "ticket": "Talep"
       },
       "fields": {

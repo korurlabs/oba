@@ -1050,8 +1050,10 @@ export const createEvidenceFormSchema = (
 export const evidenceControlSchema = linkedControlSchema;
 
 /**
- * An evidence item as the server returns it. Only the source id of its type
- * is set: a Kazan pull request share, a ticket or a backup run.
+ * An evidence item as the server returns it. Only the source of its type is
+ * set: a Kazan pull request share, a ticket or a backup run, each with its
+ * id and the display fields of that source. Every display field may be
+ * null, for instance once the source is deleted.
  */
 export const evidenceSchema = z.object({
   id: z.string(),
@@ -1061,8 +1063,17 @@ export const evidenceSchema = z.object({
   description: z.string().nullable(),
   type: EvidenceTypeSchema,
   pullRequestId: z.string().nullable(),
+  pullRequestTitle: z.string().nullable(),
+  pullRequestNumber: z.number().int().nullable(),
+  /** The GitHub repository as `owner/name`. */
+  pullRequestRepository: z.string().nullable(),
   ticketId: z.string().nullable(),
+  ticketKey: z.string().nullable(),
+  ticketTitle: z.string().nullable(),
   backupRunId: z.string().nullable(),
+  /** The run's name at its backup provider. */
+  backupRunName: z.string().nullable(),
+  backupRunCompletedAt: instantSchema.nullable(),
   collectedAt: dateOnlySchema,
   collectedById: z.string().nullable(),
   collectedByFirstName: z.string().nullable(),

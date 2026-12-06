@@ -25,6 +25,7 @@ import { useAllTickets } from "@/features/all-tickets/hooks/use-all-tickets";
 import { useBackupRuns } from "@/features/backups/hooks/use-backups";
 import { useControls } from "../hooks/use-controls";
 import { useCreateEvidence, useUpdateEvidence, type SavedEvidence } from "../hooks/use-evidence";
+import { joinSourceParts } from "../lib/evidence-source";
 import { evidenceFormDefaults, evidenceFormToRequest, sameIds } from "../lib/register-forms";
 import {
   EVIDENCE_DESCRIPTION_MAX_LENGTH,
@@ -69,18 +70,20 @@ function TicketSourceField({ control, evidence, disabled }: SourceFieldProps) {
   );
   const query = useAllTickets(params);
   const currentTicketId = evidence?.ticketId ?? null;
+  const currentTicketLabel =
+    joinSourceParts([evidence?.ticketKey ?? null, evidence?.ticketTitle ?? null]) ||
+    t("source.ticket");
   const options = useMemo((): SelectOption[] => {
     const byId = new Map<string, SelectOption>();
+    // The linked ticket stays a choice even when the search does not find it.
+    if (currentTicketId) {
+      byId.set(currentTicketId, { value: currentTicketId, label: currentTicketLabel });
+    }
     for (const ticket of query.data?.data ?? []) {
       byId.set(ticket.id, { value: ticket.id, label: `${ticket.key} · ${ticket.title}` });
     }
-    // The server sends only the id of the linked ticket; until the search
-    // finds it, it is named by its kind so the picker still shows a choice.
-    if (currentTicketId && !byId.has(currentTicketId)) {
-      byId.set(currentTicketId, { value: currentTicketId, label: t("source.ticket") });
-    }
     return [...byId.values()];
-  }, [currentTicketId, query.data?.data, t]);
+  }, [currentTicketId, currentTicketLabel, query.data?.data]);
 
   return (
     <div className="flex flex-col gap-1">
@@ -104,7 +107,7 @@ function TicketSourceField({ control, evidence, disabled }: SourceFieldProps) {
 }
 
 /** The backup run picker: the latest runs of the organization's backup sources. */
-function BackupRunSourceField({ control, disabled }: SourceFieldProps) {
+function BackupRunSourceField({ control, evidence, disabled }: SourceFieldProps) {
   const t = useTranslations("compliance.evidence");
   const { formatDateTime } = useDateFormat();
   const query = useBackupRuns({
@@ -113,14 +116,27 @@ function BackupRunSourceField({ control, disabled }: SourceFieldProps) {
     sortBy: "completedAt",
     sortDirection: SortDirection.desc,
   });
-  const options = useMemo(
-    (): SelectOption[] =>
-      (query.data?.data ?? []).map((run) => ({
+  const currentRunId = evidence?.backupRunId ?? null;
+  const currentRunName = evidence?.backupRunName ?? null;
+  const currentRunCompletedAt = evidence?.backupRunCompletedAt ?? null;
+  const options = useMemo((): SelectOption[] => {
+    const byId = new Map<string, SelectOption>();
+    // The linked run stays a choice even when it is older than the latest runs.
+    if (currentRunId) {
+      const completedAt = currentRunCompletedAt ? formatDateTime(currentRunCompletedAt) : null;
+      byId.set(currentRunId, {
+        value: currentRunId,
+        label: joinSourceParts([currentRunName, completedAt]) || t("source.backupRun"),
+      });
+    }
+    for (const run of query.data?.data ?? []) {
+      byId.set(run.id, {
         value: run.id,
         label: `${run.externalName} · ${formatDateTime(run.completedAt)}`,
-      })),
-    [query.data?.data, formatDateTime]
-  );
+      });
+    }
+    return [...byId.values()];
+  }, [currentRunId, currentRunName, currentRunCompletedAt, query.data?.data, formatDateTime, t]);
   return (
     <div className="flex flex-col gap-1">
       <SelectField
@@ -285,7 +301,7 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
             <TicketSourceField control={form.control} evidence={target} disabled={isPending} />
           )}
           {type === EvidenceType.BACKUP_RUN && (
-            <BackupRunSourceField control={form.control} disabled={isPending} />
+            <BackupRunSourceField control={form.control} evidence={target} disabled={isPending} />
           )}
           {type === EvidenceType.FILE && (
             <div className="flex flex-col gap-1">

@@ -2150,7 +2150,6 @@
       "source": {
         "backupRun": "Backup run",
         "files": "Attached files",
-        "pullRequest": "Pull request",
         "ticket": "Ticket"
       },
       "fields": {
