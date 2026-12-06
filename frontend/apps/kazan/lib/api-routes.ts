@@ -8,31 +8,26 @@ export const API_ROUTES = {
   boardMembers: {
     list: (boardId: string) => `/kazan/boards/${boardId}/members`,
     candidates: (boardId: string) => `/kazan/boards/${boardId}/members/candidates`,
-    detail: (boardId: string, userId: string) =>
-      `/kazan/boards/${boardId}/members/${userId}`,
+    detail: (boardId: string, userId: string) => `/kazan/boards/${boardId}/members/${userId}`,
     specialties: (boardId: string, userId: string) =>
       `/kazan/boards/${boardId}/members/${userId}/specialties`,
   },
   tickets: {
     list: (boardId: string) => `/kazan/boards/${boardId}/tickets`,
-    detail: (boardId: string, ticketId: string) =>
-      `/kazan/boards/${boardId}/tickets/${ticketId}`,
+    detail: (boardId: string, ticketId: string) => `/kazan/boards/${boardId}/tickets/${ticketId}`,
     move: (boardId: string, ticketId: string) =>
       `/kazan/boards/${boardId}/tickets/${ticketId}/move`,
     order: (boardId: string, ticketId: string) =>
       `/kazan/boards/${boardId}/tickets/${ticketId}/order`,
-    bulkMove: (boardId: string) =>
-      `/kazan/boards/${boardId}/tickets/bulk-move`,
+    bulkMove: (boardId: string) => `/kazan/boards/${boardId}/tickets/bulk-move`,
     restore: (boardId: string, ticketId: string) =>
       `/kazan/boards/${boardId}/tickets/${ticketId}/restore`,
   },
   sprints: {
     list: (boardId: string) => `/kazan/boards/${boardId}/sprints`,
-    detail: (boardId: string, sprintId: string) =>
-      `/kazan/boards/${boardId}/sprints/${sprintId}`,
+    detail: (boardId: string, sprintId: string) => `/kazan/boards/${boardId}/sprints/${sprintId}`,
     current: (boardId: string) => `/kazan/boards/${boardId}/sprints/current`,
-    childBoards: (boardId: string) =>
-      `/kazan/boards/${boardId}/sprints/child-boards`,
+    childBoards: (boardId: string) => `/kazan/boards/${boardId}/sprints/child-boards`,
     start: (boardId: string, sprintId: string) =>
       `/kazan/boards/${boardId}/sprints/${sprintId}/start`,
     startPreview: (boardId: string, sprintId: string) =>
@@ -68,8 +63,7 @@ export const API_ROUTES = {
   roadmap: (boardId: string) => `/kazan/boards/${boardId}/roadmap`,
   labels: {
     list: (boardId: string) => `/kazan/boards/${boardId}/labels`,
-    detail: (boardId: string, labelId: string) =>
-      `/kazan/boards/${boardId}/labels/${labelId}`,
+    detail: (boardId: string, labelId: string) => `/kazan/boards/${boardId}/labels/${labelId}`,
   },
   backlog: {
     detail: (boardId: string) => `/kazan/boards/${boardId}/backlog`,
@@ -102,6 +96,15 @@ export const API_ROUTES = {
     requirements: "/kazan/compliance/requirements",
     requirementApplicability: (requirementId: string) =>
       `/kazan/compliance/requirements/${requirementId}/applicability`,
+    assets: "/kazan/compliance/assets",
+    assetDetail: (assetId: string) => `/kazan/compliance/assets/${assetId}`,
+    risks: "/kazan/compliance/risks",
+    riskDetail: (riskId: string) => `/kazan/compliance/risks/${riskId}`,
+    riskRequirements: (riskId: string) => `/kazan/compliance/risks/${riskId}/requirements`,
+    riskVulnerabilities: (riskId: string) => `/kazan/compliance/risks/${riskId}/vulnerabilities`,
+    evidence: "/kazan/compliance/evidence",
+    evidenceDetail: (evidenceId: string) => `/kazan/compliance/evidence/${evidenceId}`,
+    evidenceControls: (evidenceId: string) => `/kazan/compliance/evidence/${evidenceId}/controls`,
   },
   vulnerabilities: {
     list: "/kazan/vulnerabilities",
@@ -163,7 +166,8 @@ export const API_ROUTES = {
     directConversation: (channelId: string) => `/kazan/chat/direct/${channelId}`,
     directGroups: "/kazan/chat/direct/groups",
     directMembers: (channelId: string) => `/kazan/chat/direct/${channelId}/members`,
-    directMember: (channelId: string, userId: string) => `/kazan/chat/direct/${channelId}/members/${userId}`,
+    directMember: (channelId: string, userId: string) =>
+      `/kazan/chat/direct/${channelId}/members/${userId}`,
     directMembership: (channelId: string) => `/kazan/chat/direct/${channelId}/membership`,
     forward: (messageId: string) => `/kazan/chat/messages/${messageId}/forward`,
     readReceipts: "/kazan/chat/read-receipts",

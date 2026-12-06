@@ -57,14 +57,35 @@ describe("ComplianceNavItem", () => {
     }
   );
 
+  test("lists the pages in the order of the audit chain", () => {
+    pathname = "/compliance";
+    const html = markup();
+    const order = [
+      'href="/compliance"',
+      'href="/compliance/assets"',
+      'href="/compliance/risks"',
+      'href="/compliance/requirements"',
+      'href="/compliance/controls"',
+      'href="/compliance/evidence"',
+    ].map((href) => html.indexOf(href));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
   test("every page has its label and hint in EN, TR and NL", async () => {
     const keys = [
       "complianceField",
       "complianceFieldHint",
+      "complianceAssets",
+      "complianceAssetsHint",
+      "complianceRisks",
+      "complianceRisksHint",
       "complianceRequirements",
       "complianceRequirementsHint",
       "complianceControls",
       "complianceControlsHint",
+      "complianceEvidence",
+      "complianceEvidenceHint",
     ];
     for (const locale of ["en", "tr", "nl"]) {
       const messages = (await import(`@/locales/${locale}.json`)).default as {

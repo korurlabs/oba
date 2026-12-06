@@ -4,6 +4,18 @@ import { filterEmptyValues } from "@/lib/filter-utils";
 import type { ApiResponse } from "@oba/shared/schema";
 import type {
   ApplicabilityRequest,
+  Asset,
+  AssetListParams,
+  AssetRequest,
+  Evidence,
+  EvidenceControlsRequest,
+  EvidenceListParams,
+  EvidenceRequest,
+  Risk,
+  RiskListParams,
+  RiskRequest,
+  RiskRequirementsRequest,
+  RiskVulnerabilitiesRequest,
   ComplianceFramework,
   ComplianceRequirement,
   FrameworkListParams,
@@ -96,4 +108,106 @@ export async function setRequirementApplicability(
     data
   );
   return res.data;
+}
+
+// ── Assets ──────────────────────────────────────────────────────────
+
+/** The organization's assets, filtered and sorted on the server; not paged. */
+export async function listAssets(params: AssetListParams) {
+  const res = await api.get<ApiResponse<Asset[]>>(API_ROUTES.compliance.assets, {
+    params: filterEmptyValues(params) ?? {},
+  });
+  return res.data;
+}
+
+export async function createAsset(data: AssetRequest) {
+  const res = await api.post<ApiResponse<Asset>>(API_ROUTES.compliance.assets, data);
+  return res.data;
+}
+
+export async function updateAsset(assetId: string, data: AssetRequest) {
+  const res = await api.put<ApiResponse<Asset>>(API_ROUTES.compliance.assetDetail(assetId), data);
+  return res.data;
+}
+
+export async function deleteAsset(assetId: string): Promise<void> {
+  await api.delete(API_ROUTES.compliance.assetDetail(assetId));
+}
+
+// ── Risks ───────────────────────────────────────────────────────────
+
+/** The organization's risks, filtered and sorted on the server; not paged. */
+export async function listRisks(params: RiskListParams) {
+  const res = await api.get<ApiResponse<Risk[]>>(API_ROUTES.compliance.risks, {
+    params: filterEmptyValues(params) ?? {},
+  });
+  return res.data;
+}
+
+export async function createRisk(data: RiskRequest) {
+  const res = await api.post<ApiResponse<Risk>>(API_ROUTES.compliance.risks, data);
+  return res.data;
+}
+
+export async function updateRisk(riskId: string, data: RiskRequest) {
+  const res = await api.put<ApiResponse<Risk>>(API_ROUTES.compliance.riskDetail(riskId), data);
+  return res.data;
+}
+
+/** Replaces the risk's requirement links within one framework; answers with the whole risk. */
+export async function setRiskRequirements(riskId: string, data: RiskRequirementsRequest) {
+  const res = await api.put<ApiResponse<Risk>>(
+    API_ROUTES.compliance.riskRequirements(riskId),
+    data
+  );
+  return res.data;
+}
+
+/** Replaces the vulnerabilities that make the risk more likely; answers with the whole risk. */
+export async function setRiskVulnerabilities(riskId: string, data: RiskVulnerabilitiesRequest) {
+  const res = await api.put<ApiResponse<Risk>>(
+    API_ROUTES.compliance.riskVulnerabilities(riskId),
+    data
+  );
+  return res.data;
+}
+
+export async function deleteRisk(riskId: string): Promise<void> {
+  await api.delete(API_ROUTES.compliance.riskDetail(riskId));
+}
+
+// ── Evidence ────────────────────────────────────────────────────────
+
+/** The organization's evidence, filtered and sorted on the server; not paged. */
+export async function listEvidence(params: EvidenceListParams) {
+  const res = await api.get<ApiResponse<Evidence[]>>(API_ROUTES.compliance.evidence, {
+    params: filterEmptyValues(params) ?? {},
+  });
+  return res.data;
+}
+
+export async function createEvidence(data: EvidenceRequest) {
+  const res = await api.post<ApiResponse<Evidence>>(API_ROUTES.compliance.evidence, data);
+  return res.data;
+}
+
+export async function updateEvidence(evidenceId: string, data: EvidenceRequest) {
+  const res = await api.put<ApiResponse<Evidence>>(
+    API_ROUTES.compliance.evidenceDetail(evidenceId),
+    data
+  );
+  return res.data;
+}
+
+/** Replaces the controls the evidence proves; answers with the whole evidence item. */
+export async function setEvidenceControls(evidenceId: string, data: EvidenceControlsRequest) {
+  const res = await api.put<ApiResponse<Evidence>>(
+    API_ROUTES.compliance.evidenceControls(evidenceId),
+    data
+  );
+  return res.data;
+}
+
+export async function deleteEvidence(evidenceId: string): Promise<void> {
+  await api.delete(API_ROUTES.compliance.evidenceDetail(evidenceId));
 }

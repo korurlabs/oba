@@ -1,6 +1,9 @@
 import {
   COMPLIANCE_SCORE_TREND_DAYS,
+  type AssetListParams,
   type ControlStatus,
+  type EvidenceListParams,
+  type RiskListParams,
   type RequirementListParams,
 } from "../schemas";
 
@@ -46,4 +49,26 @@ export const FRAMEWORK_KEYS = {
 export const REQUIREMENT_KEYS = {
   all: ["compliance-requirements"] as const,
   list: (params: RequirementListParams) => [...REQUIREMENT_KEYS.all, "list", params] as const,
+};
+
+/*
+ * Assets and risks show each other (an asset lists its risks, a risk its
+ * assets), so a write to either refreshes both roots. Evidence stands alone.
+ * The list keys hold the whole request object; React Query hashes it by
+ * value, and a missing filter is simply absent from it.
+ */
+
+export const ASSET_KEYS = {
+  all: ["compliance-assets"] as const,
+  list: (params: AssetListParams) => [...ASSET_KEYS.all, "list", params] as const,
+};
+
+export const RISK_KEYS = {
+  all: ["compliance-risks"] as const,
+  list: (params: RiskListParams) => [...RISK_KEYS.all, "list", params] as const,
+};
+
+export const EVIDENCE_KEYS = {
+  all: ["compliance-evidence"] as const,
+  list: (params: EvidenceListParams) => [...EVIDENCE_KEYS.all, "list", params] as const,
 };
