@@ -14,15 +14,23 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.guardrail.constant.GuardrailConstant;
+import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 
 /**
- * Checks the Claude Code permission patterns of a PERMISSION guardrail, which Kaya renders into
- * permissions.allow, ask or deny of the delivered settings. Every pattern must read as Claude Code
- * reads a permission rule (a tool name, optionally a specifier in parentheses), exactly as given:
- * Kaya writes the text into the settings byte for byte, so a pattern Claude Code would read
- * differently, or not at all, would decide nothing while the pack owner believes it does. The
- * decision is the guardrail's own, so every pattern of one guardrail goes to the same list.
+ * Checks the tool-neutral patterns of a PERMISSION guardrail against the value rule of its
+ * {@link PermissionGuardType}. Kaya spells each pattern per tool when it renders a release, so a
+ * pattern already written in a tool's spelling (Bash(git push), an mcp__ tool) would be spelled twice,
+ * and a value its guard type cannot hold would guard nothing while the pack owner believes it does.
+ * The rules are the ones the oba CLI applies before it writes a guardrail file, so a file the CLI
+ * writes is never refused here.
+ *
+ * Every pattern: not empty, no surrounding whitespace, no control character, given once, and not a
+ * tool's spelling ({@link GuardrailConstant#TOOL_SPELLING_PATTERN}). COMMAND: :* only at the end.
+ * FILE: no :// and no domain: prefix. DOMAIN: an exact lower-case host
+ * ({@link GuardrailConstant#DOMAIN_PATTERN}) of at most {@link GuardrailConstant#DOMAIN_MAX_LENGTH}
+ * characters. The length limit of every pattern is the caller's check.
  *
  * Used by {@link com.korur.oba.apps.kaya.render.helper.IndexExtractor} when it parses a guardrail.
  *
@@ -30,7 +38,8 @@ import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
  */
 public final class PermissionRules {
 
-    private static final Pattern RULE = Pattern.compile(ValidationConstant.RULE_PATTERN, Pattern.DOTALL);
+    private static final Pattern TOOL_SPELLING = Pattern.compile(GuardrailConstant.TOOL_SPELLING_PATTERN);
+    private static final Pattern DOMAIN = Pattern.compile(GuardrailConstant.DOMAIN_PATTERN);
 
     private PermissionRules() {
     }
@@ -38,51 +47,82 @@ public final class PermissionRules {
     /**
      * Lists every refused pattern with the reason it was refused.
      *
-     * @param patterns the patterns of one guardrail, not null
-     * @return one entry per refused pattern ({rule, problem}); empty when all are accepted
+     * @param guardType the guard type of the guardrail, not null
+     * @param patterns  the patterns of one guardrail, not null
+     * @return one entry per refused pattern ({rule, problem}), the problem one of
+     *         {@link ValidationConstant#RULE_PROBLEM_DUPLICATE}, {@link ValidationConstant#RULE_PROBLEM_INVALID_VALUE}
+     *         or {@link ValidationConstant#RULE_PROBLEM_TOOL_SPELLING}; empty when all are accepted
      */
-    public static List<Map<String, Object>> findProblems(List<String> patterns) {
+    public static List<Map<String, Object>> findProblems(PermissionGuardType guardType, List<String> patterns) {
         List<Map<String, Object>> problems = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        // Each pattern is read on its own, then against the ones before it.
-        for (String rule : patterns) {
-            // A pattern Claude Code would not read as written is refused first.
-            if (!isParsable(rule)) {
-                problems.add(problem(rule, ValidationConstant.RULE_PROBLEM_UNPARSABLE));
+        // Each pattern is compared with the ones before it, then read on its own.
+        for (String pattern : patterns) {
             // A pattern given twice would be rendered twice into the same list.
-            } else if (!seen.add(rule)) {
-                problems.add(problem(rule, ValidationConstant.RULE_PROBLEM_DUPLICATE));
+            if (!seen.add(pattern)) {
+                problems.add(problem(pattern, ValidationConstant.RULE_PROBLEM_DUPLICATE));
+            // A value no tool reads as written, or one its guard type cannot hold, guards nothing.
+            } else if (!isValue(pattern)) {
+                problems.add(problem(pattern, ValidationConstant.RULE_PROBLEM_INVALID_VALUE));
+            // A tool's spelling would be spelled a second time by the release.
+            } else if (TOOL_SPELLING.matcher(pattern).matches()) {
+                problems.add(problem(pattern, ValidationConstant.RULE_PROBLEM_TOOL_SPELLING));
+            // The guard type's own rule is read last, as the CLI does.
+            } else if (!fitsGuardType(guardType, pattern)) {
+                problems.add(problem(pattern, ValidationConstant.RULE_PROBLEM_INVALID_VALUE));
             }
         }
         return problems;
     }
 
     /**
-     * Whether a rule reads as a permission rule exactly as given: no surrounding whitespace, no
-     * line break or other control character, a tool name and, in parentheses, a non-empty
-     * specifier.
+     * Whether a pattern is a plain value: not empty, no surrounding whitespace, no line break or other
+     * control character.
      *
-     * @param rule the rule
-     * @return true when it parses
+     * @param pattern the pattern
+     * @return true when it is
      */
-    static boolean isParsable(String rule) {
-        if (rule == null || rule.isEmpty() || !rule.equals(rule.strip())) {
+    static boolean isValue(String pattern) {
+        if (pattern == null || pattern.isEmpty()) {
             return false;
         }
-        // A control character would split or hide the pattern in the settings file.
-        for (int index = 0; index < rule.length(); index++) {
+        if (isSpace(pattern.charAt(0)) || isSpace(pattern.charAt(pattern.length() - 1))) {
+            return false;
+        }
+        // A control character would split or hide the pattern in a rendered file.
+        for (int index = 0; index < pattern.length(); index++) {
             // One such character is enough to refuse the pattern.
-            if (Character.isISOControl(rule.charAt(index))) {
+            if (Character.isISOControl(pattern.charAt(index))) {
                 return false;
             }
         }
-        return RULE.matcher(rule).matches();
+        return true;
     }
 
-    private static Map<String, Object> problem(String rule, String problem) {
+    // Whitespace in the Unicode sense, including the no-break spaces, as the CLI trims it.
+    private static boolean isSpace(char character) {
+        return Character.isWhitespace(character) || Character.isSpaceChar(character);
+    }
+
+    // The value rule of each guard type.
+    private static boolean fitsGuardType(PermissionGuardType guardType, String pattern) {
+        if (guardType == PermissionGuardType.COMMAND) {
+            // Claude Code reads the older :* wildcard only at the end of a Bash pattern.
+            int wildcard = pattern.indexOf(ValidationConstant.COMMAND_LEGACY_WILDCARD);
+            return wildcard < 0 || wildcard == pattern.length() - ValidationConstant.COMMAND_LEGACY_WILDCARD.length();
+        }
+        if (guardType == PermissionGuardType.FILE) {
+            // A URL or a domain is not a path; a host belongs to a DOMAIN guardrail.
+            return !pattern.contains(ValidationConstant.FILE_URL_MARKER)
+                    && !pattern.startsWith(ValidationConstant.FILE_DOMAIN_PREFIX);
+        }
+        return pattern.length() <= GuardrailConstant.DOMAIN_MAX_LENGTH && DOMAIN.matcher(pattern).matches();
+    }
+
+    private static Map<String, Object> problem(String pattern, String problem) {
         // LinkedHashMap, not Map.of: a null pattern must still be reported.
         Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put(ValidationConstant.FIELD_RULE, rule);
+        entry.put(ValidationConstant.FIELD_RULE, pattern);
         entry.put(ValidationConstant.FIELD_PROBLEM, problem);
         return entry;
     }

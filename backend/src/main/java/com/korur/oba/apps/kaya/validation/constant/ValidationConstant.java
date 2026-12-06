@@ -28,13 +28,17 @@ public final class ValidationConstant {
     public static final String FIELD_PACK = "pack";
     public static final String FIELD_PATH = "path";
 
-    // --- Permission rules: the syntax as the allowlist parses a rule, a tool name optionally followed
-    // by a specifier in parentheses; tool names start upper case, or are MCP tools ---
-    public static final String RULE_PATTERN = "^(?:[A-Z][A-Za-z0-9]*|mcp__[A-Za-z0-9_-]+)(?:\\((.+)\\))?$";
+    // --- Value rules of the guardrail patterns per guard type ---
+    // Claude Code reads the older "any further words" wildcard of a Bash pattern only at its end.
+    public static final String COMMAND_LEGACY_WILDCARD = ":*";
+    // A FILE pattern holding a scheme separator or the domain: prefix names a host, not a path.
+    public static final String FILE_URL_MARKER = "://";
+    public static final String FILE_DOMAIN_PREFIX = "domain:";
 
-    // --- Why a permission rule was refused, in the problem of each refused rule ---
-    public static final String RULE_PROBLEM_UNPARSABLE = "UNPARSABLE";
+    // --- Why a guardrail pattern was refused, in the problem of each refused pattern ---
     public static final String RULE_PROBLEM_DUPLICATE = "DUPLICATE";
+    public static final String RULE_PROBLEM_INVALID_VALUE = "INVALID_VALUE";
+    public static final String RULE_PROBLEM_TOOL_SPELLING = "TOOL_SPELLING";
 
     // --- Delivered paths ---
     public static final String AGENTS_FILE = "AGENTS.md";

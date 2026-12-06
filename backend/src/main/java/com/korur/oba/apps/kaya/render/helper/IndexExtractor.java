@@ -20,6 +20,7 @@ import com.korur.oba.apps.kaya.guardrail.enums.GuardrailCategory;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
+import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
 import com.korur.oba.apps.kaya.hook.dto.embedded.HookIndex;
 import com.korur.oba.apps.kaya.reference.dto.embedded.ReferenceIndex;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
@@ -77,9 +78,9 @@ public final class IndexExtractor {
      * {@link GuardrailCategory}; and the instruction text after the frontmatter holds 1 to 4000
      * characters, not counting surrounding whitespace, since it loads in every session.
      *
-     * A PERMISSION guardrail names a {@link GuardrailDecision} and 1 to 20 patterns, each read by
-     * {@link PermissionRules} as Claude Code reads it and none twice, because Kaya renders them into
-     * the settings as they are. A HOOK guardrail names a {@link GuardrailHookEvent}, an optional matcher
+     * A PERMISSION guardrail names a {@link PermissionGuardType}, a {@link GuardrailDecision} and 1 to
+     * 20 tool-neutral patterns, each held by {@link PermissionRules} to the value rule of its guard type
+     * and none twice, because Kaya spells each pattern per tool in every release. A HOOK guardrail names a {@link GuardrailHookEvent}, an optional matcher
      * of {@link GuardrailConstant#MATCHER_PATTERN} and a script below .agents/hooks/ of
      * {@link GuardrailConstant#SCRIPT_PATTERN}.
      */
@@ -145,11 +146,13 @@ public final class IndexExtractor {
 
     private static Function<UUID, GuardrailIndex> permissionGuardrail(String path, Frontmatter frontmatter, String name,
                                                                       GuardrailCategory category, String description) {
+        PermissionGuardType guardType = guardrailValue(path, RenderConstant.FRONTMATTER_GUARD_TYPE, PermissionGuardType.class,
+                IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_GUARD_TYPE, RenderConstant.NAME_MAX));
         GuardrailDecision decision = guardrailValue(path, RenderConstant.FRONTMATTER_DECISION, GuardrailDecision.class,
                 IndexFields.requiredText(path, frontmatter, RenderConstant.FRONTMATTER_DECISION, RenderConstant.NAME_MAX));
-        List<String> patterns = guardrailPatterns(path,
+        List<String> patterns = guardrailPatterns(path, guardType,
                 IndexFields.textList(path, frontmatter, RenderConstant.FRONTMATTER_PATTERNS));
-        return blobId -> new GuardrailIndex(name, blobId, category, description, GuardrailType.PERMISSION, null,
+        return blobId -> new GuardrailIndex(name, blobId, category, description, GuardrailType.PERMISSION, guardType,
                 decision, patterns, null, null, null);
     }
 
@@ -190,7 +193,7 @@ public final class IndexExtractor {
         }
     }
 
-    private static List<String> guardrailPatterns(String path, List<String> patterns) {
+    private static List<String> guardrailPatterns(String path, PermissionGuardType guardType, List<String> patterns) {
         if (patterns == null || patterns.isEmpty()) {
             throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_PATTERNS_MISSING_REASON,
                     GuardrailConstant.PATTERNS_MAX));
@@ -199,21 +202,43 @@ public final class IndexExtractor {
             throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_PATTERNS_TOO_MANY_REASON,
                     patterns.size(), GuardrailConstant.PATTERNS_MAX));
         }
-        // Each pattern must fit the column before its syntax is read.
+        // Each pattern must fit the column before its value is read.
         for (String pattern : patterns) {
             // A longer pattern is refused with the limit.
-            if (pattern.length() > GuardrailConstant.PATTERN_MAX_LENGTH) {
+            if (pattern != null && pattern.length() > GuardrailConstant.PATTERN_MAX_LENGTH) {
                 throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_PATTERN_TOO_LONG_REASON,
                         GuardrailConstant.PATTERN_MAX_LENGTH));
             }
         }
-        List<Map<String, Object>> problems = PermissionRules.findProblems(patterns);
+        List<Map<String, Object>> problems = PermissionRules.findProblems(guardType, patterns);
         if (!problems.isEmpty()) {
             Map<String, Object> first = problems.getFirst();
-            throw RenderRefusals.invalidFile(path, String.format(RenderConstant.GUARDRAIL_PATTERN_REFUSED_REASON,
-                    first.get(ValidationConstant.FIELD_RULE), first.get(ValidationConstant.FIELD_PROBLEM)));
+            throw RenderRefusals.invalidFile(path, patternReason(guardType, first.get(ValidationConstant.FIELD_RULE),
+                    first.get(ValidationConstant.FIELD_PROBLEM)));
         }
         return List.copyOf(patterns);
+    }
+
+    // The refusal reason of a pattern, naming the rule it broke so the author can correct it.
+    private static String patternReason(PermissionGuardType guardType, Object pattern, Object problem) {
+        if (ValidationConstant.RULE_PROBLEM_DUPLICATE.equals(problem)) {
+            return String.format(RenderConstant.GUARDRAIL_PATTERN_DUPLICATE_REASON, pattern);
+        }
+        if (ValidationConstant.RULE_PROBLEM_TOOL_SPELLING.equals(problem)) {
+            return String.format(RenderConstant.GUARDRAIL_PATTERN_TOOL_SPELLING_REASON, pattern);
+        }
+        return String.format(RenderConstant.GUARDRAIL_PATTERN_INVALID_REASON, guardType.name(), pattern, guardTypeRule(guardType));
+    }
+
+    // The value rule of a guard type, as a refusal states it.
+    private static String guardTypeRule(PermissionGuardType guardType) {
+        if (guardType == PermissionGuardType.COMMAND) {
+            return RenderConstant.GUARDRAIL_COMMAND_RULE;
+        }
+        if (guardType == PermissionGuardType.FILE) {
+            return RenderConstant.GUARDRAIL_FILE_RULE;
+        }
+        return String.format(RenderConstant.GUARDRAIL_DOMAIN_RULE, GuardrailConstant.DOMAIN_MAX_LENGTH);
     }
 
     /**

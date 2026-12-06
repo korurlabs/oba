@@ -64,6 +64,7 @@ import com.korur.oba.apps.kaya.role.service.RoleQueryService;
 import com.korur.oba.apps.kaya.rule.service.RuleQueryService;
 import com.korur.oba.apps.kaya.script.entity.Script;
 import com.korur.oba.apps.kaya.script.service.ScriptQueryService;
+import com.korur.oba.apps.kaya.settings.helper.SettingsDocument;
 import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.settings.service.SettingsQueryService;
 import com.korur.oba.apps.kaya.skill.entity.Skill;
@@ -508,9 +509,16 @@ public class RenderQueryServiceImpl implements RenderQueryService {
         }
     }
 
+    // The screen refuses what the parse refuses: a non-object, and the keys the guardrails generate.
     private void requireSettingsObject(SourceFile file) {
-        if (settingsParser.parse(file.content()).isEmpty()) {
+        Optional<SettingsDocument> document = settingsParser.parse(file.content());
+        if (document.isEmpty()) {
             throw RenderRefusals.invalidFile(file.path(), RenderConstant.SETTINGS_NOT_OBJECT_REASON);
+        }
+        List<String> generatedKeys = SettingsParser.generatedKeys(document.get());
+        if (!generatedKeys.isEmpty()) {
+            throw RenderRefusals.invalidFile(file.path(),
+                    String.format(RenderConstant.SETTINGS_GENERATED_KEY_REASON, generatedKeys.getFirst()));
         }
     }
 

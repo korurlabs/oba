@@ -141,6 +141,7 @@ public final class RenderConstant {
     public static final String FRONTMATTER_WHEN_TO_USE = "when_to_use";
     public static final String FRONTMATTER_CATEGORY = "category";
     public static final String FRONTMATTER_TYPE = "type";
+    public static final String FRONTMATTER_GUARD_TYPE = "guardType";
     public static final String FRONTMATTER_DECISION = "decision";
     public static final String FRONTMATTER_PATTERNS = "patterns";
     public static final String FRONTMATTER_EVENT = "event";
@@ -150,7 +151,7 @@ public final class RenderConstant {
     // overrides would make it a scoped or narrowing rule, and a key of the other type would be ignored
     // while the author believes it applies.
     public static final List<String> GUARDRAIL_PERMISSION_KEYS = List.of(FRONTMATTER_TYPE, FRONTMATTER_CATEGORY,
-            FRONTMATTER_DESCRIPTION, FRONTMATTER_DECISION, FRONTMATTER_PATTERNS);
+            FRONTMATTER_DESCRIPTION, FRONTMATTER_GUARD_TYPE, FRONTMATTER_DECISION, FRONTMATTER_PATTERNS);
     public static final List<String> GUARDRAIL_HOOK_KEYS = List.of(FRONTMATTER_TYPE, FRONTMATTER_CATEGORY,
             FRONTMATTER_DESCRIPTION, FRONTMATTER_EVENT, FRONTMATTER_MATCHER, FRONTMATTER_SCRIPT);
     public static final String GUARDRAIL_KEYS_SEPARATOR = ", ";
@@ -194,7 +195,17 @@ public final class RenderConstant {
     public static final String GUARDRAIL_PATTERNS_MISSING_REASON = "a PERMISSION guardrail names 1 to %d patterns";
     public static final String GUARDRAIL_PATTERNS_TOO_MANY_REASON = "the guardrail has %d patterns; it holds at most %d";
     public static final String GUARDRAIL_PATTERN_TOO_LONG_REASON = "a pattern is longer than %d characters";
-    public static final String GUARDRAIL_PATTERN_REFUSED_REASON = "the pattern %s is refused: %s";
+    public static final String GUARDRAIL_PATTERN_DUPLICATE_REASON = "the pattern %s appears twice";
+    public static final String GUARDRAIL_PATTERN_TOOL_SPELLING_REASON = "the pattern %s is a tool's spelling; write the plain "
+            + "value, such as git push * for Bash(git push *), and Kaya spells it per tool";
+    public static final String GUARDRAIL_PATTERN_INVALID_REASON = "the %s pattern %s is refused: %s";
+    // The value rule of each guard type, completing GUARDRAIL_PATTERN_INVALID_REASON.
+    public static final String GUARDRAIL_COMMAND_RULE = "a command has no surrounding whitespace or control character, "
+            + "and :* stands only at the end, * anywhere";
+    public static final String GUARDRAIL_FILE_RULE = "a path such as **/.env has no surrounding whitespace or control "
+            + "character and names no URL or domain; use guard type DOMAIN for a host";
+    public static final String GUARDRAIL_DOMAIN_RULE = "a domain is an exact lower-case host such as evil.io: no scheme, path, "
+            + "port, wildcard or upper case, at most %d characters";
     public static final String GUARDRAIL_MATCHER_REASON = "the matcher %s may hold only letters, digits, _, | and *, so Claude "
             + "Code and Codex read it alike";
     public static final String GUARDRAIL_SCRIPT_REASON = "the script %s must be a path below .agents/hooks/ without .., "
