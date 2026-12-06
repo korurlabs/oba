@@ -18,27 +18,31 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 
 /**
  * Purpose:
- * Carries the new fields of a control, the full set of assets it protects and the version
- * they were edited against, the body of
+ * Carries the new fields of a control, its full set of requirement links, the full set of
+ * assets it protects and the version they were edited against, the body of
  * PUT /kazan/compliance/controls/{controlId}, served by
  * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceControlController#updateControl}.
  *
  * Bigger picture:
  * An edit replaces what the client owns, so an absent description or category
  * clears it. A missing outcome keeps the current one; a missing status is derived
- * from the outcome when the outcome changes, and kept otherwise. assetIds is a full
- * replace, never a delta: links that stay are kept, new ones are added and missing ones
- * are removed, and an empty list unlinks every asset. The list is required, since a
- * missing one would be ambiguous (GEN_VAL_001); every ID must be an asset of the
- * organization (KAZ_VAL_072) and duplicate IDs collapse. Asset links never move the
- * score. Fields and links arrive in one body, so one write is checked against one
- * version. The version is the
+ * from the outcome when the outcome changes, and kept otherwise. The requirement IDs
+ * are the full set of requirements the control serves, over every framework, not a
+ * delta: links missing from the list are removed, new ones added, duplicates collapse
+ * and an empty list unlinks all. Every ID must name an existing requirement, as
+ * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator#ensureRequirementsExist}
+ * checks. assetIds is a full replace too: links that stay are kept, new ones are added
+ * and missing ones are removed, and an empty list unlinks every asset; every ID must be
+ * an asset of the organization (KAZ_VAL_072) and duplicate IDs collapse. Asset links
+ * never move the score. Both lists are required, since a missing one would be ambiguous
+ * (GEN_VAL_001). Fields and links change in one write with one version check. The version is the
  * one the client read: when the control changed since, the edit is refused with
  * 409 and the stored version instead of overwriting the newer change, as
  * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator#ensureVersion}
@@ -55,6 +59,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
  * @param category category of the control; null makes it uncategorized
  * @param outcome current outcome; null keeps the current one
  * @param status workflow status; null derives it from a changed outcome, or keeps it
+ * @param requirementIds IDs of every requirement the control serves, of any framework; the full set,
+ *        empty unlinks all
  * @param assetIds the IDs of the assets of the organization the control protects; a full replace,
  *        empty unlinks all
  * @param version the control version the edit is based on
@@ -102,6 +108,15 @@ public record ComplianceControlUpdateRequest(
         @Schema(description = "Workflow status; null derives it from the outcome when the outcome changes, and "
                 + "keeps it otherwise", nullable = true, example = "DONE")
         ComplianceControlStatus status,
+
+        // The full new set of the control's requirement links over every framework, not a delta; empty unlinks all.
+        @Schema(description = "IDs of every requirement the control serves, of any framework; the full set, an "
+                + "empty list unlinks all and duplicate IDs collapse", requiredMode = Schema.RequiredMode.REQUIRED,
+                example = "[\"2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e\"]")
+        @NotNull(message = ComplianceFrameworkConstant.REQUIREMENT_IDS_REQUIRED_MESSAGE)
+        @Size(max = ComplianceFrameworkConstant.REQUIREMENT_IDS_MAX_SIZE,
+                message = ComplianceFrameworkConstant.REQUIREMENT_IDS_SIZE_MESSAGE)
+        List<@NotNull(message = ComplianceFrameworkConstant.REQUIREMENT_ID_REQUIRED_MESSAGE) UUID> requirementIds,
 
         // Full new set of the assets the control protects; empty unlinks them all.
         @Schema(description = "IDs of assets of the organization the control protects; the full new set, empty "

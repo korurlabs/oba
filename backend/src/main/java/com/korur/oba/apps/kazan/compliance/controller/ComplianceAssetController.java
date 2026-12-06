@@ -34,7 +34,8 @@ import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceAssetCo
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -113,12 +114,12 @@ public class ComplianceAssetController {
                     + "(GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<ComplianceAssetResponse>>> listAssets(
+    public ResponseEntity<CustomResponse<List<ComplianceAssetListResponse>>> listAssets(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceAssetQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceAssetControllerLogConstant.ASSET_LIST_REQUEST);
 
-        List<ComplianceAssetResponse> response = assetQueryService.listAssets(organizationId, query);
+        List<ComplianceAssetListResponse> response = assetQueryService.listAssets(organizationId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_LIST_COMPLETED);
@@ -157,14 +158,14 @@ public class ComplianceAssetController {
                     + "reason that does not match the status (KAZ_VAL_073)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceAssetResponse>> createAsset(
+    public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> createAsset(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @RequestBody @Valid ComplianceAssetCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_CREATE_REQUEST);
 
-        ComplianceAssetResponse response = assetService.createAsset(user, organizationId, request);
+        ComplianceAssetDetailResponse response = assetService.createAsset(user, organizationId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_CREATE_COMPLETED);
@@ -209,7 +210,7 @@ public class ComplianceAssetController {
                     + "or a retirement reason that does not match the status (KAZ_VAL_073)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceAssetResponse>> updateAsset(
+    public ResponseEntity<CustomResponse<ComplianceAssetDetailResponse>> updateAsset(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID assetId,
@@ -217,7 +218,7 @@ public class ComplianceAssetController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_UPDATE_REQUEST);
 
-        ComplianceAssetResponse response = assetService.updateAsset(user, organizationId, assetId, request);
+        ComplianceAssetDetailResponse response = assetService.updateAsset(user, organizationId, assetId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceAssetControllerLogConstant.ASSET_UPDATE_COMPLETED);

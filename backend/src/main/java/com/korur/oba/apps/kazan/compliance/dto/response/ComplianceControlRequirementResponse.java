@@ -12,11 +12,14 @@ import java.util.UUID;
 
 /**
  * Purpose:
- * Describes one requirement a control is linked to.
+ * Describes one requirement a risk relates to, the nested requirement part of
+ * {@link ComplianceRiskListResponse} and {@link ComplianceRiskDetailResponse}.
  *
  * Bigger picture:
- * Sent with a control so the control screen shows which framework requirements it
- * serves, across frameworks.
+ * Returned inside the risks of GET /kazan/compliance/risks, POST /kazan/compliance/risks
+ * and PUT /kazan/compliance/risks/{riskId}, so the risk screen shows the framework
+ * requirements a risk relates to, across frameworks, with their code and title. Built by
+ * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper}.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -27,7 +30,7 @@ import java.util.UUID;
  * @param code the code as the framework publishes it
  * @param title the short title
  */
-@Schema(description = "Requirement linked to a control")
+@Schema(description = "Requirement linked to a risk")
 public record ComplianceControlRequirementResponse(
 
         // Unique ID of the requirement, the value a client sends to link or unlink it.

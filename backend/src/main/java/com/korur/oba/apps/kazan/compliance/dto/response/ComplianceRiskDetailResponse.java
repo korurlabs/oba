@@ -19,15 +19,19 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 
 /**
  * Purpose:
- * Returns one risk with its score and level, its assets, its requirements, the
- * controls derived from those requirements and its vulnerabilities.
+ * Returns one risk with everything its edit form needs: the fields of the list row
+ * ({@link ComplianceRiskListResponse}), the IDs of its assets, requirements and
+ * vulnerabilities, and the version.
  *
  * Bigger picture:
- * Feeds the risk register and the risk detail. The last editor is sent as flat
- * fields, all null once that user is deleted, so a deleted user never breaks the read.
- * The version is the one a client sends back with its next write of the risk or of
- * its links, so a write against a risk that changed since is refused instead of
- * overwriting it.
+ * Returned by POST /kazan/compliance/risks and PUT /kazan/compliance/risks/{riskId},
+ * built by {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper#toDetailResponse}.
+ * The three ID lists are exactly the full sets the update replaces
+ * ({@link com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest}),
+ * so a client sends them back unchanged unless it edits links. The version is sent
+ * back too, so a write against a risk that changed since is refused instead of
+ * overwriting the newer change. The last editor is sent as flat fields, all null once that user is
+ * deleted, so a deleted user never breaks the read.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -60,11 +64,14 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName the last name of the last editor, or null
  * @param createdAt when the risk was created
+ * @param assetIds IDs of every asset the risk is a scenario on, sorted; never null
+ * @param requirementIds IDs of every requirement the risk relates to, of every framework, sorted; empty when none
+ * @param vulnerabilityIds IDs of every vulnerability linked to the risk, sorted; empty when none
  * @param version the version to send with the next write of the risk
  * @param updatedAt when the risk was last changed
  */
-@Schema(description = "Risk response")
-public record ComplianceRiskResponse(
+@Schema(description = "Risk detail response")
+public record ComplianceRiskDetailResponse(
 
         // The risk ID.
         @Schema(description = "Risk id", example = "4d5e6f7a-8b9c-4d0e-9f1a-2b3c4d5e6f7a")
@@ -175,6 +182,19 @@ public record ComplianceRiskResponse(
         // When the risk was created.
         @Schema(description = "Creation time (UTC)", example = "2026-12-06T08:15:00Z")
         Instant createdAt,
+
+        // The risk's full asset set, sorted, never null; sent back as the update's assetIds.
+        @Schema(description = "IDs of every asset the risk is a scenario on, sorted")
+        List<UUID> assetIds,
+
+        // The risk's full requirement set, sorted, never null; sent back as the update's requirementIds.
+        @Schema(description = "IDs of every requirement the risk relates to, of every framework, sorted; "
+                + "empty when none")
+        List<UUID> requirementIds,
+
+        // The risk's full vulnerability set, sorted, never null; sent back as the update's vulnerabilityIds.
+        @Schema(description = "IDs of every vulnerability linked to the risk, sorted; empty when none")
+        List<UUID> vulnerabilityIds,
 
         // The optimistic locking counter the client sends back with its next write.
         @Schema(description = "Version to send with the next change", example = "3")

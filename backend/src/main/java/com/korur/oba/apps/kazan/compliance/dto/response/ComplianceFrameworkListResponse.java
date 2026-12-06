@@ -16,8 +16,11 @@ import java.util.UUID;
  * for it.
  *
  * Bigger picture:
- * Rows of the framework list; the readiness is derived on every read from the
- * requirements' applicability and the outcomes of their linked controls.
+ * Rows of the framework list, returned by GET /kazan/compliance/frameworks and built by
+ * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper#toListResponse}.
+ * Frameworks have no single read or write, so there is no detail response. The
+ * readiness is derived on every read from the requirements' applicability and the
+ * outcomes of their linked controls.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -31,8 +34,8 @@ import java.util.UUID;
  * @param description our own one-line description, never text of the framework
  * @param readiness the readiness of the organization for the framework
  */
-@Schema(description = "Compliance framework response")
-public record ComplianceFrameworkResponse(
+@Schema(description = "Compliance framework list response")
+public record ComplianceFrameworkListResponse(
 
         // Unique ID of the framework.
         @Schema(description = "Framework id", example = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f")

@@ -34,6 +34,9 @@ public final class ComplianceControlControllerResponseConstant {
     // Returned with the control list.
     public static final String RESPONSE_CONTROL_LIST_RETRIEVED = "Controls retrieved successfully";
 
+    // Returned with one control read by its ID.
+    public static final String RESPONSE_CONTROL_RETRIEVED = "Control retrieved successfully";
+
     // Returned with a newly created control.
     public static final String RESPONSE_CONTROL_CREATED = "Control created successfully";
 
@@ -45,9 +48,6 @@ public final class ComplianceControlControllerResponseConstant {
 
     // Returned after a control's status is set.
     public static final String RESPONSE_CONTROL_STATUS_UPDATED = "Control status updated successfully";
-
-    // Returned after a control's requirement links are replaced.
-    public static final String RESPONSE_CONTROL_REQUIREMENTS_UPDATED = "Control requirements updated successfully";
 
     // Returned after a control is deleted.
     public static final String RESPONSE_CONTROL_DELETED = "Control deleted successfully";

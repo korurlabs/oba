@@ -13,7 +13,9 @@ import org.mapstruct.Named;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 // 4. Internal
@@ -25,10 +27,14 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateReque
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
+import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -41,8 +47,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * computed by the database, never taken from a body. The assets of a create request,
  * and the asset, requirement and vulnerability sets of an update request, are written
  * as links by the service, never by this mapper. The
- * version is never mapped from a request: Hibernate counts it, and the response
- * returns it for the client's next write. Texts are stored stripped, a blank optional text
+ * version is never mapped from a request: Hibernate counts it, and the detail
+ * response returns it for the client's next write. Texts are stored stripped, a blank optional text
  * as null. The level of the score and the controls of the risk are derived on every
  * read, so a changed control link shows on the risk at once.
  *
@@ -136,7 +142,9 @@ public interface ComplianceRiskMapper {
     void updateEntity(@MappingTarget ComplianceRisk risk, ComplianceRiskUpdateRequest request);
 
     /**
-     * Builds the response of a risk with its links and its derived controls.
+     * Builds the {@link ComplianceRiskListResponse} of a risk, one row of the risk
+     * register, with its links and its derived controls. Shapes the rows of
+     * GET /kazan/compliance/risks and the shared part of {@link #toDetailResponse}.
      *
      * Step 1 - Map the requirements:
      * Each requirement link becomes a requirement summary, and its ID is kept to tell
@@ -168,13 +176,14 @@ public interface ComplianceRiskMapper {
      * @param requirementLinks   the risk's requirement links, in framework and document order
      * @param controlLinks       the organization's control links of the risk's requirements, by control number
      * @param vulnerabilityLinks the risk's links to live vulnerabilities, by vulnerability number
-     * @return the response
+     * @return the list row
      */
-    default ComplianceRiskResponse toResponse(ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
-                                              List<ComplianceAssetSummaryResponse> assets,
-                                              List<ComplianceRiskRequirementLinkProjection> requirementLinks,
-                                              List<ComplianceRequirementControlLinkProjection> controlLinks,
-                                              List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks) {
+    default ComplianceRiskListResponse toListResponse(
+            ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
+            List<ComplianceAssetSummaryResponse> assets,
+            List<ComplianceRiskRequirementLinkProjection> requirementLinks,
+            List<ComplianceRequirementControlLinkProjection> controlLinks,
+            List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks) {
 
         // 1. Map the requirements
         List<ComplianceControlRequirementResponse> requirements = new ArrayList<>();
@@ -205,7 +214,8 @@ public interface ComplianceRiskMapper {
         String updatedByFirstName = null;
         String updatedByLastName = null;
 
-        // The detail shows who saved the risk last. A member without a profile, or one the caller did not find,
+        // Fill the editor's name only when there is one to show.
+        // Goal: the row shows who saved the risk last. A member without a profile, or one the caller did not find,
         // has no name to show, so only the stored ID is filled.
         if (updatedBy != null && updatedBy.getProfile() != null) {
             updatedByFirstName = updatedBy.getProfile().getFirstName();
@@ -213,7 +223,7 @@ public interface ComplianceRiskMapper {
         }
 
         // 4. Build the response
-        return new ComplianceRiskResponse(
+        return new ComplianceRiskListResponse(
                 risk.getId(),
                 risk.getKey(),
                 risk.getNumber(),
@@ -241,8 +251,189 @@ public interface ComplianceRiskMapper {
                 updatedByFirstName,
                 updatedByLastName,
                 risk.getCreatedAt(),
-                risk.getVersion(),
                 risk.getUpdatedAt());
+    }
+
+    /**
+     * Purpose:
+     * Builds the {@link ComplianceRiskDetailResponse} of a risk: the fields of its list row,
+     * the sorted IDs of its assets, requirements and vulnerabilities, and its version.
+     *
+     * Bigger picture:
+     * Shapes the single risk that POST /kazan/compliance/risks and
+     * PUT /kazan/compliance/risks/{riskId} return. The row part comes from
+     * {@link #toListResponse}, so a row and a detail always show the same values. The IDs
+     * come from the risk's own link sets through {@link #toAssetIds},
+     * {@link #toRequirementIds} and {@link #toVulnerabilityIds}, not from the display
+     * links, so a link to a vulnerability that was deleted since still travels back with
+     * an unchanged update. The caller must therefore still be inside the transaction that
+     * loaded the risk.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param risk               the risk, with its asset, requirement and vulnerability sets still loadable
+     * @param updatedBy          the {@link User} behind the risk's updatedById, or null when there is none
+     * @param level              the level of the risk's score
+     * @param assets             the risk's assets with their criticality, by asset number
+     * @param requirementLinks   the risk's requirement links, in framework and document order
+     * @param controlLinks       the organization's control links of the risk's requirements, by control number
+     * @param vulnerabilityLinks the risk's links to live vulnerabilities, by vulnerability number
+     * @return the detail response
+     */
+    default ComplianceRiskDetailResponse toDetailResponse(
+            ComplianceRisk risk, User updatedBy, ComplianceRiskLevel level,
+            List<ComplianceAssetSummaryResponse> assets,
+            List<ComplianceRiskRequirementLinkProjection> requirementLinks,
+            List<ComplianceRequirementControlLinkProjection> controlLinks,
+            List<ComplianceRiskVulnerabilityLinkProjection> vulnerabilityLinks) {
+        ComplianceRiskListResponse row = toListResponse(risk, updatedBy, level, assets, requirementLinks, controlLinks,
+                vulnerabilityLinks);
+
+        return new ComplianceRiskDetailResponse(
+                row.id(),
+                row.key(),
+                row.number(),
+                row.title(),
+                row.category(),
+                row.description(),
+                row.ownerRole(),
+                row.likelihood(),
+                row.impact(),
+                row.score(),
+                row.level(),
+                row.treatment(),
+                row.treatmentPlan(),
+                row.residualLevel(),
+                row.status(),
+                row.approval(),
+                row.approvedOn(),
+                row.approvedBy(),
+                row.acceptanceJustification(),
+                row.assets(),
+                row.requirements(),
+                row.controls(),
+                row.vulnerabilities(),
+                row.updatedById(),
+                row.updatedByFirstName(),
+                row.updatedByLastName(),
+                row.createdAt(),
+                toAssetIds(risk.getAssets()),
+                toRequirementIds(risk.getRequirements()),
+                toVulnerabilityIds(risk.getVulnerabilities()),
+                risk.getVersion(),
+                row.updatedAt());
+    }
+
+    /**
+     * Purpose:
+     * Turns a risk's linked assets into their IDs, sorted by their text form.
+     *
+     * Bigger picture:
+     * Fills {@link ComplianceRiskDetailResponse#assetIds()}, the list an edit screen sends
+     * back as {@link ComplianceRiskUpdateRequest#assetIds()}. The text order is the order
+     * PostgreSQL gives UUIDs, the same order
+     * {@link ComplianceControlMapper#toRequirementIds} uses. A missing set reads as no
+     * links, so the answer is never null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param assets the assets the risk is a scenario on; may be null
+     * @return the asset IDs, sorted; empty when there are none
+     */
+    @Named("riskAssetIds")
+    default List<UUID> toAssetIds(Set<ComplianceAsset> assets) {
+        // 1. Answer an empty list when there is no link set
+        // Goal: clients always get a list they can send back. A risk built without its asset set has no links, so
+        // we answer an empty list instead of null.
+        if (assets == null) {
+            return new ArrayList<>();
+        }
+
+        // 2. Sort the IDs by their text form
+        Map<String, UUID> sorted = new TreeMap<>();
+        // Goal: a stable order the edit screen can compare. We file each linked asset's ID under its text, and the
+        // tree map keeps the texts sorted.
+        for (ComplianceAsset asset : assets) {
+            sorted.put(asset.getId().toString(), asset.getId());
+        }
+        return new ArrayList<>(sorted.values());
+    }
+
+    /**
+     * Purpose:
+     * Turns a risk's linked requirements into their IDs, sorted by their text form.
+     *
+     * Bigger picture:
+     * Fills {@link ComplianceRiskDetailResponse#requirementIds()}, the list an edit screen
+     * sends back as {@link ComplianceRiskUpdateRequest#requirementIds()}. It spans every
+     * framework, like the update. The text order is the order PostgreSQL gives UUIDs. A
+     * missing set reads as no links, so the answer is never null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param requirements the requirements the risk relates to, of every framework; may be null
+     * @return the requirement IDs, sorted; empty when there are none
+     */
+    @Named("riskRequirementIds")
+    default List<UUID> toRequirementIds(Set<ComplianceRequirement> requirements) {
+        // 1. Answer an empty list when there is no link set
+        // Goal: clients always get a list they can send back. A risk built without its requirement set has no links,
+        // so we answer an empty list instead of null.
+        if (requirements == null) {
+            return new ArrayList<>();
+        }
+
+        // 2. Sort the IDs by their text form
+        Map<String, UUID> sorted = new TreeMap<>();
+        // Goal: a stable order the edit screen can compare. We file each linked requirement's ID under its text,
+        // and the tree map keeps the texts sorted.
+        for (ComplianceRequirement requirement : requirements) {
+            sorted.put(requirement.getId().toString(), requirement.getId());
+        }
+        return new ArrayList<>(sorted.values());
+    }
+
+    /**
+     * Purpose:
+     * Turns a risk's linked vulnerabilities into their IDs, sorted by their text form.
+     *
+     * Bigger picture:
+     * Fills {@link ComplianceRiskDetailResponse#vulnerabilityIds()}, the list an edit
+     * screen sends back as {@link ComplianceRiskUpdateRequest#vulnerabilityIds()}. It reads
+     * the stored link set, so it also holds links the vulnerability list no longer shows.
+     * The text order is the order PostgreSQL gives UUIDs. A missing set reads as no links,
+     * so the answer is never null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param vulnerabilities the vulnerabilities linked to the risk; may be null
+     * @return the vulnerability IDs, sorted; empty when there are none
+     */
+    @Named("riskVulnerabilityIds")
+    default List<UUID> toVulnerabilityIds(Set<Vulnerability> vulnerabilities) {
+        // 1. Answer an empty list when there is no link set
+        // Goal: clients always get a list they can send back. A risk built without its vulnerability set has no
+        // links, so we answer an empty list instead of null.
+        if (vulnerabilities == null) {
+            return new ArrayList<>();
+        }
+
+        // 2. Sort the IDs by their text form
+        Map<String, UUID> sorted = new TreeMap<>();
+        // Goal: a stable order the edit screen can compare. We file each linked vulnerability's ID under its text,
+        // and the tree map keeps the texts sorted.
+        for (Vulnerability vulnerability : vulnerabilities) {
+            sorted.put(vulnerability.getId().toString(), vulnerability.getId());
+        }
+        return new ArrayList<>(sorted.values());
     }
 
     /**

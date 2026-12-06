@@ -153,7 +153,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
             lists = new String[] {"controlIds"};
         } else {
             fields = "\"name\":\"Multi-factor sign-in\",\"expected\":\"expected\",\"weight\":5";
-            lists = new String[] {"assetIds"};
+            lists = new String[] {"requirementIds", "assetIds"};
         }
         StringBuilder body = new StringBuilder("{").append(fields);
         // Add every list but the missing one, so the 422 names exactly that list; a risk keeps one asset because
@@ -272,7 +272,7 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      */
     @ParameterizedTest
     @CsvSource({"risks, assetIds", "risks, requirementIds", "risks, vulnerabilityIds", "evidence, controlIds",
-            "controls, assetIds"})
+            "controls, requirementIds", "controls, assetIds"})
     void update_withoutLinkList_answers422NamingTheList(String register, String missingList) throws Exception {
         Tenant tenant = newTenant();
 

@@ -42,7 +42,7 @@ public final class ComplianceFrameworkExceptionLogConstant {
     public static final String JUSTIFICATION_REQUIRED = "Justification required to set a requirement not "
             + "applicable: requirementId={}, organizationId={}";
 
-    // Logged when a link replace names requirements of another framework than the one in the request.
-    public static final String REQUIREMENTS_NOT_IN_FRAMEWORK = "Requirements not in framework: frameworkKey={}, "
-            + "requirementIds={}, controlId={}, organizationId={}";
+    // Logged when a control update links IDs that name no requirement, with the offending IDs.
+    public static final String REQUIREMENTS_NOT_FOUND = "Requirements not found: requirementIds={}, controlId={}, "
+            + "organizationId={}";
 }

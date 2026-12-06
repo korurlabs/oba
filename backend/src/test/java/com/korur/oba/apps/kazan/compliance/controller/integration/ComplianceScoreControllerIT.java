@@ -58,7 +58,8 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Builds the body of a control edit based on the given version, with an empty asset list.
+     * Builds the body of a control edit without requirement links and with an empty asset list, based on the
+     * given version.
      *
      * Bigger picture:
      * Every edit names the version it read and the full set of assets the control protects, or it is refused;
@@ -76,7 +77,7 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
      */
     private static String updateBody(String name, int weight, String category, long version) {
         String body = body(name, weight, category);
-        return body.substring(0, body.length() - 1) + ",\"assetIds\":[],\"version\":" + version + "}";
+        return body.substring(0, body.length() - 1) + ",\"requirementIds\":[],\"assetIds\":[],\"version\":" + version + "}";
     }
 
     /**
@@ -356,14 +357,16 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
 
         // 1. The weight left out
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(admin),
-                        "{\"name\":\"control\",\"expected\":\"expected\",\"assetIds\":[],\"version\":0}"))
+                        "{\"name\":\"control\",\"expected\":\"expected\",\"requirementIds\":[],\"assetIds\":[],"
+                                + "\"version\":0}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
                 .andExpect(jsonPath("$.error.errorValues.weight").value(ExceptionConstant.MSG_REQUIRED_VALUE));
 
         // 2. The weight sent as null
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(admin),
-                        "{\"name\":\"control\",\"expected\":\"expected\",\"weight\":null,\"assetIds\":[],\"version\":0}"))
+                        "{\"name\":\"control\",\"expected\":\"expected\",\"weight\":null,\"requirementIds\":[],"
+                                + "\"assetIds\":[],\"version\":0}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
                 .andExpect(jsonPath("$.error.errorValues.weight").value(ExceptionConstant.MSG_REQUIRED_VALUE));

@@ -14,11 +14,11 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceReadinessResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
@@ -35,8 +35,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * Readiness and status are derived by
  * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator} in the
  * services ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceFrameworkQueryServiceImpl},
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl},
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}) and passed in,
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl}) and passed in,
  * never stored, so the mapper only shapes data and holds no rule.
  *
  * @docType STANDARD
@@ -50,10 +49,10 @@ public interface ComplianceFrameworkMapper {
     /**
      * Purpose:
      * Maps a framework and the organization's {@link ComplianceReadinessResponse} for it
-     * to its {@link ComplianceFrameworkResponse}.
+     * to its {@link ComplianceFrameworkListResponse}.
      *
      * Bigger picture:
-     * Shapes each card of the framework list.
+     * Shapes each card of the framework list, GET /kazan/compliance/frameworks.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -70,42 +69,8 @@ public interface ComplianceFrameworkMapper {
     @Mapping(target = "publisher", source = "framework.publisher")
     @Mapping(target = "description", source = "framework.description")
     @Mapping(target = "readiness", source = "readiness")
-    ComplianceFrameworkResponse toResponse(ComplianceFramework framework, ComplianceReadinessResponse readiness);
-
-    /**
-     * Purpose:
-     * Maps a requirement to the short form a control's links show, a
-     * {@link ComplianceControlRequirementResponse}.
-     *
-     * Bigger picture:
-     * Lets a control list the requirements it serves without the full requirement row.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param requirement the requirement
-     * @return the short form
-     */
-    ComplianceControlRequirementResponse toControlRequirementResponse(ComplianceRequirement requirement);
-
-    /**
-     * Purpose:
-     * Maps requirements to the short form, keeping their order.
-     *
-     * Bigger picture:
-     * Keeps the natural code order
-     * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator#ensureRequirementsInFramework}
-     * returned. MapStruct calls {@link #toControlRequirementResponse} for each one.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param requirements the requirements, in natural code order
-     * @return the short forms, in the same order
-     */
-    List<ComplianceControlRequirementResponse> toControlRequirementResponses(List<ComplianceRequirement> requirements);
+    ComplianceFrameworkListResponse toListResponse(ComplianceFramework framework,
+                                                   ComplianceReadinessResponse readiness);
 
     /**
      * Purpose:
@@ -148,7 +113,7 @@ public interface ComplianceFrameworkMapper {
 
     /**
      * Purpose:
-     * Builds one {@link ComplianceRequirementResponse}, a row of the Statement of
+     * Builds one {@link ComplianceRequirementListResponse}, a row of the Statement of
      * Applicability. A missing {@link ComplianceApplicability} row
      * reads as applicable with no justification; a row whose last decider was deleted
      * leaves the decider fields null.
@@ -173,12 +138,13 @@ public interface ComplianceFrameworkMapper {
      * @param links the organization's links to the requirement
      * @return the row
      */
-    default ComplianceRequirementResponse toRequirementResponse(ComplianceRequirement requirement,
-                                                                String frameworkKey,
-                                                                ComplianceApplicability applicability,
-                                                                User updatedBy,
-                                                                ComplianceRequirementStatus status,
-                                                                List<ComplianceRequirementControlLinkProjection> links) {
+    default ComplianceRequirementListResponse toRequirementListResponse(
+            ComplianceRequirement requirement,
+            String frameworkKey,
+            ComplianceApplicability applicability,
+            User updatedBy,
+            ComplianceRequirementStatus status,
+            List<ComplianceRequirementControlLinkProjection> links) {
         // 1. Read the decision, applicable by default
         boolean applicable = true;
         String justification = null;
@@ -208,7 +174,7 @@ public interface ComplianceFrameworkMapper {
         }
 
         // 3. Build the row
-        return new ComplianceRequirementResponse(
+        return new ComplianceRequirementListResponse(
                 requirement.getId(),
                 requirement.getKey(),
                 frameworkKey,
@@ -226,4 +192,24 @@ public interface ComplianceFrameworkMapper {
                 status,
                 toControlResponses(links));
     }
+
+    /**
+     * Purpose:
+     * Turns a requirement's list row into its {@link ComplianceRequirementDetailResponse}.
+     *
+     * Bigger picture:
+     * The applicability write, PUT /kazan/compliance/requirements/{requirementId}/applicability,
+     * answers with the detail. Building it from the row that
+     * {@link #toRequirementListResponse} made keeps one place for the defaults of a
+     * missing decision, so the answer and the list row can never disagree. MapStruct
+     * copies every component by name.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param row the requirement's list row
+     * @return the detail response with the same values
+     */
+    ComplianceRequirementDetailResponse toRequirementDetailResponse(ComplianceRequirementListResponse row);
 }

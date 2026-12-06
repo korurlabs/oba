@@ -29,13 +29,13 @@ import com.korur.oba.dojo.exception.internal.business.ValidationException;
 
 /**
  * Purpose:
- * Pins how {@link ComplianceControlMapperHelper} resolves requirement IDs and changes a
- * control's links within one framework.
+ * Pins how {@link ComplianceControlMapperHelper} resolves requirement IDs and replaces a
+ * control's links with the full requested set.
  *
  * Bigger picture:
- * The link endpoint relies on this helper to collapse duplicate IDs, to leave links to
- * other frameworks alone and to report how many links it added and removed, which the
- * service logs for the audit trail.
+ * The control update relies on this helper to collapse duplicate IDs, to treat the IDs
+ * as the control's links over every framework, and to leave kept links as they are so
+ * their join rows are not rewritten.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -51,11 +51,11 @@ class ComplianceControlMapperHelperUnitTest {
     // The control whose links change.
     private final UUID controlId = UUID.randomUUID();
 
-    // The framework whose links change.
+    // The first framework of the control's links.
     private final ComplianceFramework iso = ComplianceFramework.builder().id(UUID.randomUUID())
             .key("ISO27001:2022").build();
 
-    // A second framework whose links must survive.
+    // A second framework, whose links the full set replaces too.
     private final ComplianceFramework other = ComplianceFramework.builder().id(UUID.randomUUID()).key("T-1").build();
 
     // Loads the requested requirements and refuses unknown IDs.
@@ -75,7 +75,7 @@ class ComplianceControlMapperHelperUnitTest {
     // Not linked before and wanted: must be added.
     private ComplianceRequirement added;
 
-    // Linked through the other framework: must survive.
+    // Linked through the other framework: kept or removed like any other link.
     private ComplianceRequirement otherFramework;
 
     // The control, linked to dropped, kept and otherFramework before each test.
@@ -121,10 +121,10 @@ class ComplianceControlMapperHelperUnitTest {
     @Test
     void resolveRequirements_collapsesDuplicateIds() {
         Set<UUID> wanted = new LinkedHashSet<>(List.of(kept.getId(), added.getId()));
-        when(frameworkValidator.ensureRequirementsInFramework(iso, wanted, controlId, organizationId))
+        when(frameworkValidator.ensureRequirementsExist(wanted, controlId, organizationId))
                 .thenReturn(List.of(kept, added));
 
-        List<ComplianceRequirement> result = helper.resolveRequirements(control, iso,
+        List<ComplianceRequirement> result = helper.resolveRequirements(control,
                 List.of(kept.getId(), added.getId(), kept.getId()));
 
         assertThat(result).containsExactly(kept, added);
@@ -145,22 +145,22 @@ class ComplianceControlMapperHelperUnitTest {
     @Test
     void resolveRequirements_passesTheValidatorErrorOn() {
         UUID unknown = UUID.randomUUID();
-        when(frameworkValidator.ensureRequirementsInFramework(iso, Set.of(unknown), controlId, organizationId))
-                .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK,
+        when(frameworkValidator.ensureRequirementsExist(Set.of(unknown), controlId, organizationId))
+                .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND,
                         Map.of("requirementIds", List.of(unknown))));
 
-        assertThatThrownBy(() -> helper.resolveRequirements(control, iso, List.of(unknown)))
+        assertThatThrownBy(() -> helper.resolveRequirements(control, List.of(unknown)))
                 .isInstanceOf(ValidationException.class);
     }
 
     /**
      * Purpose:
-     * Checks that a replace removes the unwanted links of the framework, adds the missing
-     * ones and returns both counts, while the other framework's link stays.
+     * Checks that a replace removes every unwanted link, of any framework, and adds the
+     * missing ones.
      *
      * Bigger picture:
-     * A link edit in one framework must never remove the evidence a control gives for another,
-     * and the service logs both counts from this one call.
+     * The requested IDs are the control's full set, so a link of another framework that is
+     * not in the set goes as well.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -168,20 +168,18 @@ class ComplianceControlMapperHelperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void replaceRequirements_swapsTheFrameworksLinksAndCountsBoth() {
-        ComplianceRequirementLinkChange change = helper.replaceRequirements(control, iso, List.of(kept, added));
+    void replaceRequirements_replacesTheLinksOfEveryFramework() {
+        helper.replaceRequirements(control, List.of(kept, added));
 
-        assertThat(change.added()).isEqualTo(1);
-        assertThat(change.removed()).isEqualTo(1);
-        assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, added, otherFramework);
+        assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, added);
     }
 
     /**
      * Purpose:
-     * Checks that an empty wanted list removes every link of the framework and nothing else.
+     * Checks that a wanted link of another framework stays next to the wanted links of the first.
      *
      * Bigger picture:
-     * Clearing a control for one framework is a valid edit.
+     * One control serves requirements of several frameworks; the full set carries all of them.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -189,22 +187,39 @@ class ComplianceControlMapperHelperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void replaceRequirements_emptyListClearsOnlyTheFramework() {
-        ComplianceRequirementLinkChange change = helper.replaceRequirements(control, iso, List.of());
+    void replaceRequirements_keepsWantedLinksOfEveryFramework() {
+        helper.replaceRequirements(control, List.of(kept, otherFramework, added));
 
-        assertThat(change.added()).isZero();
-        assertThat(change.removed()).isEqualTo(2);
-        assertThat(control.getRequirements()).containsExactly(otherFramework);
+        assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, otherFramework, added);
     }
 
     /**
      * Purpose:
-     * Checks that a requirement already linked is matched by ID, so it is neither added
-     * again nor counted.
+     * Checks that an empty wanted list removes every link of the control.
      *
      * Bigger picture:
-     * A requirement loaded again for the request is a separate instance of a linked one,
-     * and must not be counted or linked twice.
+     * Unlinking all is a valid edit, sent as an empty list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void replaceRequirements_emptyListUnlinksAll() {
+        helper.replaceRequirements(control, List.of());
+
+        assertThat(control.getRequirements()).isEmpty();
+    }
+
+    /**
+     * Purpose:
+     * Checks that a requirement already linked is matched by ID, so the linked instance
+     * stays and is not added again.
+     *
+     * Bigger picture:
+     * A requirement loaded again for the request is a separate instance of a linked one;
+     * keeping the linked instance leaves its join row untouched.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -218,11 +233,9 @@ class ComplianceControlMapperHelperUnitTest {
         ComplianceRequirement droppedCopy = ComplianceRequirement.builder().id(dropped.getId())
                 .frameworkId(iso.getId()).build();
 
-        ComplianceRequirementLinkChange change = helper.replaceRequirements(control, iso,
-                List.of(keptCopy, droppedCopy, added));
+        helper.replaceRequirements(control, List.of(keptCopy, droppedCopy, added, otherFramework));
 
-        assertThat(change.added()).isEqualTo(1);
-        assertThat(change.removed()).isZero();
+        assertThat(control.getRequirements()).hasSize(4);
         assertThat(control.getRequirements()).containsExactlyInAnyOrder(dropped, kept, added, otherFramework);
     }
 
@@ -231,7 +244,7 @@ class ComplianceControlMapperHelperUnitTest {
      * Builds a requirement of the given framework.
      *
      * Bigger picture:
-     * The helper tells requirements apart by framework, so that is the only relation set.
+     * Links span frameworks, so each requirement names the framework it belongs to.
      *
      * @docType STANDARD
      * @author Merthan Tukus

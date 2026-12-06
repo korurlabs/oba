@@ -23,7 +23,8 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRequirementQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceApplicability;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
@@ -177,8 +178,8 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @return the matching rows
      */
     @Override
-    public List<ComplianceRequirementResponse> listRequirements(UUID organizationId,
-                                                                ComplianceRequirementQueryRequest query) {
+    public List<ComplianceRequirementListResponse> listRequirements(UUID organizationId,
+                                                                    ComplianceRequirementQueryRequest query) {
         Sort sort = sortResolver.toSort(query);
         List<ComplianceRequirement> requirements = requirementRepository.findAll(
                 ComplianceRequirementSpecification.filterBy(organizationId, query), sort);
@@ -187,12 +188,13 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
 
     /**
      * Purpose:
-     * Builds the row of one requirement for the organization.
+     * Builds the {@link ComplianceRequirementDetailResponse} of one requirement for the organization.
      *
      * Bigger picture:
-     * Reuses the list path ({@link #toRows}), so a write such as
+     * Reuses the list path ({@link #toRows}) and turns its row into the detail through
+     * {@link ComplianceFrameworkMapper#toRequirementDetailResponse}, so a write such as
      * {@link com.korur.oba.apps.kazan.compliance.service.ComplianceApplicabilityService#setApplicability}
-     * answers with exactly the row the list shows.
+     * answers with exactly the values the list shows.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -200,11 +202,12 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param requirement    the requirement
-     * @return the row
+     * @return the requirement's detail, with the same values as its list row
      */
     @Override
-    public ComplianceRequirementResponse toRow(UUID organizationId, ComplianceRequirement requirement) {
-        return toRows(organizationId, List.of(requirement), null).getFirst();
+    public ComplianceRequirementDetailResponse toDetail(UUID organizationId, ComplianceRequirement requirement) {
+        ComplianceRequirementListResponse row = toRows(organizationId, List.of(requirement), null).getFirst();
+        return frameworkMapper.toRequirementDetailResponse(row);
     }
 
     /**
@@ -247,7 +250,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      * {@link #load}, the frameworks in one query through
      * {@link ComplianceFrameworkRepository#findByIdInOrderByKeyAsc} and the deciders in
      * one call through {@link #loadDeciders}, then map each row with
-     * {@link ComplianceFrameworkMapper#toRequirementResponse}.
+     * {@link ComplianceFrameworkMapper#toRequirementListResponse}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -259,9 +262,10 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
      *                       given order
      * @return one row per requirement, in display order
      */
-    private List<ComplianceRequirementResponse> toRows(UUID organizationId, List<ComplianceRequirement> requirements,
-                                                       Sort.Order frameworkOrder) {
-        List<ComplianceRequirementResponse> rows = new ArrayList<>();
+    private List<ComplianceRequirementListResponse> toRows(UUID organizationId,
+                                                           List<ComplianceRequirement> requirements,
+                                                           Sort.Order frameworkOrder) {
+        List<ComplianceRequirementListResponse> rows = new ArrayList<>();
         // Nothing matched the filters, so there is no state to load and the table shows no rows.
         if (requirements.isEmpty()) {
             return rows;
@@ -302,7 +306,7 @@ public class ComplianceRequirementQueryServiceImpl implements ComplianceRequirem
             if (applicability != null && applicability.getUpdatedById() != null) {
                 updatedBy = deciders.get(applicability.getUpdatedById());
             }
-            rows.add(frameworkMapper.toRequirementResponse(requirement, frameworkKeys.get(requirement.getFrameworkId()),
+            rows.add(frameworkMapper.toRequirementListResponse(requirement, frameworkKeys.get(requirement.getFrameworkId()),
                     applicability, updatedBy, statusOf(state, requirementId), state.linksOf(requirementId)));
         }
         return rows;

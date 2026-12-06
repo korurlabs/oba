@@ -34,7 +34,8 @@ import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceRiskCon
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -116,12 +117,12 @@ public class ComplianceRiskController {
                     + "long (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<ComplianceRiskResponse>>> listRisks(
+    public ResponseEntity<CustomResponse<List<ComplianceRiskListResponse>>> listRisks(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceRiskQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceRiskControllerLogConstant.RISK_LIST_REQUEST);
 
-        List<ComplianceRiskResponse> response = riskQueryService.listRisks(organizationId, query);
+        List<ComplianceRiskListResponse> response = riskQueryService.listRisks(organizationId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceRiskControllerLogConstant.RISK_LIST_COMPLETED);
 
@@ -159,13 +160,13 @@ public class ComplianceRiskController {
                     + "no or another organization (KAZ_VAL_072)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceRiskResponse>> createRisk(
+    public ResponseEntity<CustomResponse<ComplianceRiskDetailResponse>> createRisk(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @RequestBody @Valid ComplianceRiskCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceRiskControllerLogConstant.RISK_CREATE_REQUEST);
 
-        ComplianceRiskResponse response = riskService.createRisk(user, organizationId, request);
+        ComplianceRiskDetailResponse response = riskService.createRisk(user, organizationId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceRiskControllerLogConstant.RISK_CREATE_COMPLETED);
@@ -215,14 +216,14 @@ public class ComplianceRiskController {
                     + "vulnerability of the organization (KAZ_VAL_071)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceRiskResponse>> updateRisk(
+    public ResponseEntity<CustomResponse<ComplianceRiskDetailResponse>> updateRisk(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID riskId,
             @RequestBody @Valid ComplianceRiskUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER, ComplianceRiskControllerLogConstant.RISK_UPDATE_REQUEST);
 
-        ComplianceRiskResponse response = riskService.updateRisk(user, organizationId, riskId, request);
+        ComplianceRiskDetailResponse response = riskService.updateRisk(user, organizationId, riskId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceRiskControllerLogConstant.RISK_UPDATE_COMPLETED);

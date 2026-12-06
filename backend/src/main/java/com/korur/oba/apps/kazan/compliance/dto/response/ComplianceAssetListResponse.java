@@ -17,14 +17,16 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 
 /**
  * Purpose:
- * Returns one asset with its derived criticality, the risks that are scenarios on it
- * and the controls that protect it.
+ * Returns one asset as a row of the asset inventory, with its derived criticality,
+ * the risks that are scenarios on it and the controls that protect it.
  *
  * Bigger picture:
- * Feeds the asset inventory and the asset detail. The last editor is sent as flat
- * fields, all null once that user is deleted, so a deleted user never breaks the read.
- * The version is the one a client sends back with its next write of the asset, so a
- * write against an asset that changed since is refused instead of overwriting it.
+ * Returned by GET /kazan/compliance/assets, built by
+ * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper#toListResponse}.
+ * A row carries no version: an edit screen reads the asset's
+ * {@link ComplianceAssetDetailResponse} first and sends its version back with the update.
+ * The last editor is sent as flat fields, all null once that user is deleted, so a
+ * deleted user never breaks the read.
  *
  *
  * @docType STANDARD
@@ -51,11 +53,10 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName the last name of the last editor, or null
  * @param createdAt when the asset was created
- * @param version the version to send with the next write of the asset
  * @param updatedAt when the asset was last changed
  */
-@Schema(description = "Asset response")
-public record ComplianceAssetResponse(
+@Schema(description = "Asset list response")
+public record ComplianceAssetListResponse(
 
         // The asset ID.
         @Schema(description = "Asset id", example = "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f")
@@ -136,10 +137,6 @@ public record ComplianceAssetResponse(
         // When the asset was created.
         @Schema(description = "Creation time (UTC)", example = "2026-12-06T08:15:00Z")
         Instant createdAt,
-
-        // The optimistic locking counter the client sends back with its next write.
-        @Schema(description = "Version to send with the next change", example = "3")
-        long version,
 
         // When the asset was last changed.
         @Schema(description = "Last update time (UTC)", example = "2026-12-06T09:02:00Z")

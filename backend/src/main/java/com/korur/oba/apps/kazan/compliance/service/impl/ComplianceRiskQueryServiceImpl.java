@@ -12,7 +12,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedException;
@@ -53,13 +54,13 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @throws NotImplementedException always, until the logic is built
      */
     @Override
-    public List<ComplianceRiskResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query) {
+    public List<ComplianceRiskListResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query) {
         throw new NotImplementedException();
     }
 
     /**
      * Purpose:
-     * Answers {@link ComplianceRiskQueryService#toResponse} with 501.
+     * Answers {@link ComplianceRiskQueryService#toDetailResponse} with 501.
      *
      * Bigger picture:
      * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
@@ -71,11 +72,11 @@ public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryServic
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param risk the risk
-     * @return the response
+     * @return the detail response
      * @throws NotImplementedException always, until the logic is built
      */
     @Override
-    public ComplianceRiskResponse toResponse(UUID organizationId, ComplianceRisk risk) {
+    public ComplianceRiskDetailResponse toDetailResponse(UUID organizationId, ComplianceRisk risk) {
         throw new NotImplementedException();
     }
 }

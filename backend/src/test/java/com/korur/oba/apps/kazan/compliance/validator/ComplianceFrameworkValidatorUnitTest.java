@@ -11,7 +11,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -37,7 +36,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Pins the checks of {@link ComplianceFrameworkValidator}: framework and requirement
- * lookups, the justification rule, and that linked requirements belong to the named framework.
+ * lookups, the justification rule, and that linked requirement IDs name existing requirements.
  *
  * Bigger picture:
  * The validator holds the business rules of compliance frameworks. Its error codes
@@ -68,7 +67,7 @@ class ComplianceFrameworkValidatorUnitTest {
     @Mock
     private ComplianceFrameworkRepository frameworkRepository;
 
-    // Resolves requirements by id and by framework.
+    // Resolves requirements by id.
     @Mock
     private ComplianceRequirementRepository requirementRepository;
 
@@ -267,10 +266,11 @@ class ComplianceFrameworkValidatorUnitTest {
 
     /**
      * Purpose:
-     * Groups the cases of checking that linked requirements belong to the named framework.
+     * Groups the cases of checking that linked requirement IDs name existing requirements.
      *
      * Bigger picture:
-     * Control links are replaced per framework, so a request may only name that framework's requirements.
+     * A control update carries the control's full set of requirement IDs over every framework,
+     * so an ID of any framework passes and an ID of no requirement is refused.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -278,14 +278,14 @@ class ComplianceFrameworkValidatorUnitTest {
      * @updated 2026-12-06
      */
     @Nested
-    class EnsureRequirementsInFramework {
+    class EnsureRequirementsExist {
 
         /**
          * Purpose:
          * Checks that an empty id set returns empty without a query.
          *
          * Bigger picture:
-         * Clearing a control's links for a framework needs no lookup.
+         * Unlinking every requirement of a control needs no lookup.
          *
          * @docType STANDARD
          * @author Merthan Tukus
@@ -294,14 +294,14 @@ class ComplianceFrameworkValidatorUnitTest {
          */
         @Test
         void noIds_returnsEmptyWithoutAQuery() {
-            assertThat(validator.ensureRequirementsInFramework(framework, Set.of(), controlId, organizationId)).isEmpty();
+            assertThat(validator.ensureRequirementsExist(Set.of(), controlId, organizationId)).isEmpty();
 
-            verify(requirementRepository, never()).findByFrameworkIdAndIdInOrderByCodeAsc(any(), anyCollection());
+            verify(requirementRepository, never()).findAllById(anyCollection());
         }
 
         /**
          * Purpose:
-         * Checks that ids that all belong to the framework return their requirements.
+         * Checks that ids that all name requirements, of different frameworks, return those requirements.
          *
          * Bigger picture:
          * The service links exactly the requirements the validator returns.
@@ -312,19 +312,21 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
-        void everyIdInTheFramework_returnsTheRequirements() {
-            ComplianceRequirement requirement = ComplianceRequirement.builder().id(requirementId).build();
-            Set<UUID> ids = Set.of(requirementId);
-            when(requirementRepository.findByFrameworkIdAndIdInOrderByCodeAsc(framework.getId(), ids))
-                    .thenReturn(List.of(requirement));
+        void everyIdNamesARequirement_returnsTheRequirementsOfEveryFramework() {
+            ComplianceRequirement requirement = ComplianceRequirement.builder().id(requirementId)
+                    .frameworkId(framework.getId()).build();
+            ComplianceRequirement ofAnotherFramework = ComplianceRequirement.builder().id(UUID.randomUUID())
+                    .frameworkId(UUID.randomUUID()).build();
+            Set<UUID> ids = new LinkedHashSet<>(List.of(requirementId, ofAnotherFramework.getId()));
+            when(requirementRepository.findAllById(ids)).thenReturn(List.of(requirement, ofAnotherFramework));
 
-            assertThat(validator.ensureRequirementsInFramework(framework, ids, controlId, organizationId))
-                    .containsExactly(requirement);
+            assertThat(validator.ensureRequirementsExist(ids, controlId, organizationId))
+                    .containsExactly(requirement, ofAnotherFramework);
         }
 
         /**
          * Purpose:
-         * Checks that an id outside the framework fails with KAZ_VAL_068 and names only that id.
+         * Checks that an id of no requirement fails with KAZ_VAL_068 and names only that id.
          *
          * Bigger picture:
          * The client can show which requirement was wrong instead of rejecting the whole list blindly.
@@ -335,16 +337,16 @@ class ComplianceFrameworkValidatorUnitTest {
          * @updated 2026-12-06
          */
         @Test
-        void anIdOutsideTheFramework_throwsValidationNamingIt() {
+        void anUnknownId_throwsValidationNamingIt() {
             UUID outside = UUID.randomUUID();
             Set<UUID> ids = new LinkedHashSet<>(List.of(requirementId, outside));
-            when(requirementRepository.findByFrameworkIdAndIdInOrderByCodeAsc(framework.getId(), ids))
+            when(requirementRepository.findAllById(ids))
                     .thenReturn(List.of(ComplianceRequirement.builder().id(requirementId).build()));
 
-            assertThatThrownBy(() -> validator.ensureRequirementsInFramework(framework, ids, controlId, organizationId))
+            assertThatThrownBy(() -> validator.ensureRequirementsExist(ids, controlId, organizationId))
                     .isInstanceOf(ValidationException.class)
                     .hasFieldOrPropertyWithValue("errorCode",
-                            ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK.getCode())
+                            ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_FOUND.getCode())
                     .extracting("errorValues.requirementIds").isEqualTo(List.of(outside));
         }
     }

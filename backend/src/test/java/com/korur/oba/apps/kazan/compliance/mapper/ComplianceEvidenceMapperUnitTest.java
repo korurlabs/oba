@@ -16,7 +16,9 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
@@ -99,7 +101,7 @@ class ComplianceEvidenceMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the response carries the ticket source as an id, the collector's name and the linked controls, with
+     * Checks that the list row carries the ticket source as an id, the collector's name and the linked controls, with
      * the other sources and the editor empty.
      *
      * Bigger picture:
@@ -111,7 +113,7 @@ class ComplianceEvidenceMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_sourceUsersAndControls_mapsThemAll() {
+    void toListResponse_sourceUsersAndControls_mapsThemAll() {
         UUID controlId = UUID.randomUUID();
         UUID ticketId = UUID.randomUUID();
         User collector = user("Grace", "Hopper");
@@ -124,7 +126,8 @@ class ComplianceEvidenceMapperUnitTest {
         when(link.getControlName()).thenReturn("Backups");
         when(link.getOutcome()).thenReturn(ComplianceControlOutcome.PASS);
 
-        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, collector, null, List.of(link));
+        ComplianceEvidenceListResponse response = evidenceMapper.toListResponse(evidence, collector, null,
+                List.of(link));
 
         assertThat(response.key()).isEqualTo("KEVD-02");
         assertThat(response.ticketId()).isEqualTo(ticketId);
@@ -176,7 +179,7 @@ class ComplianceEvidenceMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the response carries the id and name of the last editor.
+     * Checks that the detail response carries the id and name of the last editor.
      *
      * Bigger picture:
      * Auditors see who last changed a piece of evidence next to who collected it.
@@ -187,16 +190,44 @@ class ComplianceEvidenceMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_savedEditor_carriesTheEditorFields() {
+    void toDetailResponse_savedEditor_carriesTheEditorFields() {
         User editor = user("Ada", "Lovelace");
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
                 .updatedById(editor.getId()).build();
 
-        ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, null, editor, List.of());
+        ComplianceEvidenceDetailResponse response = evidenceMapper.toDetailResponse(evidence, null, editor, List.of());
 
         assertThat(response.updatedById()).isEqualTo(editor.getId());
         assertThat(response.updatedByFirstName()).isEqualTo("Ada");
         assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
         assertThat(response.collectedById()).isNull();
+        assertThat(response.controlIds()).isEmpty();
+    }
+
+    /**
+     * Purpose:
+     * Checks that the detail response carries the IDs of the evidence's stored control links, sorted by text.
+     *
+     * Bigger picture:
+     * The edit screen sends the list back unchanged as the full control set of the update, so it must hold every
+     * stored link in a stable order.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toDetailResponse_storedControls_carriesSortedControlIds() {
+        UUID low = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        UUID high = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
+        ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).type(ComplianceEvidenceType.FILE)
+                .build();
+        evidence.getControls().add(ComplianceControl.builder().id(high).build());
+        evidence.getControls().add(ComplianceControl.builder().id(low).build());
+
+        ComplianceEvidenceDetailResponse response = evidenceMapper.toDetailResponse(evidence, null, null, List.of());
+
+        assertThat(response.controlIds()).containsExactly(low, high);
     }
 }

@@ -21,7 +21,10 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateReque
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
@@ -29,6 +32,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskApproval;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
+import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilitySeverity;
 import com.korur.oba.apps.kazan.vulnerability.enums.VulnerabilityStatus;
 import com.korur.oba.shrine.identity.entity.User;
@@ -276,7 +280,7 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the response carries the score, the given level, the assets, the requirements, only the controls of
+     * Checks that the list row carries the score, the given level, the assets, the requirements, only the controls of
      * the linked requirements and the vulnerabilities with their derived severity.
      *
      * Bigger picture:
@@ -289,7 +293,7 @@ class ComplianceRiskMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_links_carriesLevelAssetsRequirementsControlsAndVulnerabilities() {
+    void toListResponse_links_carriesLevelAssetsRequirementsControlsAndVulnerabilities() {
         UUID assetId = UUID.randomUUID();
         UUID requirementId = UUID.randomUUID();
         UUID otherRequirementId = UUID.randomUUID();
@@ -306,7 +310,8 @@ class ComplianceRiskMapperUnitTest {
         ComplianceRequirementControlLinkProjection otherLink = controlLink(otherRequirementId,
                 UUID.randomUUID(), "KCTL-02", "Backups", ComplianceControlOutcome.FAIL);
 
-        ComplianceRiskResponse response = riskMapper.toResponse(risk, null, ComplianceRiskLevel.HIGH, List.of(asset),
+        ComplianceRiskListResponse response = riskMapper.toListResponse(risk, null, ComplianceRiskLevel.HIGH,
+                List.of(asset),
                 List.of(requirementLink(risk.getId(), requirementId)), List.of(controlLink, otherLink),
                 List.of(vulnerabilityLink(risk.getId(), vulnerabilityId)));
 
@@ -325,7 +330,7 @@ class ComplianceRiskMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the response carries the id and name of the last editor and the version.
+     * Checks that the detail response carries the id and name of the last editor and the version.
      *
      * Bigger picture:
      * Reviewers of the risk register see who last changed a risk, and the client sends the version back with its next
@@ -337,20 +342,60 @@ class ComplianceRiskMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_savedEditor_carriesTheEditorFieldsAndTheVersion() {
+    void toDetailResponse_savedEditor_carriesTheEditorFieldsAndTheVersion() {
         User editor = User.builder().id(UUID.randomUUID()).build();
         editor.getProfile().setFirstName("Ada");
         editor.getProfile().setLastName("Lovelace");
         ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).updatedById(editor.getId()).version(5)
                 .build();
 
-        ComplianceRiskResponse response = riskMapper.toResponse(risk, editor, ComplianceRiskLevel.LOW, List.of(), List.of(),
-                List.of(), List.of());
+        ComplianceRiskDetailResponse response = riskMapper.toDetailResponse(risk, editor, ComplianceRiskLevel.LOW,
+                List.of(), List.of(), List.of(), List.of());
 
         assertThat(response.updatedById()).isEqualTo(editor.getId());
         assertThat(response.updatedByFirstName()).isEqualTo("Ada");
         assertThat(response.updatedByLastName()).isEqualTo("Lovelace");
         assertThat(response.version()).isEqualTo(5);
+    }
+
+    /**
+     * Purpose:
+     * Checks that the detail response carries the IDs of the risk's stored asset, requirement and vulnerability links,
+     * each list sorted by text, and empty lists for a risk without links.
+     *
+     * Bigger picture:
+     * The edit screen sends these lists back unchanged as the full sets of the update, so they must hold every stored
+     * link, also one the display lists leave out, in a stable order and never null.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toDetailResponse_storedLinks_carriesSortedIdListsAndEmptyListsWithoutLinks() {
+        UUID low = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        UUID high = UUID.fromString("ffffffff-0000-4000-8000-000000000001");
+        ComplianceRisk risk = ComplianceRisk.builder().id(UUID.randomUUID()).build();
+        risk.getAssets().add(ComplianceAsset.builder().id(high).build());
+        risk.getAssets().add(ComplianceAsset.builder().id(low).build());
+        risk.getRequirements().add(ComplianceRequirement.builder().id(high).build());
+        risk.getRequirements().add(ComplianceRequirement.builder().id(low).build());
+        risk.getVulnerabilities().add(Vulnerability.builder().id(high).build());
+        risk.getVulnerabilities().add(Vulnerability.builder().id(low).build());
+        ComplianceRisk unlinked = ComplianceRisk.builder().id(UUID.randomUUID()).build();
+
+        ComplianceRiskDetailResponse response = riskMapper.toDetailResponse(risk, null, ComplianceRiskLevel.LOW,
+                List.of(), List.of(), List.of(), List.of());
+        ComplianceRiskDetailResponse empty = riskMapper.toDetailResponse(unlinked, null, ComplianceRiskLevel.LOW,
+                List.of(), List.of(), List.of(), List.of());
+
+        assertThat(response.assetIds()).containsExactly(low, high);
+        assertThat(response.requirementIds()).containsExactly(low, high);
+        assertThat(response.vulnerabilityIds()).containsExactly(low, high);
+        assertThat(empty.assetIds()).isEmpty();
+        assertThat(empty.requirementIds()).isEmpty();
+        assertThat(empty.vulnerabilityIds()).isEmpty();
     }
 
     /**

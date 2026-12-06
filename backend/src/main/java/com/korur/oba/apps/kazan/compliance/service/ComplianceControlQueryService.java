@@ -10,7 +10,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
 
 /**
  * Purpose:
@@ -44,8 +45,29 @@ public interface ComplianceControlQueryService {
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param query          the optional status and key filters, search and sort
-     * @return the matching controls
+     * @return the matching controls, as {@link ComplianceControlListResponse} rows
      */
-    List<ComplianceControlResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query);
+    List<ComplianceControlListResponse> listControls(UUID organizationId, ComplianceControlQueryRequest query);
+
+    /**
+     * Purpose:
+     * Reads one control of the organization with its version and requirement IDs.
+     *
+     * Bigger picture:
+     * Feeds the edit screen of a control, which sends the version and the requirement
+     * IDs of the {@link ComplianceControlDetailResponse} back with its update. A control
+     * of another organization reads as missing.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param controlId      the control
+     * @return the control's detail
+     * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
+     *         no control with the ID
+     */
+    ComplianceControlDetailResponse getControl(UUID organizationId, UUID controlId);
 
 }

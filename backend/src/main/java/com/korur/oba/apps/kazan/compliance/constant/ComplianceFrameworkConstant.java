@@ -75,7 +75,7 @@ public final class ComplianceFrameworkConstant {
     // Error value key naming the framework key a request referred to.
     public static final String FIELD_FRAMEWORK_KEY_VALUE = "frameworkKey";
 
-    // Error value key naming the requirement IDs that are not in the framework.
+    // Error value key naming the requirement IDs of a control update that name no requirement.
     public static final String FIELD_REQUIREMENT_IDS = "requirementIds";
 
     // -------------------------------------------------------------------------
@@ -91,7 +91,7 @@ public final class ComplianceFrameworkConstant {
     // Longest justification; the column uses the same limit.
     public static final int JUSTIFICATION_MAX_LENGTH = 2000;
 
-    // Most requirement IDs in one replace of a control's links, to bound the request size.
+    // Most requirement IDs in one control update, to bound the request size; a control rarely serves more.
     public static final int REQUIREMENT_IDS_MAX_SIZE = 200;
 
     // Longest search text; nothing longer than a title can match one.
@@ -130,22 +130,19 @@ public final class ComplianceFrameworkConstant {
     // Shown when a framework key is longer than the column.
     public static final String FRAMEWORK_KEY_SIZE_MESSAGE = "Framework key must be at most 32 characters";
 
-    // Shown when a link replace names no framework, which scopes the replace.
-    public static final String FRAMEWORK_KEY_REQUIRED_MESSAGE = "Framework key is required";
-
     // Shown when search text is longer than any title it could match.
     public static final String SEARCH_SIZE_MESSAGE = "Search must not exceed 255 characters";
 
     // Shown when a justification is longer than the column.
     public static final String JUSTIFICATION_SIZE_MESSAGE = "Justification must not exceed 2000 characters";
 
-    // Shown when a link replace sends no list; an empty list is the explicit way to unlink all.
+    // Shown when a control update sends no list; an empty list is the explicit way to unlink all.
     public static final String REQUIREMENT_IDS_REQUIRED_MESSAGE = "Requirement IDs are required; send an empty list "
-            + "to unlink every requirement of the framework";
+            + "to unlink every requirement";
 
-    // Shown when a link replace sends more IDs than the limit.
+    // Shown when a control update sends more requirement IDs than the limit.
     public static final String REQUIREMENT_IDS_SIZE_MESSAGE = "At most 200 requirement IDs";
 
-    // Shown when a link replace contains a null ID.
+    // Shown when the requirement IDs of a control update contain a null.
     public static final String REQUIREMENT_ID_REQUIRED_MESSAGE = "A requirement ID must not be null";
 }

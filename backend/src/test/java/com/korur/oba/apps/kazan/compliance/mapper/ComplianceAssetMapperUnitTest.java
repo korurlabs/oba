@@ -16,7 +16,8 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkP
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetRiskResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
@@ -246,8 +247,8 @@ class ComplianceAssetMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that the response carries the given criticality, the linked risks with their level, the linked controls
-     * with their outcome, the editor's name and the version.
+     * Checks that the detail response carries the given criticality, the linked risks with their level, the linked
+     * controls with their outcome, the editor's name and the version.
      *
      * Bigger picture:
      * The asset detail shows what threatens the asset and what protects it in one response, and the client sends the
@@ -259,7 +260,7 @@ class ComplianceAssetMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_links_carriesCriticalityRisksControlsEditorAndVersion() {
+    void toDetailResponse_links_carriesCriticalityRisksControlsEditorAndVersion() {
         UUID riskId = UUID.randomUUID();
         UUID controlId = UUID.randomUUID();
         User editor = user("Ada", "Lovelace");
@@ -269,7 +270,7 @@ class ComplianceAssetMapperUnitTest {
                 .availability(ComplianceAssetLevel.LOW).status(ComplianceAssetStatus.ACTIVE)
                 .updatedById(editor.getId()).version(4).build();
 
-        ComplianceAssetResponse response = assetMapper.toResponse(asset, editor, ComplianceAssetLevel.HIGH,
+        ComplianceAssetDetailResponse response = assetMapper.toDetailResponse(asset, editor, ComplianceAssetLevel.HIGH,
                 List.of(assetMapper.toAssetRisk(riskLink(riskId, asset.getId()), ComplianceRiskLevel.CRITICAL)),
                 List.of(controlLink(asset.getId(), controlId)));
 
@@ -289,7 +290,7 @@ class ComplianceAssetMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that an asset without an editor answers null editor fields instead of failing.
+     * Checks that an asset row without an editor answers null editor fields instead of failing.
      *
      * Bigger picture:
      * The editor is unknown when the user was removed, and the asset must still be readable.
@@ -300,12 +301,12 @@ class ComplianceAssetMapperUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toResponse_noEditor_leavesTheEditorFieldsNull() {
+    void toListResponse_noEditor_leavesTheEditorFieldsNull() {
         ComplianceAsset asset = ComplianceAsset.builder().confidentiality(ComplianceAssetLevel.LOW)
                 .integrity(ComplianceAssetLevel.MEDIUM).availability(ComplianceAssetLevel.HIGH).build();
 
-        ComplianceAssetResponse response = assetMapper.toResponse(asset, null, ComplianceAssetLevel.MEDIUM, List.of(),
-                List.of());
+        ComplianceAssetListResponse response = assetMapper.toListResponse(asset, null, ComplianceAssetLevel.MEDIUM,
+                List.of(), List.of());
 
         assertThat(response.criticality()).isEqualTo(ComplianceAssetLevel.MEDIUM);
         assertThat(response.updatedById()).isNull();

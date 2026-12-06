@@ -32,8 +32,7 @@ import com.korur.oba.dojo.logging.service.LoggingService;
  *
  * Bigger picture:
  * Keeps these business rules out of the control services
- * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl} and
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}), which call it
+ * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl}), which calls it
  * before they write. Every lookup goes through {@link ComplianceControlRepository}
  * and is scoped to the organization of the request.
  *
@@ -83,40 +82,6 @@ public class ComplianceControlValidator {
                     return new NotFoundException(ExceptionDomainKazanError.NOT_CONTROL_FOUND,
                             Map.of(ComplianceControlConstant.FIELD_CONTROL_ID, controlId));
                 });
-    }
-
-    /**
-     * Purpose:
-     * Ensures the organization has the control and returns it with a row lock held
-     * until the transaction ends.
-     *
-     * Bigger picture:
-     * Used by writes that must not interleave with another on the same control, such
-     * as replacing its requirement links through
-     * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper#replaceRequirements}.
-     * Reads through {@link ComplianceControlRepository#findByIdAndOrganizationIdForUpdate}.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-05
-     * @updated 2026-12-06
-     * @param organizationId organization of the request
-     * @param controlId ID of the control
-     * @return the locked control
-     * @throws NotFoundException if the organization has no control with the ID
-     */
-    public ComplianceControl ensureControlExistsForUpdate(UUID organizationId, UUID controlId) {
-        Optional<ComplianceControl> control = controlRepository.findByIdAndOrganizationIdForUpdate(controlId,
-                organizationId);
-        // No row came back: the ID is unknown or belongs to another organization.
-        // We log it and answer 404, so a link edit never runs on a control the admin cannot see.
-        if (control.isEmpty()) {
-            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                    ComplianceControlExceptionLogConstant.CONTROL_NOT_FOUND, controlId, organizationId);
-            throw new NotFoundException(ExceptionDomainKazanError.NOT_CONTROL_FOUND,
-                    Map.of(ComplianceControlConstant.FIELD_CONTROL_ID, controlId));
-        }
-        return control.get();
     }
 
     /**

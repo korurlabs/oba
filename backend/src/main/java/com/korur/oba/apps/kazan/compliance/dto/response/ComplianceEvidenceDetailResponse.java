@@ -16,14 +16,18 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
 
 /**
  * Purpose:
- * Returns one piece of evidence with its one source, the controls it proves and who
- * collected it.
+ * Returns one piece of evidence with everything its edit form needs: the fields of
+ * the list row ({@link ComplianceEvidenceListResponse}) and the IDs of the controls it
+ * proves.
  *
  * Bigger picture:
- * Feeds the evidence register and the control detail. The files of a FILE item are
- * read through the shrine attachments API with entity type EVIDENCE and the evidence
- * ID. The collector and the last editor are sent as flat fields, all null once that
- * user is deleted, so a deleted user never breaks the read.
+ * Returned by POST /kazan/compliance/evidence and PUT /kazan/compliance/evidence/{evidenceId},
+ * built by {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceEvidenceMapper#toDetailResponse}.
+ * The control IDs are exactly the full set the update replaces
+ * ({@link com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest}),
+ * so a client sends them back unchanged unless it edits links. Evidence is not
+ * version-checked, so the detail carries no version. The collector and the last editor
+ * are sent as flat fields, all null once that user is deleted.
  *
  *
  * @docType STANDARD
@@ -49,69 +53,94 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
  * @param updatedByFirstName the first name of the last editor, or null
  * @param updatedByLastName the last name of the last editor, or null
  * @param createdAt when the evidence was created
+ * @param controlIds IDs of every control the evidence proves, sorted; empty when none
  * @param updatedAt when the evidence was last changed
  */
-@Schema(description = "Evidence response")
-public record ComplianceEvidenceResponse(
+@Schema(description = "Evidence detail response")
+public record ComplianceEvidenceDetailResponse(
 
+        // The evidence ID.
         @Schema(description = "Evidence id", example = "6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b")
         UUID id,
 
+        // The evidence key, such as KEVD-07.
         @Schema(description = "Key, unique in the organization and never reused", example = "KEVD-07")
         String key,
 
+        // The number the key is built from.
         @Schema(description = "Number within the organization, from 1", example = "7")
         int number,
 
+        // The evidence title.
         @Schema(description = "Title", example = "Security and audit logs collected outside the cluster")
         String title,
 
+        // What the evidence proves, in Markdown, or null.
         @Schema(description = "What the evidence proves, Markdown", nullable = true)
         String description,
 
+        // Where the evidence comes from; it decides which one source ID below is set.
         @Schema(description = "Where the evidence comes from", example = "PULL_REQUEST")
         ComplianceEvidenceType type,
 
+        // The pull request share, set only for a PULL_REQUEST item.
         @Schema(description = "Pull request share; set only for PULL_REQUEST", nullable = true)
         UUID pullRequestId,
 
+        // The ticket, set only for a TICKET item.
         @Schema(description = "Ticket; set only for TICKET", nullable = true)
         UUID ticketId,
 
+        // The backup run, set only for a BACKUP_RUN item.
         @Schema(description = "Backup run; set only for BACKUP_RUN", nullable = true)
         UUID backupRunId,
 
+        // The date the evidence was collected.
         @Schema(description = "Date the evidence was collected", example = "2026-12-05")
         LocalDate collectedAt,
 
+        // The ID of the collector, or null.
         @Schema(description = "User id of the member who collected it", nullable = true)
         UUID collectedById,
 
+        // The first name of the collector, or null once that user is deleted.
         @Schema(description = "First name of the member who collected it", nullable = true, example = "Ada")
         String collectedByFirstName,
 
+        // The last name of the collector, or null once that user is deleted.
         @Schema(description = "Last name of the member who collected it", nullable = true, example = "Lovelace")
         String collectedByLastName,
 
+        // The last date the evidence is valid, or null when it does not expire.
         @Schema(description = "Last date the evidence is valid, for periodic evidence", nullable = true,
                 example = "2027-03-05")
         LocalDate validUntil,
 
+        // The controls the evidence proves.
         @Schema(description = "Controls the evidence proves, by control number")
         List<ComplianceRequirementControlResponse> controls,
 
+        // The ID of the last editor, or null.
         @Schema(description = "User id of the member who last saved it", nullable = true)
         UUID updatedById,
 
+        // The first name of the last editor, or null once that user is deleted.
         @Schema(description = "First name of the member who last saved it", nullable = true, example = "Ada")
         String updatedByFirstName,
 
+        // The last name of the last editor, or null once that user is deleted.
         @Schema(description = "Last name of the member who last saved it", nullable = true, example = "Lovelace")
         String updatedByLastName,
 
+        // When the evidence was created.
         @Schema(description = "Creation time (UTC)", example = "2026-12-06T08:15:00Z")
         Instant createdAt,
 
+        // The evidence's full control set, sorted, never null; sent back as the update's controlIds.
+        @Schema(description = "IDs of every control the evidence proves, sorted; empty when none")
+        List<UUID> controlIds,
+
+        // When the evidence was last changed.
         @Schema(description = "Last update time (UTC)", example = "2026-12-06T09:02:00Z")
         Instant updatedAt
 ) {

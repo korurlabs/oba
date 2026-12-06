@@ -10,7 +10,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 
 /**
@@ -19,8 +20,9 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
  *
  * Bigger picture:
  * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceEvidenceController} for the evidence
- * list, and by {@link ComplianceEvidenceService} to answer a write with the same shape the list shows. Reads
- * only.
+ * list, and by {@link ComplianceEvidenceService} to answer a write with
+ * the {@link com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse} an edit screen needs.
+ * Reads only.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -45,7 +47,7 @@ public interface ComplianceEvidenceQueryService {
      * @param query the optional search, key, type and control filters and the sort
      * @return the matching evidence
      */
-    List<ComplianceEvidenceResponse> listEvidence(UUID organizationId, ComplianceEvidenceQueryRequest query);
+    List<ComplianceEvidenceListResponse> listEvidence(UUID organizationId, ComplianceEvidenceQueryRequest query);
 
     /**
      * Purpose:
@@ -53,8 +55,9 @@ public interface ComplianceEvidenceQueryService {
      * editor, for the answer of a write.
      *
      * Bigger picture:
-     * Lets a write answer with the same shape as one row of the list, so the client can replace the row
-     * without reading the list again.
+     * Lets a write answer with everything the edit screen needs: the fields of a list row plus
+     * the sorted IDs of the controls it proves, so the client can send its next update without
+     * reading the evidence again.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -62,7 +65,7 @@ public interface ComplianceEvidenceQueryService {
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param evidence the evidence
-     * @return the response
+     * @return the detail response
      */
-    ComplianceEvidenceResponse toResponse(UUID organizationId, ComplianceEvidence evidence);
+    ComplianceEvidenceDetailResponse toDetailResponse(UUID organizationId, ComplianceEvidence evidence);
 }

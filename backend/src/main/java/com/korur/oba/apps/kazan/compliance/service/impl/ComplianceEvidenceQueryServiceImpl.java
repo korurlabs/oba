@@ -12,7 +12,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedException;
@@ -53,13 +54,14 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @throws NotImplementedException always, until the logic is built
      */
     @Override
-    public List<ComplianceEvidenceResponse> listEvidence(UUID organizationId, ComplianceEvidenceQueryRequest query) {
+    public List<ComplianceEvidenceListResponse> listEvidence(UUID organizationId,
+            ComplianceEvidenceQueryRequest query) {
         throw new NotImplementedException();
     }
 
     /**
      * Purpose:
-     * Answers {@link ComplianceEvidenceQueryService#toResponse} with 501.
+     * Answers {@link ComplianceEvidenceQueryService#toDetailResponse} with 501.
      *
      * Bigger picture:
      * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
@@ -71,11 +73,11 @@ public class ComplianceEvidenceQueryServiceImpl implements ComplianceEvidenceQue
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param evidence the evidence
-     * @return the response
+     * @return the detail response
      * @throws NotImplementedException always, until the logic is built
      */
     @Override
-    public ComplianceEvidenceResponse toResponse(UUID organizationId, ComplianceEvidence evidence) {
+    public ComplianceEvidenceDetailResponse toDetailResponse(UUID organizationId, ComplianceEvidence evidence) {
         throw new NotImplementedException();
     }
 }

@@ -12,7 +12,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetQueryService;
 import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedException;
@@ -53,13 +54,13 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @throws NotImplementedException always, until the logic is built
      */
     @Override
-    public List<ComplianceAssetResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query) {
+    public List<ComplianceAssetListResponse> listAssets(UUID organizationId, ComplianceAssetQueryRequest query) {
         throw new NotImplementedException();
     }
 
     /**
      * Purpose:
-     * Answers {@link ComplianceAssetQueryService#toResponse} with 501.
+     * Answers {@link ComplianceAssetQueryService#toDetailResponse} with 501.
      *
      * Bigger picture:
      * Not implemented yet: answers 501 through {@link NotImplementedException}, so the endpoint keeps its path,
@@ -71,11 +72,11 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param asset the asset
-     * @return the response
+     * @return the detail response
      * @throws NotImplementedException always, until the logic is built
      */
     @Override
-    public ComplianceAssetResponse toResponse(UUID organizationId, ComplianceAsset asset) {
+    public ComplianceAssetDetailResponse toDetailResponse(UUID organizationId, ComplianceAsset asset) {
         throw new NotImplementedException();
     }
 }

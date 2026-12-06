@@ -12,7 +12,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetDetailResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceAssetService;
 import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedException;
 import com.korur.oba.shrine.identity.entity.User;
@@ -54,7 +54,8 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      */
     @Override
     @Transactional
-    public ComplianceAssetResponse createAsset(User user, UUID organizationId, ComplianceAssetCreateRequest request) {
+    public ComplianceAssetDetailResponse createAsset(User user, UUID organizationId,
+            ComplianceAssetCreateRequest request) {
         throw new NotImplementedException();
     }
 
@@ -79,7 +80,7 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      */
     @Override
     @Transactional
-    public ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId,
+    public ComplianceAssetDetailResponse updateAsset(User user, UUID organizationId, UUID assetId,
             ComplianceAssetUpdateRequest request) {
         throw new NotImplementedException();
     }

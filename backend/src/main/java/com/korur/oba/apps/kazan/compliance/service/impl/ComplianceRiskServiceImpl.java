@@ -12,7 +12,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskService;
 import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedException;
 import com.korur.oba.shrine.identity.entity.User;
@@ -54,7 +54,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      */
     @Override
     @Transactional
-    public ComplianceRiskResponse createRisk(User user, UUID organizationId, ComplianceRiskCreateRequest request) {
+    public ComplianceRiskDetailResponse createRisk(User user, UUID organizationId,
+            ComplianceRiskCreateRequest request) {
         throw new NotImplementedException();
     }
 
@@ -79,7 +80,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      */
     @Override
     @Transactional
-    public ComplianceRiskResponse updateRisk(User user, UUID organizationId, UUID riskId,
+    public ComplianceRiskDetailResponse updateRisk(User user, UUID organizationId, UUID riskId,
             ComplianceRiskUpdateRequest request) {
         throw new NotImplementedException();
     }

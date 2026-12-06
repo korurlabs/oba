@@ -10,7 +10,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
 /**
@@ -52,7 +52,7 @@ public interface ComplianceRiskService {
      * @param request the fields and assets of the risk
      * @return the created risk
      */
-    ComplianceRiskResponse createRisk(User user, UUID organizationId, ComplianceRiskCreateRequest request);
+    ComplianceRiskDetailResponse createRisk(User user, UUID organizationId, ComplianceRiskCreateRequest request);
 
     /**
      * Purpose:
@@ -78,7 +78,8 @@ public interface ComplianceRiskService {
      * @param request the new fields, the link sets and the version they are based on
      * @return the updated risk with its new version
      */
-    ComplianceRiskResponse updateRisk(User user, UUID organizationId, UUID riskId, ComplianceRiskUpdateRequest request);
+    ComplianceRiskDetailResponse updateRisk(User user, UUID organizationId, UUID riskId,
+                                            ComplianceRiskUpdateRequest request);
 
     /**
      * Purpose:

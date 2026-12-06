@@ -34,7 +34,8 @@ import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceEvidenc
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceListResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService;
 import com.korur.oba.dojo.constant.CommonConstant;
@@ -114,13 +115,13 @@ public class ComplianceEvidenceController {
                     + "(GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<List<ComplianceEvidenceResponse>>> listEvidence(
+    public ResponseEntity<CustomResponse<List<ComplianceEvidenceListResponse>>> listEvidence(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @Valid @ModelAttribute @ParameterObject ComplianceEvidenceQueryRequest query) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_LIST_REQUEST);
 
-        List<ComplianceEvidenceResponse> response = evidenceQueryService.listEvidence(organizationId, query);
+        List<ComplianceEvidenceListResponse> response = evidenceQueryService.listEvidence(organizationId, query);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_LIST_COMPLETED);
@@ -161,14 +162,14 @@ public class ComplianceEvidenceController {
                     + "collected at (KAZ_VAL_075)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceEvidenceResponse>> createEvidence(
+    public ResponseEntity<CustomResponse<ComplianceEvidenceDetailResponse>> createEvidence(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @RequestBody @Valid ComplianceEvidenceCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_CREATE_REQUEST);
 
-        ComplianceEvidenceResponse response = evidenceService.createEvidence(user, organizationId, request);
+        ComplianceEvidenceDetailResponse response = evidenceService.createEvidence(user, organizationId, request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_CREATE_COMPLETED);
@@ -214,7 +215,7 @@ public class ComplianceEvidenceController {
                     + "organization (KAZ_VAL_076)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
-    public ResponseEntity<CustomResponse<ComplianceEvidenceResponse>> updateEvidence(
+    public ResponseEntity<CustomResponse<ComplianceEvidenceDetailResponse>> updateEvidence(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID evidenceId,
@@ -222,7 +223,7 @@ public class ComplianceEvidenceController {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_UPDATE_REQUEST);
 
-        ComplianceEvidenceResponse response = evidenceService.updateEvidence(user, organizationId, evidenceId,
+        ComplianceEvidenceDetailResponse response = evidenceService.updateEvidence(user, organizationId, evidenceId,
                 request);
 
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,

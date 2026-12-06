@@ -10,7 +10,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 
 /**
@@ -19,7 +20,9 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
  *
  * Bigger picture:
  * Called by {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController} for the register
- * list, and by {@link ComplianceRiskService} to answer a write with the same shape the list shows. Reads only.
+ * list, and by {@link ComplianceRiskService} to answer a write with
+ * the {@link com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskDetailResponse} an edit screen needs.
+ * Reads only.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -45,16 +48,17 @@ public interface ComplianceRiskQueryService {
      * @param query the optional filters and the sort
      * @return the matching risks
      */
-    List<ComplianceRiskResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query);
+    List<ComplianceRiskListResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query);
 
     /**
      * Purpose:
-     * Builds the response of one risk of the organization, with its links, derived controls and last
+     * Builds the detail response of one risk of the organization, with its links, derived controls and last
      * editor, for the answer of a write.
      *
      * Bigger picture:
-     * Lets a write answer with the same shape as one row of the list, so the client can replace the row
-     * without reading the list again.
+     * Lets a write answer with everything the edit screen needs: the fields of a list row plus
+     * its version and the sorted IDs of its assets, requirements and vulnerabilities, so the client
+     * can send its next update without reading the risk again.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -62,7 +66,7 @@ public interface ComplianceRiskQueryService {
      * @updated 2026-12-06
      * @param organizationId the organization of the request
      * @param risk the risk
-     * @return the response
+     * @return the detail response
      */
-    ComplianceRiskResponse toResponse(UUID organizationId, ComplianceRisk risk);
+    ComplianceRiskDetailResponse toDetailResponse(UUID organizationId, ComplianceRisk risk);
 }
