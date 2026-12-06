@@ -91,7 +91,11 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_CHAT_DIRECT_INVALID("KAZ_VAL_064", "A direct message is with one other person; a group has 2 to 31 other people, all active members with Kazan access, and a name of at most 80 characters.", ExceptionCategory.VAL),
     VAL_CHAT_DIRECT_NOT_ALLOWED("KAZ_VAL_065", "This is not available in direct messages.", ExceptionCategory.VAL),
     VAL_CHAT_SYSTEM_MESSAGE_READ_ONLY("KAZ_VAL_066", "This message cannot be changed.", ExceptionCategory.VAL),
+
+    // A Statement of Applicability must justify every excluded requirement.
     VAL_COMPLIANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_067", "A requirement that does not apply needs a justification.", ExceptionCategory.VAL),
+
+    // Control links are replaced per framework, so a foreign requirement is refused.
     VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK("KAZ_VAL_068", "Every requirement must belong to the framework named in the request.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_RISK_APPROVAL_INCONSISTENT("KAZ_VAL_069", "An approved risk needs the approval date, not in the future, and the approvers; a draft has neither.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_RISK_ACCEPTANCE_JUSTIFICATION_REQUIRED("KAZ_VAL_070", "A risk treated by acceptance needs an acceptance justification.", ExceptionCategory.VAL),
@@ -126,7 +130,11 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_VULNERABILITY_FOUND("KAZ_NOT_021", "Vulnerability not found.", ExceptionCategory.NOT),
     // KAZ_NOT_022 is retired: refusals of agent work carry KAY_AGW codes.
     NOT_BACKUP_SOURCE_FOUND("KAZ_NOT_023", "Backup source not found.", ExceptionCategory.NOT),
+
+    // A requirement ID that matches no seeded requirement.
     NOT_COMPLIANCE_REQUIREMENT_FOUND("KAZ_NOT_024", "Compliance requirement not found.", ExceptionCategory.NOT),
+
+    // A framework key that matches no seeded framework.
     NOT_COMPLIANCE_FRAMEWORK_FOUND("KAZ_NOT_025", "Compliance framework not found.", ExceptionCategory.NOT),
     NOT_COMPLIANCE_RISK_FOUND("KAZ_NOT_026", "Compliance risk not found.", ExceptionCategory.NOT),
     NOT_COMPLIANCE_ASSET_FOUND("KAZ_NOT_027", "Compliance asset not found.", ExceptionCategory.NOT),

@@ -105,7 +105,7 @@ public interface ComplianceRiskRepository
 
     /**
      * Reads the requirement links of these risks, ordered by framework key and then
-     * by the requirement's place in its framework.
+     * by code, whose natural collation follows the requirement's place in its framework.
      *
      * @param organizationId ID of the organization of the request
      * @param riskIds        IDs of the risks
@@ -117,7 +117,7 @@ public interface ComplianceRiskRepository
             FROM ComplianceRisk r
             JOIN r.requirements q
             WHERE r.organizationId = :organizationId AND r.id IN :riskIds
-            ORDER BY q.framework.key ASC, q.sortOrder ASC
+            ORDER BY q.framework.key ASC, q.code ASC
             """)
     List<ComplianceRiskRequirementLinkProjection> findRequirementLinksByRiskIds(@Param("organizationId") UUID organizationId,
                                                                       @Param("riskIds") Collection<UUID> riskIds);

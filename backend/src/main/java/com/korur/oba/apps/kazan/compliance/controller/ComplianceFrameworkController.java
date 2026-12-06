@@ -38,8 +38,19 @@ import com.korur.oba.dojo.util.ResponseUtil;
 import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * REST controller for the compliance frameworks, read-only: frameworks are seed data
- * that only migrations write. Members and above may read them, guests may not.
+ * Purpose:
+ * Serves the compliance frameworks, such as ISO/IEC 27001, with the organization's
+ * readiness for each. Read-only: frameworks are seed data that only migrations write.
+ *
+ * Bigger picture:
+ * Entry point of the framework overview in Kazan Compliance. Members and above may
+ * read the frameworks, guests may not. The readiness itself is computed by
+ * {@link ComplianceFrameworkQueryService}.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @RestController
 @RequiredArgsConstructor
@@ -47,13 +58,32 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 @Tag(name = "Compliance frameworks", description = "Frameworks such as ISO/IEC 27001 and the organization's readiness")
 public class ComplianceFrameworkController {
 
+    // Tags every log line of this controller with its class.
     private static final LogPrefix LOG_PREFIX = LogPrefix.fromClass(ComplianceFrameworkController.class);
 
+    // Reads the frameworks and computes their readiness.
     private final ComplianceFrameworkQueryService frameworkQueryService;
+
+    // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
 
     /**
-     * Lists the frameworks with the organization's readiness.
+     * Purpose:
+     * Lists the frameworks with the organization's readiness, computed over all
+     * requirements of each framework.
+     *
+     * Bigger picture:
+     * Feeds the framework cards of the compliance overview. Filters and sorting come
+     * from {@link ComplianceFrameworkQueryRequest}, so lookups by key go through the
+     * same list endpoint.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization whose readiness is computed
+     * @param query the optional key, search and sort of the list
+     * @return the frameworks with their readiness, wrapped in the standard response
      */
     @GetMapping
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
