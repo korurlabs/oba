@@ -32,6 +32,7 @@ let filters: {
   status: string | null;
   category: string | null;
   search: string | null;
+  key: string | null;
   view: "cards" | "list" | "kanban";
 };
 
@@ -106,7 +107,7 @@ function markup(): string {
 beforeEach(() => {
   role = "MEMBER";
   controls = [mfaControl];
-  filters = { status: null, category: null, search: null, view: "cards" };
+  filters = { status: null, category: null, search: null, key: null, view: "cards" };
 });
 
 describe("ControlList write controls", () => {
@@ -344,9 +345,44 @@ describe("ControlList filters", () => {
     ]);
   });
 
+  test("filterControls with a key keeps only that exact key, ignoring case", () => {
+    const keyed = [
+      { ...makeControl("c1", "One", "IDENTITY"), key: "KCTL-1" } as Control,
+      { ...makeControl("c10", "Ten", "IDENTITY"), key: "KCTL-10" } as Control,
+      { ...makeControl("c19", "Nineteen", "DATA"), key: "KCTL-19" } as Control,
+    ];
+    const names = (list: Control[]) => list.map((control) => control.name);
+    expect(names(filterControls(keyed, { key: "KCTL-1" }))).toEqual(["One"]);
+    expect(names(filterControls(keyed, { key: " kctl-1 " }))).toEqual(["One"]);
+    expect(filterControls(keyed, { key: "KCTL-2" })).toHaveLength(0);
+    expect(filterControls(keyed, { key: "KCTL-1", category: "DATA" })).toHaveLength(0);
+    expect(filterControls(keyed, { key: null })).toHaveLength(3);
+  });
+
+  test("a key in the URL shows only that control, with a chip that lifts it", () => {
+    controls = [
+      { ...makeControl("c1", "One", "IDENTITY"), key: "KCTL-1" } as Control,
+      { ...makeControl("c10", "Ten", "IDENTITY"), key: "KCTL-10" } as Control,
+    ];
+    filters = { status: null, category: null, search: null, key: "KCTL-1", view: "cards" };
+    const html = markup();
+
+    expect(html.match(/<article/g)).toHaveLength(1);
+    expect(html).toContain(">One<");
+    expect(html).not.toContain(">Ten<");
+    expect(html).toContain(
+      `aria-label="${en.compliance.controls.filter.clearKey.replace("{key}", "KCTL-1")}"`
+    );
+  });
+
+  test("without a key there is no key chip", () => {
+    const html = markup();
+    expect(html).not.toContain(en.compliance.controls.filter.clearKey.replace("{key}", ""));
+  });
+
   test("a category in the URL shows only that category's cards", () => {
     controls = mixed();
-    filters = { status: null, category: "IDENTITY", search: null, view: "cards" };
+    filters = { status: null, category: "IDENTITY", search: null, key: null, view: "cards" };
     const html = markup();
 
     expect(html).toContain("MFA on admin accounts");
@@ -358,7 +394,7 @@ describe("ControlList filters", () => {
 
   test("filters that match nothing say so and offer to clear them", () => {
     controls = mixed();
-    filters = { status: null, category: "DATA", search: "mfa", view: "cards" };
+    filters = { status: null, category: "DATA", search: "mfa", key: null, view: "cards" };
     const html = markup();
 
     expect(html).not.toContain("<article");

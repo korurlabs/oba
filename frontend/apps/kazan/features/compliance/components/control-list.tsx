@@ -10,7 +10,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowLeft, Info, ListChecks, Plus } from "lucide-react";
+import { ArrowLeft, Info, ListChecks, Plus, X } from "lucide-react";
 import { SenseySearchInput } from "@oba/shared/components/sensey-search-input";
 import { useGetMe } from "@oba/shared/features/users/hooks/use-get-me";
 import { Link } from "@oba/shared/libs/i18n/navigation";
@@ -41,20 +41,29 @@ import { ControlDialog } from "./control-dialog";
 import { ControlFilterPanel } from "./control-filter-panel";
 import { ControlKanban } from "./control-kanban";
 import { ControlTable } from "./control-table";
+import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import { ComplianceLoadError } from "./compliance-load-error";
 
 /**
  * The controls of one category (`NONE` for those without one) whose key or
  * name holds the search text, ignoring case; a missing filter keeps every
- * control.
+ * control. `key` keeps the one control with exactly that key (case ignored,
+ * as the server compares keys), so a link to KCTL-1 does not also open
+ * KCTL-10 to KCTL-19, which a partial search would.
  */
 export function filterControls(
   controls: Control[],
-  { category, search }: { category?: ControlCategoryFilter | null; search?: string | null }
+  {
+    category,
+    search,
+    key,
+  }: { category?: ControlCategoryFilter | null; search?: string | null; key?: string | null }
 ): Control[] {
   const needle = search?.trim().toLocaleLowerCase() ?? "";
+  const exactKey = key?.trim().toLocaleUpperCase() ?? "";
   return controls.filter(
     (control) =>
+      (exactKey === "" || control.key.toLocaleUpperCase() === exactKey) &&
       (!category || (control.category ?? UNCATEGORIZED) === category) &&
       (needle === "" ||
         control.key.toLocaleLowerCase().includes(needle) ||
@@ -255,14 +264,14 @@ export function ControlList() {
 
   const [filters, setFilters] = useControlFilterParams();
   const status = filters.status ?? undefined;
-  const { category, search, view } = filters;
-  const isNarrowed = Boolean(status || category || search);
+  const { category, search, key, view } = filters;
+  const isNarrowed = Boolean(status || category || search || key);
   const { data: controlsResponse, isPending, isError, isFetching, refetch } = useControls(status);
   const controls = useMemo((): Control[] => controlsResponse?.data ?? [], [controlsResponse?.data]);
 
   const visibleControls = useMemo(
-    () => filterControls(controls, { category, search }),
-    [controls, category, search]
+    () => filterControls(controls, { category, search, key }),
+    [controls, category, search, key]
   );
   const groups = useMemo(() => groupControlsByCategory(visibleControls), [visibleControls]);
 
@@ -321,7 +330,7 @@ export function ControlList() {
   const [searchResetSignal, setSearchResetSignal] = useState(0);
   const handleClearFilters = () => {
     setSearchResetSignal((current) => current + 1);
-    void setFilters({ status: null, category: null, search: null });
+    void setFilters({ status: null, category: null, search: null, key: null });
   };
 
   const emptyMessage = (
@@ -357,13 +366,13 @@ export function ControlList() {
       )}
     >
       <Button variant="ghost" size="sm" className="-ml-2 gap-1.5 self-start" asChild>
-        <Link href="/compliance">
+        <Link href={COMPLIANCE_ROUTES.score}>
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {t("controls.back")}
         </Link>
       </Button>
 
-      <PageHeader title={t("controls.title")} description={t("controls.description")}>
+      <PageHeader title={t("controls.title")} description={t("controls.subtitle")}>
         {/* Its own row under the heading, search first as on the ticket lists. */}
         <div className="flex w-full flex-wrap items-center gap-2">
           <SenseySearchInput
@@ -373,6 +382,20 @@ export function ControlList() {
             resetSignal={searchResetSignal}
             className="w-full sm:w-56"
           />
+          {/* A linked control opens the list narrowed to its key; the chip shows why and lifts it. */}
+          {key && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 font-mono"
+              onClick={() => void setFilters({ key: null })}
+              aria-label={t("controls.filter.clearKey", { key })}
+              title={t("controls.filter.clearKey", { key })}
+            >
+              {key}
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
+          )}
           <div className="hidden flex-1 sm:block" />
           <div className="ml-auto flex items-center gap-2">
             <ViewToggle<ControlView>
