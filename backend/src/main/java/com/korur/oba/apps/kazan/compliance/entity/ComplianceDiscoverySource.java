@@ -7,43 +7,53 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.JdbcType;
 import org.hibernate.dialect.type.PostgreSQLEnumJdbcType;
 
 // 3. Java SDK
-import java.io.Serializable;
 import java.time.Instant;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
+import com.korur.oba.dojo.entity.BaseEntity;
 
 /**
- * Sync state of one discovery source of an organization. Written only through the native
- * statements of {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceDiscoverySourceRepository},
- * so a claim and its release are each one atomic statement.
+ * Purpose:
+ * Represents the sync state of one discovery source of an organization: whether a sync holds it, when it last ran,
+ * when it last read everything and the error of its last failed run.
+ *
+ * Bigger picture:
+ * A find counts as missing when it was last seen before the last success of its source, so this row decides which
+ * finds look gone. It is written only through the native statements of
+ * {@link com.korur.oba.apps.kazan.compliance.repository.ComplianceDiscoverySourceRepository}, so a claim and its
+ * release are each one atomic statement; the organization and source pair is unique and is the claim's conflict
+ * target.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
 @Entity
 @Table(name = "compliance_discovery_sources", schema = "kazan")
-@IdClass(ComplianceDiscoverySource.Id.class)
-@Builder
+@SuperBuilder
 @Getter
 @Setter
 @AllArgsConstructor
 @NoArgsConstructor
-public class ComplianceDiscoverySource {
+public class ComplianceDiscoverySource extends BaseEntity {
 
     // -------------Atts-----------//
 
-    @jakarta.persistence.Id
+    // Organization the state belongs to; with the source it names one row.
     @Column(name = "organization_id", nullable = false, updatable = false)
     private UUID organizationId;
 
@@ -60,28 +70,14 @@ public class ComplianceDiscoverySource {
     private Instant lastSucceededAt;
 
     // Error code of the last failed run; null after a success.
-    @Column(name = "last_error", length = 255, nullable = true)
+    @Column(name = "last_error", length = ComplianceDiscoveryConstant.LAST_ERROR_MAX_LENGTH, nullable = true)
     private String lastError;
 
     // -------------Enums-----------//
 
-    @jakarta.persistence.Id
+    // The source this state tracks; never MANUAL, which the database checks.
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType.class)
     @Column(name = "source", nullable = false, updatable = false)
     private ComplianceAssetSource source;
-
-    /**
-     * Composite key: organization and source.
-     */
-    @Getter
-    @Setter
-    @NoArgsConstructor
-    @AllArgsConstructor
-    @EqualsAndHashCode
-    public static class Id implements Serializable {
-
-        private UUID organizationId;
-        private ComplianceAssetSource source;
-    }
 }

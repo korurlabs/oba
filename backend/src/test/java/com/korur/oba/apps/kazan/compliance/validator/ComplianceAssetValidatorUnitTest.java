@@ -4,6 +4,8 @@ package com.korur.oba.apps.kazan.compliance.validator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -95,6 +97,30 @@ class ComplianceAssetValidatorUnitTest {
      */
     private static void assertCode(Throwable exception, ExceptionDomainKazanError error) {
         assertThat(((ApplicationException) exception).getErrorCode()).isEqualTo(error.getCode());
+    }
+
+    /**
+     * Purpose:
+     * Builds a GitHub find with the given ID and discovery status.
+     *
+     * Bigger picture:
+     * Whether an asset may take risks and controls depends on its source and discovery status only.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param id the ID of the find
+     * @param status the discovery status
+     * @return the find
+     */
+    private static ComplianceAsset find(UUID id, ComplianceAssetDiscoveryStatus status) {
+        return ComplianceAsset.builder()
+                .id(id)
+                .source(ComplianceAssetSource.GITHUB)
+                .discoveryStatus(status)
+                .resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY)
+                .build();
     }
 
     /**
@@ -234,6 +260,60 @@ class ComplianceAssetValidatorUnitTest {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND);
                         assertThat(exception.getErrorValues())
                                 .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(foreign)));
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a find reviewed as IN_SCOPE passes next to a hand-made asset.
+         *
+         * Bigger picture:
+         * Both belong to the inventory with a key, owner and C/I/A, so risks and controls may name them.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void aManualAssetAndAnInScopeFind_returnsBoth() {
+            ComplianceAsset manual = ComplianceAsset.builder().id(assetId).build();
+            ComplianceAsset inScope = find(UUID.randomUUID(), ComplianceAssetDiscoveryStatus.IN_SCOPE);
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
+                    .thenReturn(List.of(manual, inScope));
+
+            assertThat(validator.ensureAssetsExist(organizationId, List.of(assetId, inScope.getId())))
+                    .containsExactly(manual, inScope);
+        }
+
+        /**
+         * Purpose:
+         * Checks that a NEW, LINKED or IGNORED find fails with KAZ_VAL_080 and names only those finds in the error
+         * values.
+         *
+         * Bigger picture:
+         * Such a find is outside the inventory and has no key or C/I/A, so a risk or a control on it could not be
+         * rated or audited.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         * @param status the discovery status of a find outside the inventory
+         */
+        @ParameterizedTest
+        @EnumSource(value = ComplianceAssetDiscoveryStatus.class, names = {"NEW", "LINKED", "IGNORED"})
+        void aFindOutsideTheInventory_throwsValidationNamingIt(ComplianceAssetDiscoveryStatus status) {
+            ComplianceAsset manual = ComplianceAsset.builder().id(assetId).build();
+            ComplianceAsset unkeyed = find(UUID.randomUUID(), status);
+            when(assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(eq(organizationId), anyCollection()))
+                    .thenReturn(List.of(manual, unkeyed));
+
+            assertThatThrownBy(() -> validator.ensureAssetsExist(organizationId, List.of(assetId, unkeyed.getId())))
+                    .isInstanceOfSatisfying(ValidationException.class, exception -> {
+                        assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_KEYED);
+                        assertThat(exception.getErrorValues())
+                                .isEqualTo(Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, List.of(unkeyed.getId())));
                     });
         }
     }

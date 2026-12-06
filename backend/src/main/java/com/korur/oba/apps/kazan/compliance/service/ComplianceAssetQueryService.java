@@ -66,4 +66,23 @@ public interface ComplianceAssetQueryService {
      * @return the response
      */
     ComplianceAssetResponse toResponse(UUID organizationId, ComplianceAsset asset);
+
+    /**
+     * Purpose:
+     * Builds the responses of several assets of the organization, in their order, with their risks and
+     * controls, for the answer of a write that changes many assets at once.
+     *
+     * Bigger picture:
+     * Lets a bulk write such as a discovery review answer with rows of the list's shape, and reads the
+     * links of all assets in one query each, so the answer costs the same queries as one list page.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId the organization of the request
+     * @param assets the assets, in the order of the answer
+     * @return one response per asset; empty for no assets
+     */
+    List<ComplianceAssetResponse> toResponses(UUID organizationId, List<ComplianceAsset> assets);
 }

@@ -21,6 +21,7 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetExceptionLogConstant;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceAssetRepository;
@@ -94,11 +95,14 @@ public class ComplianceAssetValidator {
 
     /**
      * Purpose:
-     * Ensures every ID is an asset of the organization and returns those assets by number. Duplicate IDs count once.
+     * Ensures every ID is an asset of the organization's inventory and returns those assets by number. Duplicate IDs
+     * count once. An inventory asset is keyed: made by hand, or a find reviewed as IN_SCOPE.
      *
      * Bigger picture:
      * Used before the assets of a risk or a control are replaced, so a link never points at an asset of another
-     * organization. The missing IDs travel in the error values, so the client can mark the wrong ones.
+     * organization, and never at a find that waits for review, is part of another asset or was ignored. Such a find
+     * has no key, owner or C/I/A, so a risk on it could not be rated and an auditor could not find it in the
+     * inventory. The wrong IDs travel in the error values, so the client can mark them.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -107,7 +111,8 @@ public class ComplianceAssetValidator {
      * @param organizationId organization of the request
      * @param assetIds the asset IDs
      * @return the assets, by number; empty for no IDs
-     * @throws ValidationException if an ID is no asset of the organization, naming the IDs
+     * @throws ValidationException if an ID is no asset of the organization, or an asset outside the inventory,
+     *                             naming the IDs
      */
     public List<ComplianceAsset> ensureAssetsExist(UUID organizationId, Collection<UUID> assetIds) {
         Set<UUID> wanted = new LinkedHashSet<>(assetIds);
@@ -116,17 +121,53 @@ public class ComplianceAssetValidator {
             return assets;
         }
         assets = assetRepository.findByOrganizationIdAndIdInOrderByNumberAsc(organizationId, wanted);
-        if (assets.size() == wanted.size()) {
-            return assets;
+        if (assets.size() != wanted.size()) {
+            for (ComplianceAsset asset : assets) {
+                wanted.remove(asset.getId());
+            }
+            loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_FOUND,
+                    wanted, organizationId);
+            throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND,
+                    Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, new ArrayList<>(wanted)));
         }
 
+        List<UUID> unkeyed = new ArrayList<>();
         for (ComplianceAsset asset : assets) {
-            wanted.remove(asset.getId());
+            if (!isKeyed(asset)) {
+                unkeyed.add(asset.getId());
+            }
         }
-        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_FOUND,
-                wanted, organizationId);
-        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND,
-                Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, new ArrayList<>(wanted)));
+        if (unkeyed.isEmpty()) {
+            return assets;
+        }
+        loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.ASSETS_NOT_KEYED,
+                unkeyed, organizationId);
+        throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_KEYED,
+                Map.of(ComplianceAssetConstant.FIELD_ASSET_IDS, unkeyed));
+    }
+
+    /**
+     * Purpose:
+     * Tells whether the asset belongs to the inventory: made by hand, or a find reviewed as IN_SCOPE. Only such an
+     * asset carries a key, an owner and C/I/A.
+     *
+     * Bigger picture:
+     * The one definition of an inventory asset, shared by the link checks of risks and controls and by the parent
+     * check of a discovery review, so the rule cannot drift between them. A find set back to NEW keeps its key but
+     * leaves the inventory, so the status decides, not the key.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param asset the asset
+     * @return true for a hand-made asset or an IN_SCOPE find
+     */
+    public boolean isKeyed(ComplianceAsset asset) {
+        if (asset.getSource() == ComplianceAssetSource.MANUAL) {
+            return true;
+        }
+        return asset.getDiscoveryStatus() == ComplianceAssetDiscoveryStatus.IN_SCOPE;
     }
 
     /**

@@ -419,8 +419,8 @@ public class ComplianceControlController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an asset of no or "
-                    + "another organization (KAZ_VAL_072)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), an asset of no or "
+                    + "another organization (KAZ_VAL_072), or an asset outside the inventory (KAZ_VAL_080)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<List<ComplianceAssetSummaryResponse>>> setControlAssets(

@@ -125,6 +125,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_COMPLIANCE_ASSET_REVIEW_PARENT_INVALID("KAZ_VAL_078", "Link the assets to a keyed, active asset that is not itself part of another asset and not one of the assets being linked.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_ASSET_REVIEW_NOTE_REQUIRED("KAZ_VAL_079", "Give a reason for ignoring the assets.", ExceptionCategory.VAL),
 
+    // Risks and controls attach only to inventory assets, so a find waiting for review, a part or an ignored find is no target.
+    VAL_COMPLIANCE_ASSET_NOT_KEYED("KAZ_VAL_080", "Link only assets of the inventory: hand-made assets or finds reviewed as in scope.", ExceptionCategory.VAL),
+
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
     NOT_BOARD_MEMBER_FOUND("KAZ_NOT_002", "Board member not found.", ExceptionCategory.NOT),
@@ -196,7 +199,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
 
     // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
     STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),
-    STA_COMPLIANCE_ASSET_REVIEW_HAS_RISKS("KAZ_STA_028", "Risks are linked to an asset of this review. Move them to another asset before linking it or setting it back to new.", ExceptionCategory.STA),
+    STA_COMPLIANCE_ASSET_REVIEW_HAS_RISKS("KAZ_STA_028", "Risks are linked to an asset of this review. Move them to another asset before linking it, ignoring it or setting it back to new.", ExceptionCategory.STA),
     STA_COMPLIANCE_DISCOVERY_RUNNING("KAZ_STA_029", "A sync of every discovery source is already running. Try again in a few minutes.", ExceptionCategory.STA),
     STA_COMPLIANCE_ASSET_DISCOVERED("KAZ_STA_030", "This asset was found in Azure or GitHub, so it cannot be deleted. Review it as ignored instead.", ExceptionCategory.STA),
 

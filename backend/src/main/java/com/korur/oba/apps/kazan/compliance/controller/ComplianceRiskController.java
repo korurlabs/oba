@@ -161,8 +161,8 @@ public class ComplianceRiskController {
                     + "no access to Kazan (APP_SEC_001), not a member of it, or membership or "
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), approval fields "
-                    + "inconsistent (KAZ_VAL_069), acceptance without justification (KAZ_VAL_070), or an asset of "
-                    + "no or another organization (KAZ_VAL_072)"),
+                    + "inconsistent (KAZ_VAL_069), acceptance without justification (KAZ_VAL_070), an asset of "
+                    + "no or another organization (KAZ_VAL_072), or an asset outside the inventory (KAZ_VAL_080)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceRiskResponse>> createRisk(
@@ -209,7 +209,7 @@ public class ComplianceRiskController {
             @ApiResponse(responseCode = "404", description = "Risk not found or of another organization "
                     + "(KAZ_NOT_026)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), KAZ_VAL_069, "
-                    + "KAZ_VAL_070 or KAZ_VAL_072 as on create"),
+                    + "KAZ_VAL_070, KAZ_VAL_072 or KAZ_VAL_080 as on create"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceRiskResponse>> updateRisk(
@@ -304,7 +304,8 @@ public class ComplianceRiskController {
             @ApiResponse(responseCode = "404", description = "Risk not found or of another organization "
                     + "(KAZ_NOT_026)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), such as no "
-                    + "asset, or an asset of no or another organization (KAZ_VAL_072)"),
+                    + "asset, an asset of no or another organization (KAZ_VAL_072), or an asset outside the "
+                    + "inventory (KAZ_VAL_080)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceRiskResponse>> setRiskAssets(

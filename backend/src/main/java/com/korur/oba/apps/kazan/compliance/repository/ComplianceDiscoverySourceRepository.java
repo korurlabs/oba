@@ -24,11 +24,13 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceDiscoverySource;
  */
 @Repository
 public interface ComplianceDiscoverySourceRepository
-        extends JpaRepository<ComplianceDiscoverySource, ComplianceDiscoverySource.Id> {
+        extends JpaRepository<ComplianceDiscoverySource, UUID> {
 
     /**
      * Claims the source for a sync in one atomic statement: inserts the row when it is absent,
-     * or sets running_since when no sync holds it or its claim is older than staleBefore. Read as
+     * or sets running_since when no sync holds it or its claim is older than staleBefore. The
+     * unique organization and source pair is the conflict target; the ID and audit dates come from
+     * the column defaults. Read as
      * the query's result, as the key counters of the settings are, so it carries no Modifying
      * annotation.
      *
@@ -42,7 +44,7 @@ public interface ComplianceDiscoverySourceRepository
             INSERT INTO kazan.compliance_discovery_sources (organization_id, source, running_since)
             VALUES (:organizationId, CAST(:source AS kazan_compliance_asset_source_enum), :now)
             ON CONFLICT (organization_id, source) DO UPDATE
-            SET running_since = EXCLUDED.running_since
+            SET running_since = EXCLUDED.running_since, updated_at = CURRENT_TIMESTAMP
             WHERE kazan.compliance_discovery_sources.running_since IS NULL
                OR kazan.compliance_discovery_sources.running_since < :staleBefore
             RETURNING organization_id
@@ -62,7 +64,8 @@ public interface ComplianceDiscoverySourceRepository
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE kazan.compliance_discovery_sources
-            SET last_run_at = :runStart, last_succeeded_at = :runStart, last_error = NULL, running_since = NULL
+            SET last_run_at = :runStart, last_succeeded_at = :runStart, last_error = NULL, running_since = NULL,
+                updated_at = CURRENT_TIMESTAMP
             WHERE organization_id = :organizationId AND source = CAST(:source AS kazan_compliance_asset_source_enum)
             """, nativeQuery = true)
     int recordSucceeded(@Param("organizationId") UUID organizationId, @Param("source") String source,
@@ -81,7 +84,7 @@ public interface ComplianceDiscoverySourceRepository
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
             UPDATE kazan.compliance_discovery_sources
-            SET last_run_at = :now, last_error = :lastError, running_since = NULL
+            SET last_run_at = :now, last_error = :lastError, running_since = NULL, updated_at = CURRENT_TIMESTAMP
             WHERE organization_id = :organizationId AND source = CAST(:source AS kazan_compliance_asset_source_enum)
             """, nativeQuery = true)
     int recordFailed(@Param("organizationId") UUID organizationId, @Param("source") String source,

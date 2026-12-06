@@ -148,7 +148,8 @@ public class ComplianceAssetQueryServiceImpl implements ComplianceAssetQueryServ
      * @param assets the assets, in the order of the answer
      * @return one response per asset
      */
-    private List<ComplianceAssetResponse> toResponses(UUID organizationId, List<ComplianceAsset> assets) {
+    @Override
+    public List<ComplianceAssetResponse> toResponses(UUID organizationId, List<ComplianceAsset> assets) {
         // 1. Collect the asset IDs
         List<ComplianceAssetResponse> responses = new ArrayList<>();
         if (assets.isEmpty()) {

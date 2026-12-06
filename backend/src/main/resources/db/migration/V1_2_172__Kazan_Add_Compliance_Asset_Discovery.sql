@@ -7,9 +7,11 @@
 -- status. A find waits as NEW for a review that moves it to IN_SCOPE (a real
 -- inventory asset with its own key), LINKED (part of another asset) or IGNORED
 -- (outside the ISMS scope, with a reason). A find gets no key, owner or C/I/A until it
--- is IN_SCOPE, so the six columns step A made NOT NULL become nullable and a check
--- requires them for MANUAL and IN_SCOPE assets. A key once handed out is kept when a
--- find goes back to NEW, so a number is never reused.
+-- is IN_SCOPE, because a human decides whether it belongs to the inventory and how much
+-- it matters. So number, key, owner role and C/I/A become nullable, and a check still
+-- requires them for MANUAL and IN_SCOPE assets, the only assets risks and controls may
+-- name. A key once handed out is kept when a find goes back to NEW, so a number is
+-- never reused.
 --
 -- The provider columns (resource name, subscription, resource group, region, tags,
 -- detail, last seen) are refreshed by every sync; the reviewer's columns (name,
@@ -40,7 +42,9 @@
 --   compliance_assets_organization_id_part_of_asset_id_idx the parts of an asset and
 --     the composite part-of foreign key.
 --   compliance_assets_reviewed_by_id_idx serves the user foreign key (SET NULL on user delete).
---   The primary key of compliance_discovery_sources leads with organization_id.
+--   compliance_discovery_sources_organization_id_source_uk one sync state per source of an
+--     organization; the conflict target of the claim, and it leads with organization_id
+--     for the state list and the cascade.
 
 -- =====================================================
 -- 1. Create enums
@@ -107,13 +111,17 @@ ALTER TABLE kazan.compliance_assets
 -- =====================================================
 
 CREATE TABLE kazan.compliance_discovery_sources (
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
     organization_id UUID NOT NULL,
     source kazan_compliance_asset_source_enum NOT NULL,
     running_since TIMESTAMP WITH TIME ZONE NULL,
     last_run_at TIMESTAMP WITH TIME ZONE NULL,
     last_succeeded_at TIMESTAMP WITH TIME ZONE NULL,
     last_error VARCHAR(255) NULL,
-    CONSTRAINT compliance_discovery_sources_pk PRIMARY KEY (organization_id, source),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT compliance_discovery_sources_pk PRIMARY KEY (id),
+    CONSTRAINT compliance_discovery_sources_organization_id_source_uk UNIQUE (organization_id, source),
     CONSTRAINT compliance_discovery_sources_organization_id_fk FOREIGN KEY (organization_id) REFERENCES shrine.organizations (id) ON DELETE CASCADE,
     CONSTRAINT compliance_discovery_sources_source_ck CHECK (source <> 'MANUAL')
 );

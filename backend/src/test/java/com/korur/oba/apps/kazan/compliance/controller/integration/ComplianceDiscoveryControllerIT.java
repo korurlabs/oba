@@ -24,22 +24,37 @@ import com.korur.oba.connect.github.client.GithubClient;
 import com.korur.oba.connect.github.dto.GithubRepositoryMetadataPayload;
 import com.korur.oba.connect.github.exception.ExceptionDomainGithubError;
 import com.korur.oba.dojo.exception.internal.infrastructure.BadGatewayException;
-import com.korur.oba.support.AbstractTenantIT;
 
 /**
- * Discovery against the Flyway-migrated database, with GitHub stubbed on the client spy and no
- * Azure connection: a sync writes NEW finds with their default category, a second sync refreshes
- * the provider columns but never the reviewer's and counts a repository it no longer sees as
- * missing, a failed sync keeps the finds and stores the error code, and a review hands out keys
- * only on IN_SCOPE, keeps them when a find goes back to NEW, and refuses an incomplete review
- * whole. A discovered asset cannot be deleted, and deleting an asset sets its parts back to NEW.
+ * Purpose:
+ * Runs discovery against the Flyway-migrated database, with GitHub stubbed on the client spy and no Azure
+ * connection: a sync writes NEW finds with their default category, a second sync refreshes the provider columns but
+ * never the reviewer's and counts a repository it no longer sees as missing, a failed sync keeps the finds and stores
+ * the error code, and a claim older than 15 minutes is taken over. A review hands out keys only on IN_SCOPE, keeps
+ * them when a find goes back to NEW, refuses an incomplete review whole, refuses a retired or linked parent, and
+ * refuses to ignore an asset that risks link to.
+ *
+ * Bigger picture:
+ * Risks and controls attach only to inventory assets, so a NEW, LINKED or IGNORED find is refused as their link. A
+ * discovered asset cannot be deleted, and deleting an asset sets its parts back to NEW.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-06
+ * @updated 2026-12-06
  */
-class ComplianceDiscoveryControllerIT extends AbstractTenantIT {
+class ComplianceDiscoveryControllerIT extends AbstractComplianceRegisterIT {
 
+    // Endpoint of the manual sync.
     private static final String SYNC = "/kazan/compliance/discovery/sync";
+
+    // Endpoint of the sync state of the sources.
     private static final String SOURCES = "/kazan/compliance/discovery/sources";
+
+    // Endpoint of the bulk review.
     private static final String REVIEW = "/kazan/compliance/assets/review";
-    private static final String ASSETS = "/kazan/compliance/assets";
+
+    // GitHub account ID of the stubbed repositories' owner.
     private static final long OWNER_ID = 9001L;
 
     @Autowired
@@ -293,5 +308,111 @@ class ComplianceDiscoveryControllerIT extends AbstractTenantIT {
         assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?::uuid "
                 + "AND discovery_status = 'NEW' AND part_of_asset_id IS NULL AND reviewed_by_id IS NULL", oba))
                 .isEqualTo(1);
+    }
+
+    private String linkTo(Tenant tenant, String partId, String parentId) throws Exception {
+        return review(tenant, "{\"assetIds\":[\"" + partId + "\"],\"discoveryStatus\":\"LINKED\","
+                + "\"partOfAssetId\":\"" + parentId + "\"}").getResponse().getContentAsString();
+    }
+
+    @Test
+    void syncNow_withAClaimOlderThanFifteenMinutes_takesItOverAndRuns() throws Exception {
+        Tenant tenant = newTenant();
+        stubGithub(tenant, List.of(repository(101, "oba", false)));
+        jdbcTemplate.update("INSERT INTO kazan.compliance_discovery_sources (organization_id, source, running_since) "
+                + "VALUES (?, 'GITHUB', now() - interval '16 minutes')", tenant.organization().getId());
+
+        mockMvc.perform(in(tenant, post(SYNC), jwtOf(tenant.admin().getUser()), null))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].running").value(false))
+                .andExpect(jsonPath("$.data[0].lastSucceededAt").exists())
+                .andExpect(jsonPath("$.data[0].newCount").value(2));
+
+        assertThat(count("SELECT count(*) FROM kazan.compliance_discovery_sources WHERE organization_id = ? "
+                + "AND running_since IS NULL", tenant.organization().getId())).isEqualTo(1);
+    }
+
+    @Test
+    void reviewLinked_toARetiredParent_isRefusedAndWritesNothing() throws Exception {
+        Tenant tenant = newTenant();
+        stubGithub(tenant, List.of(repository(101, "oba", false)));
+        syncNow(tenant);
+        String oba = findId(tenant, "101");
+        String retired = createdId(postAsAdmin(tenant, ASSETS, assetBody("Old cluster", "RETIRED", "replaced")));
+
+        MvcResult result = review(tenant, "{\"assetIds\":[\"" + oba + "\"],\"discoveryStatus\":\"LINKED\","
+                + "\"partOfAssetId\":\"" + retired + "\"}");
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(422);
+        assertThat(read(result, "$.error.code")).isEqualTo("KAZ_VAL_078");
+        assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?::uuid "
+                + "AND discovery_status = 'NEW' AND part_of_asset_id IS NULL", oba)).isEqualTo(1);
+    }
+
+    @Test
+    void reviewLinked_toALinkedParent_isRefused() throws Exception {
+        Tenant tenant = newTenant();
+        stubGithub(tenant, List.of(repository(101, "oba", false), repository(102, "oba-docs", false),
+                repository(103, "oba-site", false)));
+        syncNow(tenant);
+        String platform = createAsset(tenant, "Oba platform");
+        String docs = findId(tenant, "102");
+        linkTo(tenant, docs, platform);
+
+        MvcResult result = review(tenant, "{\"assetIds\":[\"" + findId(tenant, "103") + "\"],"
+                + "\"discoveryStatus\":\"LINKED\",\"partOfAssetId\":\"" + docs + "\"}");
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(422);
+        assertThat(read(result, "$.error.code")).isEqualTo("KAZ_VAL_078");
+    }
+
+    @Test
+    void reviewIgnored_ofAnAssetWithRisks_isAConflictAndKeepsItInScope() throws Exception {
+        Tenant tenant = newTenant();
+        stubGithub(tenant, List.of(repository(101, "oba", false)));
+        syncNow(tenant);
+        String oba = findId(tenant, "101");
+        review(tenant, inScope(oba));
+        createRisk(tenant, "Source code leak", oba);
+
+        mockMvc.perform(in(tenant, put(REVIEW), jwtOf(tenant.admin().getUser()),
+                        "{\"assetIds\":[\"" + oba + "\"],\"discoveryStatus\":\"IGNORED\","
+                                + "\"reviewNote\":\"dev sandbox\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_028"))
+                .andExpect(jsonPath("$.error.errorValues.assetIds[0]").value(oba));
+
+        assertThat(count("SELECT count(*) FROM kazan.compliance_assets WHERE id = ?::uuid "
+                + "AND discovery_status = 'IN_SCOPE'", oba)).isEqualTo(1);
+    }
+
+    @Test
+    void riskAndControlLinks_toAFindOutsideTheInventory_areRefused() throws Exception {
+        Tenant tenant = newTenant();
+        stubGithub(tenant, List.of(repository(101, "oba", false), repository(102, "oba-docs", false),
+                repository(103, "sandbox", false)));
+        syncNow(tenant);
+        String fresh = findId(tenant, "101");
+        String part = findId(tenant, "102");
+        String ignored = findId(tenant, "103");
+        String platform = createAsset(tenant, "Oba platform");
+        linkTo(tenant, part, platform);
+        review(tenant, "{\"assetIds\":[\"" + ignored + "\"],\"discoveryStatus\":\"IGNORED\","
+                + "\"reviewNote\":\"dev sandbox\"}");
+
+        for (String unkeyed : List.of(fresh, part, ignored)) {
+            postAsAdmin(tenant, RISKS, riskBody("Source code leak", platform, unkeyed))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("KAZ_VAL_080"))
+                    .andExpect(jsonPath("$.error.errorValues.assetIds[0]").value(unkeyed));
+        }
+        String control = createControl(tenant, "Branch protection");
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
+                        "{\"assetIds\":" + idArray(fresh) + "}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("KAZ_VAL_080"));
+
+        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
+                tenant.organization().getId())).isZero();
     }
 }
