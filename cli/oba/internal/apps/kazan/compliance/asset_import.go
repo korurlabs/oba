@@ -101,6 +101,43 @@ type ImportItem struct {
 	number   int
 }
 
+// nameKey is how a name or title is compared for the duplicate guard: trimmed, case ignored.
+func nameKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// newNameGuard refuses a new row whose name or title an existing item of the kind already has, or
+// that an earlier new row of the file already takes. Since a create gets a key the API hands out,
+// a re-run of a file whose key was not updated would otherwise create the item again.
+type newNameGuard struct {
+	existing map[string]string
+	inFile   map[string]int
+}
+
+func newNewNameGuard() newNameGuard {
+	return newNameGuard{existing: map[string]string{}, inFile: map[string]int{}}
+}
+
+// add records the name of an existing item with its key.
+func (g newNameGuard) add(name, key string) {
+	if _, ok := g.existing[nameKey(name)]; !ok {
+		g.existing[nameKey(name)] = key
+	}
+}
+
+// check returns the problem of the new row on line with this name and file key, or "".
+func (g newNameGuard) check(line int, name, fileKey string) string {
+	k := nameKey(name)
+	if key, ok := g.existing[k]; ok {
+		return fmt.Sprintf("line %d: %q already exists as %s; put %s in the file instead of %s",
+			line, guardrail.OneLine(name), guardrail.OneLine(key), guardrail.OneLine(key), guardrail.OneLine(fileKey))
+	}
+	if first, ok := g.inFile[k]; ok {
+		return fmt.Sprintf("line %d: %q is already a new row on line %d; a name may be created once",
+			line, guardrail.OneLine(name), first)
+	}
+	g.inFile[k] = line
+	return ""
+}
+
 // displayKey is the stored key of the item, or NewKeyLabel while a create has none.
 func (it ImportItem) displayKey() string {
 	if it.Key == "" {
@@ -163,12 +200,15 @@ func (p AssetImportPlan) Report(dryRun bool, applied int) ImportReport {
 // ValidateAssetImport checks every row and returns the plan against the existing assets. A row
 // with a malformed or repeated key, a missing or invalid value, or a criticality that is not the
 // median of its C/I/A refuses the whole file with every problem listed. An existing asset is
-// matched by its exact key; a missing one is created and gets the key the API hands out.
+// matched by its exact key; a missing one is created and gets the key the API hands out, unless an
+// existing asset or an earlier new row has the same name (trimmed, case ignored).
 func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (AssetImportPlan, error) {
 	plan := AssetImportPlan{Items: []ImportItem{}, requests: map[string]client.ComplianceAssetRequest{}}
 	byKey := map[string]client.ComplianceAsset{}
+	names := newNewNameGuard()
 	for _, a := range existing {
 		byKey[strings.ToUpper(a.Key)] = a
+		names.add(a.Name, a.Key)
 	}
 	var problems []string
 	seen := map[string]int{}
@@ -215,6 +255,10 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (As
 				item.Action = ActionUpdate
 			}
 		} else {
+			if p := names.check(row.Line, req.Name, row.Key); p != "" {
+				problems = append(problems, p)
+				continue
+			}
 			item.Action = ActionCreate
 		}
 		plan.requests[row.Key] = req

@@ -162,6 +162,40 @@ func TestValidateAssetImportPredictsNoNewKey(t *testing.T) {
 	}
 }
 
+// A re-run of a file whose new row was created under another key is refused, as is a name that two
+// new rows of the file take; a name nobody has yet is still created.
+func TestValidateAssetImportGuardsAgainstDuplicateNames(t *testing.T) {
+	existing := []client.ComplianceAsset{{ID: "a7", Key: "BM-07", Number: 7, Name: "Production AKS cluster"}}
+	rows := parseAssets(t, ""+
+		"BM-02,Fresh,Software,CISO,,High,High,High,,,,\n"+
+		"BM-04,  production aks CLUSTER ,Infrastructure,CISO,,High,High,High,,,,\n"+
+		"BM-05,Backups,Software,CISO,,High,High,High,,,,\n"+
+		"BM-06,BACKUPS,Software,CISO,,High,High,High,,,,\n")
+	_, err := ValidateAssetImport(rows, existing)
+	var ie *ImportError
+	if !errors.As(err, &ie) {
+		t.Fatalf("err = %v", err)
+	}
+	want := []string{
+		`line 3: "production aks CLUSTER" already exists as BM-07; put BM-07 in the file instead of BM-04`,
+		`line 5: "BACKUPS" is already a new row on line 4`,
+	}
+	if len(ie.Problems) != len(want) {
+		t.Fatalf("problems = %q", ie.Problems)
+	}
+	for i, w := range want {
+		if !strings.HasPrefix(ie.Problems[i], w) {
+			t.Errorf("problem %d = %q, want prefix %q", i, ie.Problems[i], w)
+		}
+	}
+
+	fresh := parseAssets(t, "BM-02,Fresh,Software,CISO,,High,High,High,,,,\n")
+	plan, err := ValidateAssetImport(fresh, existing)
+	if err != nil || len(plan.Items) != 1 || plan.Items[0].Action != ActionCreate {
+		t.Errorf("plan = %+v err %v", plan.Items, err)
+	}
+}
+
 const riskHeader = "kalkan_id,title,category,owner_role,likelihood,impact,score,treatment,status,residual_level,approval," +
 	"approved_on,approved_by,acceptance_justification,assets,requirements,description,treatment_plan\n"
 
@@ -310,6 +344,30 @@ func TestValidateRiskImportMatchesThePrefixAndPredictsNoNewKey(t *testing.T) {
 	}
 	if second.SourceID != "R-09" || second.Key != "" || second.Action != ActionCreate {
 		t.Errorf("second = %+v", second)
+	}
+}
+
+func TestValidateRiskImportGuardsAgainstDuplicateTitles(t *testing.T) {
+	d := riskData()
+	d.Risks = []client.ComplianceRisk{{ID: "k9", Key: "RSK-09", Number: 9, Title: "Single source", OwnerRole: "CISO",
+		Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
+		Assets: []client.ComplianceRiskAsset{{ID: "a3", Key: "BM-03"}}}}
+	rows := parseRisks(t, ""+
+		"R-01,single source ,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
+		"R-02,Backups untested,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
+		"R-03,Backups Untested,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
+	_, err := ValidateRiskImport(rows, d)
+	var ie *ImportError
+	if !errors.As(err, &ie) || len(ie.Problems) != 2 ||
+		ie.Problems[0] != `line 2: "single source" already exists as RSK-09; put RSK-09 in the file instead of R-01` ||
+		!strings.HasPrefix(ie.Problems[1], `line 4: "Backups Untested" is already a new row on line 3`) {
+		t.Fatalf("err = %v", err)
+	}
+
+	fresh := parseRisks(t, "R-02,Backups untested,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
+	plan, err := ValidateRiskImport(fresh, d)
+	if err != nil || len(plan.Items) != 1 || plan.Items[0].Action != ActionCreate {
+		t.Errorf("plan = %+v err %v", plan.Items, err)
 	}
 }
 

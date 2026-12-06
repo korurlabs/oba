@@ -202,6 +202,28 @@ func TestAssetImportRefusesTheWholeFile(t *testing.T) {
 	}
 }
 
+// A second run of a file whose BM-04 was created as BM-07 is refused before any write, also with --yes.
+func TestAssetImportRefusesARerunWithTheOldKey(t *testing.T) {
+	api := newAPI(t)
+	bm07 := strings.Replace(strings.Replace(bm04JSON, idBM04, "a7", 1), `"BM-04"`, `"BM-07"`, 1)
+	api.Respond("GET "+assetsURL, http.StatusOK, data(bm07))
+	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
+		"BM-04,Cloud environment,Third-party service,CISO,High,High,High\n")
+	for _, flag := range []string{"--dry-run", "--yes"} {
+		_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "import", path, flag)
+		if err == nil || !strings.Contains(err.Error(),
+			`line 2: "Cloud environment" already exists as BM-07; put BM-07 in the file instead of BM-04`) ||
+			!strings.Contains(err.Error(), "nothing was changed") {
+			t.Errorf("%s: err = %v", flag, err)
+		}
+	}
+	for _, c := range api.Calls() {
+		if !strings.HasPrefix(c, "GET ") {
+			t.Errorf("refused file wrote: %s", c)
+		}
+	}
+}
+
 func TestRiskImportCreatesInOrderAndLinks(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+settingsURL, http.StatusOK, allPrefixesJSON)

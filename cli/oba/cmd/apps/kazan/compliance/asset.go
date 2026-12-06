@@ -251,9 +251,10 @@ func newAssetImportCmd() *cobra.Command {
 			"An asset whose key exists is matched exactly and updated when a field differs; a missing one is " +
 			"created, in ascending number of the file, and gets the next key the API hands out (numbers are never " +
 			"reused, so it may differ from the file's): the plan shows it as \"new (key assigned on create)\" and " +
-			"the import reads it from the answer. Put the assigned keys in the file before running it again. " +
-			"Assets the file does not name are left alone, and a second run of a file whose keys all exist " +
-			"changes nothing.\n\n" +
+			"the import reads it from the answer. A new row whose name (trimmed, case ignored) an existing asset " +
+			"or an earlier new row already has refuses the file, naming the key to put in it instead, so a " +
+			"second run never creates an asset twice. Assets the file does not name are left alone, and a second " +
+			"run of a file whose keys all exist changes nothing.\n\n" +
 			"The import prints the plan; --dry-run changes nothing. On a terminal it asks first, unless --yes is " +
 			"given. With --json it prints the counts and the plan. Import assets before risks.\n\n" +
 			"  oba kazan compliance asset import kalkan-assets.csv --dry-run\n" +

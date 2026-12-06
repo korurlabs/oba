@@ -371,8 +371,9 @@ func newRiskImportCmd() *cobra.Command {
 			"it may differ from the file's): the plan shows it as \"new (key assigned on create)\" and the import " +
 			"reads it from the answer. Each risk gets exactly the requirements of its row in the framework, and " +
 			"exactly its vulnerabilities when the file has that column. Risks the file does not name are left " +
-			"alone, and a second run of a file whose keys all exist changes nothing; put the assigned keys in the " +
-			"file before running it again. Import the assets first.\n\n" +
+			"alone. A new row whose title (trimmed, case ignored) an existing risk or an earlier new row already " +
+			"has refuses the file, naming the key to put in it instead, so a second run never creates a risk " +
+			"twice; a second run of a file whose keys all exist changes nothing. Import the assets first.\n\n" +
 			"The import prints the plan; --dry-run changes nothing. On a terminal it asks first, unless --yes is " +
 			"given. With --json it prints the counts and the plan.\n\n" +
 			"  oba kazan compliance risk import kalkan-risks.csv --dry-run\n" +

@@ -164,7 +164,8 @@ type RiskImportData struct {
 // ValidateRiskImport checks every row and returns the plan. A row with a malformed or repeated id,
 // an invalid value, a score that is not likelihood × impact, no asset, an asset key no asset has,
 // a code that is no requirement of the framework or a vulnerability key no vulnerability has
-// refuses the whole file with every problem listed. Each risk the file names gets exactly the
+// refuses the whole file with every problem listed, as does a missing risk whose title an existing
+// risk or an earlier new row has (trimmed, case ignored). Each risk the file names gets exactly the
 // fields, assets and requirements of its row, and its vulnerabilities when the file has that
 // column.
 func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error) {
@@ -174,8 +175,10 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 	}
 	plan := RiskImportPlan{FrameworkKey: d.FrameworkKey, Items: []RiskImportItem{}}
 	riskByKey := map[string]client.ComplianceRisk{}
+	titles := newNewNameGuard()
 	for _, r := range d.Risks {
 		riskByKey[strings.ToUpper(r.Key)] = r
+		titles.add(r.Title, r.Key)
 	}
 	assetByKey := map[string]client.ComplianceAsset{}
 	for _, a := range d.Assets {
@@ -257,6 +260,12 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 			VulnerabilitiesAdded: []string{}, VulnerabilitiesRemoved: []string{}, request: req,
 		}
 		current, exists := riskByKey[key]
+		if !exists {
+			if p := titles.check(row.Line, req.Title, row.SourceID); p != "" {
+				problems = append(problems, p)
+				continue
+			}
+		}
 		var currentRequirements, currentVulnerabilities []string
 		if exists {
 			it.ID = current.ID
