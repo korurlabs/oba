@@ -196,7 +196,7 @@ public class LessonQueryServiceImpl implements LessonQueryService {
     @Override
     public LessonDetailResponse toDetailResponse(User user, UUID organizationId, Lesson lesson) {
         return toDetailResponse(user, organizationId, lesson,
-                lessonEvidenceRepository.findByLessonIdOrderByCreatedAtDescIdDesc(lesson.getId()));
+                lessonEvidenceRepository.findTop50ByLessonIdOrderByCreatedAtDescIdDesc(lesson.getId()));
     }
 
     /**

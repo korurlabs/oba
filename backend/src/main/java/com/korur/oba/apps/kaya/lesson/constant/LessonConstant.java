@@ -79,6 +79,14 @@ public final class LessonConstant {
     public static final String TITLE_SIZE_MESSAGE = "title must be 1 to 300 characters";
     public static final String BODY_REQUIRED_MESSAGE = "body is required";
     public static final String BODY_SIZE_MESSAGE = "body must be 1 to 4000 characters";
+    // A lesson is text put into every member's session, so its reviewer must see all of it. Format
+    // characters (zero-width spaces, bidi overrides, Unicode tag characters) and control characters show
+    // as nothing or reorder the text in the web app, yet reach the sessions as they are; only the tab and
+    // the line breaks of markdown pass. The excerpt of the evidence is held to the same rule, because a
+    // reviewer decides on it.
+    public static final String VISIBLE_TEXT_PATTERN = "[\\t\\n\\r[^\\p{Cc}\\p{Cf}]]*";
+    public static final String TITLE_CHARACTERS_MESSAGE = "title must not contain invisible or control characters";
+    public static final String BODY_CHARACTERS_MESSAGE = "body must not contain invisible or control characters";
 
     // --- Review ---
     public static final String FIELD_DECISION = "decision";
@@ -97,6 +105,7 @@ public final class LessonConstant {
     public static final String URL_REQUIRED_MESSAGE = "url is required";
     public static final String EXCERPT_REQUIRED_MESSAGE = "excerpt is required";
     public static final String EXCERPT_SIZE_MESSAGE = "excerpt must be 1 to 2000 characters";
+    public static final String EXCERPT_CHARACTERS_MESSAGE = "excerpt must not contain invisible or control characters";
     public static final String EVIDENCE_INCOMPLETE_MESSAGE = "source, url and excerpt are sent together or not at all";
     // Evidence links only to places a reviewer already trusts: pull requests, reviews and CI runs on
     // GitHub, and the ticket pages the organization configured on its repositories.

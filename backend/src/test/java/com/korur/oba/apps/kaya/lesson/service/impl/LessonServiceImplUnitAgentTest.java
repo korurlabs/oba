@@ -158,7 +158,7 @@ class LessonServiceImplUnitAgentTest {
                 agent, organizationId, UUID.randomUUID(), new LessonDecisionRequest(LessonDecision.APPROVE, null)));
 
         assertEquals("AGT_SEC_002", exception.getErrorCode());
-        assertEquals("KAYA_LESSON_DECIDE", exception.getErrorValues().get("action"));
+        assertEquals("LESSON_DECIDE", exception.getErrorValues().get("action"));
         verifyNoInteractions(lessonQueryService, lessonRepository, userAccessHelper, lessonValidator);
     }
 

@@ -78,6 +78,10 @@ public interface LessonMapper {
             LessonSessionResponse session, boolean canEdit, LessonReferenceResponse decidedBy, long recurrences,
             boolean canDecide, List<LessonEvidenceResponse> evidence);
 
+    /**
+     * One event of a lesson for its reviewer. The user arrives as a reference the service resolved,
+     * because the entity holds only the id and the name comes from the organization's members.
+     */
     @Mapping(target = "id", source = "evidence.id")
     @Mapping(target = "createdAt", source = "evidence.createdAt")
     @Mapping(target = "claudeSessionId", source = "evidence.claudeSessionId")
@@ -96,6 +100,10 @@ public interface LessonMapper {
 
     LessonDeliveryCreatedResponse toDeliveryCreatedResponse(UUID id, String url);
 
+    /**
+     * The answer to a recorded recurrence, see
+     * {@link com.korur.oba.apps.kaya.lesson.service.LessonService#addEvidence}: its id only.
+     */
     LessonEvidenceCreatedResponse toEvidenceCreatedResponse(UUID id);
 
     @Mapping(target = "title", source = "request.title")

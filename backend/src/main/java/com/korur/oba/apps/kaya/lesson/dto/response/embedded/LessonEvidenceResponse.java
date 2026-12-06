@@ -13,6 +13,13 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceKind;
 import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceSource;
 
+/**
+ * One event behind a lesson, as its reviewer reads it in
+ * {@link com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse#evidence()}. It tells the
+ * reviewer why the lesson exists and how often its mistake happened again since the last decision. The
+ * excerpt is the sender's own plain text, so the web app shows it as text; the machine show leaves the
+ * evidence out, because sessions never read it.
+ */
 @Schema(description = "An event behind a lesson: the one that led to it, or a later one it would have prevented")
 public record LessonEvidenceResponse(
         @Schema(description = "Evidence id", example = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d")

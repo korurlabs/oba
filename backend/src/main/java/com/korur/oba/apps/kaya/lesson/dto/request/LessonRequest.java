@@ -5,6 +5,7 @@ package com.korur.oba.apps.kaya.lesson.dto.request;
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
@@ -24,6 +25,7 @@ public record LessonRequest(
         @NotBlank(message = LessonConstant.TITLE_REQUIRED_MESSAGE)
         @Size(min = LessonConstant.TITLE_MIN_LENGTH, max = LessonConstant.TITLE_MAX_LENGTH,
                 message = LessonConstant.TITLE_SIZE_MESSAGE)
+        @Pattern(regexp = LessonConstant.VISIBLE_TEXT_PATTERN, message = LessonConstant.TITLE_CHARACTERS_MESSAGE)
         String title,
 
         @Schema(description = "What went wrong, why, and the correct approach, as markdown, 1 to 4000 characters",
@@ -32,6 +34,7 @@ public record LessonRequest(
         @NotBlank(message = LessonConstant.BODY_REQUIRED_MESSAGE)
         @Size(min = LessonConstant.BODY_MIN_LENGTH, max = LessonConstant.BODY_MAX_LENGTH,
                 message = LessonConstant.BODY_SIZE_MESSAGE)
+        @Pattern(regexp = LessonConstant.VISIBLE_TEXT_PATTERN, message = LessonConstant.BODY_CHARACTERS_MESSAGE)
         String body,
 
         @Schema(description = "The repository the lesson applies to; null applies it to the whole organization",

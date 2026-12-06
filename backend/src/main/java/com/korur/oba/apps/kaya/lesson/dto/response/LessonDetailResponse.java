@@ -70,7 +70,8 @@ public record LessonDetailResponse(
                 + "neither wrote it nor owns the agent that did, while it is PROPOSED or APPROVED", example = "false")
         boolean canDecide,
 
-        @Schema(description = "The events behind the lesson, newest first")
+        @Schema(description = "The newest 50 events behind the lesson, newest first; recurrences is counted over every "
+                + "event, not only these")
         List<LessonEvidenceResponse> evidence
 ) {
 }

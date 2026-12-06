@@ -34,6 +34,7 @@ public record LessonDeliveryRequest(
         @NotBlank(message = LessonConstant.TITLE_REQUIRED_MESSAGE)
         @Size(min = LessonConstant.TITLE_MIN_LENGTH, max = LessonConstant.TITLE_MAX_LENGTH,
                 message = LessonConstant.TITLE_SIZE_MESSAGE)
+        @Pattern(regexp = LessonConstant.VISIBLE_TEXT_PATTERN, message = LessonConstant.TITLE_CHARACTERS_MESSAGE)
         String title,
 
         @Schema(description = "What went wrong, why, and the correct approach, as markdown, 1 to 4000 characters",
@@ -42,6 +43,7 @@ public record LessonDeliveryRequest(
         @NotBlank(message = LessonConstant.BODY_REQUIRED_MESSAGE)
         @Size(min = LessonConstant.BODY_MIN_LENGTH, max = LessonConstant.BODY_MAX_LENGTH,
                 message = LessonConstant.BODY_SIZE_MESSAGE)
+        @Pattern(regexp = LessonConstant.VISIBLE_TEXT_PATTERN, message = LessonConstant.BODY_CHARACTERS_MESSAGE)
         String body,
 
         @Schema(description = "True applies the lesson to the whole organization; false to the checkout's repository",
@@ -67,6 +69,7 @@ public record LessonDeliveryRequest(
                 example = "Run the migration before you change the entity.")
         @Size(min = LessonConstant.EXCERPT_MIN_LENGTH, max = LessonConstant.EXCERPT_MAX_LENGTH,
                 message = LessonConstant.EXCERPT_SIZE_MESSAGE)
+        @Pattern(regexp = LessonConstant.VISIBLE_TEXT_PATTERN, message = LessonConstant.EXCERPT_CHARACTERS_MESSAGE)
         String excerpt
 ) {
 

@@ -155,7 +155,7 @@ public class LessonServiceImpl implements LessonService {
     @Transactional
     public LessonDetailResponse decide(User user, UUID organizationId, UUID lessonId, LessonDecisionRequest request) {
         // A decision lets a lesson reach every later session, so only people make it.
-        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_KAYA_LESSON_DECIDE);
+        agentValidator.ensureCallerIsNotAgent(user, AgentConstant.ACTION_LESSON_DECIDE);
         userAccessHelper.requireAdmin(user, organizationId);
         Lesson lesson = lessonQueryService.getEntity(organizationId, lessonId);
         lessonValidator.ensureNotOwnLesson(user, organizationId, lesson, request.decision());

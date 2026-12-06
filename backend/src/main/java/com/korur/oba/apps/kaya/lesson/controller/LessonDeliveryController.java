@@ -210,6 +210,18 @@ public class LessonDeliveryController {
         return ResponseUtil.ok(LessonControllerResponseConstant.RESPONSE_LESSON_RETRIEVED, response);
     }
 
+    /**
+     * Records a later event an approved lesson would have prevented, so its reviewer sees how often the
+     * mistake it names still happens. Agents may call it, because a recurrence changes nothing sessions
+     * receive. It draws on the same budget as adding a lesson, through
+     * {@link LessonService#admitCreate(MachinePrincipal)}, before its transaction starts. The work is
+     * {@link LessonService#addEvidence(MachinePrincipal, UUID, LessonEvidenceRequest)}.
+     *
+     * @param principal the machine token
+     * @param lessonId  the APPROVED lesson of the token's organization
+     * @param request   the event
+     * @return 201 with the id of the new evidence
+     */
     @PostMapping("/{lessonId}/evidence")
     @RequiredUserAccess(OrganizationMemberRole.MEMBER)
     @Operation(summary = "Record a recurrence of a lesson",

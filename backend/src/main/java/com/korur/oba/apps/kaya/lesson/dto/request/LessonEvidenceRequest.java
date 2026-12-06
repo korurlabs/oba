@@ -38,6 +38,7 @@ public record LessonEvidenceRequest(
         @NotBlank(message = LessonConstant.EXCERPT_REQUIRED_MESSAGE)
         @Size(min = LessonConstant.EXCERPT_MIN_LENGTH, max = LessonConstant.EXCERPT_MAX_LENGTH,
                 message = LessonConstant.EXCERPT_SIZE_MESSAGE)
+        @Pattern(regexp = LessonConstant.VISIBLE_TEXT_PATTERN, message = LessonConstant.EXCERPT_CHARACTERS_MESSAGE)
         String excerpt,
 
         @Schema(description = "The Claude Code session that met the event; Kaya need not know it yet", nullable = true,

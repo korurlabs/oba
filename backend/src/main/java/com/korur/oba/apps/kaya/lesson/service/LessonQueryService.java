@@ -84,7 +84,8 @@ public interface LessonQueryService {
 
     /**
      * Builds the response of a lesson already loaded, with the names of its repository, author and
-     * reviewer, its session, its recurrences since the last decision and its evidence, newest first.
+     * reviewer, its session, its recurrences since the last decision, counted over all its evidence,
+     * and its newest 50 pieces of evidence, newest first.
      *
      * @param user           the signed-in user, for canEdit and canDecide
      * @param organizationId the organization of the lesson

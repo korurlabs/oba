@@ -533,6 +533,30 @@ class LessonDeliveryIT extends AbstractLessonIT {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.recurrences").value(0));
         }
+
+        @Test
+        void getLesson_moreThan50Recurrences_showsTheNewest50AndCountsThemAll() throws Exception {
+            // Arrange: 55 recurrences, one second apart after the approval, as a busy token would add them.
+            Fixture fixture = newFixture();
+            String id = createApprovedLesson(fixture, fixture.ada().jwt(), "Flyway first", null);
+            jdbcTemplate.update("""
+                    INSERT INTO kaya.lesson_evidence (lesson_id, user_id, kind, source, url, excerpt, created_at)
+                    SELECT l.id, ?, 'RECURRENCE'::lesson_lesson_evidence_kind_enum,
+                           'CI_FAILURE'::lesson_lesson_evidence_source_enum,
+                           'https://github.com/korurlabs/oba/actions/runs/' || n, 'Failed again ' || n,
+                           l.decided_at + n * INTERVAL '1 second'
+                    FROM kaya.lessons l, generate_series(1, 55) AS n
+                    WHERE l.id = ?::uuid
+                    """, fixture.ada().user().getId(), id);
+
+            // Act and assert
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/lessons/" + id), fixture.ada().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.recurrences").value(55))
+                    .andExpect(jsonPath("$.data.evidence.length()").value(50))
+                    .andExpect(jsonPath("$.data.evidence[0].excerpt").value("Failed again 55"))
+                    .andExpect(jsonPath("$.data.evidence[49].excerpt").value("Failed again 6"));
+        }
     }
 
     @Nested
