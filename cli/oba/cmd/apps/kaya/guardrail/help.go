@@ -18,7 +18,8 @@ Frontmatter
   guardType    COMMAND, FILE or DOMAIN: what every pattern of this guardrail names (required)
   decision     ALLOW (no prompt), ASK (the user approves) or DENY (refused) (required)
   patterns     1 to 20 unique patterns, each at most 500 characters, as plain values:
-                 COMMAND  a shell command; * matches anything, :* only at the end: git push *
+                 COMMAND  a shell command; * matches anything, and :* at the very end means
+                          "any further words": git push *
                  FILE     a gitignore path: //absolute, ~/home, /from-the-repository-root or
                           relative: **/.env
                  DOMAIN   an exact lower-case host, no scheme, path, port or wildcard: evil.io
@@ -28,9 +29,14 @@ Frontmatter
   A HOOK runs a script on an event:
   event        PRE_TOOL_USE, POST_TOOL_USE, PERMISSION_REQUEST, USER_PROMPT_SUBMIT,
                SESSION_START, SESSION_END, STOP, SUBAGENT_START, SUBAGENT_STOP, PRE_COMPACT or
-               POST_COMPACT: the events both tools raise (required)
-  matcher      tool names joined by |, such as Bash or Edit|Write; empty or * for every tool
-               (optional)
+               POST_COMPACT: the events both tools raise (required). Both tools' hook files
+               write the event in another spelling: PRE_TOOL_USE becomes PreToolUse,
+               SESSION_START becomes SessionStart, and so on.
+  matcher      what the hook runs for (optional). For the tool events PRE_TOOL_USE,
+               POST_TOOL_USE and PERMISSION_REQUEST it names tools joined by |, such as Bash
+               or Edit|Write; empty or * means every tool. For SESSION_START it names how the
+               session started: startup, resume, clear or compact. The other events are not
+               about tools and ignore it.
   script       the script below .agents/hooks/, ending in .sh or .py (required)
 
 How Kaya converts it
@@ -53,8 +59,9 @@ How Kaya converts it
 
 What Codex does not map
 
-  Codex enforces none of these; Claude Code still does. The rules file says
-  "# not mapped: <pattern> (<reason>)", and the Guardrails page shows the reason.
+  Codex enforces none of these; Claude Code still does. The Guardrails page shows the reason for
+  each. For a PERMISSION pattern, the rules file also says "# not mapped: <pattern> (<reason>)".
+  A HOOK that Codex cannot run is simply left out of .codex/hooks.json.
     FILE        Codex limits files by sandbox profile in config.toml
     DOMAIN      Codex has no per-fetch rule
     ALLOW       a Codex allow also runs the command outside the sandbox
