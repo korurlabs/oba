@@ -99,8 +99,10 @@ const (
 	ClaudeRulesLink = ".claude/rules"
 )
 
-// claudeTemplatesLink is a tool link no tool reads; Kaya no longer delivers it.
-const claudeTemplatesLink = ".claude/templates"
+// RetiredTemplatesLink is a tool link no tool reads; Kaya no longer delivers it. Releases signed
+// before it was dropped still hold it, so delivery accepts it as a link to switch away from such
+// a release and remove it, while the seed never imports it.
+const RetiredTemplatesLink = ".claude/templates"
 
 // The Codex files Kaya generates from .claude/settings.json and the guardrails in every release
 // whose settings give something to map. Both are placed as regular files, never as links, because
@@ -186,7 +188,7 @@ func reasonFor(path, target string, symlink bool) string {
 		return ReasonLessons
 	case strings.HasPrefix(path, ".agents/docs/"):
 		return ReasonAgentDocs
-	case path == claudeTemplatesLink:
+	case path == RetiredTemplatesLink:
 		return ReasonDroppedLink
 	case symlink && pointsIntoDelivered(path, target):
 		return ReasonAdapterLink

@@ -91,7 +91,10 @@ func ManifestProblems(m Manifest) []string {
 }
 
 func fileProblem(file ManifestFile) string {
-	if !seed.IsAllowedPath(file.Path) && !seed.IsGeneratedPath(file.Path) {
+	// A retired link is accepted only as a link, with its target checked like any other, so that
+	// a checkout can still leave an older release that holds it.
+	retiredLink := file.Path == seed.RetiredTemplatesLink && file.Mode == ModeSymlink
+	if !seed.IsAllowedPath(file.Path) && !seed.IsGeneratedPath(file.Path) && !retiredLink {
 		return "not a path Kaya delivers"
 	}
 	switch file.Mode {

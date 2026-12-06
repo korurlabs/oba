@@ -611,7 +611,8 @@ func TestManifestProblems_toolLinkToADeliveredDirectory(t *testing.T) {
 	}
 	cases := map[string][]ManifestFile{
 		"link to .git":               {link(".claude/rules", "../.git")},
-		"templates link":             {file(".agents/templates/handoff.md"), link(".claude/templates", "../.agents/templates")},
+		"templates as a file":        {file(".agents/templates/handoff.md"), file(".claude/templates")},
+		"templates link elsewhere":   {link(".claude/templates", "../.agents/memory")},
 		"link to an empty dir":       {file(".agents/AGENTS.md"), link(".claude/rules", "../.agents/rules")},
 		"link to an undelivered dir": {link(".claude/rules", "../.agents/memory")},
 		"path below a tool link":     {file(".agents/rules/core.md"), link(".claude/rules", "../.agents/rules"), file(".claude/rules/x.md")},
@@ -667,6 +668,33 @@ func TestSync_writesTheToolLinksAndRemovesOneALaterReleaseDrops(t *testing.T) {
 		t.Fatalf(".claude/rules outlived the release that dropped it: %v", err)
 	}
 	if got := f.read(".agents/rules/core.md"); got != "core v1\n" {
+		t.Fatalf("the link's removal touched its target: %q", got)
+	}
+}
+
+func TestSync_leavesAReleaseHoldingTheRetiredTemplatesLinkAndRemovesIt(t *testing.T) {
+	f := newFixture(t)
+	files := append(baseFiles("v1\n"),
+		spec{path: ".agents/templates/handoff.md", content: "handoff v1\n"},
+		spec{path: seed.RetiredTemplatesLink, mode: ModeSymlink, target: "../.agents/templates"})
+	f.release(1, files)
+
+	out := f.sync(Pin)
+	if !out.Switched || out.Active != 1 {
+		t.Fatalf("refused a release holding %s: %+v", seed.RetiredTemplatesLink, out)
+	}
+	if got, err := os.Readlink(filepath.Join(f.root, seed.RetiredTemplatesLink)); err != nil || got != "../.agents/templates" {
+		t.Fatalf("%s links to %q (%v)", seed.RetiredTemplatesLink, got, err)
+	}
+
+	f.release(2, files[:len(files)-1])
+	if out = f.sync(Pin); !out.Switched || out.Active != 2 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if _, err := os.Lstat(filepath.Join(f.root, seed.RetiredTemplatesLink)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("%s outlived the release that dropped it: %v", seed.RetiredTemplatesLink, err)
+	}
+	if got := f.read(".agents/templates/handoff.md"); got != "handoff v1\n" {
 		t.Fatalf("the link's removal touched its target: %q", got)
 	}
 }
@@ -781,7 +809,7 @@ func TestFileProblem_refusesPipelineFilesAndMcpConfig(t *testing.T) {
 	sha := strings.Repeat("a", 64)
 	for _, file := range []ManifestFile{
 		{Path: ".agents/pipelines/x.yaml", SHA256: sha, Mode: ModeFile},
-		{Path: ".claude/templates", Mode: ModeSymlink, Target: "../.agents/templates"},
+		{Path: seed.RetiredTemplatesLink, SHA256: sha, Mode: ModeFile},
 	} {
 		if problem := fileProblem(file); problem == "" {
 			t.Errorf("fileProblem(%s) = none, want it refused", file.Path)
@@ -789,6 +817,7 @@ func TestFileProblem_refusesPipelineFilesAndMcpConfig(t *testing.T) {
 	}
 	for _, link := range []ManifestFile{
 		{Path: ".claude/rules", Mode: ModeSymlink, Target: "../.agents/rules"},
+		{Path: seed.RetiredTemplatesLink, Mode: ModeSymlink, Target: "../.agents/templates"},
 	} {
 		if problem := fileProblem(link); problem != "" {
 			t.Errorf("fileProblem(%s) = %q, want none", link.Path, problem)
