@@ -4,7 +4,12 @@ import en from "@/locales/en.json";
 import nl from "@/locales/nl.json";
 import tr from "@/locales/tr.json";
 import { ASSET_ERROR_CODES, EVIDENCE_ERROR_CODES, RISK_ERROR_CODES } from "../schemas";
-import { assetErrorKey, evidenceErrorKey, riskErrorKey } from "./register-errors";
+import {
+  assetDeleteRiskKeys,
+  assetErrorKey,
+  evidenceErrorKey,
+  riskErrorKey,
+} from "./register-errors";
 
 describe("riskErrorKey", () => {
   test.each([
@@ -33,6 +38,34 @@ describe("asset and evidence error keys", () => {
 
   test("an asset that risks link to is refused in the app's words", () => {
     expect(assetErrorKey(new ApiError("refused", { code: "KAZ_STA_026" }))).toBe("hasRisks");
+  });
+});
+
+describe("assetDeleteRiskKeys", () => {
+  test("reads the keys of the risks that hold the asset", () => {
+    const error = new ApiError("refused", {
+      code: "KAZ_STA_026",
+      errorValues: { riskKeys: ["KRSK-03", "KRSK-11"] },
+    });
+    expect(assetDeleteRiskKeys(error)).toEqual(["KRSK-03", "KRSK-11"]);
+  });
+
+  test("drops values that are not keys and gives an empty list without them", () => {
+    const mixed = new ApiError("refused", { errorValues: { riskKeys: ["KRSK-03", 7, "", null] } });
+    expect(assetDeleteRiskKeys(mixed)).toEqual(["KRSK-03"]);
+    expect(
+      assetDeleteRiskKeys(new ApiError("refused", { errorValues: { riskKeys: "KRSK-03" } }))
+    ).toEqual([]);
+    expect(assetDeleteRiskKeys(new ApiError("refused", { code: "KAZ_STA_026" }))).toEqual([]);
+    expect(assetDeleteRiskKeys(new Error("boom"))).toEqual([]);
+  });
+
+  test("the refusal names the keys and offers retiring the asset in EN, TR and NL", () => {
+    for (const messages of [en, tr, nl]) {
+      expect(messages.compliance.assets.errors.hasRisks).toContain("{keys}");
+      expect(messages.compliance.assets.retire.length).toBeGreaterThan(0);
+    }
+    expect(en.compliance.assets.errors.hasRisks).toContain("Retire the asset instead");
   });
 });
 

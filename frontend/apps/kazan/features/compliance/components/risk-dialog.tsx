@@ -21,10 +21,12 @@ import {
   TextareaField,
   type SelectOption,
 } from "@oba/shared/features/form";
+import { Link } from "@oba/shared/libs/i18n/navigation";
 import { useVulnerabilities } from "@/features/vulnerabilities/hooks/use-vulnerabilities";
 import { useAllAssets } from "../hooks/use-assets";
 import { useCreateRisk, useUpdateRisk, type RiskLinks, type SavedRisk } from "../hooks/use-risks";
 import { useRequirements } from "../hooks/use-statement-of-applicability";
+import { controlKeyHref } from "../lib/compliance-routes";
 import { riskLevelFromScore } from "../lib/risk-register";
 import { riskFormDefaults, riskFormToRequest, sameIds } from "../lib/register-forms";
 import {
@@ -460,9 +462,19 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
           {target && target.controls.length > 0 && (
             <div className="flex flex-col gap-1">
               <span className="kazan-grid-label">{tRisks("fields.derivedControls")}</span>
-              <p className="text-muted-foreground text-xs">
-                {target.controls.map((control) => control.key).join(", ")}
-              </p>
+              <ul className="flex flex-wrap gap-x-3 gap-y-1">
+                {target.controls.map((control) => (
+                  <li key={control.id}>
+                    <Link
+                      href={controlKeyHref(control.key)}
+                      title={control.name}
+                      className="text-primary font-mono text-xs font-semibold underline-offset-2 hover:underline"
+                    >
+                      {control.key}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 

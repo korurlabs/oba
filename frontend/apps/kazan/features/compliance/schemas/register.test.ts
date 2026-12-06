@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   assetFormDefaults,
   assetFormToRequest,
+  assetRetireDefaults,
   evidenceFormDefaults,
   evidenceFormToRequest,
   riskFormDefaults,
@@ -13,6 +14,7 @@ import {
   createEvidenceFormSchema,
   createRiskFormSchema,
   riskRequestSchema,
+  type Asset,
   type RiskFormInput,
 } from ".";
 
@@ -131,6 +133,37 @@ describe("asset form", () => {
     expect(issuesOf(result)).toContain("retirementReason:assets.errors.retirementReasonRequired");
     const active = assetFormToRequest(schema.parse({ ...base, retirementReason: "left over" }));
     expect(active.retirementReason).toBeNull();
+  });
+
+  test("the retire defaults keep the asset and set it to retired with the reason left to add", () => {
+    const asset: Asset = {
+      id: "asset-1",
+      key: "KAST-07",
+      number: 7,
+      name: "Domain names",
+      category: "INFRASTRUCTURE",
+      ownerRole: "CTO",
+      location: "Cloudflare",
+      confidentiality: "LOW",
+      integrity: "HIGH",
+      availability: "HIGH",
+      criticality: "HIGH",
+      description: null,
+      status: "ACTIVE",
+      retirementReason: null,
+      risks: [],
+      controls: [],
+      updatedById: null,
+      updatedByFirstName: null,
+      updatedByLastName: null,
+      createdAt: "2026-11-25T08:30:00Z",
+      updatedAt: "2026-11-25T08:30:00Z",
+    };
+    const values = assetRetireDefaults(asset);
+    expect(values).toEqual({ ...assetFormDefaults(asset), status: "RETIRED" });
+    expect(issuesOf(schema.safeParse(values))).toContain(
+      "retirementReason:assets.errors.retirementReasonRequired"
+    );
   });
 
   test("requires a name and an owner role", () => {

@@ -18,9 +18,12 @@ export function riskDetailHref(riskId: string): string {
   return `${COMPLIANCE_ROUTES.risks}?selected=${encodeURIComponent(riskId)}`;
 }
 
-/** The vulnerability list narrowed to one vulnerability by its key. */
-export function vulnerabilitySearchHref(key: string): string {
-  return `/vulnerabilities?search=${encodeURIComponent(key)}`;
+/**
+ * The vulnerability list narrowed to one vulnerability by its exact key. It
+ * uses `key`, not the partial `search`, so KVE-1 does not also list KVE-10.
+ */
+export function vulnerabilityKeyHref(key: string): string {
+  return `/vulnerabilities?key=${encodeURIComponent(key)}`;
 }
 
 /**

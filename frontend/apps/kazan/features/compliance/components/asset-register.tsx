@@ -53,18 +53,33 @@ export function AssetRegister() {
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Asset | undefined>(undefined);
+  const [isRetiring, setIsRetiring] = useState(false);
   const [deleting, setDeleting] = useState<Asset | undefined>(undefined);
-  const deleteAsset = useDeleteAsset();
+  // Set when the server refused the delete because risks still hold the asset.
+  const [blockingRiskKeys, setBlockingRiskKeys] = useState<string[] | null>(null);
+  const deleteAsset = useDeleteAsset({ onRefusedForRisks: setBlockingRiskKeys });
 
   const handleAdd = useCallback(() => {
     setEditing(undefined);
+    setIsRetiring(false);
     setIsDialogOpen(true);
   }, []);
   const handleEdit = useCallback((asset: Asset) => {
     setEditing(asset);
+    setIsRetiring(false);
     setIsDialogOpen(true);
   }, []);
-  const handleDelete = useCallback((asset: Asset) => setDeleting(asset), []);
+  const handleDelete = useCallback((asset: Asset) => {
+    setBlockingRiskKeys(null);
+    setDeleting(asset);
+  }, []);
+  const handleRetire = (asset: Asset) => {
+    setDeleting(undefined);
+    setBlockingRiskKeys(null);
+    setEditing(asset);
+    setIsRetiring(true);
+    setIsDialogOpen(true);
+  };
   const columns = useAssetColumns({ canManage, onEdit: handleEdit, onDelete: handleDelete });
 
   const sorting = useMemo(
@@ -207,17 +222,30 @@ export function AssetRegister() {
 
       {canManage && (
         <>
-          <AssetDialog asset={editing} open={isDialogOpen} onOpenChange={setIsDialogOpen} />
+          <AssetDialog
+            asset={editing}
+            retire={isRetiring}
+            open={isDialogOpen}
+            onOpenChange={setIsDialogOpen}
+          />
           <RegisterDeleteDialog
             title={t("deleteTitle", { key: deleting?.key ?? "" })}
-            description={t("deleteConfirm", {
-              key: deleting?.key ?? "",
-              name: deleting?.name ?? "",
-            })}
+            description={
+              blockingRiskKeys
+                ? t("errors.hasRisks", { keys: blockingRiskKeys.join(", ") })
+                : t("deleteConfirm", { key: deleting?.key ?? "", name: deleting?.name ?? "" })
+            }
+            alternative={
+              blockingRiskKeys && deleting
+                ? { label: t("retire"), onSelect: () => handleRetire(deleting) }
+                : undefined
+            }
             open={!!deleting}
             isPending={deleteAsset.isPending}
             onOpenChange={(open) => {
-              if (!open) setDeleting(undefined);
+              if (open) return;
+              setDeleting(undefined);
+              setBlockingRiskKeys(null);
             }}
             onConfirm={() => {
               if (!deleting) return;

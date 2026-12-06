@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { createAsset, deleteAsset, listAssets, updateAsset } from "../api";
-import { assetErrorKey } from "../lib/register-errors";
+import { assetDeleteRiskKeys, assetErrorKey } from "../lib/register-errors";
 import { AssetSortBy, SortDirection, type AssetListParams, type AssetRequest } from "../schemas";
 import { ASSET_KEYS, RISK_KEYS } from "./query-keys";
 
@@ -41,6 +41,10 @@ function useAssetErrorToast() {
   const t = useTranslations("compliance.assets");
   return (error: Error, fallbackKey: "toast.saveError" | "toast.deleteError") => {
     const key = assetErrorKey(error);
+    if (key === "hasRisks") {
+      toast.error(t("errors.hasRisks", { keys: assetDeleteRiskKeys(error).join(", ") }));
+      return;
+    }
     toast.error(key ? t(`errors.${key}`) : error.message || t(fallbackKey));
   };
 }
@@ -76,10 +80,19 @@ export function useUpdateAsset() {
   });
 }
 
-export function useDeleteAsset() {
+interface DeleteAssetOptions {
+  /**
+   * Takes the refusal of an asset that risks still hold, with their keys,
+   * so the caller can offer to retire the asset in place of the toast.
+   */
+  onRefusedForRisks?: (riskKeys: string[]) => void;
+}
+
+export function useDeleteAsset(options?: DeleteAssetOptions) {
   const queryClient = useQueryClient();
   const t = useTranslations("compliance.assets");
   const showError = useAssetErrorToast();
+  const onRefusedForRisks = options?.onRefusedForRisks;
 
   return useMutation({
     mutationFn: (assetId: string) => deleteAsset(assetId),
@@ -87,6 +100,12 @@ export function useDeleteAsset() {
       toast.success(t("toast.deleted"));
       return invalidateAssetsAndRisks(queryClient);
     },
-    onError: (error: Error) => showError(error, "toast.deleteError"),
+    onError: (error: Error) => {
+      if (onRefusedForRisks && assetErrorKey(error) === "hasRisks") {
+        onRefusedForRisks(assetDeleteRiskKeys(error));
+        return;
+      }
+      showError(error, "toast.deleteError");
+    },
   });
 }

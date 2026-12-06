@@ -21,7 +21,7 @@ import {
 } from "@oba/shared/features/form";
 import { useCreateAsset, useUpdateAsset } from "../hooks/use-assets";
 import { assetCriticality } from "../lib/risk-register";
-import { assetFormDefaults, assetFormToRequest } from "../lib/register-forms";
+import { assetFormDefaults, assetFormToRequest, assetRetireDefaults } from "../lib/register-forms";
 import {
   ASSET_CATEGORIES,
   ASSET_DESCRIPTION_MAX_LENGTH,
@@ -42,8 +42,15 @@ import { CriticalityChip } from "./register-chips";
 interface AssetDialogProps {
   /** The asset to edit; absent when one is added. */
   asset?: Asset;
+  /** Opens the edit dialog with the asset set to retired, so only the reason is left. */
+  retire?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+}
+
+/** The form values the dialog opens with. */
+function openingValues(asset: Asset | undefined, retire: boolean): AssetFormInput {
+  return asset && retire ? assetRetireDefaults(asset) : assetFormDefaults(asset);
 }
 
 /** The criticality the three levels being chosen derive, as the list will show it. */
@@ -67,7 +74,7 @@ function CriticalityPreview() {
  * criticality is derived from confidentiality, integrity and availability and
  * previewed as they are chosen. A retired asset needs a reason.
  */
-export function AssetDialog({ asset, open, onOpenChange }: AssetDialogProps) {
+export function AssetDialog({ asset, retire = false, open, onOpenChange }: AssetDialogProps) {
   const t = useTranslations("compliance");
   const tAssets = useTranslations("compliance.assets");
   const tCommon = useTranslations("common");
@@ -93,7 +100,7 @@ export function AssetDialog({ asset, open, onOpenChange }: AssetDialogProps) {
 
   const form = useForm<AssetFormInput, unknown, AssetFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: assetFormDefaults(asset),
+    defaultValues: openingValues(asset, retire),
     mode: "onChange",
   });
   const status = useWatch({ control: form.control, name: "status" });
@@ -101,8 +108,8 @@ export function AssetDialog({ asset, open, onOpenChange }: AssetDialogProps) {
   // The dialog stays mounted between uses, so each opening starts from the
   // asset it was opened for.
   useEffect(() => {
-    if (open) form.reset(assetFormDefaults(asset));
-  }, [open, asset, form]);
+    if (open) form.reset(openingValues(asset, retire));
+  }, [open, asset, retire, form]);
 
   const onSubmit = (values: AssetFormValues) => {
     const data = assetFormToRequest(values);

@@ -6,6 +6,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Button } from "@/components/ui/button";
 import { RiskLevelChip } from "../components/register-chips";
+import { NO_VALUE } from "../lib/display";
 import type { Risk } from "../schemas";
 
 export interface RiskColumnsOptions {
@@ -15,8 +16,11 @@ export interface RiskColumnsOptions {
 }
 
 /**
- * Columns of the risk register; a sortable column's id is the server's
- * `sortBy` value, so the level column sorts by score.
+ * Columns of the risk register, in the order of the risk treatment record:
+ * key, title, category, assets, owner, likelihood, impact, score with level,
+ * treatment, residual level, status and approval. A sortable column's id is
+ * the server's `sortBy` value, so the level column sorts by score; category,
+ * assets, owner, residual level and approval have no server sort.
  */
 export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptions) {
   const t = useTranslations("compliance.risks");
@@ -44,6 +48,14 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
         ),
       },
       {
+        id: "category",
+        accessorKey: "category",
+        header: t("columns.category"),
+        size: 120,
+        enableSorting: false,
+        cell: ({ row }) => <span className="text-sm">{row.original.category ?? NO_VALUE}</span>,
+      },
+      {
         id: "assets",
         header: t("columns.assets"),
         size: 150,
@@ -55,6 +67,32 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
           >
             {row.original.assets.map((asset) => asset.key).join(", ")}
           </span>
+        ),
+      },
+      {
+        id: "ownerRole",
+        accessorKey: "ownerRole",
+        header: t("columns.owner"),
+        size: 110,
+        enableSorting: false,
+        cell: ({ row }) => <span className="text-sm">{row.original.ownerRole}</span>,
+      },
+      {
+        id: "likelihood",
+        accessorKey: "likelihood",
+        header: () => <abbr title={t("columns.likelihoodFull")}>{t("columns.likelihood")}</abbr>,
+        size: 56,
+        cell: ({ row }) => (
+          <span className="font-mono text-xs tabular-nums">{row.original.likelihood}</span>
+        ),
+      },
+      {
+        id: "impact",
+        accessorKey: "impact",
+        header: () => <abbr title={t("columns.impactFull")}>{t("columns.impact")}</abbr>,
+        size: 56,
+        cell: ({ row }) => (
+          <span className="font-mono text-xs tabular-nums">{row.original.impact}</span>
         ),
       },
       {
@@ -79,6 +117,19 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
         ),
       },
       {
+        id: "residualLevel",
+        accessorKey: "residualLevel",
+        header: t("columns.residual"),
+        size: 110,
+        enableSorting: false,
+        cell: ({ row }) =>
+          row.original.residualLevel ? (
+            <RiskLevelChip level={row.original.residualLevel} />
+          ) : (
+            <span className="text-muted-foreground text-sm">{NO_VALUE}</span>
+          ),
+      },
+      {
         id: "status",
         accessorKey: "status",
         header: t("columns.status"),
@@ -88,12 +139,14 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
         ),
       },
       {
-        id: "ownerRole",
-        accessorKey: "ownerRole",
-        header: t("columns.owner"),
+        id: "approval",
+        accessorKey: "approval",
+        header: t("columns.approval"),
         size: 110,
         enableSorting: false,
-        cell: ({ row }) => <span className="text-sm">{row.original.ownerRole}</span>,
+        cell: ({ row }) => (
+          <span className="kazan-grid-chip">{t(`approvals.${row.original.approval}`)}</span>
+        ),
       },
     ];
     if (canManage) {

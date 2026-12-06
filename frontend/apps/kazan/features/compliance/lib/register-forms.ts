@@ -64,6 +64,15 @@ export function assetFormDefaults(asset?: Asset): AssetFormInput {
   };
 }
 
+/**
+ * Form values of the edit dialog for `asset`, set to retired, for an asset
+ * whose delete was refused because risks still hold it. The reader only adds
+ * the reason.
+ */
+export function assetRetireDefaults(asset: Asset): AssetFormInput {
+  return { ...assetFormDefaults(asset), status: AssetStatus.RETIRED };
+}
+
 /** The request body; an active asset sends no retirement reason. */
 export function assetFormToRequest(values: AssetFormValues): AssetRequest {
   return {

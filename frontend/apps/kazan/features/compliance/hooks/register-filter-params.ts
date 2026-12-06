@@ -1,4 +1,11 @@
-import { createLoader, parseAsInteger, parseAsString, parseAsStringEnum } from "nuqs/server";
+import {
+  createLoader,
+  createParser,
+  parseAsInteger,
+  parseAsString,
+  parseAsStringEnum,
+} from "nuqs/server";
+import { z } from "zod";
 import type { Values } from "nuqs";
 import {
   ASSET_CATEGORIES,
@@ -7,6 +14,7 @@ import {
   EVIDENCE_SORT_BY,
   EVIDENCE_TYPES,
   RISK_SORT_BY,
+  RISK_APPROVALS,
   RISK_STATUSES,
   REGISTER_SEARCH_MAX_LENGTH,
   RISK_TREATMENTS,
@@ -18,6 +26,7 @@ import {
   type EvidenceListParams,
   type EvidenceSortBy,
   type EvidenceType,
+  type RiskApproval,
   type RiskListParams,
   type RiskSortBy,
   type RiskStatus,
@@ -33,6 +42,18 @@ import {
  * the item whose detail panel is open, so a link opens it too.
  */
 
+/*
+ * An item id from the URL. The server binds `assetId` as a UUID, so a stale or
+ * hand-edited value would fail the whole list; a value that is not one is
+ * dropped as if it were absent. `z.guid()` and not `z.uuid()`, since the
+ * server accepts ids without an RFC 9562 version.
+ */
+const idSchema = z.guid();
+const parseAsId = createParser({
+  parse: (value: string) => (idSchema.safeParse(value).success ? value : null),
+  serialize: (value: string) => value,
+});
+
 const sortDirection = (fallback: SortDirection) =>
   parseAsStringEnum<SortDirection>([...SortDirectionSchema.options]).withDefault(fallback);
 
@@ -42,7 +63,7 @@ export const assetFilterParams = {
   status: parseAsStringEnum<AssetStatus>([...ASSET_STATUSES]),
   sortBy: parseAsStringEnum<AssetSortBy>([...ASSET_SORT_BY]).withDefault("key"),
   sortDirection: sortDirection("asc"),
-  selected: parseAsString,
+  selected: parseAsId,
 };
 
 /** The highest score first, as the register is read: the risks that need action lead. */
@@ -50,12 +71,13 @@ export const riskFilterParams = {
   search: parseAsString,
   status: parseAsStringEnum<RiskStatus>([...RISK_STATUSES]),
   treatment: parseAsStringEnum<RiskTreatment>([...RISK_TREATMENTS]),
-  asset: parseAsString,
+  approval: parseAsStringEnum<RiskApproval>([...RISK_APPROVALS]),
+  asset: parseAsId,
   likelihood: parseAsInteger,
   impact: parseAsInteger,
   sortBy: parseAsStringEnum<RiskSortBy>([...RISK_SORT_BY]).withDefault("score"),
   sortDirection: sortDirection("desc"),
-  selected: parseAsString,
+  selected: parseAsId,
 };
 
 /** The latest collected first. */
@@ -100,6 +122,7 @@ export function toRiskListParams(filters: RiskFilterParams): RiskListParams {
   if (search) params.search = search;
   if (filters.status) params.status = filters.status;
   if (filters.treatment) params.treatment = filters.treatment;
+  if (filters.approval) params.approval = filters.approval;
   if (filters.asset) params.assetId = filters.asset;
   return params;
 }

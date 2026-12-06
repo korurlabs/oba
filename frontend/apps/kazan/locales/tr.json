@@ -1498,6 +1498,7 @@
       "search": "Anahtar veya başlık ara",
       "severity": "Önem derecesi",
       "status": "Durum",
+      "clearKey": "Yalnızca {key} değil, tüm zafiyetleri göster",
       "clear": "Filtreleri temizle"
     },
     "statuses": {
@@ -1902,6 +1903,7 @@
       "editTitle": "{key} düzenle",
       "deleteTitle": "{key} silinsin mi?",
       "deleteConfirm": "{key} {name} silinir. Numarası bir daha verilmez.",
+      "retire": "Kullanımdan kaldır",
       "dialogDescription": "Varlık, kuruluşun koruduğu bir şeydir. Kritikliği gizlilik, bütünlük ve erişilebilirlikten türetilir.",
       "ciaLabel": "Gizlilik {confidentiality}, bütünlük {integrity}, erişilebilirlik {availability}",
       "columns": {
@@ -1971,7 +1973,7 @@
         "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
         "notFound": "Bu varlık artık yok.",
         "retirementInconsistent": "Emekliye ayrılan bir varlığın gerekçesi olmalı; aktif bir varlığın gerekçesi olmaz.",
-        "hasRisks": "Bu varlığa bağlı riskler varken silinemez. Önce riskleri ayırın veya başka bir varlığa taşıyın."
+        "hasRisks": "Bu varlığa bağlı riskler varken silinemez: {keys}. Bunun yerine varlığı kullanımdan kaldırın."
       },
       "toast": {
         "created": "Varlık eklendi",
@@ -2007,11 +2009,19 @@
         "treatment": "İşleme",
         "status": "Durum",
         "owner": "Sahip",
+        "category": "Kategori",
+        "likelihood": "O",
+        "likelihoodFull": "Olasılık",
+        "impact": "E",
+        "impactFull": "Etki",
+        "residual": "Artık",
+        "approval": "Onay",
         "actions": "İşlemler"
       },
       "filter": {
         "search": "Risk ara",
         "statusAll": "Tüm durumlar",
+        "approvalAll": "Tüm onay durumları",
         "treatmentAll": "Tüm işleme seçenekleri",
         "assetAll": "Tüm varlıklar",
         "cell": "Olasılık {likelihood} × etki {impact}",

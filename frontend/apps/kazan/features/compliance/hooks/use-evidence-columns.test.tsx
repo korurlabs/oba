@@ -13,7 +13,7 @@ const TODAY = "2026-12-06";
 function makeEvidence(overrides: Partial<Evidence> = {}): Evidence {
   return {
     id: "e-1",
-    key: "KEV-07",
+    key: "KEVD-07",
     number: 7,
     title: "Restore test",
     description: null,

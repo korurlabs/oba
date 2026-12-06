@@ -15,6 +15,10 @@ import {
   toRiskListParams,
 } from "./register-filter-params";
 
+const ASSET_ID = "3f2b8c1e-6d4a-4f7b-9c2e-1a5d8e9f0b7c";
+// A seeded id without an RFC 9562 version, which the server accepts.
+const SEEDED_ID = "b0000000-0000-0000-0000-000000000001";
+
 describe("toAssetListParams", () => {
   test("an empty URL asks for every asset by key", () => {
     expect(toAssetListParams(loadAssetFilterParams(""))).toEqual({
@@ -47,7 +51,9 @@ describe("toAssetListParams", () => {
 
   test("the prefetch key and the hook key agree", () => {
     const fromServer = toAssetListParams(loadAssetFilterParams("?search=vault"));
-    const fromClient = toAssetListParams(loadAssetFilterParams("?search=vault&selected=a-1"));
+    const fromClient = toAssetListParams(
+      loadAssetFilterParams(`?search=vault&selected=${ASSET_ID}`)
+    );
     expect(ASSET_KEYS.list(fromServer)).toEqual(ASSET_KEYS.list(fromClient));
   });
 });
@@ -62,22 +68,55 @@ describe("toRiskListParams", () => {
 
   test("sends the asset filter as assetId and keeps the heat map cell in the browser", () => {
     const filters = loadRiskFilterParams(
-      "?asset=a-1&status=OPEN&treatment=REDUCTION&likelihood=3&impact=5"
+      `?asset=${ASSET_ID}&status=OPEN&treatment=REDUCTION&likelihood=3&impact=5`
     );
     expect(filters.likelihood).toBe(3);
     expect(filters.impact).toBe(5);
     expect(toRiskListParams(filters)).toEqual({
       status: "OPEN",
       treatment: "REDUCTION",
-      assetId: "a-1",
+      assetId: ASSET_ID,
       sortBy: "score",
       sortDirection: "desc",
     });
     expect(RISK_KEYS.list(toRiskListParams(filters))).toEqual(
       RISK_KEYS.list(
-        toRiskListParams(loadRiskFilterParams("?asset=a-1&status=OPEN&treatment=REDUCTION"))
+        toRiskListParams(loadRiskFilterParams(`?asset=${ASSET_ID}&status=OPEN&treatment=REDUCTION`))
       )
     );
+  });
+});
+
+describe("risk approval filter", () => {
+  test("sends a known approval and drops an unknown one", () => {
+    expect(toRiskListParams(loadRiskFilterParams("?approval=APPROVED")).approval).toBe("APPROVED");
+    expect(toRiskListParams(loadRiskFilterParams("?approval=DRAFT")).approval).toBe("DRAFT");
+    expect(toRiskListParams(loadRiskFilterParams("?approval=SIGNED"))).toEqual({
+      sortBy: "score",
+      sortDirection: "desc",
+    });
+  });
+});
+
+describe("item ids in the URL", () => {
+  test("a selected item and an asset filter that are UUIDs are kept", () => {
+    expect(loadAssetFilterParams(`?selected=${ASSET_ID}`).selected).toBe(ASSET_ID);
+    const filters = loadRiskFilterParams(`?asset=${SEEDED_ID}&selected=${ASSET_ID}`);
+    expect(filters.asset).toBe(SEEDED_ID);
+    expect(filters.selected).toBe(ASSET_ID);
+    expect(toRiskListParams(filters).assetId).toBe(SEEDED_ID);
+  });
+
+  test("a value that is not a UUID is dropped, so the list still loads", () => {
+    expect(loadAssetFilterParams("?selected=KAST-07").selected).toBeNull();
+    const filters = loadRiskFilterParams("?asset=foo&selected=KRSK-03&status=OPEN");
+    expect(filters.asset).toBeNull();
+    expect(filters.selected).toBeNull();
+    expect(toRiskListParams(filters)).toEqual({
+      status: "OPEN",
+      sortBy: "score",
+      sortDirection: "desc",
+    });
   });
 });
 
@@ -115,6 +154,6 @@ describe("toEvidenceListParams", () => {
       assetListParamsSchema.safeParse({ ...base, key: "K".repeat(REGISTER_KEY_MAX_LENGTH + 1) })
         .success
     ).toBe(false);
-    expect(assetListParamsSchema.safeParse({ ...base, key: "BM-03" }).success).toBe(true);
+    expect(assetListParamsSchema.safeParse({ ...base, key: "KAST-03" }).success).toBe(true);
   });
 });

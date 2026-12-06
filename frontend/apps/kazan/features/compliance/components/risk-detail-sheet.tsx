@@ -19,11 +19,7 @@ import type {
   VulnerabilitySeverity,
   VulnerabilityStatus,
 } from "@/features/vulnerabilities/schemas";
-import {
-  assetDetailHref,
-  controlKeyHref,
-  vulnerabilitySearchHref,
-} from "../lib/compliance-routes";
+import { assetDetailHref, controlKeyHref, vulnerabilityKeyHref } from "../lib/compliance-routes";
 import type { Risk } from "../schemas";
 import { DetailRow } from "./detail-row";
 import { ControlOutcomeChip } from "./control-outcome-chip";
@@ -236,7 +232,7 @@ export function RiskDetailSheet({
                   {risk.vulnerabilities.map((vulnerability) => (
                     <li key={vulnerability.id} className="flex items-center gap-3 py-2">
                       <Link
-                        href={vulnerabilitySearchHref(vulnerability.key)}
+                        href={vulnerabilityKeyHref(vulnerability.key)}
                         className="text-primary font-mono text-xs font-semibold underline-offset-2 hover:underline"
                       >
                         {vulnerability.key}

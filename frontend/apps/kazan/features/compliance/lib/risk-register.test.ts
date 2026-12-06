@@ -23,11 +23,11 @@ describe("riskLevelFromScore", () => {
 
 describe("assetCriticality", () => {
   test("is the median of the three levels", () => {
-    // BM-07 domain names: low, high, high → high.
+    // KAST-07 domain names: low, high, high → high.
     expect(assetCriticality("LOW", "HIGH", "HIGH")).toBe("HIGH");
-    // BM-15 monitoring: medium, high, medium → medium.
+    // KAST-15 monitoring: medium, high, medium → medium.
     expect(assetCriticality("MEDIUM", "HIGH", "MEDIUM")).toBe("MEDIUM");
-    // BM-23 Redis: only confidentiality is high → one step down.
+    // KAST-23 Redis: only confidentiality is high → one step down.
     expect(assetCriticality("HIGH", "MEDIUM", "LOW")).toBe("MEDIUM");
     expect(assetCriticality("LOW", "LOW", "HIGH")).toBe("LOW");
   });

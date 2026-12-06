@@ -36,3 +36,19 @@ export function riskErrorKey(error: unknown): RiskErrorKey | null {
 export function evidenceErrorKey(error: unknown): EvidenceErrorKey | null {
   return errorKeyOf(EVIDENCE_KEY_BY_CODE, error);
 }
+
+/**
+ * The keys of the risks that hold an asset, from the refusal of its delete.
+ * The server names them so the reader sees what to retire the asset for;
+ * anything that is not a list of strings gives an empty list.
+ */
+export function assetDeleteRiskKeys(error: unknown): string[] {
+  if (!isApiError(error)) return [];
+  const riskKeys = error.errorValues.riskKeys;
+  if (!Array.isArray(riskKeys)) return [];
+  const keys: string[] = [];
+  for (const key of riskKeys) {
+    if (typeof key === "string" && key !== "") keys.push(key);
+  }
+  return keys;
+}

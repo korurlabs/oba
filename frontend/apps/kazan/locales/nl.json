@@ -1498,6 +1498,7 @@
       "search": "Zoek op sleutel of titel",
       "severity": "Ernst",
       "status": "Status",
+      "clearKey": "Alle kwetsbaarheden tonen, niet alleen {key}",
       "clear": "Filters wissen"
     },
     "statuses": {
@@ -1902,6 +1903,7 @@
       "editTitle": "{key} bewerken",
       "deleteTitle": "{key} verwijderen?",
       "deleteConfirm": "{key} {name} wordt verwijderd. Het nummer wordt nooit opnieuw uitgegeven.",
+      "retire": "Uitfaseren",
       "dialogDescription": "Een asset is iets wat de organisatie beschermt. De kriticiteit volgt uit vertrouwelijkheid, integriteit en beschikbaarheid.",
       "ciaLabel": "Vertrouwelijkheid {confidentiality}, integriteit {integrity}, beschikbaarheid {availability}",
       "columns": {
@@ -1971,7 +1973,7 @@
         "invalid": "Sommige velden zijn niet geldig. Controleer ze en probeer het opnieuw.",
         "notFound": "Dit asset bestaat niet meer.",
         "retirementInconsistent": "Een buiten gebruik gesteld asset heeft een reden nodig; een actief asset heeft er geen.",
-        "hasRisks": "Dit asset kan niet worden verwijderd zolang er risico's aan gekoppeld zijn. Ontkoppel of verplaats de risico's eerst."
+        "hasRisks": "Dit asset kan niet worden verwijderd zolang er risico's aan gekoppeld zijn: {keys}. Faseer het asset in plaats daarvan uit."
       },
       "toast": {
         "created": "Asset toegevoegd",
@@ -2007,11 +2009,19 @@
         "treatment": "Behandeling",
         "status": "Status",
         "owner": "Eigenaar",
+        "category": "Categorie",
+        "likelihood": "K",
+        "likelihoodFull": "Kans",
+        "impact": "I",
+        "impactFull": "Impact",
+        "residual": "Rest",
+        "approval": "Goedkeuring",
         "actions": "Acties"
       },
       "filter": {
         "search": "Risico's zoeken",
         "statusAll": "Alle statussen",
+        "approvalAll": "Alle goedkeuringen",
         "treatmentAll": "Alle behandelingen",
         "assetAll": "Alle assets",
         "cell": "Kans {likelihood} × impact {impact}",

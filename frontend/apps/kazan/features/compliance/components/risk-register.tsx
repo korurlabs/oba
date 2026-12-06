@@ -21,8 +21,10 @@ import { toRiskListParams } from "../hooks/register-filter-params";
 import { COMPLIANCE_ROUTES } from "../lib/compliance-routes";
 import { filterRisksByCell } from "../lib/risk-register";
 import {
+  RISK_APPROVALS,
   RISK_STATUSES,
   RISK_TREATMENTS,
+  RiskApprovalSchema,
   RiskSortBySchema,
   RiskStatusSchema,
   RiskTreatmentSchema,
@@ -39,8 +41,8 @@ import { RiskHeatMap, RiskHeatMapSkeleton } from "./risk-heat-map";
  * The risk register: what can go wrong with the organization's assets, each
  * risk rated for likelihood and impact, with its treatment and status. The
  * heat map counts the listed risks per cell; a click on a cell narrows the
- * table to it in the browser. Search, status, treatment and asset filters
- * and the sort live in the URL and run on the server. A row opens the risk's
+ * table to it in the browser. Search, status, treatment, approval and asset
+ * filters and the sort live in the URL and run on the server. A row opens the risk's
  * panel with its derived controls and vulnerabilities. Members read;
  * organization admins add, edit and delete.
  */
@@ -64,7 +66,12 @@ export function RiskRegister() {
       : null;
   const hasCell = cell !== null;
   const isNarrowed = Boolean(
-    params.search || params.status || params.treatment || params.assetId || hasCell
+    params.search ||
+    params.status ||
+    params.treatment ||
+    params.approval ||
+    params.assetId ||
+    hasCell
   );
   const selectedRisk = risks.find((risk) => risk.id === filters.selected);
 
@@ -114,6 +121,11 @@ export function RiskRegister() {
     (): SelectOption[] => RISK_STATUSES.map((value) => ({ value, label: t(`statuses.${value}`) })),
     [t]
   );
+  const approvalOptions = useMemo(
+    (): SelectOption[] =>
+      RISK_APPROVALS.map((value) => ({ value, label: t(`approvals.${value}`) })),
+    [t]
+  );
   const treatmentOptions = useMemo(
     (): SelectOption[] =>
       RISK_TREATMENTS.map((value) => ({ value, label: t(`treatments.${value}`) })),
@@ -129,6 +141,7 @@ export function RiskRegister() {
       search: null,
       status: null,
       treatment: null,
+      approval: null,
       asset: null,
       likelihood: null,
       impact: null,
@@ -213,6 +226,18 @@ export function RiskRegister() {
             }}
             options={treatmentOptions}
             placeholder={t("filter.treatmentAll")}
+            clearable
+          />
+        </div>
+        <div className="w-full sm:w-44">
+          <SelectFieldStandalone
+            value={filters.approval ?? ""}
+            onValueChange={(value) => {
+              const parsed = RiskApprovalSchema.safeParse(value);
+              void setFilters({ approval: parsed.success ? parsed.data : null });
+            }}
+            options={approvalOptions}
+            placeholder={t("filter.approvalAll")}
             clearable
           />
         </div>

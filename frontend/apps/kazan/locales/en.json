@@ -1498,6 +1498,7 @@
       "search": "Search key or title",
       "severity": "Severity",
       "status": "Status",
+      "clearKey": "Show every vulnerability, not only {key}",
       "clear": "Clear filters"
     },
     "statuses": {
@@ -1902,6 +1903,7 @@
       "editTitle": "Edit {key}",
       "deleteTitle": "Delete {key}?",
       "deleteConfirm": "{key} {name} is deleted. Its number is never handed out again.",
+      "retire": "Retire asset",
       "dialogDescription": "An asset is something the organization protects. Its criticality follows from confidentiality, integrity and availability.",
       "ciaLabel": "Confidentiality {confidentiality}, integrity {integrity}, availability {availability}",
       "columns": {
@@ -1971,7 +1973,7 @@
         "invalid": "Some fields are not valid. Check them and try again.",
         "notFound": "This asset no longer exists.",
         "retirementInconsistent": "A retired asset needs a reason; an active asset has none.",
-        "hasRisks": "This asset can't be deleted while risks are linked to it. Unlink or move the risks first."
+        "hasRisks": "This asset can't be deleted while risks link to it: {keys}. Retire the asset instead."
       },
       "toast": {
         "created": "Asset added",
@@ -2007,11 +2009,19 @@
         "treatment": "Treatment",
         "status": "Status",
         "owner": "Owner",
+        "category": "Category",
+        "likelihood": "L",
+        "likelihoodFull": "Likelihood",
+        "impact": "I",
+        "impactFull": "Impact",
+        "residual": "Residual",
+        "approval": "Approval",
         "actions": "Actions"
       },
       "filter": {
         "search": "Search risks",
         "statusAll": "All statuses",
+        "approvalAll": "All approvals",
         "treatmentAll": "All treatments",
         "assetAll": "All assets",
         "cell": "Likelihood {likelihood} × impact {impact}",
