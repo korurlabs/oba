@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 // 2. Third-party
@@ -19,6 +20,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -89,14 +91,14 @@ class LessonDeliveryIT extends AbstractLessonIT {
     }
 
     /**
-     * Inserts organization-wide lessons titled "bulk 1" to "bulk n", created minutesApart minutes
-     * apart, so 0 gives them all one creation time.
+     * Inserts APPROVED organization-wide lessons titled "bulk 1" to "bulk n", created minutesApart
+     * minutes apart, so 0 gives them all one creation time.
      */
     private void insertBulk(Fixture fixture, int lessons, int minutesApart) {
         jdbcTemplate.update("""
-                INSERT INTO kaya.lessons (title, body, organization_id, user_id, created_at, updated_at)
-                SELECT 'bulk ' || n, 'body', ?, ?, TIMESTAMPTZ '2026-09-01' + n * ?::int * INTERVAL '1 minute',
-                       TIMESTAMPTZ '2026-09-01'
+                INSERT INTO kaya.lessons (title, body, organization_id, user_id, status, created_at, updated_at)
+                SELECT 'bulk ' || n, 'body', ?, ?, 'APPROVED'::lesson_lesson_status_enum,
+                       TIMESTAMPTZ '2026-09-01' + n * ?::int * INTERVAL '1 minute', TIMESTAMPTZ '2026-09-01'
                 FROM generate_series(1, ?::int) AS n
                 """, fixture.tenant().organization().getId(), fixture.ada().user().getId(), minutesApart, lessons);
     }
@@ -113,6 +115,16 @@ class LessonDeliveryIT extends AbstractLessonIT {
 
     private static List<String> idsOf(MvcResult result) throws Exception {
         return JsonPath.read(result.getResponse().getContentAsString(), "$.data[*].id");
+    }
+
+    /** POST /delivery/lessons/{lessonId}/evidence with the given token: a recurrence seen in a review. */
+    private ResultActions recur(String token, String lessonId, String url) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("source", "PR_REVIEW");
+        body.put("url", url);
+        body.put("excerpt", "Run the migration before you change the entity.");
+        return machine(token, post(DELIVERY + "/" + lessonId + "/evidence").contentType(MediaType.APPLICATION_JSON)
+                .content(json(body)));
     }
 
     @Nested
@@ -203,12 +215,16 @@ class LessonDeliveryIT extends AbstractLessonIT {
             badSession.put("claudeSessionId", "not a session id");
             Map<String, Object> noRemote = checkoutLesson(fixture.remote(), "Title", false);
             noRemote.remove(REMOTE_URL);
+            Map<String, Object> partEvidence = checkoutLesson(fixture.remote(), "Title", false);
+            partEvidence.put("source", "PR_REVIEW");
 
             addFromCheckout(fixture.adaMachine().token(), longTitle)
                     .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath(ERROR_CODE).value("GEN_VAL_001"));
             addFromCheckout(fixture.adaMachine().token(), badSession)
                     .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath(ERROR_CODE).value("GEN_VAL_001"));
             addFromCheckout(fixture.adaMachine().token(), noRemote)
+                    .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath(ERROR_CODE).value("GEN_VAL_001"));
+            addFromCheckout(fixture.adaMachine().token(), partEvidence)
                     .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath(ERROR_CODE).value("GEN_VAL_001"));
         }
 
@@ -255,7 +271,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
         @Test
         void getLessons_matchingIfNoneMatch_returns304WithoutBody() throws Exception {
             Fixture fixture = newFixture();
-            createLesson(fixture, fixture.ada().jwt(), "One", fixture.repositoryId());
+            createLesson(fixture, fixture.adminJwt(), "One", fixture.repositoryId());
             String etag = unpagedEtagOf(fixture, fixture.adaMachine().token());
 
             machine(fixture.adaMachine().token(), get(DELIVERY).param(REMOTE_URL, fixture.remote())
@@ -272,7 +288,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
         void getLessons_ifNoneMatchOfTheEarlierEtagForm_returnsTheLessonsAndTheNewForm() throws Exception {
             Fixture fixture = newFixture();
             insertBulk(fixture, 3, 1);
-            createLesson(fixture, fixture.ada().jwt(), "scoped", fixture.repositoryId());
+            createLesson(fixture, fixture.adminJwt(), "scoped", fixture.repositoryId());
             String earlier = earlierFormEtagOf(fixture);
             String token = fixture.adaMachine().token();
 
@@ -299,12 +315,12 @@ class LessonDeliveryIT extends AbstractLessonIT {
             String token = fixture.adaMachine().token();
             String initial = unpagedEtagOf(fixture, token);
 
-            String id = createLesson(fixture, fixture.ada().jwt(), "One", fixture.repositoryId());
+            String id = createLesson(fixture, fixture.adminJwt(), "One", fixture.repositoryId());
             String afterAdd = unpagedEtagOf(fixture, token);
-            mockMvc.perform(in(fixture.tenant(), put("/kaya/lessons/" + id), fixture.ada().jwt(),
+            mockMvc.perform(in(fixture.tenant(), put("/kaya/lessons/" + id), fixture.adminJwt(),
                     lessonBody("One edited", "Body.", fixture.repositoryId()))).andExpect(status().isOk());
             String afterEdit = unpagedEtagOf(fixture, token);
-            mockMvc.perform(in(fixture.tenant(), delete("/kaya/lessons/" + id), fixture.ada().jwt(), null))
+            mockMvc.perform(in(fixture.tenant(), delete("/kaya/lessons/" + id), fixture.adminJwt(), null))
                     .andExpect(status().isOk());
             String afterDelete = unpagedEtagOf(fixture, token);
 
@@ -320,7 +336,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
             String elsewhere = secondRepository(fixture, remote());
             String before = unpagedEtagOf(fixture, fixture.adaMachine().token());
 
-            createLesson(fixture, fixture.ada().jwt(), "Elsewhere", elsewhere);
+            createLesson(fixture, fixture.adminJwt(), "Elsewhere", elsewhere);
 
             assertEquals(before, unpagedEtagOf(fixture, fixture.adaMachine().token()));
         }
@@ -414,10 +430,108 @@ class LessonDeliveryIT extends AbstractLessonIT {
         void getLessons_lessonsOfAnotherOrganization_areNotDelivered() throws Exception {
             Fixture fixture = newFixture();
             Fixture other = newFixture();
-            createLesson(other, other.ada().jwt(), "Theirs", null);
+            createLesson(other, other.adminJwt(), "Theirs", null);
 
             machine(fixture.adaMachine().token(), get(DELIVERY).param(REMOTE_URL, fixture.remote()))
                     .andExpect(jsonPath("$.data.length()").value(0));
+        }
+    }
+
+    @Nested
+    class Review {
+
+        private static final String GITHUB_URL = "https://github.com/korurlabs/oba/pull/1#discussion_r1";
+
+        @Test
+        void getLessons_proposedLesson_isNotListedCountedInTheEtagSearchedOrShown() throws Exception {
+            Fixture fixture = newFixture();
+            String token = fixture.adaMachine().token();
+            String before = unpagedEtagOf(fixture, token);
+
+            String id = proposeFromCheckout(token, fixture, "Flyway proposal");
+
+            assertEquals(1L, count("SELECT count(*) FROM kaya.lessons WHERE id = ?::uuid AND status = 'PROPOSED'", id));
+            machine(token, get(DELIVERY).param(REMOTE_URL, fixture.remote()))
+                    .andExpect(jsonPath("$.data.length()").value(0))
+                    .andExpect(jsonPath("$.pagination.totalElements").value(0));
+            assertEquals(before, unpagedEtagOf(fixture, token));
+            machine(token, get(DELIVERY).param(REMOTE_URL, fixture.remote()).param("search", "flyway"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.length()").value(0));
+            machine(token, get(DELIVERY + "/" + id))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath(ERROR_CODE).value("KAY_NF_001"));
+        }
+
+        @Test
+        void getLessons_approveThenRetire_eachChangeTheEtagAndWhatIsDelivered() throws Exception {
+            Fixture fixture = newFixture();
+            String token = fixture.adaMachine().token();
+            String id = proposeFromCheckout(token, fixture, "Flyway first");
+            String proposed = unpagedEtagOf(fixture, token);
+
+            decide(fixture, fixture.ownerJwt(), id, "APPROVE", null).andExpect(status().isOk());
+            String approved = unpagedEtagOf(fixture, token);
+            machine(token, get(DELIVERY).param(REMOTE_URL, fixture.remote()))
+                    .andExpect(jsonPath("$.data.length()").value(1))
+                    .andExpect(jsonPath("$.data[0].id").value(id));
+            machine(token, get(DELIVERY + "/" + id)).andExpect(status().isOk());
+
+            decide(fixture, fixture.ownerJwt(), id, "RETIRE", "The pipeline migrates first now").andExpect(status().isOk());
+            String retired = unpagedEtagOf(fixture, token);
+            machine(token, get(DELIVERY).param(REMOTE_URL, fixture.remote()))
+                    .andExpect(jsonPath("$.data.length()").value(0));
+            machine(token, get(DELIVERY + "/" + id)).andExpect(status().isNotFound());
+
+            assertNotEquals(proposed, approved);
+            assertNotEquals(approved, retired);
+            assertEquals(proposed, retired);
+        }
+
+        @Test
+        void addEvidence_toAnApprovedLesson_storesARecurrenceCountedUntilTheNextApproval() throws Exception {
+            Fixture fixture = newFixture();
+            String token = fixture.adaMachine().token();
+            Map<String, Object> proposal = checkoutLesson(fixture.remote(), "Flyway first", false);
+            proposal.put("source", "CI_FAILURE");
+            proposal.put("url", GITHUB_URL);
+            proposal.put("excerpt", "The context failed schema validation.");
+            String id = read(addFromCheckout(token, proposal).andExpect(status().isCreated()).andReturn(), "$.data.id");
+            jdbcTemplate.update("UPDATE kaya.repositories SET ticket_url_template = ? WHERE id = ?::uuid",
+                    "https://tickets.example.test/browse/{key}", fixture.repositoryId());
+
+            recur(token, id, GITHUB_URL)
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath(ERROR_CODE).value("KAY_NF_001"));
+            decide(fixture, fixture.ownerJwt(), id, "APPROVE", null).andExpect(status().isOk());
+            String first = read(recur(token, id, GITHUB_URL).andExpect(status().isCreated()).andReturn(), "$.data.id");
+            recur(fixture.boMachine().token(), id, "https://tickets.example.test/browse/KAY-1")
+                    .andExpect(status().isCreated());
+            recur(token, id, "https://elsewhere.example.test/pull/1")
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath(ERROR_CODE).value("KAY_VAL_018"));
+            recur(token, id, "http://github.com/korurlabs/oba/pull/1")
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath(ERROR_CODE).value("KAY_VAL_018"));
+            Fixture other = newFixture();
+            recur(other.adaMachine().token(), id, GITHUB_URL).andExpect(status().isNotFound());
+
+            assertEquals(1L, count("SELECT count(*) FROM kaya.lesson_evidence WHERE id = ?::uuid AND lesson_id = ?::uuid "
+                    + "AND kind = 'RECURRENCE' AND user_id = ?", first, id, fixture.ada().user().getId()));
+            assertEquals(3L, count("SELECT count(*) FROM kaya.lesson_evidence WHERE lesson_id = ?::uuid", id));
+            mockMvc.perform(in(fixture.tenant(), get("/kaya/lessons/" + id), fixture.ada().jwt(), null))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.recurrences").value(2))
+                    .andExpect(jsonPath("$.data.evidence.length()").value(3))
+                    .andExpect(jsonPath("$.data.evidence[2].kind").value("PROPOSAL"))
+                    .andExpect(jsonPath("$.data.evidence[2].source").value("CI_FAILURE"));
+            machine(token, get(DELIVERY + "/" + id))
+                    .andExpect(jsonPath("$.data.evidence.length()").value(0));
+
+            // Approving it again restarts the count, which only counts evidence after the decision.
+            decide(fixture, fixture.ownerJwt(), id, "APPROVE", null)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.recurrences").value(0));
         }
     }
 
@@ -489,7 +603,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
             insertBulk(fixture, 150, 1);
             String etag = okPage(fixture, pageOf(fixture, 1, null)).getResponse().getHeader(HttpHeaders.ETAG);
 
-            createLesson(fixture, fixture.ada().jwt(), "Added between pages", null);
+            createLesson(fixture, fixture.adminJwt(), "Added between pages", null);
 
             machine(token, pageOf(fixture, 2, etag))
                     .andExpect(status().isConflict())
@@ -513,10 +627,10 @@ class LessonDeliveryIT extends AbstractLessonIT {
             Fixture fixture = newFixture();
             String token = fixture.adaMachine().token();
             insertBulk(fixture, 150, 1);
-            String doomed = createLesson(fixture, fixture.ada().jwt(), "Deleted between pages", fixture.repositoryId());
+            String doomed = createLesson(fixture, fixture.adminJwt(), "Deleted between pages", fixture.repositoryId());
             String etag = okPage(fixture, pageOf(fixture, 1, null)).getResponse().getHeader(HttpHeaders.ETAG);
 
-            mockMvc.perform(in(fixture.tenant(), delete("/kaya/lessons/" + doomed), fixture.ada().jwt(), null))
+            mockMvc.perform(in(fixture.tenant(), delete("/kaya/lessons/" + doomed), fixture.adminJwt(), null))
                     .andExpect(status().isOk());
 
             machine(token, pageOf(fixture, 2, etag))
@@ -561,7 +675,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.errorValues.etag").exists());
 
-            createLesson(fixture, fixture.ada().jwt(), "Added between pages", null);
+            createLesson(fixture, fixture.adminJwt(), "Added between pages", null);
 
             machine(token, pageOf(fixture, 2, weak).param(AMOUNT, "2"))
                     .andExpect(status().isConflict())
@@ -903,7 +1017,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
         @Test
         void getLesson_exists_returnsDetailWithCanEditOfTheTokensUser() throws Exception {
             Fixture fixture = newFixture();
-            String id = createLesson(fixture, fixture.ada().jwt(), "Detail", null);
+            String id = createApprovedLesson(fixture, fixture.ada().jwt(), "Detail", null);
 
             machine(fixture.adaMachine().token(), get(DELIVERY + "/" + id))
                     .andExpect(status().isOk())
@@ -917,7 +1031,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
         void getLesson_ofAnotherOrganizationOrUnknown_returns404() throws Exception {
             Fixture fixture = newFixture();
             Fixture other = newFixture();
-            String foreign = createLesson(other, other.ada().jwt(), "Theirs", null);
+            String foreign = createLesson(other, other.adminJwt(), "Theirs", null);
 
             machine(fixture.adaMachine().token(), get(DELIVERY + "/" + foreign))
                     .andExpect(status().isNotFound()).andExpect(jsonPath(ERROR_CODE).value("KAY_NF_001"));
@@ -964,7 +1078,7 @@ class LessonDeliveryIT extends AbstractLessonIT {
         void deleteLesson_ofAnotherOrganization_returns404() throws Exception {
             Fixture fixture = newFixture();
             Fixture other = newFixture();
-            String foreign = createLesson(other, other.ada().jwt(), "Theirs", null);
+            String foreign = createLesson(other, other.adminJwt(), "Theirs", null);
 
             machine(fixture.adaMachine().token(), delete(DELIVERY + "/" + foreign))
                     .andExpect(status().isNotFound());
