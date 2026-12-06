@@ -8,7 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -21,13 +20,14 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskUpdateReque
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceLinkReplacement;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
-import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
@@ -70,8 +70,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
     // Checks that the risk exists and that its approval and acceptance are consistent.
     private final ComplianceRiskValidator riskValidator;
 
-    // Checks that every asset ID names an asset of the organization.
-    private final ComplianceAssetValidator assetValidator;
+    // Resolves the asset IDs of a create and links them to the new risk.
+    private final ComplianceRiskMapperHelper riskMapperHelper;
 
     // Builds the answer of a write in the same shape as a register row.
     private final ComplianceRiskQueryService riskQueryService;
@@ -89,9 +89,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Creates a risk of the organization on its assets, with the next key of its risk counter.
      *
      * Step 1 - Validate the assessment and the assets:
-     * The request is mapped to a new risk, whose approval and acceptance are checked,
-     * and every asset ID must name an asset of the organization. All of this happens
-     * before any number is taken, so a refused request never uses up a number.
+     * The request is mapped to a new risk, whose approval and acceptance are checked.
+     * One {@link ComplianceRiskMapperHelper#replaceAssets} call links the requested
+     * assets, and every asset ID must name an asset of the organization. All of this
+     * happens before any number is taken, so a refused request never uses up a number.
      *
      * Step 2 - Take the next number and build the key:
      * The number comes from the organization's risk counter, whose upsert holds the
@@ -100,7 +101,7 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Locale.ROOT, so its digits stay ASCII whatever the server's locale.
      *
      * Step 3 - Store the risk:
-     * Organization, number, key, assets, creator and last editor are set before the
+     * Organization, number, key, creator and last editor are set before the
      * first flush, so the row is never written without them. The database generates
      * the score and Hibernate reads it back.
      *
@@ -123,7 +124,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         // 1. Validate the assessment and the assets
         ComplianceRisk risk = riskMapper.toEntity(request);
         validateAssessment(risk);
-        List<ComplianceAsset> assets = assetValidator.ensureAssetsExist(organizationId, request.assetIds());
+        ComplianceLinkReplacement<ComplianceAsset> assets = riskMapperHelper.replaceAssets(organizationId, risk,
+                request.assetIds());
 
         // 2. Take the next number and build the key
         int number = settingService.nextRiskNumber(organizationId);
@@ -136,14 +138,13 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
         risk.setOrganizationId(organizationId);
         risk.setNumber(number);
         risk.setKey(key);
-        risk.getAssets().addAll(assets);
         risk.setCreatedBy(user);
         risk.setUpdatedBy(user);
         risk = riskRepository.saveAndFlush(risk);
 
         // 4. Log the create and return the risk
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_CREATED, risk.getId(), organizationId, key,
-                risk.getScore(), assets.size());
+                risk.getScore(), assets.linked().size());
 
         return riskQueryService.toResponse(organizationId, risk);
     }
@@ -156,7 +157,10 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * Bigger picture:
      * The approval and acceptance are checked on the resulting fields, so an approved
      * risk always names its date and approvers and an accepted one its justification.
-     * The database recomputes the score, so the answer carries the new level.
+     * The database recomputes the score, so the answer carries the new level. The
+     * version the client read must be the stored one, checked by
+     * {@link ComplianceRiskValidator#ensureVersion}, so an edit from an older screen is
+     * refused with 409 instead of overwriting a newer change.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -167,6 +171,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
      * @param riskId         the risk
      * @param request        the new risk fields and the version they are based on
      * @return the updated risk
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the risk changed since
+     *         the client read it
      */
     @Override
     @Transactional
@@ -174,6 +180,8 @@ public class ComplianceRiskServiceImpl implements ComplianceRiskService {
                                              ComplianceRiskUpdateRequest request) {
         // Load the risk of this organization; a risk of another organization or a deleted one answers 404.
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
+        // Refuse the edit when someone saved the risk or its links after this client read it, so no change is lost.
+        riskValidator.ensureVersion(organizationId, risk, request.version());
 
         // Copy the new fields and check approval and acceptance on the result, so a refused request changes nothing.
         // The asset, requirement and vulnerability links stay as they are: they change only through the link PUTs,

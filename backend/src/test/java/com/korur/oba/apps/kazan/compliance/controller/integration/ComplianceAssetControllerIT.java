@@ -153,11 +153,11 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
     void updateAsset_noStatus_keepsTheStatusAndKey() throws Exception {
         Tenant tenant = newTenant();
         String id = createAsset(tenant, "AKS");
-        mockMvc.perform(in(tenant, put(ASSETS + "/" + id), jwtOf(tenant.admin().getUser()),
-                withVersion(assetBody("AKS", "RETIRED", "Replaced"), 0))).andExpect(status().isOk());
+        long retired = versionIn(mockMvc.perform(in(tenant, put(ASSETS + "/" + id), jwtOf(tenant.admin().getUser()),
+                withVersion(assetBody("AKS", "RETIRED", "Replaced"), 0))));
 
         mockMvc.perform(in(tenant, put(ASSETS + "/" + id), jwtOf(tenant.admin().getUser()),
-                        withVersion(assetBody("AKS cluster", null, "Replaced by AKS 2"), 0)))
+                        withVersion(assetBody("AKS cluster", null, "Replaced by AKS 2"), retired)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.key").value("KAST-01"))
                 .andExpect(jsonPath("$.data.name").value("AKS cluster"))
@@ -223,7 +223,7 @@ class ComplianceAssetControllerIT extends AbstractComplianceRegisterIT {
                 "{\"assetIds\":" + idArray(asset) + ",\"version\":0}")).andExpect(status().isOk());
 
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/assets"), jwtOf(tenant.admin().getUser()),
-                "{\"assetIds\":[],\"version\":0}")).andExpect(status().isOk())
+                "{\"assetIds\":[],\"version\":" + controlVersion(control) + "}")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
 
         assertThat(count("SELECT count(*) FROM kazan.compliance_control_assets WHERE control_id = ?::uuid",

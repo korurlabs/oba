@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -102,6 +104,44 @@ public class ComplianceRiskValidator {
                     Map.of(ComplianceRiskConstant.FIELD_RISK_ID, riskId));
         }
         return risk.get();
+    }
+
+    /**
+     * Purpose:
+     * Ensures a client write of a risk is based on the version stored now.
+     *
+     * Bigger picture:
+     * Two admins can open the same risk and save one after the other. Every client
+     * write sends the version it read, from {@link ComplianceRisk#getVersion()}; when the stored
+     * version differs, someone changed the risk since, and the write is refused with
+     * 409 instead of overwriting that change unseen. A change of its asset, requirement or
+     * vulnerability links bumps the version too, so a stale link replace is refused the
+     * same way. The error values carry the
+     * stored version, so the client can tell the user to reload. Imports and other
+     * server-side writes do not call this check, since they read the risk in the same
+     * transaction they write it in.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId organization of the request, for the log
+     * @param risk the loaded risk
+     * @param version the version the client sent; a body without it is refused with 422 before this check
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_RISK_VERSION_OUTDATED} if
+     *         the version differs from the stored one
+     */
+    public void ensureVersion(UUID organizationId, ComplianceRisk risk, long version) {
+        // Goal: no admin silently overwrites another admin's edit of the same risk.
+        // A different number means someone saved the risk after this client read it, so we refuse with 409.
+        if (version != risk.getVersion()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceRiskExceptionLogConstant.VERSION_OUTDATED,
+                    risk.getId(), organizationId, version, risk.getVersion());
+            Map<String, Object> errorValues = new HashMap<>();
+            errorValues.put(ComplianceRiskConstant.FIELD_RISK_ID, risk.getId().toString());
+            errorValues.put(ComplianceRiskConstant.FIELD_VERSION, risk.getVersion());
+            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED, errorValues);
+        }
     }
 
     /**

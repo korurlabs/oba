@@ -274,7 +274,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
         BackupRunIds run = insertRun(tenant);
 
         mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()),
-                        evidenceBody("BACKUP_RUN", "backupRunId", run.runId())))
+                        withVersion(evidenceBody("BACKUP_RUN", "backupRunId", run.runId()), 0)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.key").value("KEVD-01"))
                 .andExpect(jsonPath("$.data.type").value("BACKUP_RUN"))
@@ -303,11 +303,11 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
         createFileEvidence(tenant);
         String first = createControl(tenant, "Backups");
         String second = createControl(tenant, "Logging");
-        mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence + "/controls"), jwtOf(tenant.admin().getUser()),
-                "{\"controlIds\":" + idArray(first) + "}")).andExpect(status().isOk());
+        long linked = versionIn(mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence + "/controls"),
+                jwtOf(tenant.admin().getUser()), "{\"controlIds\":" + idArray(first) + ",\"version\":0}")));
 
         mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence + "/controls"), jwtOf(tenant.admin().getUser()),
-                        "{\"controlIds\":" + idArray(second) + "}"))
+                        "{\"controlIds\":" + idArray(second) + ",\"version\":" + linked + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.controls.length()").value(1))
                 .andExpect(jsonPath("$.data.controls[0].id").value(second));
@@ -338,7 +338,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
         String evidence = createFileEvidence(tenant);
         String control = createControl(tenant, "Backups");
         mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence + "/controls"), jwtOf(tenant.admin().getUser()),
-                "{\"controlIds\":" + idArray(control) + "}")).andExpect(status().isOk());
+                "{\"controlIds\":" + idArray(control) + ",\"version\":0}")).andExpect(status().isOk());
         upload(tenant, evidence);
         assertThat(attachmentCount(evidence)).isEqualTo(1);
 
@@ -357,7 +357,7 @@ class ComplianceEvidenceControllerIT extends AbstractComplianceRegisterIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
         mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence), jwtOf(tenant.admin().getUser()),
-                        evidenceBody("FILE", null, null)))
+                        withVersion(evidenceBody("FILE", null, null), 0)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.error.code").value("KAZ_NOT_028"));
     }

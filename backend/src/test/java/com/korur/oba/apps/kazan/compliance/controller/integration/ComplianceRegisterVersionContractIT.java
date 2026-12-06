@@ -46,6 +46,12 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
     // Base path of the risk register endpoints.
     private static final String RISKS = "/kazan/compliance/risks";
 
+    // Base path of the evidence register endpoints.
+    private static final String EVIDENCE = "/kazan/compliance/evidence";
+
+    // Base path of the control endpoints.
+    private static final String CONTROLS = "/kazan/compliance/controls";
+
     /**
      * Purpose:
      * Builds a valid asset edit body, with or without the version field.
@@ -165,6 +171,63 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
                 .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
         mockMvc.perform(in(tenant, put(risk + "/vulnerabilities"), jwtOf(admin), "{\"vulnerabilityIds\":[]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+    }
+
+    /**
+     * Purpose:
+     * Checks that an evidence edit without a version, or with a null one, is refused with 422 naming the field.
+     *
+     * Bigger picture:
+     * An edit that does not say which version it is based on could re-point the item at another proof unseen.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param versionField the version field to send, empty for none
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"", ",\"version\":null"})
+    void updateEvidence_withoutVersion_answers422NamingTheVersion(String versionField) throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, put(EVIDENCE + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
+                        "{\"title\":\"Audit logs\",\"type\":\"FILE\",\"collectedAt\":\"2026-12-01\"" + versionField + "}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+    }
+
+    /**
+     * Purpose:
+     * Checks that the evidence control replace and the control asset replace without a version are refused with
+     * 422 naming the field.
+     *
+     * Bigger picture:
+     * Both items own their join rows, so a link change is a write of the item and is checked like an edit.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @Test
+    void evidenceControlAndControlAssetReplacements_withoutVersion_answer422NamingTheVersion() throws Exception {
+        Tenant tenant = newTenant();
+        User admin = tenant.admin().getUser();
+
+        mockMvc.perform(in(tenant, put(EVIDENCE + "/" + UUID.randomUUID() + "/controls"), jwtOf(admin),
+                        "{\"controlIds\":[]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+        mockMvc.perform(in(tenant, put(CONTROLS + "/" + UUID.randomUUID() + "/assets"), jwtOf(admin),
+                        "{\"assetIds\":[]}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
                 .andExpect(jsonPath("$.error.errorValues.version").value(ExceptionConstant.MSG_REQUIRED_VALUE));

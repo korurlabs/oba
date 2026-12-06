@@ -33,7 +33,8 @@ import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceEvidenc
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceEvidenceControllerResponseConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceControlsRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService;
@@ -164,7 +165,7 @@ public class ComplianceEvidenceController {
     public ResponseEntity<CustomResponse<ComplianceEvidenceResponse>> createEvidence(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @RequestBody @Valid ComplianceEvidenceRequest request) {
+            @RequestBody @Valid ComplianceEvidenceCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_CREATE_REQUEST);
 
@@ -181,7 +182,8 @@ public class ComplianceEvidenceController {
      * Replaces the fields of evidence.
      *
      * Bigger picture:
-     * Number, key and collector never change, so audit records that cite the item stay valid.
+     * Number, key and collector never change, so audit records that cite the item stay valid. An edit based
+     * on another version than the stored one is refused with 409 and the stored version.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -190,7 +192,7 @@ public class ComplianceEvidenceController {
      * @param user the admin who makes the change
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param evidenceId the evidence to change
-     * @param request the fields of the evidence
+     * @param request the fields of the evidence and the version they are based on
      * @return the updated evidence, wrapped in the standard response
      */
     @PutMapping("/{evidenceId}")
@@ -205,6 +207,8 @@ public class ComplianceEvidenceController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Evidence not found or of another organization "
                     + "(KAZ_NOT_028)"),
+            @ApiResponse(responseCode = "409", description = "The evidence changed since the client read it "
+                    + "(KAZ_STA_034, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), KAZ_VAL_074 or "
                     + "KAZ_VAL_075 as on create"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -213,7 +217,7 @@ public class ComplianceEvidenceController {
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID evidenceId,
-            @RequestBody @Valid ComplianceEvidenceRequest request) {
+            @RequestBody @Valid ComplianceEvidenceUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_UPDATE_REQUEST);
 
@@ -279,7 +283,9 @@ public class ComplianceEvidenceController {
      * Replaces the controls evidence proves.
      *
      * Bigger picture:
-     * One item may prove several controls; the whole list is replaced, so the client sends what it shows.
+     * One item may prove several controls; the whole list is replaced, so the client sends what it shows. A
+     * link change bumps the evidence's version, so a replace based on another version is refused with 409 and
+     * the stored version.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -288,7 +294,7 @@ public class ComplianceEvidenceController {
      * @param user the admin who makes the change
      * @param organizationId the organization of the request, from the X-Organization-ID header
      * @param evidenceId the evidence to change
-     * @param request the control IDs
+     * @param request the control IDs and the evidence version they are based on
      * @return the evidence with its new controls, wrapped in the standard response
      */
     @PutMapping("/{evidenceId}/controls")
@@ -303,6 +309,8 @@ public class ComplianceEvidenceController {
                     + "organization disabled (ORG_SEC_001, ORG_SEC_005)"),
             @ApiResponse(responseCode = "404", description = "Evidence not found or of another organization "
                     + "(KAZ_NOT_028)"),
+            @ApiResponse(responseCode = "409", description = "The evidence changed since the client read it "
+                    + "(KAZ_STA_034, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or a control of no or "
                     + "another organization (KAZ_VAL_076)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")

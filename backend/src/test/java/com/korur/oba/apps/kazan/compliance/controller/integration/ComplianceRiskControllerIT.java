@@ -259,12 +259,13 @@ class ComplianceRiskControllerIT extends AbstractComplianceRegisterIT {
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + control + "/requirements"), jwtOf(tenant.admin().getUser()),
                 "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a813) + ",\"version\":0}"))
                 .andExpect(status().isOk());
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/requirements"), jwtOf(tenant.admin().getUser()),
-                "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a59) + ",\"version\":0}"))
-                .andExpect(status().isOk());
+        long linked = versionIn(mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/requirements"),
+                jwtOf(tenant.admin().getUser()),
+                "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a59) + ",\"version\":0}")));
 
         mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/requirements"), jwtOf(tenant.admin().getUser()),
-                        "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a813) + ",\"version\":0}"))
+                        "{\"frameworkKey\":\"ISO27001:2022\",\"requirementIds\":" + idArray(a813)
+                                + ",\"version\":" + linked + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.requirements.length()").value(1))
                 .andExpect(jsonPath("$.data.requirements[0].code").value("A.8.13"))

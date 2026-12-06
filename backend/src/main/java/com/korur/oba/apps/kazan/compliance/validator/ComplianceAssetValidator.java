@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -89,6 +90,42 @@ public class ComplianceAssetValidator {
                     Map.of(ComplianceAssetConstant.FIELD_ASSET_ID, assetId));
         }
         return asset.get();
+    }
+
+    /**
+     * Purpose:
+     * Ensures a client write of an asset is based on the version stored now.
+     *
+     * Bigger picture:
+     * Two admins can open the same asset and save one after the other. Every client
+     * write sends the version it read, from {@link ComplianceAsset#getVersion()}; when the stored
+     * version differs, someone changed the asset since, and the write is refused with
+     * 409 instead of overwriting that change unseen. The error values carry the
+     * stored version, so the client can tell the user to reload. Imports and other
+     * server-side writes do not call this check, since they read the asset in the same
+     * transaction they write it in.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId organization of the request, for the log
+     * @param asset the loaded asset
+     * @param version the version the client sent; a body without it is refused with 422 before this check
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_ASSET_VERSION_OUTDATED} if
+     *         the version differs from the stored one
+     */
+    public void ensureVersion(UUID organizationId, ComplianceAsset asset, long version) {
+        // Goal: no admin silently overwrites another admin's edit of the same asset.
+        // A different number means someone saved the asset after this client read it, so we refuse with 409.
+        if (version != asset.getVersion()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceAssetExceptionLogConstant.VERSION_OUTDATED,
+                    asset.getId(), organizationId, version, asset.getVersion());
+            Map<String, Object> errorValues = new HashMap<>();
+            errorValues.put(ComplianceAssetConstant.FIELD_ASSET_ID, asset.getId().toString());
+            errorValues.put(ComplianceAssetConstant.FIELD_VERSION, asset.getVersion());
+            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_VERSION_OUTDATED, errorValues);
+        }
     }
 
     /**

@@ -74,6 +74,9 @@ public final class ComplianceEvidenceConstant {
     // Names the evidence ID of an error raised for a missing or foreign evidence item.
     public static final String FIELD_EVIDENCE_ID = "evidenceId";
 
+    // Key of the stored version in the error values of a write based on an older version.
+    public static final String FIELD_VERSION = "version";
+
     // Names the control list of a link replace that holds a foreign or deleted control.
     public static final String FIELD_CONTROL_IDS = "controlIds";
 

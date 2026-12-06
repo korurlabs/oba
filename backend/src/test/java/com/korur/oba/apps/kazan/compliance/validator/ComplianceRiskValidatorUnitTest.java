@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -38,6 +39,7 @@ import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
 import com.korur.oba.apps.kazan.vulnerability.service.VulnerabilityQueryService;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
@@ -526,6 +528,91 @@ class ComplianceRiskValidatorUnitTest {
                                 ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY_VALUE, "ISO27001-2022",
                                 ComplianceFrameworkConstant.FIELD_REQUIREMENT_IDS, List.of(foreign)));
                     });
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the checks of the version a client write of a risk is based on.
+     *
+     * Bigger picture:
+     * The version check keeps two admins from overwriting each other's edit of the same risk unseen.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Nested
+    class EnsureVersion {
+
+        // The ID of the risk the cases check.
+        private final UUID riskId = UUID.randomUUID();
+
+        /**
+         * Purpose:
+         * Checks that the stored version passes and nothing is logged.
+         *
+         * Bigger picture:
+         * A client that read the risk as it is now may write it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void storedVersion_passes() {
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(3L).build();
+
+            assertThatCode(() -> validator.ensureVersion(organizationId, risk, 3L)).doesNotThrowAnyException();
+            verifyNoInteractions(loggingService);
+        }
+
+        /**
+         * Purpose:
+         * Checks that an older version is refused with KAZ_STA_033, the risk ID and the stored version.
+         *
+         * Bigger picture:
+         * Someone saved the risk after the client read it, so the client must reload first.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void olderVersion_throwsConflictWithTheStoredVersion() {
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(3L).build();
+
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, risk, 2L))
+                    .isInstanceOfSatisfying(ConflictException.class, exception -> {
+                        assertThat(exception.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED.getCode());
+                        assertThat(exception.getErrorValues())
+                                .containsEntry("version", 3L)
+                                .containsEntry("riskId", riskId.toString());
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a version newer than the stored one is refused too.
+         *
+         * Bigger picture:
+         * No client can have read a version that was never stored, so it is not trusted either.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void newerVersion_throwsConflict() {
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).version(3L).build();
+
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, risk, 4L))
+                    .isInstanceOf(ConflictException.class);
         }
     }
 }

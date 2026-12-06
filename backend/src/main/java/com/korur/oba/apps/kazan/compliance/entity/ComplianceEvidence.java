@@ -13,6 +13,7 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -54,6 +55,11 @@ import com.korur.oba.shrine.identity.entity.User;
  * its control links stay and every read leaves it out. It is deleted through
  * {@link com.korur.oba.dojo.repository.SoftDeleteRepository#deleteByIdWithoutRelations},
  * since a JPA delete would also remove its join rows.
+ *
+ * The version is Hibernate's optimistic lock. Every client write names the version
+ * it read, from {@link #getVersion()}, and the write is refused with 409 when the
+ * stored version differs, so two admins who edit the same evidence item or its
+ * control links cannot overwrite each other unseen.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -98,6 +104,12 @@ public class ComplianceEvidence extends SoftDeleteBaseEntity {
     // Set for periodic evidence, such as an access review; never before collectedAt.
     @Column(name = "valid_until", nullable = true)
     private LocalDate validUntil;
+
+    // Optimistic locking counter, bumped by every write of the evidence and of its control links, so a client that
+    // edits an older version is refused instead of overwriting a newer change.
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
 
     // -------------Enums-----------//
 

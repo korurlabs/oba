@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
@@ -34,7 +35,6 @@ import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.board.entity.Board;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
@@ -45,6 +45,7 @@ import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.exception.internal.infrastructure.ApplicationException;
@@ -124,29 +125,6 @@ class ComplianceEvidenceValidatorUnitTest {
      */
     private static void assertCode(Throwable exception, ExceptionDomainKazanError error) {
         assertThat(((ApplicationException) exception).getErrorCode()).isEqualTo(error.getCode());
-    }
-
-    /**
-     * Purpose:
-     * Builds an evidence request of the given type with the given source IDs, collected on the fixed day.
-     *
-     * Bigger picture:
-     * The source rules depend only on the type and which source IDs are set, so the tests vary just those.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param type the evidence type
-     * @param pullRequestId the pull request share ID, or null
-     * @param ticketId the ticket ID, or null
-     * @param backupRunId the backup run ID, or null
-     * @return the evidence request
-     */
-    private static ComplianceEvidenceRequest request(ComplianceEvidenceType type, UUID pullRequestId, UUID ticketId,
-                                                     UUID backupRunId) {
-        return new ComplianceEvidenceRequest("Title", null, type, pullRequestId, ticketId, backupRunId, COLLECTED,
-                null);
     }
 
     /**
@@ -340,13 +318,13 @@ class ComplianceEvidenceValidatorUnitTest {
         @Test
         void exactlyTheSourceOfTheType_passes() {
             assertThatCode(() -> validator.validateSourceMatchesType(
-                    request(ComplianceEvidenceType.PULL_REQUEST, id, null, null))).doesNotThrowAnyException();
+                    ComplianceEvidenceType.PULL_REQUEST, id, null, null)).doesNotThrowAnyException();
             assertThatCode(() -> validator.validateSourceMatchesType(
-                    request(ComplianceEvidenceType.TICKET, null, id, null))).doesNotThrowAnyException();
+                    ComplianceEvidenceType.TICKET, null, id, null)).doesNotThrowAnyException();
             assertThatCode(() -> validator.validateSourceMatchesType(
-                    request(ComplianceEvidenceType.BACKUP_RUN, null, null, id))).doesNotThrowAnyException();
+                    ComplianceEvidenceType.BACKUP_RUN, null, null, id)).doesNotThrowAnyException();
             assertThatCode(() -> validator.validateSourceMatchesType(
-                    request(ComplianceEvidenceType.FILE, null, null, null))).doesNotThrowAnyException();
+                    ComplianceEvidenceType.FILE, null, null, null)).doesNotThrowAnyException();
         }
 
         /**
@@ -371,9 +349,11 @@ class ComplianceEvidenceValidatorUnitTest {
                 "TICKET, true, false, false", "BACKUP_RUN, false, false, false", "FILE, false, false, true"})
         void anotherSourceOrNone_throwsValidation(ComplianceEvidenceType type, boolean pullRequest, boolean ticket,
                                                   boolean backupRun) {
-            ComplianceEvidenceRequest request = request(type, idIf(pullRequest), idIf(ticket), idIf(backupRun));
+            UUID pullRequestId = idIf(pullRequest);
+            UUID ticketId = idIf(ticket);
+            UUID backupRunId = idIf(backupRun);
 
-            assertThatThrownBy(() -> validator.validateSourceMatchesType(request))
+            assertThatThrownBy(() -> validator.validateSourceMatchesType(type, pullRequestId, ticketId, backupRunId))
                     .isInstanceOfSatisfying(ValidationException.class, exception -> {
                         assertCode(exception, ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID);
                         assertThat(exception.getErrorValues())
@@ -712,6 +692,91 @@ class ComplianceEvidenceValidatorUnitTest {
                         assertThat(exception.getErrorValues()).isEqualTo(
                                 Map.of(ComplianceEvidenceConstant.FIELD_CONTROL_IDS, List.of(foreign)));
                     });
+        }
+    }
+
+    /**
+     * Purpose:
+     * Groups the checks of the version a client write of an evidence item is based on.
+     *
+     * Bigger picture:
+     * The version check keeps two admins from overwriting each other's edit of the same evidence item unseen.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Nested
+    class EnsureVersion {
+
+        // The ID of the evidence item the cases check.
+        private final UUID evidenceId = UUID.randomUUID();
+
+        /**
+         * Purpose:
+         * Checks that the stored version passes and nothing is logged.
+         *
+         * Bigger picture:
+         * A client that read the evidence item as it is now may write it.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void storedVersion_passes() {
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).version(3L).build();
+
+            assertThatCode(() -> validator.ensureVersion(organizationId, evidence, 3L)).doesNotThrowAnyException();
+            verifyNoInteractions(loggingService);
+        }
+
+        /**
+         * Purpose:
+         * Checks that an older version is refused with KAZ_STA_034, the evidence item ID and the stored version.
+         *
+         * Bigger picture:
+         * Someone saved the evidence item after the client read it, so the client must reload first.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void olderVersion_throwsConflictWithTheStoredVersion() {
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).version(3L).build();
+
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, evidence, 2L))
+                    .isInstanceOfSatisfying(ConflictException.class, exception -> {
+                        assertThat(exception.getErrorCode())
+                                .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED.getCode());
+                        assertThat(exception.getErrorValues())
+                                .containsEntry("version", 3L)
+                                .containsEntry("evidenceId", evidenceId.toString());
+                    });
+        }
+
+        /**
+         * Purpose:
+         * Checks that a version newer than the stored one is refused too.
+         *
+         * Bigger picture:
+         * No client can have read a version that was never stored, so it is not trusted either.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void newerVersion_throwsConflict() {
+            ComplianceEvidence evidence = ComplianceEvidence.builder().id(evidenceId).version(3L).build();
+
+            assertThatThrownBy(() -> validator.ensureVersion(organizationId, evidence, 4L))
+                    .isInstanceOf(ConflictException.class);
         }
     }
 }

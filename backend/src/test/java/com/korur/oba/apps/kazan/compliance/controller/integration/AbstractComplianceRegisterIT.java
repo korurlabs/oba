@@ -249,6 +249,46 @@ abstract class AbstractComplianceRegisterIT extends AbstractTenantIT {
 
     /**
      * Purpose:
+     * Expects 200 and reads the version of the changed item from the response.
+     *
+     * Bigger picture:
+     * Every write bumps the version, so a test that writes the same row again must send the version the first
+     * write answered, as a client that reloads would.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param actions the result of an update or link replace that answers the item
+     * @return the version after the write
+     * @throws Exception if the response cannot be read
+     */
+    protected long versionIn(ResultActions actions) throws Exception {
+        MvcResult result = actions.andExpect(status().isOk()).andReturn();
+        return Long.parseLong(read(result, "$.data.version"));
+    }
+
+    /**
+     * Purpose:
+     * Reads the stored version of a control from the database.
+     *
+     * Bigger picture:
+     * The control asset replace answers the linked assets, not the control, so tests read the control version
+     * from its row to send it on the next write or to check the bump.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param controlId the control ID
+     * @return the stored version
+     */
+    protected long controlVersion(String controlId) {
+        return count("SELECT version FROM kazan.compliance_controls WHERE id = ?::uuid", controlId);
+    }
+
+    /**
+     * Purpose:
      * Creates an active asset through the API.
      *
      * Bigger picture:

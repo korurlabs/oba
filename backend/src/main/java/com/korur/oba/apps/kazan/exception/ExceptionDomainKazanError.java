@@ -195,6 +195,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_COMPLIANCE_ASSET_VERSION_OUTDATED("KAZ_STA_032", "The asset was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
     // A write of a compliance risk or its links names the version it read; another stored version means someone changed it since.
     STA_COMPLIANCE_RISK_VERSION_OUTDATED("KAZ_STA_033", "The risk was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
+    // A write of a compliance evidence item or its controls names the version it read; another stored version means someone changed it since.
+    STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED("KAZ_STA_034", "The evidence was changed meanwhile; reload it and apply your change again.", ExceptionCategory.STA),
 
     // Deleting the source would hide runs that live compliance evidence still cites as proof of a control.
     STA_BACKUP_SOURCE_HAS_EVIDENCE("KAZ_STA_027", "Compliance evidence refers to runs of this backup source. Delete or change that evidence first.", ExceptionCategory.STA),

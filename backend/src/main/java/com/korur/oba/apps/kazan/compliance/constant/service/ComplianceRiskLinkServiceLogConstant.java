@@ -33,13 +33,14 @@ public final class ComplianceRiskLinkServiceLogConstant {
     }
 
     // Logged after the asset links of a risk are replaced.
-    public static final String RISK_ASSETS_SET = "Risk assets set: riskId={}, organizationId={}, assets={}";
+    public static final String RISK_ASSETS_SET = "Risk assets set: riskId={}, organizationId={}, assets={}, "
+            + "added={}, removed={}";
 
     // Logged after the requirement links of a risk in one framework are replaced.
     public static final String RISK_REQUIREMENTS_SET = "Risk requirements set: riskId={}, organizationId={}, "
-            + "frameworkKey={}, requirements={}";
+            + "frameworkKey={}, requirements={}, added={}, removed={}";
 
     // Logged after the vulnerability links of a risk are replaced.
     public static final String RISK_VULNERABILITIES_SET = "Risk vulnerabilities set: riskId={}, organizationId={}, "
-            + "vulnerabilities={}";
+            + "vulnerabilities={}, added={}, removed={}";
 }

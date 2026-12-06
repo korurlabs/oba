@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +23,6 @@ import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.backup.service.BackupRunQueryService;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceEvidenceExceptionLogConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceEvidenceType;
@@ -33,6 +33,7 @@ import com.korur.oba.apps.kazan.pullrequest.entity.PullRequestShare;
 import com.korur.oba.apps.kazan.pullrequest.service.PullRequestShareQueryService;
 import com.korur.oba.apps.kazan.ticket.entity.Ticket;
 import com.korur.oba.apps.kazan.ticket.service.TicketQueryService;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.enums.LogLayer;
@@ -111,6 +112,43 @@ public class ComplianceEvidenceValidator {
 
     /**
      * Purpose:
+     * Ensures a client write of an evidence item is based on the version stored now.
+     *
+     * Bigger picture:
+     * Two admins can open the same evidence item and save one after the other. Every client
+     * write sends the version it read, from {@link ComplianceEvidence#getVersion()}; when the stored
+     * version differs, someone changed the evidence item since, and the write is refused with
+     * 409 instead of overwriting that change unseen. A change of its control links bumps the
+     * version too, so a stale control replace is refused the same way. The error values carry the
+     * stored version, so the client can tell the user to reload. Imports and other
+     * server-side writes do not call this check, since they read the evidence item in the same
+     * transaction they write it in.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param organizationId organization of the request, for the log
+     * @param evidence the loaded evidence item
+     * @param version the version the client sent; a body without it is refused with 422 before this check
+     * @throws ConflictException with {@link ExceptionDomainKazanError#STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED} if
+     *         the version differs from the stored one
+     */
+    public void ensureVersion(UUID organizationId, ComplianceEvidence evidence, long version) {
+        // Goal: no admin silently overwrites another admin's edit of the same evidence item.
+        // A different number means someone saved the evidence item after this client read it, so we refuse with 409.
+        if (version != evidence.getVersion()) {
+            loggingService.warn(LOG_PREFIX, LogLayer.VALIDATOR, ComplianceEvidenceExceptionLogConstant.VERSION_OUTDATED,
+                    evidence.getId(), organizationId, version, evidence.getVersion());
+            Map<String, Object> errorValues = new HashMap<>();
+            errorValues.put(ComplianceEvidenceConstant.FIELD_EVIDENCE_ID, evidence.getId().toString());
+            errorValues.put(ComplianceEvidenceConstant.FIELD_VERSION, evidence.getVersion());
+            throw new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_EVIDENCE_VERSION_OUTDATED, errorValues);
+        }
+    }
+
+    /**
+     * Purpose:
      * Ensures evidence with the ID exists in any organization and returns it, for the attachment access check, which
      * compares its organization afterwards.
      *
@@ -176,23 +214,27 @@ public class ComplianceEvidenceValidator {
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param request the evidence request
+     * @param type the evidence type of the request
+     * @param pullRequestId the pull request share the request names, or null
+     * @param ticketId the ticket the request names, or null
+     * @param backupRunId the backup run the request names, or null
      * @throws ValidationException if the source IDs do not match the type
      */
-    public void validateSourceMatchesType(ComplianceEvidenceRequest request) {
-        ComplianceEvidenceType type = request.type();
-        boolean pullRequestGiven = request.pullRequestId() != null;
-        boolean ticketGiven = request.ticketId() != null;
-        boolean backupRunGiven = request.backupRunId() != null;
+    public void validateSourceMatchesType(ComplianceEvidenceType type, UUID pullRequestId, UUID ticketId,
+                                          UUID backupRunId) {
+        boolean pullRequestGiven = pullRequestId != null;
+        boolean ticketGiven = ticketId != null;
+        boolean backupRunGiven = backupRunId != null;
         boolean matches = pullRequestGiven == (type == ComplianceEvidenceType.PULL_REQUEST)
                 && ticketGiven == (type == ComplianceEvidenceType.TICKET)
                 && backupRunGiven == (type == ComplianceEvidenceType.BACKUP_RUN);
+        // Exactly the type's own source is set, so the item can be stored as it is and the database check holds.
         if (matches) {
             return;
         }
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                ComplianceEvidenceExceptionLogConstant.EVIDENCE_SOURCE_MISMATCH, type, request.pullRequestId(),
-                request.ticketId(), request.backupRunId());
+                ComplianceEvidenceExceptionLogConstant.EVIDENCE_SOURCE_MISMATCH, type, pullRequestId, ticketId,
+                backupRunId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID,
                 Map.of(ComplianceEvidenceConstant.FIELD_TYPE, type));
     }

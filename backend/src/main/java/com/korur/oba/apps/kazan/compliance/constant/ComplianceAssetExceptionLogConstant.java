@@ -44,4 +44,8 @@ public final class ComplianceAssetExceptionLogConstant {
     // Logged when an asset delete is refused because risks still link to it.
     public static final String ASSET_HAS_RISKS = "Asset delete refused, risks link to it: assetId={}, "
             + "organizationId={}, riskKeys={}";
+
+    // Logged when a write names another version than the stored one, so the newer change is kept.
+    public static final String VERSION_OUTDATED = "Refused a change of asset {} in organization {}: version {} "
+            + "sent, {} stored";
 }

@@ -33,5 +33,6 @@ public final class ComplianceControlAssetServiceLogConstant {
     }
 
     // Logged after the asset links of a control are replaced.
-    public static final String CONTROL_ASSETS_SET = "Control assets set: controlId={}, organizationId={}, assets={}";
+    public static final String CONTROL_ASSETS_SET = "Control assets set: controlId={}, organizationId={}, assets={}, "
+            + "added={}, removed={}";
 }

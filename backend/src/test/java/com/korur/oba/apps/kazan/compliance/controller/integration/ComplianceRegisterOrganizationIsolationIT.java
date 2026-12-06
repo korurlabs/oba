@@ -149,7 +149,7 @@ class ComplianceRegisterOrganizationIsolationIT extends AbstractComplianceRegist
         String evidence = createFileEvidence(tenant);
 
         mockMvc.perform(in(tenant, put(EVIDENCE + "/" + evidence + "/controls"), jwtOf(tenant.admin().getUser()),
-                        "{\"controlIds\":" + idArray(foreignControl) + "}"))
+                        "{\"controlIds\":" + idArray(foreignControl) + ",\"version\":0}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("KAZ_VAL_076"))
                 .andExpect(jsonPath("$.error.errorValues.controlIds[0]").value(foreignControl));

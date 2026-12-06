@@ -481,8 +481,8 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
         Tenant other = newTenant();
         String risk = createRisk(tenant, "Leak", createAsset(tenant, "AKS"));
         String linked = createVulnerability(tenant, "Open port");
-        mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"), jwtOf(tenant.admin().getUser()),
-                "{\"vulnerabilityIds\":" + idArray(linked) + ",\"version\":0}")).andExpect(status().isOk());
+        long version = versionIn(mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"),
+                jwtOf(tenant.admin().getUser()), "{\"vulnerabilityIds\":" + idArray(linked) + ",\"version\":0}")));
         String foreign = createVulnerability(other, "Foreign port");
         String deleted = createVulnerability(tenant, "Closed port");
         mockMvc.perform(in(tenant, delete(VULNERABILITIES + "/" + deleted), jwtOf(tenant.admin().getUser()), null))
@@ -492,7 +492,7 @@ class ComplianceRiskListIT extends AbstractComplianceRegisterIT {
         for (String missing : List.of(foreign, deleted, unknown)) {
             mockMvc.perform(in(tenant, put(RISKS + "/" + risk + "/vulnerabilities"),
                             jwtOf(tenant.admin().getUser()),
-                            "{\"vulnerabilityIds\":" + idArray(linked, missing) + ",\"version\":0}"))
+                            "{\"vulnerabilityIds\":" + idArray(linked, missing) + ",\"version\":" + version + "}"))
                     .andExpect(status().isUnprocessableEntity())
                     .andExpect(jsonPath("$.error.code").value("KAZ_VAL_071"))
                     .andExpect(jsonPath("$.error.errorValues.vulnerabilityIds.length()").value(1))

@@ -43,5 +43,5 @@ public final class ComplianceEvidenceServiceLogConstant {
 
     // Logged after the controls an evidence item proves are replaced.
     public static final String EVIDENCE_CONTROLS_SET = "Evidence controls set: evidenceId={}, organizationId={}, "
-            + "controls={}";
+            + "controls={}, added={}, removed={}";
 }

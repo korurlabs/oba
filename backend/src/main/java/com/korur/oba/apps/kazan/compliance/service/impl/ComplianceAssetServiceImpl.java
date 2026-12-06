@@ -151,7 +151,10 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * Bigger picture:
      * A missing status keeps the current one, so a client that edits only the ratings
      * does not reset the lifecycle. The retirement reason is checked against the
-     * resulting status, so a retired asset always says why.
+     * resulting status, so a retired asset always says why. The version the client read
+     * must be the stored one, checked by {@link ComplianceAssetValidator#ensureVersion},
+     * so an edit from an older screen is refused with 409 instead of overwriting a newer
+     * change.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -162,12 +165,16 @@ public class ComplianceAssetServiceImpl implements ComplianceAssetService {
      * @param assetId        the asset
      * @param request        the new fields and the version they are based on
      * @return the updated asset
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the asset changed since
+     *         the client read it
      */
     @Override
     @Transactional
     public ComplianceAssetResponse updateAsset(User user, UUID organizationId, UUID assetId,
                                                ComplianceAssetUpdateRequest request) {
+        // Load the asset of this organization and refuse the edit when someone saved the asset after this client read it.
         ComplianceAsset asset = assetValidator.ensureAssetExists(organizationId, assetId);
+        assetValidator.ensureVersion(organizationId, asset, request.version());
 
         // A missing status keeps the current one.
         ComplianceAssetStatus status = request.status();

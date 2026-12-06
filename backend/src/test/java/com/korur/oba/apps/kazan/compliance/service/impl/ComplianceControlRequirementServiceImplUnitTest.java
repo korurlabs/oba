@@ -30,6 +30,7 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
@@ -86,6 +87,10 @@ class ComplianceControlRequirementServiceImplUnitTest {
     @Mock
     private ComplianceFrameworkValidator frameworkValidator;
 
+    // Needed to build the real mapper helper; a requirement replace never resolves an asset.
+    @Mock
+    private ComplianceAssetValidator assetValidator;
+
     // Maps the new links to the response.
     @Mock
     private ComplianceFrameworkMapper frameworkMapper;
@@ -128,7 +133,7 @@ class ComplianceControlRequirementServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ComplianceControlRequirementServiceImpl(controlRepository, controlValidator, frameworkValidator,
-                new ComplianceControlMapperHelper(frameworkValidator), frameworkMapper, loggingService);
+                new ComplianceControlMapperHelper(frameworkValidator, assetValidator), frameworkMapper, loggingService);
         dropped = requirement(iso);
         kept = requirement(iso);
         added = requirement(iso);

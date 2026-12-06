@@ -16,7 +16,8 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.apps.kazan.backup.entity.BackupRun;
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
@@ -83,7 +84,7 @@ class ComplianceEvidenceMapperUnitTest {
      */
     @Test
     void toEntity_paddedTitleAndBlankDescription_stripsAndClearsAndLeavesTheSourceToTheService() {
-        ComplianceEvidence evidence = evidenceMapper.toEntity(new ComplianceEvidenceRequest("  Restore test  ", "  ",
+        ComplianceEvidence evidence = evidenceMapper.toEntity(new ComplianceEvidenceCreateRequest("  Restore test  ", "  ",
                 ComplianceEvidenceType.TICKET, null, UUID.randomUUID(), null, LocalDate.of(2026, 12, 1),
                 LocalDate.of(2027, 12, 1)));
 
@@ -98,6 +99,7 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(evidence.getKey()).isNull();
         assertThat(evidence.getCollectedBy()).isNull();
         assertThat(evidence.getControls()).isEmpty();
+        assertThat(evidence.getVersion()).isZero();
     }
 
     /**
@@ -120,7 +122,7 @@ class ComplianceEvidenceMapperUnitTest {
         User collector = user("Grace", "Hopper");
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("KEVD-02")
                 .title("Restore test").type(ComplianceEvidenceType.TICKET).ticket(ticket)
-                .collectedAt(LocalDate.of(2026, 12, 1)).collectedBy(collector).build();
+                .collectedAt(LocalDate.of(2026, 12, 1)).collectedBy(collector).version(5).build();
         ComplianceControlLinkProjection link = mock(ComplianceControlLinkProjection.class);
         when(link.getControlId()).thenReturn(controlId);
         when(link.getControlKey()).thenReturn("KCTL-04");
@@ -130,6 +132,7 @@ class ComplianceEvidenceMapperUnitTest {
         ComplianceEvidenceResponse response = evidenceMapper.toResponse(evidence, List.of(link));
 
         assertThat(response.key()).isEqualTo("KEVD-02");
+        assertThat(response.version()).isEqualTo(5L);
         assertThat(response.ticketId()).isEqualTo(ticket.getId());
         assertThat(response.ticketKey()).isEqualTo("OPS-42");
         assertThat(response.ticketTitle()).isEqualTo("Quarterly restore test");
@@ -150,11 +153,12 @@ class ComplianceEvidenceMapperUnitTest {
 
     /**
      * Purpose:
-     * Checks that an update replaces the texts and dates and keeps the number, the key and the collector.
+     * Checks that an update replaces the texts and dates and keeps the number, the key, the collector and the stored
+     * version.
      *
      * Bigger picture:
      * The key identifies the evidence for good, and the collector records who first gathered it, so an edit changes
-     * neither.
+     * neither. The version in the request is only checked by the validator; Hibernate alone bumps the stored one.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -166,10 +170,10 @@ class ComplianceEvidenceMapperUnitTest {
         User collector = user("Grace", "Hopper");
         ComplianceEvidence evidence = ComplianceEvidence.builder().id(UUID.randomUUID()).number(2).key("KEVD-02")
                 .title("Old").description("Old text").type(ComplianceEvidenceType.FILE)
-                .collectedAt(LocalDate.of(2026, 11, 1)).collectedBy(collector).build();
+                .collectedAt(LocalDate.of(2026, 11, 1)).collectedBy(collector).version(2).build();
 
-        evidenceMapper.updateEntity(evidence, new ComplianceEvidenceRequest(" New ", " ", ComplianceEvidenceType.FILE,
-                null, null, null, LocalDate.of(2026, 12, 1), null));
+        evidenceMapper.updateEntity(evidence, new ComplianceEvidenceUpdateRequest(" New ", " ",
+                ComplianceEvidenceType.FILE, null, null, null, LocalDate.of(2026, 12, 1), null, 7L));
 
         assertThat(evidence.getTitle()).isEqualTo("New");
         assertThat(evidence.getDescription()).isNull();
@@ -178,6 +182,7 @@ class ComplianceEvidenceMapperUnitTest {
         assertThat(evidence.getNumber()).isEqualTo(2);
         assertThat(evidence.getKey()).isEqualTo("KEVD-02");
         assertThat(evidence.getCollectedBy()).isSameAs(collector);
+        assertThat(evidence.getVersion()).isEqualTo(2L);
     }
 
     /**

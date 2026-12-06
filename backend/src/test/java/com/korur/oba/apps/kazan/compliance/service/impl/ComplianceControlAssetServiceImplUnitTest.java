@@ -11,6 +11,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -28,10 +29,13 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -74,6 +78,10 @@ class ComplianceControlAssetServiceImplUnitTest {
     @Mock
     private ComplianceAssetValidator assetValidator;
 
+    // Needed to build the real mapper helper; the asset replace never resolves a requirement.
+    @Mock
+    private ComplianceFrameworkValidator frameworkValidator;
+
     // Records each replace of the links.
     @Mock
     private LoggingService loggingService;
@@ -83,10 +91,11 @@ class ComplianceControlAssetServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds the service with mocked lookups and the real asset mapper and criticality calculator.
+     * Builds the service with mocked lookups and the real mapper helper, asset mapper and criticality calculator.
      *
      * Bigger picture:
-     * The real calculator lets the test pin the criticality a client sees for each linked asset.
+     * The real calculator lets the test pin the criticality a client sees for each linked asset, and the real helper
+     * which links stay.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -95,8 +104,8 @@ class ComplianceControlAssetServiceImplUnitTest {
      */
     @BeforeEach
     void setUp() {
-        service = new ComplianceControlAssetServiceImpl(controlRepository, controlValidator, assetValidator,
-                Mappers.getMapper(ComplianceAssetMapper.class), new ComplianceAssetCriticalityCalculator(),
+        service = new ComplianceControlAssetServiceImpl(controlRepository, controlValidator,
+                new ComplianceControlMapperHelper(frameworkValidator, assetValidator), Mappers.getMapper(ComplianceAssetMapper.class), new ComplianceAssetCriticalityCalculator(),
                 loggingService);
     }
 
@@ -122,7 +131,7 @@ class ComplianceControlAssetServiceImplUnitTest {
                 .availability(ComplianceAssetLevel.MEDIUM).build();
         ComplianceAsset unrated = ComplianceAsset.builder().id(UUID.randomUUID()).key("AST-02").name("Laptop")
                 .confidentiality(ComplianceAssetLevel.HIGH).build();
-        when(controlValidator.ensureControlExists(organizationId, controlId)).thenReturn(control);
+        when(controlValidator.ensureControlExistsForUpdate(organizationId, controlId)).thenReturn(control);
         when(assetValidator.ensureAssetsExist(organizationId, List.of(rated.getId(), unrated.getId())))
                 .thenReturn(List.of(rated, unrated));
 
@@ -130,6 +139,7 @@ class ComplianceControlAssetServiceImplUnitTest {
                 new ComplianceControlAssetsRequest(List.of(rated.getId(), unrated.getId()), 0L));
 
         assertThat(control.getAssets()).containsExactlyInAnyOrder(rated, unrated);
+        verify(controlValidator).ensureVersion(organizationId, control, 0L);
         verify(controlRepository).saveAndFlush(control);
         assertThat(responses).containsExactly(
                 new ComplianceAssetSummaryResponse(rated.getId(), "AST-01", "AKS", ComplianceAssetLevel.MEDIUM),
@@ -152,13 +162,43 @@ class ComplianceControlAssetServiceImplUnitTest {
     void anAssetOfAnotherOrganization_changesNothing() {
         ComplianceControl control = ComplianceControl.builder().id(controlId).organizationId(organizationId).build();
         UUID foreign = UUID.randomUUID();
-        when(controlValidator.ensureControlExists(organizationId, controlId)).thenReturn(control);
+        when(controlValidator.ensureControlExistsForUpdate(organizationId, controlId)).thenReturn(control);
         when(assetValidator.ensureAssetsExist(organizationId, List.of(foreign)))
                 .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_ASSET_NOT_FOUND, Map.of()));
 
         assertThatThrownBy(() -> service.setControlAssets(user, organizationId, controlId,
                 new ComplianceControlAssetsRequest(List.of(foreign), 0L))).isInstanceOf(ValidationException.class);
 
+        verify(controlRepository, never()).saveAndFlush(any());
+    }
+
+    /**
+     * Purpose:
+     * Pins that a stale control version is refused before any asset is resolved or any link changes.
+     *
+     * Bigger picture:
+     * A replace from an older screen would otherwise drop the assets someone linked meanwhile.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void staleVersion_throwsConflictAndChangesNoLink() {
+        ComplianceControl control = ComplianceControl.builder().id(controlId).organizationId(organizationId)
+                .version(3L).build();
+        ComplianceAsset kept = ComplianceAsset.builder().id(UUID.randomUUID()).build();
+        control.getAssets().add(kept);
+        when(controlValidator.ensureControlExistsForUpdate(organizationId, controlId)).thenReturn(control);
+        doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_CONTROL_VERSION_OUTDATED, Map.of()))
+                .when(controlValidator).ensureVersion(organizationId, control, 2L);
+
+        assertThatThrownBy(() -> service.setControlAssets(user, organizationId, controlId,
+                new ComplianceControlAssetsRequest(List.of(), 2L))).isInstanceOf(ConflictException.class);
+
+        assertThat(control.getAssets()).containsExactly(kept);
+        verify(assetValidator, never()).ensureAssetsExist(any(), any());
         verify(controlRepository, never()).saveAndFlush(any());
     }
 }

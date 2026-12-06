@@ -344,6 +344,7 @@ class ComplianceAssetServiceImplUnitTest {
             assertThat(updated.getRetirementReason()).isEqualTo("Replaced by AKS");
             assertThat(updated.getKey()).isEqualTo("AST-03");
             assertThat(updated.getUpdatedBy()).isSameAs(user);
+            verify(assetValidator).ensureVersion(organizationId, asset, 0L);
             verify(assetValidator).validateRetirement(ComplianceAssetStatus.RETIRED, "Replaced by AKS");
         }
 
@@ -368,6 +369,35 @@ class ComplianceAssetServiceImplUnitTest {
 
             assertThat(saved().getStatus()).isEqualTo(ComplianceAssetStatus.RETIRED);
             verify(assetValidator).validateRetirement(ComplianceAssetStatus.RETIRED, "Gone");
+        }
+
+        /**
+         * Purpose:
+         * Pins that a stale version is refused before any field changes or anything is saved.
+         *
+         * Bigger picture:
+         * Someone saved the asset after this client read it, so the edit must not overwrite that change.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void staleVersion_throwsConflictAndChangesNothing() {
+            ComplianceAsset asset = stored(ComplianceAssetStatus.ACTIVE);
+            asset.setVersion(2L);
+            String oldName = asset.getName();
+            when(assetValidator.ensureAssetExists(organizationId, assetId)).thenReturn(asset);
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_ASSET_VERSION_OUTDATED, Map.of()))
+                    .when(assetValidator).ensureVersion(organizationId, asset, 0L);
+
+            assertThatThrownBy(() -> service.updateAsset(user, organizationId, assetId,
+                    updateRequest(ComplianceAssetStatus.RETIRED, "Gone"))).isInstanceOf(ConflictException.class);
+
+            assertThat(asset.getName()).isEqualTo(oldName);
+            assertThat(asset.getStatus()).isEqualTo(ComplianceAssetStatus.ACTIVE);
+            verify(assetRepository, never()).saveAndFlush(any());
         }
     }
 

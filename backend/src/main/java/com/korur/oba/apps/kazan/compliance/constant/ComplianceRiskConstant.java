@@ -108,6 +108,9 @@ public final class ComplianceRiskConstant {
     // Names the risk ID of an error raised for a missing or foreign risk.
     public static final String FIELD_RISK_ID = "riskId";
 
+    // Key of the stored version in the error values of a write based on an older version.
+    public static final String FIELD_VERSION = "version";
+
     // Names the vulnerability list of a link replace that holds a foreign or deleted vulnerability.
     public static final String FIELD_VULNERABILITY_IDS = "vulnerabilityIds";
 

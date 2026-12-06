@@ -25,6 +25,11 @@
 -- purpose, so a number or a key that was handed out is never handed out again and an
 -- old reference to KEVD-07 can never point to different evidence.
 --
+-- version is the optimistic locking counter. Every write of an evidence item by a
+-- client names the version it read, and a write against an older version is refused
+-- instead of overwriting a newer change, also a change of the item's control links,
+-- since the evidence owns the join table. New items start at 0.
+--
 -- kazan.compliance_evidence_controls is the join table of the many-to-many from
 -- evidence to the controls it proves; the evidence owns it. It holds only the pair.
 -- The application checks that evidence and control belong to the same organization.
@@ -122,6 +127,8 @@ CREATE TABLE kazan.compliance_evidence (
     collected_by_id UUID NULL,
     -- Last day the proof counts; null when it does not expire.
     valid_until DATE NULL,
+    -- Optimistic locking counter, bumped by writes of the evidence and of its control links.
+    version BIGINT NOT NULL DEFAULT 0,
     created_by_id UUID NULL,
     updated_by_id UUID NULL,
     -- Soft delete flag, so a key once handed out keeps pointing to the same evidence.

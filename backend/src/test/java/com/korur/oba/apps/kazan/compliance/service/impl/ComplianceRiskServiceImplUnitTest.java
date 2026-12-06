@@ -37,6 +37,7 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
@@ -44,6 +45,7 @@ import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
+import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
@@ -111,10 +113,11 @@ class ComplianceRiskServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds the service with the real risk mapper and lets a save answer the risk it was given.
+     * Builds the service with the real risk mapper and mapper helper and lets a save answer the risk it was given.
      *
      * Bigger picture:
-     * The real mapper keeps the test honest about which request field lands on the risk.
+     * The real mapper keeps the test honest about which request field lands on the risk, and the real helper about
+     * which assets a create links.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -124,7 +127,7 @@ class ComplianceRiskServiceImplUnitTest {
     @BeforeEach
     void setUp() {
         service = new ComplianceRiskServiceImpl(riskRepository, Mappers.getMapper(ComplianceRiskMapper.class),
-                riskValidator, assetValidator, riskQueryService, settingService, settingQueryService, loggingService);
+                riskValidator, new ComplianceRiskMapperHelper(assetValidator, riskValidator), riskQueryService, settingService, settingQueryService, loggingService);
         lenient().when(riskRepository.saveAndFlush(any(ComplianceRisk.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -152,11 +155,12 @@ class ComplianceRiskServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds the same risk fields as {@link #createRequest} as an update request based on version 0, without assets.
+     * Builds the same risk fields as {@link #createRequest} as an update request based on the given version, without
+     * assets.
      *
      * Bigger picture:
-     * An update carries no links, since links change only through the link writes; these unit tests do not check
-     * the version, so it is always 0.
+     * An update carries no links, since links change only through the link writes, and names the version it was
+     * edited against, so the tests can send the stored one or a stale one.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -164,12 +168,14 @@ class ComplianceRiskServiceImplUnitTest {
      * @updated 2026-12-06
      * @param treatment the chosen treatment
      * @param justification the acceptance justification, or null
+     * @param version the risk version the edit is based on
      * @return the risk update request
      */
-    private ComplianceRiskUpdateRequest updateRequest(ComplianceRiskTreatment treatment, String justification) {
+    private ComplianceRiskUpdateRequest updateRequest(ComplianceRiskTreatment treatment, String justification,
+                                                      long version) {
         return new ComplianceRiskUpdateRequest("Leak", "Data", null, "CISO", 4, 3, treatment, null,
                 ComplianceRiskLevel.LOW, ComplianceRiskStatus.OPEN, ComplianceRiskApproval.APPROVED,
-                LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, 0L);
+                LocalDate.of(2026, 11, 18), "Ada Lovelace (CISO)", justification, version);
     }
 
     /**
@@ -308,7 +314,8 @@ class ComplianceRiskServiceImplUnitTest {
             risk.getAssets().add(old);
             when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
 
-            service.updateRisk(user, organizationId, riskId, updateRequest(ComplianceRiskTreatment.REDUCTION, null));
+            service.updateRisk(user, organizationId, riskId,
+                    updateRequest(ComplianceRiskTreatment.REDUCTION, null, 0L));
 
             ComplianceRisk updated = saved();
             assertThat(updated.getAssets()).containsExactly(old);
@@ -316,7 +323,35 @@ class ComplianceRiskServiceImplUnitTest {
             assertThat(updated.getTitle()).isEqualTo("Leak");
             assertThat(updated.getUpdatedBy()).isSameAs(user);
             verify(assetValidator, never()).ensureAssetsExist(any(), any());
+            verify(riskValidator).ensureVersion(organizationId, risk, 0L);
             verify(riskValidator).validateAcceptance(ComplianceRiskTreatment.REDUCTION, null);
+        }
+
+        /**
+         * Purpose:
+         * Pins that a stale version is refused before any field changes or anything is saved.
+         *
+         * Bigger picture:
+         * Someone saved the risk or its links after this client read it, so the edit must not overwrite that change.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void staleVersion_throwsConflictAndChangesNothing() {
+            ComplianceRisk risk = ComplianceRisk.builder().id(riskId).organizationId(organizationId).title("Old")
+                    .version(5L).build();
+            when(riskValidator.ensureRiskExists(organizationId, riskId)).thenReturn(risk);
+            doThrow(new ConflictException(ExceptionDomainKazanError.STA_COMPLIANCE_RISK_VERSION_OUTDATED, Map.of()))
+                    .when(riskValidator).ensureVersion(organizationId, risk, 4L);
+
+            assertThatThrownBy(() -> service.updateRisk(user, organizationId, riskId,
+                    updateRequest(ComplianceRiskTreatment.REDUCTION, null, 4L))).isInstanceOf(ConflictException.class);
+
+            assertThat(risk.getTitle()).isEqualTo("Old");
+            verify(riskRepository, never()).saveAndFlush(any());
         }
     }
 

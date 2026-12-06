@@ -17,7 +17,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
@@ -72,9 +73,10 @@ public interface ComplianceEvidenceMapper {
     @Mapping(target = "backupRun", ignore = true)
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "evidenceStrip")
     @Mapping(target = "description", source = "description", qualifiedByName = "evidenceBlankToNull")
-    ComplianceEvidence toEntity(ComplianceEvidenceRequest request);
+    ComplianceEvidence toEntity(ComplianceEvidenceCreateRequest request);
 
     /**
      * Purpose:
@@ -105,9 +107,10 @@ public interface ComplianceEvidenceMapper {
     @Mapping(target = "backupRun", ignore = true)
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "version", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "evidenceStrip")
     @Mapping(target = "description", source = "description", qualifiedByName = "evidenceBlankToNull")
-    void updateEntity(@MappingTarget ComplianceEvidence evidence, ComplianceEvidenceRequest request);
+    void updateEntity(@MappingTarget ComplianceEvidence evidence, ComplianceEvidenceUpdateRequest request);
 
     /**
      * Purpose:
@@ -229,6 +232,7 @@ public interface ComplianceEvidenceMapper {
                 updatedByFirstName,
                 updatedByLastName,
                 evidence.getCreatedAt(),
+                evidence.getVersion(),
                 evidence.getUpdatedAt());
     }
 

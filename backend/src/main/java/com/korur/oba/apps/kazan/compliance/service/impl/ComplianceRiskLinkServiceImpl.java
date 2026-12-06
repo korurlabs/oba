@@ -8,8 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
-import java.util.Iterator;
-import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
@@ -23,10 +21,11 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceLinkReplacement;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskLinkService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
-import com.korur.oba.apps.kazan.compliance.validator.ComplianceAssetValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceRiskValidator;
 import com.korur.oba.apps.kazan.vulnerability.entity.Vulnerability;
@@ -41,10 +40,13 @@ import com.korur.oba.shrine.identity.entity.User;
  * vulnerabilities a risk is linked to.
  *
  * Bigger picture:
- * Each write checks every new target against the risk's organization, or against
- * the named framework for requirements, replaces the set the risk owns, and records
- * the caller as the risk's last editor. The score never changes through a link. The
- * organization ADMIN role is checked once per request by the access interceptor.
+ * Each write checks the version the client read against the stored one, so a replace
+ * from an older screen never silently drops a link someone added meanwhile. Then one
+ * {@link ComplianceRiskMapperHelper} call resolves every new target against the risk's
+ * organization, or against the named framework for requirements, and changes the set
+ * the risk owns; the caller is recorded as the risk's last editor. A link change bumps
+ * the risk's version. The score never changes through a link. The organization ADMIN
+ * role is checked once per request by the access interceptor.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -61,14 +63,14 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
     // Saves the risk with its new links.
     private final ComplianceRiskRepository riskRepository;
 
-    // Checks the risk, its requirements and its vulnerabilities against the organization.
+    // Loads the risk of the organization and checks the version the client read.
     private final ComplianceRiskValidator riskValidator;
-
-    // Checks that every asset ID names an asset of the organization.
-    private final ComplianceAssetValidator assetValidator;
 
     // Resolves the framework whose requirement links a replace covers.
     private final ComplianceFrameworkValidator frameworkValidator;
+
+    // Resolves the requested IDs and applies them to the risk's link sets.
+    private final ComplianceRiskMapperHelper riskMapperHelper;
 
     // Builds the answer of a write in the same shape as a register row.
     private final ComplianceRiskQueryService riskQueryService;
@@ -77,14 +79,23 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
     private final LoggingService loggingService;
 
     /**
-     * Purpose:
      * Replaces the assets a risk of the organization is a scenario on.
      *
-     * Bigger picture:
-     * Every ID must name an asset of the organization, or the whole replace is refused
-     * naming the foreign IDs, so a risk never points at another organization's asset.
+     * Step 1 - Load the risk and check its version:
+     * The risk must belong to the organization, and the version the client read must
+     * be the stored one, checked by {@link ComplianceRiskValidator#ensureVersion}, so a
+     * replace from an older screen is refused with 409.
      *
-     * @docType STANDARD
+     * Step 2 - Replace the assets:
+     * One {@link ComplianceRiskMapperHelper#replaceAssets} call resolves the IDs, which
+     * must all name assets of the organization or the whole replace is refused naming
+     * the foreign IDs, and changes the risk's asset set to exactly those assets.
+     *
+     * Step 3 - Save, log and return the risk:
+     * The caller is recorded as the last editor, the counts are logged, and the answer
+     * has the same shape as a register row, with the bumped version.
+     *
+     * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
@@ -93,19 +104,26 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
      * @param riskId         the risk
      * @param request        the IDs of the assets the risk is on from now on, and the risk version they are based on
      * @return the risk with its new links
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the risk changed since
+     *         the client read it
      */
     @Override
     @Transactional
     public ComplianceRiskResponse setRiskAssets(User user, UUID organizationId, UUID riskId,
                                                 ComplianceRiskAssetsRequest request) {
+        // 1. Load the risk and check its version
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
-        List<ComplianceAsset> assets = assetValidator.ensureAssetsExist(organizationId, request.assetIds());
+        riskValidator.ensureVersion(organizationId, risk, request.version());
 
-        risk.getAssets().clear();
-        risk.getAssets().addAll(assets);
+        // 2. Replace the assets
+        ComplianceLinkReplacement<ComplianceAsset> change = riskMapperHelper.replaceAssets(organizationId, risk,
+                request.assetIds());
+
+        // 3. Save, log and return the risk
         risk = save(risk, user);
 
-        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_ASSETS_SET, riskId, organizationId, assets.size());
+        loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_ASSETS_SET, riskId, organizationId,
+                change.linked().size(), change.added(), change.removed());
 
         return riskQueryService.toResponse(organizationId, risk);
     }
@@ -113,20 +131,22 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
     /**
      * Replaces the requirements of one framework a risk of the organization is linked to.
      *
-     * Step 1 - Resolve the risk, the framework and the requirements:
-     * The risk must belong to the organization and the framework must exist. Every ID
-     * must name a requirement of that framework, or the whole replace is refused
-     * naming the IDs that do not.
+     * Step 1 - Load the risk, check its version and resolve the framework:
+     * The risk must belong to the organization, the version the client read must be
+     * the stored one, checked by {@link ComplianceRiskValidator#ensureVersion}, and the
+     * framework must exist.
      *
      * Step 2 - Replace the links of that framework only:
-     * The risk's links to requirements of the named framework are removed and the new
-     * ones added. Links to the requirements of other frameworks stay, so a client that
+     * One {@link ComplianceRiskMapperHelper#replaceRequirements} call resolves the IDs,
+     * which must all name requirements of that framework or the whole replace is refused
+     * naming the IDs that do not, and replaces the risk's links to that framework's
+     * requirements. Links to the requirements of other frameworks stay, so a client that
      * edits one framework never drops another's links.
      *
      * Step 3 - Save, log and return the risk:
      * The caller is recorded as the last editor, the replace is logged with the
-     * framework and the count, and the answer has the same shape as a register row,
-     * with the controls derived from the new requirements.
+     * framework and the counts, and the answer has the same shape as a register row,
+     * with the controls derived from the new requirements and the bumped version.
      *
      * @docType GUIDE
      * @author Merthan Tukus
@@ -138,46 +158,49 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
      * @param request        the framework key, the IDs of its requirements the risk links from now on, and the risk
      *                       version they are based on
      * @return the risk with its new links and derived controls
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the risk changed since
+     *         the client read it
      */
     @Override
     @Transactional
     public ComplianceRiskResponse setRiskRequirements(User user, UUID organizationId, UUID riskId,
                                                       ComplianceRiskRequirementsRequest request) {
-        // 1. Resolve the risk, the framework and the requirements
+        // 1. Load the risk, check its version and resolve the framework
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
+        riskValidator.ensureVersion(organizationId, risk, request.version());
         ComplianceFramework framework = frameworkValidator.ensureFrameworkExists(request.frameworkKey());
-        List<ComplianceRequirement> requirements = riskValidator.ensureRequirementsInFramework(framework,
-                request.requirementIds(), riskId, organizationId);
 
         // 2. Replace the links of that framework only
-        // Links to the requirements of other frameworks stay.
-        Iterator<ComplianceRequirement> linked = risk.getRequirements().iterator();
-        while (linked.hasNext()) {
-            if (linked.next().getFramework().getId().equals(framework.getId())) {
-                linked.remove();
-            }
-        }
-        risk.getRequirements().addAll(requirements);
+        ComplianceLinkReplacement<ComplianceRequirement> change = riskMapperHelper.replaceRequirements(
+                organizationId, risk, framework, request.requirementIds());
 
         // 3. Save, log and return the risk
         risk = save(risk, user);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_REQUIREMENTS_SET, riskId, organizationId,
-                framework.getKey(), requirements.size());
+                framework.getKey(), change.linked().size(), change.added(), change.removed());
 
         return riskQueryService.toResponse(organizationId, risk);
     }
 
     /**
-     * Purpose:
      * Replaces the vulnerabilities a risk of the organization is linked to.
      *
-     * Bigger picture:
-     * Every ID must name a live vulnerability of the organization, or the whole replace
-     * is refused naming the IDs, so a risk never points at a deleted or foreign
+     * Step 1 - Load the risk and check its version:
+     * The risk must belong to the organization, and the version the client read must
+     * be the stored one, checked by {@link ComplianceRiskValidator#ensureVersion}.
+     *
+     * Step 2 - Replace the vulnerabilities:
+     * One {@link ComplianceRiskMapperHelper#replaceVulnerabilities} call resolves the
+     * IDs, which must all name live vulnerabilities of the organization or the whole
+     * replace is refused naming the IDs, so a risk never points at a deleted or foreign
      * vulnerability.
      *
-     * @docType STANDARD
+     * Step 3 - Save, log and return the risk:
+     * The caller is recorded as the last editor, the counts are logged, and the answer
+     * has the same shape as a register row, with the bumped version.
+     *
+     * @docType GUIDE
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
@@ -187,21 +210,26 @@ public class ComplianceRiskLinkServiceImpl implements ComplianceRiskLinkService 
      * @param request        the IDs of the vulnerabilities the risk links from now on, and the risk version they are
      *                       based on
      * @return the risk with its new links
+     * @throws com.korur.oba.dojo.exception.internal.business.ConflictException if the risk changed since
+     *         the client read it
      */
     @Override
     @Transactional
     public ComplianceRiskResponse setRiskVulnerabilities(User user, UUID organizationId, UUID riskId,
                                                          ComplianceRiskVulnerabilitiesRequest request) {
+        // 1. Load the risk and check its version
         ComplianceRisk risk = riskValidator.ensureRiskExists(organizationId, riskId);
-        List<Vulnerability> vulnerabilities = riskValidator.ensureVulnerabilitiesExist(organizationId,
-                request.vulnerabilityIds());
+        riskValidator.ensureVersion(organizationId, risk, request.version());
 
-        risk.getVulnerabilities().clear();
-        risk.getVulnerabilities().addAll(vulnerabilities);
+        // 2. Replace the vulnerabilities
+        ComplianceLinkReplacement<Vulnerability> change = riskMapperHelper.replaceVulnerabilities(organizationId,
+                risk, request.vulnerabilityIds());
+
+        // 3. Save, log and return the risk
         risk = save(risk, user);
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RISK_VULNERABILITIES_SET, riskId, organizationId,
-                vulnerabilities.size());
+                change.linked().size(), change.added(), change.removed());
 
         return riskQueryService.toResponse(organizationId, risk);
     }
