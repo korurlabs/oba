@@ -109,13 +109,6 @@ type ComplianceRequirementQuery struct {
 	Applicable   *bool
 }
 
-// ComplianceApplicabilityRequest is the body of PUT /kazan/compliance/requirements/{id}/applicability.
-// Justification is required by the API when Applicable is false.
-type ComplianceApplicabilityRequest struct {
-	Applicable    bool    `json:"applicable"`
-	Justification *string `json:"justification,omitempty"`
-}
-
 // ComplianceControlRequirementsRequest is the body of PUT /kazan/compliance/controls/{id}/requirements:
 // the control's links to requirements of FrameworkKey become exactly RequirementIDs.
 type ComplianceControlRequirementsRequest struct {
@@ -156,9 +149,10 @@ func (c *Client) ListComplianceRequirements(q ComplianceRequirementQuery) ([]Com
 	return parseData[[]ComplianceRequirement](body, "the compliance requirements")
 }
 
-// SetComplianceRequirementApplicability sets whether requirement id applies to the organization and
-// returns its recomputed SoA row. It needs the ADMIN role.
-func (c *Client) SetComplianceRequirementApplicability(id string, req ComplianceApplicabilityRequest) (ComplianceRequirement, error) {
+// SetComplianceRequirementApplicability sends a ComplianceApplicabilityRequest body (applicable, and a
+// justification the API requires when applicable is false and accepts as the reason for inclusion
+// otherwise) for requirement id and returns its recomputed SoA row. It needs the ADMIN role.
+func (c *Client) SetComplianceRequirementApplicability(id string, req any) (ComplianceRequirement, error) {
 	body, err := c.Put(complianceRequirementApplicabilityPath(id), req)
 	if err != nil {
 		return ComplianceRequirement{}, err

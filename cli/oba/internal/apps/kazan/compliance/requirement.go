@@ -1,6 +1,7 @@
 package compliance
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -8,18 +9,16 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/korurlabs/oba-cli/internal/dojo/apidocs"
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
 	"github.com/korurlabs/oba-cli/internal/dojo/userinput"
 )
 
-// maxJustificationLength is the API's limit of an applicability justification.
-const maxJustificationLength = 2000
+// applicabilitySchema is the body of PUT /kazan/compliance/requirements/{id}/applicability.
+const applicabilitySchema = "ComplianceApplicabilityRequest"
 
 var errNoRequirement = errors.New("requirement is required: its code (A.8.13), key (ISO27001:2022/A.8.13) or id")
-
-var errJustificationRequired = errors.New("--justification is required when --applicable=false: " +
-	"say why the requirement does not apply")
 
 // RequirementFilter is what requirement list narrows the SoA to; an empty field filters nothing.
 // FrameworkKey is matched exactly by the API, case ignored.
@@ -66,7 +65,7 @@ func PrintRequirements(out io.Writer, requirements []client.ComplianceRequiremen
 // practice when the API has them.
 func PrintRequirement(out io.Writer, r client.ComplianceRequirement) {
 	line := func(label, value string) {
-		_, _ = fmt.Fprintf(out, "%-14s %s\n", label, value)
+		_, _ = fmt.Fprintf(out, "%-22s %s\n", label, value)
 	}
 	line("Code:", guardrail.OneLine(r.Code))
 	line("Title:", guardrail.OneLine(r.Title))
@@ -74,7 +73,7 @@ func PrintRequirement(out io.Writer, r client.ComplianceRequirement) {
 	line("Theme:", orDash(r.Theme))
 	line("Applicable:", YesNo(r.Applicable))
 	if r.Justification != nil && *r.Justification != "" {
-		line("Justification:", guardrail.OneLine(*r.Justification))
+		line(JustificationLabel(r.Applicable)+":", guardrail.OneLine(*r.Justification))
 	}
 	line("Status:", orDash(&r.Status))
 	if len(r.Controls) == 0 {
@@ -100,46 +99,70 @@ func RequirementLabel(r client.ComplianceRequirement) string {
 	return guardrail.OneLine(r.Code) + " " + guardrail.OneLine(r.Title)
 }
 
-// ApplicabilityInput is what requirement applicability set changes. Requirement is a code, key or
-// id as ResolveRequirement reads it; FrameworkKey, when set, narrows the lookup to that framework.
-type ApplicabilityInput struct {
-	Requirement   string
-	FrameworkKey  string
-	Applicable    bool
-	Justification string
+// JustificationLabel names the justification of a requirement as ISO/IEC 27001 6.1.3 d) asks for it:
+// the reason for including an applicable requirement, or the justification for excluding one.
+func JustificationLabel(applicable bool) string {
+	if applicable {
+		return "Reason for inclusion"
+	}
+	return "Justification"
 }
 
-// Check refuses the input before any call: no requirement, a justification over the API's limit, or an
-// exclusion without a justification.
-func (in ApplicabilityInput) Check() error {
-	if strings.TrimSpace(in.Requirement) == "" {
+// ApplicabilityFields are the fields of the applicability request, in the order of the backend record.
+func ApplicabilityFields(doc *apidocs.Doc) ([]apidocs.Field, error) {
+	return doc.Fields(applicabilitySchema)
+}
+
+// LoadApplicabilityFields reads the fields of the applicability request from the API, through c; a
+// failure is a FieldListError.
+func LoadApplicabilityFields(c *client.Client) ([]apidocs.Field, error) {
+	doc, err := apidocs.FetchDoc(c)
+	if err != nil {
+		return nil, err
+	}
+	fields, err := ApplicabilityFields(doc)
+	if err != nil {
+		return nil, apidocs.FieldListError(c.BaseURL, err)
+	}
+	return fields, nil
+}
+
+// ApplicabilityFieldSection is the help section that lists the applicability fields from the API,
+// through c, as a template. Without the API it gives the reason instead, so that help still prints.
+func ApplicabilityFieldSection(c *client.Client) string {
+	fields, err := LoadApplicabilityFields(c)
+	if err != nil {
+		return fmt.Sprintf("Fields unavailable: %v.", err)
+	}
+	heading := fmt.Sprintf("Fields, from %s%s:", strings.TrimRight(c.BaseURL, "/"), apidocs.Path)
+	return heading + "\n\n" + apidocs.Template(fields, true)
+}
+
+// CheckRequirementRef refuses an empty requirement reference before stdin is read or any call is made.
+func CheckRequirementRef(ref string) error {
+	if strings.TrimSpace(ref) == "" {
 		return errNoRequirement
-	}
-	justification := strings.TrimSpace(in.Justification)
-	if err := checkLength("--justification", justification, maxJustificationLength); err != nil {
-		return err
-	}
-	if !in.Applicable && justification == "" {
-		return errJustificationRequired
 	}
 	return nil
 }
 
-// SetApplicability resolves the requirement in.Requirement names and records whether it applies to the
-// organization; it returns the recomputed SoA row.
-func SetApplicability(c *client.Client, in ApplicabilityInput) (client.ComplianceRequirement, error) {
-	if err := in.Check(); err != nil {
+// SetApplicability checks the keys of obj against fields, resolves the requirement ref names
+// (narrowed to frameworkKey when set) and sends body, the text obj was parsed from, as it is. The API
+// alone judges the values, so a justification reaches it whether the requirement applies or not, and
+// an exclusion without one gets the API's own refusal. It returns the recomputed SoA row.
+func SetApplicability(c *client.Client, fields []apidocs.Field, ref, frameworkKey string, body json.RawMessage,
+	obj map[string]json.RawMessage) (client.ComplianceRequirement, error) {
+	if err := CheckRequirementRef(ref); err != nil {
 		return client.ComplianceRequirement{}, err
 	}
-	r, err := ResolveRequirement(c, in.Requirement, in.FrameworkKey)
+	if err := apidocs.CheckKeys(obj, fields); err != nil {
+		return client.ComplianceRequirement{}, err
+	}
+	r, err := ResolveRequirement(c, ref, frameworkKey)
 	if err != nil {
 		return client.ComplianceRequirement{}, err
 	}
-	req := client.ComplianceApplicabilityRequest{Applicable: in.Applicable}
-	if justification := strings.TrimSpace(in.Justification); justification != "" {
-		req.Justification = &justification
-	}
-	return c.SetComplianceRequirementApplicability(r.ID, req)
+	return c.SetComplianceRequirementApplicability(r.ID, body)
 }
 
 // ResolveRequirement finds the requirement arg names: its id, its key (ISO27001:2022/A.8.13) or its

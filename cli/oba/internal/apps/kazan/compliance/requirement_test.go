@@ -8,23 +8,21 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 )
 
-func TestApplicabilityInputCheck(t *testing.T) {
-	for name, tc := range map[string]struct {
-		in   ApplicabilityInput
-		want string
-	}{
-		"no requirement":        {ApplicabilityInput{Requirement: " ", Applicable: true}, "requirement is required"},
-		"exclusion without why": {ApplicabilityInput{Requirement: "A.7.5", Justification: "  "}, "--justification is required"},
-		"too long":              {ApplicabilityInput{Requirement: "A.7.5", Justification: strings.Repeat("x", 2001)}, "at most 2000"},
-		"inclusion":             {ApplicabilityInput{Requirement: "A.7.5", Applicable: true}, ""},
-		"exclusion":             {ApplicabilityInput{Requirement: "A.7.5", Justification: "No premises"}, ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			err := tc.in.Check()
-			if (tc.want == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.want)) {
-				t.Errorf("err = %v, want %q", err, tc.want)
-			}
-		})
+func TestCheckRequirementRef(t *testing.T) {
+	if err := CheckRequirementRef(" "); !errors.Is(err, errNoRequirement) {
+		t.Errorf("blank: err = %v", err)
+	}
+	if err := CheckRequirementRef("A.7.5"); err != nil {
+		t.Errorf("A.7.5: err = %v", err)
+	}
+}
+
+func TestJustificationLabel(t *testing.T) {
+	if got := JustificationLabel(true); got != "Reason for inclusion" {
+		t.Errorf("applicable: %q", got)
+	}
+	if got := JustificationLabel(false); got != "Justification" {
+		t.Errorf("not applicable: %q", got)
 	}
 }
 

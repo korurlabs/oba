@@ -1,0 +1,6 @@
+{"openapi": "3.1.0", "info": {"title": "Oba API", "version": "v1"}, "paths": {}, "components": {"schemas": {
+  "ComplianceApplicabilityRequest": {"type": "object", "description": "Requirement applicability request", "required": ["applicable"], "properties": {
+    "applicable": {"type": "boolean", "description": "Whether the requirement applies to the organization"},
+    "justification": {"type": ["string", "null"], "description": "Why the requirement applies or not; required when applicable is false", "maxLength": 2000, "minLength": 0}
+  }}
+}}}
