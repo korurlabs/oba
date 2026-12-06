@@ -9,19 +9,19 @@ package com.korur.oba.apps.kaya.render.enums;
 // 4. Internal
 
 /**
- * The kind of a tool-neutral source in a row of the tool comparison, the left column of the path mapping
- * page. Each row of {@link com.korur.oba.apps.kaya.render.helper.ToolComparisons} has one, so a reader can
+ * The kind of a provider-neutral source in a row of the provider comparison, the left column of the path mapping
+ * page. Each row of {@link com.korur.oba.apps.kaya.render.helper.ProviderComparisons} has one, so a reader can
  * filter the rows by what the source is.
  *
  * - AGENTS_FILE: .agents/AGENTS.md, the shared instructions.
  * - RULE: the rules under .agents/rules/.
  * - GUARDRAIL: the deny rules of the guardrails under .agents/rules/guardrails/.
  * - SKILL: a skill folder under .agents/skills/.
- * - SKILL_EXTRA: a part of a skill only some tools read: a frontmatter key of SKILL.md or agents/openai.yaml.
+ * - SKILL_EXTRA: a part of a skill only some providers read: a frontmatter key of SKILL.md or agents/openai.yaml.
  * - SUBAGENT: a subagent under .claude/agents/.
  * - HOOK: the hook scripts under .agents/hooks/.
  * - SETTINGS: a part of .claude/settings.json.
- * - REFERENCED: roles, workflows and templates, which a tool opens only when a file points to them.
+ * - REFERENCED: roles, workflows and templates, which a provider opens only when a file points to them.
  */
 public enum SourceKind {
     AGENTS_FILE,

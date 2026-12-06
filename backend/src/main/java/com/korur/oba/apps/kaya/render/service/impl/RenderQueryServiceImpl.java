@@ -48,8 +48,8 @@ import com.korur.oba.apps.kaya.render.dto.embedded.FileRefusal;
 import com.korur.oba.apps.kaya.render.dto.embedded.PathMapping;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
-import com.korur.oba.apps.kaya.render.dto.embedded.ToolComparison;
-import com.korur.oba.apps.kaya.render.dto.embedded.ToolComparisonCount;
+import com.korur.oba.apps.kaya.render.dto.embedded.ProviderComparison;
+import com.korur.oba.apps.kaya.render.dto.embedded.ProviderComparisonCount;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
@@ -58,7 +58,7 @@ import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.IndexExtractor;
 import com.korur.oba.apps.kaya.render.helper.RenderRefusals;
 import com.korur.oba.apps.kaya.render.helper.SkillFolderParser;
-import com.korur.oba.apps.kaya.render.helper.ToolComparisons;
+import com.korur.oba.apps.kaya.render.helper.ProviderComparisons;
 import com.korur.oba.apps.kaya.render.service.RenderQueryService;
 import com.korur.oba.apps.kaya.role.service.RoleQueryService;
 import com.korur.oba.apps.kaya.rule.service.RuleQueryService;
@@ -168,11 +168,11 @@ public class RenderQueryServiceImpl implements RenderQueryService {
             return files;
         }
         DeliveryPath target = delivery.get();
-        // A tool link such as .claude/rules and a tool file such as .codex/hooks.json are never stored in a
+        // A provider shortcut such as .claude/rules and a generated provider file such as .codex/hooks.json are never stored in a
         // version: Kaya builds them only when it puts a release together, so no version has an answer for
         // the path and the result is empty. AGENTS.md classifies as the root agents file here and is looked
         // up below like any stored file.
-        if (target.kind() == FileKind.TOOL_LINK || target.kind() == FileKind.TOOL_FILE) {
+        if (target.kind() == FileKind.PROVIDER_SHORTCUT || target.kind() == FileKind.PROVIDER_GENERATED_FILE) {
             return files;
         }
         Map<UUID, Placed> found = new LinkedHashMap<>();
@@ -196,20 +196,20 @@ public class RenderQueryServiceImpl implements RenderQueryService {
     }
 
     @Override
-    public List<ToolComparisonCount> getToolComparison(UUID organizationId, Collection<UUID> versionIds) {
+    public List<ProviderComparisonCount> getProviderComparison(UUID organizationId, Collection<UUID> versionIds) {
         Map<PathMapping, Integer> counts = countMappings(organizationId, versionIds);
-        List<ToolComparisonCount> rows = new ArrayList<>();
+        List<ProviderComparisonCount> rows = new ArrayList<>();
         // Give every row of the page its count from the one set of counts read above, so the versions are
         // read once however many rows the page shows.
-        for (ToolComparison comparison : ToolComparisons.rows()) {
-            rows.add(ToolComparisons.count(comparison, counts));
+        for (ProviderComparison comparison : ProviderComparisons.rows()) {
+            rows.add(ProviderComparisons.count(comparison, counts));
         }
         return rows;
     }
 
     // The count of every path mapping row in the versions, read once per request: agents files and
     // the counted kinds per version, skills and their parts for all versions at once. No version stores
-    // a tool link and the page shows none, so link rows are not counted.
+    // a provider shortcut and the page shows none, so link rows are not counted.
     // Null when no version is asked for, so the rows show no count.
     private Map<PathMapping, Integer> countMappings(UUID organizationId, Collection<UUID> versionIds) {
         if (versionIds.isEmpty()) {
@@ -296,9 +296,9 @@ public class RenderQueryServiceImpl implements RenderQueryService {
                             EntityKind.SETTINGS, settings.getId()))
                     .toList();
             // These kinds have no rows of their own to read here: skills and skill links are placed by
-            // placeSkill and skillLink, and tool links and tool files exist only in a release, so a caller
+            // placeSkill and skillLink, and provider shortcuts and generated provider files exist only in a release, so a caller
             // that asks for one of them has a bug.
-            case SKILL, SKILL_LINK, TOOL_LINK, TOOL_FILE -> throw new IllegalArgumentException(kind.name());
+            case SKILL, SKILL_LINK, PROVIDER_SHORTCUT, PROVIDER_GENERATED_FILE -> throw new IllegalArgumentException(kind.name());
         };
     }
 
@@ -447,9 +447,9 @@ public class RenderQueryServiceImpl implements RenderQueryService {
                     case SETTINGS -> requireSettingsObject(file);
                     case SKILL -> skillFiles.computeIfAbsent(delivery.skillName(), name -> new ArrayList<>()).add(file);
                     case SKILL_LINK -> skillLinks.put(delivery.skillName(), file);
-                    // A tool link never gets here: requireDeliverable above refuses it, because Kaya
+                    // A provider shortcut never gets here: requireDeliverable above refuses it, because Kaya
                     // derives the link in every release that delivers its source.
-                    case TOOL_LINK -> throw new IllegalArgumentException(delivery.kind().name());
+                    case PROVIDER_SHORTCUT -> throw new IllegalArgumentException(delivery.kind().name());
                 }
             } catch (ValidationException refusal) {
                 // The refusal is the result: the caller reports the file and leaves it out.

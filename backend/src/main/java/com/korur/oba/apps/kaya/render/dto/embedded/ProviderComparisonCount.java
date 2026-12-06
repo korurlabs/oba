@@ -9,13 +9,13 @@ package com.korur.oba.apps.kaya.render.dto.embedded;
 // 4. Internal
 
 /**
- * A {@link ToolComparison} row with the number of its source files a scope's versions deliver.
+ * A {@link ProviderComparison} row with the number of its source files a scope's versions deliver.
  *
  * @param comparison the row
  * @param count      the source files in the versions asked for; null when no version was asked for
  */
-public record ToolComparisonCount(
-        ToolComparison comparison,
+public record ProviderComparisonCount(
+        ProviderComparison comparison,
         Integer count
 ) {
 }

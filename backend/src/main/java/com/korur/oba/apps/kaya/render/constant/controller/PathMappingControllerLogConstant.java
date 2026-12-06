@@ -18,7 +18,7 @@ public final class PathMappingControllerLogConstant {
     private PathMappingControllerLogConstant() {
     }
 
-    public static final String TOOL_COMPARISON_LIST_REQUEST = "Received request to list the tool comparison for {} versions in "
+    public static final String PROVIDER_COMPARISON_LIST_REQUEST = "Received request to list the provider comparison for {} versions in "
             + "organization {}";
-    public static final String TOOL_COMPARISON_LIST_COMPLETED = "Listed {} tool comparison rows in organization {}";
+    public static final String PROVIDER_COMPARISON_LIST_COMPLETED = "Listed {} provider comparison rows in organization {}";
 }

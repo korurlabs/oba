@@ -15,51 +15,51 @@ import java.util.Set;
 import com.korur.oba.apps.kaya.render.constant.ClaudeCodePathConstant;
 import com.korur.oba.apps.kaya.render.constant.CodexPathConstant;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
-import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
 
 /**
- * Which tool links a release gets. No pack stores a link: the tool-neutral source under .agents/ is the
- * only source, and a release holds each link whose source it delivers, so a tool that needs the link to
+ * Which provider shortcuts a release gets. No pack stores a link: the provider-neutral source under .agents/ is the
+ * only source, and a release holds each link whose source it delivers, so a provider that needs the link to
  * find the source always has it, and a link never points at nothing.
  *
- * The links come from what each tool reads, in {@link ClaudeCodePathConstant#LINKS} and
+ * The links come from what each provider reads, in {@link ClaudeCodePathConstant#LINKS} and
  * {@link CodexPathConstant#LINKS}; the path, target and source of each are in
- * {@link RenderConstant#TOOL_LINK_PATHS}, {@link RenderConstant#TOOL_LINK_TARGETS} and
- * {@link RenderConstant#TOOL_LINK_SOURCES}. The release composition calls {@link #derivable} once, after
+ * {@link RenderConstant#PROVIDER_SHORTCUT_PATHS}, {@link RenderConstant#PROVIDER_SHORTCUT_TARGETS} and
+ * {@link RenderConstant#PROVIDER_SHORTCUT_SOURCES}. The release composition calls {@link #derivable} once, after
  * every pack is composed, so two packs that both deliver rules still give one link.
  *
  * Kept final with a private constructor to prevent instantiation or extension.
  */
-public final class ToolLinks {
+public final class ProviderShortcuts {
 
-    private static final Set<ToolLinkName> REQUIRED = buildRequired();
+    private static final Set<ProviderShortcutName> REQUIRED = buildRequired();
 
-    private ToolLinks() {
+    private ProviderShortcuts() {
     }
 
     /**
-     * Every link at least one tool needs: the union of {@link ClaudeCodePathConstant#LINKS} and
+     * Every link at least one provider needs: the union of {@link ClaudeCodePathConstant#LINKS} and
      * {@link CodexPathConstant#LINKS}.
      *
-     * @return the links, in {@link ToolLinkName} order, unmodifiable
+     * @return the links, in {@link ProviderShortcutName} order, unmodifiable
      */
-    public static Set<ToolLinkName> required() {
+    public static Set<ProviderShortcutName> required() {
         return REQUIRED;
     }
 
     /**
      * Whether a delivered path is a source of a link: the file the link points at, or any path below the
-     * folder it points at, as in {@link RenderConstant#TOOL_LINK_SOURCES}.
+     * folder it points at, as in {@link RenderConstant#PROVIDER_SHORTCUT_SOURCES}.
      *
      * @param link the link
      * @param path a path relative to the repository root
      * @return true when delivering the path gives the release the link
      */
-    public static boolean isSource(ToolLinkName link, String path) {
+    public static boolean isSource(ProviderShortcutName link, String path) {
         if (path == null) {
             return false;
         }
-        String source = RenderConstant.TOOL_LINK_SOURCES.get(link);
+        String source = RenderConstant.PROVIDER_SHORTCUT_SOURCES.get(link);
         // A folder source counts through any path below it; a file source only through itself, so that
         // .agents/AGENTS.md.bak is not a source of the root AGENTS.md link.
         if (source.endsWith(RenderConstant.PATH_SEPARATOR)) {
@@ -74,12 +74,12 @@ public final class ToolLinks {
      * and a composition without a source gets no link that would point at nothing.
      *
      * @param composedPaths every path of the composition, relative to the repository root
-     * @return the links to add, in {@link ToolLinkName} order
+     * @return the links to add, in {@link ProviderShortcutName} order
      */
-    public static List<ToolLinkName> derivable(Set<String> composedPaths) {
-        List<ToolLinkName> links = new ArrayList<>();
-        // Look at each link a tool needs, so the release gets every one it has a source for.
-        for (ToolLinkName link : REQUIRED) {
+    public static List<ProviderShortcutName> derivable(Set<String> composedPaths) {
+        List<ProviderShortcutName> links = new ArrayList<>();
+        // Look at each link a provider needs, so the release gets every one it has a source for.
+        for (ProviderShortcutName link : REQUIRED) {
             // Skip a link whose path a composed file already takes, such as a pack's own root AGENTS.md:
             // the pack's file wins and adding the link would put two entries at one path.
             if (isTaken(link, composedPaths)) {
@@ -94,8 +94,8 @@ public final class ToolLinks {
     }
 
     // Whether a composed file lies at the link's path or below it, where the link would need to be a folder.
-    private static boolean isTaken(ToolLinkName link, Set<String> composedPaths) {
-        String linkPath = RenderConstant.TOOL_LINK_PATHS.get(link);
+    private static boolean isTaken(ProviderShortcutName link, Set<String> composedPaths) {
+        String linkPath = RenderConstant.PROVIDER_SHORTCUT_PATHS.get(link);
         String below = linkPath + RenderConstant.PATH_SEPARATOR;
         // Check every composed path, because any one of them at or below the link's path blocks the link.
         for (String path : composedPaths) {
@@ -108,7 +108,7 @@ public final class ToolLinks {
     }
 
     // Whether the composition delivers at least one source of the link.
-    private static boolean hasSource(ToolLinkName link, Set<String> composedPaths) {
+    private static boolean hasSource(ProviderShortcutName link, Set<String> composedPaths) {
         // Check every composed path until one is a source, because one source is enough for the link.
         for (String path : composedPaths) {
             // One source found: the link would point at something real.
@@ -119,10 +119,10 @@ public final class ToolLinks {
         return false;
     }
 
-    // The union of the links of every tool, in enum order so the links of a release are listed the same
+    // The union of the links of every provider, in enum order so the links of a release are listed the same
     // way every time.
-    private static Set<ToolLinkName> buildRequired() {
-        Set<ToolLinkName> links = EnumSet.noneOf(ToolLinkName.class);
+    private static Set<ProviderShortcutName> buildRequired() {
+        Set<ProviderShortcutName> links = EnumSet.noneOf(ProviderShortcutName.class);
         links.addAll(ClaudeCodePathConstant.LINKS);
         links.addAll(CodexPathConstant.LINKS);
         return Collections.unmodifiableSet(links);

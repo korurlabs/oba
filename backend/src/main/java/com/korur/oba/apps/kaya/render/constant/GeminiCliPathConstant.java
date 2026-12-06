@@ -9,9 +9,9 @@ package com.korur.oba.apps.kaya.render.constant;
 // 4. Internal
 
 /**
- * The notes of the Gemini CLI reads that {@link com.korur.oba.apps.kaya.render.helper.ToolPaths} lists for
+ * The notes of the Gemini CLI reads that {@link com.korur.oba.apps.kaya.render.helper.ProviderReadPaths} lists for
  * the path mapping page. Gemini CLI needs no link, so
- * {@link com.korur.oba.apps.kaya.render.helper.ToolLinks#required} names none for it.
+ * {@link com.korur.oba.apps.kaya.render.helper.ProviderShortcuts#required} names none for it.
  *
  * Source: Gemini CLI's documentation of GEMINI.md, context.fileName and settings.json at
  * geminicli.com/docs. Unlike the Claude Code and Codex texts, these were not checked against a current
@@ -25,6 +25,6 @@ public final class GeminiCliPathConstant {
     }
 
     // --- Notes: what else decides how Gemini CLI reads a source ---
-    public static final String TOOL_NOTE_GEMINI_AGENTS_FILE = "only when context.fileName in .gemini/settings.json or "
+    public static final String PROVIDER_NOTE_GEMINI_AGENTS_FILE = "only when context.fileName in .gemini/settings.json or "
             + "~/.gemini/settings.json names AGENTS.md (a name or a list); GEMINI.md otherwise";
 }

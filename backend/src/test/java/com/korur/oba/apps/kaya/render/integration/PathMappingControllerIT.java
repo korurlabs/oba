@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * GET /path-mappings/comparison on PostgreSQL: every member reads one row per source with a cell per
- * tool in enum order, the counts follow the seeded versions, a row that is part of a file has a null
+ * provider in enum order, the counts follow the seeded versions, a row that is part of a file has a null
  * count, versions of another organization count 0, and the endpoint refuses more than 20 ids, a caller
  * without a JWT and a caller of another organization.
  */
@@ -47,7 +47,7 @@ class PathMappingControllerIT extends AbstractVersionIT {
     }
 
     @Test
-    void getToolComparison_seededVersion_countsTheFilesOfEachSource() throws Exception {
+    void getProviderComparison_seededVersion_countsTheFilesOfEachSource() throws Exception {
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(URL + "?versionId=" + packVersionId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RULES_ROW + ".count", contains(2)))
@@ -57,7 +57,7 @@ class PathMappingControllerIT extends AbstractVersionIT {
     }
 
     @Test
-    void getToolComparison_partOfAFile_hasNoCountExceptTheOpenaiFileThatIsAFileOfItsOwn() throws Exception {
+    void getProviderComparison_partOfAFile_hasNoCountExceptTheOpenaiFileThatIsAFileOfItsOwn() throws Exception {
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(URL + "?versionId=" + packVersionId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.kind == 'SETTINGS')].count", contains(nullValue(), nullValue(), nullValue())))
@@ -65,24 +65,26 @@ class PathMappingControllerIT extends AbstractVersionIT {
     }
 
     @Test
-    void getToolComparison_everyRow_hasACellPerToolInEnumOrder() throws Exception {
+    void getProviderComparison_everyRow_hasACellPerProviderInEnumOrder() throws Exception {
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(URL), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].source").value(".agents/AGENTS.md"))
-                .andExpect(jsonPath("$.data[0].tools.length()").value(4))
-                .andExpect(jsonPath("$.data[0].tools[0].tool").value("CLAUDE_CODE"))
-                .andExpect(jsonPath("$.data[0].tools[0].path").value("AGENTS.md"))
-                .andExpect(jsonPath("$.data[0].tools[0].delivery").value("SHORTCUT"))
-                .andExpect(jsonPath("$.data[0].tools[1].tool").value("CODEX"))
-                .andExpect(jsonPath("$.data[0].tools[2].tool").value("CURSOR"))
-                .andExpect(jsonPath("$.data[0].tools[3].tool").value("GEMINI_CLI"))
+                .andExpect(jsonPath("$.data[0].providers.length()").value(4))
+                .andExpect(jsonPath("$.data[0].providers[0].provider").value("CLAUDE_CODE"))
+                .andExpect(jsonPath("$.data[0].providers[0].path").value("AGENTS.md"))
+                .andExpect(jsonPath("$.data[0].providers[0].delivery").value("SHORTCUT"))
+                .andExpect(jsonPath("$.data[0].providers[1].provider").value("CODEX"))
+                .andExpect(jsonPath("$.data[0].providers[2].provider").value("CURSOR"))
+                .andExpect(jsonPath("$.data[0].providers[3].provider").value("GEMINI_CLI"))
+                .andExpect(jsonPath("$.data[0].tools").doesNotExist())
+                .andExpect(jsonPath("$.data[0].providers[0].tool").doesNotExist())
                 .andExpect(jsonPath("$.data[0].count").doesNotExist())
-                .andExpect(jsonPath("$.data[?(@.kind == 'RULE')].tools[1].delivery", contains("NOT_READ")))
-                .andExpect(jsonPath("$.data[?(@.kind == 'RULE')].tools[1].path", contains(nullValue())));
+                .andExpect(jsonPath("$.data[?(@.kind == 'RULE')].providers[1].delivery", contains("NOT_READ")))
+                .andExpect(jsonPath("$.data[?(@.kind == 'RULE')].providers[1].path", contains(nullValue())));
     }
 
     @Test
-    void getToolComparison_unknownAndForeignVersions_countZero() throws Exception {
+    void getProviderComparison_unknownAndForeignVersions_countZero() throws Exception {
         // Arrange
         Tenant other = newTenant();
         UUID foreignVersion = approvedVersion(insertPack(other.organization(), "foreign"), 1);
@@ -96,7 +98,7 @@ class PathMappingControllerIT extends AbstractVersionIT {
     }
 
     @Test
-    void getToolComparison_moreThan20VersionIds_answers422() throws Exception {
+    void getProviderComparison_moreThan20VersionIds_answers422() throws Exception {
         StringBuilder query = new StringBuilder(URL + "?versionId=" + packVersionId);
         for (int index = 0; index < 20; index++) {
             query.append("&versionId=").append(UUID.randomUUID());
@@ -108,13 +110,13 @@ class PathMappingControllerIT extends AbstractVersionIT {
     }
 
     @Test
-    void getToolComparison_withoutJwt_answers401() throws Exception {
+    void getProviderComparison_withoutJwt_answers401() throws Exception {
         mockMvc.perform(MockMvcRequestBuilders.get(URL).header("X-Organization-ID", tenant.id()))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void getToolComparison_userOfAnotherOrganization_answers403() throws Exception {
+    void getProviderComparison_userOfAnotherOrganization_answers403() throws Exception {
         RequestPostProcessor outsider = jwtOf(newTenant().owner().getUser());
 
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(URL + "?versionId=" + packVersionId), outsider, null))
@@ -122,7 +124,7 @@ class PathMappingControllerIT extends AbstractVersionIT {
     }
 
     @Test
-    void getToolComparison_removedPathMappingsEndpoints_answer404() throws Exception {
+    void getProviderComparison_removedPathMappingsEndpoints_answer404() throws Exception {
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/path-mappings"), member, null))
                 .andExpect(status().isNotFound());
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get("/kaya/path-mappings/tools"), member, null))

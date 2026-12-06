@@ -10,27 +10,27 @@ import org.mapstruct.Mapping;
 import java.util.List;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.render.dto.embedded.ToolComparisonCell;
-import com.korur.oba.apps.kaya.render.dto.embedded.ToolComparisonCount;
-import com.korur.oba.apps.kaya.render.dto.response.ToolComparisonResponse;
-import com.korur.oba.apps.kaya.render.dto.response.ToolDeliveryResponse;
+import com.korur.oba.apps.kaya.render.dto.embedded.ProviderComparisonCell;
+import com.korur.oba.apps.kaya.render.dto.embedded.ProviderComparisonCount;
+import com.korur.oba.apps.kaya.render.dto.response.ProviderComparisonResponse;
+import com.korur.oba.apps.kaya.render.dto.response.ProviderDeliveryResponse;
 
 /**
- * Maps a {@link ToolComparisonCount}, a row of
- * {@link com.korur.oba.apps.kaya.render.helper.ToolComparisons} with its count, to the flat
- * {@link ToolComparisonResponse} of the path mapping page, and each of its cells to a
- * {@link ToolDeliveryResponse}.
+ * Maps a {@link ProviderComparisonCount}, a row of
+ * {@link com.korur.oba.apps.kaya.render.helper.ProviderComparisons} with its count, to the flat
+ * {@link ProviderComparisonResponse} of the path mapping page, and each of its cells to a
+ * {@link ProviderDeliveryResponse}.
  */
 @Mapper(componentModel = "spring")
 public interface PathMappingMapper {
 
     @Mapping(target = "source", source = "comparison.source")
     @Mapping(target = "kind", source = "comparison.kind")
-    @Mapping(target = "tools", source = "comparison.tools")
+    @Mapping(target = "providers", source = "comparison.providers")
     @Mapping(target = "count", source = "count")
-    ToolComparisonResponse toComparisonResponse(ToolComparisonCount toolComparisonCount);
+    ProviderComparisonResponse toComparisonResponse(ProviderComparisonCount providerComparisonCount);
 
-    List<ToolComparisonResponse> toComparisonResponses(List<ToolComparisonCount> toolComparisonCounts);
+    List<ProviderComparisonResponse> toComparisonResponses(List<ProviderComparisonCount> providerComparisonCounts);
 
-    ToolDeliveryResponse toDeliveryResponse(ToolComparisonCell toolComparisonCell);
+    ProviderDeliveryResponse toDeliveryResponse(ProviderComparisonCell providerComparisonCell);
 }

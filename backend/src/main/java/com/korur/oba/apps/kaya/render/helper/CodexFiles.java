@@ -27,7 +27,7 @@ import com.korur.oba.apps.kaya.settings.helper.SettingsHook;
 
 /**
  * Writes the guardrails Claude Code gets from .claude/settings.json in the files OpenAI Codex reads, so
- * that a command one tool refuses is refused by the other too. Codex reads neither the settings file
+ * that a command one provider refuses is refused by the other too. Codex reads neither the settings file
  * nor the guardrails, so the release composition ({@link com.korur.oba.apps.kaya.release.helper.Composer})
  * calls {@link #render} once with the composed {@link SettingsDocument} and the deny rules of every
  * guardrail, and delivers each file it returns as a regular file owned by the settings file's pack.

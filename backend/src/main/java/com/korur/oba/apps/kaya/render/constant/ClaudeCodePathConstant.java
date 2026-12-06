@@ -8,11 +8,11 @@ package com.korur.oba.apps.kaya.render.constant;
 import java.util.Set;
 
 // 4. Internal
-import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
 
 /**
  * What Claude Code reads in a repository: the links it needs into .agents/, and the paths and notes of
- * its cells on the path mapping page, which {@link com.korur.oba.apps.kaya.render.helper.ToolComparisons}
+ * its cells on the path mapping page, which {@link com.korur.oba.apps.kaya.render.helper.ProviderComparisons}
  * builds.
  *
  * Verified against Claude Code 2.1.337 and its documentation: code.claude.com/docs/en/memory.md
@@ -32,15 +32,15 @@ public final class ClaudeCodePathConstant {
     public static final String CLAUDE_RULES_LINK = ".claude/rules";
     public static final String CLAUDE_RULES_TARGET = "../.agents/rules";
     // The links a release needs so that Claude Code loads the shared instructions and rules.
-    public static final Set<ToolLinkName> LINKS = Set.of(ToolLinkName.ROOT_AGENTS_FILE, ToolLinkName.CLAUDE_RULES);
+    public static final Set<ProviderShortcutName> LINKS = Set.of(ProviderShortcutName.ROOT_AGENTS_FILE, ProviderShortcutName.CLAUDE_RULES);
 
     // --- Notes: what else decides how Claude Code reads a source ---
-    public static final String TOOL_NOTE_CLAUDE_RULES = "a rule with paths in its frontmatter loads when Claude Code reads a "
+    public static final String PROVIDER_NOTE_CLAUDE_RULES = "a rule with paths in its frontmatter loads when Claude Code reads a "
             + "matching file";
-    public static final String TOOL_NOTE_SUBAGENT = "when Claude Code delegates a task to the subagent";
-    public static final String TOOL_NOTE_HOOK = "runs when .claude/settings.json registers it";
+    public static final String PROVIDER_NOTE_SUBAGENT = "when Claude Code delegates a task to the subagent";
+    public static final String PROVIDER_NOTE_HOOK = "runs when .claude/settings.json registers it";
 
-    // --- Tool comparison: where Claude Code finds each source, and why it skips one ---
+    // --- Provider comparison: where Claude Code finds each source, and why it skips one ---
     public static final String COMPARE_PATH_SKILL = RenderConstant.CLAUDE_SKILLS_FOLDER + RenderConstant.PATTERN_NAME;
     public static final String COMPARE_PATH_SKILL_FILE = COMPARE_PATH_SKILL + RenderConstant.PATH_SEPARATOR
             + RenderConstant.SKILL_FILE;

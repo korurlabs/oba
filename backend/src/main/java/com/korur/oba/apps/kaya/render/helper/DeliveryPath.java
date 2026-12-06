@@ -12,19 +12,19 @@ import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
-import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
 
 /**
  * Where a delivered path belongs, as {@link DeliveryPaths#classify} reads it.
  *
- * @param path         the delivered path, relative to the repository root
- * @param kind         the kind of the file
- * @param relativePath the path inside the kind's folder, or inside the skill directory for
- *                     {@link FileKind#SKILL}; null for an agents file, the settings, a link and a tool file
- * @param skillName    the skill directory name for {@link FileKind#SKILL} and {@link FileKind#SKILL_LINK};
- *                     null otherwise
- * @param toolLink     the name of a {@link FileKind#TOOL_LINK}; null otherwise
- * @param placement    the placement of an {@link FileKind#AGENTS_FILE}; null otherwise
+ * @param path             the delivered path, relative to the repository root
+ * @param kind             the kind of the file
+ * @param relativePath     the path inside the kind's folder, or inside the skill directory for
+ *                         {@link FileKind#SKILL}; null for an agents file, the settings, a link and a generated provider file
+ * @param skillName        the skill directory name for {@link FileKind#SKILL} and {@link FileKind#SKILL_LINK};
+ *                         null otherwise
+ * @param providerShortcut the name of a {@link FileKind#PROVIDER_SHORTCUT}; null otherwise
+ * @param placement        the placement of an {@link FileKind#AGENTS_FILE}; null otherwise
  */
 public record DeliveryPath(
         String path,
@@ -32,7 +32,7 @@ public record DeliveryPath(
         String relativePath,
         String skillName,
         AgentsFilePlacement placement,
-        ToolLinkName toolLink
+        ProviderShortcutName providerShortcut
 ) {
 
     /**
@@ -42,11 +42,11 @@ public record DeliveryPath(
      * the dependencies of a file all name a file's entity this way, so they cannot disagree.
      *
      * @param mode the mode of the file; {@link FileMode#EXECUTABLE} makes any skill part a script
-     * @return the {@link EntityKind}, or null for a {@link FileKind#SKILL_LINK}, a {@link FileKind#TOOL_LINK}
-     *         or a {@link FileKind#TOOL_FILE}, which is no entity
+     * @return the {@link EntityKind}, or null for a {@link FileKind#SKILL_LINK}, a {@link FileKind#PROVIDER_SHORTCUT}
+     *         or a {@link FileKind#PROVIDER_GENERATED_FILE}, which is no entity
      */
     public EntityKind entityKind(FileMode mode) {
-        if (kind == FileKind.SKILL_LINK || kind == FileKind.TOOL_LINK || kind == FileKind.TOOL_FILE) {
+        if (kind == FileKind.SKILL_LINK || kind == FileKind.PROVIDER_SHORTCUT || kind == FileKind.PROVIDER_GENERATED_FILE) {
             return null;
         }
         if (kind != FileKind.SKILL) {

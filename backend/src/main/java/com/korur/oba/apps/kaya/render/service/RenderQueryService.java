@@ -12,9 +12,9 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.render.dto.embedded.FileRefusal;
+import com.korur.oba.apps.kaya.render.dto.embedded.ProviderComparisonCount;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
-import com.korur.oba.apps.kaya.render.dto.embedded.ToolComparisonCount;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 
 /**
@@ -32,7 +32,7 @@ import com.korur.oba.apps.kaya.render.enums.EntityKind;
  * {@link com.korur.oba.apps.kaya.version.entity.Version}, by
  * {@link com.korur.oba.apps.kaya.seed.service.SeedService} to screen and count the files of a seed,
  * and by {@link RenderService} for the base of a change. The history of one file renders only that
- * path through {@link #renderPath}. The path mapping page reads {@link #getToolComparison}.
+ * path through {@link #renderPath}. The path mapping page reads {@link #getProviderComparison}.
  */
 public interface RenderQueryService {
 
@@ -87,16 +87,16 @@ public interface RenderQueryService {
 
     /**
      * Lists the rows of the path mapping page, those of
-     * {@link com.korur.oba.apps.kaya.render.helper.ToolComparisons#rows}: every tool-neutral source under
-     * .agents/ with how it reaches each AI tool, and the number of its files the given versions deliver.
+     * {@link com.korur.oba.apps.kaya.render.helper.ProviderComparisons#rows}: every provider-neutral source under
+     * .agents/ with how it reaches each provider, and the number of its files the given versions deliver.
      * It reads the kind rows {@link #render} reads, without a blob, once for all rows: a part two skills
      * share counts once per skill, as it is delivered once per skill. Counts are taken before
      * composition, so a rule two owners deliver counts in both.
      *
      * @param organizationId the organization of the versions
      * @param versionIds     the versions of the scope; empty for no scope
-     * @return one {@link ToolComparisonCount} per row, in the order of the rows; the counts are null when
+     * @return one {@link ProviderComparisonCount} per row, in the order of the rows; the counts are null when
      *         no version is given, and an unknown version or one of another organization adds 0
      */
-    List<ToolComparisonCount> getToolComparison(UUID organizationId, Collection<UUID> versionIds);
+    List<ProviderComparisonCount> getProviderComparison(UUID organizationId, Collection<UUID> versionIds);
 }

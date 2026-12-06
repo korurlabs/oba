@@ -18,5 +18,5 @@ public final class PathMappingControllerResponseConstant {
     private PathMappingControllerResponseConstant() {
     }
 
-    public static final String RESPONSE_TOOL_COMPARISON_RETRIEVED = "Tool comparison retrieved successfully";
+    public static final String RESPONSE_PROVIDER_COMPARISON_RETRIEVED = "Provider comparison retrieved successfully";
 }

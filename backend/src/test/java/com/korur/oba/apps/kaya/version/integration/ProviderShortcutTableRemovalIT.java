@@ -15,10 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * Proves the stored tool links are gone from the migrated database: no kaya.tool_links table, no
+ * Proves the stored provider shortcuts are gone from the migrated database: no kaya.tool_links table, no
  * enum type behind its name column, so a release derives its links instead of reading rows.
  */
-class ToolLinksRemovalIT extends AbstractVersionIT {
+class ProviderShortcutTableRemovalIT extends AbstractVersionIT {
 
     @BeforeEach
     void setUp() {
@@ -26,7 +26,7 @@ class ToolLinksRemovalIT extends AbstractVersionIT {
     }
 
     @Test
-    void schema_afterMigrations_hasNoToolLinksTable() {
+    void schema_afterMigrations_hasNoProviderShortcutsTable() {
         String table = jdbcTemplate.queryForObject("SELECT to_regclass('kaya.tool_links')::text", String.class);
         Integer indexes = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM pg_indexes WHERE schemaname = 'kaya' AND tablename = 'tool_links'", Integer.class);
@@ -36,7 +36,7 @@ class ToolLinksRemovalIT extends AbstractVersionIT {
     }
 
     @Test
-    void schema_afterMigrations_hasNoToolLinkNameEnum() {
+    void schema_afterMigrations_hasNoProviderShortcutNameEnum() {
         Integer types = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM pg_type WHERE typname = 'toollink_tool_link_name_enum'", Integer.class);
 

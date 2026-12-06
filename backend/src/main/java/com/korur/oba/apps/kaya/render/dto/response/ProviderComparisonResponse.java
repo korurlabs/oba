@@ -12,11 +12,11 @@ import java.util.List;
 import com.korur.oba.apps.kaya.render.enums.SourceKind;
 
 /**
- * One row of the path mapping page: a tool-neutral source under .agents/, read left to right into how it
- * reaches every AI tool, with the number of its files in the scope.
+ * One row of the path mapping page: a provider-neutral source under .agents/, read left to right into how it
+ * reaches every provider, with the number of its files in the scope.
  */
-@Schema(description = "One source and how it reaches every AI tool, with the number of its files in the scope")
-public record ToolComparisonResponse(
+@Schema(description = "One source and how it reaches every provider, with the number of its files in the scope")
+public record ProviderComparisonResponse(
         @Schema(description = "The source, from the repository root, with placeholders in angle brackets",
                 example = ".agents/rules/")
         String source,
@@ -24,8 +24,8 @@ public record ToolComparisonResponse(
         @Schema(description = "What the source is", example = "RULE")
         SourceKind kind,
 
-        @Schema(description = "One entry per tool, always CLAUDE_CODE, CODEX, CURSOR, GEMINI_CLI in that order")
-        List<ToolDeliveryResponse> tools,
+        @Schema(description = "One entry per provider, always CLAUDE_CODE, CODEX, CURSOR, GEMINI_CLI in that order")
+        List<ProviderDeliveryResponse> providers,
 
         @Schema(description = "Files of the source in the scope's versions; null when no version id is sent", example = "3",
                 nullable = true)

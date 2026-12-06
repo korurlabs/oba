@@ -53,7 +53,7 @@ public final class MountPaths {
      * Whether a path lies in a mounted pack's namespace: .agents/rules/p/, .agents/skills/p-name/ with
      * its link .claude/skills/p-name, .claude/agents/p-*.md, .agents/roles, workflows and templates
      * under p/, docs/private/conventions/projects/p/ and root/AGENTS.md.
-     * Settings, hooks and the tool links are never in it, so a mounted pack can never change what
+     * Settings, hooks and the provider shortcuts are never in it, so a mounted pack can never change what
      * runs on a machine; only a pack composed at the root, which has no namespace, delivers them.
      *
      * @param path the delivered path
