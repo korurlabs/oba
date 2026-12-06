@@ -34,9 +34,11 @@ import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.Frontmatter;
 import com.korur.oba.apps.kaya.render.helper.FrontmatterParser;
+import com.korur.oba.apps.kaya.render.helper.ToolLinks;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
@@ -69,6 +71,11 @@ import com.korur.oba.apps.kaya.version.service.VersionQueryService;
  * frontmatter decides whether it is always-on and how a mounted pack's override narrows it, a
  * guardrail's frontmatter gives the deny rules its manifest entry carries, and the settings decide
  * whether the hook dispatcher is registered.
+ *
+ * Once every pack is composed, the composition gets the tool links of {@link ToolLinks#derivable},
+ * the root AGENTS.md and .claude/rules, whenever it delivers their source under .agents/. No pack
+ * stores a link, and deriving it for the whole release gives one link even when several packs
+ * deliver rules.
  *
  * Used by {@link com.korur.oba.apps.kaya.release.service.ReleaseService},
  * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService} and
@@ -223,6 +230,7 @@ public class Composer {
         Map<String, byte[]> narrowedContents = new LinkedHashMap<>();
         mountViolations.addAll(applyOverrides(repositoryId, mountList, byPath, contents, narrowedContents));
         contents.putAll(narrowedContents);
+        addToolLinks(byPath);
 
         List<ComposedFile> files = byPath.values().stream()
                 .map(file -> withAlwaysOn(file, contents))
@@ -296,14 +304,69 @@ public class Composer {
 
     /**
      * The path a mounted pack's file is delivered at: its AGENTS.md in the mount folder, where a
-     * session working there loads it, and every other file at its stored path. A link stored at
-     * AGENTS.md is a tool link and stays where it is, so the namespace check refuses it.
+     * session working there loads it, and every other file at its stored path. A symlink at
+     * AGENTS.md would be the root tool link, which only the release derives, so it stays where it is
+     * and the namespace check refuses it.
      */
     private static String mountedPath(RenderedFile file, String rootPath) {
         if (file.mode() == FileMode.SYMLINK || !file.path().equals(RenderConstant.AGENTS_FILE)) {
             return file.path();
         }
         return DeliveryPaths.agentsFile(AgentsFilePlacement.MOUNT_ROOT, rootPath).orElse(file.path());
+    }
+
+    /**
+     * Adds the tool links of {@link ToolLinks#derivable} to the composition, once for the whole
+     * release: no pack stores a link, so a tool that needs one to find a source under .agents/ gets it
+     * whenever the release delivers that source. Deriving here and not per pack version is what lets
+     * two sibling packs that both deliver rules give one .claude/rules link instead of a conflict, and
+     * a pack's own root AGENTS.md file keeps its place because {@link ToolLinks#derivable} skips a
+     * taken path. Each link is owned by the pack and version of its source, so the release names the
+     * pack that made the link necessary; {@link #withAlwaysOn} later marks the root AGENTS.md link as
+     * always loaded, like the file it points at.
+     *
+     * @param byPath the composed files by path, after the mounted packs and their overrides; the
+     *               links are added to it
+     */
+    private static void addToolLinks(Map<String, ComposedFile> byPath) {
+        List<String> paths = new ArrayList<>(byPath.keySet());
+        paths.sort(Comparator.naturalOrder());
+        // Add each link whose source the release delivers and whose path is free, so every tool finds
+        // its entry point without a pack maintaining the link by hand.
+        for (ToolLinkName link : ToolLinks.derivable(byPath.keySet())) {
+            ComposedFile source = firstSource(link, paths, byPath);
+            // derivable only returns a link with a delivered source, so a missing one means the two
+            // checks disagree; fail loudly rather than deliver a link without an owner.
+            if (source == null) {
+                throw new IllegalStateException(link.name());
+            }
+            String linkPath = DeliveryPaths.toolLinkPath(link);
+            byPath.put(linkPath, new ComposedFile(linkPath, FileMode.SYMLINK, null, null, DeliveryPaths.toolLinkTarget(link),
+                    false, source.ownerId(), source.versionId(), null, null, null));
+        }
+    }
+
+    /**
+     * The composed file whose pack owns a derived link: the first source of the link in path order.
+     * For the root AGENTS.md link that is .agents/AGENTS.md itself; for .claude/rules it is the first
+     * rule under .agents/rules/, so the owner stays the same from one release to the next while the
+     * rules do not change.
+     *
+     * @param link   the derived link
+     * @param paths  every composed path, sorted
+     * @param byPath the composed files by path
+     * @return the first source; null when the composition delivers none
+     */
+    private static ComposedFile firstSource(ToolLinkName link, List<String> paths, Map<String, ComposedFile> byPath) {
+        // Walk the paths in sorted order, so the owner of the link does not depend on the order in
+        // which the packs were composed.
+        for (String path : paths) {
+            // The first path that is a source of the link decides its owner, so stop here.
+            if (ToolLinks.isSource(link, path)) {
+                return byPath.get(path);
+            }
+        }
+        return null;
     }
 
     private static ComposedFile composed(String path, RenderedFile file, UUID packId, UUID versionId) {
