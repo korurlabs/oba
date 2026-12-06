@@ -33,6 +33,7 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.agentsfile.entity.AgentsFile;
+import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
 import com.korur.oba.apps.kaya.agentsfile.service.AgentsFileQueryService;
 import com.korur.oba.apps.kaya.blob.entity.Blob;
 import com.korur.oba.apps.kaya.blob.service.BlobQueryService;
@@ -61,6 +62,7 @@ import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.IndexExtractor;
 import com.korur.oba.apps.kaya.render.helper.RenderRefusals;
 import com.korur.oba.apps.kaya.render.helper.SkillFolderParser;
+import com.korur.oba.apps.kaya.render.helper.ToolLinks;
 import com.korur.oba.apps.kaya.render.helper.ToolPaths;
 import com.korur.oba.apps.kaya.render.service.RenderQueryService;
 import com.korur.oba.apps.kaya.role.service.RoleQueryService;
@@ -80,8 +82,6 @@ import com.korur.oba.apps.kaya.skill.service.SkillQueryService;
 import com.korur.oba.apps.kaya.subagent.dto.embedded.SubagentIndex;
 import com.korur.oba.apps.kaya.subagent.service.SubagentQueryService;
 import com.korur.oba.apps.kaya.template.service.TemplateQueryService;
-import com.korur.oba.apps.kaya.toollink.entity.ToolLink;
-import com.korur.oba.apps.kaya.toollink.service.ToolLinkQueryService;
 import com.korur.oba.apps.kaya.toolparameter.entity.ToolParameter;
 import com.korur.oba.apps.kaya.toolparameter.service.ToolParameterQueryService;
 import com.korur.oba.apps.kaya.workflow.entity.Workflow;
@@ -122,7 +122,6 @@ public class RenderQueryServiceImpl implements RenderQueryService {
     private final HookQueryService hookQueryService;
     private final SubagentQueryService subagentQueryService;
     private final SettingsQueryService settingsQueryService;
-    private final ToolLinkQueryService toolLinkQueryService;
     private final SkillQueryService skillQueryService;
     private final ScriptQueryService scriptQueryService;
     private final ReferenceQueryService referenceQueryService;
@@ -158,9 +157,6 @@ public class RenderQueryServiceImpl implements RenderQueryService {
         for (Skill skill : skills) {
             files.add(skillLink(skill.getName()));
         }
-        for (ToolLink link : toolLinkQueryService.getEntitiesByVersionId(organizationId, versionId)) {
-            files.add(toolLink(link.getName()));
-        }
         files.sort(Comparator.comparing(RenderedFile::path));
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.VERSION_RENDERED, versionId, organizationId,
                 files.size());
@@ -177,21 +173,14 @@ public class RenderQueryServiceImpl implements RenderQueryService {
             return files;
         }
         DeliveryPath target = delivery.get();
-        // AGENTS.md classifies as the root agents file; a version that holds the link there answers the link.
-        Optional<ToolLinkName> toolLink = DeliveryPaths.toolLinkOf(path);
+        // A tool link such as .claude/rules is never stored in a version: Kaya derives it in a release
+        // from its source, so no version answers the path. AGENTS.md classifies as the root agents file
+        // here and is looked up below like any stored file.
+        if (target.kind() == FileKind.TOOL_LINK) {
+            return files;
+        }
         Map<UUID, Placed> found = new LinkedHashMap<>();
         for (UUID versionId : new LinkedHashSet<>(versionIds)) {
-            if (toolLink.isPresent()) {
-                boolean linked = toolLinkQueryService.getEntitiesByVersionId(organizationId, versionId).stream()
-                        .anyMatch(link -> link.getName() == toolLink.get());
-                if (linked) {
-                    files.put(versionId, toolLink(toolLink.get()));
-                    continue;
-                }
-                if (target.kind() == FileKind.TOOL_LINK) {
-                    continue;
-                }
-            }
             if (target.kind() == FileKind.SKILL_LINK) {
                 if (!skillsNamed(organizationId, versionId, target.skillName()).isEmpty()) {
                     files.put(versionId, skillLink(target.skillName()));
@@ -227,7 +216,8 @@ public class RenderQueryServiceImpl implements RenderQueryService {
     }
 
     // The count of every path mapping row in the versions, read once per request: agents files and
-    // the counted kinds per version, skills, their parts and the tool links for all versions at once.
+    // the counted kinds per version, skills and their parts for all versions at once, then the derived
+    // tool links from those counts.
     // Null when no version is asked for, so the rows show no count.
     private Map<PathMapping, Integer> countMappings(UUID organizationId, Collection<UUID> versionIds) {
         if (versionIds.isEmpty()) {
@@ -241,7 +231,7 @@ public class RenderQueryServiceImpl implements RenderQueryService {
             countVersion(organizationId, versionId, counts);
         }
         countSkills(organizationId, distinctIds, counts);
-        countToolLinks(organizationId, distinctIds, counts);
+        countDerivedLinks(counts);
         loggingService.debug(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.PATH_MAPPINGS_COUNTED,
                 counts.values().stream().mapToInt(Integer::intValue).sum(), versionIds.size(), organizationId);
         return counts;
@@ -270,10 +260,34 @@ public class RenderQueryServiceImpl implements RenderQueryService {
                 .forEach((part, links) -> counts.merge(partMapping(part), links, Integer::sum));
     }
 
-    // The tool links of all versions in one query, so they add no statement per version.
-    private void countToolLinks(UUID organizationId, Set<UUID> versionIds, Map<PathMapping, Integer> counts) {
-        for (ToolLink link : toolLinkQueryService.getEntitiesByVersionIds(organizationId, versionIds)) {
-            counts.merge(DeliveryPaths.mappingOf(FileKind.TOOL_LINK, null, null, link.getName()), 1, Integer::sum);
+    /**
+     * Counts the tool links a release of these versions would hold, from the counts of their sources
+     * already in the map, so it reads nothing. No version stores a link: {@link ToolLinks#derivable} adds
+     * one to every release that delivers its source. Each link counts 1 when it is derived and 0 when it
+     * is not, however many versions deliver the source, because a release holds a link once.
+     *
+     * The root AGENTS.md link counts when .agents/AGENTS.md counts and no regular root AGENTS.md counts,
+     * as a pack's own root file takes the link's place. The .claude/rules link counts when a rule or a
+     * guardrail counts, as both lie below .agents/rules/, the folder in
+     * {@link RenderConstant#TOOL_LINK_SOURCES}.
+     *
+     * @param counts the counts of every other row of the versions, completed with the link rows
+     */
+    private static void countDerivedLinks(Map<PathMapping, Integer> counts) {
+        int agentsDirectoryFiles = counts.getOrDefault(
+                DeliveryPaths.mappingOf(FileKind.AGENTS_FILE, null, AgentsFilePlacement.AGENTS_DIR, null), 0);
+        int rootAgentsFiles = counts.getOrDefault(
+                DeliveryPaths.mappingOf(FileKind.AGENTS_FILE, null, AgentsFilePlacement.ROOT, null), 0);
+        int rulesFolderFiles = counts.getOrDefault(DeliveryPaths.mappingOf(FileKind.RULE, null, null, null), 0)
+                + counts.getOrDefault(DeliveryPaths.mappingOf(FileKind.GUARDRAIL, null, null, null), 0);
+        // Give every link row a count, so the page shows 0 for a link the release would not get instead
+        // of leaving the row without a number.
+        for (ToolLinkName link : ToolLinks.required()) {
+            boolean derived = switch (link) {
+                case ROOT_AGENTS_FILE -> agentsDirectoryFiles > 0 && rootAgentsFiles == 0;
+                case CLAUDE_RULES -> rulesFolderFiles > 0;
+            };
+            counts.put(DeliveryPaths.mappingOf(FileKind.TOOL_LINK, null, null, link), derived ? 1 : 0);
         }
     }
 
@@ -420,11 +434,6 @@ public class RenderQueryServiceImpl implements RenderQueryService {
                 null, null);
     }
 
-    private static RenderedFile toolLink(ToolLinkName name) {
-        return new RenderedFile(DeliveryPaths.toolLinkPath(name), FileMode.SYMLINK, DeliveryPaths.toolLinkTarget(name), null, null,
-                null, null);
-    }
-
     private static Placed inFolder(FileKind kind, String relativePath, FileMode mode, UUID blobId, String overridesPath,
                                    UUID entityId) {
         return new Placed(DeliveryPaths.folderOf(kind) + relativePath, mode, blobId, overridesPath, EntityKind.valueOf(kind.name()),
@@ -475,10 +484,9 @@ public class RenderQueryServiceImpl implements RenderQueryService {
                     case SETTINGS -> requireSettingsObject(file);
                     case SKILL -> skillFiles.computeIfAbsent(delivery.skillName(), name -> new ArrayList<>()).add(file);
                     case SKILL_LINK -> skillLinks.put(delivery.skillName(), file);
-                    case TOOL_LINK -> {
-                        // requireDeliverable has held the link to its fixed target; whether that target
-                        // is delivered is the composition's symlink rule.
-                    }
+                    // A tool link never gets here: requireDeliverable above refuses it, because Kaya
+                    // derives the link in every release that delivers its source.
+                    case TOOL_LINK -> throw new IllegalArgumentException(delivery.kind().name());
                 }
             } catch (ValidationException refusal) {
                 // The refusal is the result: the caller reports the file and leaves it out.
