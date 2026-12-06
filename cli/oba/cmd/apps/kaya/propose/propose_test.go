@@ -119,3 +119,13 @@ func TestPropose_refusesLocallyWithoutCallingKaya(t *testing.T) {
 		t.Fatal("a refused proposal called Kaya")
 	}
 }
+
+func TestPropose_helpPointsToTheGuardrailCommand(t *testing.T) {
+	out, err := run(t, "", "propose", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "see oba kaya guardrail --help") || strings.Contains(out, "merge") {
+		t.Fatalf("help:\n%s", out)
+	}
+}

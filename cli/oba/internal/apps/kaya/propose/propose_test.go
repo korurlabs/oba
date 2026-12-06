@@ -460,40 +460,6 @@ func TestCheck_settingsMustStayAJSONObject(t *testing.T) {
 	}
 }
 
-func TestWithoutMergedDeny_neverProposesAMergedRule(t *testing.T) {
-	base := []byte("{\n  \"permissions\": {\n    \"deny\": [\"Bash(rm:*)\"]\n  }\n}\n")
-	guardrails := []string{"Bash(curl:*)", "Bash(rm:*)"}
-	merged, err := delivery.MergeDeny(base, guardrails...)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	same, err := withoutMergedDeny(merged, base, guardrails)
-	if err != nil || string(same) != string(base) {
-		t.Fatalf("unchanged settings = %q, %v", same, err)
-	}
-
-	edited := strings.Replace(string(merged), "\"permissions\"", "\"model\": \"opus\",\n  \"permissions\"", 1)
-	got, err := withoutMergedDeny([]byte(edited), base, guardrails)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(got), "curl") || !strings.Contains(string(got), "Bash(rm:*)") || !strings.Contains(string(got), `"model": "opus"`) {
-		t.Fatalf("edited settings = %s", got)
-	}
-
-	bare := []byte("{\n  \"model\": \"sonnet\"\n}\n")
-	mergedBare, err := delivery.MergeDeny(bare, guardrails...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	editedBare := strings.Replace(string(mergedBare), "sonnet", "opus", 1)
-	got, err = withoutMergedDeny([]byte(editedBare), bare, guardrails)
-	if err != nil || string(got) != "{\n  \"model\": \"opus\"\n}\n" {
-		t.Fatalf("settings without permissions = %q, %v", got, err)
-	}
-}
-
 func TestRequest_sendsTextBinaryLinksAndRemovals(t *testing.T) {
 	changes := []Change{
 		{Path: "AGENTS.md", Kind: Modified, Mode: client.ModeFile, Content: []byte("text\n")},
