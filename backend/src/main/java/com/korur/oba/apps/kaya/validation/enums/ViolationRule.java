@@ -37,11 +37,8 @@ public enum ViolationRule {
     SYMLINK_TARGET_NOT_ALLOWED,
     PATH_THROUGH_SYMLINK,
     PATH_CASE_CONFLICT,
-    SETTINGS_DISPATCHER_MISSING,
-    // A guardrail's deny rules are merged into .claude/settings.json, so the composition must deliver one.
-    GUARDRAIL_SETTINGS_MISSING,
-    // Only .claude/settings.json registers the hook dispatcher, so a composition that delivers it must deliver one.
-    DISPATCHER_SETTINGS_MISSING,
+    // A HOOK guardrail runs a script below .agents/hooks/, so the composition must deliver it as an executable file.
+    HOOK_SCRIPT_MISSING,
 
     // --- A pack mounted in a folder of a repository ---
     MOUNT_PATH_OUTSIDE_NAMESPACE,

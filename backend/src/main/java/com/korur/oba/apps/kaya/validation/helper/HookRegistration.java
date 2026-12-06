@@ -9,11 +9,12 @@ package com.korur.oba.apps.kaya.validation.helper;
 // 4. Internal
 
 /**
- * One hook command a delivered settings file registers, as the caller read it, so
- * {@link CompositionRules} can check the hook dispatcher without parsing the settings itself.
+ * One HOOK guardrail a composition delivers and the script it runs, as the caller composed it, so
+ * {@link CompositionRules} can check that the script is delivered without reading the guardrail itself.
  *
- * @param event   the hook event, such as PreToolUse
- * @param command the command it runs; null for a hook type without one
+ * @param guardrailPath    the guardrail's path, such as .agents/rules/guardrails/attribution.md
+ * @param scriptPath       the script's path, such as .agents/hooks/pre-bash-attribution.sh
+ * @param scriptExecutable whether the composition delivers the script as an EXECUTABLE file
  */
-public record HookRegistration(String event, String command) {
+public record HookRegistration(String guardrailPath, String scriptPath, boolean scriptExecutable) {
 }

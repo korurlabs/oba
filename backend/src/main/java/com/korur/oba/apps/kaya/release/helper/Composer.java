@@ -35,15 +35,15 @@ import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
+import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
+import com.korur.oba.apps.kaya.render.helper.ClaudeSettingsFile;
 import com.korur.oba.apps.kaya.render.helper.CodexFiles;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.Frontmatter;
 import com.korur.oba.apps.kaya.render.helper.FrontmatterParser;
+import com.korur.oba.apps.kaya.render.helper.GuardrailSource;
 import com.korur.oba.apps.kaya.render.helper.ToolLinks;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
-import com.korur.oba.apps.kaya.settings.helper.SettingsDocument;
-import com.korur.oba.apps.kaya.settings.helper.SettingsHook;
-import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.validation.enums.PatternClass;
@@ -71,17 +71,16 @@ import com.korur.oba.apps.kaya.version.service.VersionQueryService;
  * Each pack is composed at its current version, the newest approved one, unless the caller
  * replaces it for a preview; nothing pins an older version. Every version is rendered through
  * {@link VersionQueryService}, so the composed bytes are the stored file bytes. A rule's
- * frontmatter decides whether it is always-on and how a mounted pack's override narrows it, a
- * guardrail's frontmatter gives the deny rules its manifest entry carries, and the settings decide
- * whether the hook dispatcher is registered.
+ * frontmatter decides whether it is always-on and how a mounted pack's override narrows it.
  *
  * Once every pack is composed, the composition gets the tool links of {@link ToolLinks#derivable},
  * the root AGENTS.md and .claude/rules, whenever it delivers their source under .agents/. No pack
  * stores a link, and deriving it for the whole release gives one link even when several packs
- * deliver rules. Then {@link CodexFiles} writes the hooks and the Bash rules of the composed
- * .claude/settings.json and the guardrails' deny rules into .codex/hooks.json and
- * .codex/rules/permissions.rules, so Codex enforces what Claude Code enforces; both files are owned by the
- * settings file's pack.
+ * deliver rules. Then every guardrail the release delivers, read as a {@link GuardrailSource}, is rendered
+ * per tool: {@link ClaudeSettingsFile} writes its permissions and hooks into .claude/settings.json over the
+ * pack's settings source, and {@link CodexFiles} into .codex/hooks.json and .codex/rules/permissions.rules, so
+ * both tools enforce what the guardrails say. The generated files are owned by the settings source's pack,
+ * or by the first guardrail's pack when no pack delivers a settings source.
  *
  * Used by {@link com.korur.oba.apps.kaya.release.service.ReleaseService},
  * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService} and
@@ -95,7 +94,7 @@ public class Composer {
     private final RepositoryQueryService repositoryQueryService;
     private final PackQueryService packQueryService;
     private final VersionQueryService versionQueryService;
-    private final SettingsParser settingsParser;
+    private final ClaudeSettingsFile claudeSettingsFile;
     private final CodexFiles codexFiles;
 
     // One file a pack at the root gives, before the deepest pack of its path is chosen.
@@ -238,26 +237,11 @@ public class Composer {
         mountViolations.addAll(applyOverrides(repositoryId, mountList, byPath, contents, narrowedContents));
         contents.putAll(narrowedContents);
         addToolLinks(byPath, mountList);
-        ComposedFile settings = byPath.get(ValidationConstant.SETTINGS_PATH);
-        byte[] settingsContent = null;
-        // Only a settings file with content can be parsed; a missing one or a link leaves no bytes.
-        if (settings != null && settings.sha256() != null) {
-            settingsContent = contents.get(settings.sha256());
-        }
-        Optional<SettingsDocument> settingsDocument = Optional.empty();
-        // Without bytes there is nothing to parse, so the release has no settings document.
-        if (settingsContent != null) {
-            settingsDocument = settingsParser.parse(settingsContent);
-        }
-        // Codex files need the settings: without a readable settings file the release has no hooks or
-        // Bash rules to translate, and no pack to own the files.
-        if (settingsDocument.isPresent()) {
-            addCodexFiles(byPath, contents, settings, settingsDocument.get());
-        }
+        List<GuardrailSource> guardrails = guardrailSources(byPath, contents);
+        addGuardrailFiles(byPath, contents, guardrails);
 
         List<ComposedFile> files = byPath.values().stream()
                 .map(file -> withAlwaysOn(file, contents))
-                .map(file -> withDeny(file, contents))
                 .sorted(Comparator.comparing(ComposedFile::path))
                 .toList();
         List<Violation> conflicts = conflictOwners.entrySet().stream()
@@ -265,15 +249,10 @@ public class Composer {
                         ReleaseConstant.PATH_IN_TWO_OWNERS_MESSAGE, repositoryId,
                         entry.getValue().stream().sorted().toList()))
                 .toList();
-        List<HookRegistration> settingsHooks = null;
-        // The dispatcher check reads the hooks only when a settings file was parsed; null tells it
-        // there is nothing to check.
-        if (settingsDocument.isPresent()) {
-            settingsHooks = hookRegistrations(settingsDocument.get());
-        }
+        List<HookRegistration> hookGuardrails = hookRegistrations(guardrails, byPath);
         Set<String> delivered = files.stream().map(ComposedFile::sha256).collect(Collectors.toSet());
         contents.keySet().retainAll(delivered);
-        return new Composition(repositoryId, files, conflicts, versions, settingsHooks, mountList,
+        return new Composition(repositoryId, files, conflicts, versions, hookGuardrails, mountList,
                 mountViolations, List.copyOf(packVersions), contents);
     }
 
@@ -376,61 +355,96 @@ public class Composer {
     }
 
     /**
-     * Adds the Codex files of {@link CodexFiles#render} to the composition, once for the whole release
-     * and after the tool links, as regular files: Codex skips a rules file that is a symlink. Each file is
-     * owned by the pack and version of the settings file, whose hooks and permissions it carries, and
-     * its bytes join the composed contents as a narrowed rule's do, so the release stores and signs them
-     * like any other file.
+     * Adds the files the guardrails are rendered into, once for the whole release and after the tool
+     * links, as regular files: .claude/settings.json from {@link ClaudeSettingsFile#render} in place of the
+     * settings source, and the Codex files of {@link CodexFiles#render}, which Codex skips when they are
+     * symlinks. Each file is owned by the pack and version of the settings source, whose other keys it
+     * carries, or of the first guardrail when no pack delivers a settings source, and its bytes join the
+     * composed contents as a narrowed rule's do, so the release stores and signs them like any other file.
+     * A release without a guardrail keeps its settings source as written and gets no Codex file.
      *
-     * @param byPath   the composed files by path; the Codex files are added to it
-     * @param contents the composed bytes by sha256; the Codex files' bytes are added to it
-     * @param settings the composed .claude/settings.json
-     * @param document its parsed content
+     * @param byPath     the composed files by path; the generated files are added to it
+     * @param contents   the composed bytes by sha256; the generated files' bytes are added to it
+     * @param guardrails every guardrail the release delivers, in path order
      */
-    private void addCodexFiles(Map<String, ComposedFile> byPath, Map<String, byte[]> contents, ComposedFile settings,
-                               SettingsDocument document) {
-        Map<String, byte[]> generated = codexFiles.render(document, guardrailDeny(byPath, contents));
-        // Add each generated file under its fixed path, so the CLI writes it where Codex looks.
+    private void addGuardrailFiles(Map<String, ComposedFile> byPath, Map<String, byte[]> contents,
+                                   List<GuardrailSource> guardrails) {
+        if (guardrails.isEmpty()) {
+            return;
+        }
+        ComposedFile settings = byPath.get(ValidationConstant.SETTINGS_PATH);
+        ComposedFile owner = settings;
+        byte[] source = null;
+        // The settings source owns the generated files and gives the keys Kaya does not generate.
+        if (settings != null) {
+            source = contents.get(settings.sha256());
+        } else {
+            // Without a settings source the pack of the first guardrail owns them.
+            owner = byPath.get(guardrails.getFirst().path());
+        }
+        Map<String, byte[]> generated = new LinkedHashMap<>();
+        generated.put(ValidationConstant.SETTINGS_PATH, claudeSettingsFile.render(source, guardrails));
+        generated.putAll(codexFiles.render(guardrails));
+        // Add each generated file under its fixed path, so the CLI writes it where each tool looks.
         for (Map.Entry<String, byte[]> file : generated.entrySet()) {
             byte[] bytes = file.getValue();
             String sha256 = sha256Of(bytes);
             contents.put(sha256, bytes);
             byPath.put(file.getKey(), new ComposedFile(file.getKey(), FileMode.FILE, sha256, bytes.length, null, false,
-                    settings.ownerId(), settings.versionId(), null, null, null));
+                    owner.ownerId(), owner.versionId(), null, null, null));
         }
     }
 
     /**
-     * The deny rules of every guardrail the composition delivers, read from the frontmatter as
-     * {@link #withDeny} reads them for the manifest, in path order so the rules file comes out the same
-     * from one release to the next.
+     * Every guardrail the composition delivers, read from its frontmatter, in path order so the generated
+     * files come out the same from one release to the next. The files passed the guardrail parse when they
+     * were saved, so {@link GuardrailSource#of} takes their values as written.
+     *
+     * @throws IllegalStateException when a stored guardrail has no content or no readable frontmatter,
+     *         which its parse refuses
      */
-    private static List<CodexFiles.DenySource> guardrailDeny(Map<String, ComposedFile> byPath, Map<String, byte[]> contents) {
+    private static List<GuardrailSource> guardrailSources(Map<String, ComposedFile> byPath, Map<String, byte[]> contents) {
         List<String> paths = new ArrayList<>(byPath.keySet());
         paths.sort(Comparator.naturalOrder());
-        List<CodexFiles.DenySource> sources = new ArrayList<>();
-        // Visit every composed path in sorted order and keep the guardrails that name deny rules.
+        List<GuardrailSource> sources = new ArrayList<>();
+        // Visit every composed path in sorted order and keep the guardrail files.
         for (String path : paths) {
-            ComposedFile guarded = withDeny(byPath.get(path), contents);
-            // A file without deny rules (any file but a guardrail, or a guardrail that names none) gives
-            // Codex nothing to forbid, so skip it.
-            if (guarded.deny() == null) {
+            ComposedFile file = byPath.get(path);
+            // Any other file, or a link, which the file rules refuse in the guardrail folder, is no guardrail.
+            if (file.symlink() || !PathRules.isGuardrailPath(path) || !path.endsWith(ValidationConstant.MARKDOWN_SUFFIX)) {
                 continue;
             }
-            sources.add(new CodexFiles.DenySource(path, guarded.deny()));
+            byte[] content = contents.get(file.sha256());
+            // A stored guardrail always has content; without it the composition cannot say what it enforces.
+            if (content == null) {
+                throw new IllegalStateException(path);
+            }
+            Frontmatter frontmatter = FrontmatterParser.parse(new String(content, StandardCharsets.UTF_8));
+            // The parse refused an unreadable frontmatter when the file was saved, so this is a defect.
+            if (frontmatter.error() != null) {
+                throw new IllegalStateException(path);
+            }
+            sources.add(GuardrailSource.of(path, frontmatter));
         }
         return sources;
     }
 
     /**
-     * The hook registrations the composition rules check, one per hook command of the settings, in the
-     * settings' order.
+     * The HOOK guardrails the composition rules check, in path order, each with whether the composition
+     * delivers its script as an executable file, as both tools run it directly.
      */
-    private static List<HookRegistration> hookRegistrations(SettingsDocument document) {
+    private static List<HookRegistration> hookRegistrations(List<GuardrailSource> guardrails, Map<String, ComposedFile> byPath) {
         List<HookRegistration> registrations = new ArrayList<>();
-        // Turn every registered hook into the event and command the dispatcher check reads.
-        for (SettingsHook hook : document.hooks()) {
-            registrations.add(new HookRegistration(hook.event(), hook.command()));
+        // Turn every HOOK guardrail into the script check the composition rules read.
+        for (GuardrailSource guardrail : guardrails) {
+            // A PERMISSION runs no script.
+            if (guardrail.type() != GuardrailType.HOOK) {
+                continue;
+            }
+            String script = RenderConstant.HOOKS_FOLDER + guardrail.script();
+            ComposedFile delivered = byPath.get(script);
+            boolean executable = delivered != null && delivered.mode() == FileMode.EXECUTABLE;
+            registrations.add(new HookRegistration(guardrail.path(), script, executable));
         }
         return registrations;
     }
@@ -739,26 +753,5 @@ public class Composer {
         return alwaysOn == file.alwaysOn() ? file : new ComposedFile(file.path(), file.mode(), file.sha256(), file.size(),
                 file.symlinkTarget(), alwaysOn, file.ownerId(), file.versionId(), file.overridesPath(), file.narrowedBy(),
                 file.deny());
-    }
-
-    /**
-     * A guardrail carries the deny rules of its frontmatter, which the CLI merges into the delivered
-     * settings. A guardrail without deny rules, and every other file, carries none, so its manifest
-     * entry is signed as it was before guardrails existed. The rules were checked when the file was
-     * saved, so they are taken as written.
-     */
-    private static ComposedFile withDeny(ComposedFile file, Map<String, byte[]> contents) {
-        if (file.symlink() || !PathRules.isGuardrailPath(file.path()) || !file.path().endsWith(ValidationConstant.MARKDOWN_SUFFIX)) {
-            return file;
-        }
-        List<String> deny = Optional.ofNullable(contents.get(file.sha256()))
-                .map(content -> FrontmatterParser.parse(new String(content, StandardCharsets.UTF_8)))
-                .filter(frontmatter -> frontmatter.error() == null)
-                .map(frontmatter -> frontmatter.textList(ReleaseConstant.FRONTMATTER_DENY))
-                .filter(rules -> !rules.isEmpty())
-                .map(List::copyOf)
-                .orElse(null);
-        return deny == null ? file : new ComposedFile(file.path(), file.mode(), file.sha256(), file.size(), file.symlinkTarget(),
-                file.alwaysOn(), file.ownerId(), file.versionId(), file.overridesPath(), file.narrowedBy(), deny);
     }
 }

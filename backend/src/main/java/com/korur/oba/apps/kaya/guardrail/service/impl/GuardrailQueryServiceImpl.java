@@ -36,6 +36,8 @@ import com.korur.oba.apps.kaya.guardrail.mapper.GuardrailMapper;
 import com.korur.oba.apps.kaya.guardrail.repository.GuardrailRepository;
 import com.korur.oba.apps.kaya.guardrail.service.GuardrailQueryService;
 import com.korur.oba.apps.kaya.guardrail.specification.GuardrailSpecification;
+import com.korur.oba.apps.kaya.render.helper.GuardrailMappings;
+import com.korur.oba.apps.kaya.render.helper.GuardrailSource;
 
 /**
  * The {@link GuardrailQueryService} implementation.
@@ -54,6 +56,7 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
     private final GuardrailRepository guardrailRepository;
     private final BlobQueryService blobQueryService;
     private final GuardrailMapper guardrailMapper;
+    private final GuardrailMappings guardrailMappings;
     private final LoggingService loggingService;
 
     @Override
@@ -112,9 +115,12 @@ public class GuardrailQueryServiceImpl implements GuardrailQueryService {
         return guardrail.getName() + GuardrailConstant.FILE_SUFFIX;
     }
 
-    // What each tool gets per pattern is derived from the stored fields on every read, so it always agrees
-    // with the rendering of the current release code. No tool spelling is rendered yet, so no row is shown.
-    private static List<GuardrailPatternMapping> mappingsOf(Guardrail guardrail) {
-        return List.of();
+    // What each tool gets per pattern is derived from the stored fields on every read by the release
+    // renderers, so it always agrees with what the current release code writes.
+    private List<GuardrailPatternMapping> mappingsOf(Guardrail guardrail) {
+        GuardrailSource source = new GuardrailSource(GuardrailSource.pathOf(guardrail.getName()), guardrail.getType(),
+                guardrail.getGuardType(), guardrail.getDecision(), List.copyOf(guardrail.getPatterns()), guardrail.getEvent(),
+                guardrail.getMatcher(), guardrail.getScript());
+        return guardrailMappings.of(source);
     }
 }

@@ -24,8 +24,8 @@ import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
  * The rules a repository's whole composition must keep, which no single file can be checked for:
  * each path from one pack, no two paths that differ only in letter case, the symlink
  * rule (no path below a link, every link ending at a delivered path inside the repository and the
- * allow-list, an always-on link ending at a delivered regular file), a settings file that still
- * registers the hook dispatcher the repository delivers, a settings file for the dispatcher and for the deny rules of every guardrail, the namespaces of the mounted packs,
+ * allow-list, an always-on link ending at a delivered regular file), the script of every HOOK guardrail
+ * delivered as an executable file, the namespaces of the mounted packs,
  * no guardrail in a mounted pack, and the mount, override and mount rule violations the composer found. The part of the symlink rule a version can keep with its own links is also
  * checked on the version alone, so a pack that no repository uses yet is refused when it is
  * submitted.
@@ -61,27 +61,14 @@ public class CompositionRules {
             }
         }
 
-        if (byPath.containsKey(ValidationConstant.DISPATCHER_PATH) && composition.settingsHooks() != null) {
-            for (String event : ValidationConstant.DISPATCHER_EVENTS) {
-                if (!registers(composition.settingsHooks(), event)) {
-                    violations.add(Violation.ofRepository(composition.repositoryId(), ValidationConstant.SETTINGS_PATH,
-                            ViolationRule.SETTINGS_DISPATCHER_MISSING,
-                            String.format(ValidationConstant.SETTINGS_DISPATCHER_MISSING_MESSAGE, event)));
-                }
-            }
-        }
-        if (!byPath.containsKey(ValidationConstant.SETTINGS_PATH)) {
-            // Claude Code runs project hooks only from .claude/settings.json, so a dispatcher without
-            // one is delivered and never called: every hook it would run stops without a warning.
-            if (byPath.containsKey(ValidationConstant.DISPATCHER_PATH)) {
-                violations.add(Violation.ofRepository(composition.repositoryId(), ValidationConstant.DISPATCHER_PATH,
-                        ViolationRule.DISPATCHER_SETTINGS_MISSING, ValidationConstant.DISPATCHER_SETTINGS_MISSING_MESSAGE));
-            }
-            for (PathCandidate file : composition.files()) {
-                if (file.deny() != null && !file.deny().isEmpty()) {
-                    violations.add(Violation.ofRepository(composition.repositoryId(), file.path(),
-                            ViolationRule.GUARDRAIL_SETTINGS_MISSING, ValidationConstant.GUARDRAIL_SETTINGS_MISSING_MESSAGE));
-                }
+        // Both tools run a HOOK guardrail's script directly, so a script the release does not deliver, or
+        // delivers without the executable bit, fails on every matching call.
+        for (HookRegistration hook : composition.hookGuardrails()) {
+            // A script delivered as an executable file runs; only a missing or plain one is reported.
+            if (!hook.scriptExecutable()) {
+                violations.add(Violation.ofRepository(composition.repositoryId(), hook.guardrailPath(),
+                        ViolationRule.HOOK_SCRIPT_MISSING,
+                        String.format(ValidationConstant.HOOK_SCRIPT_MISSING_MESSAGE, hook.scriptPath())));
             }
         }
         return violations;
@@ -221,12 +208,6 @@ public class CompositionRules {
     private static boolean isDeliveredFile(String path, Map<String, PathCandidate> byPath) {
         PathCandidate file = byPath.get(path);
         return file != null && !file.symlink();
-    }
-
-    /** Whether a hook of the event runs a command that names the hook dispatcher. */
-    private static boolean registers(List<HookRegistration> hooks, String event) {
-        return hooks.stream().anyMatch(hook -> hook.event().equals(event) && hook.command() != null
-                && hook.command().contains(ValidationConstant.DISPATCHER_PATH));
     }
 
     private static Violation danglingViolation(String path, String target) {

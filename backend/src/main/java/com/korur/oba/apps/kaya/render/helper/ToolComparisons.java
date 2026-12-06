@@ -107,9 +107,13 @@ public final class ToolComparisons {
                 shortcut(AgentTool.CLAUDE_CODE, DeliveryPaths.toolLinkPath(ToolLinkName.CLAUDE_RULES),
                         ClaudeCodePathConstant.TOOL_NOTE_CLAUDE_RULES),
                 notRead(AgentTool.CODEX, CodexPathConstant.COMPARE_NOTE_RULE)));
-        rows.add(row(RenderConstant.COMPARE_SOURCE_GUARDRAIL, SourceKind.GUARDRAIL, List.of(guardrail), List.of(guardrail),
-                readsItself(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, ClaudeCodePathConstant.COMPARE_NOTE_GUARDRAIL),
-                generated(AgentTool.CODEX, rulesFile, CodexPathConstant.TOOL_NOTE_RULES_FILE)));
+        // Both guardrail types are files of one folder, so each row counts every guardrail rather than a type.
+        rows.add(row(RenderConstant.COMPARE_SOURCE_GUARDRAIL_PERMISSION, SourceKind.GUARDRAIL, List.of(guardrail), List.of(guardrail),
+                generated(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, ClaudeCodePathConstant.COMPARE_NOTE_GUARDRAIL_PERMISSION),
+                generated(AgentTool.CODEX, rulesFile, CodexPathConstant.COMPARE_NOTE_GUARDRAIL_PERMISSION)));
+        rows.add(row(RenderConstant.COMPARE_SOURCE_GUARDRAIL_HOOK, SourceKind.GUARDRAIL, List.of(guardrail), List.of(guardrail),
+                generated(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, ClaudeCodePathConstant.COMPARE_NOTE_GUARDRAIL_HOOK),
+                generated(AgentTool.CODEX, hooksFile, CodexPathConstant.TOOL_NOTE_HOOKS_FILE)));
         rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL, SourceKind.SKILL, List.of(skill), List.of(skill),
                 shortcut(AgentTool.CLAUDE_CODE, ClaudeCodePathConstant.COMPARE_PATH_SKILL, RenderConstant.TOOL_NOTE_SKILL),
                 readsItself(AgentTool.CODEX, CodexPathConstant.COMPARE_PATH_SKILL, RenderConstant.TOOL_NOTE_SKILL)));
@@ -130,17 +134,11 @@ public final class ToolComparisons {
         rows.add(row(RenderConstant.COMPARE_SOURCE_SUBAGENT, SourceKind.SUBAGENT, List.of(subagent), List.of(subagent),
                 readsItself(AgentTool.CLAUDE_CODE, RenderConstant.COMPARE_SOURCE_SUBAGENT, ClaudeCodePathConstant.TOOL_NOTE_SUBAGENT),
                 notRead(AgentTool.CODEX, CodexPathConstant.COMPARE_NOTE_SUBAGENT)));
-        rows.add(row(RenderConstant.HOOKS_FOLDER, SourceKind.HOOK, List.of(hook), List.of(hook),
-                readsItself(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, ClaudeCodePathConstant.TOOL_NOTE_HOOK),
-                generated(AgentTool.CODEX, hooksFile, CodexPathConstant.TOOL_NOTE_HOOKS_FILE)));
-        // A part of the settings file is not a file of its own either: these rows count nothing rather than
-        // the settings file, and Cursor and Gemini CLI read no Claude Code settings, so nothing is matched for them.
-        rows.add(row(RenderConstant.COMPARE_SOURCE_SETTINGS_BASH, SourceKind.SETTINGS, List.of(), List.of(),
-                readsItself(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, null),
-                generated(AgentTool.CODEX, rulesFile, CodexPathConstant.TOOL_NOTE_RULES_FILE)));
-        rows.add(row(RenderConstant.COMPARE_SOURCE_SETTINGS_FILE_DENY, SourceKind.SETTINGS, List.of(), List.of(),
-                readsItself(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, null),
-                notRead(AgentTool.CODEX, CodexPathConstant.COMPARE_NOTE_SETTINGS_FILE_DENY)));
+        rows.add(row(RenderConstant.COMPARE_SOURCE_HOOK_SCRIPTS, SourceKind.HOOK, List.of(hook), List.of(hook),
+                readsItself(AgentTool.CLAUDE_CODE, RenderConstant.HOOKS_FOLDER, ClaudeCodePathConstant.TOOL_NOTE_HOOK),
+                readsItself(AgentTool.CODEX, RenderConstant.HOOKS_FOLDER, CodexPathConstant.TOOL_NOTE_HOOK)));
+        // The other keys are a part of the settings file, not a file of its own: the row counts nothing rather
+        // than the settings file, and Cursor and Gemini CLI read no Claude Code settings, so nothing is matched for them.
         rows.add(row(RenderConstant.COMPARE_SOURCE_SETTINGS_OTHER, SourceKind.SETTINGS, List.of(), List.of(),
                 readsItself(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, null),
                 notRead(AgentTool.CODEX, CodexPathConstant.COMPARE_NOTE_SETTINGS_OTHER)));

@@ -54,8 +54,6 @@ public final class ValidationConstant {
     public static final List<String> MOUNT_DIRECTORY_PREFIXES = List.of(".agents/roles/", ".agents/workflows/", ".agents/templates/");
     public static final String MOUNT_NAME_SEPARATOR = "-";
     public static final String HOOKS_PREFIX = ".agents/hooks/";
-    public static final String DISPATCHER_PATH = ".agents/hooks/dispatch.sh";
-    public static final List<String> DISPATCHER_EVENTS = List.of("PreToolUse", "SessionStart");
     public static final String SETTINGS_PATH = ".claude/settings.json";
     public static final String MARKDOWN_SUFFIX = ".md";
     public static final String PATH_SEPARATOR = "/";
@@ -83,10 +81,8 @@ public final class ValidationConstant {
     public static final String FILE_WITHOUT_CONTENT_MESSAGE = "A file or executable carries content and no symlink target";
     public static final String FRONTMATTER_INVALID_MESSAGE = "The frontmatter cannot be read: %s";
     public static final String FRONTMATTER_KEY_UNKNOWN_MESSAGE = "The frontmatter key %s is not a skill key";
-    public static final String GUARDRAIL_SETTINGS_MISSING_MESSAGE =
-            "The guardrail has deny rules, but the repository delivers no .claude/settings.json to merge them into";
-    public static final String DISPATCHER_SETTINGS_MISSING_MESSAGE =
-            "The repository delivers .agents/hooks/dispatch.sh, but no .claude/settings.json registers it, so no hook would run";
+    public static final String HOOK_SCRIPT_MISSING_MESSAGE =
+            "The HOOK guardrail runs %s, which the repository does not deliver as an executable file";
     public static final String GUARDRAIL_SCOPE_MESSAGE =
             "A guardrail applies to the whole repository, so it belongs to a pack composed at the root, not to pack %s mounted in a folder";
     public static final String HOOK_SYMLINK_MESSAGE =
@@ -99,8 +95,6 @@ public final class ValidationConstant {
     public static final String MOUNT_PATH_OUTSIDE_NAMESPACE_MESSAGE =
             "The path is outside the namespace of pack %s, which is mounted in a folder; its files go under .agents/rules/%s/, .agents/skills/%s-*, "
                     + "docs/private/conventions/projects/%s/ or %s";
-    public static final String SETTINGS_DISPATCHER_MISSING_MESSAGE =
-            "The settings do not register .agents/hooks/dispatch.sh for %s";
     public static final String SKILL_DESCRIPTION_TOO_LONG_MESSAGE =
             "The description and when_to_use have %d characters together; the skill listing shows %d";
     public static final String SKILL_SYMLINK_MESSAGE = "A SKILL.md must be a regular file; Claude Code does not follow a symlinked skill";

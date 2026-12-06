@@ -21,8 +21,7 @@ import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
  * @param repositoryId      the repository
  * @param files             one {@link PathCandidate} per delivered path
  * @param conflicts         one PATH_IN_TWO_SETS violation per path two owners give
- * @param settingsHooks     the hook commands .claude/settings.json registers; null when it is not
- *                          delivered or is not a JSON object
+ * @param hookGuardrails    the HOOK guardrails it delivers with their scripts, in path order
  * @param mounts            the packs mounted in folders of the repository, by folder
  * @param mountViolations   the mount, override and mount rule scope violations found while composing,
  *                          which need the rules' content
@@ -31,7 +30,7 @@ public record CompositionCandidate(
         UUID repositoryId,
         List<PathCandidate> files,
         List<Violation> conflicts,
-        List<HookRegistration> settingsHooks,
+        List<HookRegistration> hookGuardrails,
         List<MountCandidate> mounts,
         List<Violation> mountViolations
 ) {
