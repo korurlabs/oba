@@ -40,8 +40,8 @@ import com.korur.oba.shrine.identity.entity.User;
 public interface ComplianceAssetMapper {
 
     /**
-     * Maps a create request to a new asset without organization, number, key, status
-     * or users.
+     * Maps a create request to a new MANUAL asset without organization, number, key,
+     * status, users or discovery fields.
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "deleted", ignore = true)
@@ -53,6 +53,22 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "source", ignore = true)
+    @Mapping(target = "discoveryStatus", ignore = true)
+    @Mapping(target = "resourceType", ignore = true)
+    @Mapping(target = "externalId", ignore = true)
+    @Mapping(target = "resourceName", ignore = true)
+    @Mapping(target = "subscriptionId", ignore = true)
+    @Mapping(target = "resourceGroup", ignore = true)
+    @Mapping(target = "region", ignore = true)
+    @Mapping(target = "tags", ignore = true)
+    @Mapping(target = "detail", ignore = true)
+    @Mapping(target = "firstSeenAt", ignore = true)
+    @Mapping(target = "lastSeenAt", ignore = true)
+    @Mapping(target = "partOf", ignore = true)
+    @Mapping(target = "reviewNote", ignore = true)
+    @Mapping(target = "reviewedAt", ignore = true)
+    @Mapping(target = "reviewedBy", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "assetStrip")
     @Mapping(target = "ownerRole", source = "ownerRole", qualifiedByName = "assetStrip")
     @Mapping(target = "location", source = "location", qualifiedByName = "assetBlankToNull")
@@ -61,7 +77,8 @@ public interface ComplianceAssetMapper {
     ComplianceAsset toEntity(ComplianceAssetRequest request);
 
     /**
-     * Replaces the fields of an asset; status and users are left to the service.
+     * Replaces the fields of an asset; status and users are left to the service, and the
+     * discovery fields are never changed by an edit.
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "deleted", ignore = true)
@@ -73,6 +90,22 @@ public interface ComplianceAssetMapper {
     @Mapping(target = "status", ignore = true)
     @Mapping(target = "createdBy", ignore = true)
     @Mapping(target = "updatedBy", ignore = true)
+    @Mapping(target = "source", ignore = true)
+    @Mapping(target = "discoveryStatus", ignore = true)
+    @Mapping(target = "resourceType", ignore = true)
+    @Mapping(target = "externalId", ignore = true)
+    @Mapping(target = "resourceName", ignore = true)
+    @Mapping(target = "subscriptionId", ignore = true)
+    @Mapping(target = "resourceGroup", ignore = true)
+    @Mapping(target = "region", ignore = true)
+    @Mapping(target = "tags", ignore = true)
+    @Mapping(target = "detail", ignore = true)
+    @Mapping(target = "firstSeenAt", ignore = true)
+    @Mapping(target = "lastSeenAt", ignore = true)
+    @Mapping(target = "partOf", ignore = true)
+    @Mapping(target = "reviewNote", ignore = true)
+    @Mapping(target = "reviewedAt", ignore = true)
+    @Mapping(target = "reviewedBy", ignore = true)
     @Mapping(target = "name", source = "name", qualifiedByName = "assetStrip")
     @Mapping(target = "ownerRole", source = "ownerRole", qualifiedByName = "assetStrip")
     @Mapping(target = "location", source = "location", qualifiedByName = "assetBlankToNull")
@@ -104,6 +137,26 @@ public interface ComplianceAssetMapper {
                 updatedByLastName = updatedBy.getProfile().getLastName();
             }
         }
+        User reviewedBy = asset.getReviewedBy();
+        UUID reviewedById = null;
+        String reviewedByFirstName = null;
+        String reviewedByLastName = null;
+        if (reviewedBy != null) {
+            reviewedById = reviewedBy.getId();
+            if (reviewedBy.getProfile() != null) {
+                reviewedByFirstName = reviewedBy.getProfile().getFirstName();
+                reviewedByLastName = reviewedBy.getProfile().getLastName();
+            }
+        }
+        ComplianceAsset partOf = asset.getPartOf();
+        UUID partOfAssetId = null;
+        String partOfAssetKey = null;
+        String partOfAssetName = null;
+        if (partOf != null) {
+            partOfAssetId = partOf.getId();
+            partOfAssetKey = partOf.getKey();
+            partOfAssetName = partOf.getName();
+        }
 
         return new ComplianceAssetResponse(
                 asset.getId(),
@@ -122,6 +175,26 @@ public interface ComplianceAssetMapper {
                 asset.getRetirementReason(),
                 risks,
                 toControlResponses(controls),
+                asset.getSource(),
+                asset.getDiscoveryStatus(),
+                asset.getResourceType(),
+                asset.getExternalId(),
+                asset.getResourceName(),
+                asset.getSubscriptionId(),
+                asset.getResourceGroup(),
+                asset.getRegion(),
+                asset.getTags(),
+                asset.getDetail(),
+                asset.getFirstSeenAt(),
+                asset.getLastSeenAt(),
+                partOfAssetId,
+                partOfAssetKey,
+                partOfAssetName,
+                asset.getReviewNote(),
+                asset.getReviewedAt(),
+                reviewedById,
+                reviewedByFirstName,
+                reviewedByLastName,
                 updatedById,
                 updatedByFirstName,
                 updatedByLastName,

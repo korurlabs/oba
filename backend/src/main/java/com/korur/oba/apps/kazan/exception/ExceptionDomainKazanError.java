@@ -101,6 +101,9 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     VAL_COMPLIANCE_EVIDENCE_SOURCE_INVALID("KAZ_VAL_074", "Evidence needs exactly the source of its type, of this organization; a file has none.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_EVIDENCE_VALIDITY_INVALID("KAZ_VAL_075", "Valid until must not be before the collection date.", ExceptionCategory.VAL),
     VAL_COMPLIANCE_CONTROL_NOT_FOUND("KAZ_VAL_076", "Every control must be a control of this organization.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_REVIEW_INCOMPLETE("KAZ_VAL_077", "An asset in scope needs an owner role, confidentiality, integrity and availability.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_REVIEW_PARENT_INVALID("KAZ_VAL_078", "Link the assets to a keyed, active asset that is not itself part of another asset and not one of the assets being linked.", ExceptionCategory.VAL),
+    VAL_COMPLIANCE_ASSET_REVIEW_NOTE_REQUIRED("KAZ_VAL_079", "Give a reason for ignoring the assets.", ExceptionCategory.VAL),
 
     // ── Not Found (KAZ_NOT) ──────────────────────────────────────────────────
     NOT_BOARD_FOUND("KAZ_NOT_001", "Board not found.", ExceptionCategory.NOT),
@@ -131,6 +134,7 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     NOT_COMPLIANCE_RISK_FOUND("KAZ_NOT_026", "Compliance risk not found.", ExceptionCategory.NOT),
     NOT_COMPLIANCE_ASSET_FOUND("KAZ_NOT_027", "Compliance asset not found.", ExceptionCategory.NOT),
     NOT_COMPLIANCE_EVIDENCE_FOUND("KAZ_NOT_028", "Compliance evidence not found.", ExceptionCategory.NOT),
+    NOT_COMPLIANCE_DISCOVERED_ASSET_FOUND("KAZ_NOT_029", "Every asset of a review must be a discovered asset of this organization.", ExceptionCategory.NOT),
 
     // ── State (KAZ_STA) ─────────────────────────────────────────────────────
     STA_SPRINT_ALREADY_COMPLETED("KAZ_STA_001", "Sprint is already completed.", ExceptionCategory.STA),
@@ -157,6 +161,8 @@ public enum ExceptionDomainKazanError implements ExceptionDomainError {
     STA_BACKUP_SOURCE_RESOURCE_DUPLICATE("KAZ_STA_024", "This organization already follows the backups of this resource.", ExceptionCategory.STA),
     STA_BACKUP_SOURCE_NAME_DUPLICATE("KAZ_STA_025", "This organization already has a backup source with this name.", ExceptionCategory.STA),
     STA_COMPLIANCE_ASSET_HAS_RISKS("KAZ_STA_026", "Risks are linked to this asset. Unlink them first, or retire the asset instead.", ExceptionCategory.STA),
+    STA_COMPLIANCE_ASSET_REVIEW_HAS_RISKS("KAZ_STA_027", "Risks are linked to an asset of this review. Move them to another asset before linking it or setting it back to new.", ExceptionCategory.STA),
+    STA_COMPLIANCE_DISCOVERY_RUNNING("KAZ_STA_028", "A sync of every discovery source is already running. Try again in a few minutes.", ExceptionCategory.STA),
 
     // ── Upstream (KAZ_UPS) ───────────────────────────────────────────────────
     UPS_AI_UNAVAILABLE("KAZ_UPS_001", "AI service is currently unavailable.", ExceptionCategory.UPS),

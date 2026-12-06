@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 // 2. Third-party
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +16,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 
 /**
  * Repository interface for {@link ComplianceAsset} entity database operations.
@@ -45,4 +48,37 @@ public interface ComplianceAssetRepository
      * @return the organization's assets among the IDs, by number
      */
     List<ComplianceAsset> findByOrganizationIdAndIdInOrderByNumberAsc(UUID organizationId, Collection<UUID> ids);
+
+    /**
+     * Finds every asset of the organization that a source found, so a sync
+     * matches a find to its row by type and external id.
+     *
+     * @param organizationId ID of the organization
+     * @param source         the source
+     * @return the source's assets
+     */
+    List<ComplianceAsset> findByOrganizationIdAndSource(UUID organizationId, ComplianceAssetSource source);
+
+    /**
+     * Counts the assets of a source with a discovery status.
+     *
+     * @param organizationId  ID of the organization
+     * @param source          the source
+     * @param discoveryStatus the discovery status
+     * @return the count
+     */
+    long countByOrganizationIdAndSourceAndDiscoveryStatus(UUID organizationId, ComplianceAssetSource source,
+                                                          ComplianceAssetDiscoveryStatus discoveryStatus);
+
+    /**
+     * Counts the assets of a source last seen before a time, the finds missing since the
+     * source's last successful sync.
+     *
+     * @param organizationId ID of the organization
+     * @param source         the source
+     * @param before         the time
+     * @return the count
+     */
+    long countByOrganizationIdAndSourceAndLastSeenAtBefore(UUID organizationId, ComplianceAssetSource source,
+                                                           Instant before);
 }

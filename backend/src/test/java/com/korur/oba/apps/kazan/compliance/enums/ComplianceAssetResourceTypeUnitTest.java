@@ -50,4 +50,18 @@ class ComplianceAssetResourceTypeUnitTest {
         assertThat(ComplianceAssetResourceType.fromAzureResourceGraphType("microsoft.compute/virtualmachines")).isNull();
         assertThat(ComplianceAssetResourceType.fromAzureResourceGraphType(null)).isNull();
     }
+
+    @Test
+    void getDefaultCategory_isServiceForAccountsInfrastructureForAzureResourcesSoftwareForRepositories() {
+        assertThat(ComplianceAssetResourceType.AZURE_SUBSCRIPTION.getDefaultCategory())
+                .isEqualTo(ComplianceAssetCategory.THIRD_PARTY_SERVICE);
+        assertThat(ComplianceAssetResourceType.GITHUB_ORGANIZATION.getDefaultCategory())
+                .isEqualTo(ComplianceAssetCategory.THIRD_PARTY_SERVICE);
+        assertThat(ComplianceAssetResourceType.AZURE_AKS_CLUSTER.getDefaultCategory())
+                .isEqualTo(ComplianceAssetCategory.INFRASTRUCTURE);
+        assertThat(ComplianceAssetResourceType.AZURE_KEY_VAULT.getDefaultCategory())
+                .isEqualTo(ComplianceAssetCategory.INFRASTRUCTURE);
+        assertThat(ComplianceAssetResourceType.GITHUB_REPOSITORY.getDefaultCategory())
+                .isEqualTo(ComplianceAssetCategory.SOFTWARE);
+    }
 }

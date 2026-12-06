@@ -1,36 +1,44 @@
 package com.korur.oba.apps.kazan.compliance.enums;
 
 /**
- * The kind of provider object a discovered asset is. Each type belongs to one source; the Azure
- * types found through Resource Graph carry the Azure resource type they match.
+ * The kind of provider object a discovered asset is. Each type belongs to one source and has a
+ * fixed default category, which a new find gets until its reviewer changes it; the Azure types
+ * found through Resource Graph carry the Azure resource type they match.
  */
 public enum ComplianceAssetResourceType {
 
     // A subscription, from Subscriptions - List.
-    AZURE_SUBSCRIPTION(ComplianceAssetSource.AZURE, null),
+    AZURE_SUBSCRIPTION(ComplianceAssetSource.AZURE, null, ComplianceAssetCategory.THIRD_PARTY_SERVICE),
 
-    AZURE_AKS_CLUSTER(ComplianceAssetSource.AZURE, "microsoft.containerservice/managedclusters"),
+    AZURE_AKS_CLUSTER(ComplianceAssetSource.AZURE, "microsoft.containerservice/managedclusters",
+            ComplianceAssetCategory.INFRASTRUCTURE),
 
-    AZURE_CONTAINER_REGISTRY(ComplianceAssetSource.AZURE, "microsoft.containerregistry/registries"),
+    AZURE_CONTAINER_REGISTRY(ComplianceAssetSource.AZURE, "microsoft.containerregistry/registries",
+            ComplianceAssetCategory.INFRASTRUCTURE),
 
-    AZURE_KEY_VAULT(ComplianceAssetSource.AZURE, "microsoft.keyvault/vaults"),
+    AZURE_KEY_VAULT(ComplianceAssetSource.AZURE, "microsoft.keyvault/vaults", ComplianceAssetCategory.INFRASTRUCTURE),
 
-    AZURE_POSTGRESQL_SERVER(ComplianceAssetSource.AZURE, "microsoft.dbforpostgresql/flexibleservers"),
+    AZURE_POSTGRESQL_SERVER(ComplianceAssetSource.AZURE, "microsoft.dbforpostgresql/flexibleservers",
+            ComplianceAssetCategory.INFRASTRUCTURE),
 
-    AZURE_STORAGE_ACCOUNT(ComplianceAssetSource.AZURE, "microsoft.storage/storageaccounts"),
+    AZURE_STORAGE_ACCOUNT(ComplianceAssetSource.AZURE, "microsoft.storage/storageaccounts",
+            ComplianceAssetCategory.INFRASTRUCTURE),
 
     // The organization that owns the installation's repositories.
-    GITHUB_ORGANIZATION(ComplianceAssetSource.GITHUB, null),
+    GITHUB_ORGANIZATION(ComplianceAssetSource.GITHUB, null, ComplianceAssetCategory.THIRD_PARTY_SERVICE),
 
     // A repository the GitHub App can read.
-    GITHUB_REPOSITORY(ComplianceAssetSource.GITHUB, null);
+    GITHUB_REPOSITORY(ComplianceAssetSource.GITHUB, null, ComplianceAssetCategory.SOFTWARE);
 
     private final ComplianceAssetSource source;
     private final String azureResourceGraphType;
+    private final ComplianceAssetCategory defaultCategory;
 
-    ComplianceAssetResourceType(ComplianceAssetSource source, String azureResourceGraphType) {
+    ComplianceAssetResourceType(ComplianceAssetSource source, String azureResourceGraphType,
+                                ComplianceAssetCategory defaultCategory) {
         this.source = source;
         this.azureResourceGraphType = azureResourceGraphType;
+        this.defaultCategory = defaultCategory;
     }
 
     /**
@@ -49,6 +57,15 @@ public enum ComplianceAssetResourceType {
      */
     public String getAzureResourceGraphType() {
         return azureResourceGraphType;
+    }
+
+    /**
+     * Returns the category a new find of this type gets.
+     *
+     * @return the default category
+     */
+    public ComplianceAssetCategory getDefaultCategory() {
+        return defaultCategory;
     }
 
     /**

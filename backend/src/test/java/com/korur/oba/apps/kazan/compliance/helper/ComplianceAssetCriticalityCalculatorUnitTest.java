@@ -47,4 +47,11 @@ class ComplianceAssetCriticalityCalculatorUnitTest {
         assertThat(calculator.criticalityOf(ComplianceAssetLevel.LOW, ComplianceAssetLevel.HIGH,
                 ComplianceAssetLevel.MEDIUM)).isEqualTo(ComplianceAssetLevel.MEDIUM);
     }
+
+    @Test
+    void criticalityOf_anUnsetLevel_isNull() {
+        assertThat(calculator.criticalityOf(null, ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH)).isNull();
+        assertThat(calculator.criticalityOf(ComplianceAssetLevel.HIGH, null, ComplianceAssetLevel.HIGH)).isNull();
+        assertThat(calculator.criticalityOf(ComplianceAssetLevel.HIGH, ComplianceAssetLevel.HIGH, null)).isNull();
+    }
 }

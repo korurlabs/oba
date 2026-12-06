@@ -8,7 +8,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // 4. Internal
@@ -20,7 +22,10 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetRiskRespo
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
@@ -89,8 +94,10 @@ class ComplianceAssetMapperUnitTest {
 
         assertThat(asset.getId()).isNull();
         assertThat(asset.getOrganizationId()).isNull();
-        assertThat(asset.getNumber()).isZero();
+        assertThat(asset.getNumber()).isNull();
         assertThat(asset.getKey()).isNull();
+        assertThat(asset.getSource()).isEqualTo(ComplianceAssetSource.MANUAL);
+        assertThat(asset.getDiscoveryStatus()).isNull();
         assertThat(asset.getCreatedBy()).isNull();
         assertThat(asset.getUpdatedBy()).isNull();
     }
@@ -144,6 +151,39 @@ class ComplianceAssetMapperUnitTest {
         assertThat(response.updatedById()).isNull();
         assertThat(response.updatedByFirstName()).isNull();
         assertThat(response.updatedByLastName()).isNull();
+    }
+
+    @Test
+    void toResponse_discoveredAndLinked_carriesProviderFieldsParentAndReviewer() {
+        Instant seenAt = Instant.parse("2026-12-06T05:00:00Z");
+        ComplianceAsset parent = ComplianceAsset.builder().id(UUID.randomUUID()).number(3).key("BM-03")
+                .name("Oba").build();
+        ComplianceAsset asset = ComplianceAsset.builder().id(UUID.randomUUID()).name("oba-docs")
+                .category(ComplianceAssetCategory.SOFTWARE).status(ComplianceAssetStatus.ACTIVE)
+                .source(ComplianceAssetSource.GITHUB).discoveryStatus(ComplianceAssetDiscoveryStatus.LINKED)
+                .resourceType(ComplianceAssetResourceType.GITHUB_REPOSITORY).externalId("102")
+                .resourceName("korurlabs/oba-docs").tags(Map.of("docs", "")).detail("public")
+                .firstSeenAt(seenAt).lastSeenAt(seenAt).partOf(parent).reviewedAt(seenAt)
+                .reviewedBy(user("Grace", "Hopper")).build();
+
+        ComplianceAssetResponse response = assetMapper.toResponse(asset, null, List.of(), List.of());
+
+        assertThat(response.key()).isNull();
+        assertThat(response.number()).isNull();
+        assertThat(response.criticality()).isNull();
+        assertThat(response.source()).isEqualTo(ComplianceAssetSource.GITHUB);
+        assertThat(response.discoveryStatus()).isEqualTo(ComplianceAssetDiscoveryStatus.LINKED);
+        assertThat(response.resourceType()).isEqualTo(ComplianceAssetResourceType.GITHUB_REPOSITORY);
+        assertThat(response.externalId()).isEqualTo("102");
+        assertThat(response.resourceName()).isEqualTo("korurlabs/oba-docs");
+        assertThat(response.tags()).isEqualTo(Map.of("docs", ""));
+        assertThat(response.detail()).isEqualTo("public");
+        assertThat(response.lastSeenAt()).isEqualTo(seenAt);
+        assertThat(response.partOfAssetId()).isEqualTo(parent.getId());
+        assertThat(response.partOfAssetKey()).isEqualTo("BM-03");
+        assertThat(response.partOfAssetName()).isEqualTo("Oba");
+        assertThat(response.reviewedByFirstName()).isEqualTo("Grace");
+        assertThat(response.reviewedAt()).isEqualTo(seenAt);
     }
 
     @Test

@@ -11,9 +11,13 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceAssetConstant;
+import com.korur.oba.apps.kazan.compliance.constant.ComplianceDiscoveryConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetQueryRequest;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetDiscoveryStatus;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetResourceType;
+import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetSource;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetStatus;
 
 /**
@@ -64,6 +68,28 @@ public final class ComplianceAssetSpecification {
         return (root, query, cb) -> cb.equal(root.get(ComplianceAssetConstant.FIELD_STATUS), status);
     }
 
+    private static Specification<ComplianceAsset> bySource(ComplianceAssetSource source) {
+        if (source == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_SOURCE), source);
+    }
+
+    private static Specification<ComplianceAsset> byDiscoveryStatus(ComplianceAssetDiscoveryStatus discoveryStatus) {
+        if (discoveryStatus == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_DISCOVERY_STATUS),
+                discoveryStatus);
+    }
+
+    private static Specification<ComplianceAsset> byResourceType(ComplianceAssetResourceType resourceType) {
+        if (resourceType == null) {
+            return noOp();
+        }
+        return (root, query, cb) -> cb.equal(root.get(ComplianceDiscoveryConstant.FIELD_RESOURCE_TYPE), resourceType);
+    }
+
     /**
      * Keeps the asset with this key, case ignored: keys are stored in upper case and
      * unique per organization, so at most one asset matches.
@@ -98,7 +124,8 @@ public final class ComplianceAssetSpecification {
 
     /**
      * Builds the composite specification of the asset list: the assets of the
-     * organization, narrowed by the request's category, status, key and search.
+     * organization, narrowed by the request's category, status, source, discovery
+     * status, resource type, key and search.
      *
      * @param organizationId the request's organization
      * @param request        the query request containing filter criteria
@@ -112,6 +139,9 @@ public final class ComplianceAssetSpecification {
         return spec
                 .and(byCategory(request.getCategory()))
                 .and(byStatus(request.getStatus()))
+                .and(bySource(request.getSource()))
+                .and(byDiscoveryStatus(request.getDiscoveryStatus()))
+                .and(byResourceType(request.getResourceType()))
                 .and(byKey(request.getKey()))
                 .and(bySearch(request.getSearch()));
     }
