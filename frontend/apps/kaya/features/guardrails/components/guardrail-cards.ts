@@ -2,7 +2,7 @@
  * The Guardrails list as cards: each guardrail file of the scope joined with
  * what the server parsed from it, the words the cards use, and the search and
  * type filter. A card shows the patterns as their author wrote them, never a
- * tool's spelling: the spelling per tool is on the detail page.
+ * provider's spelling: the spelling per provider is on the detail page.
  */
 
 import type { ScopeFile } from "@/features/scope/components/scope-files";
