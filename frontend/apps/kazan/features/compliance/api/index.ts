@@ -8,12 +8,14 @@ import type {
   AssetListParams,
   AssetRequest,
   Evidence,
+  EvidenceControlsRequest,
   EvidenceListParams,
   EvidenceRequest,
   Risk,
   RiskListParams,
   RiskRequest,
   RiskRequirementsRequest,
+  RiskVulnerabilitiesRequest,
   ComplianceFramework,
   ComplianceRequirement,
   FrameworkListParams,
@@ -161,6 +163,15 @@ export async function setRiskRequirements(riskId: string, data: RiskRequirements
   return res.data;
 }
 
+/** Replaces the vulnerabilities that make the risk more likely; answers with the whole risk. */
+export async function setRiskVulnerabilities(riskId: string, data: RiskVulnerabilitiesRequest) {
+  const res = await api.put<ApiResponse<Risk>>(
+    API_ROUTES.compliance.riskVulnerabilities(riskId),
+    data
+  );
+  return res.data;
+}
+
 export async function deleteRisk(riskId: string): Promise<void> {
   await api.delete(API_ROUTES.compliance.riskDetail(riskId));
 }
@@ -183,6 +194,15 @@ export async function createEvidence(data: EvidenceRequest) {
 export async function updateEvidence(evidenceId: string, data: EvidenceRequest) {
   const res = await api.put<ApiResponse<Evidence>>(
     API_ROUTES.compliance.evidenceDetail(evidenceId),
+    data
+  );
+  return res.data;
+}
+
+/** Replaces the controls the evidence proves; answers with the whole evidence item. */
+export async function setEvidenceControls(evidenceId: string, data: EvidenceControlsRequest) {
+  const res = await api.put<ApiResponse<Evidence>>(
+    API_ROUTES.compliance.evidenceControls(evidenceId),
     data
   );
   return res.data;

@@ -4,7 +4,14 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import type { ApiResponse } from "@oba/shared/schema";
-import { createRisk, deleteRisk, listRisks, setRiskRequirements, updateRisk } from "../api";
+import {
+  createRisk,
+  deleteRisk,
+  listRisks,
+  setRiskRequirements,
+  setRiskVulnerabilities,
+  updateRisk,
+} from "../api";
 import { riskErrorKey } from "../lib/register-errors";
 import {
   ISO27001_FRAMEWORK_KEY,
@@ -48,12 +55,12 @@ export function useRisksOfAsset(assetId: string | undefined) {
  * Known refusals are named in the app's words; anything else falls back to
  * the server's message.
  *
- * A risk is saved in two steps: the risk with its asset and vulnerability
- * links, then its ISO 27001 requirement links through their own endpoint.
- * When the first step succeeds and the second fails, the risk exists: the
- * result carries it with the link error, the toast says that only the links
- * failed, and the dialog keeps editing that risk, so a retry updates it
- * instead of creating a second one.
+ * A risk is saved in steps: the risk with its assets, then its ISO 27001
+ * requirement links and its vulnerability links, each through its own
+ * endpoint. When the risk is saved and a link step fails, the risk exists:
+ * the result carries it with the link error, the toast says that only the
+ * links failed, and the dialog keeps editing that risk, so a retry updates
+ * it instead of creating a second one.
  */
 
 function invalidateRisksAndAssets(queryClient: QueryClient) {
@@ -71,7 +78,7 @@ function useRiskErrorToast() {
   };
 }
 
-/** A saved risk, and the error of its requirement links when only those failed. */
+/** A saved risk, and the error of its links when only those failed. */
 export interface SavedRisk {
   risk: Risk;
   linkError: Error | null;
@@ -83,21 +90,37 @@ function riskOf(response: ApiResponse<Risk>, message: string): Risk {
   return response.data;
 }
 
-/** Stores the requirement links of a saved risk, keeping a failure apart from the save. */
-async function linkRequirements(risk: Risk, requirementIds: string[] | null): Promise<SavedRisk> {
-  if (requirementIds === null) return { risk, linkError: null };
+/** The links of a risk that have their own endpoints; null leaves a list unchanged. */
+export interface RiskLinks {
+  /** The ISO 27001 requirement links. */
+  requirementIds: string[] | null;
+  vulnerabilityIds: string[] | null;
+}
+
+/** Stores the links of a saved risk, keeping a failure apart from the save. */
+async function linkRisk(saved: Risk, links: RiskLinks): Promise<SavedRisk> {
+  let risk = saved;
   try {
-    const linked = await setRiskRequirements(risk.id, {
-      frameworkKey: ISO27001_FRAMEWORK_KEY,
-      requirementIds,
-    });
-    return { risk: linked.data ?? risk, linkError: null };
+    if (links.requirementIds !== null) {
+      const linked = await setRiskRequirements(risk.id, {
+        frameworkKey: ISO27001_FRAMEWORK_KEY,
+        requirementIds: links.requirementIds,
+      });
+      risk = linked.data ?? risk;
+    }
+    if (links.vulnerabilityIds !== null) {
+      const linked = await setRiskVulnerabilities(risk.id, {
+        vulnerabilityIds: links.vulnerabilityIds,
+      });
+      risk = linked.data ?? risk;
+    }
+    return { risk, linkError: null };
   } catch (error) {
     return { risk, linkError: error instanceof Error ? error : new Error(String(error)) };
   }
 }
 
-/** Reports a save: success, or saved with the requirement links refused. */
+/** Reports a save: success, or saved with its links refused. */
 function useSavedRiskToast() {
   const t = useTranslations("compliance.risks");
   const tErrors = useTranslations("compliance.risks.errors");
@@ -115,8 +138,7 @@ function useSavedRiskToast() {
 
 interface CreateRiskVariables {
   data: RiskRequest;
-  /** The ISO 27001 requirement links to store, or null to store none. */
-  requirementIds: string[] | null;
+  links: RiskLinks;
 }
 
 export function useCreateRisk() {
@@ -126,9 +148,9 @@ export function useCreateRisk() {
   const showSaved = useSavedRiskToast();
 
   return useMutation({
-    mutationFn: async ({ data, requirementIds }: CreateRiskVariables): Promise<SavedRisk> => {
+    mutationFn: async ({ data, links }: CreateRiskVariables): Promise<SavedRisk> => {
       const risk = riskOf(await createRisk(data), t("toast.saveError"));
-      return linkRequirements(risk, requirementIds);
+      return linkRisk(risk, links);
     },
     onSuccess: (saved) => {
       showSaved(saved, "toast.created");
@@ -149,13 +171,9 @@ export function useUpdateRisk() {
   const showSaved = useSavedRiskToast();
 
   return useMutation({
-    mutationFn: async ({
-      riskId,
-      data,
-      requirementIds,
-    }: UpdateRiskVariables): Promise<SavedRisk> => {
+    mutationFn: async ({ riskId, data, links }: UpdateRiskVariables): Promise<SavedRisk> => {
       const risk = riskOf(await updateRisk(riskId, data), t("toast.saveError"));
-      return linkRequirements(risk, requirementIds);
+      return linkRisk(risk, links);
     },
     onSuccess: (saved) => {
       showSaved(saved, "toast.updated");

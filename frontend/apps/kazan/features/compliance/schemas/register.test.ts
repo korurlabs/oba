@@ -7,12 +7,11 @@ import {
   riskFormDefaults,
   riskFormToRequest,
 } from "../lib/register-forms";
-import { isSafeHttpUrl, pullRequestIdFromInput } from "../lib/evidence-source";
+import { pullRequestIdFromInput } from "../lib/evidence-source";
 import {
   createAssetFormSchema,
   createEvidenceFormSchema,
   createRiskFormSchema,
-  evidencePullRequestSchema,
   riskRequestSchema,
   type RiskFormInput,
 } from ".";
@@ -102,6 +101,15 @@ describe("risk form", () => {
     expect(reduced.acceptanceJustification).toBe("Board call");
   });
 
+  test("the body carries the assets; requirement and vulnerability links have their own endpoints", () => {
+    const request = riskFormToRequest(
+      schema.parse(riskForm({ requirementIds: ["q-1"], vulnerabilityIds: ["v-1"] }))
+    );
+    expect(request.assetIds).toEqual(["asset-1"]);
+    expect(Object.keys(request)).not.toContain("vulnerabilityIds");
+    expect(Object.keys(request)).not.toContain("requirementIds");
+  });
+
   test("blank texts are sent as null", () => {
     const request = riskFormToRequest(schema.parse(riskForm({ category: "  " })));
     expect(request.category).toBeNull();
@@ -155,6 +163,16 @@ describe("evidence form", () => {
     expect(request.backupRunId).toBeNull();
   });
 
+  test("the body leaves the controls to their own endpoint", () => {
+    const values = createSchema.parse({
+      ...base,
+      type: "TICKET",
+      ticketId: "t-1",
+      controlIds: ["c-1"],
+    });
+    expect(Object.keys(evidenceFormToRequest(values))).not.toContain("controlIds");
+  });
+
   test("the source of the chosen type is required", () => {
     expect(issuesOf(createSchema.safeParse({ ...base, type: "PULL_REQUEST" }))).toContain(
       "pullRequest:evidence.errors.pullRequestRequired"
@@ -196,21 +214,5 @@ describe("evidence form", () => {
   test("pullRequestIdFromInput refuses a link with a scheme other than http(s)", () => {
     expect(pullRequestIdFromInput(`javascript:alert(1)//${prId}`)).toBeNull();
     expect(pullRequestIdFromInput(`data:text/html,${prId}`)).toBeNull();
-  });
-
-  test("isSafeHttpUrl allows only absolute http(s) links", () => {
-    expect(isSafeHttpUrl("https://kazan.example/pr/1")).toBe(true);
-    expect(isSafeHttpUrl("http://kazan.example")).toBe(true);
-    expect(isSafeHttpUrl("javascript:alert(1)")).toBe(false);
-    expect(isSafeHttpUrl("JAVASCRIPT:alert(1)")).toBe(false);
-    expect(isSafeHttpUrl("/relative/path")).toBe(false);
-    expect(isSafeHttpUrl(null)).toBe(false);
-  });
-
-  test("a pull request evidence with an unsafe link is refused", () => {
-    expect(
-      evidencePullRequestSchema.safeParse({ id: prId, title: "Fix", url: "javascript:alert(1)" })
-        .success
-    ).toBe(false);
   });
 });

@@ -77,11 +77,19 @@ describe("register API", () => {
     ]);
   });
 
-  test("puts the requirement links on the risk", async () => {
-    const body = { frameworkKey: "ISO27001:2022", requirementIds: ["q-1"] };
-    await api.setRiskRequirements("r-1", body);
+  test("puts each link list on its own endpoint", async () => {
+    const requirements = { frameworkKey: "ISO27001:2022", requirementIds: ["q-1"] };
+    await api.setRiskRequirements("r-1", requirements);
+    await api.setRiskVulnerabilities("r-1", { vulnerabilityIds: ["v-1"] });
+    await api.setEvidenceControls("e-1", { controlIds: [] });
     expect(calls).toEqual([
-      { method: "PUT", url: "/kazan/compliance/risks/r-1/requirements", body },
+      { method: "PUT", url: "/kazan/compliance/risks/r-1/requirements", body: requirements },
+      {
+        method: "PUT",
+        url: "/kazan/compliance/risks/r-1/vulnerabilities",
+        body: { vulnerabilityIds: ["v-1"] },
+      },
+      { method: "PUT", url: "/kazan/compliance/evidence/e-1/controls", body: { controlIds: [] } },
     ]);
   });
 });

@@ -1964,7 +1964,9 @@
         "retirementReasonRequired": "Say why the asset was retired.",
         "tooLong": "This text is too long.",
         "notAllowed": "Only organization admins can change this.",
-        "invalid": "Some fields are not valid. Check them and try again."
+        "invalid": "Some fields are not valid. Check them and try again.",
+        "notFound": "This asset no longer exists.",
+        "retirementInconsistent": "A retired asset needs a reason; an active asset has none."
       },
       "toast": {
         "created": "Asset added",
@@ -2100,7 +2102,11 @@
         "notAllowed": "Only organization admins can change this.",
         "invalid": "Some fields are not valid. Check them and try again.",
         "notFound": "This risk no longer exists.",
-        "approvalInconsistent": "Approval date and approvers belong to an approved risk only."
+        "approvalInconsistent": "Approval date and approvers belong to an approved risk only.",
+        "vulnerabilityNotFound": "A linked vulnerability no longer exists.",
+        "assetNotFound": "A linked asset no longer exists.",
+        "frameworkNotFound": "The ISO 27001 framework is not available.",
+        "requirementNotInFramework": "A linked requirement is not part of ISO 27001."
       },
       "toast": {
         "created": "Risk added",
@@ -2108,7 +2114,7 @@
         "deleted": "Risk deleted",
         "saveError": "Could not save the risk.",
         "deleteError": "Could not delete the risk.",
-        "linksFailed": "{key} is saved, but its requirement links were not. Save again to retry them."
+        "linksFailed": "{key} is saved, but its requirement or vulnerability links were not. Save again to retry them."
       }
     },
     "evidence": {
@@ -2143,7 +2149,9 @@
       },
       "source": {
         "backupRun": "Backup run",
-        "files": "Attached files"
+        "files": "Attached files",
+        "pullRequest": "Pull request",
+        "ticket": "Ticket"
       },
       "fields": {
         "title": "Title",
@@ -2180,7 +2188,11 @@
         "tooManyControls": "Too many controls are linked.",
         "tooLong": "This text is too long.",
         "notAllowed": "Only organization admins can change this.",
-        "invalid": "Some fields are not valid. Check them and try again."
+        "invalid": "Some fields are not valid. Check them and try again.",
+        "notFound": "This evidence no longer exists.",
+        "sourceInvalid": "The source does not match the type, or is not of this organization.",
+        "validityInvalid": "Valid until cannot be before the collection date.",
+        "controlNotFound": "A linked control no longer exists."
       },
       "toast": {
         "created": "Evidence added",
@@ -2189,7 +2201,8 @@
         "saveError": "Could not save the evidence.",
         "deleteError": "Could not delete the evidence.",
         "filesFailed": "{key} is saved, but its files were not uploaded. Add them again and save.",
-        "filesFailedHint": "The upload failed. The evidence is kept; only the files are missing."
+        "filesFailedHint": "The upload failed. The evidence is kept; only the files are missing.",
+        "controlsFailed": "{key} is saved, but its controls were not. Save again to retry them."
       }
     }
   },

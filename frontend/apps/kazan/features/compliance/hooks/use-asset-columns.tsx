@@ -57,6 +57,7 @@ export function useAssetColumns({ canManage, onEdit, onDelete }: AssetColumnsOpt
         accessorKey: "ownerRole",
         header: t("columns.owner"),
         size: 160,
+        enableSorting: false,
         cell: ({ row }) => <span className="text-sm">{row.original.ownerRole}</span>,
       },
       {

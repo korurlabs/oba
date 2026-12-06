@@ -92,6 +92,7 @@ export function useRiskColumns({ canManage, onEdit, onDelete }: RiskColumnsOptio
         accessorKey: "ownerRole",
         header: t("columns.owner"),
         size: 110,
+        enableSorting: false,
         cell: ({ row }) => <span className="text-sm">{row.original.ownerRole}</span>,
       },
     ];

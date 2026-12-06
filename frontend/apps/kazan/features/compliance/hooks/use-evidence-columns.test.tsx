@@ -17,8 +17,8 @@ function makeEvidence(overrides: Partial<Evidence> = {}): Evidence {
     title: "Restore test",
     description: null,
     type: "PULL_REQUEST",
-    pullRequest: { id: "pr-1", title: "Rotate deploy key", url: "https://github.com/o/r/pull/1" },
-    ticket: null,
+    pullRequestId: "pr-1",
+    ticketId: null,
     backupRunId: null,
     collectedAt: "2026-11-01",
     collectedById: null,
@@ -26,6 +26,10 @@ function makeEvidence(overrides: Partial<Evidence> = {}): Evidence {
     collectedByLastName: null,
     validUntil: null,
     controls: [],
+    updatedById: null,
+    updatedByFirstName: null,
+    updatedByLastName: null,
+    createdAt: "2026-11-25T08:30:00Z",
     updatedAt: "2026-11-25T08:30:00Z",
     ...overrides,
   };
@@ -72,22 +76,18 @@ describe("useEvidenceColumns", () => {
     expect(columnsFor(true).map((column) => column.id)).toEqual([...ids, "actions"]);
   });
 
-  test("an http(s) pull request link opens in a new tab without the opener", () => {
+  test("a pull request opens the app's own pull request page, never an outside link", () => {
     const html = cellMarkup("source", makeEvidence());
-    expect(html).toContain('href="https://github.com/o/r/pull/1"');
-    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain('href="/pull-requests"');
+    expect(html).toContain(en.compliance.evidence.source.pullRequest);
+    expect(html).not.toContain("http");
   });
 
-  test("a pull request link with another scheme is shown as text, never as a link", () => {
-    const html = cellMarkup(
-      "source",
-      makeEvidence({
-        pullRequest: { id: "pr-1", title: "Rotate deploy key", url: "javascript:alert(1)" },
-      })
-    );
-    expect(html).not.toContain("<a");
-    expect(html).not.toContain("javascript:");
-    expect(html).toContain("Rotate deploy key");
+  test("a ticket is named by its kind, and a missing source shows a dash", () => {
+    const ticket = makeEvidence({ type: "TICKET", pullRequestId: null, ticketId: "t-1" });
+    expect(cellMarkup("source", ticket)).toContain(en.compliance.evidence.source.ticket);
+    const missing = makeEvidence({ pullRequestId: null });
+    expect(cellMarkup("source", missing)).not.toContain("<a");
   });
 
   test("an expired evidence item says so in words, not only in colour", () => {

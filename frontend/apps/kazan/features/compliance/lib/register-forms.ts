@@ -156,7 +156,6 @@ export function riskFormToRequest(values: RiskFormValues): RiskRequest {
     approvedBy: approved ? orNull(values.approvedBy) : null,
     acceptanceJustification: orNull(values.acceptanceJustification),
     assetIds: values.assetIds,
-    vulnerabilityIds: values.vulnerabilityIds,
   };
 }
 
@@ -189,8 +188,8 @@ export function evidenceFormDefaults(evidence?: Evidence): EvidenceFormInput {
     title: evidence.title,
     description: evidence.description ?? "",
     type: evidence.type,
-    pullRequest: evidence.pullRequest?.id ?? "",
-    ticketId: evidence.ticket?.id ?? "",
+    pullRequest: evidence.pullRequestId ?? "",
+    ticketId: evidence.ticketId ?? "",
     backupRunId: evidence.backupRunId ?? "",
     stagedFileCount: 0,
     collectedAt: evidence.collectedAt,
@@ -211,6 +210,5 @@ export function evidenceFormToRequest(values: EvidenceFormValues): EvidenceReque
     backupRunId: values.type === EvidenceType.BACKUP_RUN ? orNull(values.backupRunId) : null,
     collectedAt: values.collectedAt,
     validUntil: orNull(values.validUntil),
-    controlIds: values.controlIds,
   };
 }

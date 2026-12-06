@@ -1964,7 +1964,9 @@
         "retirementReasonRequired": "Varlığın neden kaldırıldığını yazın.",
         "tooLong": "Bu metin çok uzun.",
         "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
-        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin."
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
+        "notFound": "Bu varlık artık yok.",
+        "retirementInconsistent": "Emekliye ayrılan bir varlığın gerekçesi olmalı; aktif bir varlığın gerekçesi olmaz."
       },
       "toast": {
         "created": "Varlık eklendi",
@@ -2100,7 +2102,11 @@
         "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
         "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
         "notFound": "Bu risk artık yok.",
-        "approvalInconsistent": "Onay tarihi ve onaylayanlar yalnızca onaylı bir riske aittir."
+        "approvalInconsistent": "Onay tarihi ve onaylayanlar yalnızca onaylı bir riske aittir.",
+        "vulnerabilityNotFound": "Bağlı bir zafiyet artık yok.",
+        "assetNotFound": "Bağlı bir varlık artık yok.",
+        "frameworkNotFound": "ISO 27001 çerçevesi kullanılamıyor.",
+        "requirementNotInFramework": "Bağlı bir gereksinim ISO 27001'e ait değil."
       },
       "toast": {
         "created": "Risk eklendi",
@@ -2108,7 +2114,7 @@
         "deleted": "Risk silindi",
         "saveError": "Risk kaydedilemedi.",
         "deleteError": "Risk silinemedi.",
-        "linksFailed": "{key} kaydedildi, ancak gereksinim bağlantıları kaydedilmedi. Yeniden denemek için tekrar kaydedin."
+        "linksFailed": "{key} kaydedildi, ancak gereksinim veya zafiyet bağlantıları kaydedilmedi. Yeniden denemek için tekrar kaydedin."
       }
     },
     "evidence": {
@@ -2143,7 +2149,9 @@
       },
       "source": {
         "backupRun": "Yedekleme çalışması",
-        "files": "Ekli dosyalar"
+        "files": "Ekli dosyalar",
+        "pullRequest": "Pull request",
+        "ticket": "Talep"
       },
       "fields": {
         "title": "Başlık",
@@ -2180,7 +2188,11 @@
         "tooManyControls": "Çok fazla kontrol bağlı.",
         "tooLong": "Bu metin çok uzun.",
         "notAllowed": "Bunu yalnızca kuruluş yöneticileri değiştirebilir.",
-        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin."
+        "invalid": "Bazı alanlar geçerli değil. Kontrol edip yeniden deneyin.",
+        "notFound": "Bu kanıt artık yok.",
+        "sourceInvalid": "Kaynak türle eşleşmiyor veya bu organizasyona ait değil.",
+        "validityInvalid": "Geçerlilik bitişi toplama tarihinden önce olamaz.",
+        "controlNotFound": "Bağlı bir kontrol artık yok."
       },
       "toast": {
         "created": "Kanıt eklendi",
@@ -2189,7 +2201,8 @@
         "saveError": "Kanıt kaydedilemedi.",
         "deleteError": "Kanıt silinemedi.",
         "filesFailed": "{key} kaydedildi, ancak dosyaları yüklenmedi. Dosyaları yeniden ekleyip kaydedin.",
-        "filesFailedHint": "Yükleme başarısız oldu. Kanıt korundu; yalnızca dosyalar eksik."
+        "filesFailedHint": "Yükleme başarısız oldu. Kanıt korundu; yalnızca dosyalar eksik.",
+        "controlsFailed": "{key} kaydedildi, ancak kontrolleri kaydedilmedi. Yeniden denemek için tekrar kaydedin."
       }
     }
   },

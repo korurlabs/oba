@@ -24,8 +24,8 @@ import { useDateFormat } from "@oba/shared/libs/i18n/use-date-format";
 import { useAllTickets } from "@/features/all-tickets/hooks/use-all-tickets";
 import { useBackupRuns } from "@/features/backups/hooks/use-backups";
 import { useControls } from "../hooks/use-controls";
-import { useCreateEvidence, useUpdateEvidence, type CreatedEvidence } from "../hooks/use-evidence";
-import { evidenceFormDefaults, evidenceFormToRequest } from "../lib/register-forms";
+import { useCreateEvidence, useUpdateEvidence, type SavedEvidence } from "../hooks/use-evidence";
+import { evidenceFormDefaults, evidenceFormToRequest, sameIds } from "../lib/register-forms";
 import {
   EVIDENCE_DESCRIPTION_MAX_LENGTH,
   EVIDENCE_TITLE_MAX_LENGTH,
@@ -68,19 +68,19 @@ function TicketSourceField({ control, evidence, disabled }: SourceFieldProps) {
     [search]
   );
   const query = useAllTickets(params);
+  const currentTicketId = evidence?.ticketId ?? null;
   const options = useMemo((): SelectOption[] => {
     const byId = new Map<string, SelectOption>();
-    if (evidence?.ticket) {
-      byId.set(evidence.ticket.id, {
-        value: evidence.ticket.id,
-        label: `${evidence.ticket.key} · ${evidence.ticket.title}`,
-      });
-    }
     for (const ticket of query.data?.data ?? []) {
       byId.set(ticket.id, { value: ticket.id, label: `${ticket.key} · ${ticket.title}` });
     }
+    // The server sends only the id of the linked ticket; until the search
+    // finds it, it is named by its kind so the picker still shows a choice.
+    if (currentTicketId && !byId.has(currentTicketId)) {
+      byId.set(currentTicketId, { value: currentTicketId, label: t("source.ticket") });
+    }
     return [...byId.values()];
-  }, [evidence?.ticket, query.data?.data]);
+  }, [currentTicketId, query.data?.data, t]);
 
   return (
     <div className="flex flex-col gap-1">
@@ -151,17 +151,17 @@ interface EvidenceFormProps {
 /**
  * The form inside the open dialog. It mounts with the dialog's content, so
  * its picker queries run only while the dialog is open and each opening
- * starts from the evidence it was opened for, with no files staged. When a
- * new file evidence is created but its upload fails, the form switches to
- * editing that evidence, where files upload straight to it, so a retry
- * never creates a second one.
+ * starts from the evidence it was opened for, with no files staged. When the
+ * evidence is saved but its controls or its staged files fail, the form
+ * keeps editing the saved evidence, where files upload straight to it, so a
+ * retry never creates a second one.
  */
 function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: EvidenceFormProps) {
   const t = useTranslations("compliance");
   const tEvidence = useTranslations("compliance.evidence");
   const tCommon = useTranslations("common");
-  const [created, setCreated] = useState<Evidence | undefined>(undefined);
-  const target = evidence ?? created;
+  const [saved, setSaved] = useState<Evidence | undefined>(undefined);
+  const target = saved ?? evidence;
   const schema = useMemo(
     () => createEvidenceFormSchema(t, { requireStagedFiles: !target }),
     [t, target]
@@ -197,8 +197,8 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
   // Once the evidence exists its files upload straight to it, so the staged
   // file rule no longer applies; validate again under the new schema.
   useEffect(() => {
-    if (created) void form.trigger();
-  }, [created, form]);
+    if (saved) void form.trigger();
+  }, [saved, form]);
 
   const handleStagedFilesChange = (files: File[]) => {
     setStagedFiles(files);
@@ -206,25 +206,27 @@ function EvidenceForm({ evidence, createEvidence, updateEvidence, onClose }: Evi
   };
 
   // A failed request is surfaced by the mutation's toast; the dialog then
-  // stays open with the entered values.
+  // stays open with the entered values. A save whose controls or files
+  // failed keeps editing the saved evidence.
   const onSubmit = (values: EvidenceFormValues) => {
     const data = evidenceFormToRequest(values);
+    const initialControlIds = target?.controls.map((control) => control.id) ?? [];
+    const controlIds = sameIds(initialControlIds, values.controlIds) ? null : values.controlIds;
+    const onSuccess = ({ evidence: result, linkError, uploadError }: SavedEvidence) => {
+      if (!linkError && !uploadError) {
+        onClose();
+        return;
+      }
+      if (uploadError) setStagedFiles([]);
+      setSaved(result);
+    };
     if (target) {
-      updateEvidence.mutate({ evidenceId: target.id, data }, { onSuccess: onClose });
+      updateEvidence.mutate({ evidenceId: target.id, data, controlIds }, { onSuccess });
       return;
     }
     createEvidence.mutate(
-      { data, stagedFiles: values.type === EvidenceType.FILE ? stagedFiles : [] },
-      {
-        onSuccess: ({ evidence: saved, uploadError }: CreatedEvidence) => {
-          if (!uploadError) {
-            onClose();
-            return;
-          }
-          setStagedFiles([]);
-          setCreated(saved);
-        },
-      }
+      { data, controlIds, stagedFiles: values.type === EvidenceType.FILE ? stagedFiles : [] },
+      { onSuccess }
     );
   };
 

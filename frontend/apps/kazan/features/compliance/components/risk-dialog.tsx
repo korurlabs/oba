@@ -23,7 +23,7 @@ import {
 } from "@oba/shared/features/form";
 import { useVulnerabilities } from "@/features/vulnerabilities/hooks/use-vulnerabilities";
 import { useAllAssets } from "../hooks/use-assets";
-import { useCreateRisk, useUpdateRisk, type SavedRisk } from "../hooks/use-risks";
+import { useCreateRisk, useUpdateRisk, type RiskLinks, type SavedRisk } from "../hooks/use-risks";
 import { useRequirements } from "../hooks/use-statement-of-applicability";
 import { riskLevelFromScore } from "../lib/risk-register";
 import { riskFormDefaults, riskFormToRequest, sameIds } from "../lib/register-forms";
@@ -109,17 +109,17 @@ interface RiskFormProps {
 /**
  * The form inside the open dialog. It mounts with the dialog's content, so
  * its picker queries run only while the dialog is open and each opening
- * starts from the risk it was opened for. When a new risk is saved but its
- * requirement links fail, the form keeps editing that risk, so a retry
- * updates it instead of creating a second one.
+ * starts from the risk it was opened for. When a risk is saved but its
+ * requirement or vulnerability links fail, the form keeps editing the saved
+ * risk, so a retry updates it instead of creating a second one.
  */
 function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   const t = useTranslations("compliance");
   const tRisks = useTranslations("compliance.risks");
   const tCommon = useTranslations("common");
   const schema = useMemo(() => createRiskFormSchema(t), [t]);
-  const [created, setCreated] = useState<Risk | undefined>(undefined);
-  const target = risk ?? created;
+  const [saved, setSaved] = useState<Risk | undefined>(undefined);
+  const target = saved ?? risk;
   const isPending = createRisk.isPending || updateRisk.isPending;
 
   const assetsQuery = useAllAssets();
@@ -220,22 +220,29 @@ function RiskForm({ risk, createRisk, updateRisk, onClose }: RiskFormProps) {
   // editing the saved risk.
   const onSubmit = (values: RiskFormValues) => {
     const initialRequirementIds = target?.requirements.map((requirement) => requirement.id) ?? [];
-    const requirementIds = sameIds(initialRequirementIds, values.requirementIds)
-      ? null
-      : values.requirementIds;
+    const initialVulnerabilityIds =
+      target?.vulnerabilities.map((vulnerability) => vulnerability.id) ?? [];
+    const links: RiskLinks = {
+      requirementIds: sameIds(initialRequirementIds, values.requirementIds)
+        ? null
+        : values.requirementIds,
+      vulnerabilityIds: sameIds(initialVulnerabilityIds, values.vulnerabilityIds)
+        ? null
+        : values.vulnerabilityIds,
+    };
     const data = riskFormToRequest(values);
-    const onSuccess = (saved: SavedRisk) => {
-      if (saved.linkError) {
-        setCreated(saved.risk);
+    const onSuccess = (result: SavedRisk) => {
+      if (result.linkError) {
+        setSaved(result.risk);
         return;
       }
       onClose();
     };
     if (target) {
-      updateRisk.mutate({ riskId: target.id, data, requirementIds }, { onSuccess });
+      updateRisk.mutate({ riskId: target.id, data, links }, { onSuccess });
       return;
     }
-    createRisk.mutate({ data, requirementIds }, { onSuccess });
+    createRisk.mutate({ data, links }, { onSuccess });
   };
 
   return (
