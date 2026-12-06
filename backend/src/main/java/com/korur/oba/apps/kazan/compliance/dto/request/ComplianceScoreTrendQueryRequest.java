@@ -16,7 +16,9 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceScoreConstant;
 
 /**
  * Purpose:
- * Carries the window length of the compliance score trend.
+ * Carries the window length of the compliance score trend, the query of
+ * GET /kazan/compliance/trend, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceScoreController#getComplianceScoreTrend}.
  *
  * Bigger picture:
  * The window is clamped rather than refused, so any whole number gives a trend;

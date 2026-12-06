@@ -14,7 +14,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
@@ -79,9 +80,9 @@ class ComplianceEvidenceMapperUnitTest {
      */
     @Test
     void toEntity_paddedTitleAndBlankDescription_stripsAndClearsAndLeavesTheSourceToTheService() {
-        ComplianceEvidence evidence = evidenceMapper.toEntity(new ComplianceEvidenceRequest("  Restore test  ", "  ",
-                ComplianceEvidenceType.TICKET, null, UUID.randomUUID(), null, LocalDate.of(2026, 12, 1),
-                LocalDate.of(2027, 12, 1)));
+        ComplianceEvidence evidence = evidenceMapper.toEntity(new ComplianceEvidenceCreateRequest(
+                "  Restore test  ", "  ", ComplianceEvidenceType.TICKET, null, UUID.randomUUID(), null,
+                LocalDate.of(2026, 12, 1), LocalDate.of(2027, 12, 1)));
 
         assertThat(evidence.getTitle()).isEqualTo("Restore test");
         assertThat(evidence.getDescription()).isNull();
@@ -157,8 +158,8 @@ class ComplianceEvidenceMapperUnitTest {
                 .title("Old").description("Old text").type(ComplianceEvidenceType.FILE)
                 .collectedAt(LocalDate.of(2026, 11, 1)).collectedById(collector.getId()).build();
 
-        evidenceMapper.updateEntity(evidence, new ComplianceEvidenceRequest(" New ", " ", ComplianceEvidenceType.FILE,
-                null, null, null, LocalDate.of(2026, 12, 1), null));
+        evidenceMapper.updateEntity(evidence, new ComplianceEvidenceUpdateRequest(" New ", " ",
+                ComplianceEvidenceType.FILE, null, null, null, LocalDate.of(2026, 12, 1), null));
 
         assertThat(evidence.getTitle()).isEqualTo("New");
         assertThat(evidence.getDescription()).isNull();

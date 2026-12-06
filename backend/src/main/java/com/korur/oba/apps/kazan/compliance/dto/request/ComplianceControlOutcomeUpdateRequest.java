@@ -15,7 +15,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 
 /**
  * Purpose:
- * Carries a control's current outcome and the version it was recorded against.
+ * Carries a control's current outcome and the version it was recorded against, the body of
+ * PUT /kazan/compliance/controls/{controlId}/outcome, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceControlController#setControlOutcome}.
  *
  * Bigger picture:
  * The outcome feeds the score and the status follows from it. The version is the
@@ -31,8 +33,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
  * @param outcome the current outcome
  * @param version the control version the change is based on
  */
-@Schema(description = "Control outcome request")
-public record ComplianceControlOutcomeRequest(
+@Schema(description = "Control outcome update request")
+public record ComplianceControlOutcomeUpdateRequest(
 
         // Result of the last check, which feeds the score.
         @Schema(description = "Current outcome", requiredMode = Schema.RequiredMode.REQUIRED, example = "PARTIAL")

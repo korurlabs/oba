@@ -182,14 +182,8 @@ public final class ComplianceRiskConstant {
     // The owner role fits its column.
     public static final String OWNER_ROLE_SIZE_MESSAGE = "Owner role must not exceed " + OWNER_ROLE_MAX_LENGTH + " characters";
 
-    // The likelihood is half of the score.
-    public static final String LIKELIHOOD_REQUIRED_MESSAGE = "Likelihood is required";
-
     // The likelihood stays on the five-point scale, as the column check does.
     public static final String LIKELIHOOD_RANGE_MESSAGE = "Likelihood must be between " + MIN_RATING + " and " + MAX_RATING;
-
-    // The impact is half of the score.
-    public static final String IMPACT_REQUIRED_MESSAGE = "Impact is required";
 
     // The impact stays on the five-point scale, as the column check does.
     public static final String IMPACT_RANGE_MESSAGE = "Impact must be between " + MIN_RATING + " and " + MAX_RATING;

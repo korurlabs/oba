@@ -15,7 +15,9 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 
 /**
  * Purpose:
- * Carries a control's new workflow status and the version it was set against.
+ * Carries a control's new workflow status and the version it was set against, the body of
+ * PUT /kazan/compliance/controls/{controlId}/status, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceControlController#setControlStatus}.
  *
  * Bigger picture:
  * The status tracks the work on a control and never affects the score. The version
@@ -31,8 +33,8 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
  * @param status the new workflow status
  * @param version the control version the change is based on
  */
-@Schema(description = "Control status request")
-public record ComplianceControlStatusRequest(
+@Schema(description = "Control status update request")
+public record ComplianceControlStatusUpdateRequest(
 
         // The new workflow progress of the control.
         @Schema(description = "Workflow status", requiredMode = Schema.RequiredMode.REQUIRED, example = "IN_PROGRESS")

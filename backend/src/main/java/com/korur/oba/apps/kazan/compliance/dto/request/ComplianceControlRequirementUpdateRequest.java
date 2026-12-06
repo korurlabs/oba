@@ -13,12 +13,13 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.constant.ComplianceControlConstant;
 import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 
 /**
  * Purpose:
- * Carries the full set of requirements of one framework that a control serves.
+ * Carries the full set of requirements of one framework that a control serves, the body of
+ * PUT /kazan/compliance/controls/{controlId}/requirements, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceControlController#setControlRequirements}.
  *
  * Bigger picture:
  * Replaces a control's links to the requirements of one framework at once. Links to
@@ -37,8 +38,8 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
  * @param requirementIds IDs of the framework's requirements the control serves; may be empty
  * @param version the control version the replace is based on
  */
-@Schema(description = "Control requirements request")
-public record ComplianceControlRequirementsRequest(
+@Schema(description = "Control requirement update request")
+public record ComplianceControlRequirementUpdateRequest(
 
         // Framework whose links the request replaces; links to other frameworks stay.
         @Schema(description = "Key of the framework whose links are replaced, case ignored",

@@ -8,7 +8,7 @@ package com.korur.oba.apps.kazan.compliance.service;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceApplicabilityUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -57,5 +57,5 @@ public interface ComplianceApplicabilityService {
      *         requirement has no justification
      */
     ComplianceRequirementResponse setApplicability(User user, UUID organizationId, UUID requirementId,
-                                                   ComplianceApplicabilityRequest request);
+                                                   ComplianceApplicabilityUpdateRequest request);
 }

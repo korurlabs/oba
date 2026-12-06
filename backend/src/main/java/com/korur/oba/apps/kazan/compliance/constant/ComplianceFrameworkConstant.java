@@ -53,12 +53,10 @@ public final class ComplianceFrameworkConstant {
     // Framework or requirement description, matched by search.
     public static final String FIELD_DESCRIPTION = "description";
 
-    // Framework ID column of a requirement, matched by the framework key filter.
+    // Framework ID column of a requirement, matched by the framework key filter. It is also the first default sort
+    // of the requirement list: the database groups the rows by framework ID, and the requirement query service then
+    // puts the groups in framework key order.
     public static final String FIELD_FRAMEWORK_ID = "frameworkId";
-
-    // First default sort of the requirement list. A requirement holds only its framework ID, so the database groups
-    // the rows by that ID and the requirement query service puts the groups in framework key order.
-    public static final String FIELD_FRAMEWORK_KEY = FIELD_FRAMEWORK_ID;
 
     // Tenant column of the applicability rows, so one organization never sees another's decisions.
     public static final String FIELD_ORGANIZATION_ID = "organizationId";
@@ -137,9 +135,6 @@ public final class ComplianceFrameworkConstant {
 
     // Shown when search text is longer than any title it could match.
     public static final String SEARCH_SIZE_MESSAGE = "Search must not exceed 255 characters";
-
-    // Shown when an applicability write leaves out the decision itself.
-    public static final String APPLICABLE_REQUIRED_MESSAGE = "Applicable is required";
 
     // Shown when a justification is longer than the column.
     public static final String JUSTIFICATION_SIZE_MESSAGE = "Justification must not exceed 2000 characters";

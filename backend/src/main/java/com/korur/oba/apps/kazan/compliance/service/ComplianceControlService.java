@@ -9,8 +9,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.shrine.identity.entity.User;
@@ -92,7 +92,7 @@ public interface ComplianceControlService {
      * recalculates the score when the outcome changed.
      *
      * Bigger picture:
-     * The {@link ComplianceControlOutcomeRequest} names the version the client read; a
+     * The {@link ComplianceControlOutcomeUpdateRequest} names the version the client read; a
      * control that changed since is refused with 409 and its stored version.
      *
      * @docType STANDARD
@@ -110,14 +110,14 @@ public interface ComplianceControlService {
      *         since the client read it
      */
     ComplianceControlResponse setControlOutcome(User user, UUID organizationId, UUID controlId,
-                                                ComplianceControlOutcomeRequest request);
+                                                ComplianceControlOutcomeUpdateRequest request);
 
     /**
      * Purpose:
      * Sets a control's workflow status; the score does not change.
      *
      * Bigger picture:
-     * The {@link ComplianceControlStatusRequest} names the version the client read; a
+     * The {@link ComplianceControlStatusUpdateRequest} names the version the client read; a
      * control that changed since is refused with 409 and its stored version.
      *
      * @docType STANDARD
@@ -134,7 +134,7 @@ public interface ComplianceControlService {
      *         since the client read it
      */
     ComplianceControlResponse setControlStatus(UUID organizationId, UUID controlId,
-                                               ComplianceControlStatusRequest request);
+                                               ComplianceControlStatusUpdateRequest request);
 
     /**
      * Purpose:

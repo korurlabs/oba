@@ -24,12 +24,15 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 
 /**
  * Purpose:
- * Carries the fields of a new risk together with the assets it is a scenario on.
+ * Carries the fields of a new risk together with the assets it is a scenario on, the body
+ * of POST /kazan/compliance/risks, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRiskController#createRisk}.
  *
  * Bigger picture:
  * Feeds the risk register. Key, number and score are never sent: the key comes from
  * the organization's counter, the score from likelihood and impact. Likelihood and
- * impact are boxed, so a missing value is refused rather than read as 0. A risk is a
+ * impact are primitives: a missing or null value is refused with 422 GEN_VAL_001
+ * naming the field, never read as 0. A risk is a
  * scenario on an asset, so assetIds must name at least one asset of the organization
  * (GEN_VAL_001, KAZ_VAL_072). An approved risk needs approvedOn and approvedBy, a draft
  * neither (KAZ_VAL_069); the treatment ACCEPTANCE needs an acceptance justification
@@ -60,7 +63,6 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskTreatment;
 @Schema(description = "Risk create request")
 public record ComplianceRiskCreateRequest(
 
-
         // Short name of the scenario; stored stripped.
         @Schema(description = "Title", requiredMode = Schema.RequiredMode.REQUIRED,
                 example = "No single source of truth for critical infrastructure")
@@ -86,21 +88,20 @@ public record ComplianceRiskCreateRequest(
                 message = ComplianceRiskConstant.OWNER_ROLE_SIZE_MESSAGE)
         String ownerRole,
 
-        // From 1 to 5, before the own controls; boxed so a missing value is refused, not read as 0.
+        // From 1 to 5, before the own controls; a primitive, so a missing or null value is refused with 422,
+        // never read as 0.
         @Schema(description = "Likelihood, 1 to 5, before the organization's own controls",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "4")
-        @NotNull(message = ComplianceRiskConstant.LIKELIHOOD_REQUIRED_MESSAGE)
         @Min(value = ComplianceRiskConstant.MIN_RATING, message = ComplianceRiskConstant.LIKELIHOOD_RANGE_MESSAGE)
         @Max(value = ComplianceRiskConstant.MAX_RATING, message = ComplianceRiskConstant.LIKELIHOOD_RANGE_MESSAGE)
-        Integer likelihood,
+        int likelihood,
 
-        // From 1 to 5, before the own controls; boxed for the same reason.
+        // From 1 to 5, before the own controls; a primitive for the same reason.
         @Schema(description = "Impact, 1 to 5, before the organization's own controls",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "4")
-        @NotNull(message = ComplianceRiskConstant.IMPACT_REQUIRED_MESSAGE)
         @Min(value = ComplianceRiskConstant.MIN_RATING, message = ComplianceRiskConstant.IMPACT_RANGE_MESSAGE)
         @Max(value = ComplianceRiskConstant.MAX_RATING, message = ComplianceRiskConstant.IMPACT_RANGE_MESSAGE)
-        Integer impact,
+        int impact,
 
         // How the organization answers the risk.
         @Schema(description = "Treatment option", requiredMode = Schema.RequiredMode.REQUIRED, example = "REDUCTION")

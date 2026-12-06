@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 // 4. Internal
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementsRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -58,5 +58,5 @@ public interface ComplianceControlRequirementService {
      *         names no requirement of the framework
      */
     List<ComplianceControlRequirementResponse> setControlRequirements(User user, UUID organizationId, UUID controlId,
-                                                                      ComplianceControlRequirementsRequest request);
+                                                                      ComplianceControlRequirementUpdateRequest request);
 }

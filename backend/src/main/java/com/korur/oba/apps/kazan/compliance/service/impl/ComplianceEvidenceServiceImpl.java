@@ -11,7 +11,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceControlsRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService;
 import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedException;
@@ -55,7 +56,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     @Override
     @Transactional
     public ComplianceEvidenceResponse createEvidence(User user, UUID organizationId,
-            ComplianceEvidenceRequest request) {
+            ComplianceEvidenceCreateRequest request) {
         throw new NotImplementedException();
     }
 
@@ -81,7 +82,7 @@ public class ComplianceEvidenceServiceImpl implements ComplianceEvidenceService 
     @Override
     @Transactional
     public ComplianceEvidenceResponse updateEvidence(User user, UUID organizationId, UUID evidenceId,
-            ComplianceEvidenceRequest request) {
+            ComplianceEvidenceUpdateRequest request) {
         throw new NotImplementedException();
     }
 

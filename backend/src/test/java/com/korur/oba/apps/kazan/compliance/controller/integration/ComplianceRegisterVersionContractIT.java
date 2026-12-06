@@ -22,7 +22,8 @@ import com.korur.oba.support.AbstractTenantIT;
 /**
  * Purpose:
  * Pins the request contract of the asset and risk writes: every edit names the version it read, a risk is
- * created with at least one asset, and a risk edit carries no links.
+ * created with at least one asset, a risk create and edit both need a likelihood and an impact, and a risk edit
+ * carries no links.
  *
  * Bigger picture:
  * The version keeps two admins from overwriting each other's edit of the same asset or risk unseen, so a body
@@ -79,7 +80,27 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
      * @return the JSON fields without the braces
      */
     private static String riskFields() {
-        return "\"title\":\"Token leak\",\"ownerRole\":\"CISO\",\"likelihood\":4,\"impact\":3,"
+        return riskFieldsWithRatings("\"likelihood\":4,\"impact\":3");
+    }
+
+    /**
+     * Purpose:
+     * Builds the risk fields both the create and the edit accept, with the given rating fields in place of
+     * the default likelihood and impact, without links and version.
+     *
+     * Bigger picture:
+     * The rating tests leave out or null one rating while every other field stays valid, so a refusal can
+     * only come from that rating.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param ratingFields the likelihood and impact fields to send, without a leading or trailing comma
+     * @return the JSON fields without the braces
+     */
+    private static String riskFieldsWithRatings(String ratingFields) {
+        return "\"title\":\"Token leak\",\"ownerRole\":\"CISO\"," + ratingFields + ","
                 + "\"treatment\":\"REDUCTION\",\"status\":\"OPEN\",\"approval\":\"DRAFT\"";
     }
 
@@ -223,5 +244,122 @@ class ComplianceRegisterVersionContractIT extends AbstractTenantIT {
                 .andReturn().getResponse().getStatus();
 
         assertThat(answer).isNotIn(400, 422);
+    }
+
+    /**
+     * Purpose:
+     * Checks that a risk create without a likelihood, or with a null one, is refused with 422 GEN_VAL_001
+     * naming the likelihood, and that no risk is stored.
+     *
+     * Bigger picture:
+     * The likelihood is half of the risk score, so a missing value must never be read as 0 and give the
+     * risk a score that hides it from the treatment list.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param ratingFields the rating fields to send, with the likelihood left out or null
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"\"impact\":3", "\"likelihood\":null,\"impact\":3"})
+    void createRisk_missingOrNullLikelihood_answers422NamingTheLikelihood(String ratingFields) throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, post(RISKS), jwtOf(tenant.admin().getUser()),
+                        "{" + riskFieldsWithRatings(ratingFields) + ",\"assetIds\":[\"" + UUID.randomUUID() + "\"]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.likelihood").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+
+        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
+                tenant.organization().getId())).isZero();
+    }
+
+    /**
+     * Purpose:
+     * Checks that a risk create without an impact, or with a null one, is refused with 422 GEN_VAL_001
+     * naming the impact, and that no risk is stored.
+     *
+     * Bigger picture:
+     * The impact is the other half of the risk score, so a missing value must never be read as 0.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param ratingFields the rating fields to send, with the impact left out or null
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"\"likelihood\":4", "\"likelihood\":4,\"impact\":null"})
+    void createRisk_missingOrNullImpact_answers422NamingTheImpact(String ratingFields) throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, post(RISKS), jwtOf(tenant.admin().getUser()),
+                        "{" + riskFieldsWithRatings(ratingFields) + ",\"assetIds\":[\"" + UUID.randomUUID() + "\"]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.impact").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+
+        assertThat(count("SELECT count(*) FROM kazan.compliance_risks WHERE organization_id = ?",
+                tenant.organization().getId())).isZero();
+    }
+
+    /**
+     * Purpose:
+     * Checks that a risk edit without a likelihood, or with a null one, is refused with 422 GEN_VAL_001
+     * naming the likelihood.
+     *
+     * Bigger picture:
+     * An edit replaces the assessment the client owns, so a missing likelihood must be refused before any
+     * service runs instead of being stored as 0.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param ratingFields the rating fields to send, with the likelihood left out or null
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"\"impact\":3", "\"likelihood\":null,\"impact\":3"})
+    void updateRisk_missingOrNullLikelihood_answers422NamingTheLikelihood(String ratingFields) throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
+                        "{" + riskFieldsWithRatings(ratingFields) + ",\"version\":0}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.likelihood").value(ExceptionConstant.MSG_REQUIRED_VALUE));
+    }
+
+    /**
+     * Purpose:
+     * Checks that a risk edit without an impact, or with a null one, is refused with 422 GEN_VAL_001 naming
+     * the impact.
+     *
+     * Bigger picture:
+     * An edit replaces the assessment the client owns, so a missing impact must be refused before any
+     * service runs instead of being stored as 0.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param ratingFields the rating fields to send, with the impact left out or null
+     * @throws Exception when a request cannot be performed or its body read
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"\"likelihood\":4", "\"likelihood\":4,\"impact\":null"})
+    void updateRisk_missingOrNullImpact_answers422NamingTheImpact(String ratingFields) throws Exception {
+        Tenant tenant = newTenant();
+
+        mockMvc.perform(in(tenant, put(RISKS + "/" + UUID.randomUUID()), jwtOf(tenant.admin().getUser()),
+                        "{" + riskFieldsWithRatings(ratingFields) + ",\"version\":0}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("GEN_VAL_001"))
+                .andExpect(jsonPath("$.error.errorValues.impact").value(ExceptionConstant.MSG_REQUIRED_VALUE));
     }
 }

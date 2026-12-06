@@ -15,7 +15,8 @@ import java.util.List;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceEvidence;
@@ -54,7 +55,7 @@ public interface ComplianceEvidenceMapper {
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param request the create request
+     * @param request the {@link ComplianceEvidenceCreateRequest}
      * @return the new, unsaved evidence
      */
     @Mapping(target = "id", ignore = true)
@@ -72,7 +73,7 @@ public interface ComplianceEvidenceMapper {
     @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "evidenceStrip")
     @Mapping(target = "description", source = "description", qualifiedByName = "evidenceBlankToNull")
-    ComplianceEvidence toEntity(ComplianceEvidenceRequest request);
+    ComplianceEvidence toEntity(ComplianceEvidenceCreateRequest request);
 
     /**
      * Purpose:
@@ -88,7 +89,7 @@ public interface ComplianceEvidenceMapper {
      * @since 2026-12-06
      * @updated 2026-12-06
      * @param evidence the evidence to change in place
-     * @param request  the update request
+     * @param request  the {@link ComplianceEvidenceUpdateRequest}
      */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "controls", ignore = true)
@@ -105,7 +106,7 @@ public interface ComplianceEvidenceMapper {
     @Mapping(target = "updatedById", ignore = true)
     @Mapping(target = "title", source = "title", qualifiedByName = "evidenceStrip")
     @Mapping(target = "description", source = "description", qualifiedByName = "evidenceBlankToNull")
-    void updateEntity(@MappingTarget ComplianceEvidence evidence, ComplianceEvidenceRequest request);
+    void updateEntity(@MappingTarget ComplianceEvidence evidence, ComplianceEvidenceUpdateRequest request);
 
     /**
      * Purpose:

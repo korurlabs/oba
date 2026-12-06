@@ -32,11 +32,11 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControlControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControlControllerResponseConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlAssetsRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementsRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementUpdateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
@@ -284,7 +284,7 @@ public class ComplianceControlController {
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlOutcomeRequest request) {
+            @RequestBody @Valid ComplianceControlOutcomeUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_OUTCOME_REQUEST);
 
@@ -334,7 +334,7 @@ public class ComplianceControlController {
     public ResponseEntity<CustomResponse<ComplianceControlResponse>> setControlStatus(
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlStatusRequest request) {
+            @RequestBody @Valid ComplianceControlStatusUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_STATUS_REQUEST);
 
@@ -395,7 +395,7 @@ public class ComplianceControlController {
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlRequirementsRequest request) {
+            @RequestBody @Valid ComplianceControlRequirementUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceControlControllerLogConstant.CONTROL_REQUIREMENTS_REQUEST);
 

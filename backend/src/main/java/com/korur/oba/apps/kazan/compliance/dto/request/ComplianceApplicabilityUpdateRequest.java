@@ -4,7 +4,6 @@ package com.korur.oba.apps.kazan.compliance.dto.request;
 
 // 2. Third-party
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 // 3. Java SDK
@@ -14,12 +13,17 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 
 /**
  * Purpose:
- * Carries an organization's decision on whether a requirement applies to it.
+ * Carries an organization's decision on whether a requirement applies to it, the body of
+ * PUT /kazan/compliance/requirements/{requirementId}/applicability, served by
+ * {@link com.korur.oba.apps.kazan.compliance.controller.ComplianceRequirementController#setRequirementApplicability}.
  *
  * Bigger picture:
- * Feeds the Statement of Applicability. applicable is boxed on purpose: a primitive would read a missing field as false
- * and silently exclude the requirement. The justification is stripped and a blank
- * one becomes null; it is required only when the requirement does not apply.
+ * Feeds the Statement of Applicability. applicable is a primitive, and Jackson refuses a
+ * body that leaves it out or sends null, so the global handler answers 422 instead of the
+ * requirement being silently excluded. The justification is stripped and a blank one
+ * becomes null in
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceApplicabilityServiceImpl#setApplicability};
+ * it is required only when the requirement does not apply.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -28,14 +32,13 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
  * @param applicable whether the requirement applies to the organization
  * @param justification why the requirement applies or not; required when it does not
  */
-@Schema(description = "Requirement applicability request")
-public record ComplianceApplicabilityRequest(
+@Schema(description = "Requirement applicability update request")
+public record ComplianceApplicabilityUpdateRequest(
 
-        // Boxed so a missing value is refused instead of silently read as false.
+        // The decision itself; required, so a missing or null value is refused with 422 instead of read as false.
         @Schema(description = "Whether the requirement applies to the organization",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "false")
-        @NotNull(message = ComplianceFrameworkConstant.APPLICABLE_REQUIRED_MESSAGE)
-        Boolean applicable,
+        boolean applicable,
 
         // The reason for the decision; required when the requirement does not apply.
         @Schema(description = "Why the requirement applies or not; required when applicable is false",

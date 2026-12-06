@@ -9,7 +9,8 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceControlsRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -52,7 +53,7 @@ public interface ComplianceEvidenceService {
      * @param request the fields of the evidence
      * @return the created evidence
      */
-    ComplianceEvidenceResponse createEvidence(User user, UUID organizationId, ComplianceEvidenceRequest request);
+    ComplianceEvidenceResponse createEvidence(User user, UUID organizationId, ComplianceEvidenceCreateRequest request);
 
     /**
      * Purpose:
@@ -73,7 +74,7 @@ public interface ComplianceEvidenceService {
      * @return the updated evidence
      */
     ComplianceEvidenceResponse updateEvidence(User user, UUID organizationId, UUID evidenceId,
-                                              ComplianceEvidenceRequest request);
+                                              ComplianceEvidenceUpdateRequest request);
 
     /**
      * Purpose:

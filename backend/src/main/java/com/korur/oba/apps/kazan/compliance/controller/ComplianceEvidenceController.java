@@ -32,8 +32,9 @@ import java.util.UUID;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceEvidenceControllerLogConstant;
 import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceEvidenceControllerResponseConstant;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceControlsRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceCreateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceQueryRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceEvidenceUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceEvidenceResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceEvidenceService;
@@ -164,7 +165,7 @@ public class ComplianceEvidenceController {
     public ResponseEntity<CustomResponse<ComplianceEvidenceResponse>> createEvidence(
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @RequestBody @Valid ComplianceEvidenceRequest request) {
+            @RequestBody @Valid ComplianceEvidenceCreateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_CREATE_REQUEST);
 
@@ -213,7 +214,7 @@ public class ComplianceEvidenceController {
             @Parameter(hidden = true) @GetUser User user,
             @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
             @PathVariable UUID evidenceId,
-            @RequestBody @Valid ComplianceEvidenceRequest request) {
+            @RequestBody @Valid ComplianceEvidenceUpdateRequest request) {
         loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
                 ComplianceEvidenceControllerLogConstant.EVIDENCE_UPDATE_REQUEST);
 

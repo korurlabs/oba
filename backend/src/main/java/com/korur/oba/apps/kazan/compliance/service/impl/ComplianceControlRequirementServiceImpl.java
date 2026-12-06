@@ -13,7 +13,7 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.constant.service.ComplianceControlRequirementServiceLogConstant;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementsRequest;
+import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceFramework;
@@ -126,7 +126,7 @@ public class ComplianceControlRequirementServiceImpl implements ComplianceContro
     @Override
     @Transactional
     public List<ComplianceControlRequirementResponse> setControlRequirements(User user, UUID organizationId,
-            UUID controlId, ComplianceControlRequirementsRequest request) {
+            UUID controlId, ComplianceControlRequirementUpdateRequest request) {
         // 1. Load the locked control, check its version and load the framework
         ComplianceControl control = controlValidator.ensureControlExistsForUpdate(organizationId, controlId);
         controlValidator.ensureVersion(organizationId, control, request.version());
