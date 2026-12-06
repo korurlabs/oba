@@ -14,7 +14,6 @@ import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceFrameworkResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceReadinessResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
@@ -35,8 +34,7 @@ import com.korur.oba.shrine.identity.entity.User;
  * Readiness and status are derived by
  * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator} in the
  * services ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceFrameworkQueryServiceImpl},
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl},
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}) and passed in,
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl}) and passed in,
  * never stored, so the mapper only shapes data and holds no rule.
  *
  * @docType STANDARD
@@ -71,41 +69,6 @@ public interface ComplianceFrameworkMapper {
     @Mapping(target = "description", source = "framework.description")
     @Mapping(target = "readiness", source = "readiness")
     ComplianceFrameworkResponse toResponse(ComplianceFramework framework, ComplianceReadinessResponse readiness);
-
-    /**
-     * Purpose:
-     * Maps a requirement to the short form a control's links show, a
-     * {@link ComplianceControlRequirementResponse}.
-     *
-     * Bigger picture:
-     * Lets a control list the requirements it serves without the full requirement row.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param requirement the requirement
-     * @return the short form
-     */
-    ComplianceControlRequirementResponse toControlRequirementResponse(ComplianceRequirement requirement);
-
-    /**
-     * Purpose:
-     * Maps requirements to the short form, keeping their order.
-     *
-     * Bigger picture:
-     * Keeps the natural code order
-     * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator#ensureRequirementsInFramework}
-     * returned. MapStruct calls {@link #toControlRequirementResponse} for each one.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param requirements the requirements, in natural code order
-     * @return the short forms, in the same order
-     */
-    List<ComplianceControlRequirementResponse> toControlRequirementResponses(List<ComplianceRequirement> requirements);
 
     /**
      * Purpose:

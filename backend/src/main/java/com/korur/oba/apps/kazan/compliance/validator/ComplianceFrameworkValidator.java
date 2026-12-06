@@ -32,13 +32,14 @@ import com.korur.oba.dojo.logging.service.LoggingService;
 /**
  * Purpose:
  * Checks {@link ComplianceFramework} lookups by key, {@link ComplianceRequirement}
- * lookups by ID, the justification rule of applicability and the framework rule of
+ * lookups by ID, the justification rule of applicability and the requirement IDs of
  * control links.
  *
  * Bigger picture:
- * Keeps these business rules out of the applicability and control link services
- * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceApplicabilityServiceImpl} and
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}).
+ * Keeps these business rules out of the applicability service
+ * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceApplicabilityServiceImpl}) and
+ * the control link resolution
+ * ({@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper}).
  * Frameworks and requirements are global, so no lookup takes an organization; the
  * organization is passed only to be logged.
  *
@@ -155,47 +156,44 @@ public class ComplianceFrameworkValidator {
 
     /**
      * Purpose:
-     * Ensures every ID is a requirement of the framework and returns those requirements
-     * in natural code order.
+     * Ensures every ID names an existing requirement and returns those requirements.
      *
      * Bigger picture:
-     * A control's links are replaced one framework at a time, so an ID of another
-     * framework, or of no requirement, would link the wrong thing. The error names
-     * every such ID so the client can mark them. Called by
+     * A control's requirement IDs are its full set over every framework, so an ID of
+     * any framework is allowed, but an ID of no requirement would link nothing and must
+     * not pass silently. Requirements are global, so the lookup takes no organization.
+     * The error names every unknown ID so the client can mark them. Called by
      * {@link com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper#resolveRequirements}
-     * and reads through {@link ComplianceRequirementRepository#findByFrameworkIdAndIdInOrderByCodeAsc}.
+     * and reads through {@link ComplianceRequirementRepository#findAllById}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param framework the framework the IDs must belong to
      * @param requirementIds the requirement IDs, without duplicates
      * @param controlId ID of the control being linked, for the log
      * @param organizationId organization of the request, for the log
-     * @return the requirements, in natural code order; empty for no IDs
-     * @throws ValidationException if an ID is no requirement of the framework, naming the IDs
+     * @return the requirements, in no particular order; empty for no IDs
+     * @throws ValidationException if an ID names no requirement, naming the unknown IDs
      */
-    public List<ComplianceRequirement> ensureRequirementsInFramework(ComplianceFramework framework,
-                                                                     Set<UUID> requirementIds, UUID controlId,
-                                                                     UUID organizationId) {
-        // 1. Load the requirements of the framework among the IDs
+    public List<ComplianceRequirement> ensureRequirementsExist(Set<UUID> requirementIds, UUID controlId,
+                                                               UUID organizationId) {
+        // 1. Load the requirements among the IDs
         List<ComplianceRequirement> requirements = new ArrayList<>();
 
-        // No IDs means the admin unticked every requirement of this framework. That is allowed,
+        // No IDs means the admin unlinked every requirement of the control. That is allowed,
         // so we return an empty list without a database round trip.
         if (requirementIds.isEmpty()) {
             return requirements;
         }
-        requirements = requirementRepository.findByFrameworkIdAndIdInOrderByCodeAsc(framework.getId(),
-                requirementIds);
+        requirements = requirementRepository.findAllById(requirementIds);
 
-        // The query returns only requirements of this framework. If every ID came back, all IDs are valid.
+        // The query returns only requirements that exist. If every ID came back, all IDs are valid.
         if (requirements.size() == requirementIds.size()) {
             return requirements;
         }
 
-        // 2. Collect the IDs the framework does not have, in request order
+        // 2. Collect the IDs that name no requirement, in request order
         Set<UUID> unknown = new LinkedHashSet<>(requirementIds);
 
         // Goal: the error names exactly the IDs the client must fix, so the web page can mark them.
@@ -207,10 +205,8 @@ public class ComplianceFrameworkValidator {
 
         // 3. Log and refuse, naming the unknown IDs
         loggingService.error(LOG_PREFIX, LogLayer.VALIDATOR,
-                ComplianceFrameworkExceptionLogConstant.REQUIREMENTS_NOT_IN_FRAMEWORK, framework.getKey(), unknown,
-                controlId, organizationId);
+                ComplianceFrameworkExceptionLogConstant.REQUIREMENTS_NOT_FOUND, unknown, controlId, organizationId);
         throw new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK,
-                Map.of(ComplianceFrameworkConstant.FIELD_FRAMEWORK_KEY_VALUE, framework.getKey(),
-                        ComplianceFrameworkConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(unknown)));
+                Map.of(ComplianceFrameworkConstant.FIELD_REQUIREMENT_IDS, new ArrayList<>(unknown)));
     }
 }

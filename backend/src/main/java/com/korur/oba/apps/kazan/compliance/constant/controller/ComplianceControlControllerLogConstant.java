@@ -62,12 +62,6 @@ public final class ComplianceControlControllerLogConstant {
     // Logged when a request to set a control's status completes.
     public static final String CONTROL_STATUS_COMPLETED = "Set control status request completed";
 
-    // Logged when a request to replace a control's requirement links arrives.
-    public static final String CONTROL_REQUIREMENTS_REQUEST = "Received request to set control requirements";
-
-    // Logged when a request to replace a control's requirement links completes.
-    public static final String CONTROL_REQUIREMENTS_COMPLETED = "Set control requirements request completed";
-
     // Logged when a control delete request arrives.
     public static final String CONTROL_DELETE_REQUEST = "Received request to delete control";
 

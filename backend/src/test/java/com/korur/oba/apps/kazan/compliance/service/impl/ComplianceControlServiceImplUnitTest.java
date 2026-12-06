@@ -28,7 +28,11 @@ import static org.mockito.Mockito.when;
 
 // 3. Java SDK
 import java.sql.SQLException;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
@@ -38,19 +42,23 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUp
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlCategory;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventType;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingQueryService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceSettingService;
 import com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator;
+import com.korur.oba.apps.kazan.compliance.validator.ComplianceFrameworkValidator;
 import com.korur.oba.apps.kazan.exception.ExceptionDomainKazanError;
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.dojo.exception.internal.business.NotFoundException;
+import com.korur.oba.dojo.exception.internal.business.ValidationException;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.shrine.identity.entity.User;
 
@@ -76,6 +84,10 @@ class ComplianceControlServiceImplUnitTest {
     @Mock
     private LoggingService loggingService;
 
+    // Resolves the requirement IDs of an update; returns no requirements unless a test says otherwise.
+    @Mock
+    private ComplianceFrameworkValidator frameworkValidator;
+
     private ComplianceControlServiceImpl service;
     private User user;
 
@@ -83,8 +95,9 @@ class ComplianceControlServiceImplUnitTest {
     void setUp() {
         // The real mapper and validator run over the mocked repository, so mapping rules and error codes are the production ones.
         ComplianceControlValidator validator = new ComplianceControlValidator(controlRepository, loggingService);
-        service = new ComplianceControlServiceImpl(controlRepository, Mappers.getMapper(ComplianceControlMapper.class), validator,
-                complianceScoreService, settingService, settingQueryService, loggingService);
+        ComplianceControlMapperHelper mapperHelper = new ComplianceControlMapperHelper(frameworkValidator);
+        service = new ComplianceControlServiceImpl(controlRepository, Mappers.getMapper(ComplianceControlMapper.class),
+                mapperHelper, validator, complianceScoreService, settingService, settingQueryService, loggingService);
         user = User.builder().id(userId).build();
         lenient().when(controlRepository.saveAndFlush(any(ComplianceControl.class))).thenAnswer(call -> call.getArgument(0));
         lenient().when(settingService.nextControlNumber(organizationId)).thenReturn(89);
@@ -98,7 +111,8 @@ class ComplianceControlServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Builds an update request based on version 0, the version of every stored control of these tests.
+     * Builds an update request without requirement links, based on version 0, the version of every stored
+     * control of these tests.
      *
      * Bigger picture:
      * Every edit names the version it read, so the update cases send the stored one and pass
@@ -117,7 +131,8 @@ class ComplianceControlServiceImplUnitTest {
      */
     private static ComplianceControlUpdateRequest update(String name, int weight, ComplianceControlCategory category,
                                                          ComplianceControlOutcome outcome, ComplianceControlStatus status) {
-        return new ComplianceControlUpdateRequest(name, "description", "expected", weight, category, outcome, status, 0L);
+        return new ComplianceControlUpdateRequest(name, "description", "expected", weight, category, outcome, status,
+                List.of(), 0L);
     }
 
     private ComplianceControl stored(int weight, ComplianceControlCategory category, ComplianceControlOutcome outcome, ComplianceControlStatus status) {
@@ -343,7 +358,7 @@ class ComplianceControlServiceImplUnitTest {
             givenStored(control);
 
             assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
-                    new ComplianceControlUpdateRequest("n", "d", "e", 9, null, null, null, 3L)))
+                    new ComplianceControlUpdateRequest("n", "d", "e", 9, null, null, null, List.of(), 3L)))
                     .isInstanceOfSatisfying(ConflictException.class, exception -> {
                         assertThat(exception.getErrorCode())
                                 .isEqualTo(ExceptionDomainKazanError.STA_COMPLIANCE_CONTROL_VERSION_OUTDATED.getCode());
@@ -352,6 +367,74 @@ class ComplianceControlServiceImplUnitTest {
 
             verify(controlRepository, never()).saveAndFlush(any());
             verify(complianceScoreService, never()).recalculate(any(), any(), any());
+        }
+
+        /**
+         * Purpose:
+         * Checks that the requirement IDs replace the control's links as the full set, over
+         * every framework, duplicates collapsed, and that links do not recalculate the score.
+         *
+         * Bigger picture:
+         * The update carries the control's whole link set, so a link missing from the list
+         * goes and a new one is added in the same write.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void requirementIds_replaceTheLinksAsTheFullSetWithoutRecalculating() {
+            ComplianceRequirement dropped = ComplianceRequirement.builder().id(UUID.randomUUID())
+                    .frameworkId(UUID.randomUUID()).build();
+            ComplianceRequirement kept = ComplianceRequirement.builder().id(UUID.randomUUID())
+                    .frameworkId(UUID.randomUUID()).build();
+            ComplianceRequirement added = ComplianceRequirement.builder().id(UUID.randomUUID())
+                    .frameworkId(UUID.randomUUID()).build();
+            ComplianceControl control = stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED);
+            control.getRequirements().add(dropped);
+            control.getRequirements().add(kept);
+            givenStored(control);
+            Set<UUID> wanted = new LinkedHashSet<>(List.of(kept.getId(), added.getId()));
+            when(frameworkValidator.ensureRequirementsExist(wanted, controlId, organizationId))
+                    .thenReturn(List.of(kept, added));
+
+            service.updateControl(user, organizationId, controlId, new ComplianceControlUpdateRequest("name",
+                    "description", "expected", 5, null, null, null,
+                    List.of(kept.getId(), added.getId(), kept.getId()), 0L));
+
+            assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, added);
+            verify(controlRepository).saveAndFlush(control);
+            verify(complianceScoreService, never()).recalculate(any(), any(), any());
+        }
+
+        /**
+         * Purpose:
+         * Checks that an unknown requirement ID refuses the update before anything changes.
+         *
+         * Bigger picture:
+         * A refused update must leave the control's fields and links as they were.
+         *
+         * @docType STANDARD
+         * @author Merthan Tukus
+         * @since 2026-12-06
+         * @updated 2026-12-06
+         */
+        @Test
+        void unknownRequirementId_throwsValidationAndWritesNothing() {
+            ComplianceControl control = stored(5, null, ComplianceControlOutcome.TODO, ComplianceControlStatus.NOT_STARTED);
+            givenStored(control);
+            UUID unknown = UUID.randomUUID();
+            when(frameworkValidator.ensureRequirementsExist(Set.of(unknown), controlId, organizationId))
+                    .thenThrow(new ValidationException(ExceptionDomainKazanError.VAL_COMPLIANCE_REQUIREMENT_NOT_IN_FRAMEWORK,
+                            Map.of("requirementIds", List.of(unknown))));
+
+            assertThatThrownBy(() -> service.updateControl(user, organizationId, controlId,
+                    new ComplianceControlUpdateRequest("renamed", "d", "e", 9, null, null, null, List.of(unknown), 0L)))
+                    .isInstanceOf(ValidationException.class);
+
+            assertThat(control.getName()).isEqualTo("name");
+            verify(controlRepository, never()).saveAndFlush(any());
         }
     }
 

@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -26,10 +27,12 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUp
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
+import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlStatus;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceScoreSnapshotEventType;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceControlMapperHelper;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceScoreService;
@@ -92,6 +95,9 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
 
     // Copies the client's fields onto a control and shapes the response.
     private final ComplianceControlMapper controlMapper;
+
+    // Resolves the requirement IDs of an update and replaces the control's requirement links with them.
+    private final ComplianceControlMapperHelper controlMapperHelper;
 
     // Loads the organization's control and checks its name and the client's version.
     private final ComplianceControlValidator controlValidator;
@@ -186,22 +192,27 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
     }
 
     /**
-     * Replaces the fields of a control against the version the client read.
+     * Replaces the fields and the requirement links of a control against the version the client read.
      *
-     * Step 1 - Lock the score, load the control and check version and name:
+     * Step 1 - Lock the score, load the control, check version and name, resolve the requirements:
      * The scoring lock orders this edit after any concurrent control write. The
      * version the client read must be the stored one, checked by
      * {@link ComplianceControlValidator#ensureVersion}, otherwise someone changed the
      * control since and the edit is refused with 409. The new name must not belong to
-     * another control of the organization.
+     * another control of the organization. The requirement IDs are resolved by
+     * {@link ComplianceControlMapperHelper#resolveRequirements}, which collapses
+     * duplicates and refuses IDs that name no requirement, before anything changes.
      *
      * Step 2 - Work out outcome and status:
      * A missing outcome keeps the current one, so an edit of the texts alone cannot
      * reset a recorded outcome; the status follows {@link #resolveStatus}.
      *
      * Step 3 - Save:
-     * The fields are copied onto the control by {@link ComplianceControlMapper#updateEntity}
-     * and saved at once through {@link #saveControl}, which bumps the version.
+     * The fields are copied onto the control by {@link ComplianceControlMapper#updateEntity},
+     * the requirement links are set to the full requested set by one
+     * {@link ComplianceControlMapperHelper#replaceRequirements} call, over every
+     * framework, and the control is saved at once through {@link #saveControl}, which
+     * bumps the version. Requirement links do not take part in the score.
      *
      * Step 4 - Recalculate when needed and answer:
      * Only a change of weight, category or outcome recalculates the score; {@link #scoreEvent}
@@ -214,22 +225,26 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
      * @param user           the admin who edits, recorded on the score snapshot
      * @param organizationId the organization of the request
      * @param controlId      the control
-     * @param request        the new fields and the version they are based on
+     * @param request        the new fields, the full set of requirement IDs and the version they are based on
      * @return the updated control with its new version
      * @throws com.korur.oba.dojo.exception.internal.business.NotFoundException if the organization has
      *         no control with the ID
      * @throws ConflictException if the control changed since the client read it, or another control
      *         has the name
+     * @throws com.korur.oba.dojo.exception.internal.business.ValidationException if a requirement ID
+     *         names no requirement
      */
     @Override
     @Transactional
     public ComplianceControlResponse updateControl(User user, UUID organizationId, UUID controlId,
                                                    ComplianceControlUpdateRequest request) {
-        // 1. Lock the score, load the control and check version and name
+        // 1. Lock the score, load the control, check version and name, resolve the requirements
         complianceScoreService.lockScore(organizationId);
         ComplianceControl control = controlValidator.ensureControlExists(organizationId, controlId);
         controlValidator.ensureVersion(organizationId, control, request.version());
         controlValidator.ensureNameIsUnique(organizationId, request.name(), controlId);
+        List<ComplianceRequirement> requirements = controlMapperHelper.resolveRequirements(control,
+                request.requirementIds());
 
         // 2. Work out outcome and status
         ComplianceControlOutcome outcome = control.getOutcome();
@@ -242,10 +257,11 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
                 || request.category() != control.getCategory();
         ComplianceControlStatus status = resolveStatus(request.status(), outcome, outcomeChanged, control.getStatus());
 
-        // 3. Save
+        // 3. Copy the fields, replace the requirement links and save
         controlMapper.updateEntity(control, request);
         control.setOutcome(outcome);
         control.setStatus(status);
+        controlMapperHelper.replaceRequirements(control, requirements);
         control = saveControl(control, organizationId);
 
         // 4. Recalculate when needed and answer

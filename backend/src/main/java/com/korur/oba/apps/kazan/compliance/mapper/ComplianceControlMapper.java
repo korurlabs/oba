@@ -24,14 +24,14 @@ import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
  * controls to their {@link ComplianceControlResponse}.
  *
  * Bigger picture:
- * Used by {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl},
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl} and
- * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlRequirementServiceImpl}.
+ * Used by {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl} and
+ * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl}.
  * Outcome and status are left to the service, which defaults the outcome and derives
  * the status from it; the organization comes from the checked request header, and
  * number and key from the organization's counter and prefix, never from a body. An
- * update leaves number and key as they are, and requirement links are written only
- * through their own endpoint. The version is Hibernate's optimistic lock: it is
+ * update leaves number and key as they are. Requirement links are ignored here,
+ * because their IDs must be resolved to managed requirements; {@link ComplianceControlMapperHelper}
+ * applies them after {@link #updateEntity}. The version is Hibernate's optimistic lock: it is
  * never copied from a request, which only names the version it read for
  * {@link com.korur.oba.apps.kazan.compliance.validator.ComplianceControlValidator#ensureVersion}.
  *

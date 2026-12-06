@@ -34,13 +34,10 @@ import com.korur.oba.apps.kazan.compliance.constant.controller.ComplianceControl
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlOutcomeUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlQueryRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlCreateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlRequirementUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlStatusUpdateRequest;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRequest;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlResponse;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlQueryService;
-import com.korur.oba.apps.kazan.compliance.service.ComplianceControlRequirementService;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceControlService;
 import com.korur.oba.dojo.constant.CommonConstant;
 import com.korur.oba.dojo.dto.CustomResponse;
@@ -60,10 +57,10 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  *
  * Bigger picture:
  * Entry point of the control register in Kazan Compliance. Members and above may read
- * the controls, guests may not; only organization admins may change them. Writes that
- * move the score go to {@link ComplianceControlService}, reads to
- * {@link ComplianceControlQueryService}, and requirement links to
- * {@link ComplianceControlRequirementService}.
+ * the controls, guests may not; only organization admins may change them. Writes go to
+ * {@link ComplianceControlService}, reads to {@link ComplianceControlQueryService}. A
+ * control's requirement links are part of its update body, so fields and links change
+ * in one write with one version check.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -84,9 +81,6 @@ public class ComplianceControlController {
 
     // Reads the controls of the organization.
     private final ComplianceControlQueryService controlQueryService;
-
-    // Replaces a control's links to the requirements of one framework.
-    private final ComplianceControlRequirementService controlRequirementService;
 
     // Records the start and end of each request with the caller's context.
     private final LoggingService loggingService;
@@ -187,13 +181,15 @@ public class ComplianceControlController {
 
     /**
      * Purpose:
-     * Replaces the fields of a control against the version the client read.
+     * Replaces the fields and the requirement links of a control against the version the client read.
      *
      * Bigger picture:
      * The score is recalculated only when weight, category or outcome changed, since
-     * the other fields do not take part in it; organization admins only. A control
-     * that changed since the client read it is refused with 409 and its stored version.
-     * The work is done by {@link ComplianceControlService#updateControl}.
+     * the other fields do not take part in it; organization admins only. The
+     * requirement IDs are the control's full set over every framework, and an empty
+     * list unlinks all. A control that changed since the client read it is refused
+     * with 409 and its stored version. The work is done by
+     * {@link ComplianceControlService#updateControl}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -202,13 +198,15 @@ public class ComplianceControlController {
      * @param user the admin who makes the change
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
-     * @param request the new fields of the control and the version they are based on
+     * @param request the new fields, the full set of requirement IDs and the version they are based on
      * @return the updated control, wrapped in the standard response
      */
     @PutMapping("/{controlId}")
     @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Update control", description = "Replaces the fields of a control; recalculates the "
-            + "compliance score when weight, category or outcome changed; organization admins only")
+    @Operation(summary = "Update control", description = "Replaces the fields of a control and its links to "
+            + "requirements; requirementIds is the full set over every framework, an empty list unlinks all and "
+            + "duplicate IDs collapse. Recalculates the compliance score when weight, category or outcome changed; "
+            + "organization admins only")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Successful operation"),
             @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
@@ -219,7 +217,8 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "409", description = "Another control of the organization has this name "
                     + "(KAZ_STA_020), or the control changed since the client read it (KAZ_STA_031, error values "
                     + "carry the stored version)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
+            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or a requirement ID "
+                    + "that names no requirement (KAZ_VAL_068, error values name the IDs)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
     public ResponseEntity<CustomResponse<ComplianceControlResponse>> updateControl(
@@ -338,69 +337,6 @@ public class ComplianceControlController {
                 ComplianceControlControllerLogConstant.CONTROL_STATUS_COMPLETED);
 
         return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_STATUS_UPDATED, response);
-    }
-
-    /**
-     * Purpose:
-     * Replaces a control's links to the requirements of one framework with the given
-     * IDs. Links to other frameworks stay, an empty list unlinks the framework and
-     * duplicate IDs collapse.
-     *
-     * Bigger picture:
-     * One control can serve requirements of several frameworks, and these links drive
-     * the derived status of each requirement. The compliance score is not touched;
-     * organization admins only. A change of the links bumps the control's version, and
-     * a replace against another version is refused with 409 and the stored version.
-     * The answer is the requirement list, which carries no control version, so a
-     * client refetches the control before its next write. The work is done by
-     * {@link ComplianceControlRequirementService#setControlRequirements}.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-05
-     * @updated 2026-12-06
-     * @param user the admin who makes the change
-     * @param organizationId the organization the controls belong to
-     * @param controlId the control to change
-     * @param request the framework, the requirement IDs to link and the version they are based on
-     * @return the control's links after the change, wrapped in the standard response
-     */
-    @PutMapping("/{controlId}/requirements")
-    @RequiredUserAccess(OrganizationMemberRole.ADMIN)
-    @Operation(summary = "Set control requirements", description = "Replaces the control's links to the "
-            + "requirements of one framework with the given IDs; links to other frameworks stay, an empty list "
-            + "unlinks the framework and duplicate IDs collapse. A change of the links bumps the control's version, "
-            + "which the request names. The compliance score is not touched; organization admins only")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Successful operation"),
-            @ApiResponse(responseCode = "400", description = "Missing or malformed X-Organization-ID header"),
-            @ApiResponse(responseCode = "403", description = "Not an admin of the organization (ORG_SEC_003), "
-                    + "no access to Kazan (APP_SEC_001), not a member of it, or membership or organization "
-                    + "disabled (ORG_SEC_001, ORG_SEC_005)"),
-            @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
-                    + "(KAZ_NOT_020), or framework not found (KAZ_NOT_025)"),
-            @ApiResponse(responseCode = "409", description = "The control changed since the client read it "
-                    + "(KAZ_STA_031, error values carry the stored version)"),
-            @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an ID that is no "
-                    + "requirement of the framework (KAZ_VAL_068)"),
-            @ApiResponse(responseCode = "500", description = "Internal server error")
-    })
-    public ResponseEntity<CustomResponse<List<ComplianceControlRequirementResponse>>> setControlRequirements(
-            @Parameter(hidden = true) @GetUser User user,
-            @RequestHeader(CommonConstant.HEADER_ORGANIZATION_ID) UUID organizationId,
-            @PathVariable UUID controlId,
-            @RequestBody @Valid ComplianceControlRequirementUpdateRequest request) {
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceControlControllerLogConstant.CONTROL_REQUIREMENTS_REQUEST);
-
-        List<ComplianceControlRequirementResponse> response = controlRequirementService.setControlRequirements(user,
-                organizationId, controlId, request);
-
-        loggingService.observe(LOG_PREFIX, LogLayer.CONTROLLER,
-                ComplianceControlControllerLogConstant.CONTROL_REQUIREMENTS_COMPLETED);
-
-        return ResponseUtil.ok(ComplianceControlControllerResponseConstant.RESPONSE_CONTROL_REQUIREMENTS_UPDATED,
-                response);
     }
 
     /**
