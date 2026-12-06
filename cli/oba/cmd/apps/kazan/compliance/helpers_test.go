@@ -67,3 +67,25 @@ func newAPI(t *testing.T) *clitest.MockAPI {
 func controlRoute(method, id, suffix string) string {
 	return method + " " + controlsURL + "/" + id + suffix
 }
+
+// The frameworks and requirements the framework, requirement and mapping tests serve.
+const (
+	frameworksURL   = "/kazan/compliance/frameworks"
+	requirementsURL = "/kazan/compliance/requirements"
+	isoQuery        = "?frameworkKey=ISO27001%3A2022"
+	idA516          = "b0000000-0000-4000-8000-000000000516"
+	idA813          = "b0000000-0000-4000-8000-000000000813"
+	idA8130         = "b0000000-0000-4000-8000-000000008130"
+	frameworksJSON  = `{"data":[{"id":"f1","key":"ISO27001:2022","name":"ISO/IEC 27001","version":"2022","publisher":"ISO/IEC",` +
+		`"description":null,"readiness":{"requirementCount":93,"applicableCount":90,"notApplicableCount":3,"implementedCount":40,` +
+		`"partiallyImplementedCount":10,"notImplementedCount":40,"readinessPercentage":50}}]}`
+	a516JSON = `{"id":"` + idA516 + `","key":"ISO27001:2022/A.5.16","frameworkKey":"ISO27001:2022","code":"A.5.16",` +
+		`"title":"Identity management","theme":"ORGANIZATIONAL","applicable":true,"justification":null,"status":"NOT_IMPLEMENTED","controls":[]}`
+	a813JSON = `{"id":"` + idA813 + `","key":"ISO27001:2022/A.8.13","frameworkKey":"ISO27001:2022","code":"A.8.13",` +
+		`"title":"Information backup","description":"Keep restorable copies.","guidance":"Run a restore drill each quarter.",` +
+		`"theme":"TECHNOLOGICAL","applicable":true,"justification":null,"status":"PARTIALLY_IMPLEMENTED",` +
+		`"controls":[{"id":"` + idBackup + `","key":"KCTL-02","name":"Backups tested","outcome":"TODO"}]}`
+	a8130JSON = `{"id":"` + idA8130 + `","key":"ISO27001:2022/A.8.130","frameworkKey":"ISO27001:2022","code":"A.8.130",` +
+		`"title":"Not a real one","theme":"TECHNOLOGICAL","applicable":false,"justification":"No","status":"NOT_APPLICABLE","controls":[]}`
+	requirementsJSON = `{"data":[` + a516JSON + `,` + a813JSON + `,` + a8130JSON + `]}`
+)

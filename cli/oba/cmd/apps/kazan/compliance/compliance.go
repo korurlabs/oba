@@ -1,5 +1,6 @@
 // Package compliance builds the oba kazan compliance commands: read the compliance score of the
-// organization and its trend, and list, read, create, change and delete the controls behind it.
+// organization and its trend, list, read, create, change and delete the controls behind it, and
+// read the frameworks and the Statement of Applicability and import the control links to them.
 package compliance
 
 import (
@@ -27,12 +28,14 @@ func NewCmd() *cobra.Command {
 		Use:   "compliance",
 		Short: "Read the compliance score of the organization and manage its controls and settings",
 		Long: "Reads the compliance score of the current organization: the weighted result of its controls, " +
-			"with a level, one percentage per category and a daily trend. It belongs to the " +
+			"with a level, one percentage per category and a daily trend, and the organization's readiness " +
+			"against frameworks such as ISO/IEC 27001 with its Statement of Applicability. It belongs to the " +
 			"organization, not to a board, so --board does not apply; --org selects another organization.\n\n" +
-			"Every member may read the score, the controls and the settings; only an owner or admin may change " +
-			"the controls and the settings.",
+			"Every member may read the score, the controls, the settings and the requirements; only an owner or " +
+			"admin may change the controls, the settings, applicability and the links.",
 	}
-	cmd.AddCommand(newShowCmd(), newTrendCmd(), newControlCmd(), newSettingsCmd())
+	cmd.AddCommand(newShowCmd(), newTrendCmd(), newControlCmd(), newSettingsCmd(),
+		newFrameworkCmd(), newRequirementCmd(), newMappingCmd())
 	return cmd
 }
 
