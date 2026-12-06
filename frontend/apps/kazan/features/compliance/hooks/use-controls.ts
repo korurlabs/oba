@@ -1,6 +1,12 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  hashKey,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useCallback } from "react";
 import { useTranslations } from "next-intl";
@@ -21,6 +27,7 @@ import type {
   ControlStatus,
   ControlUpdateRequest,
 } from "../schemas";
+import type { ApiResponse } from "@oba/shared/schema";
 import { CONTROL_KEYS, COMPLIANCE_SCORE_KEYS } from "./query-keys";
 
 export { CONTROL_KEYS };
@@ -39,9 +46,12 @@ export function useControls(status?: ControlStatus) {
  * score and trend with the list. A status change never affects the score and
  * refreshes only the list.
  *
- * Every write but create carries the version of the copy it was based on,
- * and every successful write refetches the controls, so the next save sends
- * the version the server now holds.
+ * Every write but create carries the version of the copy it was based on.
+ * An update, outcome or status save answers with the saved control, which
+ * goes into the cached lists at once, so a second quick save on the same
+ * control sends the new version instead of being refused as stale while the
+ * refetch is still on its way. Every successful write still refetches the
+ * controls, for what the answer does not show (other controls, the score).
  *
  * Error toasts name a known refusal (duplicate name, control gone, not an
  * admin, invalid field, changed by someone else) in the app's words and fall
@@ -59,6 +69,28 @@ function invalidateControlsAndScore(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: CONTROL_KEYS.all }),
     queryClient.invalidateQueries({ queryKey: COMPLIANCE_SCORE_KEYS.all }),
   ]);
+}
+
+/**
+ * Replaces the saved control in every cached control list, keeping the list
+ * order. A list filtered by another status drops it, since the control no
+ * longer belongs there; the list of its new status gets it from the refetch.
+ */
+export function writeSavedControl(queryClient: QueryClient, saved: Control | undefined) {
+  if (!saved) return;
+  const belongsTo = new Set([
+    hashKey(CONTROL_KEYS.list()),
+    hashKey(CONTROL_KEYS.list(saved.status)),
+  ]);
+  const lists = queryClient.getQueriesData<ApiResponse<Control[]>>({ queryKey: CONTROL_KEYS.all });
+  for (const [queryKey, response] of lists) {
+    if (!Array.isArray(response?.data)) continue;
+    const belongs = belongsTo.has(hashKey(queryKey));
+    const next = belongs
+      ? response.data.map((control) => (control.id === saved.id ? saved : control))
+      : response.data.filter((control) => control.id !== saved.id);
+    queryClient.setQueryData<ApiResponse<Control[]>>(queryKey, { ...response, data: next });
+  }
 }
 
 /**
@@ -135,7 +167,8 @@ export function useUpdateControl(options?: ControlWriteOptions) {
   return useMutation({
     mutationFn: ({ controlId, data }: { controlId: string; data: ControlUpdateRequest }) =>
       updateControl(controlId, data),
-    onSuccess: () => {
+    onSuccess: (response) => {
+      writeSavedControl(queryClient, response.data);
       toast.success(t("toast.updated"));
       void invalidateControlsAndScore(queryClient);
     },
@@ -159,7 +192,8 @@ export function useSetControlOutcome() {
       outcome: ControlOutcome;
       version: number;
     }) => setControlOutcome(controlId, { outcome, version }),
-    onSuccess: () => {
+    onSuccess: (response) => {
+      writeSavedControl(queryClient, response.data);
       toast.success(t("toast.outcomeUpdated"));
       void invalidateControlsAndScore(queryClient);
     },
@@ -168,9 +202,9 @@ export function useSetControlOutcome() {
 }
 
 /*
- * The save settles only once the list holds the new status, so a card moved
- * on the board stays in its new column instead of flashing back while the
- * list refetches.
+ * The saved control goes into the cached lists before the save settles, and
+ * the save settles only once the refetch lands, so a card moved on the board
+ * stays in its new column instead of flashing back.
  */
 export function useSetControlStatus() {
   const queryClient = useQueryClient();
@@ -187,7 +221,8 @@ export function useSetControlStatus() {
       status: ControlStatus;
       version: number;
     }) => setControlStatus(controlId, { status, version }),
-    onSuccess: () => {
+    onSuccess: (response) => {
+      writeSavedControl(queryClient, response.data);
       toast.success(t("toast.statusUpdated"));
       return invalidateControls(queryClient);
     },
