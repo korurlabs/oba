@@ -39,6 +39,16 @@ describe("describeError, every refusal a person can cause", () => {
     ["KAY_NF_001", 404, "It no longer exists in this organization."],
     ["KAY_VAL_006", 409, "This user already has an active machine with that name."],
     ["KAY_VAL_011", 409, "The machine is retired. Register it again to get a new token."],
+    [
+      "KAY_LSN_001",
+      409,
+      "The lesson's status changed in the meantime, so this decision no longer applies. Reload the page.",
+    ],
+    [
+      "KAY_LSN_002",
+      403,
+      "You wrote this lesson, or own the agent that did, so another admin or owner must decide on it.",
+    ],
   ];
 
   for (const [code, status, text] of cases) {

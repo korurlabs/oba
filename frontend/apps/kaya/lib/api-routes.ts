@@ -54,6 +54,7 @@ export const API_ROUTES = {
     list: "/kaya/lessons",
     filters: "/kaya/lessons/filters",
     detail: (lessonId: string) => `/kaya/lessons/${encodeURIComponent(lessonId)}`,
+    decision: (lessonId: string) => `/kaya/lessons/${encodeURIComponent(lessonId)}/decision`,
   },
   stream: "/kaya/stream",
   repositories: {
