@@ -13,7 +13,8 @@ import com.korur.oba.apps.kaya.render.enums.ToolLinkName;
 
 /**
  * What OpenAI Codex reads in a repository: the links it needs into .agents/, the files Kaya generates
- * for it, and the name, summary, notes and gaps the tool view of the path mapping page shows for it.
+ * for it, and the paths and notes of its cells on the path mapping page, which
+ * {@link com.korur.oba.apps.kaya.render.helper.ToolComparisons} builds.
  *
  * Verified against Codex CLI 0.163.0 and its documentation: learn.chatgpt.com/docs/agent-configuration/agents-md
  * (AGENTS.override.md or AGENTS.md from the git root down to the working directory, symlinks followed),
@@ -34,21 +35,6 @@ public final class CodexPathConstant {
 
     // The links a release needs so that Codex loads the shared instructions.
     public static final Set<ToolLinkName> LINKS = Set.of(ToolLinkName.ROOT_AGENTS_FILE);
-
-    // --- Tool view: name, summary and notes ---
-    public static final String TOOL_NAME_CODEX = "OpenAI Codex";
-    public static final String TOOL_SUMMARY_CODEX = "Reads AGENTS.md and the skills under .agents/skills; other files under "
-            + ".agents/ only when AGENTS.md names them";
-    public static final String TOOL_NOTE_MOUNT_AGENTS_FILE_MERGED = "AGENTS.md of a pack mounted in a folder; only when Codex starts in or below <rootPath>; merged after "
-            + "the root AGENTS.md";
-
-    // --- Tool view: what Codex reads that Kaya does not deliver ---
-    public static final String TOOL_GAP_CODEX_CONFIG = "~/.codex/config.toml";
-    public static final String TOOL_GAP_CODEX_CONFIG_NOTE = "MCP servers and settings, in the user's home";
-    public static final String TOOL_GAP_CODEX_PROJECT_CONFIG = ".codex/config.toml";
-    public static final String TOOL_GAP_CODEX_PROJECT_CONFIG_NOTE = "project settings, loaded only in a trusted project";
-    public static final String TOOL_GAP_CODEX_AGENTS = ".codex/agents/";
-    public static final String TOOL_GAP_CODEX_AGENTS_NOTE = "TOML subagents, trusted project only";
 
     // --- Tool comparison: where Codex finds each source, and why it skips one ---
     public static final String COMPARE_PATH_SKILL = RenderConstant.SKILLS_FOLDER + RenderConstant.PATTERN_NAME;

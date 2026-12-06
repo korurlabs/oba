@@ -16,7 +16,8 @@ import com.korur.oba.apps.kaya.render.enums.SourceKind;
  *
  * @param source  the source, from the repository root, with placeholders in angle brackets
  * @param kind    what the source is
- * @param counted the {@link PathMapping} rows whose files are the source's files, summed for the count
+ * @param counted the {@link PathMapping} rows whose files are the source's files, summed for the count;
+ *                empty when the source is only part of a file, and then the row shows no count
  * @param tools   one {@link ToolComparisonCell} per {@link com.korur.oba.apps.kaya.render.enums.AgentTool},
  *                in the enum's order
  */

@@ -61,14 +61,20 @@ public final class ToolComparisons {
 
     /**
      * Adds the scope's file count to one row: the sum of the counts of its {@link ToolComparison#counted}
-     * rows.
+     * rows. A row with no counted rows stands for a part of a file (a SKILL.md key, a part of the settings
+     * file), whose number Kaya does not know, so it gets no count rather than the count of the whole files.
      *
      * @param comparison the row
      * @param counts     the count of every {@link PathMapping} row in the scope; null when no version was asked for
-     * @return the row with its count, null without counts
+     * @return the row with its count, null without counts or without counted rows
      */
     public static ToolComparisonCount count(ToolComparison comparison, Map<PathMapping, Integer> counts) {
+        // Without a version in scope there is nothing to count, so the page shows no number.
         if (counts == null) {
+            return new ToolComparisonCount(comparison, null);
+        }
+        // A part of a file has no files of its own to count, so the page shows no number beside it.
+        if (comparison.counted().isEmpty()) {
             return new ToolComparisonCount(comparison, null);
         }
         int total = 0;
@@ -88,7 +94,6 @@ public final class ToolComparisons {
         PathMapping toolParameter = DeliveryPaths.mappingOf(FileKind.SKILL, SkillPartKind.TOOL_PARAMETER, null, null);
         PathMapping subagent = kind(FileKind.SUBAGENT);
         PathMapping hook = kind(FileKind.HOOK);
-        PathMapping settings = kind(FileKind.SETTINGS);
         List<PathMapping> referenced = List.of(kind(FileKind.ROLE), kind(FileKind.WORKFLOW), kind(FileKind.TEMPLATE));
         String rootAgentsFile = DeliveryPaths.toolLinkPath(ToolLinkName.ROOT_AGENTS_FILE);
         String hooksFile = DeliveryPaths.toolFilePath(ToolFileName.CODEX_HOOKS);
@@ -108,15 +113,15 @@ public final class ToolComparisons {
         rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL, SourceKind.SKILL, List.of(skill), List.of(skill),
                 shortcut(AgentTool.CLAUDE_CODE, ClaudeCodePathConstant.COMPARE_PATH_SKILL, RenderConstant.TOOL_NOTE_SKILL),
                 readsItself(AgentTool.CODEX, CodexPathConstant.COMPARE_PATH_SKILL, RenderConstant.TOOL_NOTE_SKILL)));
-        // A frontmatter key of SKILL.md is not a file of its own, so these rows count the SKILL.md files that
-        // may hold it, and no read of Cursor or Gemini CLI matches them.
-        rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL_ALLOWED_TOOLS, SourceKind.SKILL_EXTRA, List.of(skill), List.of(),
+        // A frontmatter key of SKILL.md is not a file of its own and Kaya does not index which skills set it,
+        // so these rows count nothing rather than every SKILL.md, and no read of Cursor or Gemini CLI matches them.
+        rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL_ALLOWED_TOOLS, SourceKind.SKILL_EXTRA, List.of(), List.of(),
                 readsItself(AgentTool.CLAUDE_CODE, ClaudeCodePathConstant.COMPARE_PATH_SKILL_FILE, null),
                 notRead(AgentTool.CODEX, CodexPathConstant.COMPARE_NOTE_SKILL_ALLOWED_TOOLS)));
-        rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL_ARGUMENT_HINT, SourceKind.SKILL_EXTRA, List.of(skill), List.of(),
+        rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL_ARGUMENT_HINT, SourceKind.SKILL_EXTRA, List.of(), List.of(),
                 readsItself(AgentTool.CLAUDE_CODE, ClaudeCodePathConstant.COMPARE_PATH_SKILL_FILE, null),
                 notRead(AgentTool.CODEX, CodexPathConstant.COMPARE_NOTE_SKILL_ARGUMENT_HINT)));
-        rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL_HOOKS, SourceKind.SKILL_EXTRA, List.of(skill), List.of(),
+        rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL_HOOKS, SourceKind.SKILL_EXTRA, List.of(), List.of(),
                 readsItself(AgentTool.CLAUDE_CODE, ClaudeCodePathConstant.COMPARE_PATH_SKILL_FILE, null),
                 notRead(AgentTool.CODEX, CodexPathConstant.COMPARE_NOTE_SKILL_HOOKS)));
         rows.add(row(RenderConstant.COMPARE_SOURCE_SKILL_OPENAI, SourceKind.SKILL_EXTRA, List.of(toolParameter), List.of(),
@@ -128,15 +133,15 @@ public final class ToolComparisons {
         rows.add(row(RenderConstant.HOOKS_FOLDER, SourceKind.HOOK, List.of(hook), List.of(hook),
                 readsItself(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, ClaudeCodePathConstant.TOOL_NOTE_HOOK),
                 generated(AgentTool.CODEX, hooksFile, CodexPathConstant.TOOL_NOTE_HOOKS_FILE)));
-        // A part of the settings file is not a file of its own either: these rows count the settings file,
-        // and Cursor and Gemini CLI read no Claude Code settings, so nothing is matched for them.
-        rows.add(row(RenderConstant.COMPARE_SOURCE_SETTINGS_BASH, SourceKind.SETTINGS, List.of(settings), List.of(),
+        // A part of the settings file is not a file of its own either: these rows count nothing rather than
+        // the settings file, and Cursor and Gemini CLI read no Claude Code settings, so nothing is matched for them.
+        rows.add(row(RenderConstant.COMPARE_SOURCE_SETTINGS_BASH, SourceKind.SETTINGS, List.of(), List.of(),
                 readsItself(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, null),
                 generated(AgentTool.CODEX, rulesFile, CodexPathConstant.TOOL_NOTE_RULES_FILE)));
-        rows.add(row(RenderConstant.COMPARE_SOURCE_SETTINGS_FILE_DENY, SourceKind.SETTINGS, List.of(settings), List.of(),
+        rows.add(row(RenderConstant.COMPARE_SOURCE_SETTINGS_FILE_DENY, SourceKind.SETTINGS, List.of(), List.of(),
                 readsItself(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, null),
                 notRead(AgentTool.CODEX, CodexPathConstant.COMPARE_NOTE_SETTINGS_FILE_DENY)));
-        rows.add(row(RenderConstant.COMPARE_SOURCE_SETTINGS_OTHER, SourceKind.SETTINGS, List.of(settings), List.of(),
+        rows.add(row(RenderConstant.COMPARE_SOURCE_SETTINGS_OTHER, SourceKind.SETTINGS, List.of(), List.of(),
                 readsItself(AgentTool.CLAUDE_CODE, RenderConstant.SETTINGS_FILE, null),
                 notRead(AgentTool.CODEX, CodexPathConstant.COMPARE_NOTE_SETTINGS_OTHER)));
         rows.add(row(RenderConstant.COMPARE_SOURCE_REFERENCED, SourceKind.REFERENCED, referenced, referenced,

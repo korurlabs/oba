@@ -237,10 +237,18 @@ public class Composer {
         Map<String, byte[]> narrowedContents = new LinkedHashMap<>();
         mountViolations.addAll(applyOverrides(repositoryId, mountList, byPath, contents, narrowedContents));
         contents.putAll(narrowedContents);
-        addToolLinks(byPath);
+        addToolLinks(byPath, mountList);
         ComposedFile settings = byPath.get(ValidationConstant.SETTINGS_PATH);
-        byte[] settingsContent = settings == null || settings.sha256() == null ? null : contents.get(settings.sha256());
-        Optional<SettingsDocument> settingsDocument = settingsContent == null ? Optional.empty() : settingsParser.parse(settingsContent);
+        byte[] settingsContent = null;
+        // Only a settings file with content can be parsed; a missing one or a link leaves no bytes.
+        if (settings != null && settings.sha256() != null) {
+            settingsContent = contents.get(settings.sha256());
+        }
+        Optional<SettingsDocument> settingsDocument = Optional.empty();
+        // Without bytes there is nothing to parse, so the release has no settings document.
+        if (settingsContent != null) {
+            settingsDocument = settingsParser.parse(settingsContent);
+        }
         // Codex files need the settings: without a readable settings file the release has no hooks or
         // Bash rules to translate, and no pack to own the files.
         if (settingsDocument.isPresent()) {
@@ -257,7 +265,12 @@ public class Composer {
                         ReleaseConstant.PATH_IN_TWO_OWNERS_MESSAGE, repositoryId,
                         entry.getValue().stream().sorted().toList()))
                 .toList();
-        List<HookRegistration> settingsHooks = settingsDocument.isPresent() ? hookRegistrations(settingsDocument.get()) : null;
+        List<HookRegistration> settingsHooks = null;
+        // The dispatcher check reads the hooks only when a settings file was parsed; null tells it
+        // there is nothing to check.
+        if (settingsDocument.isPresent()) {
+            settingsHooks = hookRegistrations(settingsDocument.get());
+        }
         Set<String> delivered = files.stream().map(ComposedFile::sha256).collect(Collectors.toSet());
         contents.keySet().retainAll(delivered);
         return new Composition(repositoryId, files, conflicts, versions, settingsHooks, mountList,
@@ -314,8 +327,8 @@ public class Composer {
     /**
      * The path a mounted pack's file is delivered at: its AGENTS.md in the mount folder, where a
      * session working there loads it, and every other file at its stored path. A symlink at
-     * AGENTS.md would be the root tool link, which only the release derives, so it stays where it is
-     * and the namespace check refuses it.
+     * AGENTS.md would be the root tool link, which only the release derives and
+     * {@link DeliveryPaths#requireDeliverable} refuses to store, so it stays where it is.
      */
     private static String mountedPath(RenderedFile file, String rootPath) {
         if (file.mode() == FileMode.SYMLINK || !file.path().equals(RenderConstant.AGENTS_FILE)) {
@@ -336,14 +349,21 @@ public class Composer {
      *
      * @param byPath the composed files by path, after the mounted packs and their overrides; the
      *               links are added to it
+     * @param mounts the packs mounted in a folder, whose sources own a link only when no pack at the
+     *               root delivers one
      */
-    private static void addToolLinks(Map<String, ComposedFile> byPath) {
+    private static void addToolLinks(Map<String, ComposedFile> byPath, List<MountCandidate> mounts) {
         List<String> paths = new ArrayList<>(byPath.keySet());
         paths.sort(Comparator.naturalOrder());
+        Set<UUID> mountedPackIds = new HashSet<>();
+        // Collect the mounted packs, so a source of a pack at the root can be preferred as owner.
+        for (MountCandidate mount : mounts) {
+            mountedPackIds.add(mount.packId());
+        }
         // Add each link whose source the release delivers and whose path is free, so every tool finds
         // its entry point without a pack maintaining the link by hand.
         for (ToolLinkName link : ToolLinks.derivable(byPath.keySet())) {
-            ComposedFile source = firstSource(link, paths, byPath);
+            ComposedFile source = firstSource(link, paths, byPath, mountedPackIds);
             // derivable only returns a link with a delivered source, so a missing one means the two
             // checks disagree; fail loudly rather than deliver a link without an owner.
             if (source == null) {
@@ -416,26 +436,42 @@ public class Composer {
     }
 
     /**
-     * The composed file whose pack owns a derived link: the first source of the link in path order.
-     * For the root AGENTS.md link that is .agents/AGENTS.md itself; for .claude/rules it is the first
-     * rule under .agents/rules/, so the owner stays the same from one release to the next while the
-     * rules do not change.
+     * The composed file whose pack owns a derived link: the first source of the link in path order that
+     * a pack at the root delivers, and the first source of a mounted pack only when no pack at the root
+     * delivers one. For the root AGENTS.md link that is .agents/AGENTS.md itself; for .claude/rules it is
+     * the first rule under .agents/rules/, so the owner stays the same from one release to the next while
+     * the rules do not change. A pack at the root goes first because the link lies outside every mounted
+     * pack's namespace; a link owned by a mounted pack is accepted by
+     * {@link com.korur.oba.apps.kaya.validation.helper.CompositionRules} only because it is derived.
      *
-     * @param link   the derived link
-     * @param paths  every composed path, sorted
-     * @param byPath the composed files by path
+     * @param link           the derived link
+     * @param paths          every composed path, sorted
+     * @param byPath         the composed files by path
+     * @param mountedPackIds the ids of the packs mounted in a folder
      * @return the first source; null when the composition delivers none
      */
-    private static ComposedFile firstSource(ToolLinkName link, List<String> paths, Map<String, ComposedFile> byPath) {
+    private static ComposedFile firstSource(ToolLinkName link, List<String> paths, Map<String, ComposedFile> byPath,
+                                            Set<UUID> mountedPackIds) {
+        ComposedFile firstMounted = null;
         // Walk the paths in sorted order, so the owner of the link does not depend on the order in
         // which the packs were composed.
         for (String path : paths) {
-            // The first path that is a source of the link decides its owner, so stop here.
-            if (ToolLinks.isSource(link, path)) {
-                return byPath.get(path);
+            // A path that is no source of the link cannot own it, so look at the next one.
+            if (!ToolLinks.isSource(link, path)) {
+                continue;
+            }
+            ComposedFile source = byPath.get(path);
+            // The first source a pack at the root delivers decides the owner, so stop here.
+            if (!mountedPackIds.contains(source.ownerId())) {
+                return source;
+            }
+            // Keep the first mounted source as the fallback for a release whose only sources come
+            // from mounted packs.
+            if (firstMounted == null) {
+                firstMounted = source;
             }
         }
-        return null;
+        return firstMounted;
     }
 
     private static ComposedFile composed(String path, RenderedFile file, UUID packId, UUID versionId) {

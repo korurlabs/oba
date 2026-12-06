@@ -261,26 +261,6 @@ public final class DeliveryPaths {
     }
 
     /**
-     * The {@link #mappings} row of a tool file. Both tool file rows share kind, part, placement and link,
-     * so {@link #mappingOf} cannot tell them apart; this lookup goes by the row's path instead.
-     *
-     * @param name the tool file
-     * @return the row
-     * @throws IllegalArgumentException when no row lies at the tool file's path
-     */
-    public static PathMapping toolFileMapping(ToolFileName name) {
-        String path = toolFilePath(name);
-        // Find the tool file row at the file's path among all rows.
-        for (PathMapping mapping : MAPPINGS) {
-            // A row matches when it is a tool file row and its pattern is the fixed path of this file.
-            if (mapping.kind() == FileKind.TOOL_FILE && mapping.pathPattern().equals(path)) {
-                return mapping;
-            }
-        }
-        throw new IllegalArgumentException(name.name());
-    }
-
-    /**
      * The tool link that lies at a path.
      *
      * @param path the path relative to the repository root
@@ -316,8 +296,7 @@ public final class DeliveryPaths {
      * @param part      the part of a skill directory for a file of a skill other than its SKILL.md; null otherwise
      * @param placement the placement of an agents file; null otherwise
      * @param link      the name of a tool link; null otherwise
-     * @return the row; for {@link FileKind#TOOL_FILE} use {@link #toolFileMapping}, since two rows share
-     *         the kind
+     * @return the row; for {@link FileKind#TOOL_FILE} the first of its two rows, since both share the kind
      * @throws IllegalArgumentException when no row has that kind, part, placement and link
      */
     public static PathMapping mappingOf(FileKind kind, SkillPartKind part, AgentsFilePlacement placement, ToolLinkName link) {

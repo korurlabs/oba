@@ -15,6 +15,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 // 4. Internal
+import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
@@ -161,7 +162,9 @@ public class CompositionRules {
      * mounted pack's files. A file below .agents/rules/guardrails/ is a guardrail and reported as
      * GUARDRAIL_SCOPE instead, even for a pack named guardrails, whose rule namespace is that folder:
      * a guardrail limits every session of the repository, which a pack mounted in one folder may not
-     * decide.
+     * decide. A tool link of {@link DeliveryPaths#toolLinkOf} is skipped: no pack stores it, the
+     * release derives it and names the pack of its source as owner, which is a mounted pack when only
+     * mounted packs deliver that source.
      */
     private static List<Violation> namespaceViolations(CompositionCandidate composition) {
         Map<UUID, MountCandidate> mounts = composition.mounts().stream()
@@ -170,6 +173,11 @@ public class CompositionRules {
         for (PathCandidate file : composition.files()) {
             MountCandidate mount = mounts.get(file.ownerId());
             if (mount == null) {
+                continue;
+            }
+            // A derived tool link lies outside every namespace by design and no pack stored it, so the
+            // mounted pack that owns its source is not reaching outside its own files.
+            if (file.symlink() && DeliveryPaths.toolLinkOf(file.path()).isPresent()) {
                 continue;
             }
             String name = mount.name();
