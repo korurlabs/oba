@@ -65,11 +65,17 @@ const sessionStartBudget = time.Duration(install.SessionStartTimeout)*time.Secon
 // tools that run code, so the guard refuses by what it keeps, MCP tools included. Named as in
 // Claude Code's tools reference, none of them runs code, changes files, starts agents or
 // workflows or reaches the network, except PushNotification, so that a session that cannot work
-// can still tell its person; the Task tools only keep the session's checklist, as TodoWrite did.
+// can still tell its person, and SubagentHandback, which only hands a subagent's report to the
+// conversation that started it: refused three times, the subagent ends without its report. The
+// Task tools only keep the session's checklist, as TodoWrite did.
 var readOnlyTools = map[string]bool{
 	"Read": true, "Glob": true, "Grep": true, "ToolSearch": true, "AskUserQuestion": true, "PushNotification": true,
-	"TodoWrite": true, "TaskCreate": true, "TaskGet": true, "TaskList": true, "TaskUpdate": true,
+	"SubagentHandback": true, "TodoWrite": true, "TaskCreate": true, "TaskGet": true, "TaskList": true, "TaskUpdate": true,
 }
+
+// shellTools are the tools whose command input runs in a shell, so the push check reads it for
+// each: Monitor runs its command as Bash does, and PowerShell takes the same fields as Bash.
+var shellTools = map[string]bool{"Bash": true, "Monitor": true, "PowerShell": true}
 
 // unknownListRefusal refuses a tool in a cloud run whose checkout could not be recognised.
 // As in delivery.Summary, it advises a new session, whose start fetches the list again with time
@@ -810,7 +816,7 @@ func preToolUse(ctx context.Context, in hookInput, raw []byte, w, stderr io.Writ
 	// only Kaya knows how many pushes that pull request has used, so the push waits for Kaya's
 	// answer. This comes before the checkout is recognised: an agent pushes to repositories that
 	// are not on the organization's list too. A laptop is not checked: a person pushes there.
-	if machine.Cloud() && in.ToolName == "Bash" {
+	if machine.Cloud() && shellTools[in.ToolName] {
 		if command, _ := in.ToolInput["command"].(string); isGitPush(command) {
 			if reason := pushRefusal(ctx, in.Cwd, command); reason != "" {
 				return refuse(w, stderr, reason)
@@ -882,7 +888,7 @@ func remoteToolRefused(tool string) bool {
 // starts is not seen; Kaya still counts that push when GitHub reports it.
 var gitPushCommand = regexp.MustCompile("(^|[;&|(`\\s\"'/])git(\\s+-[cC]\\s+\\S+|\\s+-\\S+)*\\s+push([;&|)`\\s\"']|$)")
 
-// isGitPush reports whether the Bash command runs git push.
+// isGitPush reports whether the shell command runs git push.
 func isGitPush(command string) bool {
 	return gitPushCommand.MatchString(command)
 }

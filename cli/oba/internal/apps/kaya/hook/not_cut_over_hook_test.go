@@ -324,10 +324,11 @@ func TestPreToolUse_aListThatCannotBeFetchedRefusesAllButReadOnlyToolsOnlyInAClo
 				}
 				return
 			}
-			// A read-only tool goes on; the failed fetch is reported.
+			// A read-only tool, or a subagent's report, goes on; the failed fetch is reported.
 			for _, c := range []map[string]any{
 				call("Read", map[string]any{"file_path": filepath.Join(repo, "notes.md")}),
 				call("Grep", map[string]any{"pattern": "x"}),
+				call("SubagentHandback", map[string]any{"message": "report"}),
 			} {
 				stdout, stderr, err := runHook(t, "pre-tool-use", c)
 				if err != nil || stdout != "" || !oneLine(stderr) || !strings.HasPrefix(stderr, "oba kaya hook: ") || strings.Contains(stderr, "refused") {

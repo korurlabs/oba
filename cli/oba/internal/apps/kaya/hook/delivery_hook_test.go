@@ -18,6 +18,10 @@ import (
 // tools that run commands or start subagents, an MCP tool, and a name Claude Code may add later.
 var toolsBeyondReadOnly = []string{"Bash", "Monitor", "PowerShell", "Workflow", "mcp__x__y", "SomeNewTool"}
 
+// keptTools are read-only tools the guard lets through, and SubagentHandback, without which a
+// subagent that meets the guard could not hand its report back.
+var keptTools = []string{"Read", "Grep", "SubagentHandback"}
+
 func TestPreToolUse_refusesToolsWithoutAReleaseAndCallsNoAPI(t *testing.T) {
 	kaya, root := kayatest.SetupDelivery(t)
 
@@ -28,7 +32,7 @@ func TestPreToolUse_refusesToolsWithoutAReleaseAndCallsNoAPI(t *testing.T) {
 			t.Fatalf("%s: out = %s, err = %v", tool, out, err)
 		}
 	}
-	for _, tool := range []string{"Read", "Grep"} {
+	for _, tool := range keptTools {
 		out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "tool_name": tool, "tool_input": map[string]any{"file_path": "x"}}), "hook", "pre-tool-use")
 		if err != nil || out != "" {
 			t.Fatalf("%s: out = %q, err = %v", tool, out, err)
@@ -54,7 +58,7 @@ func TestPreToolUse_aCloudSessionWithoutAReleaseIsToldToStartANewSession(t *test
 			t.Fatalf("%s: out = %s, err = %v", tool, out, err)
 		}
 	}
-	for _, tool := range []string{"Read", "Grep"} {
+	for _, tool := range keptTools {
 		out, err := run(t, kayatest.HookEvent(t, map[string]any{"cwd": root, "tool_name": tool, "tool_input": map[string]any{"file_path": "x"}}), "hook", "pre-tool-use")
 		if err != nil || out != "" {
 			t.Fatalf("%s: out = %q, err = %v", tool, out, err)
