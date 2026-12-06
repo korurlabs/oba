@@ -17,9 +17,20 @@ function table(providers: AgentProvider[] = TWO, rows = PROVIDER_COMPARISON_ROWS
   return renderToStaticMarkup(<ProviderComparisonTable rows={rows} providers={providers} />);
 }
 
+/** Removes tags until none is left, so that a tag split by another cannot survive one pass. */
+function textOf(markup: string): string {
+  let text = markup;
+  let previous = "";
+  while (text !== previous) {
+    previous = text;
+    text = text.replace(/<[^>]*>/g, "");
+  }
+  return text;
+}
+
 function headings(html: string): string[] {
   return [...html.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map((match: RegExpMatchArray) =>
-    (match[1] ?? "").replace(/<[^>]*>/g, "")
+    textOf(match[1] ?? "")
   );
 }
 
