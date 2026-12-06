@@ -16,11 +16,13 @@ const staleJSON = `{"success":false,"error":{"code":"KAZ_STA_031","message":"The
 
 const staleMessage = "control KCTL-01 changed since you read it (now version 4), run get again"
 
-// newUpdateAPI is newAPI that also serves the control update request schema.
+// newUpdateAPI is newAPI that also serves the control update request schema and the requirements of
+// every framework, where KCTL-01 is linked to the NIS2 requirement only.
 func newUpdateAPI(t *testing.T) *clitest.MockAPI {
 	t.Helper()
 	api := newAPI(t)
 	api.ServeDocs("testdata/api-docs-control-update.json")
+	api.Respond("GET "+requirementsURL, http.StatusOK, allRequirementsJSON)
 	return api
 }
 
@@ -37,9 +39,49 @@ func TestControlUpdateSendsVersionFromStdin(t *testing.T) {
 		t.Fatalf("out %q err %v", out, err)
 	}
 	want := `{"category":"IDENTITY","description":null,"expected":"Every account signs in with MFA",` +
-		`"name":"MFA enforced","outcome":"PASS","version":3,"weight":20}`
+		`"name":"MFA enforced","outcome":"PASS","requirementIds":["` + idNIS2 + `"],"version":3,"weight":20}`
 	if body := api.Request(controlRoute("PUT", idMFA, "")).Body; body != want {
 		t.Errorf("body = %s", body)
+	}
+}
+
+func TestControlUpdateKeepsCurrentRequirementIDs(t *testing.T) {
+	api := newUpdateAPI(t)
+	linked := strings.Replace(a516JSON, `"controls":[]`, `"controls":[{"id":"`+idMFA+`","key":"KCTL-01","name":"MFA enforced","outcome":"PASS"}]`, 1)
+	api.Respond("GET "+requirementsURL, http.StatusOK, `{"data":[`+linked+`,`+a813JSON+`,`+nis2JSON+`]}`)
+	api.Respond(controlRoute("PUT", idMFA, ""), http.StatusOK, updatedMFA())
+	if _, _, err := runCLI(t, `{"version": 3, "name": "MFA everywhere"}`, "kazan", "compliance", "control", "update", "KCTL-01"); err != nil {
+		t.Fatal(err)
+	}
+	body := api.Request(controlRoute("PUT", idMFA, "")).Body
+	if want := `"requirementIds":["` + idA516 + `","` + idNIS2 + `"]`; !strings.Contains(body, want) {
+		t.Errorf("body lacks %s: %s", want, body)
+	}
+}
+
+func TestControlUpdateSendsRequirementIDsFromStdin(t *testing.T) {
+	api := newUpdateAPI(t)
+	api.Respond(controlRoute("PUT", idMFA, ""), http.StatusOK, updatedMFA())
+	if _, _, err := runCLI(t, `{"version": 3, "requirementIds": []}`, "kazan", "compliance", "control", "update", "KCTL-01"); err != nil {
+		t.Fatal(err)
+	}
+	if body := api.Request(controlRoute("PUT", idMFA, "")).Body; !strings.Contains(body, `"requirementIds":[]`) ||
+		!strings.Contains(body, `"weight":10`) {
+		t.Errorf("body = %s", body)
+	}
+}
+
+func TestControlUpdateSameRequirementSetSendsNothing(t *testing.T) {
+	api := newUpdateAPI(t)
+	out, _, err := runCLI(t, `{"version": 3, "requirementIds": ["`+strings.ToUpper(idNIS2)+`","`+idNIS2+`"]}`,
+		"kazan", "compliance", "control", "update", "KCTL-01")
+	if err != nil || !strings.HasPrefix(out, "Nothing to update:") {
+		t.Fatalf("out %q err %v", out, err)
+	}
+	for _, call := range api.Calls() {
+		if strings.HasPrefix(call, "PUT") {
+			t.Errorf("unexpected call %s", call)
+		}
 	}
 }
 
@@ -97,6 +139,8 @@ func TestControlUpdateRefusalsBeforeAnyWrite(t *testing.T) {
 		"unknown field":   {`{"version": 3, "wieght": 20}`, `Did you mean "weight"?`},
 		"another control": {strings.Replace(mfaJSON, "KCTL-01", "KCTL-02", 1), "the argument names control KCTL-01"},
 		"empty object":    {`{}`, terminal.ErrNothingToUpdate.Error()},
+		"null links":      {`{"version": 3, "requirementIds": null}`, `"requirementIds" must be the control's full list`},
+		"text links":      {`{"version": 3, "requirementIds": "` + idNIS2 + `"}`, `"requirementIds" must be the control's full list`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			api := newUpdateAPI(t)

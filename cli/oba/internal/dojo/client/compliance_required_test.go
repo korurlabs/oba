@@ -34,15 +34,18 @@ func TestComplianceControlRequestSendsZeroWeight(t *testing.T) {
 	assertKeys(t, ComplianceControlRequest{}, map[string]string{"weight": "0"})
 }
 
-func TestComplianceControlOutcomeRequestSendsZeroVersion(t *testing.T) {
-	assertKeys(t, ComplianceControlOutcomeRequest{Outcome: "PASS"}, map[string]string{"version": "0"})
+func TestComplianceControlOutcomeUpdateRequestSendsZeroVersion(t *testing.T) {
+	assertKeys(t, ComplianceControlOutcomeUpdateRequest{Outcome: "PASS"}, map[string]string{"version": "0"})
 }
 
-func TestComplianceControlStatusRequestSendsZeroVersion(t *testing.T) {
-	assertKeys(t, ComplianceControlStatusRequest{Status: "ACTIVE"}, map[string]string{"version": "0"})
+func TestComplianceControlStatusUpdateRequestSendsZeroVersion(t *testing.T) {
+	assertKeys(t, ComplianceControlStatusUpdateRequest{Status: "ACTIVE"}, map[string]string{"version": "0"})
 }
 
-func TestComplianceControlRequirementsRequestSendsZeroVersionAndEmptyList(t *testing.T) {
-	assertKeys(t, ComplianceControlRequirementsRequest{FrameworkKey: "ISO27001:2022", RequirementIDs: []string{}},
-		map[string]string{"version": "0", "requirementIds": "[]"})
+func TestComplianceControlUpdateRequestSendsEmptyListZerosAndNulls(t *testing.T) {
+	want := map[string]string{"requirementIds": "[]", "version": "0", "weight": "0", "description": "null",
+		"category": "null", "outcome": "null", "status": "null"}
+	assertKeys(t, ComplianceControlUpdateRequest{}, want)
+	assertKeys(t, ComplianceControlUpdateRequest{RequirementIDs: []string{}}, want)
+	assertKeys(t, &ComplianceControlUpdateRequest{RequirementIDs: []string{"r1"}}, map[string]string{"requirementIds": `["r1"]`})
 }

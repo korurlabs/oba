@@ -14,10 +14,6 @@ func complianceRequirementApplicabilityPath(id string) string {
 	return complianceRequirementsPath + "/" + url.PathEscape(id) + "/applicability"
 }
 
-func complianceControlRequirementsPath(id string) string {
-	return complianceControlPath(id) + "/requirements"
-}
-
 // ComplianceReadiness is the readiness of the organization against a framework
 // (ComplianceReadinessResponse), derived by the API on every read. ReadinessPercentage is 0 when
 // ApplicableCount is 0; the CLI shows "-" for that case.
@@ -109,15 +105,6 @@ type ComplianceRequirementQuery struct {
 	Applicable   *bool
 }
 
-// ComplianceControlRequirementsRequest is the body of PUT /kazan/compliance/controls/{id}/requirements:
-// the control's links to requirements of FrameworkKey become exactly RequirementIDs. Version is the
-// control version the replace is based on; the answer carries no new version.
-type ComplianceControlRequirementsRequest struct {
-	FrameworkKey   string   `json:"frameworkKey"`
-	RequirementIDs []string `json:"requirementIds"`
-	Version        int64    `json:"version"`
-}
-
 // ListComplianceFrameworks reads the frameworks that match q, each with the organization's readiness.
 func (c *Client) ListComplianceFrameworks(q ComplianceFrameworkQuery) ([]ComplianceFramework, error) {
 	query := url.Values{}
@@ -160,14 +147,4 @@ func (c *Client) SetComplianceRequirementApplicability(id string, req any) (Comp
 		return ComplianceRequirement{}, err
 	}
 	return parseData[ComplianceRequirement](body, "requirement "+id)
-}
-
-// SetComplianceControlRequirements replaces the links of control id to the requirements of one
-// framework and returns the answer as the API sent it. It needs the ADMIN role.
-func (c *Client) SetComplianceControlRequirements(id string, req ComplianceControlRequirementsRequest) (json.RawMessage, error) {
-	body, err := c.Put(complianceControlRequirementsPath(id), req)
-	if err != nil {
-		return nil, err
-	}
-	return parseData[json.RawMessage](body, "the requirements of control "+id)
 }

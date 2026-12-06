@@ -1,7 +1,6 @@
 package client
 
 import (
-	"encoding/json"
 	"net/url"
 	"strconv"
 )
@@ -107,9 +106,11 @@ func (c *Client) CreateComplianceControl(req ComplianceControlRequest) (Complian
 	return parseData[ComplianceControl](body, "the created control")
 }
 
-// UpdateComplianceControl replaces every field of control id with body, which carries the version
-// the change is based on, and returns the control with its new version.
-func (c *Client) UpdateComplianceControl(id string, body map[string]json.RawMessage) (ComplianceControl, error) {
+// UpdateComplianceControl replaces every field and every requirement link of control id with body,
+// which carries the version the change is based on, and returns the control with its new version.
+// body is a ComplianceControlUpdateRequest, or the JSON object the control update command merges
+// from the fields of the live request schema; either way it holds the full set of requirement ids.
+func (c *Client) UpdateComplianceControl(id string, body any) (ComplianceControl, error) {
 	resp, err := c.Put(complianceControlPath(id), body)
 	if err != nil {
 		return ComplianceControl{}, err
@@ -120,7 +121,7 @@ func (c *Client) UpdateComplianceControl(id string, body map[string]json.RawMess
 // SetComplianceControlOutcome records the outcome of control id against version and returns it with
 // the status the API derived from that outcome.
 func (c *Client) SetComplianceControlOutcome(id, outcome string, version int64) (ComplianceControl, error) {
-	body, err := c.Put(complianceControlPath(id)+"/outcome", ComplianceControlOutcomeRequest{Outcome: outcome, Version: version})
+	body, err := c.Put(complianceControlPath(id)+"/outcome", ComplianceControlOutcomeUpdateRequest{Outcome: outcome, Version: version})
 	if err != nil {
 		return ComplianceControl{}, err
 	}
@@ -130,7 +131,7 @@ func (c *Client) SetComplianceControlOutcome(id, outcome string, version int64) 
 // SetComplianceControlStatus sets the status of control id against version, and nothing else, and
 // returns it.
 func (c *Client) SetComplianceControlStatus(id, status string, version int64) (ComplianceControl, error) {
-	body, err := c.Put(complianceControlPath(id)+"/status", ComplianceControlStatusRequest{Status: status, Version: version})
+	body, err := c.Put(complianceControlPath(id)+"/status", ComplianceControlStatusUpdateRequest{Status: status, Version: version})
 	if err != nil {
 		return ComplianceControl{}, err
 	}

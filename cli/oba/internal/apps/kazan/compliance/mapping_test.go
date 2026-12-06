@@ -213,3 +213,40 @@ func TestValidateMappingIgnoresOtherFrameworks(t *testing.T) {
 		t.Fatal("a code of another framework was accepted")
 	}
 }
+
+func TestValidateMappingSendsOtherFrameworksLinksInTheFullSet(t *testing.T) {
+	requirements := append([]client.ComplianceRequirement{{ID: "n1", FrameworkKey: "NIS2", Code: "21.2.j",
+		Controls: []client.ComplianceRequirementControl{{ID: "c2", Key: "KCTL-02"}}}}, testRequirements...)
+	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-02", "A.5.16"), row(3, "KCTL-03", "A.8.15")}, iso, testControls, requirements)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backups := plan.Controls[0]
+	// The NIS2 link stays; the ISO links become exactly the file's, so A.8.13 and A.8.15 go.
+	if !reflect.DeepEqual(backups.RequirementIDs, []string{"n1", "r1"}) || !reflect.DeepEqual(backups.Removed, []string{"A.8.13", "A.8.15"}) {
+		t.Errorf("KCTL-02 plan = %+v", backups)
+	}
+	req := backups.updateRequest()
+	if req.Name != "Backups" || !reflect.DeepEqual(req.RequirementIDs, []string{"n1", "r1"}) || req.Outcome != nil || req.Status != nil {
+		t.Errorf("request = %+v", req)
+	}
+}
+
+func TestApplyMappingRefusesUnlistedControlBeforeAnyWrite(t *testing.T) {
+	requirements := []client.ComplianceRequirement{
+		{ID: "r1", FrameworkKey: iso, Code: "A.5.16"},
+		{ID: "r9", FrameworkKey: iso, Code: "A.8.9", Controls: []client.ComplianceRequirementControl{{ID: "c9", Key: "KCTL-09", Name: "Gone"}}},
+	}
+	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-01", "A.5.16")}, iso, testControls, requirements)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !plan.Controls[0].Listed || plan.Controls[1].Listed {
+		t.Fatalf("controls = %+v", plan.Controls)
+	}
+	// A nil client proves the refusal comes before the first call.
+	applied, err := ApplyMapping(nil, plan)
+	if applied != 0 || err == nil || !strings.Contains(err.Error(), "control KCTL-09 is linked in ISO27001:2022 but missing from the control list") {
+		t.Errorf("applied %d err %v", applied, err)
+	}
+}

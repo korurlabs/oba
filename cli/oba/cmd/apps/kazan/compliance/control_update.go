@@ -16,8 +16,10 @@ The keys are the API's field names. "version" is required: the control's version
 'control get --json' prints it. When someone changed the control since that read, nothing is
 written and the command says so; run get again and redo the edit. The command reads the
 control, lays the keys over its current values and sends every field back, since the API
-replaces them all. null clears the description and the category. A key the API does not know is
-refused before anything is sent, and when every key already has its value nothing is sent.
+replaces them all. null clears the description and the category. "requirementIds" is the
+control's full list of linked requirement ids over every framework; without it the current links
+are read and sent back unchanged, and [] unlinks all. A key the API does not know is refused
+before anything is sent, and when every key already has its value nothing is sent.
 'control outcome' and 'control status' change those alone.
 
 The control as 'control get --json' prints it can be edited and piped back: its id, key,

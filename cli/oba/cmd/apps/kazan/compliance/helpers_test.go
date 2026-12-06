@@ -88,4 +88,13 @@ const (
 	a8130JSON = `{"id":"` + idA8130 + `","key":"ISO27001:2022/A.8.130","frameworkKey":"ISO27001:2022","code":"A.8.130",` +
 		`"title":"Not a real one","theme":"TECHNOLOGICAL","applicable":false,"justification":"No","status":"NOT_APPLICABLE","controls":[]}`
 	requirementsJSON = `{"data":[` + a516JSON + `,` + a813JSON + `,` + a8130JSON + `]}`
+
+	// idNIS2 is a requirement of a second framework linked to KCTL-01, which an ISO mapping import and
+	// a control field edit must send back unchanged.
+	idNIS2   = "b0000000-0000-4000-8000-00000000a212"
+	nis2JSON = `{"id":"` + idNIS2 + `","key":"NIS2/21.2.j","frameworkKey":"NIS2","code":"21.2.j",` +
+		`"title":"Multi-factor authentication","theme":null,"applicable":true,"justification":null,"status":"IMPLEMENTED",` +
+		`"controls":[{"id":"` + idMFA + `","key":"KCTL-01","name":"MFA enforced","outcome":"PASS"}]}`
+	// allRequirementsJSON is the unfiltered requirement list: the ISO rows, then the NIS2 one.
+	allRequirementsJSON = `{"data":[` + a516JSON + `,` + a813JSON + `,` + a8130JSON + `,` + nis2JSON + `]}`
 )

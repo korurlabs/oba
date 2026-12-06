@@ -33,7 +33,9 @@ const (
 // and differs from the stored one, so an outcome edited in a printed control still gets the status
 // the API derives from it. The bool reports whether a call was sent: when every given key already
 // has its value, nothing is, and the read is the command's result. A version older than the stored
-// one is refused by the API, and the error says the control changed since it was read.
+// one is refused by the API, and the error says the control changed since it was read. The request
+// replaces the control's requirement links with the requirementIds it carries, so unless the JSON
+// gives that list the current links are read and sent back, and a field edit unlinks nothing.
 func UpdateControl(c *client.Client, fields []apidocs.Field, arg string, given map[string]json.RawMessage) (client.ComplianceControl, bool, error) {
 	given, refs := splitReadOnly(given, fields)
 	if err := apidocs.CheckKeys(given, fields); err != nil {
@@ -47,6 +49,10 @@ func UpdateControl(c *client.Client, fields []apidocs.Field, arg string, given m
 	if len(given) == 1 {
 		return client.ComplianceControl{}, false, terminal.ErrNothingToUpdate
 	}
+	if ids, ok := given[requirementIDsField]; ok && !isIDList(ids) {
+		return client.ComplianceControl{}, false, fmt.Errorf("%q must be the control's full list of requirement "+
+			"ids; [] unlinks all", requirementIDsField)
+	}
 	current, err := ResolveControl(c, arg)
 	if err != nil {
 		return client.ComplianceControl{}, false, err
@@ -56,6 +62,9 @@ func UpdateControl(c *client.Client, fields []apidocs.Field, arg string, given m
 		return client.ComplianceControl{}, false, err
 	}
 	if err := sameControl(current, stored, refs); err != nil {
+		return client.ComplianceControl{}, false, err
+	}
+	if err := withCurrentLinks(c, current, stored, fields); err != nil {
 		return client.ComplianceControl{}, false, err
 	}
 	if !changes(stored, given) {
@@ -137,13 +146,20 @@ func rawText(value json.RawMessage) string {
 }
 
 // changes reports whether any given key other than version differs from the control's stored
-// value. Values are compared as decoded JSON, so spacing and key order do not count as a change.
+// value. Values are compared as decoded JSON, so spacing and key order do not count as a change;
+// the requirement ids are compared as a set, as the API reads them.
 func changes(stored, given map[string]json.RawMessage) bool {
 	for key, value := range given {
 		if key == versionField {
 			continue
 		}
 		old, ok := stored[key]
+		if key == requirementIDsField {
+			if !ok || !sameIDSet(old, value) {
+				return true
+			}
+			continue
+		}
 		if !ok || !sameJSON(old, value) {
 			return true
 		}
