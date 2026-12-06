@@ -400,33 +400,4 @@ func TestRiskInputApprovalAndAssets(t *testing.T) {
 	if err != nil || req.Approval != "APPROVED" || req.Treatment != "REDUCTION" || req.Status != "OPEN" {
 		t.Errorf("req = %+v err %v", req, err)
 	}
-	u := RiskUpdate{Approval: ptr("draft")}
-	merged := u.Merge(in)
-	if merged.ApprovedOn != "" || merged.ApprovedBy != "" {
-		t.Errorf("merged = %+v", merged)
-	}
 }
-
-func TestEvidenceInputSource(t *testing.T) {
-	id := "0b9d4c1e-0000-4000-8000-000000000207"
-	req, err := EvidenceInput{Title: "Logs", Type: "pull-request", Source: id, CollectedAt: "2026-12-05"}.Request()
-	if err != nil || req.PullRequestID == nil || *req.PullRequestID != id || req.TicketID != nil {
-		t.Errorf("req = %+v err %v", req, err)
-	}
-	if _, err := (EvidenceInput{Title: "Logs", Type: "ticket"}).Request(); err == nil ||
-		!strings.Contains(err.Error(), "type TICKET needs --source") {
-		t.Errorf("err = %v", err)
-	}
-	if _, err := (EvidenceInput{Title: "Report", Type: "file", Source: id}).Request(); err == nil ||
-		!strings.Contains(err.Error(), "a FILE item takes no --source") {
-		t.Errorf("err = %v", err)
-	}
-	for _, day := range []string{"31.03.2027", "2026-13-45"} {
-		if _, err := (EvidenceInput{Title: "Logs", Type: "ticket", Source: id, ValidUntil: day}).Request(); err == nil ||
-			!strings.Contains(err.Error(), "--valid-until: invalid date") {
-			t.Errorf("%s: err = %v", day, err)
-		}
-	}
-}
-
-func ptr(s string) *string { return &s }

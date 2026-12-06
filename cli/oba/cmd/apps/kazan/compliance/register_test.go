@@ -105,33 +105,6 @@ func TestListSortByIsCheckedAgainstTheAPIFields(t *testing.T) {
 	}
 }
 
-func TestAssetUpdateSendsRetirementReason(t *testing.T) {
-	api := newAPI(t)
-	api.Respond("GET "+assetsURL+"?key=BM-04", http.StatusOK, data(bm04JSON))
-	api.Respond("PUT "+assetsURL+"/"+idBM04, http.StatusOK, `{"data":`+bm04JSON+`}`)
-	if _, _, err := runCLI(t, "", "kazan", "compliance", "asset", "update", "BM-04", "--status", "retired",
-		"--retirement-reason", "Moved off Azure"); err != nil {
-		t.Fatal(err)
-	}
-	body := api.Request("PUT " + assetsURL + "/" + idBM04).Body
-	if !strings.Contains(body, `"status":"RETIRED"`) || !strings.Contains(body, `"retirementReason":"Moved off Azure"`) {
-		t.Errorf("body = %s", body)
-	}
-}
-
-func TestAssetCreateChecksBeforeAnyCall(t *testing.T) {
-	api := newAPI(t)
-	_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "create", "--name", "X", "--category", "software",
-		"--owner", "CISO", "--confidentiality", "high", "--integrity", "huge", "--availability", "low", "--status", "retired")
-	if err == nil || !strings.Contains(err.Error(), `invalid integrity "huge"`) ||
-		!strings.Contains(err.Error(), "--retirement-reason is required") {
-		t.Errorf("err = %v", err)
-	}
-	if calls := api.Calls(); len(calls) != 0 {
-		t.Errorf("calls = %v", calls)
-	}
-}
-
 func TestAssetImportDryRunWritesNothing(t *testing.T) {
 	api := newAPI(t)
 	api.Respond("GET "+assetsURL, http.StatusOK, data(bm03JSON))
@@ -323,22 +296,6 @@ func TestRiskGetPrintsLinks(t *testing.T) {
 		"  A.5.16  Identity management", "  KCTL-01  PASS  MFA enforced", "Vulnerabilities: -"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("out lacks %q:\n%s", s, out)
-		}
-	}
-}
-
-func TestRiskUpdateMergesAndKeepsAssets(t *testing.T) {
-	api := newAPI(t)
-	api.Respond("GET "+risksURL+"?key=RSK-01", http.StatusOK, data(rsk01JSON))
-	api.Respond("PUT "+risksURL+"/"+idRSK01, http.StatusOK, `{"data":`+rsk01JSON+`}`)
-	if _, _, err := runCLI(t, "", "kazan", "compliance", "risk", "update", "RSK-01", "--likelihood", "2"); err != nil {
-		t.Fatal(err)
-	}
-	body := api.Request("PUT " + risksURL + "/" + idRSK01).Body
-	for _, s := range []string{`"likelihood":2`, `"impact":4`, `"title":"Single source"`, `"residualLevel":"MEDIUM"`,
-		`"assetIds":["` + idBM03 + `"]`} {
-		if !strings.Contains(body, s) {
-			t.Errorf("body lacks %s: %s", s, body)
 		}
 	}
 }

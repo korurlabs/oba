@@ -10,7 +10,6 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/dates"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
-	"github.com/korurlabs/oba-cli/internal/dojo/terminal"
 	"github.com/korurlabs/oba-cli/internal/dojo/userinput"
 )
 
@@ -21,14 +20,14 @@ func EvidenceLabel(e client.ComplianceEvidence) string {
 
 func evidence(c *client.Client) keyed[client.ComplianceEvidence] {
 	return keyed[client.ComplianceEvidence]{
-		kind: "evidence item", code: client.CodeComplianceEvidenceNotFound, example: "BW-03", list: c.Unrecorded().ListComplianceEvidence,
+		kind: "evidence item", code: client.CodeComplianceEvidenceNotFound, example: "KEVD-03", list: c.Unrecorded().ListComplianceEvidence,
 		id:    func(e client.ComplianceEvidence) string { return e.ID },
 		key:   func(e client.ComplianceEvidence) string { return e.Key },
 		label: EvidenceLabel,
 	}
 }
 
-// ResolveEvidence finds the evidence item arg names: a key, such as BW-03, through the exact key
+// ResolveEvidence finds the evidence item arg names: a key, such as KEVD-03, through the exact key
 // filter of the evidence list, or an id. The read stays out of --json.
 func ResolveEvidence(c *client.Client, arg string) (client.ComplianceEvidence, error) {
 	return evidence(c).resolve(arg)
@@ -141,145 +140,6 @@ func PrintEvidence(out io.Writer, e client.ComplianceEvidence) {
 		_, _ = fmt.Fprintln(out)
 		line("Updated:", dates.FormatInstant(e.UpdatedAt))
 	}
-}
-
-// EvidenceInput is an evidence item. Title, Type and CollectedAt are required. Source is the id of the pull
-// request, ticket or backup run the type names; a FILE item takes no source (its files are
-// attachments). Dates are YYYY-MM-DD.
-type EvidenceInput struct {
-	Title, Description, Type, Source string
-	CollectedAt, ValidUntil          string
-}
-
-// Request checks every field before any call and builds the API body.
-func (in EvidenceInput) Request() (client.ComplianceEvidenceRequest, error) {
-	var problems []string
-	add := func(err error) {
-		if err != nil {
-			problems = append(problems, err.Error())
-		}
-	}
-	req := client.ComplianceEvidenceRequest{
-		Title:       strings.TrimSpace(in.Title),
-		Description: optionalTrimmed(in.Description),
-	}
-	add(checkRequiredText("--title", req.Title, maxTitleLength))
-	add(checkLength("--description", deref(req.Description), maxMarkdownLength))
-	if strings.TrimSpace(in.Type) == "" {
-		problems = append(problems, "--type is required: "+strings.Join(EvidenceTypes, ", "))
-	} else {
-		t, err := parseEnum("type", in.Type, EvidenceTypes)
-		add(err)
-		req.Type = t
-	}
-	source := optionalTrimmed(in.Source)
-	if source != nil && !userinput.IsID(*source) {
-		problems = append(problems, fmt.Sprintf("--source must be the id of the %s, got %q",
-			strings.ToLower(strings.ReplaceAll(req.Type, "_", " ")), guardrail.OneLine(*source)))
-	}
-	switch req.Type {
-	case "PULL_REQUEST":
-		req.PullRequestID = source
-	case "TICKET":
-		req.TicketID = source
-	case "BACKUP_RUN":
-		req.BackupRunID = source
-	case "FILE":
-		if source != nil {
-			problems = append(problems, "a FILE item takes no --source: its files are attachments")
-		}
-	}
-	if req.Type != "" && req.Type != "FILE" && source == nil {
-		problems = append(problems, fmt.Sprintf("type %s needs --source with the id of the %s", req.Type,
-			strings.ToLower(strings.ReplaceAll(req.Type, "_", " "))))
-	}
-	var err error
-	if strings.TrimSpace(in.CollectedAt) == "" {
-		problems = append(problems, "--collected-at is required, such as 2026-12-05")
-	} else {
-		collected, err := optionalDate("--collected-at", in.CollectedAt)
-		add(err)
-		req.CollectedAt = deref(collected)
-	}
-	req.ValidUntil, err = optionalDate("--valid-until", in.ValidUntil)
-	add(err)
-	if len(problems) > 0 {
-		return client.ComplianceEvidenceRequest{}, errors.New(strings.Join(problems, "; "))
-	}
-	return req, nil
-}
-
-// CreateEvidence creates an evidence item and returns it with the key the API gave it.
-func CreateEvidence(c *client.Client, in EvidenceInput) (client.ComplianceEvidence, error) {
-	req, err := in.Request()
-	if err != nil {
-		return client.ComplianceEvidence{}, err
-	}
-	return c.CreateComplianceEvidence(req)
-}
-
-// EvidenceUpdate holds the fields to change; a nil field keeps its value. An empty Description,
-// or ValidUntil clears it; CollectedAt cannot be cleared. A new Type needs the Source that goes with it.
-type EvidenceUpdate struct {
-	Title, Description, Type, Source, CollectedAt, ValidUntil *string
-}
-
-// CheckUpdate refuses an update with no field before any call.
-func (u EvidenceUpdate) CheckUpdate() error {
-	if u.Title == nil && u.Description == nil && u.Type == nil && u.Source == nil && u.CollectedAt == nil && u.ValidUntil == nil {
-		return terminal.ErrNothingToUpdate
-	}
-	return nil
-}
-
-func evidenceInput(e client.ComplianceEvidence) EvidenceInput {
-	source := ""
-	switch {
-	case e.PullRequestID != nil:
-		source = *e.PullRequestID
-	case e.TicketID != nil:
-		source = *e.TicketID
-	case e.BackupRunID != nil:
-		source = *e.BackupRunID
-	}
-	return EvidenceInput{Title: e.Title, Description: deref(e.Description), Type: e.Type, Source: source,
-		CollectedAt: deref(e.CollectedAt), ValidUntil: deref(e.ValidUntil)}
-}
-
-// Merge lays the given fields of u over in. A new type without a source drops the old source,
-// which belongs to the old type.
-func (u EvidenceUpdate) Merge(in EvidenceInput) EvidenceInput {
-	set := func(dst *string, src *string) {
-		if src != nil {
-			*dst = *src
-		}
-	}
-	if u.Type != nil && u.Source == nil && !strings.EqualFold(strings.TrimSpace(*u.Type), in.Type) {
-		in.Source = ""
-	}
-	set(&in.Title, u.Title)
-	set(&in.Description, u.Description)
-	set(&in.Type, u.Type)
-	set(&in.Source, u.Source)
-	set(&in.CollectedAt, u.CollectedAt)
-	set(&in.ValidUntil, u.ValidUntil)
-	return in
-}
-
-// UpdateEvidence changes only the given fields of the evidence item arg names.
-func UpdateEvidence(c *client.Client, arg string, u EvidenceUpdate) (client.ComplianceEvidence, error) {
-	if err := u.CheckUpdate(); err != nil {
-		return client.ComplianceEvidence{}, err
-	}
-	current, err := ResolveEvidence(c, arg)
-	if err != nil {
-		return client.ComplianceEvidence{}, err
-	}
-	req, err := u.Merge(evidenceInput(current)).Request()
-	if err != nil {
-		return client.ComplianceEvidence{}, err
-	}
-	return c.UpdateComplianceEvidence(current.ID, req)
 }
 
 // DeleteEvidence deletes evidence item e, found with ResolveEvidence.

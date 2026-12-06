@@ -10,8 +10,8 @@ import (
 )
 
 const settingsHelp = "Shows the compliance settings of the current organization: the prefix the API puts before " +
-	"the number of a new control, risk, asset and evidence key, such as KCTL in KCTL-07, RSK in RSK-07, BM in " +
-	"BM-03 and BW in BW-03 (the defaults). Every member may read the settings; 'settings set' changes them.\n\n" +
+	"the number of a new control, risk, asset and evidence key, such as KCTL in KCTL-07, KRSK in KRSK-07, KAST " +
+	"in KAST-03 and KEVD in KEVD-03 (the defaults). Every member may read the settings; 'settings set' changes them.\n\n" +
 	"  oba kazan compliance settings get\n" +
 	"  oba kazan compliance settings get --json"
 

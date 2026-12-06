@@ -53,20 +53,6 @@ func (ct *ComplianceControl) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// ComplianceControlRequest is the body of POST /kazan/compliance/controls and of PUT
-// /kazan/compliance/controls/{id}. The PUT replaces every field: a nil Description or Category
-// clears it. A nil Outcome is TODO on create and keeps the stored outcome on change; a nil Status
-// is derived from the outcome.
-type ComplianceControlRequest struct {
-	Name        string  `json:"name"`
-	Description *string `json:"description,omitempty"`
-	Expected    string  `json:"expected"`
-	Weight      int     `json:"weight"`
-	Category    *string `json:"category,omitempty"`
-	Outcome     *string `json:"outcome,omitempty"`
-	Status      *string `json:"status,omitempty"`
-}
-
 // ComplianceControlOutcomeRequest is the body of PUT /kazan/compliance/controls/{id}/outcome.
 type ComplianceControlOutcomeRequest struct {
 	Outcome string `json:"outcome"`

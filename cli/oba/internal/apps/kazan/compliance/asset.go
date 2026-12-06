@@ -10,7 +10,6 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/dates"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
-	"github.com/korurlabs/oba-cli/internal/dojo/terminal"
 )
 
 // AssetLabel names an asset in command output with its key, its name and its id.
@@ -20,14 +19,14 @@ func AssetLabel(a client.ComplianceAsset) string {
 
 func assets(c *client.Client) keyed[client.ComplianceAsset] {
 	return keyed[client.ComplianceAsset]{
-		kind: "asset", code: client.CodeComplianceAssetNotFound, example: "BM-03", list: c.Unrecorded().ListComplianceAssets,
+		kind: "asset", code: client.CodeComplianceAssetNotFound, example: "KAST-03", list: c.Unrecorded().ListComplianceAssets,
 		id:    func(a client.ComplianceAsset) string { return a.ID },
 		key:   func(a client.ComplianceAsset) string { return a.Key },
 		label: AssetLabel,
 	}
 }
 
-// ResolveAsset finds the asset arg names: a key, such as BM-03, through the exact key filter of the
+// ResolveAsset finds the asset arg names: a key, such as KAST-03, through the exact key filter of the
 // asset list, or an id. The read stays out of --json.
 func ResolveAsset(c *client.Client, arg string) (client.ComplianceAsset, error) {
 	return assets(c).resolve(arg)
@@ -217,37 +216,6 @@ func (in AssetInput) Request() (client.ComplianceAssetRequest, error) {
 	return req, nil
 }
 
-// CreateAsset creates an asset and returns it with the key the API gave it.
-func CreateAsset(c *client.Client, in AssetInput) (client.ComplianceAsset, error) {
-	req, err := in.Request()
-	if err != nil {
-		return client.ComplianceAsset{}, err
-	}
-	return c.CreateComplianceAsset(req)
-}
-
-// AssetUpdate holds the fields to change; a nil field keeps its value. An empty Location,
-// Description or RetirementReason clears it.
-type AssetUpdate struct {
-	Name, Category, OwnerRole, Location, Confidentiality, Integrity, Availability *string
-	Description, Status, RetirementReason                                         *string
-}
-
-func (u AssetUpdate) empty() bool {
-	return u.Name == nil && u.Category == nil && u.OwnerRole == nil && u.Location == nil &&
-		u.Confidentiality == nil && u.Integrity == nil && u.Availability == nil && u.Description == nil &&
-		u.Status == nil && u.RetirementReason == nil
-}
-
-// assetInput is the stored asset as an input, so that an update can lay the given fields over it.
-func assetInput(a client.ComplianceAsset) AssetInput {
-	return AssetInput{
-		Name: a.Name, Category: a.Category, OwnerRole: a.OwnerRole, Location: deref(a.Location),
-		Confidentiality: a.Confidentiality, Integrity: a.Integrity, Availability: a.Availability,
-		Description: deref(a.Description), Status: a.Status, RetirementReason: deref(a.RetirementReason),
-	}
-}
-
 // assetRequest is the stored asset as the API body, as it is: what an import compares the file
 // with.
 func assetRequest(a client.ComplianceAsset) client.ComplianceAssetRequest {
@@ -256,55 +224,6 @@ func assetRequest(a client.ComplianceAsset) client.ComplianceAssetRequest {
 		Confidentiality: a.Confidentiality, Integrity: a.Integrity, Availability: a.Availability,
 		Description: a.Description, Status: a.Status, RetirementReason: a.RetirementReason,
 	}
-}
-
-// Merge lays the given fields of u over in. Setting the status to ACTIVE without a reason clears
-// the stored retirement reason.
-func (u AssetUpdate) Merge(in AssetInput) AssetInput {
-	set := func(dst *string, src *string) {
-		if src != nil {
-			*dst = *src
-		}
-	}
-	set(&in.Name, u.Name)
-	set(&in.Category, u.Category)
-	set(&in.OwnerRole, u.OwnerRole)
-	set(&in.Location, u.Location)
-	set(&in.Confidentiality, u.Confidentiality)
-	set(&in.Integrity, u.Integrity)
-	set(&in.Availability, u.Availability)
-	set(&in.Description, u.Description)
-	set(&in.Status, u.Status)
-	set(&in.RetirementReason, u.RetirementReason)
-	if u.Status != nil && u.RetirementReason == nil && strings.EqualFold(strings.TrimSpace(*u.Status), "ACTIVE") {
-		in.RetirementReason = ""
-	}
-	return in
-}
-
-// CheckUpdate refuses an update with no field before any call.
-func (u AssetUpdate) CheckUpdate() error {
-	if u.empty() {
-		return terminal.ErrNothingToUpdate
-	}
-	return nil
-}
-
-// UpdateAsset changes only the given fields of the asset arg names: the API replaces every field,
-// so the stored values of the others are sent with them.
-func UpdateAsset(c *client.Client, arg string, u AssetUpdate) (client.ComplianceAsset, error) {
-	if err := u.CheckUpdate(); err != nil {
-		return client.ComplianceAsset{}, err
-	}
-	current, err := ResolveAsset(c, arg)
-	if err != nil {
-		return client.ComplianceAsset{}, err
-	}
-	req, err := u.Merge(assetInput(current)).Request()
-	if err != nil {
-		return client.ComplianceAsset{}, err
-	}
-	return c.UpdateComplianceAsset(current.ID, req)
 }
 
 // DeleteAsset deletes asset a, found with ResolveAsset.

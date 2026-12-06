@@ -25,13 +25,10 @@ var Outcomes = []string{"TODO", "PASS", "PARTIAL", "FAIL", "NO_LICENSE", "NOT_AP
 // Statuses are the work states of a control.
 var Statuses = []string{"NOT_STARTED", "IN_PROGRESS", "DONE", "NOT_APPLICABLE"}
 
-// The limits of the API's control fields, checked before any call so that a script sees the
-// mistake without a round trip. The server stays the authority.
+// The limits checked before any call so that a script sees the mistake without a round trip. The
+// server stays the authority.
 const (
 	maxNameLength = 255
-	maxTextLength = 5000
-	minWeight     = 1
-	maxWeight     = 100
 	minTrendDays  = 1
 	maxTrendDays  = 365
 	maxKeyLength  = 32

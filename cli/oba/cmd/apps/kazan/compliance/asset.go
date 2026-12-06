@@ -12,14 +12,14 @@ import (
 	"github.com/korurlabs/oba-cli/internal/shrine/session"
 )
 
-const assetRefHelp = "An asset is named by its key, such as BM-03, read through the exact key filter of the asset " +
-	"list with case ignored (BM-3 and BM-030 never find BM-03), or by its id. Nothing is matched in part."
+const assetRefHelp = "An asset is named by its key, such as KAST-03, read through the exact key filter of the asset " +
+	"list with case ignored (KAST-3 and KAST-030 never find KAST-03), or by its id. Nothing is matched in part."
 
 func newAssetCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "asset",
 		Short: "List, read, create, change, delete and import the assets of the inventory",
-		Long: "An asset is something the organization protects: its key (such as BM-03, handed out by the API), " +
+		Long: "An asset is something the organization protects: its key (such as KAST-03, handed out by the API), " +
 			"name, category, owner (a role), location, confidentiality, integrity and availability (LOW, MEDIUM, " +
 			"HIGH) and the criticality the API derives as their median, and whether it is ACTIVE or RETIRED. " +
 			"Every risk is a scenario on one or more assets.\n\n" + assetRefHelp,
@@ -39,7 +39,7 @@ func newAssetListCmd() *cobra.Command {
 			strings.Join(compliance.AssetSortFields, ", ") + "; --sort-dir is ASC or DESC.\n\n" +
 			"  oba kazan compliance asset list --status active\n" +
 			"  oba kazan compliance asset list --category software --sort-by name\n" +
-			"  oba kazan compliance asset list --key BM-03 --json",
+			"  oba kazan compliance asset list --key KAST-03 --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			q, err := f.Query()
@@ -59,7 +59,7 @@ func newAssetListCmd() *cobra.Command {
 	}
 	fl := cmd.Flags()
 	fl.StringVar(&f.Search, "search", "", "list the assets whose key or name contains this text, case ignored")
-	fl.StringVar(&f.Key, "key", "", "list the asset with exactly this key, such as BM-03, case ignored")
+	fl.StringVar(&f.Key, "key", "", "list the asset with exactly this key, such as KAST-03, case ignored")
 	fl.StringVar(&f.Category, "category", "", "filter by category: "+strings.Join(compliance.AssetCategories, ", "))
 	fl.StringVar(&f.Status, "status", "", "filter by status: "+strings.Join(compliance.AssetStatuses, ", "))
 	fl.StringVar(&f.SortBy, "sort-by", "", "sort field: "+strings.Join(compliance.AssetSortFields, ", "))
@@ -72,8 +72,8 @@ func newAssetGetCmd() *cobra.Command {
 		Use:   "get <key|id>",
 		Short: "Show an asset with its risks",
 		Long: "Shows every field of an asset and the risks on it. A key no asset has exits 2.\n\n" + assetRefHelp + "\n\n" +
-			"  oba kazan compliance asset get BM-03\n" +
-			"  oba kazan compliance asset get BM-03 --json",
+			"  oba kazan compliance asset get KAST-03\n" +
+			"  oba kazan compliance asset get KAST-03 --json",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := session.OrganizationClient()
@@ -94,113 +94,106 @@ func newAssetGetCmd() *cobra.Command {
 	}
 }
 
-// assetFlags are the field flags of asset create and update.
-type assetFlags struct {
-	name, category, owner, location, confidentiality, integrity, availability string
-	description, descriptionFile, status, retirementReason                    string
-}
+const assetCreateHelp = `Creates one asset from one JSON object on stdin and prints the key the API hands out. The keys
+are the API's field names and the values go to the API unchanged; a key the API does not know is
+refused before anything is sent. Enum values are written as the API names them, such as
+INFRASTRUCTURE or HIGH. Without status the asset starts as ACTIVE; a RETIRED asset needs a
+retirementReason. Only an owner or admin may create one.
 
-func (f *assetFlags) register(cmd *cobra.Command, required string) {
-	fl := cmd.Flags()
-	fl.StringVar(&f.name, "name", "", "asset name"+required)
-	fl.StringVar(&f.category, "category", "", "category"+required+": "+strings.Join(compliance.AssetCategories, ", "))
-	fl.StringVar(&f.owner, "owner", "", "owning role, such as CISO"+required)
-	fl.StringVar(&f.location, "location", "", "where it is, such as Azure West Europe")
-	fl.StringVar(&f.confidentiality, "confidentiality", "", "confidentiality"+required+": "+strings.Join(compliance.CIALevels, ", "))
-	fl.StringVar(&f.integrity, "integrity", "", "integrity"+required+": "+strings.Join(compliance.CIALevels, ", "))
-	fl.StringVar(&f.availability, "availability", "", "availability"+required+": "+strings.Join(compliance.CIALevels, ", "))
-	fl.StringVar(&f.description, "description", "", "description (Markdown)")
-	fl.StringVar(&f.descriptionFile, "description-file", "", "read the description from this file; - reads stdin")
-	fl.StringVar(&f.status, "status", "", "status: "+strings.Join(compliance.AssetStatuses, ", ")+" (default ACTIVE)")
-	fl.StringVar(&f.retirementReason, "retirement-reason", "", "why the asset was retired; required with --status retired")
-}
+Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
+quoted 'EOF' stops the shell from expanding $ and backticks inside it:
+
+  oba kazan compliance asset create <<'EOF'
+  {"name": "PostgreSQL production database", "category": "INFRASTRUCTURE",
+   "ownerRole": "Kalseer Lead Engineer", "location": "Azure West Europe",
+   "confidentiality": "HIGH", "integrity": "HIGH", "availability": "HIGH"}
+  EOF
+
+People typing by hand write the object to a file and redirect it, because a heredoc typed at
+the prompt lands in the shell history:
+
+  oba kazan compliance asset create < asset.json`
 
 func newAssetCreateCmd() *cobra.Command {
-	var f assetFlags
 	cmd := &cobra.Command{
 		Use:   "create",
-		Short: "Create an asset",
-		Long: "Creates an asset; the API hands out its key. --name, --category, --owner and the three C/I/A levels " +
-			"are required; enum values are read with case ignored, and - or a space reads as _. Every value is " +
-			"checked before any call. Only an owner or admin may create one.\n\n" +
-			"  oba kazan compliance asset create --name \"PostgreSQL production database\" --category infrastructure \\\n" +
-			"    --owner \"Kalseer Lead Engineer\" --location \"Azure West Europe\" \\\n" +
-			"    --confidentiality high --integrity high --availability high",
-		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			description, err := textOrFile(cmd, "description", f.description, "description-file", f.descriptionFile)
-			if err != nil {
-				return err
-			}
-			in := compliance.AssetInput{
-				Name: f.name, Category: f.category, OwnerRole: f.owner, Location: f.location,
-				Confidentiality: f.confidentiality, Integrity: f.integrity, Availability: f.availability,
-				Status: f.status, RetirementReason: f.retirementReason,
-			}
-			if description != nil {
-				in.Description = *description
-			}
-			if _, err := in.Request(); err != nil {
-				return err
-			}
-			c, err := session.OrganizationClient()
-			if err != nil {
-				return err
-			}
-			created, err := compliance.CreateAsset(c, in)
-			if err != nil {
-				return err
-			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created asset %s\n", compliance.AssetLabel(created))
-			return nil
-		},
+		Short: "Create an asset from one JSON object on stdin",
+		Long:  assetCreateHelp,
+		Args:  cobra.NoArgs,
+		RunE:  runAssetCreate,
 	}
-	f.register(cmd, " (required)")
+	cmd.SetHelpFunc(fieldHelp(assetCreateHelp, compliance.AssetFields, true))
 	return cmd
 }
 
+func runAssetCreate(cmd *cobra.Command, _ []string) error {
+	data, obj, err := readCreateObject(cmd)
+	if err != nil {
+		return err
+	}
+	c, err := session.OrganizationClient()
+	if err != nil {
+		return err
+	}
+	fields, err := compliance.LoadFields(c, compliance.AssetFields)
+	if err != nil {
+		return err
+	}
+	created, err := compliance.CreateAsset(c, fields, data, obj)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Created asset %s\n", compliance.AssetLabel(created))
+	return nil
+}
+
+const assetUpdateHelp = `Changes only the fields given in one JSON object on stdin; every other field keeps its value.
+The command reads the asset, lays the keys over its current values and sends every field back,
+since the API replaces them all. null clears the location, the description and the retirement
+reason. A status of ACTIVE clears the retirement reason unless one is given. A key the API does
+not know is refused before anything is sent, and when every key already has its value nothing is
+sent.
+
+Agents and scripts pass the object as a quoted heredoc: stdin does not show in 'ps', and the
+quoted 'EOF' stops the shell from expanding $ and backticks inside it:
+
+  oba kazan compliance asset update KAST-20 <<'EOF'
+  {"status": "RETIRED", "retirementReason": "Outline was removed"}
+  EOF
+
+People typing by hand write the object to a file and redirect it, because a heredoc typed at
+the prompt lands in the shell history:
+
+  oba kazan compliance asset update KAST-03 < patch.json
+
+` + assetRefHelp
+
 func newAssetUpdateCmd() *cobra.Command {
-	var f assetFlags
 	cmd := &cobra.Command{
 		Use:   "update <key|id>",
-		Short: "Change the given fields of an asset",
-		Long: "Reads the asset, lays the given fields over it and sends every field in one PUT, so the others keep " +
-			"their values. --location \"\" and --description \"\" clear them. --status active clears the retirement " +
-			"reason.\n\n" + assetRefHelp + "\n\n" +
-			"  oba kazan compliance asset update BM-20 --status retired --retirement-reason \"Outline was removed\"\n" +
-			"  oba kazan compliance asset update BM-03 --availability medium",
-		Args: cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			description, err := textOrFile(cmd, "description", f.description, "description-file", f.descriptionFile)
-			if err != nil {
-				return err
-			}
-			u := compliance.AssetUpdate{
-				Name: changed(cmd, "name", f.name), Category: changed(cmd, "category", f.category),
-				OwnerRole: changed(cmd, "owner", f.owner), Location: changed(cmd, "location", f.location),
-				Confidentiality: changed(cmd, "confidentiality", f.confidentiality),
-				Integrity:       changed(cmd, "integrity", f.integrity),
-				Availability:    changed(cmd, "availability", f.availability),
-				Description:     description, Status: changed(cmd, "status", f.status),
-				RetirementReason: changed(cmd, "retirement-reason", f.retirementReason),
-			}
-			if err := u.CheckUpdate(); err != nil {
-				return err
-			}
-			c, err := session.OrganizationClient()
-			if err != nil {
-				return err
-			}
-			updated, err := compliance.UpdateAsset(c, args[0], u)
-			if err != nil {
-				return err
-			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Updated asset %s\n", compliance.AssetLabel(updated))
-			return nil
-		},
+		Short: "Change the given fields of an asset from one JSON object on stdin",
+		Long:  assetUpdateHelp,
+		Args:  cobra.ExactArgs(1),
+		RunE:  runAssetUpdate,
 	}
-	f.register(cmd, "")
+	cmd.SetHelpFunc(fieldHelp(assetUpdateHelp, compliance.AssetFields, false))
 	return cmd
+}
+
+func runAssetUpdate(cmd *cobra.Command, args []string) error {
+	given, err := readUpdateObject(cmd, false)
+	if err != nil {
+		return err
+	}
+	c, err := session.OrganizationClient()
+	if err != nil {
+		return err
+	}
+	result, sent, err := compliance.UpdateAsset(c, args[0], given)
+	if err != nil {
+		return err
+	}
+	return printUpdate(cmd, "asset", compliance.AssetLabel(result), sent, result.Raw)
 }
 
 func newAssetDeleteCmd() *cobra.Command {
@@ -209,7 +202,7 @@ func newAssetDeleteCmd() *cobra.Command {
 		Use:   "delete <key|id>",
 		Short: "Delete an asset",
 		Long: "Deletes an asset for good; its number is never handed out again. " +
-			"A retired asset is usually better kept: asset update --status retired. On a " +
+			"A retired asset is usually better kept: set its status to RETIRED with asset update. On a " +
 			"terminal it asks first, unless --yes is given.\n\n" + assetRefHelp,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

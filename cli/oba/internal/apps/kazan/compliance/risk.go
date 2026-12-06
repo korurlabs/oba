@@ -13,7 +13,6 @@ import (
 	"github.com/korurlabs/oba-cli/internal/dojo/client"
 	"github.com/korurlabs/oba-cli/internal/dojo/dates"
 	"github.com/korurlabs/oba-cli/internal/dojo/guardrail"
-	"github.com/korurlabs/oba-cli/internal/dojo/terminal"
 )
 
 // RiskLabel names a risk in command output with its key, its title and its id.
@@ -23,14 +22,14 @@ func RiskLabel(r client.ComplianceRisk) string {
 
 func risks(c *client.Client) keyed[client.ComplianceRisk] {
 	return keyed[client.ComplianceRisk]{
-		kind: "risk", code: client.CodeComplianceRiskNotFound, example: "RSK-07", list: c.Unrecorded().ListComplianceRisks,
+		kind: "risk", code: client.CodeComplianceRiskNotFound, example: "KRSK-07", list: c.Unrecorded().ListComplianceRisks,
 		id:    func(r client.ComplianceRisk) string { return r.ID },
 		key:   func(r client.ComplianceRisk) string { return r.Key },
 		label: RiskLabel,
 	}
 }
 
-// ResolveRisk finds the risk arg names: a key, such as RSK-07, through the exact key filter of the
+// ResolveRisk finds the risk arg names: a key, such as KRSK-07, through the exact key filter of the
 // risk list, or an id. The read stays out of --json.
 func ResolveRisk(c *client.Client, arg string) (client.ComplianceRisk, error) {
 	return risks(c).resolve(arg)
@@ -329,21 +328,6 @@ func (in RiskInput) Request() (client.ComplianceRiskRequest, error) {
 	return req, nil
 }
 
-// riskInput is the stored risk as an input, so that an update can lay the given fields over it.
-func riskInput(r client.ComplianceRisk) RiskInput {
-	keys := make([]string, len(r.Assets))
-	for i, a := range r.Assets {
-		keys[i] = a.Key
-	}
-	return RiskInput{
-		Title: r.Title, Category: deref(r.Category), Description: deref(r.Description), OwnerRole: r.OwnerRole,
-		Likelihood: r.Likelihood, Impact: r.Impact, Treatment: r.Treatment, TreatmentPlan: deref(r.TreatmentPlan),
-		ResidualLevel: deref(r.ResidualLevel), Status: r.Status, Approval: r.Approval,
-		ApprovedOn: deref(r.ApprovedOn), ApprovedBy: deref(r.ApprovedBy),
-		AcceptanceJustification: deref(r.AcceptanceJustification), Assets: keys,
-	}
-}
-
 // riskRequest is the stored risk as the API body, as it is, with its asset ids: what an import
 // compares the file with.
 func riskRequest(r client.ComplianceRisk) client.ComplianceRiskRequest {
@@ -370,109 +354,6 @@ func resolveAssetIDs(c *client.Client, keys []string) ([]string, error) {
 		ids[i] = a.ID
 	}
 	return ids, nil
-}
-
-// CreateRisk checks in, resolves its assets by exact key and creates the risk.
-func CreateRisk(c *client.Client, in RiskInput) (client.ComplianceRisk, error) {
-	req, err := in.Request()
-	if err != nil {
-		return client.ComplianceRisk{}, err
-	}
-	if req.AssetIDs, err = resolveAssetIDs(c, in.Assets); err != nil {
-		return client.ComplianceRisk{}, err
-	}
-	return c.CreateComplianceRisk(req)
-}
-
-// RiskUpdate holds the fields to change; a nil field keeps its value. An empty text field clears
-// it. Assets, when not nil, replaces the risk's assets.
-type RiskUpdate struct {
-	Title, Category, Description, OwnerRole  *string
-	Likelihood, Impact                       *int
-	Treatment, TreatmentPlan, ResidualLevel  *string
-	Status, Approval, ApprovedOn, ApprovedBy *string
-	AcceptanceJustification                  *string
-	Assets                                   []string
-}
-
-func (u RiskUpdate) empty() bool {
-	return u.Title == nil && u.Category == nil && u.Description == nil && u.OwnerRole == nil &&
-		u.Likelihood == nil && u.Impact == nil && u.Treatment == nil && u.TreatmentPlan == nil &&
-		u.ResidualLevel == nil && u.Status == nil && u.Approval == nil && u.ApprovedOn == nil &&
-		u.ApprovedBy == nil && u.AcceptanceJustification == nil && u.Assets == nil
-}
-
-// CheckUpdate refuses an update with no field before any call.
-func (u RiskUpdate) CheckUpdate() error {
-	if u.empty() {
-		return terminal.ErrNothingToUpdate
-	}
-	return nil
-}
-
-// Merge lays the given fields of u over in. Setting the approval to DRAFT without approval fields
-// clears the stored date and approvers.
-func (u RiskUpdate) Merge(in RiskInput) RiskInput {
-	set := func(dst *string, src *string) {
-		if src != nil {
-			*dst = *src
-		}
-	}
-	set(&in.Title, u.Title)
-	set(&in.Category, u.Category)
-	set(&in.Description, u.Description)
-	set(&in.OwnerRole, u.OwnerRole)
-	if u.Likelihood != nil {
-		in.Likelihood = *u.Likelihood
-	}
-	if u.Impact != nil {
-		in.Impact = *u.Impact
-	}
-	set(&in.Treatment, u.Treatment)
-	set(&in.TreatmentPlan, u.TreatmentPlan)
-	set(&in.ResidualLevel, u.ResidualLevel)
-	set(&in.Status, u.Status)
-	set(&in.Approval, u.Approval)
-	set(&in.ApprovedOn, u.ApprovedOn)
-	set(&in.ApprovedBy, u.ApprovedBy)
-	set(&in.AcceptanceJustification, u.AcceptanceJustification)
-	if u.Approval != nil && strings.EqualFold(strings.TrimSpace(*u.Approval), "DRAFT") {
-		if u.ApprovedOn == nil {
-			in.ApprovedOn = ""
-		}
-		if u.ApprovedBy == nil {
-			in.ApprovedBy = ""
-		}
-	}
-	if u.Assets != nil {
-		in.Assets = u.Assets
-	}
-	return in
-}
-
-// UpdateRisk reads the risk arg names, lays the given fields over it and sends one PUT with every
-// field, the asset ids included.
-func UpdateRisk(c *client.Client, arg string, u RiskUpdate) (client.ComplianceRisk, error) {
-	if err := u.CheckUpdate(); err != nil {
-		return client.ComplianceRisk{}, err
-	}
-	current, err := ResolveRisk(c, arg)
-	if err != nil {
-		return client.ComplianceRisk{}, err
-	}
-	merged := u.Merge(riskInput(current))
-	req, err := merged.Request()
-	if err != nil {
-		return client.ComplianceRisk{}, err
-	}
-	if u.Assets == nil {
-		for _, a := range current.Assets {
-			req.AssetIDs = append(req.AssetIDs, a.ID)
-		}
-	} else if req.AssetIDs, err = resolveAssetIDs(c, merged.Assets); err != nil {
-		return client.ComplianceRisk{}, err
-	}
-	return c.UpdateComplianceRisk(current.ID, req)
 }
 
 // DeleteRisk deletes risk r, found with ResolveRisk, with its links.

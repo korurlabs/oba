@@ -65,7 +65,7 @@ type ComplianceAssetRisk struct {
 	Level string `json:"level"`
 }
 
-// ComplianceAsset is one asset of the inventory (ComplianceAssetResponse). Key, such as BM-03, is
+// ComplianceAsset is one asset of the inventory (ComplianceAssetResponse). Key, such as KAST-03, is
 // handed out by the API. Criticality is derived by the API as the median of confidentiality,
 // integrity and availability. Raw keeps the asset as the API sent it.
 type ComplianceAsset struct {
@@ -266,19 +266,6 @@ func (e *ComplianceEvidence) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// ComplianceEvidenceRequest is the body of POST /evidence and PUT /evidence/{id}; the PUT replaces
-// every field.
-type ComplianceEvidenceRequest struct {
-	Title         string  `json:"title"`
-	Description   *string `json:"description"`
-	Type          string  `json:"type"`
-	PullRequestID *string `json:"pullRequestId"`
-	TicketID      *string `json:"ticketId"`
-	BackupRunID   *string `json:"backupRunId"`
-	CollectedAt   string  `json:"collectedAt"`
-	ValidUntil    *string `json:"validUntil"`
-}
-
 // ComplianceEvidenceControlsRequest is the body of PUT /evidence/{id}/controls.
 type ComplianceEvidenceControlsRequest struct {
 	ControlIDs []string `json:"controlIds"`
@@ -293,8 +280,9 @@ func (c *Client) ListComplianceAssets(q ComplianceListQuery) ([]ComplianceAsset,
 	return parseData[[]ComplianceAsset](body, "the compliance assets")
 }
 
-// CreateComplianceAsset creates an asset and returns it with the key the API gave it.
-func (c *Client) CreateComplianceAsset(req ComplianceAssetRequest) (ComplianceAsset, error) {
+// CreateComplianceAsset sends a ComplianceAssetRequest body and returns the created asset with the
+// key the API gave it.
+func (c *Client) CreateComplianceAsset(req any) (ComplianceAsset, error) {
 	body, err := c.Post(complianceAssetsPath, req)
 	if err != nil {
 		return ComplianceAsset{}, err
@@ -302,8 +290,9 @@ func (c *Client) CreateComplianceAsset(req ComplianceAssetRequest) (ComplianceAs
 	return parseData[ComplianceAsset](body, "the created asset")
 }
 
-// UpdateComplianceAsset replaces every field of asset id with req and returns it.
-func (c *Client) UpdateComplianceAsset(id string, req ComplianceAssetRequest) (ComplianceAsset, error) {
+// UpdateComplianceAsset replaces every field of asset id with a ComplianceAssetRequest body and
+// returns it.
+func (c *Client) UpdateComplianceAsset(id string, req any) (ComplianceAsset, error) {
 	body, err := c.Put(complianceAssetPath(id), req)
 	if err != nil {
 		return ComplianceAsset{}, err
@@ -326,8 +315,9 @@ func (c *Client) ListComplianceRisks(q ComplianceListQuery) ([]ComplianceRisk, e
 	return parseData[[]ComplianceRisk](body, "the compliance risks")
 }
 
-// CreateComplianceRisk creates a risk and returns it with the key the API gave it.
-func (c *Client) CreateComplianceRisk(req ComplianceRiskRequest) (ComplianceRisk, error) {
+// CreateComplianceRisk sends a ComplianceRiskRequest body and returns the created risk with the key
+// the API gave it.
+func (c *Client) CreateComplianceRisk(req any) (ComplianceRisk, error) {
 	body, err := c.Post(complianceRisksPath, req)
 	if err != nil {
 		return ComplianceRisk{}, err
@@ -335,8 +325,9 @@ func (c *Client) CreateComplianceRisk(req ComplianceRiskRequest) (ComplianceRisk
 	return parseData[ComplianceRisk](body, "the created risk")
 }
 
-// UpdateComplianceRisk replaces every field of risk id with req and returns it.
-func (c *Client) UpdateComplianceRisk(id string, req ComplianceRiskRequest) (ComplianceRisk, error) {
+// UpdateComplianceRisk replaces every field of risk id with a ComplianceRiskRequest body and
+// returns it.
+func (c *Client) UpdateComplianceRisk(id string, req any) (ComplianceRisk, error) {
 	body, err := c.Put(complianceRiskPath(id), req)
 	if err != nil {
 		return ComplianceRisk{}, err
@@ -387,8 +378,9 @@ func (c *Client) ListComplianceEvidence(q ComplianceListQuery) ([]ComplianceEvid
 	return parseData[[]ComplianceEvidence](body, "the compliance evidence")
 }
 
-// CreateComplianceEvidence creates an evidence item and returns it with the key the API gave it.
-func (c *Client) CreateComplianceEvidence(req ComplianceEvidenceRequest) (ComplianceEvidence, error) {
+// CreateComplianceEvidence sends a ComplianceEvidenceRequest body and returns the created item with
+// the key the API gave it.
+func (c *Client) CreateComplianceEvidence(req any) (ComplianceEvidence, error) {
 	body, err := c.Post(complianceEvidencePath, req)
 	if err != nil {
 		return ComplianceEvidence{}, err
@@ -396,8 +388,9 @@ func (c *Client) CreateComplianceEvidence(req ComplianceEvidenceRequest) (Compli
 	return parseData[ComplianceEvidence](body, "the created evidence")
 }
 
-// UpdateComplianceEvidence replaces every field of evidence item id with req and returns it.
-func (c *Client) UpdateComplianceEvidence(id string, req ComplianceEvidenceRequest) (ComplianceEvidence, error) {
+// UpdateComplianceEvidence replaces every field of evidence item id with a
+// ComplianceEvidenceRequest body and returns it.
+func (c *Client) UpdateComplianceEvidence(id string, req any) (ComplianceEvidence, error) {
 	body, err := c.Put(complianceEvidenceItemPath(id), req)
 	if err != nil {
 		return ComplianceEvidence{}, err

@@ -806,9 +806,16 @@ oba kazan compliance control list --search backup           # part of the key or
 oba kazan compliance control list --key KCTL-07 --json      # exactly that key, or an empty list
 oba kazan compliance control get KCTL-07                    # by key; an id or a name works too
 oba kazan compliance control status KCTL-07 done
+oba kazan compliance control create --help                 # the fields, read from the live API
+oba kazan compliance control create <<'EOF'
+{"name": "MFA enforced", "expected": "Every account signs in with MFA", "weight": 10, "category": "IDENTITY"}
+EOF
+oba kazan compliance control update KCTL-07 <<'EOF'        # only the given keys change
+{"weight": 20, "description": null}
+EOF
 oba kazan compliance settings get                           # the prefixes of new control, risk, asset and evidence keys
 oba kazan compliance settings set --prefix KCTL
-oba kazan compliance settings set --risk-key-prefix RSK --asset-key-prefix BM --evidence-key-prefix BW
+oba kazan compliance settings set --risk-key-prefix KRSK --asset-key-prefix KAST --evidence-key-prefix KEVD
 ```
 
 The compliance score, its controls and its settings belong to the organization, not to a board, so `--board` does not apply. Every member may read them; only an owner or admin may change controls or settings (403 `ORG_SEC_003`, exit 3).
@@ -817,7 +824,7 @@ Each control has a key such as `KCTL-07`: the organization's prefix and a number
 
 - `control list` prints `KEY  ID  NAME  CATEGORY  WEIGHT  OUTCOME  STATUS` in the API's order (category, then number), or `No controls found.`. `--status` takes a status in any case (`in-progress` is `IN_PROGRESS`). `--search` is the API's search box: part of the key or the name, case ignored, so `KCTL-2` lists `KCTL-20` to `KCTL-29` and `KCTL-200`. `--key` lists the control with exactly that key, case ignored, or none: `KCTL-20` never lists `KCTL-200`. The filters combine. A bare number for `--key` is refused before any call. `--json` prints the array.
 - `control get <KEY|id|name>`, and `update`, `outcome`, `status` and `delete`, name a control the same way. An argument shaped like a key (`<PREFIX>-<digits>`, case ignored) is read through the exact `key` filter of the list, never through `search` and never through a by-key endpoint. An empty answer exits 2 with `KAZ_NOT_020: control <KEY> not found in this organization` (a one-digit number such as `KCTL-7` adds that keys have at least two digits); more than one control is refused as ambiguous with their ids. An id or a name is found among the listed controls, since the API has no read of one control: an id that is not listed exits 2; a name matches exactly, else with case ignored, never in part. A bare number is refused before any call: pass the whole key. `--json` of `get` prints the control the API sent.
-- `settings get` (or bare `settings`) prints the control, risk, asset and evidence key prefixes (defaults `KCTL`, `RSK`, `BM`, `BW`), each with the keys it hands out; `--json` prints the API data. `settings set` takes `--prefix` (controls), `--risk-key-prefix`, `--asset-key-prefix` and `--evidence-key-prefix`, at least one; it checks each as the API does (`^[A-Z][A-Z0-9]{1,9}$`: 2 to 10 capitals and digits starting with a capital), before any call and without upper-casing it, and sends `PUT /kazan/compliance/settings` with the prefixes given; the others keep their values (the API needs the control prefix in every update, so without `--prefix` the saved one is read and sent). New items get the new prefix; existing keys keep theirs, and each number keeps counting across prefixes.
+- `settings get` (or bare `settings`) prints the control, risk, asset and evidence key prefixes (defaults `KCTL`, `KRSK`, `KAST`, `KEVD`), each with the keys it hands out; `--json` prints the API data. `settings set` takes `--prefix` (controls), `--risk-key-prefix`, `--asset-key-prefix` and `--evidence-key-prefix`, at least one; it checks each as the API does (`^[A-Z][A-Z0-9]{1,9}$`: 2 to 10 capitals and digits starting with a capital), before any call and without upper-casing it, and sends `PUT /kazan/compliance/settings` with the prefixes given; the others keep their values (the API needs the control prefix in every update, so without `--prefix` the saved one is read and sent). New items get the new prefix; existing keys keep theirs, and each number keeps counting across prefixes.
 
 ### Frameworks and the Statement of Applicability
 
@@ -840,33 +847,44 @@ oba kazan compliance mapping import ISO27001_MAPPING.csv --dry-run
 
 ```sh
 oba kazan compliance asset list --status active --sort-by name
-oba kazan compliance asset get BM-03                         # with the risks on it
-oba kazan compliance asset create --name "PostgreSQL production database" --category infrastructure \
-  --owner "Kalseer Lead Engineer" --confidentiality high --integrity high --availability high
-oba kazan compliance asset update BM-20 --status retired --retirement-reason "Outline was removed"
+oba kazan compliance asset get KAST-03                       # with the risks on it
+oba kazan compliance asset create <<'EOF'
+{"name": "PostgreSQL production database", "category": "INFRASTRUCTURE", "ownerRole": "Kalseer Lead Engineer",
+ "confidentiality": "HIGH", "integrity": "HIGH", "availability": "HIGH"}
+EOF
+oba kazan compliance asset update KAST-20 <<'EOF'
+{"status": "RETIRED", "retirementReason": "Outline was removed"}
+EOF
 oba kazan compliance asset import kalkan-assets.csv --dry-run
-oba kazan compliance risk list --status open --asset BM-03 --sort-by score --sort-dir DESC
-oba kazan compliance risk get RSK-07                         # assets, requirements, derived controls, vulnerabilities
-oba kazan compliance risk create --title "Backups untested" --owner CISO --likelihood 3 --impact 5 \
-  --treatment reduction --status open --asset BM-05 --asset BM-08
-oba kazan compliance risk update RSK-07 --likelihood 2 --residual low
-oba kazan compliance risk link RSK-07 --requirement A.8.13 --vulnerability KVE-03
-oba kazan compliance risk unlink RSK-07 --asset BM-24
+oba kazan compliance risk list --status open --asset KAST-03 --sort-by score --sort-dir DESC
+oba kazan compliance risk get KRSK-07                        # assets, requirements, derived controls, vulnerabilities
+oba kazan compliance risk create --asset KAST-05 --asset KAST-08 <<'EOF'
+{"title": "Backups untested", "ownerRole": "CISO", "likelihood": 3, "impact": 5,
+ "treatment": "REDUCTION", "status": "OPEN", "approval": "DRAFT"}
+EOF
+oba kazan compliance risk update KRSK-07 <<'EOF'
+{"likelihood": 2, "residualLevel": "LOW"}
+EOF
+oba kazan compliance risk link KRSK-07 --requirement A.8.13 --vulnerability KVE-03
+oba kazan compliance risk unlink KRSK-07 --asset KAST-24
 oba kazan compliance risk import kalkan-risks.csv --dry-run
 oba kazan compliance evidence list --control KCTL-07
-oba kazan compliance evidence create --title "Logs outside the cluster" --type pull-request --source <pull request share id>
-oba kazan compliance evidence link BW-03 --control KCTL-07
+oba kazan compliance evidence create <<'EOF'
+{"title": "Logs outside the cluster", "type": "PULL_REQUEST", "pullRequestId": "<pull request share id>",
+ "collectedAt": "2026-12-05"}
+EOF
+oba kazan compliance evidence link KEVD-03 --control KCTL-07
 ```
 
-The asset inventory (`BM-NN`), the risk register (`RSK-NN`) and the evidence (`BW-NN`) belong to the organization. Every member may read them; only an owner or admin may change them.
+The asset inventory (`KAST-NN`), the risk register (`KRSK-NN`) and the evidence (`KEVD-NN`) belong to the organization. Every member may read them; only an owner or admin may change them.
 
-- Naming: an asset, risk or evidence item is named by its key or its id. A key is read through the exact `key` filter of the list, case ignored, never through `search` and never through a by-key endpoint: `BM-3` and `BM-030` never find `BM-03`, an empty answer exits 2, and a bare number is refused before any call. Vulnerabilities (`KVE-03`) and controls (`KCTL-07`) are found the same way; requirement codes (`A.8.13`) exactly with case ignored, never in part.
+- Naming: an asset, risk or evidence item is named by its key or its id. A key is read through the exact `key` filter of the list, case ignored, never through `search` and never through a by-key endpoint: `KAST-3` and `KAST-030` never find `KAST-03`, an empty answer exits 2, and a bare number is refused before any call. Vulnerabilities (`KVE-03`) and controls (`KCTL-07`) are found the same way; requirement codes (`A.8.13`) exactly with case ignored, never in part.
 - `list` takes the filters of the API (`--search` for part of the key or the title or name; `--key` for exactly one key; `--status`, `--category`, `--treatment`, `--approval`, `--owner`, `--type`), `--asset`, `--requirement` (a code of `--framework`, default `ISO27001:2022`; an unknown framework exits 2), `--vulnerability` and `--control`, each resolved exactly to the id the API filters by, and `--sort-by <field>` with `--sort-dir ASC|DESC`; they become `sortBy` and `sortDirection`. The fields are, for assets, `key`, `name`, `category`, `status`, `updatedAt`; for risks, `key`, `title`, `score`, `likelihood`, `impact`, `status`, `treatment`, `updatedAt`; for evidence, `key`, `title`, `type`, `collectedAt`, `validUntil`, `updatedAt` (`key` sorts by number); another field is refused before any call. `asset list` prints `KEY  NAME  CATEGORY  OWNER  C  I  A  CRITICALITY  STATUS`; `risk list` prints `KEY  SCORE  LEVEL  L×I  TREATMENT  RESIDUAL  STATUS  APPROVAL  OWNER  ASSETS  TITLE`, by default the highest score first; `evidence list` prints `KEY  TYPE  COLLECTED  VALID UNTIL  CONTROLS  TITLE`. `--json` prints the array.
 - `get` prints every field and the links; `--json` prints the item the API sent. Criticality (the median of C/I/A), the risk score (likelihood × impact), its level (1-5 LOW, 6-10 MEDIUM, 11-15 HIGH, 16-25 CRITICAL) and a risk's controls (through the ISO mapping of its requirements) are derived by the API.
-- `create` checks every value before any call: enums in any case, with `-` or a space for `_` (`third-party service`, `in-treatment`); 1 to 5 for likelihood and impact; dates as `YYYY-MM-DD`. A retired asset needs `--retirement-reason`. A risk needs at least one `--asset`; an approved risk needs `--approved-on` and `--approved-by` (`--approved-on` alone means `--approval approved`), a draft takes neither; `--treatment acceptance` needs `--acceptance-justification`. Evidence needs `--collected-at`; evidence of type `PULL_REQUEST`, `TICKET` or `BACKUP_RUN` needs `--source` with the id of that pull request share, ticket or backup run; `FILE` takes none, its files are attachments. `--description-file` and `--treatment-plan-file` read Markdown from a file (`-` for stdin).
-- `update` reads the item, lays the given flags over it and sends every field in one `PUT`; `""` clears an optional text. `risk update --asset` replaces the risk's assets; without it they are kept. `--approval draft` clears the approval date and approvers; `--status active` clears an asset's retirement reason.
+- `create` and `update` of controls, assets, risks and evidence take the fields as one JSON object on stdin, as `oba kazan vulnerability create` does; `--help` lists the fields and their values from the live API. The keys are the API's field names (`ownerRole`, `retirementReason`, `approvedOn`, `pullRequestId`) and the values go to the API unchanged: enums as the API names them (`THIRD_PARTY_SERVICE`, `IN_TREATMENT`), dates as `YYYY-MM-DD`. A key the API does not know is refused before any call, and the API judges the values. No JSON on stdin, invalid JSON or a value that is not one object fails before any call. A retired asset needs a `retirementReason`; an approved risk needs `approvedOn` and `approvedBy`, a draft takes neither; treatment `ACCEPTANCE` needs an `acceptanceJustification`; evidence of type `PULL_REQUEST`, `TICKET` or `BACKUP_RUN` needs the id of that pull request share, ticket or backup run in `pullRequestId`, `ticketId` or `backupRunId`; `FILE` takes none, its files are attachments. A risk needs at least one asset: `--asset KAST-03` (repeatable) resolves keys exactly and replaces `assetIds`, which otherwise holds the asset ids; without either, `risk create` is refused before any call.
+- `update <key>` reads the item, lays the given keys over it, `null` included, and sends every field in one `PUT`. When every given key already has its value nothing is sent and the command says so; an empty object is refused. A control keeps its outcome, and its status unless given (the API derives the status anew when the outcome changes). `risk update` keeps the assets unless `assetIds` or `--asset` is given (with `--asset` alone, pass `{}`). These keys clear what only fits the old value, unless that is given too: an asset `status` of `ACTIVE` clears `retirementReason`, a risk `approval` of `DRAFT` clears `approvedOn` and `approvedBy`, and a new evidence `type` clears the source ids.
 - `delete` asks first on a terminal unless `--yes`.
-- `risk link | unlink <key> [--asset BM-03]... [--requirement A.8.13]... [--vulnerability KVE-03]...` and `evidence link | unlink <key> --control KCTL-07...` resolve every key and code before any write, then replace each kind of link that changes with one call (`PUT /risks/{id}/assets`, `/requirements` with `--framework`, default `ISO27001:2022`, `/vulnerabilities`, `PUT /evidence/{id}/controls`). A link already there, or already absent, changes nothing. Unlinking a risk's last asset is refused. `--json` prints the item after the change. When a later write fails, the error names the links written before the failure and `--json` keeps the risk as it was then.
+- `risk link | unlink <key> [--asset KAST-03]... [--requirement A.8.13]... [--vulnerability KVE-03]...` and `evidence link | unlink <key> --control KCTL-07...` resolve every key and code before any write, then replace each kind of link that changes with one call (`PUT /risks/{id}/assets`, `/requirements` with `--framework`, default `ISO27001:2022`, `/vulnerabilities`, `PUT /evidence/{id}/controls`). A link already there, or already absent, changes nothing. Unlinking a risk's last asset is refused. `--json` prints the item after the change. When a later write fails, the error names the links written before the failure and `--json` keeps the risk as it was then.
 - `asset import <file.csv>` reads the columns `key, name, category, owner_role, location, confidentiality, integrity, availability, status, retirement_reason, description` (`retired_reason` is read as `retirement_reason`) and `criticality` (checked to be the median of C/I/A, never sent); `kalkan_id` may stand for `key`, and other columns are ignored. `risk import <file.csv>` reads `kalkan_id, title, category, owner_role, likelihood, impact, treatment, status, residual_level, approval, approved_on, approved_by, acceptance_justification, assets, requirements, description, treatment_plan` (`asset_keys` and `requirement_codes` are read as `assets` and `requirements`), `score` (checked to be likelihood × impact, never sent) and optionally `vulnerabilities`; lists are `;`-separated, and `R-07` becomes the settings' risk key prefix with `07` (`RSK-07`). Both are RFC 4180 (quoted Markdown may span lines), check every row before any write and refuse the whole file with every bad row listed: an invalid value, a repeated key, a risk without an asset, an asset key, requirement code or vulnerability key that matches nothing exactly. They then print the plan (`create`, `update` with the changed fields, `unchanged`, and the requirement and vulnerability links added and removed) and write: creates in ascending number of the file, updates only where something differs, and each risk gets exactly the requirements of its row and, when the file has that column, exactly its vulnerabilities. A created item gets the next key the API hands out from a counter that never reuses a number, so it may differ from the file's key: the plan shows it as `new (key assigned on create)`, and the import reads the key and ID from the create's answer (links of a new risk go to that ID). A new row whose name (assets) or title (risks), trimmed and case ignored, an existing item or an earlier new row of the file already has refuses the whole file before any write, also with `--yes`, naming the key to put in the file instead (`line 4: "Production AKS cluster" already exists as BM-07; put BM-07 in the file instead of BM-04`), so a second run never creates an item twice. Items the file does not name are left alone, and a second run of a file whose keys all exist changes nothing. `--dry-run` writes nothing; on a terminal it asks first unless `--yes`; `--json` prints the counts and the plan. Import the assets before the risks.
 
 ## Kazan comments in a cloud run

@@ -93,8 +93,9 @@ func (c *Client) UpdateComplianceSettings(req ComplianceSettingsUpdate) (Complia
 	return parseData[ComplianceSettings](body, "the compliance settings")
 }
 
-// CreateComplianceControl creates a control and returns it.
-func (c *Client) CreateComplianceControl(req ComplianceControlRequest) (ComplianceControl, error) {
+// CreateComplianceControl sends a ComplianceControlRequest body and returns the created control
+// with the key the API gave it.
+func (c *Client) CreateComplianceControl(req any) (ComplianceControl, error) {
 	body, err := c.Post(complianceControlsPath, req)
 	if err != nil {
 		return ComplianceControl{}, err
@@ -102,8 +103,9 @@ func (c *Client) CreateComplianceControl(req ComplianceControlRequest) (Complian
 	return parseData[ComplianceControl](body, "the created control")
 }
 
-// UpdateComplianceControl replaces every field of control id with req and returns it.
-func (c *Client) UpdateComplianceControl(id string, req ComplianceControlRequest) (ComplianceControl, error) {
+// UpdateComplianceControl replaces every field of control id with a ComplianceControlRequest body
+// and returns it.
+func (c *Client) UpdateComplianceControl(id string, req any) (ComplianceControl, error) {
 	body, err := c.Put(complianceControlPath(id), req)
 	if err != nil {
 		return ComplianceControl{}, err
