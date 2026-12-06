@@ -264,29 +264,19 @@ func assetChanges(have, want client.ComplianceAssetRequest) []string {
 	return changed
 }
 
-// LoadAssetImport reads the organization's assets once, out of --json, and validates rows against
-// them. The prefix of new keys is taken from the newest existing asset, since the settings do not
-// expose it; with no asset yet it is not checked before the first create.
+// LoadAssetImport reads the organization's assets and settings once each, out of --json, and
+// validates rows against them with the settings' prefix of new asset keys.
 func LoadAssetImport(c *client.Client, rows []AssetRow) (AssetImportPlan, error) {
-	existing, err := c.Unrecorded().ListComplianceAssets(client.ComplianceListQuery{})
+	lookup := c.Unrecorded()
+	existing, err := lookup.ListComplianceAssets(client.ComplianceListQuery{})
 	if err != nil {
 		return AssetImportPlan{}, err
 	}
-	newest := client.ComplianceAsset{}
-	for _, a := range existing {
-		if a.Number >= newest.Number {
-			newest = a
-		}
+	settings, err := lookup.GetComplianceSettings()
+	if err != nil {
+		return AssetImportPlan{}, err
 	}
-	return ValidateAssetImport(rows, existing, keyPrefix(newest.Key))
-}
-
-// keyPrefix is the prefix of a stored key, such as BM of BM-03, or "" for none.
-func keyPrefix(key string) string {
-	if m := storedKeyPattern.FindStringSubmatch(strings.ToUpper(key)); m != nil {
-		return m[1]
-	}
-	return ""
+	return ValidateAssetImport(rows, existing, settings.AssetKeyPrefix)
 }
 
 // ApplyAssetImport creates the missing assets in ascending number and updates the changed ones,

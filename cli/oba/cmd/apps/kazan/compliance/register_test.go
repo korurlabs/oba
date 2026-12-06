@@ -134,6 +134,7 @@ func TestAssetCreateChecksBeforeAnyCall(t *testing.T) {
 
 func TestAssetImportDryRunWritesNothing(t *testing.T) {
 	api := newAPI(t)
+	api.Respond("GET "+settingsURL, http.StatusOK, allPrefixesJSON)
 	api.Respond("GET "+assetsURL, http.StatusOK, data(bm03JSON))
 	path := writeFile(t, "assets.csv", "key,name,category,owner_role,location,confidentiality,integrity,availability,criticality\n"+
 		"BM-03,AKS production cluster,Infrastructure,Kalseer Lead Engineer,Azure West Europe,High,High,Medium,High\n"+
@@ -158,6 +159,7 @@ func TestAssetImportDryRunWritesNothing(t *testing.T) {
 
 func TestAssetImportRefusesTheWholeFile(t *testing.T) {
 	api := newAPI(t)
+	api.Respond("GET "+settingsURL, http.StatusOK, allPrefixesJSON)
 	api.Respond("GET "+assetsURL, http.StatusOK, data())
 	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
 		"BM-01,Fine,Software,CISO,High,High,High\n"+
@@ -177,6 +179,7 @@ func TestAssetImportRefusesTheWholeFile(t *testing.T) {
 
 func TestRiskImportCreatesInOrderAndLinks(t *testing.T) {
 	api := newAPI(t)
+	api.Respond("GET "+settingsURL, http.StatusOK, allPrefixesJSON)
 	api.Respond("GET "+risksURL, http.StatusOK, data(rsk01JSON))
 	api.Respond("GET "+assetsURL, http.StatusOK, data(bm03JSON, bm04JSON))
 	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
@@ -213,6 +216,7 @@ const riskCSVHeader = "kalkan_id,title,category,owner_role,likelihood,impact,sco
 
 func TestRiskImportRefusesARiskWithoutAsset(t *testing.T) {
 	api := newAPI(t)
+	api.Respond("GET "+settingsURL, http.StatusOK, allPrefixesJSON)
 	api.Respond("GET "+risksURL, http.StatusOK, data())
 	api.Respond("GET "+assetsURL, http.StatusOK, data(bm03JSON))
 	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
@@ -366,4 +370,17 @@ func runJSONResult(t *testing.T, args ...string) (string, error) {
 		}
 	}
 	return buf.String(), runErr
+}
+
+func TestAssetImportUsesTheSettingsPrefix(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+assetsURL, http.StatusOK, data())
+	api.Respond("GET "+settingsURL, http.StatusOK,
+		`{"data":{"controlKeyPrefix":"KCTL","riskKeyPrefix":"RSK","assetKeyPrefix":"AS","evidenceKeyPrefix":"BW"}}`)
+	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
+		"BM-01,Fine,Software,CISO,High,High,High\n")
+	_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "import", path, "--dry-run")
+	if err == nil || !strings.Contains(err.Error(), "new assets get the prefix AS") {
+		t.Errorf("err = %v", err)
+	}
 }
