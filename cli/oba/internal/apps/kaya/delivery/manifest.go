@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/korurlabs/oba-cli/internal/apps/kaya/client"
+	"github.com/korurlabs/oba-cli/internal/apps/kaya/seed"
 )
 
 // File modes of a manifest entry.
@@ -23,9 +24,18 @@ const (
 	ModeSymlink    = "SYMLINK"
 )
 
-// SettingsPath is the one delivered file written as a regular file into the checkout, because
-// the deny rules of the release's guardrails are merged into its permissions.deny.
+// SettingsPath is the Claude Code settings file. It is written as a regular file into the
+// checkout, because the deny rules of the release's guardrails are merged into its
+// permissions.deny.
 const SettingsPath = ".claude/settings.json"
+
+// IsRegularPath reports whether a delivered file is written as a regular file into the checkout
+// instead of a link into .kaya/current: the settings file, and the Codex files Kaya generates,
+// because Codex skips a linked file in its rules folder. One rule for both Codex files keeps a
+// release's Codex config in one shape.
+func IsRegularPath(path string) bool {
+	return path == SettingsPath || seed.IsGeneratedPath(path)
+}
 
 // Manifest is the signed document of a release.
 type Manifest struct {

@@ -16,8 +16,9 @@ type RepositoryCheck struct {
 	// Skipped says why the repository was not compared; empty when it was.
 	Skipped    string
 	Mismatches []Mismatch
-	// OnPurpose are the differences a seed layout makes by design: a file of its content folder, or
-	// a file it leaves out. They do not fail the seed.
+	// OnPurpose are the differences made by design: a file of a seed layout's content folder, a
+	// file the layout leaves out, or a link or file Kaya writes into every release that the disk
+	// does not hold before the cut-over. They do not fail the seed.
 	OnPurpose []Mismatch
 }
 

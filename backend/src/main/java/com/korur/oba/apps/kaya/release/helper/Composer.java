@@ -34,10 +34,15 @@ import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
 import com.korur.oba.apps.kaya.render.constant.RenderConstant;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
+import com.korur.oba.apps.kaya.render.helper.CodexFiles;
 import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.Frontmatter;
 import com.korur.oba.apps.kaya.render.helper.FrontmatterParser;
+import com.korur.oba.apps.kaya.render.helper.ProviderShortcuts;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
+import com.korur.oba.apps.kaya.settings.helper.SettingsDocument;
+import com.korur.oba.apps.kaya.settings.helper.SettingsHook;
 import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
 import com.korur.oba.apps.kaya.validation.constant.ValidationConstant;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
@@ -70,6 +75,14 @@ import com.korur.oba.apps.kaya.version.service.VersionQueryService;
  * guardrail's frontmatter gives the deny rules its manifest entry carries, and the settings decide
  * whether the hook dispatcher is registered.
  *
+ * Once every pack is composed, the composition gets the provider shortcuts of {@link ProviderShortcuts#derivable},
+ * the root AGENTS.md and .claude/rules, whenever it delivers their source under .agents/. No pack
+ * stores a link, and deriving it for the whole release gives one link even when several packs
+ * deliver rules. Then {@link CodexFiles} writes the hooks and the Bash rules of the composed
+ * .claude/settings.json and the guardrails' deny rules into .codex/hooks.json and
+ * .codex/rules/permissions.rules, so Codex enforces what Claude Code enforces; both files are owned by the
+ * settings file's pack.
+ *
  * Used by {@link com.korur.oba.apps.kaya.release.service.ReleaseService},
  * {@link com.korur.oba.apps.kaya.release.service.ReleaseQueryService} and
  * {@link com.korur.oba.apps.kaya.release.service.RepositoryPackService}.
@@ -83,6 +96,7 @@ public class Composer {
     private final PackQueryService packQueryService;
     private final VersionQueryService versionQueryService;
     private final SettingsParser settingsParser;
+    private final CodexFiles codexFiles;
 
     // One file a pack at the root gives, before the deepest pack of its path is chosen.
     private record Candidate(UUID packId, UUID versionId, RenderedFile file) {
@@ -223,6 +237,23 @@ public class Composer {
         Map<String, byte[]> narrowedContents = new LinkedHashMap<>();
         mountViolations.addAll(applyOverrides(repositoryId, mountList, byPath, contents, narrowedContents));
         contents.putAll(narrowedContents);
+        addProviderShortcuts(byPath, mountList);
+        ComposedFile settings = byPath.get(ValidationConstant.SETTINGS_PATH);
+        byte[] settingsContent = null;
+        // Only a settings file with content can be parsed; a missing one or a link leaves no bytes.
+        if (settings != null && settings.sha256() != null) {
+            settingsContent = contents.get(settings.sha256());
+        }
+        Optional<SettingsDocument> settingsDocument = Optional.empty();
+        // Without bytes there is nothing to parse, so the release has no settings document.
+        if (settingsContent != null) {
+            settingsDocument = settingsParser.parse(settingsContent);
+        }
+        // Codex files need the settings: without a readable settings file the release has no hooks or
+        // Bash rules to translate, and no pack to own the files.
+        if (settingsDocument.isPresent()) {
+            addCodexFiles(byPath, contents, settings, settingsDocument.get());
+        }
 
         List<ComposedFile> files = byPath.values().stream()
                 .map(file -> withAlwaysOn(file, contents))
@@ -234,13 +265,12 @@ public class Composer {
                         ReleaseConstant.PATH_IN_TWO_OWNERS_MESSAGE, repositoryId,
                         entry.getValue().stream().sorted().toList()))
                 .toList();
-        ComposedFile settings = byPath.get(ValidationConstant.SETTINGS_PATH);
-        byte[] settingsContent = settings == null || settings.sha256() == null ? null : contents.get(settings.sha256());
-        List<HookRegistration> settingsHooks = settingsContent == null ? null : settingsParser.parse(settingsContent)
-                .map(document -> document.hooks().stream()
-                        .map(hook -> new HookRegistration(hook.event(), hook.command()))
-                        .toList())
-                .orElse(null);
+        List<HookRegistration> settingsHooks = null;
+        // The dispatcher check reads the hooks only when a settings file was parsed; null tells it
+        // there is nothing to check.
+        if (settingsDocument.isPresent()) {
+            settingsHooks = hookRegistrations(settingsDocument.get());
+        }
         Set<String> delivered = files.stream().map(ComposedFile::sha256).collect(Collectors.toSet());
         contents.keySet().retainAll(delivered);
         return new Composition(repositoryId, files, conflicts, versions, settingsHooks, mountList,
@@ -296,14 +326,152 @@ public class Composer {
 
     /**
      * The path a mounted pack's file is delivered at: its AGENTS.md in the mount folder, where a
-     * session working there loads it, and every other file at its stored path. A link stored at
-     * AGENTS.md is a tool link and stays where it is, so the namespace check refuses it.
+     * session working there loads it, and every other file at its stored path. A symlink at
+     * AGENTS.md would be the root provider shortcut, which only the release derives and
+     * {@link DeliveryPaths#requireDeliverable} refuses to store, so it stays where it is.
      */
     private static String mountedPath(RenderedFile file, String rootPath) {
         if (file.mode() == FileMode.SYMLINK || !file.path().equals(RenderConstant.AGENTS_FILE)) {
             return file.path();
         }
         return DeliveryPaths.agentsFile(AgentsFilePlacement.MOUNT_ROOT, rootPath).orElse(file.path());
+    }
+
+    /**
+     * Adds the provider shortcuts of {@link ProviderShortcuts#derivable} to the composition, once for the whole
+     * release: no pack stores a link, so a provider that needs one to find a source under .agents/ gets it
+     * whenever the release delivers that source. Deriving here and not per pack version is what lets
+     * two sibling packs that both deliver rules give one .claude/rules link instead of a conflict, and
+     * a pack's own root AGENTS.md file keeps its place because {@link ProviderShortcuts#derivable} skips a
+     * taken path. Each link is owned by the pack and version of its source, so the release names the
+     * pack that made the link necessary; {@link #withAlwaysOn} later marks the root AGENTS.md link as
+     * always loaded, like the file it points at.
+     *
+     * @param byPath the composed files by path, after the mounted packs and their overrides; the
+     *               links are added to it
+     * @param mounts the packs mounted in a folder, whose sources own a link only when no pack at the
+     *               root delivers one
+     */
+    private static void addProviderShortcuts(Map<String, ComposedFile> byPath, List<MountCandidate> mounts) {
+        List<String> paths = new ArrayList<>(byPath.keySet());
+        paths.sort(Comparator.naturalOrder());
+        Set<UUID> mountedPackIds = new HashSet<>();
+        // Collect the mounted packs, so a source of a pack at the root can be preferred as owner.
+        for (MountCandidate mount : mounts) {
+            mountedPackIds.add(mount.packId());
+        }
+        // Add each link whose source the release delivers and whose path is free, so every provider finds
+        // its entry point without a pack maintaining the link by hand.
+        for (ProviderShortcutName link : ProviderShortcuts.derivable(byPath.keySet())) {
+            ComposedFile source = firstSource(link, paths, byPath, mountedPackIds);
+            // derivable only returns a link with a delivered source, so a missing one means the two
+            // checks disagree; fail loudly rather than deliver a link without an owner.
+            if (source == null) {
+                throw new IllegalStateException(link.name());
+            }
+            String linkPath = DeliveryPaths.providerShortcutPath(link);
+            byPath.put(linkPath, new ComposedFile(linkPath, FileMode.SYMLINK, null, null, DeliveryPaths.providerShortcutTarget(link),
+                    false, source.ownerId(), source.versionId(), null, null, null));
+        }
+    }
+
+    /**
+     * Adds the Codex files of {@link CodexFiles#render} to the composition, once for the whole release
+     * and after the provider shortcuts, as regular files: Codex skips a rules file that is a symlink. Each file is
+     * owned by the pack and version of the settings file, whose hooks and permissions it carries, and
+     * its bytes join the composed contents as a narrowed rule's do, so the release stores and signs them
+     * like any other file.
+     *
+     * @param byPath   the composed files by path; the Codex files are added to it
+     * @param contents the composed bytes by sha256; the Codex files' bytes are added to it
+     * @param settings the composed .claude/settings.json
+     * @param document its parsed content
+     */
+    private void addCodexFiles(Map<String, ComposedFile> byPath, Map<String, byte[]> contents, ComposedFile settings,
+                               SettingsDocument document) {
+        Map<String, byte[]> generated = codexFiles.render(document, guardrailDeny(byPath, contents));
+        // Add each generated file under its fixed path, so the CLI writes it where Codex looks.
+        for (Map.Entry<String, byte[]> file : generated.entrySet()) {
+            byte[] bytes = file.getValue();
+            String sha256 = sha256Of(bytes);
+            contents.put(sha256, bytes);
+            byPath.put(file.getKey(), new ComposedFile(file.getKey(), FileMode.FILE, sha256, bytes.length, null, false,
+                    settings.ownerId(), settings.versionId(), null, null, null));
+        }
+    }
+
+    /**
+     * The deny rules of every guardrail the composition delivers, read from the frontmatter as
+     * {@link #withDeny} reads them for the manifest, in path order so the rules file comes out the same
+     * from one release to the next.
+     */
+    private static List<CodexFiles.DenySource> guardrailDeny(Map<String, ComposedFile> byPath, Map<String, byte[]> contents) {
+        List<String> paths = new ArrayList<>(byPath.keySet());
+        paths.sort(Comparator.naturalOrder());
+        List<CodexFiles.DenySource> sources = new ArrayList<>();
+        // Visit every composed path in sorted order and keep the guardrails that name deny rules.
+        for (String path : paths) {
+            ComposedFile guarded = withDeny(byPath.get(path), contents);
+            // A file without deny rules (any file but a guardrail, or a guardrail that names none) gives
+            // Codex nothing to forbid, so skip it.
+            if (guarded.deny() == null) {
+                continue;
+            }
+            sources.add(new CodexFiles.DenySource(path, guarded.deny()));
+        }
+        return sources;
+    }
+
+    /**
+     * The hook registrations the composition rules check, one per hook command of the settings, in the
+     * settings' order.
+     */
+    private static List<HookRegistration> hookRegistrations(SettingsDocument document) {
+        List<HookRegistration> registrations = new ArrayList<>();
+        // Turn every registered hook into the event and command the dispatcher check reads.
+        for (SettingsHook hook : document.hooks()) {
+            registrations.add(new HookRegistration(hook.event(), hook.command()));
+        }
+        return registrations;
+    }
+
+    /**
+     * The composed file whose pack owns a derived link: the first source of the link in path order that
+     * a pack at the root delivers, and the first source of a mounted pack only when no pack at the root
+     * delivers one. For the root AGENTS.md link that is .agents/AGENTS.md itself; for .claude/rules it is
+     * the first rule under .agents/rules/, so the owner stays the same from one release to the next while
+     * the rules do not change. A pack at the root goes first because the link lies outside every mounted
+     * pack's namespace; a link owned by a mounted pack is accepted by
+     * {@link com.korur.oba.apps.kaya.validation.helper.CompositionRules} only because it is derived.
+     *
+     * @param link           the derived link
+     * @param paths          every composed path, sorted
+     * @param byPath         the composed files by path
+     * @param mountedPackIds the ids of the packs mounted in a folder
+     * @return the first source; null when the composition delivers none
+     */
+    private static ComposedFile firstSource(ProviderShortcutName link, List<String> paths, Map<String, ComposedFile> byPath,
+                                            Set<UUID> mountedPackIds) {
+        ComposedFile firstMounted = null;
+        // Walk the paths in sorted order, so the owner of the link does not depend on the order in
+        // which the packs were composed.
+        for (String path : paths) {
+            // A path that is no source of the link cannot own it, so look at the next one.
+            if (!ProviderShortcuts.isSource(link, path)) {
+                continue;
+            }
+            ComposedFile source = byPath.get(path);
+            // The first source a pack at the root delivers decides the owner, so stop here.
+            if (!mountedPackIds.contains(source.ownerId())) {
+                return source;
+            }
+            // Keep the first mounted source as the fallback for a release whose only sources come
+            // from mounted packs.
+            if (firstMounted == null) {
+                firstMounted = source;
+            }
+        }
+        return firstMounted;
     }
 
     private static ComposedFile composed(String path, RenderedFile file, UUID packId, UUID versionId) {

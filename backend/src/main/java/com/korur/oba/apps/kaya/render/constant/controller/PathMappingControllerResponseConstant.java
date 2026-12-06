@@ -18,6 +18,5 @@ public final class PathMappingControllerResponseConstant {
     private PathMappingControllerResponseConstant() {
     }
 
-    public static final String RESPONSE_PATH_MAPPINGS_RETRIEVED = "Path mappings retrieved successfully";
-    public static final String RESPONSE_TOOL_MAPPINGS_RETRIEVED = "Tool mappings retrieved successfully";
+    public static final String RESPONSE_PROVIDER_COMPARISON_RETRIEVED = "Provider comparison retrieved successfully";
 }

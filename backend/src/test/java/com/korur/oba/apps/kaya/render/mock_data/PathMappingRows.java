@@ -29,8 +29,20 @@ public final class PathMappingRows {
 
     /** The row of a path, or empty when no kind is delivered there. */
     public static Optional<PathMapping> rowOf(String path, FileMode mode, String mountRootPath) {
-        return DeliveryPaths.classify(path, mountRootPath, mode == FileMode.SYMLINK).map(delivery -> DeliveryPaths.mappingOf(
-                delivery.kind(), partOf(delivery, mode), delivery.placement(), delivery.toolLink()));
+        return DeliveryPaths.classify(path, mountRootPath, mode == FileMode.SYMLINK).map(delivery -> rowOf(delivery, mode));
+    }
+
+    // A generated provider file has one row per file name, found by its path, because mappingOf cannot tell the two apart.
+    private static PathMapping rowOf(DeliveryPath delivery, FileMode mode) {
+        if (delivery.kind() == FileKind.PROVIDER_GENERATED_FILE) {
+            for (PathMapping mapping : DeliveryPaths.mappings()) {
+                if (mapping.kind() == FileKind.PROVIDER_GENERATED_FILE && mapping.pathPattern().equals(delivery.path())) {
+                    return mapping;
+                }
+            }
+            throw new IllegalStateException(delivery.path());
+        }
+        return DeliveryPaths.mappingOf(delivery.kind(), partOf(delivery, mode), delivery.placement(), delivery.providerShortcut());
     }
 
     private static SkillPartKind partOf(DeliveryPath delivery, FileMode mode) {

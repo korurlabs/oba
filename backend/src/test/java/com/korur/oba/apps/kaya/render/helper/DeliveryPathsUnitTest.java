@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 // 4. Internal
 import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
 import com.korur.oba.apps.kaya.render.enums.FileKind;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -50,11 +50,11 @@ class DeliveryPathsUnitTest {
     }
 
     @Test
-    void classify_toolLinkAsSymlink_isTheToolLink() {
-        for (ToolLinkName name : ToolLinkName.values()) {
-            DeliveryPath delivery = DeliveryPaths.classify(DeliveryPaths.toolLinkPath(name), null, true).orElseThrow();
-            assertEquals(FileKind.TOOL_LINK, delivery.kind(), name.name());
-            assertEquals(name, delivery.toolLink());
+    void classify_providerShortcutAsSymlink_isTheProviderShortcut() {
+        for (ProviderShortcutName name : ProviderShortcutName.values()) {
+            DeliveryPath delivery = DeliveryPaths.classify(DeliveryPaths.providerShortcutPath(name), null, true).orElseThrow();
+            assertEquals(FileKind.PROVIDER_SHORTCUT, delivery.kind(), name.name());
+            assertEquals(name, delivery.providerShortcut());
             assertNull(delivery.entityKind(null), name.name());
         }
     }
@@ -65,24 +65,23 @@ class DeliveryPathsUnitTest {
 
         assertEquals(FileKind.AGENTS_FILE, delivery.kind());
         assertEquals(AgentsFilePlacement.ROOT, delivery.placement());
-        assertNull(delivery.toolLink());
+        assertNull(delivery.providerShortcut());
     }
 
     @Test
-    void classify_claudeLinksAsFiles_stayToolLinksAndNothingBelowThemIsDelivered() {
-        assertEquals(FileKind.TOOL_LINK, DeliveryPaths.classify(".claude/rules", null, false).orElseThrow().kind());
-        assertEquals(FileKind.TOOL_LINK, DeliveryPaths.classify(".claude/templates", null).orElseThrow().kind());
+    void classify_claudeLinksAsFiles_stayProviderShortcutsAndNothingBelowThemIsDelivered() {
+        assertEquals(FileKind.PROVIDER_SHORTCUT, DeliveryPaths.classify(".claude/rules", null, false).orElseThrow().kind());
+        assertTrue(DeliveryPaths.classify(".claude/templates", null, true).isEmpty());
         assertTrue(DeliveryPaths.classify(".claude/rules/x.md", null, false).isEmpty());
         assertTrue(DeliveryPaths.classify(".claude/templates/HANDOFF.md", null, true).isEmpty());
     }
 
     @Test
-    void toolLinkOf_fixedPaths_returnTheirNameAndTarget() {
-        assertEquals(ToolLinkName.ROOT_AGENTS_FILE, DeliveryPaths.toolLinkOf("AGENTS.md").orElseThrow());
-        assertEquals(ToolLinkName.CLAUDE_RULES, DeliveryPaths.toolLinkOf(".claude/rules").orElseThrow());
-        assertEquals(".agents/AGENTS.md", DeliveryPaths.toolLinkTarget(ToolLinkName.ROOT_AGENTS_FILE));
-        assertEquals("../.agents/rules", DeliveryPaths.toolLinkTarget(ToolLinkName.CLAUDE_RULES));
-        assertEquals("../.agents/templates", DeliveryPaths.toolLinkTarget(ToolLinkName.CLAUDE_TEMPLATES));
-        assertTrue(DeliveryPaths.toolLinkOf(".agents/AGENTS.md").isEmpty());
+    void providerShortcutOf_fixedPaths_returnTheirNameAndTarget() {
+        assertEquals(ProviderShortcutName.ROOT_AGENTS_FILE, DeliveryPaths.providerShortcutOf("AGENTS.md").orElseThrow());
+        assertEquals(ProviderShortcutName.CLAUDE_RULES, DeliveryPaths.providerShortcutOf(".claude/rules").orElseThrow());
+        assertEquals(".agents/AGENTS.md", DeliveryPaths.providerShortcutTarget(ProviderShortcutName.ROOT_AGENTS_FILE));
+        assertEquals("../.agents/rules", DeliveryPaths.providerShortcutTarget(ProviderShortcutName.CLAUDE_RULES));
+        assertTrue(DeliveryPaths.providerShortcutOf(".agents/AGENTS.md").isEmpty());
     }
 }

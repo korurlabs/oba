@@ -31,6 +31,7 @@ import com.korur.oba.apps.kaya.release.entity.RepositoryPack;
 import com.korur.oba.apps.kaya.release.repository.RepositoryPackRepository;
 import com.korur.oba.apps.kaya.render.dto.embedded.RenderedFile;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.helper.CodexFiles;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
@@ -82,7 +83,7 @@ class ComposerUnitTest {
     @BeforeEach
     void setUp() {
         composer = new Composer(repositoryPackRepository, repositoryQueryService, packQueryService,
-                versionQueryService, new SettingsParser(new ObjectMapper()));
+                versionQueryService, new SettingsParser(new ObjectMapper()), new CodexFiles(new ObjectMapper()));
         when(repositoryQueryService.getEntityById(ORGANIZATION, REPOSITORY))
                 .thenReturn(Repository.builder().id(REPOSITORY).organizationId(ORGANIZATION).name("village").build());
         when(packQueryService.getEntitiesByIds(eq(ORGANIZATION), anyCollection())).thenReturn(packs);
@@ -305,6 +306,105 @@ class ComposerUnitTest {
 
         assertNotNull(composition.settingsHooks());
         assertEquals(1, composition.settingsHooks().size());
+    }
+
+    @Test
+    void compose_onlyAMountedPackHasRules_derivesTheRulesLinkOwnedByItAndPassesValidation() {
+        // Arrange: the root pack delivers no rule, so the only source of .claude/rules is the mounted pack's
+        Pack root = pack("root", List.of(file(".agents/roles/a.md", "# A\n", null)));
+        Pack kagi = pack("kagi", List.of(file(".agents/rules/kagi/backend.md", KAGI_RULE, null)));
+
+        // Act
+        Composition composition = compose(List.of(PackMount.atRoot(root.getId()), new PackMount(kagi.getId(), KAGI)));
+
+        // Assert
+        ComposedFile link = composition.byPath().get(".claude/rules");
+        assertEquals(FileMode.SYMLINK, link.mode());
+        assertEquals("../.agents/rules", link.symlinkTarget());
+        assertEquals(kagi.getId(), link.ownerId());
+        assertEquals(kagi.getCurrentVersionId(), link.versionId());
+        assertFalse(rules(composition.mountViolations()).contains(ViolationRule.MOUNT_PATH_OUTSIDE_NAMESPACE));
+        assertTrue(composition.mountViolations().isEmpty());
+        assertTrue(new CompositionRules().validate(composition.toCandidate()).isEmpty());
+    }
+
+    @Test
+    void compose_rootRuleAndAMountedRuleThatSortsFirst_givesTheRulesLinkToTheRootPack() {
+        // Arrange: ".agents/rules/kagi/a.md" sorts before ".agents/rules/zeta.md"
+        Pack root = pack("root", List.of(file(".agents/rules/zeta.md", ALWAYS_ON_RULE, null)));
+        Pack kagi = pack("kagi", List.of(file(".agents/rules/kagi/a.md", KAGI_RULE, null)));
+
+        // Act
+        Composition composition = compose(List.of(new PackMount(kagi.getId(), KAGI), PackMount.atRoot(root.getId())));
+
+        // Assert
+        assertEquals(root.getId(), composition.byPath().get(".claude/rules").ownerId());
+        assertEquals(root.getCurrentVersionId(), composition.byPath().get(".claude/rules").versionId());
+        assertTrue(composition.mountViolations().isEmpty());
+        assertTrue(new CompositionRules().validate(composition.toCandidate()).isEmpty());
+    }
+
+    @Test
+    void compose_twoRootPacksWithRules_giveOneRulesLinkAndNoConflict() {
+        Pack first = pack("first", List.of(file(".agents/rules/a.md", ALWAYS_ON_RULE, null)));
+        Pack second = pack("second", List.of(file(".agents/rules/b.md", ALWAYS_ON_RULE, null)));
+
+        Composition composition = compose(atRoot(first, second));
+
+        assertEquals(first.getId(), composition.byPath().get(".claude/rules").ownerId());
+        assertTrue(composition.conflicts().isEmpty());
+    }
+
+    @Test
+    void compose_agentsDirectoryFile_derivesTheRootAgentsLinkAndARootAgentsFileKeepsItsPlace() {
+        Pack linked = pack("linked", List.of(file(".agents/AGENTS.md", "# Agents\n", null)));
+        Pack owned = pack("owned", List.of(file("AGENTS.md", "# Own\n", null), file(".agents/AGENTS.md", "# Agents\n", null)));
+
+        Composition derived = compose(atRoot(linked));
+        Composition kept = compose(atRoot(owned));
+
+        assertEquals(FileMode.SYMLINK, derived.byPath().get("AGENTS.md").mode());
+        assertEquals(".agents/AGENTS.md", derived.byPath().get("AGENTS.md").symlinkTarget());
+        assertEquals(linked.getId(), derived.byPath().get("AGENTS.md").ownerId());
+        assertEquals(FileMode.FILE, kept.byPath().get("AGENTS.md").mode());
+    }
+
+    @Test
+    void compose_noRulesAndNoAgentsDirectoryFile_derivesNoLink() {
+        Pack roles = pack("roles", List.of(file(".agents/roles/a.md", "# A\n", null)));
+
+        Composition composition = compose(atRoot(roles));
+
+        assertNull(composition.byPath().get(".claude/rules"));
+        assertNull(composition.byPath().get("AGENTS.md"));
+    }
+
+    @Test
+    void compose_settingsWithHooksAndABashRule_addsTheCodexFilesAsRegularFilesOwnedBySettings() {
+        Pack settings = pack("settings", List.of(file(".claude/settings.json",
+                "{\"permissions\":{\"allow\":[\"Bash(git status)\"]},\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\","
+                        + "\"hooks\":[{\"type\":\"command\",\"command\":\"x.sh\"}]}]}}", null)));
+
+        Composition composition = compose(atRoot(settings));
+
+        for (String path : List.of(".codex/hooks.json", ".codex/rules/permissions.rules")) {
+            ComposedFile codex = composition.byPath().get(path);
+            assertEquals(FileMode.FILE, codex.mode(), path);
+            assertEquals(settings.getId(), codex.ownerId(), path);
+            assertEquals(settings.getCurrentVersionId(), codex.versionId(), path);
+            assertEquals(codex.size(), composition.contents().get(codex.sha256()).length, path);
+        }
+        assertTrue(new CompositionRules().validate(composition.toCandidate()).isEmpty());
+    }
+
+    @Test
+    void compose_settingsWithNothingToTranslate_addsNoCodexFile() {
+        pack("settings", List.of(file(".claude/settings.json", "{\"model\":\"x\"}", null)));
+
+        Composition composition = compose(Map.of());
+
+        assertNull(composition.byPath().get(".codex/hooks.json"));
+        assertNull(composition.byPath().get(".codex/rules/permissions.rules"));
     }
 
     @Test

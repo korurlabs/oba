@@ -1,4 +1,4 @@
-import { PATH_MAPPING_VERSIONS_MAX } from "../hooks/use-path-mappings";
+import { PATH_MAPPING_VERSIONS_MAX } from "../hooks/use-provider-comparison";
 
 export type ScopeCountNotesProps = {
   scope: string | null;
@@ -13,9 +13,7 @@ export function ScopeCountNotes({ scope, versionCount, withScope }: ScopeCountNo
   return (
     <>
       {scope === null && (
-        <p className="text-muted-foreground text-sm">
-          Choose a repository or pack to {withScope}.
-        </p>
+        <p className="text-muted-foreground text-sm">Choose a repository or pack to {withScope}.</p>
       )}
       {versionCount > PATH_MAPPING_VERSIONS_MAX && (
         <p className="text-muted-foreground text-sm">

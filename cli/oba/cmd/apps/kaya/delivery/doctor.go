@@ -36,11 +36,13 @@ import (
 	"github.com/korurlabs/oba-cli/internal/shrine/auth"
 )
 
-// Statuses of a doctor check. Only a failed check makes doctor exit 1.
+// Statuses of a doctor check. Only a failed check makes doctor exit 1; a warning names something
+// the user decides, such as trusting a project in Codex.
 const (
 	checkOK      = "ok"
 	checkFailed  = "fail"
 	checkSkipped = "skipped"
+	checkWarning = "warn"
 )
 
 // Scopes of a doctor check, in the order doctor prints them.
@@ -170,7 +172,9 @@ func newDoctorCmd() *cobra.Command {
 			"launch; the machine token is found and accepted; the repository list is refreshed and not empty; and, " +
 			"signed in with oba login, Kaya signs releases with a key this oba trusts (skipped without a sign-in).\n\n" +
 			"Checkout checks, when run in a checkout Kaya delivers to: the remote that names it; the active release " +
-			"verifies and is Kaya's current one; every delivered path is in place; the exclude block covers them; git " +
+			"verifies and is Kaya's current one; every delivered path is in place; when the release placed Codex " +
+			"hooks or rules, Codex trusts the project and its hooks are approved in the Codex user config " +
+			"($CODEX_HOME/config.toml, default ~/.codex/config.toml), which only warns; the exclude block covers every delivered path; git " +
 			"tracks none of them; git runs Kaya's hooks there; and Claude Code loads instruction files from its folder. " +
 			"In a checkout not cut over yet, which still syncs its agent config from .agents/.managed.json, doctor lists " +
 			"every tracked path the cutover pull request deletes and prints the git rm line; that list does not fail " +
@@ -613,6 +617,7 @@ func (d *doctor) checkDelivered() {
 		d.report.add(scopeCheckout, "release", checkOK, fmt.Sprintf("release %d is active and verifies with the keys compiled into oba", active.Manifest.Number))
 		d.checkCurrent()
 		d.checkPlaced(deliverer)
+		d.checkCodexTrust()
 		d.checkExcludes()
 	}
 	var manifest delivery.Manifest
@@ -1296,7 +1301,8 @@ func (d *doctor) checkProbeAgentsMD(ctx context.Context, claude string) {
 	const session = "a claude -p session with every settings source, as a normal session has"
 	want := filepath.Join(d.checkout.Root, "AGENTS.md")
 	if !exists(want) {
-		d.report.add(scopeProbe, name, checkFailed, "the checkout has no root AGENTS.md for Claude Code to load")
+		d.report.add(scopeProbe, name, checkFailed, "the checkout has no root AGENTS.md for Claude Code and Codex to load; "+
+			"Kaya adds it when the release delivers .agents/AGENTS.md")
 		return
 	}
 	log, err := runAgentsMDSession(ctx, claude, d.checkout.Root, d.opts.ManagedDir)
@@ -1432,7 +1438,7 @@ func (r doctorReport) print(w io.Writer) {
 	if r.Checkout != nil {
 		titles[scopeCheckout] = "Checkout " + r.Checkout.Root
 	}
-	labels := map[string]string{checkOK: "ok", checkFailed: "FAIL", checkSkipped: "skip"}
+	labels := map[string]string{checkOK: "ok", checkFailed: "FAIL", checkSkipped: "skip", checkWarning: "WARN"}
 	failed := 0
 	for _, scope := range []string{scopeMachine, scopeCheckout, scopeProbe} {
 		printed := false

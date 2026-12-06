@@ -50,6 +50,7 @@ import com.korur.oba.apps.kaya.render.dto.embedded.FileRefusal;
 import com.korur.oba.apps.kaya.render.dto.embedded.SourceFile;
 import com.korur.oba.apps.kaya.render.enums.EntityKind;
 import com.korur.oba.apps.kaya.render.enums.FileMode;
+import com.korur.oba.apps.kaya.render.helper.DeliveryPaths;
 import com.korur.oba.apps.kaya.render.helper.FileCandidates;
 import com.korur.oba.apps.kaya.render.service.RenderQueryService;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
@@ -343,16 +344,25 @@ public class SeedServiceImpl implements SeedService {
      * on its own (path, mode, target, content) run once per file; a file that breaks only size
      * limits is imported and its violations are kept as warnings. What render cannot store (a path
      * no kind takes, a file that does not parse, a skill directory without SKILL.md) is left out
-     * next, with its reason. The link rules depend on the other files, and leaving a file out can
-     * break another one (a file below a link that pointed into it), so only they repeat on the
-     * remaining files until those keep them; each round removes at least one file. A violation that
-     * names no file of the set cannot be resolved by leaving a file out and refuses the run's
-     * composition.
+     * next, with its reason; a file Kaya generates in every release (a path of
+     * {@link DeliveryPaths#providerGeneratedFileOf}) skips the file rules and is refused there as generated. The
+     * link rules depend on the other files, and leaving a file out can break another one (a file below
+     * a link that pointed into it), so only they repeat on the remaining files until those keep them;
+     * each round removes at least one file. A violation that names no file of the set cannot be
+     * resolved by leaving a file out and refuses the run's composition.
      */
     private void screenFiles(UUID organizationId, SetWork work, Map<String, byte[]> contents) {
         List<SeedFile> accepted = new ArrayList<>();
+        List<SourceFile> generated = new ArrayList<>();
+        // Apply the rules of a file on its own to every file of the set before render sees any.
         for (SeedFileRequest file : work.request.files()) {
             SeedFile seedFile = SeedFile.of(file, file.sha256() == null ? null : contents.get(file.sha256()));
+            // A file Kaya generates in every release goes straight to render's screen, which refuses it
+            // as generated; the file rules would refuse its path first as not allowed and hide why.
+            if (DeliveryPaths.providerGeneratedFileOf(file.path()).isPresent()) {
+                generated.add(seedFile.toSource());
+                continue;
+            }
             List<Violation> violations = new ArrayList<>(validationQueryService.validateFile(seedFile.candidate()));
             if (violations.stream().allMatch(violation -> violation.rule().isSizeLimit())) {
                 accepted.add(seedFile);
@@ -363,7 +373,12 @@ public class SeedServiceImpl implements SeedService {
                 work.refused.put(file.path(), Refusal.of(violations));
             }
         }
-        for (FileRefusal refusal : renderQueryService.screen(accepted.stream().map(SeedFile::toSource).toList())) {
+        List<SourceFile> screened = new ArrayList<>(generated);
+        // Hand every file the file rules accepted to render's screen as well, after the generated ones.
+        for (SeedFile file : accepted) {
+            screened.add(file.toSource());
+        }
+        for (FileRefusal refusal : renderQueryService.screen(screened)) {
             work.refused.put(refusal.path(), Refusal.of(refusal));
         }
         accepted.removeIf(file -> work.refused.containsKey(file.path()));

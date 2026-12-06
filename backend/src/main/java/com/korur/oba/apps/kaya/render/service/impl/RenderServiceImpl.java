@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 // 3. Java SDK
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -28,7 +27,6 @@ import com.korur.oba.dojo.logging.enums.LogLayer;
 import com.korur.oba.dojo.logging.enums.LogPrefix;
 import com.korur.oba.dojo.logging.service.LoggingService;
 import com.korur.oba.apps.kaya.agentsfile.dto.embedded.AgentsFileIndex;
-import com.korur.oba.apps.kaya.agentsfile.enums.AgentsFilePlacement;
 import com.korur.oba.apps.kaya.agentsfile.service.AgentsFileService;
 import com.korur.oba.apps.kaya.blob.service.BlobService;
 import com.korur.oba.apps.kaya.convention.dto.embedded.ConventionIndex;
@@ -81,8 +79,6 @@ import com.korur.oba.apps.kaya.subagent.service.SubagentQueryService;
 import com.korur.oba.apps.kaya.subagent.service.SubagentService;
 import com.korur.oba.apps.kaya.template.dto.embedded.TemplateIndex;
 import com.korur.oba.apps.kaya.template.service.TemplateService;
-import com.korur.oba.apps.kaya.toollink.enums.ToolLinkName;
-import com.korur.oba.apps.kaya.toollink.service.ToolLinkService;
 import com.korur.oba.apps.kaya.toolparameter.dto.embedded.ToolParameterIndex;
 import com.korur.oba.apps.kaya.toolparameter.entity.ToolParameter;
 import com.korur.oba.apps.kaya.toolparameter.service.ToolParameterQueryService;
@@ -124,7 +120,6 @@ public class RenderServiceImpl implements RenderService {
     private final SubagentService subagentService;
     private final SubagentQueryService subagentQueryService;
     private final SettingsService settingsService;
-    private final ToolLinkService toolLinkService;
     private final ScriptService scriptService;
     private final ScriptQueryService scriptQueryService;
     private final ReferenceService referenceService;
@@ -178,7 +173,6 @@ public class RenderServiceImpl implements RenderService {
         private final List<Pending<SubagentIndex>> subagents = new ArrayList<>();
         private final List<SkillFolder> skills = new ArrayList<>();
         private byte[] settings;
-        private final Set<ToolLinkName> toolLinks = EnumSet.noneOf(ToolLinkName.class);
     }
 
     @Override
@@ -236,7 +230,9 @@ public class RenderServiceImpl implements RenderService {
                 case SETTINGS -> tree.settings = requireSettings(file);
                 case SKILL -> skillFiles.computeIfAbsent(delivery.skillName(), name -> new ArrayList<>()).add(file);
                 case SKILL_LINK -> skillLinks.add(delivery.skillName());
-                case TOOL_LINK -> tree.toolLinks.add(delivery.toolLink());
+                // A provider shortcut never gets here: requireDeliverable above refuses it, because Kaya derives
+                // the link in every release that delivers its source and no pack stores it.
+                case PROVIDER_SHORTCUT -> throw new IllegalArgumentException(delivery.kind().name());
             }
         }
         skillFiles.forEach((name, folder) -> tree.skills.add(SkillFolderParser.parse(name, folder)));
@@ -324,7 +320,6 @@ public class RenderServiceImpl implements RenderService {
         subagentService.replaceVersion(organizationId, versionId, stored(organizationId, tree.subagents));
         settingsService.replaceVersion(organizationId, versionId,
                 tree.settings == null ? null : new SettingsIndex(store(organizationId, tree.settings)));
-        toolLinkService.replaceVersion(organizationId, versionId, tree.toolLinks);
     }
 
     @Override
@@ -361,11 +356,6 @@ public class RenderServiceImpl implements RenderService {
                     agentsFileService.deleteFile(organizationId, versionId, delivery.placement());
                 } else {
                     agentsFileService.saveFile(organizationId, versionId, stored(organizationId, file, IndexExtractor.agentsFile(delivery)));
-                }
-                // The root AGENTS.md is a file or the link, never both; a removal has no mode, so it
-                // removes whichever the version holds.
-                if (delivery.placement() == AgentsFilePlacement.ROOT) {
-                    toolLinkService.deleteLink(organizationId, versionId, ToolLinkName.ROOT_AGENTS_FILE);
                 }
             }
             case RULE -> {
@@ -437,16 +427,9 @@ public class RenderServiceImpl implements RenderService {
                     file.isRemoval() ? null : new SettingsIndex(store(organizationId, requireSettings(file))));
             case SKILL_LINK -> requireSkillForLink(file, delivery, current);
             case SKILL -> replaceSkill(organizationId, versionId, delivery, file, current);
-            case TOOL_LINK -> {
-                if (file.isRemoval()) {
-                    toolLinkService.deleteLink(organizationId, versionId, delivery.toolLink());
-                } else {
-                    toolLinkService.saveLink(organizationId, versionId, delivery.toolLink());
-                    if (delivery.toolLink() == ToolLinkName.ROOT_AGENTS_FILE) {
-                        agentsFileService.deleteFile(organizationId, versionId, AgentsFilePlacement.ROOT);
-                    }
-                }
-            }
+            // A provider shortcut never gets here: requireDeliverable above refuses its save and its removal,
+            // because Kaya derives the link in every release that delivers its source.
+            case PROVIDER_SHORTCUT -> throw new IllegalArgumentException(delivery.kind().name());
         }
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, RenderServiceLogConstant.FILE_PARSED, delivery.kind(), file.path(),
                 versionId, organizationId);

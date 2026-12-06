@@ -259,6 +259,30 @@ func TestBuildLayout_refusesContentItCannotSend(t *testing.T) {
 	}
 }
 
+func TestBuildLayout_refusesContentAtAPathKayaWrites(t *testing.T) {
+	agents, repo := layoutClone(t), appOne(t)
+	tree := seedTree(t, mainLayout, map[string]string{
+		"base/.codex/hooks.json":              "{}\n",
+		"base/.codex/rules/permissions.rules": "x\n",
+	})
+	if err := os.Symlink(".agents/AGENTS.md", filepath.Join(filepath.Dir(tree), ContentDir, "base", "AGENTS.md")); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Build(Options{AgentsDir: agents, RepoDirs: []string{repo}, SourceRef: "ref", Layout: tree})
+	if err == nil {
+		t.Fatal("content at a path Kaya writes must fail")
+	}
+	for _, want := range []string{
+		"content/base/.codex/hooks.json: " + ReasonGeneratedFile,
+		"content/base/.codex/rules/permissions.rules: " + ReasonGeneratedFile,
+		"content/base/AGENTS.md: " + ReasonDerivedLink,
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
+	}
+}
+
 func TestBuildLayout_leftOutPathsAreReportedAndChangedOnPurpose(t *testing.T) {
 	agents, repo := layoutClone(t), appOne(t)
 	plan, err := Build(Options{AgentsDir: agents, RepoDirs: []string{repo}, SourceRef: "ref", Layout: mainTree(t)})

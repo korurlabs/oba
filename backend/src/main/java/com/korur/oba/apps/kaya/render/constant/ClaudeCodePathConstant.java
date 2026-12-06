@@ -1,0 +1,49 @@
+package com.korur.oba.apps.kaya.render.constant;
+
+// 1. Framework-level
+
+// 2. Third-party
+
+// 3. Java SDK
+import java.util.Set;
+
+// 4. Internal
+import com.korur.oba.apps.kaya.render.enums.ProviderShortcutName;
+
+/**
+ * What Claude Code reads in a repository: the links it needs into .agents/, and the paths and notes of
+ * its cells on the path mapping page, which {@link com.korur.oba.apps.kaya.render.helper.ProviderComparisons}
+ * builds.
+ *
+ * Verified against Claude Code 2.1.337 and its documentation: code.claude.com/docs/en/memory.md
+ * (AGENTS.md, read since 2.1.277 unless CLAUDE.md, .claude/CLAUDE.md or CLAUDE.local.md exists; the
+ * .claude/rules directory, symlinks followed), skills.md (.claude/skills/name), sub-agents.md and
+ * claude-directory.md. Claude Code does not read .agents/AGENTS.md, so it needs the root AGENTS.md
+ * link.
+ *
+ * Kept final with a private constructor to prevent instantiation or extension.
+ */
+public final class ClaudeCodePathConstant {
+
+    private ClaudeCodePathConstant() {
+    }
+
+    // --- Links: path and target relative to the link's directory ---
+    public static final String CLAUDE_RULES_LINK = ".claude/rules";
+    public static final String CLAUDE_RULES_TARGET = "../.agents/rules";
+    // The links a release needs so that Claude Code loads the shared instructions and rules.
+    public static final Set<ProviderShortcutName> LINKS = Set.of(ProviderShortcutName.ROOT_AGENTS_FILE, ProviderShortcutName.CLAUDE_RULES);
+
+    // --- Notes: what else decides how Claude Code reads a source ---
+    public static final String PROVIDER_NOTE_CLAUDE_RULES = "a rule with paths in its frontmatter loads when Claude Code reads a "
+            + "matching file";
+    public static final String PROVIDER_NOTE_SUBAGENT = "when Claude Code delegates a task to the subagent";
+    public static final String PROVIDER_NOTE_HOOK = "runs when .claude/settings.json registers it";
+
+    // --- Provider comparison: where Claude Code finds each source, and why it skips one ---
+    public static final String COMPARE_PATH_SKILL = RenderConstant.CLAUDE_SKILLS_FOLDER + RenderConstant.PATTERN_NAME;
+    public static final String COMPARE_PATH_SKILL_FILE = COMPARE_PATH_SKILL + RenderConstant.PATH_SEPARATOR
+            + RenderConstant.SKILL_FILE;
+    public static final String COMPARE_NOTE_GUARDRAIL = "the oba CLI merges the deny rules into permissions.deny";
+    public static final String COMPARE_NOTE_SKILL_OPENAI = "Claude Code does not read it";
+}
