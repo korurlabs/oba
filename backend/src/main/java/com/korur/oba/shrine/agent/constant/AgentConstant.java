@@ -60,6 +60,7 @@ public final class AgentConstant {
     public static final String ACTION_KAYA_LESSON_CREATE = "KAYA_LESSON_CREATE";
     public static final String ACTION_KAYA_LESSON_UPDATE = "KAYA_LESSON_UPDATE";
     public static final String ACTION_KAYA_LESSON_DELETE = "KAYA_LESSON_DELETE";
+    public static final String ACTION_KAYA_LESSON_DECIDE = "KAYA_LESSON_DECIDE";
     public static final String ACTION_KAYA_PLAN_FEEDBACK = "KAYA_PLAN_FEEDBACK";
     public static final String ACTION_KAYA_SESSION_DELETE = "KAYA_SESSION_DELETE";
     public static final String ACTION_KAYA_TOKEN_REVOKE = "KAYA_TOKEN_REVOKE";

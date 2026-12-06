@@ -4,6 +4,7 @@ package com.korur.oba.apps.kaya.lesson.service.impl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -17,18 +18,25 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 // 3. Java SDK
+import java.time.Clock;
 import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kaya.delivery.DeliveryProposalProperties;
 import com.korur.oba.apps.kaya.identity.helper.UserAccessHelper;
+import com.korur.oba.apps.kaya.identity.service.OrganizationAccessQueryService;
+import com.korur.oba.apps.kaya.lesson.dto.request.LessonDecisionRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonRequest;
 import com.korur.oba.apps.kaya.lesson.entity.Lesson;
+import com.korur.oba.apps.kaya.lesson.enums.LessonDecision;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.lesson.helper.LessonDeliveryRateLimiter;
-import com.korur.oba.apps.kaya.lesson.mapper.LessonMapper;
+import com.korur.oba.apps.kaya.lesson.mapper.LessonMapperImpl;
+import com.korur.oba.apps.kaya.lesson.repository.LessonEvidenceRepository;
 import com.korur.oba.apps.kaya.lesson.repository.LessonRepository;
 import com.korur.oba.apps.kaya.lesson.service.LessonQueryService;
+import com.korur.oba.apps.kaya.lesson.validator.LessonValidator;
 import com.korur.oba.apps.kaya.machine.dto.MachinePrincipal;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
 import com.korur.oba.dojo.exception.internal.auth.ForbiddenException;
@@ -37,11 +45,14 @@ import com.korur.oba.shrine.agent.validator.AgentValidator;
 import com.korur.oba.shrine.identity.entity.User;
 import com.korur.oba.shrine.identity.enums.UserKind;
 import com.korur.oba.shrine.identity.service.UserQueryService;
+import com.korur.oba.shrine.organization.entity.OrganizationMember;
+import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
 
 /**
- * Runs the lesson changes through the real {@link AgentValidator}: lessons reach every later session
- * with no approval step, so an agent never writes, rewrites or removes one, whether it calls the web
- * API or its machine token.
+ * Runs the lesson changes through the real {@link AgentValidator}. An agent adds lessons only through
+ * its machine token, where every lesson waits as PROPOSED for a person; it never writes one in the
+ * web app, rewrites or removes one, or decides on one, since a decision lets a lesson reach every
+ * later session.
  */
 @ExtendWith(MockitoExtension.class)
 class LessonServiceImplUnitAgentTest {
@@ -49,13 +60,17 @@ class LessonServiceImplUnitAgentTest {
     @Mock
     private LessonRepository lessonRepository;
     @Mock
+    private LessonEvidenceRepository lessonEvidenceRepository;
+    @Mock
     private LessonQueryService lessonQueryService;
+    @Mock
+    private OrganizationAccessQueryService organizationAccessQueryService;
     @Mock
     private UserAccessHelper userAccessHelper;
     @Mock
     private UserQueryService userQueryService;
     @Mock
-    private LessonMapper lessonMapper;
+    private LessonValidator lessonValidator;
 
     private LessonServiceImpl lessonService;
 
@@ -64,9 +79,11 @@ class LessonServiceImplUnitAgentTest {
     @BeforeEach
     void setUp() {
         LoggingService loggingService = new LoggingService();
-        lessonService = new LessonServiceImpl(lessonRepository, lessonQueryService, mock(RepositoryQueryService.class),
-                userAccessHelper, new AgentValidator(userQueryService, loggingService), lessonMapper,
-                mock(DeliveryProposalProperties.class), mock(LessonDeliveryRateLimiter.class), loggingService);
+        lessonService = new LessonServiceImpl(lessonRepository, lessonEvidenceRepository, lessonQueryService,
+                mock(RepositoryQueryService.class), organizationAccessQueryService, userAccessHelper,
+                new AgentValidator(userQueryService, loggingService), lessonValidator, new LessonMapperImpl(),
+                new DeliveryProposalProperties("https://app.example.com"), mock(LessonDeliveryRateLimiter.class),
+                loggingService, Clock.systemUTC());
     }
 
     @Test
@@ -74,59 +91,37 @@ class LessonServiceImplUnitAgentTest {
         User agent = user(UserKind.AGENT);
 
         ForbiddenException exception = assertThrows(ForbiddenException.class, () -> lessonService.create(
-                agent, organizationId, new LessonRequest("Title", "Body", null), null));
+                agent, organizationId, new LessonRequest("Title", "Body", null)));
 
         assertEquals("AGT_SEC_002", exception.getErrorCode());
         assertEquals("KAYA_LESSON_CREATE", exception.getErrorValues().get("action"));
-        verifyNoInteractions(lessonRepository, lessonMapper);
+        verifyNoInteractions(lessonRepository);
     }
 
     @Test
-    void create_agentThroughItsMachineTokenForTheWholeOrganization_throwsForbiddenAndSavesNothing() {
+    void create_agentThroughItsMachineToken_savesTheLessonAsProposed() {
+        // Arrange
         User agent = user(UserKind.AGENT);
         MachinePrincipal principal = new MachinePrincipal(organizationId, agent.getId(), UUID.randomUUID(),
                 UUID.randomUUID(), "cloud");
         LessonDeliveryRequest request = new LessonDeliveryRequest("git@github.com:example/repo.git", "Title", "Body",
-                true, null);
+                true, null, null, null, null);
         when(lessonQueryService.getActingUser(principal)).thenReturn(agent);
+        when(lessonRepository.save(any(Lesson.class))).thenAnswer(invocation -> {
+            Lesson lesson = invocation.getArgument(0);
+            lesson.setId(UUID.randomUUID());
+            return lesson;
+        });
 
-        ForbiddenException exception = assertThrows(ForbiddenException.class,
-                () -> lessonService.create(principal, request));
+        // Act
+        lessonService.create(principal, request);
 
-        assertEquals("AGT_SEC_002", exception.getErrorCode());
-        verifyNoInteractions(lessonRepository, lessonMapper);
-    }
-
-    @Test
-    void create_agentThroughItsMachineTokenForAnUnknownCheckout_throwsForbiddenBeforeTheCheckoutLookup() {
-        User agent = user(UserKind.AGENT);
-        MachinePrincipal principal = new MachinePrincipal(organizationId, agent.getId(), UUID.randomUUID(),
-                UUID.randomUUID(), "cloud");
-        LessonDeliveryRequest request = new LessonDeliveryRequest("git@github.com:example/unknown.git", "Title",
-                "Body", false, null);
-        when(lessonQueryService.getActingUser(principal)).thenReturn(agent);
-
-        ForbiddenException exception = assertThrows(ForbiddenException.class,
-                () -> lessonService.create(principal, request));
-
-        assertEquals("AGT_SEC_002", exception.getErrorCode());
-        assertEquals("KAYA_LESSON_CREATE", exception.getErrorValues().get("action"));
-        verify(lessonQueryService, never()).findCheckoutRepository(any(), any());
-        verifyNoInteractions(lessonRepository, lessonMapper);
-    }
-
-    @Test
-    void create_personCaller_savesTheLesson() {
-        User person = user(UserKind.HUMAN);
-        LessonRequest request = new LessonRequest("Title", "Body", null);
-        Lesson lesson = lessonOf(person);
-        when(lessonMapper.toEntity(request, organizationId, person.getId(), null)).thenReturn(lesson);
-        when(lessonRepository.save(lesson)).thenReturn(lesson);
-
-        lessonService.create(person, organizationId, request, null);
-
-        verify(lessonRepository).save(lesson);
-        verify(lessonQueryService).toDetailResponse(person, organizationId, lesson);
+        // Assert: the agent's lesson waits for a person, whatever role its token's user has.
+        ArgumentCaptor<Lesson> saved = ArgumentCaptor.forClass(Lesson.class);
+        verify(lessonRepository).save(saved.capture());
+        assertEquals(LessonStatus.PROPOSED, saved.getValue().getStatus());
+        assertEquals(agent.getId(), saved.getValue().getUserId());
+        verifyNoInteractions(organizationAccessQueryService, lessonEvidenceRepository);
     }
 
     @Test
@@ -145,12 +140,26 @@ class LessonServiceImplUnitAgentTest {
         User person = user(UserKind.HUMAN);
         Lesson lesson = lessonOf(person);
         when(lessonQueryService.getEntity(organizationId, lesson.getId())).thenReturn(lesson);
+        when(organizationAccessQueryService.verifyTenantAccess(person, organizationId))
+                .thenReturn(OrganizationMember.builder().role(OrganizationMemberRole.MEMBER).build());
         when(lessonRepository.saveAndFlush(lesson)).thenReturn(lesson);
 
         lessonService.update(person, organizationId, lesson.getId(), new LessonRequest("Title", "Body", null));
 
         verify(userAccessHelper).requireAdminOrSelf(person, organizationId, person.getId());
         verify(lessonRepository).saveAndFlush(lesson);
+    }
+
+    @Test
+    void decide_agentCaller_throwsForbiddenAndDecidesNothing() {
+        User agent = user(UserKind.AGENT);
+
+        ForbiddenException exception = assertThrows(ForbiddenException.class, () -> lessonService.decide(
+                agent, organizationId, UUID.randomUUID(), new LessonDecisionRequest(LessonDecision.APPROVE, null)));
+
+        assertEquals("AGT_SEC_002", exception.getErrorCode());
+        assertEquals("KAYA_LESSON_DECIDE", exception.getErrorValues().get("action"));
+        verifyNoInteractions(lessonQueryService, lessonRepository, userAccessHelper, lessonValidator);
     }
 
     @Test
@@ -190,7 +199,8 @@ class LessonServiceImplUnitAgentTest {
     }
 
     private Lesson lessonOf(User owner) {
-        Lesson lesson = Lesson.builder().organizationId(organizationId).userId(owner.getId()).build();
+        Lesson lesson = Lesson.builder().organizationId(organizationId).userId(owner.getId())
+                .status(LessonStatus.APPROVED).build();
         lesson.setId(UUID.randomUUID());
         return lesson;
     }

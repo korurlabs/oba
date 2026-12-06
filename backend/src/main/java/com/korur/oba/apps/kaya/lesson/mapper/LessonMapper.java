@@ -16,21 +16,27 @@ import java.util.UUID;
 import com.korur.oba.apps.kaya.lesson.dto.derived.LessonDelivery;
 import com.korur.oba.apps.kaya.lesson.dto.projection.LessonDeliveryProjection;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonDeliveryRequest;
+import com.korur.oba.apps.kaya.lesson.dto.request.LessonEvidenceRequest;
 import com.korur.oba.apps.kaya.lesson.dto.request.LessonRequest;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryCreatedResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDeliveryResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonDetailResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.LessonEvidenceCreatedResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonFiltersResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.LessonListResponse;
+import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonEvidenceResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonReferenceResponse;
 import com.korur.oba.apps.kaya.lesson.dto.response.embedded.LessonSessionResponse;
 import com.korur.oba.apps.kaya.lesson.entity.Lesson;
+import com.korur.oba.apps.kaya.lesson.entity.LessonEvidence;
+import com.korur.oba.apps.kaya.lesson.enums.LessonEvidenceKind;
+import com.korur.oba.apps.kaya.lesson.enums.LessonStatus;
 import com.korur.oba.apps.kaya.session.entity.Session;
 
 /**
  * Maps lessons to responses and requests to lessons. A lesson keeps plain ids of other domains, so
- * the names of its repository and author and its session are resolved by the caller, for a whole
- * page at once, and passed in.
+ * the names of its repository, author and reviewer, its session, its recurrence count and what the
+ * signed-in user may do with it are resolved by the caller, for a whole page at once, and passed in.
  */
 @Mapper(componentModel = "spring")
 public interface LessonMapper {
@@ -45,8 +51,15 @@ public interface LessonMapper {
     @Mapping(target = "user", source = "user")
     @Mapping(target = "session", source = "session")
     @Mapping(target = "canEdit", source = "canEdit")
+    @Mapping(target = "status", source = "lesson.status")
+    @Mapping(target = "decidedBy", source = "decidedBy")
+    @Mapping(target = "decidedAt", source = "lesson.decidedAt")
+    @Mapping(target = "decisionReason", source = "lesson.decisionReason")
+    @Mapping(target = "recurrences", source = "recurrences")
+    @Mapping(target = "canDecide", source = "canDecide")
     LessonListResponse toListResponse(Lesson lesson, LessonReferenceResponse repository, LessonReferenceResponse user,
-            LessonSessionResponse session, boolean canEdit);
+            LessonSessionResponse session, boolean canEdit, LessonReferenceResponse decidedBy, long recurrences,
+            boolean canDecide);
 
     @Mapping(target = "id", source = "lesson.id")
     @Mapping(target = "title", source = "lesson.title")
@@ -54,8 +67,22 @@ public interface LessonMapper {
     @Mapping(target = "user", source = "user")
     @Mapping(target = "session", source = "session")
     @Mapping(target = "canEdit", source = "canEdit")
+    @Mapping(target = "status", source = "lesson.status")
+    @Mapping(target = "decidedBy", source = "decidedBy")
+    @Mapping(target = "decidedAt", source = "lesson.decidedAt")
+    @Mapping(target = "decisionReason", source = "lesson.decisionReason")
+    @Mapping(target = "recurrences", source = "recurrences")
+    @Mapping(target = "canDecide", source = "canDecide")
+    @Mapping(target = "evidence", source = "evidence")
     LessonDetailResponse toDetailResponse(Lesson lesson, LessonReferenceResponse repository, LessonReferenceResponse user,
-            LessonSessionResponse session, boolean canEdit);
+            LessonSessionResponse session, boolean canEdit, LessonReferenceResponse decidedBy, long recurrences,
+            boolean canDecide, List<LessonEvidenceResponse> evidence);
+
+    @Mapping(target = "id", source = "evidence.id")
+    @Mapping(target = "createdAt", source = "evidence.createdAt")
+    @Mapping(target = "claudeSessionId", source = "evidence.claudeSessionId")
+    @Mapping(target = "user", source = "user")
+    LessonEvidenceResponse toEvidenceResponse(LessonEvidence evidence, LessonReferenceResponse user);
 
     LessonFiltersResponse toFiltersResponse(List<LessonReferenceResponse> repositories, List<LessonReferenceResponse> users);
 
@@ -68,6 +95,8 @@ public interface LessonMapper {
     LessonDelivery toDelivery(Page<LessonDeliveryResponse> lessons, String etag);
 
     LessonDeliveryCreatedResponse toDeliveryCreatedResponse(UUID id, String url);
+
+    LessonEvidenceCreatedResponse toEvidenceCreatedResponse(UUID id);
 
     @Mapping(target = "title", source = "request.title")
     @Mapping(target = "body", source = "request.body")
@@ -83,14 +112,51 @@ public interface LessonMapper {
     @Mapping(target = "organizationId", source = "organizationId")
     @Mapping(target = "userId", source = "userId")
     @Mapping(target = "claudeSessionId", source = "claudeSessionId")
-    Lesson toEntity(LessonRequest request, UUID organizationId, UUID userId, String claudeSessionId);
+    @Mapping(target = "status", source = "status")
+    @Mapping(target = "decidedByUserId", ignore = true)
+    @Mapping(target = "decidedAt", ignore = true)
+    @Mapping(target = "decisionReason", ignore = true)
+    Lesson toEntity(LessonRequest request, UUID organizationId, UUID userId, String claudeSessionId, LessonStatus status);
 
-    /** A full update: a null repository moves the lesson to the whole organization. */
+    /**
+     * A full update: a null repository moves the lesson to the whole organization. The status and the
+     * decision are left to the service, which decides them by the role of the editor.
+     */
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "organizationId", ignore = true)
     @Mapping(target = "userId", ignore = true)
     @Mapping(target = "claudeSessionId", ignore = true)
+    @Mapping(target = "status", ignore = true)
+    @Mapping(target = "decidedByUserId", ignore = true)
+    @Mapping(target = "decidedAt", ignore = true)
+    @Mapping(target = "decisionReason", ignore = true)
     void updateEntity(@MappingTarget Lesson lesson, LessonRequest request);
+
+    /** The event that led to a lesson a machine adds, recorded with the lesson. */
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "lessonId", source = "lessonId")
+    @Mapping(target = "userId", source = "userId")
+    @Mapping(target = "kind", source = "kind")
+    @Mapping(target = "source", source = "request.source")
+    @Mapping(target = "url", source = "request.url")
+    @Mapping(target = "excerpt", source = "request.excerpt")
+    @Mapping(target = "claudeSessionId", source = "request.claudeSessionId")
+    LessonEvidence toEvidence(LessonDeliveryRequest request, UUID lessonId, UUID userId, LessonEvidenceKind kind);
+
+    /** A later event an approved lesson would have prevented. */
+    @Mapping(target = "id", ignore = true)
+    @Mapping(target = "createdAt", ignore = true)
+    @Mapping(target = "updatedAt", ignore = true)
+    @Mapping(target = "lessonId", source = "lessonId")
+    @Mapping(target = "userId", source = "userId")
+    @Mapping(target = "kind", source = "kind")
+    @Mapping(target = "source", source = "request.source")
+    @Mapping(target = "url", source = "request.url")
+    @Mapping(target = "excerpt", source = "request.excerpt")
+    @Mapping(target = "claudeSessionId", source = "request.claudeSessionId")
+    LessonEvidence toEvidence(LessonEvidenceRequest request, UUID lessonId, UUID userId, LessonEvidenceKind kind);
 }

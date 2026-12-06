@@ -46,6 +46,7 @@ public final class LessonConstant {
     public static final String FIELD_CLAUDE_SESSION_ID = "claudeSessionId";
     public static final String FIELD_TITLE = "title";
     public static final String FIELD_BODY = "body";
+    public static final String FIELD_STATUS = "status";
 
     // --- Sorting ---
     public static final String FIELD_CREATED_AT = "createdAt";
@@ -78,6 +79,36 @@ public final class LessonConstant {
     public static final String TITLE_SIZE_MESSAGE = "title must be 1 to 300 characters";
     public static final String BODY_REQUIRED_MESSAGE = "body is required";
     public static final String BODY_SIZE_MESSAGE = "body must be 1 to 4000 characters";
+
+    // --- Review ---
+    public static final String FIELD_DECISION = "decision";
+    public static final int REASON_MIN_LENGTH = 1;
+    public static final int REASON_MAX_LENGTH = 500;
+    public static final String DECISION_REQUIRED_MESSAGE = "decision is required";
+    public static final String REASON_SIZE_MESSAGE = "reason must be 1 to 500 characters";
+    public static final String REASON_REQUIRED_MESSAGE = "reason is required to reject or retire a lesson";
+
+    // --- Evidence ---
+    public static final String FIELD_URL = "url";
+    public static final int EVIDENCE_URL_MAX_LENGTH = 500;
+    public static final int EXCERPT_MIN_LENGTH = 1;
+    public static final int EXCERPT_MAX_LENGTH = 2000;
+    public static final String SOURCE_REQUIRED_MESSAGE = "source is required";
+    public static final String URL_REQUIRED_MESSAGE = "url is required";
+    public static final String EXCERPT_REQUIRED_MESSAGE = "excerpt is required";
+    public static final String EXCERPT_SIZE_MESSAGE = "excerpt must be 1 to 2000 characters";
+    public static final String EVIDENCE_INCOMPLETE_MESSAGE = "source, url and excerpt are sent together or not at all";
+    // Evidence links only to places a reviewer already trusts: pull requests, reviews and CI runs on
+    // GitHub, and the ticket pages the organization configured on its repositories.
+    public static final String EVIDENCE_URL_SCHEME = "https";
+    public static final String EVIDENCE_URL_GITHUB_HOST = "github.com";
+    // Stands in for the key of a ticket URL template, so the template parses as a URL and yields its host.
+    public static final String TICKET_URL_KEY_STAND_IN = "key";
+    // Why a url was refused, never the url itself, which may carry a token.
+    public static final String EVIDENCE_URL_TOO_LONG_MESSAGE = "url must be at most 500 characters";
+    public static final String EVIDENCE_URL_UNREADABLE_MESSAGE = "url must be a valid https URL";
+    public static final String EVIDENCE_URL_HOST_MESSAGE =
+            "url must point to github.com or to the ticket host of a repository of the organization";
 
     // --- Machine delivery ---
     // One page of titles at session start. The default is the cap, so a CLI that sends no paging
