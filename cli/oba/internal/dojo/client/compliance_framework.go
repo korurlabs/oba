@@ -69,7 +69,6 @@ type ComplianceRequirement struct {
 	Description   *string                        `json:"description"`
 	Guidance      *string                        `json:"guidance"`
 	Theme         *string                        `json:"theme"`
-	SortOrder     int                            `json:"sortOrder"`
 	Applicable    bool                           `json:"applicable"`
 	Justification *string                        `json:"justification"`
 	Status        string                         `json:"status"`

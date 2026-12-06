@@ -79,10 +79,10 @@ func TestValidateMappingPlansPerControl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Controls) != 2 {
+	if len(plan.Controls) != 3 {
 		t.Fatalf("controls = %+v", plan.Controls)
 	}
-	backups, mfa := plan.Controls[0], plan.Controls[1]
+	backups, mfa, logging := plan.Controls[0], plan.Controls[1], plan.Controls[2]
 	if backups.ControlKey != "KCTL-02" || !reflect.DeepEqual(backups.Added, []string{"A.8.1"}) ||
 		!reflect.DeepEqual(backups.Removed, []string{"A.8.15"}) || !reflect.DeepEqual(backups.Unchanged, []string{"A.8.13"}) ||
 		!reflect.DeepEqual(backups.RequirementIDs, []string{"r2", "r3"}) {
@@ -91,22 +91,67 @@ func TestValidateMappingPlansPerControl(t *testing.T) {
 	if mfa.ControlKey != "KCTL-01" || !reflect.DeepEqual(mfa.Added, []string{"A.5.16"}) || len(mfa.Removed) != 0 {
 		t.Errorf("KCTL-01 plan = %+v", mfa)
 	}
+	// KCTL-03 is not in the file, so its link to A.8.15 goes.
+	if logging.ControlKey != "KCTL-03" || !logging.Unnamed || !reflect.DeepEqual(logging.Removed, []string{"A.8.15"}) ||
+		len(logging.RequirementIDs) != 0 || backups.Unnamed || mfa.Unnamed {
+		t.Errorf("KCTL-03 plan = %+v", logging)
+	}
 	if !reflect.DeepEqual(plan.Skipped, []SkippedRow{{Line: 5, ControlKey: "KCTL-01", ISOID: "6.1.3"}}) {
 		t.Errorf("skipped = %+v", plan.Skipped)
 	}
-	want := MappingCounts{Controls: 2, ChangedControls: 2, Added: 2, Removed: 1, Unchanged: 1, Skipped: 1}
+	want := MappingCounts{Controls: 3, ChangedControls: 3, Added: 2, Removed: 2, Unchanged: 1, Skipped: 1}
 	if got := plan.Counts(); got != want {
 		t.Errorf("counts = %+v", got)
 	}
 }
 
-func TestValidateMappingLeavesUnnamedControlsAlone(t *testing.T) {
-	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-02", "A.8.13"), row(3, "KCTL-02", "A.8.15")}, iso, testControls, testRequirements)
+func TestValidateMappingClearsControlsNotInTheFile(t *testing.T) {
+	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-01", "A.5.16")}, iso, testControls, testRequirements)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Controls) != 1 || plan.Controls[0].Changed() || plan.Counts().ChangedControls != 0 {
-		t.Errorf("plan = %+v", plan)
+	if len(plan.Controls) != 3 {
+		t.Fatalf("controls = %+v", plan.Controls)
+	}
+	// KCTL-02 and KCTL-03 are linked in the framework but absent from the file: both get an empty set,
+	// in the order of the control list.
+	backups, logging := plan.Controls[1], plan.Controls[2]
+	if backups.ControlKey != "KCTL-02" || !backups.Unnamed || !reflect.DeepEqual(backups.Removed, []string{"A.8.13", "A.8.15"}) ||
+		len(backups.RequirementIDs) != 0 || backups.RequirementIDs == nil {
+		t.Errorf("KCTL-02 plan = %+v", backups)
+	}
+	if logging.ControlKey != "KCTL-03" || !logging.Unnamed || !reflect.DeepEqual(logging.Removed, []string{"A.8.15"}) {
+		t.Errorf("KCTL-03 plan = %+v", logging)
+	}
+	if n := plan.Counts(); n.ChangedControls != 3 || n.Removed != 3 {
+		t.Errorf("counts = %+v", n)
+	}
+}
+
+func TestValidateMappingClearsLinkedControlMissingFromTheList(t *testing.T) {
+	requirements := []client.ComplianceRequirement{
+		{ID: "r1", FrameworkKey: iso, Code: "A.5.16"},
+		{ID: "r9", FrameworkKey: iso, Code: "A.8.9", Controls: []client.ComplianceRequirementControl{{ID: "c9", Key: "KCTL-09", Name: "Gone"}}},
+	}
+	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-01", "A.5.16")}, iso, testControls, requirements)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Controls) != 2 || plan.Controls[1].ControlID != "c9" || plan.Controls[1].ControlKey != "KCTL-09" ||
+		!reflect.DeepEqual(plan.Controls[1].Removed, []string{"A.8.9"}) {
+		t.Errorf("controls = %+v", plan.Controls)
+	}
+}
+
+func TestValidateMappingKeepsOtherFrameworksLinks(t *testing.T) {
+	requirements := append([]client.ComplianceRequirement{{ID: "n1", FrameworkKey: "NIS2", Code: "A.9.9",
+		Controls: []client.ComplianceRequirementControl{{ID: "c3", Key: "KCTL-03"}}}}, testRequirements[:3]...)
+	plan, err := ValidateMapping([]MappingRow{row(2, "KCTL-02", "A.8.13")}, iso, testControls, requirements)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Controls) != 1 || plan.Controls[0].Changed() {
+		t.Errorf("controls = %+v", plan.Controls)
 	}
 }
 

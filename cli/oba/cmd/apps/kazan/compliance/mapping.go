@@ -30,11 +30,14 @@ func newMappingImportCmd() *cobra.Command {
 			"bad row listed, before any write. Clause ids (4 to 10) are skipped with a warning, since the catalogue " +
 			"holds Annex A only; a control named only on such rows is skipped too and keeps its links. confidence " +
 			"is not sent.\n\n" +
-			"The import then prints the plan per control and replaces the links of each control the file names " +
-			"whose links differ, with one call per control: a control gets exactly the links of its rows in the " +
-			"framework, so a link the file lacks is removed. Controls the file does not name are left alone, and a " +
-			"second run of the same file changes nothing. --dry-run prints the plan and changes nothing. On a " +
-			"terminal it asks first, unless --yes is given. With --json it prints the counts and the plan.\n\n" +
+			"The import then prints the plan per control and replaces the links of each control whose links " +
+			"differ from the file, with one call per control: a control gets exactly the links of its rows in the " +
+			"framework, so a link the file lacks is removed. The file is the complete mapping of the framework: a " +
+			"control it does not name loses its links in the framework, and the plan shows it. Links to other " +
+			"frameworks are never touched, and a second run of the same file changes nothing. --dry-run prints " +
+			"the plan and changes nothing. On a " +
+			"terminal it asks first, unless --yes is given; without a terminal, or with --json, it writes only with " +
+			"--yes. With --json it prints the counts and the plan.\n\n" +
 			"  oba kazan compliance mapping import ISO27001_MAPPING.csv --dry-run\n" +
 			"  oba kazan compliance mapping import ISO27001_MAPPING.csv --yes",
 		Args: cobra.ExactArgs(1),

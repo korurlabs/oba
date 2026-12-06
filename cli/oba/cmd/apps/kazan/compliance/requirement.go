@@ -33,20 +33,22 @@ func newRequirementCmd() *cobra.Command {
 }
 
 func newRequirementListCmd() *cobra.Command {
-	var search string
+	var framework, search string
 	var applicable bool
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: "List the Statement of Applicability",
 		Long: "Lists the requirements with their applicability, derived status (IMPLEMENTED, " +
-			"PARTIALLY_IMPLEMENTED, NOT_IMPLEMENTED or NOT_APPLICABLE) and linked control keys. --search matches part of the code or the title, case " +
-			"ignored; --applicable lists only the applicable requirements, --applicable=false only the excluded ones.\n\n" +
+			"PARTIALLY_IMPLEMENTED, NOT_IMPLEMENTED or NOT_APPLICABLE) and linked control keys, by framework key, then " +
+			"code. --framework lists one framework, named by its exact key with case ignored. --search matches part of the " +
+			"code or the title, case ignored; --applicable lists only the applicable requirements, --applicable=false only the excluded ones.\n\n" +
 			"  oba kazan compliance requirement list\n" +
+			"  oba kazan compliance requirement list --framework ISO27001:2022\n" +
 			"  oba kazan compliance requirement list --search backup\n" +
 			"  oba kazan compliance requirement list --applicable=false --json",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			filter := compliance.RequirementFilter{Search: search}
+			filter := compliance.RequirementFilter{FrameworkKey: framework, Search: search}
 			if cmd.Flags().Changed("applicable") {
 				filter.Applicable = &applicable
 			}
@@ -65,6 +67,7 @@ func newRequirementListCmd() *cobra.Command {
 			return compliance.PrintRequirements(cmd.OutOrStdout(), requirements)
 		},
 	}
+	cmd.Flags().StringVar(&framework, "framework", "", "list only the requirements of the framework with exactly this key, such as ISO27001:2022")
 	cmd.Flags().StringVar(&search, "search", "", "list the requirements whose code or title contains this text, case ignored")
 	cmd.Flags().BoolVar(&applicable, "applicable", false, "list only applicable requirements; --applicable=false lists only excluded ones")
 	return cmd

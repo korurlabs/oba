@@ -22,14 +22,16 @@ var errJustificationRequired = errors.New("--justification is required when --ap
 	"say why the requirement does not apply")
 
 // RequirementFilter is what requirement list narrows the SoA to; an empty field filters nothing.
+// FrameworkKey is matched exactly by the API, case ignored.
 type RequirementFilter struct {
-	Search     string
-	Applicable *bool
+	FrameworkKey string
+	Search       string
+	Applicable   *bool
 }
 
 // Query checks the filter before any call and returns the API's query for it.
 func (f RequirementFilter) Query() (client.ComplianceRequirementQuery, error) {
-	q := client.ComplianceRequirementQuery{Applicable: f.Applicable}
+	q := client.ComplianceRequirementQuery{FrameworkKey: strings.TrimSpace(f.FrameworkKey), Applicable: f.Applicable}
 	if search := strings.TrimSpace(f.Search); search != "" {
 		if err := checkLength("--search", search, maxSearchLen); err != nil {
 			return client.ComplianceRequirementQuery{}, err
