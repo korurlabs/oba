@@ -123,7 +123,9 @@ class ReviewConcurrencyIT extends AbstractVersionIT {
                        jsonb_array_elements(r.manifest) AS entry
                 WHERE r.repository_id = ? AND r.number = 3 ORDER BY entry ->> 'path'
                 """, UUID.class, repository.getId());
-        assertEquals(List.of(firstChange, secondChange), delivered, "the latest release delivers both approved versions");
+        // The link .claude/rules lies after its source rule, so it is listed with its version.
+        assertEquals(List.of(firstChange, secondChange, firstChange), delivered,
+                "the latest release delivers both approved versions, the derived rules link with the first rule");
     }
 
     @Test

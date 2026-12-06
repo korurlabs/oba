@@ -21,6 +21,7 @@ import com.korur.oba.apps.kaya.render.mock_data.RenderTrees;
 import com.korur.oba.apps.kaya.support.AbstractVersionIT;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,11 +57,11 @@ class PathMappingControllerIT extends AbstractVersionIT {
     }
 
     @Test
-    void getToolComparison_partOfAFile_hasNoCount() throws Exception {
+    void getToolComparison_partOfAFile_hasNoCountExceptTheOpenaiFileThatIsAFileOfItsOwn() throws Exception {
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(URL + "?versionId=" + packVersionId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.kind == 'SETTINGS')].count", contains(nullValue(), nullValue(), nullValue())))
-                .andExpect(jsonPath("$.data[?(@.kind == 'SKILL_EXTRA')].count", contains(nullValue(), nullValue(), nullValue(), nullValue())));
+                .andExpect(jsonPath("$.data[?(@.kind == 'SKILL_EXTRA')].count", contains(nullValue(), nullValue(), nullValue(), equalTo(1))));
     }
 
     @Test
