@@ -95,3 +95,67 @@ func TestCheckCodexTrust(t *testing.T) {
 		t.Fatalf("broken config: %+v, want a warning naming it", check)
 	}
 }
+
+func TestCheckCodexTrust_linkedWorktreeTakesTheTrustOfItsMainCheckout(t *testing.T) {
+	main := t.TempDir()
+	gitIn := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	gitIn(main, "init", "-q")
+	gitIn(main, "commit", "-q", "--allow-empty", "-m", "first")
+	main, err := filepath.EvalSymlinks(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(t.TempDir(), "linked")
+	gitIn(main, "worktree", "add", "-q", linked)
+	linked, err = filepath.EvalSymlinks(linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(linked, filepath.FromSlash(seed.CodexHooksPath)), "{}\n")
+	codex := t.TempDir()
+	t.Setenv("CODEX_HOME", codex)
+	run := func() doctorCheck {
+		t.Helper()
+		d := &doctor{ctx: context.Background(), opts: install.Options{Home: t.TempDir()}, checkout: &delivery.Checkout{Root: linked}}
+		d.checkCodexTrust()
+		return checkNamed(t, d.report, "codex trust")
+	}
+	writeConfig := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(codex, "config.toml"), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	d := &doctor{ctx: context.Background(), checkout: &delivery.Checkout{Root: linked}}
+	roots, err := d.codexProjectRoots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(roots) < 2 || roots[0] != main || roots[1] != linked {
+		t.Fatalf("roots = %q, want the main checkout %s first, then %s", roots, main, linked)
+	}
+
+	writeConfig("[projects.\"" + main + "\"]\ntrust_level = \"trusted\"\n" +
+		"[hooks.state.\"" + main + "/.codex/hooks.json:pre_tool_use:0:0\"]\ntrusted_hash = \"abc\"\n")
+	if check := run(); check.Status != checkOK || !strings.Contains(check.Detail, main) {
+		t.Fatalf("trust keyed by the main checkout: %+v, want ok naming %s", check, main)
+	}
+
+	writeConfig("[projects.\"" + linked + "\"]\ntrust_level = \"trusted\"\n" +
+		"[hooks.state.\"" + linked + "/.codex/hooks.json:pre_tool_use:0:0\"]\ntrusted_hash = \"abc\"\n")
+	if check := run(); check.Status != checkOK {
+		t.Fatalf("trust keyed by the worktree itself: %+v, want ok", check)
+	}
+
+	writeConfig("[projects.\"/elsewhere\"]\ntrust_level = \"trusted\"\n")
+	if check := run(); check.Status != checkWarning || !strings.Contains(check.Detail, "start `codex` in "+main) {
+		t.Fatalf("no trust for either root: %+v, want a warning naming the main checkout %s", check, main)
+	}
+}
