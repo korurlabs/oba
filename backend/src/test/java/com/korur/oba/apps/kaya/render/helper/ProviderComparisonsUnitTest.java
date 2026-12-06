@@ -98,8 +98,8 @@ class ProviderComparisonsUnitTest {
                 checked++;
             }
         }
-        // Three settings rows and the three SKILL.md key rows.
-        assertEquals(6, checked);
+        // The other-settings-keys row and the three SKILL.md key rows.
+        assertEquals(4, checked);
     }
 
     @Test

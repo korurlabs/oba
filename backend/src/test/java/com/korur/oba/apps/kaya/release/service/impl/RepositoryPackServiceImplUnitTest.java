@@ -234,7 +234,7 @@ class RepositoryPackServiceImplUnitTest {
 
     private Composition withFile(UUID forRepository, String path) {
         return new Composition(forRepository, List.of(new ComposedFile(path, FileMode.FILE, "sha", 10, null, true, low.getId(),
-                low.getCurrentVersionId(), null, null, null)), List.of(), List.of(), null, List.of(), List.of(), List.of(), Map.of());
+                low.getCurrentVersionId(), null, null)), List.of(), List.of(), null, List.of(), List.of(), List.of(), Map.of());
     }
 
     @Test
@@ -281,7 +281,7 @@ class RepositoryPackServiceImplUnitTest {
         when(composer.compose(organizationId, repositoryId, Map.of()))
                 .thenReturn(composition(List.of()), withFile(repositoryId, ".agents/rules/guardrails/no-secrets.md"));
         when(validationQueryService.validateComposition(any())).thenReturn(List.of(Violation.ofRepository(repositoryId,
-                ".agents/rules/guardrails/no-secrets.md", ViolationRule.GUARDRAIL_SETTINGS_MISSING, "no settings")));
+                ".agents/rules/guardrails/no-secrets.md", ViolationRule.HOOK_SCRIPT_MISSING, "script missing")));
 
         assertThrows(ValidationException.class, () -> service.setPackRequired(actor, organizationId, low.getId(),
                 new PackRequiredRequest(true)));

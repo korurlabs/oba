@@ -30,16 +30,16 @@ class CompositionUnitTest {
         String sha256 = "sha-" + path;
         contents.put(sha256, content.getBytes(StandardCharsets.UTF_8));
         files.add(new ComposedFile(path, FileMode.FILE, sha256, content.length(), null, false, UUID.randomUUID(),
-                UUID.randomUUID(), null, null, null));
+                UUID.randomUUID(), null, null));
     }
 
     private void symlink(String path, String target) {
         files.add(new ComposedFile(path, FileMode.SYMLINK, null, null, target, false, UUID.randomUUID(), UUID.randomUUID(),
-                null, null, null));
+                null, null));
     }
 
     private CompositionCandidate candidate() {
-        return new Composition(REPOSITORY, files, List.of(), List.of(), null, List.of(), List.of(), List.of(), contents)
+        return new Composition(REPOSITORY, files, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), contents)
                 .toCandidate();
     }
 

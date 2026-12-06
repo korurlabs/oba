@@ -402,7 +402,9 @@ public final class RenderStore {
     private Guardrail guardrail(GuardrailIndex index) {
         return Guardrail.builder().id(UUID.randomUUID()).organizationId(organizationId).versionId(versionId)
                 .contentBlobId(index.contentBlobId()).name(index.name()).category(index.category())
-                .description(index.description()).deny(new ArrayList<>(index.deny())).build();
+                .description(index.description()).type(index.type()).guardType(index.guardType()).decision(index.decision())
+                .patterns(new ArrayList<>(index.patterns())).event(index.event()).matcher(index.matcher())
+                .script(index.script()).build();
     }
 
     private Convention convention(ConventionIndex index) {

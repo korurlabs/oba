@@ -34,7 +34,8 @@ import com.korur.oba.apps.kaya.render.enums.FileMode;
 import com.korur.oba.apps.kaya.render.helper.CodexFiles;
 import com.korur.oba.apps.kaya.repository.entity.Repository;
 import com.korur.oba.apps.kaya.repository.service.RepositoryQueryService;
-import com.korur.oba.apps.kaya.settings.helper.SettingsParser;
+import com.korur.oba.apps.kaya.render.helper.ClaudeSettingsFile;
+import com.korur.oba.apps.kaya.validation.helper.HookRegistration;
 import com.korur.oba.apps.kaya.validation.dto.embedded.Violation;
 import com.korur.oba.apps.kaya.validation.enums.ViolationRule;
 import com.korur.oba.apps.kaya.validation.helper.CompositionRules;
@@ -83,7 +84,7 @@ class ComposerUnitTest {
     @BeforeEach
     void setUp() {
         composer = new Composer(repositoryPackRepository, repositoryQueryService, packQueryService,
-                versionQueryService, new SettingsParser(new ObjectMapper()), new CodexFiles(new ObjectMapper()));
+                versionQueryService, new ClaudeSettingsFile(new ObjectMapper()), new CodexFiles(new ObjectMapper()));
         when(repositoryQueryService.getEntityById(ORGANIZATION, REPOSITORY))
                 .thenReturn(Repository.builder().id(REPOSITORY).organizationId(ORGANIZATION).name("village").build());
         when(packQueryService.getEntitiesByIds(eq(ORGANIZATION), anyCollection())).thenReturn(packs);
@@ -277,8 +278,8 @@ class ComposerUnitTest {
 
     @Test
     void compose_childGivingAGuardrailOfAnAncestor_isOverrideLockedWithoutARequiredAncestor() {
-        Pack parent = pack("org", List.of(file(".agents/rules/guardrails/no-push.md", "# Parent\n", null)));
-        Pack child = child("village", parent, List.of(file(".agents/rules/guardrails/no-push.md", "# Child\n", null)));
+        Pack parent = pack("org", List.of(file(".agents/rules/guardrails/no-push.md", COMMAND_GUARDRAIL, null)));
+        Pack child = child("village", parent, List.of(file(".agents/rules/guardrails/no-push.md", COMMAND_GUARDRAIL, null)));
 
         Composition composition = compose(atRoot(child));
 
@@ -298,14 +299,17 @@ class ComposerUnitTest {
     }
 
     @Test
-    void compose_settingsWithHooks_readsTheHookRegistrations() {
-        pack("settings", List.of(file(".claude/settings.json",
-                "{\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"x.sh\"}]}]}}", null)));
+    void compose_hookGuardrail_registersItsScriptAsExecutableOrMissing() {
+        Pack hooked = pack("hooked", List.of(
+                file(".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL, null),
+                file(".agents/hooks/pre-bash.sh", "#!/bin/sh\n", null)));
 
-        Composition composition = compose(Map.of());
+        Composition composition = compose(atRoot(pack, hooked));
 
-        assertNotNull(composition.settingsHooks());
-        assertEquals(1, composition.settingsHooks().size());
+        assertEquals(List.of(new HookRegistration(".agents/rules/guardrails/attribution.md", ".agents/hooks/pre-bash.sh", false)),
+                composition.hookGuardrails());
+        assertTrue(new CompositionRules().validate(composition.toCandidate()).stream()
+                .anyMatch(violation -> violation.rule() == ViolationRule.HOOK_SCRIPT_MISSING));
     }
 
     @Test
@@ -380,12 +384,14 @@ class ComposerUnitTest {
     }
 
     @Test
-    void compose_settingsWithHooksAndABashRule_addsTheCodexFilesAsRegularFilesOwnedBySettings() {
-        Pack settings = pack("settings", List.of(file(".claude/settings.json",
-                "{\"permissions\":{\"allow\":[\"Bash(git status)\"]},\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\","
-                        + "\"hooks\":[{\"type\":\"command\",\"command\":\"x.sh\"}]}]}}", null)));
+    void compose_settingsAndAGuardrail_addsTheCodexFilesAsRegularFilesOwnedBySettings() {
+        Pack settings = pack("settings", List.of(file(".claude/settings.json", "{\"model\":\"x\"}", null)));
+        Pack guarded = pack("guarded", List.of(file(".agents/rules/guardrails/no-push.md", COMMAND_GUARDRAIL, null),
+                file(".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL, null),
+                new RenderedFile(".agents/hooks/pre-bash.sh", FileMode.EXECUTABLE, null, "#!/bin/sh\n".getBytes(StandardCharsets.UTF_8),
+                        sha256Of("#!/bin/sh\n".getBytes(StandardCharsets.UTF_8)), UUID.randomUUID(), null)));
 
-        Composition composition = compose(atRoot(settings));
+        Composition composition = compose(atRoot(pack, settings, guarded));
 
         for (String path : List.of(".codex/hooks.json", ".codex/rules/permissions.rules")) {
             ComposedFile codex = composition.byPath().get(path);
@@ -394,7 +400,21 @@ class ComposerUnitTest {
             assertEquals(settings.getCurrentVersionId(), codex.versionId(), path);
             assertEquals(codex.size(), composition.contents().get(codex.sha256()).length, path);
         }
+        String generated = new String(composition.contents().get(composition.byPath().get(".claude/settings.json").sha256()),
+                StandardCharsets.UTF_8);
+        assertTrue(generated.contains("\"model\""));
+        assertTrue(generated.contains("Bash(git push)"));
         assertTrue(new CompositionRules().validate(composition.toCandidate()).isEmpty());
+    }
+
+    @Test
+    void compose_guardrailWithoutASettingsSource_isOwnedByTheGuardrailsPack() {
+        Pack guarded = pack("guarded", List.of(file(".agents/rules/guardrails/no-push.md", COMMAND_GUARDRAIL, null)));
+
+        Composition composition = compose(atRoot(pack, guarded));
+
+        assertEquals(guarded.getId(), composition.byPath().get(".claude/settings.json").ownerId());
+        assertEquals(guarded.getId(), composition.byPath().get(".codex/rules/permissions.rules").ownerId());
     }
 
     @Test
@@ -448,7 +468,7 @@ class ComposerUnitTest {
                 file(".claude/settings.json", "{}", null),
                 file(".agents/hooks/check.sh", "#!/bin/sh\n", null),
                 link("CLAUDE.md", "AGENTS.md"),
-                file(".agents/rules/guardrails/no-secrets.md", "---\ncategory: SECURITY\n---\nNo.\n", null)));
+                file(".agents/rules/guardrails/no-secrets.md", COMMAND_GUARDRAIL, null)));
 
         Composition composition = compose(List.of(new PackMount(kagi.getId(), KAGI)));
 
@@ -523,7 +543,7 @@ class ComposerUnitTest {
     @Test
     void ruleScopeViolation_guardrailOfAPackNamedGuardrails_isNoRuleScopeViolation() {
         MountCandidate mount = new MountCandidate(UUID.randomUUID(), "guardrails", KAGI);
-        byte[] guardrail = "---\ncategory: SECURITY\ndeny: [\"Read(./.env)\"]\n---\nNo secrets.\n".getBytes(StandardCharsets.UTF_8);
+        byte[] guardrail = COMMAND_GUARDRAIL.getBytes(StandardCharsets.UTF_8);
 
         assertTrue(Composer.ruleScopeViolation(null, mount, ".agents/rules/guardrails/no-secrets.md", FileMode.FILE, guardrail)
                 .isEmpty());
@@ -531,8 +551,7 @@ class ComposerUnitTest {
 
     @Test
     void compose_mountedPackNamedGuardrailsGivingAGuardrail_isGuardrailScopeAndNotMountRuleScope() {
-        Pack guardrails = pack("guardrails", List.of(file(".agents/rules/guardrails/no-secrets.md",
-                "---\ncategory: SECURITY\ndeny: [\"Read(./.env)\"]\n---\nNo secrets.\n", null)));
+        Pack guardrails = pack("guardrails", List.of(file(".agents/rules/guardrails/no-secrets.md", COMMAND_GUARDRAIL, null)));
 
         Composition composition = compose(List.of(new PackMount(guardrails.getId(), KAGI)));
 
@@ -572,20 +591,28 @@ class ComposerUnitTest {
     }
 
     @Test
-    void compose_guardrail_carriesTheDenyRulesOfItsFrontmatterAndIsAlwaysOn() {
+    void compose_guardrail_isAlwaysOnAndTheFileIsGenerated() {
         Pack guarded = pack("guarded", List.of(
-                file(".agents/rules/guardrails/no-secrets.md",
-                        "---\ncategory: SECURITY\ndeny: [\"Read(./.env)\", \"Bash(cat .env:*)\"]\n---\nNever read secrets.\n", null),
-                file(".agents/rules/guardrails/english.md", "---\ncategory: LANGUAGE\n---\nAnswer in English.\n", null)));
+                file(".agents/rules/guardrails/no-push.md", COMMAND_GUARDRAIL, null),
+                file(".agents/rules/guardrails/english.md", HOOK_GUARDRAIL, null)));
 
         Composition composition = compose(atRoot(pack, guarded));
 
-        ComposedFile blocking = composition.byPath().get(".agents/rules/guardrails/no-secrets.md");
-        ComposedFile instructing = composition.byPath().get(".agents/rules/guardrails/english.md");
-        assertEquals(List.of("Read(./.env)", "Bash(cat .env:*)"), blocking.deny());
-        assertTrue(blocking.alwaysOn());
-        assertNull(instructing.deny());
-        assertTrue(instructing.alwaysOn());
-        assertNull(composition.byPath().get(".agents/rules/core.md").deny());
+        assertTrue(composition.byPath().get(".agents/rules/guardrails/no-push.md").alwaysOn());
+        assertTrue(composition.byPath().get(".agents/rules/guardrails/english.md").alwaysOn());
     }
+
+    @Test
+    void compose_noGuardrail_deliversNoGeneratedSettingsOrCodexFile() {
+        Composition composition = compose(atRoot(pack));
+
+        assertNull(composition.byPath().get(".claude/settings.json"));
+        assertNull(composition.byPath().get(".codex/hooks.json"));
+        assertNull(composition.byPath().get(".codex/rules/permissions.rules"));
+    }
+
+    private static final String COMMAND_GUARDRAIL = "---\ntype: PERMISSION\ncategory: SECURITY\nguardType: COMMAND\n"
+            + "decision: DENY\npatterns:\n  - git push\n---\nNever push.\n";
+    private static final String HOOK_GUARDRAIL = "---\ntype: HOOK\ncategory: QUALITY\nevent: PRE_TOOL_USE\nmatcher: Bash\n"
+            + "script: pre-bash.sh\n---\nChecks a Bash call.\n";
 }

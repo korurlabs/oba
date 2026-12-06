@@ -134,8 +134,8 @@ class PathMappingControllerIT extends AbstractVersionIT {
     private static List<SourceFile> everyKind() {
         List<SourceFile> tree = new ArrayList<>(RenderTrees.base());
         tree.add(SourceFile.of(".agents/workflows/ship.md", FileMode.FILE, utf8("# Ship\n")));
-        tree.add(SourceFile.of(".agents/rules/guardrails/protect-secrets.md", FileMode.FILE, utf8("---\ncategory: SECURITY\n"
-                + "description: Keep secrets out of sessions\ndeny:\n  - Read(./.env)\n---\nNever read secret files.\n")));
+        tree.add(SourceFile.of(".agents/rules/guardrails/protect-secrets.md", FileMode.FILE, utf8("---\ntype: PERMISSION\ncategory: SECURITY\n"
+                + "description: Keep secrets out of sessions\nguardType: FILE\ndecision: DENY\npatterns:\n  - ./.env\n---\nNever read secret files.\n")));
         return tree;
     }
 

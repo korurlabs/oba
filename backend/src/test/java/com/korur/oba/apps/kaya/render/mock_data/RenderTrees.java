@@ -51,7 +51,7 @@ public final class RenderTrees {
         tree.add(file(".agents/hooks/README.md", "# Hooks\n"));
         tree.add(file(".claude/agents/reviewer.md", "---\ntools: Read, Grep\nmaxTurns: 5\nname: reviewer\n"
                 + "description: 'Reviews code'\n---\nReview.\n"));
-        tree.add(file(SETTINGS_PATH, "{\n    \"permissions\" : { \"allow\": [ \"Bash(ls)\" ] },\n  \"env\":{}\n}\n"));
+        tree.add(file(SETTINGS_PATH, "{\n    \"model\" : \"opus\",\n  \"env\":{}\n}\n"));
         tree.add(file(".agents/skills/kazan/SKILL.md", "---\nname: kazan\ndescription: The kazan skill\n---\n\n# kazan\n"));
         tree.add(executable(".agents/skills/kazan/scripts/run.sh", "#!/bin/sh\necho run\n"));
         tree.add(file(".agents/skills/kazan/workflows/close.md", "# Close a ticket\n"));
@@ -72,7 +72,7 @@ public final class RenderTrees {
                 case ".agents/roles/tester.md", ".agents/hooks/guard.sh" -> {
                 }
                 case ".agents/skills/kazan/references/api.md" -> tree.add(file(source.path(), "# API v2\n"));
-                case SETTINGS_PATH -> tree.add(file(source.path(), "{\"permissions\":{\"allow\":[\"Bash(pwd)\"]}}\n"));
+                case SETTINGS_PATH -> tree.add(file(source.path(), "{\"model\":\"sonnet\"}\n"));
                 default -> tree.add(source);
             }
         }

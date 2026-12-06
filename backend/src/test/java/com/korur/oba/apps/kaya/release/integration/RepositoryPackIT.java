@@ -25,6 +25,7 @@ import java.util.UUID;
 // 4. Internal
 import com.korur.oba.dojo.exception.internal.business.ConflictException;
 import com.korur.oba.apps.kaya.release.entity.Release;
+import com.korur.oba.apps.kaya.release.helper.ComposedFile;
 import com.korur.oba.apps.kaya.release.helper.Composition;
 import com.korur.oba.apps.kaya.release.service.ReleaseQueryService;
 import com.korur.oba.apps.kaya.release.service.ReleaseService;
@@ -58,6 +59,10 @@ class RepositoryPackIT extends AbstractVersionIT {
     private static final String SETTINGS_SOURCE = """
             {"model":"opus","permissions":{"defaultMode":"acceptEdits"}}
             """;
+    private static final String COMMAND_GUARDRAIL = "---\ntype: PERMISSION\ncategory: SECURITY\nguardType: COMMAND\n"
+            + "decision: DENY\npatterns:\n  - git push\n---\nNever push.\n";
+    private static final String HOOK_GUARDRAIL = "---\ntype: HOOK\ncategory: QUALITY\nevent: PRE_TOOL_USE\nmatcher: Bash\n"
+            + "script: pre-bash.sh\n---\nChecks a Bash call.\n";
     private static final String SKILL = "---\nname: kazan\ndescription: Use for Kazan tickets\npaths:\n  - \"**/*.java\"\n---\n# Kazan\n";
     private static final String LOCAL_RULE = "---\npaths: \"src/**\"\n---\nLocal rule\n";
 
@@ -359,30 +364,68 @@ class RepositoryPackIT extends AbstractVersionIT {
     }
 
     @Test
-    void replacePacks_settingsWithoutTheDispatcherRegistered_answers422() throws Exception {
+    void replacePacks_hookGuardrailWhoseScriptIsNotDelivered_answers422() throws Exception {
         Repository repository = saveRepository(tenant.organization());
-        UUID pack = packWith("bad-settings", ".agents/hooks/dispatch.sh", "#!/bin/sh\n",
-                ".claude/settings.json", "{\"hooks\":{}}");
+        UUID pack = packWith("hook-only", ".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL);
 
         MvcResult result = refusedPut(repository, pack);
 
         assertEquals("KAY_CFG_001", read(result, "$.error.code"));
-        assertTrue(violations(result).contains("SETTINGS_DISPATCHER_MISSING@.claude/settings.json"), violations(result).toString());
+        assertEquals(List.of("HOOK_SCRIPT_MISSING@.agents/rules/guardrails/attribution.md"), violations(result));
     }
 
     @Test
-    void replacePacks_dispatcherWithoutAnySettings_answers422UntilAPackDeliversThem() throws Exception {
+    void replacePacks_hookGuardrailWhoseScriptIsNotExecutable_answers422UntilAPackDeliversItExecutable() throws Exception {
         Repository repository = saveRepository(tenant.organization());
-        UUID hooks = packWith("hooks-only", ".agents/hooks/dispatch.sh", "#!/bin/sh\n", "AGENTS.md", "# Hooks\n");
+        UUID hook = packWith("hook", ".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL,
+                ".agents/hooks/pre-bash.sh", "#!/bin/sh\n");
 
-        MvcResult result = refusedPut(repository, hooks);
+        MvcResult result = refusedPut(repository, hook);
 
-        assertEquals("KAY_CFG_001", read(result, "$.error.code"));
-        assertEquals(List.of("DISPATCHER_SETTINGS_MISSING@.agents/hooks/dispatch.sh"), violations(result));
-        UUID settings = packWith("settings", ".claude/settings.json", SETTINGS);
-        mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(hooks, settings)))
+        assertEquals(List.of("HOOK_SCRIPT_MISSING@.agents/rules/guardrails/attribution.md"), violations(result));
+        UUID scripts = insertPack(tenant.organization(), "scripts");
+        renderService.parse(tenant.organization().getId(), approvedVersion(scripts, 1), List.of(
+                SourceFile.of(".agents/hooks/pre-bash.sh", FileMode.EXECUTABLE, bytes("#!/bin/sh\n"))));
+        UUID guardrail = packWith("guardrail", ".agents/rules/guardrails/attribution.md", HOOK_GUARDRAIL);
+        mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packsBody(guardrail, scripts)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.release.number").value(1));
+    }
+
+    @Test
+    void replacePacks_guardrailPack_releasesGeneratedSettingsAndCodexFilesOwnedBySettingsPack() throws Exception {
+        UUID org = orgPack();
+        UUID guardrails = insertPack(tenant.organization(), "guardrails-pack");
+        renderService.parse(tenant.organization().getId(), approvedVersion(guardrails, 1), List.of(
+                SourceFile.of(".agents/rules/guardrails/no-push.md", FileMode.FILE, bytes(COMMAND_GUARDRAIL)),
+                SourceFile.of(".agents/rules/guardrails/attribution.md", FileMode.FILE, bytes(HOOK_GUARDRAIL)),
+                SourceFile.of(".agents/hooks/pre-bash.sh", FileMode.EXECUTABLE, bytes("#!/bin/sh\n"))));
+        Repository repository = saveRepository(tenant.organization());
+
+        mockMvc.perform(in(tenant, put(packsPath(repository)), owner, packIds(org, guardrails)))
+                .andExpect(status().isOk());
+
+        Composition composition = releaseQueryService.previewComposition(tenant.organization().getId(),
+                repository.getId(), Map.of());
+        ComposedFile settingsFile = composition.byPath().get(".claude/settings.json");
+        String settings = new String(composition.contents().get(settingsFile.sha256()), StandardCharsets.UTF_8);
+        assertEquals(org, settingsFile.ownerId());
+        assertEquals("opus", JsonPath.read(settings, "$.model"));
+        assertEquals("acceptEdits", JsonPath.read(settings, "$.permissions.defaultMode"));
+        assertEquals(List.of("Bash(git push)"), JsonPath.read(settings, "$.permissions.deny"));
+        assertEquals("Bash", JsonPath.read(settings, "$.hooks.PreToolUse[0].matcher"));
+        for (String path : List.of(".codex/hooks.json", ".codex/rules/permissions.rules")) {
+            ComposedFile codex = composition.byPath().get(path);
+            assertEquals(FileMode.FILE, codex.mode(), path);
+            assertEquals(org, codex.ownerId(), path);
+        }
+        String rules = new String(composition.contents().get(composition.byPath().get(".codex/rules/permissions.rules").sha256()),
+                StandardCharsets.UTF_8);
+        assertTrue(rules.contains("git"), rules);
+        assertTrue(rules.contains("push"), rules);
+        String hooks = new String(composition.contents().get(composition.byPath().get(".codex/hooks.json").sha256()),
+                StandardCharsets.UTF_8);
+        assertTrue(hooks.contains(".agents/hooks/pre-bash.sh"), hooks);
     }
 
     @Test
@@ -597,7 +640,7 @@ class RepositoryPackIT extends AbstractVersionIT {
         // A guardrail lies in the rule namespace of a pack named guardrails, but its frontmatter
         // forbids paths, so the mount rule scope never applies to it.
         mockMvc.perform(in(tenant, put("/kaya/drafts/" + draft + "/files"), owner, fileBody(".agents/rules/guardrails/no-secrets.md",
-                        "---\ncategory: SECURITY\ndescription: Keep secrets out of sessions\ndeny:\n  - Read(./.env)\n---\n"
+                        "---\ntype: PERMISSION\ncategory: SECURITY\ndescription: Keep secrets out of sessions\nguardType: FILE\ndecision: DENY\npatterns:\n  - ./.env\n---\n"
                                 + "Never read secret files.\n")))
                 .andExpect(status().isOk());
     }

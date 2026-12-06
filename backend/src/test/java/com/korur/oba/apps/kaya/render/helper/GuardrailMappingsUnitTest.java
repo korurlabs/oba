@@ -4,9 +4,11 @@ package com.korur.oba.apps.kaya.render.helper;
 
 // 2. Third-party
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 // 3. Java SDK
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 // 4. Internal
@@ -15,9 +17,13 @@ import com.korur.oba.apps.kaya.guardrail.enums.GuardrailDecision;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailHookEvent;
 import com.korur.oba.apps.kaya.guardrail.enums.GuardrailType;
 import com.korur.oba.apps.kaya.guardrail.enums.PermissionGuardType;
+import com.korur.oba.apps.kaya.render.constant.CodexPathConstant;
 import com.korur.oba.apps.kaya.render.enums.AgentProvider;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The providers that run a HOOK guardrail, decided by the same renderer calls as the mapping rows: none for
@@ -113,5 +119,96 @@ class GuardrailMappingsUnitTest {
 
         assertEquals(List.of(AgentProvider.CLAUDE_CODE, AgentProvider.CODEX), providers);
         assertAgreesWithMappings(guardrail, providers);
+    }
+
+    private static GuardrailSource filePermission(GuardrailDecision decision, String... patterns) {
+        return new GuardrailSource(GuardrailSource.pathOf("files"), GuardrailType.PERMISSION, PermissionGuardType.FILE,
+                decision, List.of(patterns), null, null, null);
+    }
+
+    @Test
+    void of_filePermission_givesOneRowPerPatternWithTwoClaudeEntriesAndACodexReason() {
+        List<GuardrailPatternMapping> rows = guardrailMappings.of(filePermission(GuardrailDecision.DENY, "./.env", "~/.ssh/**"));
+
+        assertEquals(2, rows.size());
+        assertEquals("./.env", rows.get(0).pattern());
+        assertEquals(List.of("Read(./.env)", "Edit(./.env)"), rows.get(0).claudeCode().entries());
+        assertEquals(".claude/settings.json", rows.get(0).claudeCode().file());
+        assertEquals("permissions.deny", rows.get(0).claudeCode().section());
+        assertEquals(List.of(), rows.get(0).codex().entries());
+        assertEquals(CodexPathConstant.NOT_MAPPED_FILE, rows.get(0).codex().reason());
+        assertNull(rows.get(0).codex().file());
+        assertEquals("~/.ssh/**", rows.get(1).pattern());
+    }
+
+    @Test
+    void of_commandPermission_givesTheCodexPrefixRule() {
+        List<GuardrailPatternMapping> rows = guardrailMappings.of(permission());
+
+        assertEquals(1, rows.size());
+        assertEquals(List.of("Bash(kagi secrets delete)"), rows.get(0).claudeCode().entries());
+        assertEquals(CodexPathConstant.RULES_FILE, rows.get(0).codex().file());
+        assertNull(rows.get(0).codex().reason());
+        assertEquals(1, rows.get(0).codex().entries().size());
+    }
+
+    @Test
+    void of_allowCommand_isNotMappedToCodex() {
+        GuardrailSource guardrail = new GuardrailSource(GuardrailSource.pathOf("build"), GuardrailType.PERMISSION,
+                PermissionGuardType.COMMAND, GuardrailDecision.ALLOW, List.of("mvn test"), null, null, null);
+
+        GuardrailPatternMapping row = guardrailMappings.of(guardrail).getFirst();
+
+        assertEquals(List.of(), row.codex().entries());
+        assertEquals(CodexPathConstant.NOT_MAPPED_ALLOW, row.codex().reason());
+    }
+
+    @Test
+    void of_hook_givesOneRowNamedByItsMatcherOrStar() {
+        List<GuardrailPatternMapping> withMatcher = guardrailMappings.of(hook(GuardrailHookEvent.PRE_TOOL_USE, "Bash"));
+        List<GuardrailPatternMapping> withoutMatcher = guardrailMappings.of(hook(GuardrailHookEvent.PRE_TOOL_USE, null));
+
+        assertEquals(1, withMatcher.size());
+        assertEquals("Bash", withMatcher.get(0).pattern());
+        assertEquals("hooks.PreToolUse", withMatcher.get(0).claudeCode().section());
+        assertEquals(CodexPathConstant.HOOKS_FILE, withMatcher.get(0).codex().file());
+        assertEquals("hooks.PreToolUse", withMatcher.get(0).codex().section());
+        assertEquals("*", withoutMatcher.get(0).pattern());
+    }
+
+    @Test
+    void of_hookWithToolsCodexLacks_givesAReasonAndNoCodexEntry() {
+        GuardrailPatternMapping row = guardrailMappings.of(hook(GuardrailHookEvent.PRE_TOOL_USE, "Skill")).getFirst();
+
+        assertEquals(List.of(), row.codex().entries());
+        assertNotNull(row.codex().reason());
+        assertEquals(1, row.claudeCode().entries().size());
+    }
+
+    @Test
+    void of_entries_equalWhatTheReleaseWrites() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        GuardrailSource commands = new GuardrailSource(GuardrailSource.pathOf("git"), GuardrailType.PERMISSION,
+                PermissionGuardType.COMMAND, GuardrailDecision.DENY, List.of("git push", "rm -rf /"), null, null, null);
+        GuardrailSource files = filePermission(GuardrailDecision.ASK, "./.env");
+        GuardrailSource bash = hook(GuardrailHookEvent.PRE_TOOL_USE, "Bash");
+        List<GuardrailSource> release = List.of(bash, commands, files);
+
+        JsonNode settings = mapper.readTree(new ClaudeSettingsFile(mapper).render(null, release));
+        String rules = new String(new CodexFiles(mapper).render(release).get(CodexPathConstant.RULES_FILE), StandardCharsets.UTF_8);
+        JsonNode codexHooks = mapper.readTree(new CodexFiles(mapper).render(release).get(CodexPathConstant.HOOKS_FILE));
+
+        for (GuardrailPatternMapping row : guardrailMappings.of(commands)) {
+            assertTrue(settings.get("permissions").get("deny").toString().contains(row.claudeCode().entries().getFirst()));
+            assertTrue(rules.contains(row.codex().entries().getFirst()), rules);
+        }
+        for (String entry : guardrailMappings.of(files).getFirst().claudeCode().entries()) {
+            assertTrue(settings.get("permissions").get("ask").toString().contains(entry));
+        }
+        GuardrailPatternMapping hookRow = guardrailMappings.of(bash).getFirst();
+        assertEquals(hookRow.claudeCode().entries().getFirst(),
+                settings.get("hooks").get("PreToolUse").get(0).get("hooks").get(0).get("command").asText());
+        assertEquals(hookRow.codex().entries().getFirst(),
+                codexHooks.get("hooks").get("PreToolUse").get(0).get("hooks").get(0).get("command").asText());
     }
 }

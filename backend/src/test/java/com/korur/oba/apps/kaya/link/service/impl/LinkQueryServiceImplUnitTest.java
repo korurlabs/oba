@@ -149,9 +149,9 @@ class LinkQueryServiceImplUnitTest {
         Version version = version(VersionStatus.DRAFT);
         when(releaseQueryService.getComposingRepositoryIds(organizationId, version)).thenReturn(List.of(repositoryId));
         Composition composition = new Composition(repositoryId, List.of(
-                new ComposedFile(RULE, FileMode.FILE, "r", 10, null, true, version.getPackId(), version.getId(), null, null, null),
-                new ComposedFile(DOC, FileMode.FILE, "d", 4, null, false, UUID.randomUUID(), UUID.randomUUID(), null, null, null)),
-                List.of(), List.of(version), null, List.of(), List.of(), List.of(), Map.of("r", bytes(RULE_TEXT), "d", bytes("# A\n")));
+                new ComposedFile(RULE, FileMode.FILE, "r", 10, null, true, version.getPackId(), version.getId(), null, null),
+                new ComposedFile(DOC, FileMode.FILE, "d", 4, null, false, UUID.randomUUID(), UUID.randomUUID(), null, null)),
+                List.of(), List.of(version), List.of(), List.of(), List.of(), List.of(), Map.of("r", bytes(RULE_TEXT), "d", bytes("# A\n")));
         when(releaseQueryService.previewComposition(organizationId, repositoryId, Map.of(version.getPackId(), version.getId())))
                 .thenReturn(composition);
 
