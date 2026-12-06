@@ -75,7 +75,7 @@ func TestValidateAssetImportListsEveryBadRow(t *testing.T) {
 		"BM-04,Wrong criticality,Software,CISO,,Low,High,Medium,High,,,\n"+
 		"BM-05,Fine,Software,CISO,,High,High,High,High,,,\n"+
 		"BM-05,Again,Software,CISO,,High,High,High,,,,\n")
-	_, err := ValidateAssetImport(rows, nil, "")
+	_, err := ValidateAssetImport(rows, nil)
 	var ie *ImportError
 	if !errors.As(err, &ie) {
 		t.Fatalf("err = %v", err)
@@ -120,15 +120,16 @@ func TestValidateAssetImportPlansCreateUpdateUnchanged(t *testing.T) {
 		"BM-02,Source code,Software,CISO,Azure West Europe,High,High,High,,,,\n"+
 		"BM-01,GitHub organization,Third-party service,CISO,,High,High,Medium,High,,,\n"+
 		"BM-03,AKS,Infrastructure,CISO,,High,High,High,,,,\n")
-	plan, err := ValidateAssetImport(rows, existing, "BM")
+	plan, err := ValidateAssetImport(rows, existing)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var got []string
 	for _, it := range plan.Items {
-		got = append(got, it.Key+" "+it.Action+" "+strings.Join(it.Changed, ","))
+		got = append(got, it.SourceID+" "+it.displayKey()+" "+it.Action+" "+strings.Join(it.Changed, ","))
 	}
-	want := []string{"BM-01 unchanged ", "BM-02 update availability", "BM-03 create ", "BM-04 create "}
+	want := []string{"BM-01 BM-01 unchanged ", "BM-02 BM-02 update availability",
+		"BM-03 " + NewKeyLabel + " create ", "BM-04 " + NewKeyLabel + " create "}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("plan = %q", got)
 	}
@@ -137,17 +138,27 @@ func TestValidateAssetImportPlansCreateUpdateUnchanged(t *testing.T) {
 	}
 }
 
-func TestValidateAssetImportRefusesKeysTheAPIWouldNotHandOut(t *testing.T) {
+// The API hands out new keys from a counter that never reuses a number, so the plan guesses no key:
+// a gap or another prefix in the file is a create whose key comes from the create's answer.
+func TestValidateAssetImportPredictsNoNewKey(t *testing.T) {
 	existing := []client.ComplianceAsset{{ID: "a1", Key: "BM-01", Number: 1}}
-	rows := parseAssets(t, "BM-03,Gap,Software,CISO,,High,High,High,,,,\n")
-	if _, err := ValidateAssetImport(rows, existing, ""); err == nil ||
-		!strings.Contains(err.Error(), "BM-03 would not keep its number: the next new asset gets number 2") {
-		t.Errorf("err = %v", err)
+	rows := parseAssets(t, ""+
+		"BM-03,Gap,Software,CISO,,High,High,High,,,,\n"+
+		"XY-02,Prefix,Software,CISO,,High,High,High,,,,\n")
+	plan, err := ValidateAssetImport(rows, existing)
+	if err != nil {
+		t.Fatal(err)
 	}
-	rows = parseAssets(t, "XY-02,Prefix,Software,CISO,,High,High,High,,,,\n")
-	if _, err := ValidateAssetImport(rows, existing, "BM"); err == nil ||
-		!strings.Contains(err.Error(), "new assets get the prefix BM") {
-		t.Errorf("err = %v", err)
+	if len(plan.Items) != 2 {
+		t.Fatalf("plan = %+v", plan.Items)
+	}
+	for _, it := range plan.Items {
+		if it.Action != ActionCreate || it.Key != "" || it.displayKey() != NewKeyLabel {
+			t.Errorf("item = %+v", it)
+		}
+	}
+	if plan.Items[0].SourceID != "XY-02" || plan.Items[1].SourceID != "BM-03" {
+		t.Errorf("order = %+v", plan.Items)
 	}
 }
 
@@ -225,7 +236,8 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(plan.Items) != 2 || plan.Items[0].Key != "RSK-01" || plan.Items[1].Key != "RSK-02" ||
+	if len(plan.Items) != 2 || plan.Items[0].SourceID != "R-01" || plan.Items[1].SourceID != "R-02" ||
+		plan.Items[0].Key != "" || plan.Items[1].Key != "" ||
 		plan.Items[0].Action != ActionCreate || plan.Items[1].Action != ActionCreate {
 		t.Fatalf("plan = %+v", plan.Items)
 	}
@@ -278,13 +290,26 @@ func TestValidateRiskImportPlansAndIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestValidateRiskImportUsesThePrefixAndTheCreateOrder(t *testing.T) {
-	rows := parseRisks(t, "R-07,Gap,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
+func TestValidateRiskImportMatchesThePrefixAndPredictsNoNewKey(t *testing.T) {
+	rows := parseRisks(t, ""+
+		"R-07,Gap,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n"+
+		"R-09,After a deleted one,Access,CISO,1,1,1,REDUCTION,OPEN,,DRAFT,,,,BM-03,,,\n")
 	d := riskData()
 	d.Prefix = "RISK"
-	_, err := ValidateRiskImport(rows, d)
-	if err == nil || !strings.Contains(err.Error(), "RISK-07 would not keep its number: the next new risk gets number 1") {
-		t.Errorf("err = %v", err)
+	d.Risks = []client.ComplianceRisk{{ID: "k7", Key: "RISK-07", Number: 7, Title: "Old", OwnerRole: "CISO",
+		Likelihood: 1, Impact: 1, Treatment: "REDUCTION", Status: "OPEN", Approval: "DRAFT",
+		Assets: []client.ComplianceRiskAsset{{ID: "a3", Key: "BM-03"}}}}
+	plan, err := ValidateRiskImport(rows, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second := plan.Items[0], plan.Items[1]
+	if first.Key != "RISK-07" || first.ID != "k7" || first.Action != ActionUpdate ||
+		!reflect.DeepEqual(first.Changed, []string{"title", "category"}) {
+		t.Errorf("first = %+v", first)
+	}
+	if second.SourceID != "R-09" || second.Key != "" || second.Action != ActionCreate {
+		t.Errorf("second = %+v", second)
 	}
 }
 

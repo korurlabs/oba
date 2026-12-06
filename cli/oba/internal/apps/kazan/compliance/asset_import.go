@@ -83,19 +83,34 @@ func Criticality(confidentiality, integrity, availability string) string {
 	return levels[1]
 }
 
+// NewKeyLabel stands for the key of a row the import creates: the API hands out the next number of
+// a counter that never reuses one, so the key is known only from the create's answer.
+const NewKeyLabel = "new (key assigned on create)"
+
 // ImportItem is what an import does to one row: create, update (with the fields that change) or
-// leave it unchanged.
+// leave it unchanged. SourceID is the id in the file; Key is the stored key, empty for a create
+// until the API answers it.
 type ImportItem struct {
-	Line    int      `json:"line"`
-	Key     string   `json:"key"`
-	Name    string   `json:"name"`
-	Action  string   `json:"action"`
-	Changed []string `json:"changed"`
-	ID      string   `json:"id,omitempty"`
-	number  int
+	Line     int      `json:"line"`
+	SourceID string   `json:"sourceId"`
+	Key      string   `json:"key"`
+	Name     string   `json:"name"`
+	Action   string   `json:"action"`
+	Changed  []string `json:"changed"`
+	ID       string   `json:"id,omitempty"`
+	number   int
 }
 
-// AssetImportPlan is the import of one asset file, in ascending key number.
+// displayKey is the stored key of the item, or NewKeyLabel while a create has none.
+func (it ImportItem) displayKey() string {
+	if it.Key == "" {
+		return NewKeyLabel
+	}
+	return it.Key
+}
+
+// AssetImportPlan is the import of one asset file, in ascending key number of the file. requests
+// holds the request of each row by its key in the file.
 type AssetImportPlan struct {
 	Items    []ImportItem `json:"items"`
 	requests map[string]client.ComplianceAssetRequest
@@ -148,9 +163,8 @@ func (p AssetImportPlan) Report(dryRun bool, applied int) ImportReport {
 // ValidateAssetImport checks every row and returns the plan against the existing assets. A row
 // with a malformed or repeated key, a missing or invalid value, or a criticality that is not the
 // median of its C/I/A refuses the whole file with every problem listed. An existing asset is
-// matched by its exact key; a missing one is created. prefix is the organization's prefix of new
-// asset keys, "" when unknown.
-func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset, prefix string) (AssetImportPlan, error) {
+// matched by its exact key; a missing one is created and gets the key the API hands out.
+func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset) (AssetImportPlan, error) {
 	plan := AssetImportPlan{Items: []ImportItem{}, requests: map[string]client.ComplianceAssetRequest{}}
 	byKey := map[string]client.ComplianceAsset{}
 	for _, a := range existing {
@@ -191,9 +205,10 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset, pre
 			}
 		}
 		number, _ := strconv.Atoi(m[2])
-		item := ImportItem{Line: row.Line, Key: row.Key, Name: req.Name, Changed: []string{}, number: number}
+		item := ImportItem{Line: row.Line, SourceID: row.Key, Name: req.Name, Changed: []string{}, number: number}
 		if current, ok := byKey[row.Key]; ok {
 			item.ID = current.ID
+			item.Key = current.Key
 			item.Changed = assetChanges(assetRequest(current), req)
 			item.Action = ActionUnchanged
 			if len(item.Changed) > 0 {
@@ -201,10 +216,6 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset, pre
 			}
 		} else {
 			item.Action = ActionCreate
-			if prefix != "" && m[1] != prefix {
-				bad("%s: new assets get the prefix %s, so it would not keep its key", row.Key, prefix)
-				continue
-			}
 		}
 		plan.requests[row.Key] = req
 		plan.Items = append(plan.Items, item)
@@ -213,35 +224,7 @@ func ValidateAssetImport(rows []AssetRow, existing []client.ComplianceAsset, pre
 		return AssetImportPlan{}, &ImportError{What: "asset", Problems: problems}
 	}
 	sort.SliceStable(plan.Items, func(i, j int) bool { return plan.Items[i].number < plan.Items[j].number })
-	maxNumber := 0
-	for _, a := range existing {
-		maxNumber = max(maxNumber, a.Number)
-	}
-	if err := checkCreateOrder("asset", plan.Items, maxNumber); err != nil {
-		return AssetImportPlan{}, err
-	}
 	return plan, nil
-}
-
-// checkCreateOrder refuses a plan whose new keys the API would not hand out: creates take the next
-// number, so the missing numbers must follow the highest existing one without a gap.
-func checkCreateOrder(what string, items []ImportItem, maxNumber int) error {
-	next := maxNumber + 1
-	var problems []string
-	for _, it := range items {
-		if it.Action != ActionCreate {
-			continue
-		}
-		if it.number != next {
-			problems = append(problems, fmt.Sprintf("line %d: %s would not keep its number: the next new %s gets number %d",
-				it.Line, it.Key, what, next))
-		}
-		next = it.number + 1
-	}
-	if len(problems) > 0 {
-		return &ImportError{What: what, Problems: problems}
-	}
-	return nil
 }
 
 func assetChanges(have, want client.ComplianceAssetRequest) []string {
@@ -264,40 +247,32 @@ func assetChanges(have, want client.ComplianceAssetRequest) []string {
 	return changed
 }
 
-// LoadAssetImport reads the organization's assets and settings once each, out of --json, and
-// validates rows against them with the settings' prefix of new asset keys.
+// LoadAssetImport reads the organization's assets once, out of --json, and validates rows against
+// them.
 func LoadAssetImport(c *client.Client, rows []AssetRow) (AssetImportPlan, error) {
-	lookup := c.Unrecorded()
-	existing, err := lookup.ListComplianceAssets(client.ComplianceListQuery{})
+	existing, err := c.Unrecorded().ListComplianceAssets(client.ComplianceListQuery{})
 	if err != nil {
 		return AssetImportPlan{}, err
 	}
-	settings, err := lookup.GetComplianceSettings()
-	if err != nil {
-		return AssetImportPlan{}, err
-	}
-	return ValidateAssetImport(rows, existing, settings.AssetKeyPrefix)
+	return ValidateAssetImport(rows, existing)
 }
 
-// ApplyAssetImport creates the missing assets in ascending number and updates the changed ones,
-// and returns how many were written. A created asset whose key is not the one of its row stops the
-// import, since every later key would be off as well.
+// ApplyAssetImport creates the missing assets in ascending number of the file and updates the
+// changed ones, and returns how many were written. A created asset takes the ID and key of the
+// create's answer.
 func ApplyAssetImport(c *client.Client, plan AssetImportPlan) (int, error) {
 	applied := 0
 	for i, it := range plan.Items {
-		req := plan.requests[it.Key]
+		req := plan.requests[it.SourceID]
 		switch it.Action {
 		case ActionCreate:
 			created, err := c.CreateComplianceAsset(req)
 			if err != nil {
-				return applied, fmt.Errorf("asset %s: %w", it.Key, err)
+				return applied, fmt.Errorf("asset of line %d (%s): %w", it.Line, guardrail.OneLine(it.SourceID), err)
 			}
 			applied++
 			plan.Items[i].ID = created.ID
-			if !strings.EqualFold(created.Key, it.Key) {
-				return applied, fmt.Errorf("asset %s was created as %s, so the import stopped; fix or delete %s and run it again",
-					it.Key, guardrail.OneLine(created.Key), guardrail.OneLine(created.Key))
-			}
+			plan.Items[i].Key = created.Key
 		case ActionUpdate:
 			if _, err := c.UpdateComplianceAsset(it.ID, req); err != nil {
 				return applied, fmt.Errorf("asset %s: %w", it.Key, err)
@@ -309,15 +284,19 @@ func ApplyAssetImport(c *client.Client, plan AssetImportPlan) (int, error) {
 }
 
 // PrintImportPlan writes the plan, one line per row, and the totals.
-func PrintImportPlan(out io.Writer, what string, items []ImportItem, extra func(ImportItem) []string) {
-	for _, it := range items {
-		line := fmt.Sprintf("%-9s %s %q", it.Action, guardrail.OneLine(it.Key), guardrail.OneLine(it.Name))
+// extra gives the further lines of the item at an index.
+func PrintImportPlan(out io.Writer, what string, items []ImportItem, extra func(int) []string) {
+	for i, it := range items {
+		line := fmt.Sprintf("%-9s %s %q", it.Action, guardrail.OneLine(it.displayKey()), guardrail.OneLine(it.Name))
+		if it.Key == "" {
+			line += fmt.Sprintf(" (line %d, %s in the file)", it.Line, guardrail.OneLine(it.SourceID))
+		}
 		if len(it.Changed) > 0 {
 			line += ": " + strings.Join(it.Changed, ", ")
 		}
 		_, _ = fmt.Fprintln(out, line)
 		if extra != nil {
-			for _, e := range extra(it) {
+			for _, e := range extra(i) {
 				_, _ = fmt.Fprintln(out, "  "+e)
 			}
 		}

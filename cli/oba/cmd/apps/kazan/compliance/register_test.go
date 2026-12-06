@@ -134,7 +134,6 @@ func TestAssetCreateChecksBeforeAnyCall(t *testing.T) {
 
 func TestAssetImportDryRunWritesNothing(t *testing.T) {
 	api := newAPI(t)
-	api.Respond("GET "+settingsURL, http.StatusOK, allPrefixesJSON)
 	api.Respond("GET "+assetsURL, http.StatusOK, data(bm03JSON))
 	path := writeFile(t, "assets.csv", "key,name,category,owner_role,location,confidentiality,integrity,availability,criticality\n"+
 		"BM-03,AKS production cluster,Infrastructure,Kalseer Lead Engineer,Azure West Europe,High,High,Medium,High\n"+
@@ -144,7 +143,7 @@ func TestAssetImportDryRunWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "update    BM-03 \"AKS production cluster\": availability\n" +
-		"create    BM-04 \"Cloud environment\"\n" +
+		"create    new (key assigned on create) \"Cloud environment\" (line 3, BM-04 in the file)\n" +
 		"2 asset(s): 1 to create, 1 to update, 0 unchanged.\n" +
 		"Dry run: nothing was changed.\n"
 	if out != want {
@@ -154,6 +153,32 @@ func TestAssetImportDryRunWritesNothing(t *testing.T) {
 		if !strings.HasPrefix(c, "GET ") {
 			t.Errorf("dry run wrote: %s", c)
 		}
+	}
+}
+
+// The counter behind new keys never reuses a number, so a created asset may get another key than
+// the file's; the import takes it from the answer and goes on.
+func TestAssetImportTakesTheKeyFromTheCreate(t *testing.T) {
+	api := newAPI(t)
+	api.Respond("GET "+assetsURL, http.StatusOK, data())
+	bm07 := strings.Replace(strings.Replace(bm04JSON, idBM04, "a7", 1), `"BM-04"`, `"BM-07"`, 1)
+	api.Respond("POST "+assetsURL, http.StatusCreated, `{"data":`+bm07+`}`)
+	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
+		"BM-04,Cloud environment,Third-party service,CISO,High,High,High\n"+
+		"BM-05,Backups,Third-party service,CISO,High,High,High\n")
+	out, err := runJSON(t, "kazan", "compliance", "asset", "import", path, "--yes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	posts := 0
+	for _, c := range api.Calls() {
+		if strings.HasPrefix(c, "POST ") {
+			posts++
+		}
+	}
+	if posts != 2 || !strings.Contains(out, `"applied": 2`) || !strings.Contains(out, `"key": "BM-07"`) ||
+		!strings.Contains(out, `"sourceId": "BM-04"`) || !strings.Contains(out, `"id": "a7"`) {
+		t.Errorf("posts %d out %s", posts, out)
 	}
 }
 
@@ -183,9 +208,10 @@ func TestRiskImportCreatesInOrderAndLinks(t *testing.T) {
 	api.Respond("GET "+risksURL, http.StatusOK, data(rsk01JSON))
 	api.Respond("GET "+assetsURL, http.StatusOK, data(bm03JSON, bm04JSON))
 	api.Respond("GET "+requirementsURL+isoQuery, http.StatusOK, requirementsJSON)
-	created := strings.Replace(strings.Replace(rsk01JSON, idRSK01, "k2", 1), `"RSK-01"`, `"RSK-02"`, 1)
+	// RSK-02 to RSK-04 were deleted, so the counter hands out RSK-05; the links go to its ID.
+	created := strings.Replace(strings.Replace(rsk01JSON, idRSK01, "k5", 1), `"RSK-01"`, `"RSK-05"`, 1)
 	api.Respond("POST "+risksURL, http.StatusCreated, `{"data":`+created+`}`)
-	api.Respond("PUT "+risksURL+"/k2/requirements", http.StatusOK, `{"data":`+created+`}`)
+	api.Respond("PUT "+risksURL+"/k5/requirements", http.StatusOK, `{"data":`+created+`}`)
 	path := writeFile(t, "risks.csv", riskCSVHeader+
 		"R-01,Single source,Configuration,CISO,4,4,16,REDUCTION,CONTROLLED,MEDIUM,DRAFT,,,,BM-03,A.5.16,,\n"+
 		"R-02,Backups untested,Operations,CISO,3,5,15,REDUCTION,OPEN,,DRAFT,,,,BM-04;BM-03,A.8.13,,\n")
@@ -194,7 +220,7 @@ func TestRiskImportCreatesInOrderAndLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "unchanged RSK-01 \"Single source\"\n" +
-		"create    RSK-02 \"Backups untested\"\n" +
+		"create    new (key assigned on create) \"Backups untested\" (line 3, R-02 in the file)\n" +
 		"  add requirements: A.8.13\n" +
 		"2 risk(s): 1 to create, 0 to update, 1 unchanged.\n" +
 		"Wrote 1 risk(s).\n"
@@ -205,7 +231,7 @@ func TestRiskImportCreatesInOrderAndLinks(t *testing.T) {
 	if !strings.Contains(post, `"assetIds":["`+idBM04+`","`+idBM03+`"]`) || !strings.Contains(post, `"likelihood":3`) {
 		t.Errorf("POST body = %s", post)
 	}
-	put := api.Request("PUT " + risksURL + "/k2/requirements").Body
+	put := api.Request("PUT " + risksURL + "/k5/requirements").Body
 	if put != `{"frameworkKey":"ISO27001:2022","requirementIds":["`+idA813+`"]}` {
 		t.Errorf("PUT body = %s", put)
 	}
@@ -370,17 +396,4 @@ func runJSONResult(t *testing.T, args ...string) (string, error) {
 		}
 	}
 	return buf.String(), runErr
-}
-
-func TestAssetImportUsesTheSettingsPrefix(t *testing.T) {
-	api := newAPI(t)
-	api.Respond("GET "+assetsURL, http.StatusOK, data())
-	api.Respond("GET "+settingsURL, http.StatusOK,
-		`{"data":{"controlKeyPrefix":"KCTL","riskKeyPrefix":"RSK","assetKeyPrefix":"AS","evidenceKeyPrefix":"BW"}}`)
-	path := writeFile(t, "assets.csv", "key,name,category,owner_role,confidentiality,integrity,availability\n"+
-		"BM-01,Fine,Software,CISO,High,High,High\n")
-	_, _, err := runCLI(t, "", "kazan", "compliance", "asset", "import", path, "--dry-run")
-	if err == nil || !strings.Contains(err.Error(), "new assets get the prefix AS") {
-		t.Errorf("err = %v", err)
-	}
 }

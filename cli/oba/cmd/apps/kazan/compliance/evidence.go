@@ -20,7 +20,7 @@ func newEvidenceCmd() *cobra.Command {
 		Use:   "evidence",
 		Short: "List, read, create, change, delete and link the evidence behind the controls",
 		Long: "An evidence item is proof that a control works: its key (such as BW-03, handed out by the API), " +
-			"title, what it proves, its type and source (a pull request, a ticket or a backup run by id, or FILE " +
+			"title, what it proves, its type and source (a pull request share, a ticket or a backup run by id, or FILE " +
 			"for attached files), when it was collected and how long it is valid. It links to the controls it " +
 			"proves.\n\n" + evidenceRefHelp,
 	}
@@ -106,7 +106,7 @@ func (f *evidenceFlags) register(cmd *cobra.Command, required string) {
 	fl := cmd.Flags()
 	fl.StringVar(&f.title, "title", "", "title"+required)
 	fl.StringVar(&f.typ, "type", "", "type"+required+": "+strings.Join(compliance.EvidenceTypes, ", "))
-	fl.StringVar(&f.source, "source", "", "id of the pull request, ticket or backup run the type names; none for FILE")
+	fl.StringVar(&f.source, "source", "", "id of the pull request share, ticket or backup run the type names; none for FILE")
 	fl.StringVar(&f.description, "description", "", "what it proves (Markdown)")
 	fl.StringVar(&f.descriptionFile, "description-file", "", "read the description from this file; - reads stdin")
 	fl.StringVar(&f.collectedAt, "collected-at", "", "date collected, YYYY-MM-DD"+required)
@@ -119,7 +119,7 @@ func newEvidenceCreateCmd() *cobra.Command {
 		Use:   "create",
 		Short: "Create an evidence item",
 		Long: "Creates an evidence item; the API hands out its key. --title, --type and --collected-at are required. PULL_REQUEST, " +
-			"TICKET and BACKUP_RUN need --source with the id of that pull request, ticket or backup run; FILE " +
+			"TICKET and BACKUP_RUN need --source with the id of that pull request share, ticket or backup run; FILE " +
 			"takes none, its files are attachments. Every value is checked before any call. Link it to controls " +
 			"with evidence link.\n\n" +
 			"  oba kazan compliance evidence create --title \"Logs outside the cluster\" --type pull-request \\\n" +

@@ -100,7 +100,6 @@ func ParseRiskFile(r io.Reader) ([]RiskRow, error) {
 // RiskImportItem is what the import does to one risk, with its link changes.
 type RiskImportItem struct {
 	ImportItem
-	SourceID               string   `json:"sourceId"`
 	RequirementsAdded      []string `json:"requirementsAdded"`
 	RequirementsRemoved    []string `json:"requirementsRemoved"`
 	VulnerabilitiesAdded   []string `json:"vulnerabilitiesAdded"`
@@ -175,10 +174,8 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 	}
 	plan := RiskImportPlan{FrameworkKey: d.FrameworkKey, Items: []RiskImportItem{}}
 	riskByKey := map[string]client.ComplianceRisk{}
-	maxNumber := 0
 	for _, r := range d.Risks {
 		riskByKey[strings.ToUpper(r.Key)] = r
-		maxNumber = max(maxNumber, r.Number)
 	}
 	assetByKey := map[string]client.ComplianceAsset{}
 	for _, a := range d.Assets {
@@ -254,14 +251,16 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 			continue
 		}
 		it := RiskImportItem{
-			ImportItem: ImportItem{Line: row.Line, Key: key, Name: req.Title, Changed: []string{}, number: number},
-			SourceID:   row.SourceID, RequirementsAdded: []string{}, RequirementsRemoved: []string{},
+			ImportItem: ImportItem{Line: row.Line, SourceID: row.SourceID, Name: req.Title, Changed: []string{},
+				number: number},
+			RequirementsAdded: []string{}, RequirementsRemoved: []string{},
 			VulnerabilitiesAdded: []string{}, VulnerabilitiesRemoved: []string{}, request: req,
 		}
 		current, exists := riskByKey[key]
 		var currentRequirements, currentVulnerabilities []string
 		if exists {
 			it.ID = current.ID
+			it.Key = current.Key
 			it.Changed = riskChanges(riskRequest(current), req)
 			it.fieldsChanged = len(it.Changed) > 0
 			for _, r := range current.Requirements {
@@ -302,9 +301,6 @@ func ValidateRiskImport(rows []RiskRow, d RiskImportData) (RiskImportPlan, error
 		return RiskImportPlan{}, &ImportError{What: "risk", Problems: problems}
 	}
 	sort.SliceStable(plan.Items, func(i, j int) bool { return plan.Items[i].number < plan.Items[j].number })
-	if err := checkCreateOrder("risk", plan.importItems(), maxNumber); err != nil {
-		return RiskImportPlan{}, err
-	}
 	return plan, nil
 }
 
@@ -433,9 +429,10 @@ func LoadRiskImport(c *client.Client, rows []RiskRow, frameworkKey string) (Risk
 	})
 }
 
-// ApplyRiskImport creates the missing risks in ascending number and updates the changed ones, then
-// replaces the requirement and vulnerability links that differ, and returns how many risks were
-// written. A created risk whose key is not the expected one stops the import.
+// ApplyRiskImport creates the missing risks in ascending number of the file and updates the changed
+// ones, then replaces the requirement and vulnerability links that differ, and returns how many
+// risks were written. A created risk takes the ID and key of the create's answer, and its links
+// are set through that ID.
 func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 	applied := 0
 	for i := range plan.Items {
@@ -446,13 +443,10 @@ func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 		if it.Action == ActionCreate {
 			created, err := c.CreateComplianceRisk(it.request)
 			if err != nil {
-				return applied, fmt.Errorf("risk %s: %w", it.Key, err)
+				return applied, fmt.Errorf("risk of line %d (%s): %w", it.Line, guardrail.OneLine(it.SourceID), err)
 			}
 			it.ID = created.ID
-			if !strings.EqualFold(created.Key, it.Key) {
-				return applied + 1, fmt.Errorf("risk %s was created as %s, so the import stopped; fix or delete %s and run it again",
-					it.Key, guardrail.OneLine(created.Key), guardrail.OneLine(created.Key))
-			}
+			it.Key = created.Key
 			it.setRequirements = len(it.requirementIDs) > 0
 			it.setVulnerabilities = len(it.vulnerabilityIDs) > 0
 		} else if it.fieldsChanged {
@@ -479,12 +473,8 @@ func ApplyRiskImport(c *client.Client, plan RiskImportPlan) (int, error) {
 
 // PrintRiskImportPlan writes the plan per risk with its link changes, and the totals.
 func PrintRiskImportPlan(out io.Writer, plan RiskImportPlan) {
-	byKey := map[string]RiskImportItem{}
-	for _, it := range plan.Items {
-		byKey[it.Key] = it
-	}
-	PrintImportPlan(out, "risk", plan.importItems(), func(item ImportItem) []string {
-		it := byKey[item.Key]
+	PrintImportPlan(out, "risk", plan.importItems(), func(i int) []string {
+		it := plan.Items[i]
 		var lines []string
 		for _, p := range []struct {
 			label string

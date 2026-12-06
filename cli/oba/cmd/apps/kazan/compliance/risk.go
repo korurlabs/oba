@@ -38,7 +38,7 @@ func newRiskListCmd() *cobra.Command {
 		Use:   "list",
 		Short: "List the risks",
 		Long: "Lists the risks, by default the highest score first. The filters combine: --search matches part of " +
-			"the key, the title or the category; --key the one risk with exactly that key; --owner a role exactly, " +
+			"the key or the title; --key the one risk with exactly that key; --owner a role exactly, " +
 			"case ignored; --asset, --requirement and --vulnerability the risks linked to that asset, requirement " +
 			"or vulnerability, each resolved exactly first. --sort-by takes " +
 			strings.Join(compliance.RiskSortFields, ", ") + "; --sort-dir is ASC or DESC. --requirement is a code of --framework.\n\n" +
@@ -66,7 +66,7 @@ func newRiskListCmd() *cobra.Command {
 		},
 	}
 	fl := cmd.Flags()
-	fl.StringVar(&f.Search, "search", "", "list the risks whose key, title or category contains this text, case ignored")
+	fl.StringVar(&f.Search, "search", "", "list the risks whose key or title contains this text, case ignored")
 	fl.StringVar(&f.Key, "key", "", "list the risk with exactly this key, such as RSK-07, case ignored")
 	fl.StringVar(&f.Status, "status", "", "filter by status: "+strings.Join(compliance.RiskStatuses, ", "))
 	fl.StringVar(&f.Treatment, "treatment", "", "filter by treatment: "+strings.Join(compliance.RiskTreatments, ", "))
@@ -359,18 +359,20 @@ func newRiskImportCmd() *cobra.Command {
 			"kalkan_id,title,category,owner_role,likelihood,impact,score,treatment,status,residual_level,approval," +
 			"approved_on,approved_by,acceptance_justification,assets,requirements,description,treatment_plan and " +
 			"optionally vulnerabilities, in any order, one risk per line. Lists are ;-separated (BM-03;BM-04, " +
-			"A.5.9;A.8.9). kalkan_id is R-07 or a key such as RSK-07: its number is kept, so R-07 becomes the " +
-			"organization's prefix with 07.\n\n" +
+			"A.5.9;A.8.9). kalkan_id is R-07 or a key such as RSK-07: R-07 matches the risk with the " +
+			"organization's prefix and 07.\n\n" +
 			"Every row is checked first: an invalid value, a score that is not likelihood × impact, inconsistent " +
 			"approval fields, a risk without an asset, an asset key no asset has, a code that is no requirement of " +
 			"--framework or a vulnerability key no vulnerability has refuses the whole file, with every bad row " +
 			"listed, before any write. Keys and codes are matched exactly, never in part. score is checked, never " +
 			"sent.\n\n" +
 			"A risk whose key exists is updated when a field or its assets differ; a missing one is created, in " +
-			"ascending number, so the missing numbers must follow the highest existing one. Each risk gets exactly " +
-			"the requirements of its row in the framework, and exactly its vulnerabilities when the file has that " +
-			"column. Risks the file does not name are left alone, and a second run of the same file changes " +
-			"nothing. Import the assets first.\n\n" +
+			"ascending number of the file, and gets the next key the API hands out (numbers are never reused, so " +
+			"it may differ from the file's): the plan shows it as \"new (key assigned on create)\" and the import " +
+			"reads it from the answer. Each risk gets exactly the requirements of its row in the framework, and " +
+			"exactly its vulnerabilities when the file has that column. Risks the file does not name are left " +
+			"alone, and a second run of a file whose keys all exist changes nothing; put the assigned keys in the " +
+			"file before running it again. Import the assets first.\n\n" +
 			"The import prints the plan; --dry-run changes nothing. On a terminal it asks first, unless --yes is " +
 			"given. With --json it prints the counts and the plan.\n\n" +
 			"  oba kazan compliance risk import kalkan-risks.csv --dry-run\n" +

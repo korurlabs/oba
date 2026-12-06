@@ -249,9 +249,11 @@ func newAssetImportCmd() *cobra.Command {
 			"median of its C/I/A refuses the whole file, with every bad row listed, before any write. criticality " +
 			"is checked, never sent.\n\n" +
 			"An asset whose key exists is matched exactly and updated when a field differs; a missing one is " +
-			"created. Creates go in ascending number and keep the file's keys, so the missing numbers must follow " +
-			"the highest existing one; a created asset whose key differs stops the import. Assets the file does " +
-			"not name are left alone, and a second run of the same file changes nothing.\n\n" +
+			"created, in ascending number of the file, and gets the next key the API hands out (numbers are never " +
+			"reused, so it may differ from the file's): the plan shows it as \"new (key assigned on create)\" and " +
+			"the import reads it from the answer. Put the assigned keys in the file before running it again. " +
+			"Assets the file does not name are left alone, and a second run of a file whose keys all exist " +
+			"changes nothing.\n\n" +
 			"The import prints the plan; --dry-run changes nothing. On a terminal it asks first, unless --yes is " +
 			"given. With --json it prints the counts and the plan. Import assets before risks.\n\n" +
 			"  oba kazan compliance asset import kalkan-assets.csv --dry-run\n" +

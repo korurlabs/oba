@@ -43,7 +43,7 @@ const (
 	maxRetirementReasonLength = 2000
 	minRiskValue              = 1
 	maxRiskValue              = 5
-	maxLocationLength         = 255
+	maxLocationLength         = 500
 	maxDescriptionLength      = 20000
 )
 
