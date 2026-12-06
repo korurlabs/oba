@@ -24,6 +24,9 @@ export type ControlView = (typeof CONTROL_VIEWS)[number];
  * key to prefetch the filtered list. `category` and `search` narrow the
  * loaded list in the browser, since an organization holds at most a few
  * hundred controls; the overview's category rows link here with `category` set.
+ * `key` keeps the one control with that exact key, also in the browser; a
+ * linked control (from a requirement, for example) opens the list with it, so
+ * KCTL-1 does not also bring up KCTL-10 to KCTL-19 as `search` would.
  * `view` picks cards, list or kanban; every filter applies to each of them,
  * and a shared link opens the same view.
  */
@@ -31,6 +34,7 @@ export const controlFilterParams = {
   status: parseAsStringEnum<ControlStatus>([...CONTROL_STATUSES]),
   category: parseAsStringEnum<ControlCategoryFilter>([...CONTROL_CATEGORIES, UNCATEGORIZED]),
   search: parseAsString,
+  key: parseAsString,
   view: parseAsStringEnum<ControlView>([...CONTROL_VIEWS]).withDefault("cards"),
 };
 

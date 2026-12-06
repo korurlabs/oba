@@ -226,11 +226,11 @@ describe("KazanMenu", () => {
   });
 
   describe("the Compliance group", () => {
-    test("holds Field, Requirements and Controls, in the audit chain's order", () => {
+    test("holds Compliance Score, Requirements and Controls, in the audit chain's order", () => {
       const html = markup();
       const entries = [
         new RegExp(`<span>${sidebar.compliance}</span>`),
-        new RegExp(`href="/compliance"[^>]*><span>${sidebar.complianceField}</span>`),
+        new RegExp(`href="/compliance"[^>]*><span>${sidebar.complianceScore}</span>`),
         new RegExp(
           `href="/compliance/requirements"[^>]*><span>${sidebar.complianceRequirements}</span>`
         ),
@@ -242,7 +242,7 @@ describe("KazanMenu", () => {
     });
 
     test.each([
-      ["/compliance", "complianceField"],
+      ["/compliance", "complianceScore"],
       ["/compliance/controls", "complianceControls"],
       ["/compliance/requirements", "complianceRequirements"],
     ] as const)("on %s marks only its child among the children", (path, key) => {

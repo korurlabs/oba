@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { RequirementStatusChip } from "../components/requirement-status-chip";
 import { RequirementTitle } from "../components/requirement-title";
-import { controlSearchHref } from "../lib/compliance-routes";
+import { controlKeyHref } from "../lib/compliance-routes";
 import { NO_VALUE } from "../lib/display";
 import { applicabilityDeciderName } from "../lib/requirement-display";
 import type { ComplianceRequirement } from "../schemas";
@@ -25,8 +25,8 @@ interface RequirementColumnsOptions {
 
 /**
  * Columns of the Statement of Applicability. A sortable column's id is the
- * server's `sortBy` value: the code sorts in the standard's order
- * (`sortOrder`), so A.5.9 comes before A.5.10, and the title alphabetically.
+ * server's `sortBy` value: the server sorts codes in natural order, so
+ * A.5.9 comes before A.5.10, and the title alphabetically.
  * The other columns have no server sort. Titles are ISO's short English
  * titles in every locale. Linked controls are shown, not edited here.
  * The title opens its row inline to show the requirement's description
@@ -43,8 +43,8 @@ export function useRequirementColumns({
   return useMemo<ColumnDef<ComplianceRequirement, unknown>[]>(() => {
     const columns: ColumnDef<ComplianceRequirement, unknown>[] = [
       {
-        id: "sortOrder",
-        accessorKey: "sortOrder",
+        id: "code",
+        accessorKey: "code",
         header: t("columns.code"),
         size: 100,
         cell: ({ row }) => (
@@ -125,7 +125,7 @@ export function useRequirementColumns({
               {row.original.controls.map((control) => (
                 <li key={control.id}>
                   <Link
-                    href={controlSearchHref(control.key)}
+                    href={controlKeyHref(control.key)}
                     title={control.name}
                     className="text-primary font-mono text-xs underline-offset-2 hover:underline"
                   >

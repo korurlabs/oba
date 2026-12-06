@@ -21,7 +21,7 @@ export const APPLICABLE_FILTERS = ["yes", "no"] as const;
 export type ApplicableFilter = (typeof APPLICABLE_FILTERS)[number];
 
 /** The standard's order, A.5.1 first: the default order of the list. */
-export const DEFAULT_REQUIREMENT_SORT_BY: RequirementSortBy = RequirementSortBy.sortOrder;
+export const DEFAULT_REQUIREMENT_SORT_BY: RequirementSortBy = RequirementSortBy.code;
 export const DEFAULT_REQUIREMENT_SORT_DIRECTION: SortDirection = SortDirection.asc;
 
 export const soaFilterParams = {

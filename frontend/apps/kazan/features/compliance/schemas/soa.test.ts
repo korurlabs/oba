@@ -41,7 +41,6 @@ describe("Statement of Applicability responses", () => {
     description: "Keep copies of data and systems you can restore.",
     guidance: "Daily immutable backups with a tested restore.",
     theme: "TECHNOLOGICAL",
-    sortOrder: 72,
     applicable: true,
     justification: null,
     applicabilityUpdatedAt: null,

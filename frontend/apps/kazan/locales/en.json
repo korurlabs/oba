@@ -1033,8 +1033,8 @@
     "backupRuns": "Backup Runs",
     "chaosEngineering": "Chaos Engineering",
     "compliance": "Compliance",
-    "complianceField": "Field",
-    "complianceFieldHint": "Overview: compliance score and framework readiness",
+    "complianceScore": "Compliance Score",
+    "complianceScoreHint": "Overview: compliance score and framework readiness",
     "complianceRequirements": "Requirements",
     "complianceRequirementsHint": "What ISO asks for and which apply (SoA)",
     "complianceControls": "Controls",
@@ -1730,7 +1730,7 @@
       "title": "Controls",
       "description": "The controls your compliance score is built from, with their weight and current outcome.",
       "subtitle": "What we do about it.",
-      "back": "Back to Field",
+      "back": "Back to Compliance Score",
       "empty": "No controls yet",
       "emptyFiltered": "No controls match these filters",
       "emptyDescription": "Add a control to start building your compliance score.",
@@ -1756,7 +1756,8 @@
         "status": "Status",
         "category": "Category",
         "search": "Search controls",
-        "clear": "Clear filters"
+        "clear": "Clear filters",
+        "clearKey": "Show every control, not only {key}"
       },
       "kanban": {
         "emptyColumn": "No controls"
@@ -1800,7 +1801,7 @@
     "soa": {
       "title": "Requirements",
       "description": "What ISO asks for and which apply: the Statement of Applicability (SoA) of ISO/IEC 27001:2022.",
-      "back": "Back to Field",
+      "back": "Back to Compliance Score",
       "readOnly": "Only organization admins can change applicability.",
       "empty": "No requirements yet",
       "emptyDescription": "The requirements appear here once the framework is set up on the server.",

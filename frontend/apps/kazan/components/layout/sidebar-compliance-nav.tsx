@@ -23,7 +23,7 @@ import { HoverPrefetchLink } from "./hover-prefetch-link";
 import { useSidebarContext } from "./sidebar-context";
 import { SIDEBAR_ROW_CLASS } from "./sidebar-item";
 
-const COMPLIANCE_PATH = COMPLIANCE_ROUTES.field;
+const COMPLIANCE_PATH = COMPLIANCE_ROUTES.score;
 
 /**
  * The pages of the Compliance group, in the order of the audit chain:
@@ -32,10 +32,10 @@ const COMPLIANCE_PATH = COMPLIANCE_ROUTES.field;
  */
 const COMPLIANCE_CHILDREN = [
   {
-    id: "field",
+    id: "score",
     href: COMPLIANCE_PATH,
-    labelKey: "complianceField",
-    hintKey: "complianceFieldHint",
+    labelKey: "complianceScore",
+    hintKey: "complianceScoreHint",
   },
   {
     id: "requirements",
@@ -57,7 +57,7 @@ function isOnPath(pathname: string, path: string): boolean {
 }
 
 /**
- * True when `href` is the active child: Field only on its own route, the
+ * True when `href` is the active child: the Compliance Score only on its own route, the
  * other pages on their route and anything under it.
  */
 export function isComplianceChildActive(pathname: string, href: string): boolean {
@@ -65,13 +65,13 @@ export function isComplianceChildActive(pathname: string, href: string): boolean
 }
 
 /**
- * The "Compliance" group: a row that folds open and shut, with Field,
+ * The "Compliance" group: a row that folds open and shut, with Compliance Score,
  * Requirements and Controls under it, built from the menu primitives as the
  * Chats row is. It starts open on a compliance route and closed elsewhere;
  * once the reader folds it, that choice holds for the visit. The active
  * child is highlighted, and so is the row while it is folded over the
  * active page. The collapsed rail hides the children, so there the row is a
- * link to Field instead of a toggle.
+ * link to the Compliance Score instead of a toggle.
  */
 export function ComplianceNavItem() {
   const t = useTranslations("sidebar");

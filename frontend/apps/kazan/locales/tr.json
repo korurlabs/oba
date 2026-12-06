@@ -1033,8 +1033,8 @@
     "backupRuns": "Yedekleme Çalıştırmaları",
     "chaosEngineering": "Kaos Mühendisliği",
     "compliance": "Uyum",
-    "complianceField": "Saha",
-    "complianceFieldHint": "Genel bakış: uyum puanı ve çerçeve hazırlığı",
+    "complianceScore": "Uyum Puanı",
+    "complianceScoreHint": "Genel bakış: uyum puanı ve çerçeve hazırlığı",
     "complianceRequirements": "Gereksinimler",
     "complianceRequirementsHint": "ISO'nun istedikleri ve hangilerinin uygulandığı (SoA)",
     "complianceControls": "Kontroller",
@@ -1730,7 +1730,7 @@
       "title": "Kontroller",
       "description": "Uyum puanınızı oluşturan kontroller, ağırlıkları ve güncel sonuçlarıyla.",
       "subtitle": "Bunun için ne yaptığımız.",
-      "back": "Sahaya dön",
+      "back": "Uyum Puanına dön",
       "empty": "Henüz kontrol yok",
       "emptyFiltered": "Bu filtrelere uyan kontrol yok",
       "emptyDescription": "Uyum puanınızı oluşturmaya başlamak için bir kontrol ekleyin.",
@@ -1756,7 +1756,8 @@
         "status": "Durum",
         "category": "Kategori",
         "search": "Kontrollerde ara",
-        "clear": "Filtreleri temizle"
+        "clear": "Filtreleri temizle",
+        "clearKey": "Yalnızca {key} değil, tüm kontrolleri göster"
       },
       "kanban": {
         "emptyColumn": "Kontrol yok"
@@ -1800,7 +1801,7 @@
     "soa": {
       "title": "Gereksinimler",
       "description": "ISO'nun istedikleri ve hangilerinin uygulandığı: ISO/IEC 27001:2022 Uygulanabilirlik Bildirgesi (Statement of Applicability, SoA).",
-      "back": "Sahaya dön",
+      "back": "Uyum Puanına dön",
       "readOnly": "Uygulanabilirliği yalnızca organizasyon yöneticileri değiştirebilir.",
       "empty": "Henüz gereksinim yok",
       "emptyDescription": "Çerçeve sunucuda kurulduğunda gereksinimler burada görünür.",

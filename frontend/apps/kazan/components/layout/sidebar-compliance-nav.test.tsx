@@ -59,8 +59,8 @@ describe("ComplianceNavItem", () => {
 
   test("every page has its label and hint in EN, TR and NL", async () => {
     const keys = [
-      "complianceField",
-      "complianceFieldHint",
+      "complianceScore",
+      "complianceScoreHint",
       "complianceRequirements",
       "complianceRequirementsHint",
       "complianceControls",
@@ -90,7 +90,7 @@ describe("ComplianceNavItem", () => {
 });
 
 describe("isComplianceChildActive", () => {
-  test("Field is active only on its own route", () => {
+  test("Compliance Score is active only on its own route", () => {
     expect(isComplianceChildActive("/compliance", "/compliance")).toBe(true);
     expect(isComplianceChildActive("/compliance/requirements", "/compliance")).toBe(false);
   });

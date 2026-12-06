@@ -130,8 +130,11 @@ export const ComplianceRequirementStatusSchema = z.enum([
 export type ComplianceRequirementStatus = z.infer<typeof ComplianceRequirementStatusSchema>;
 export const ComplianceRequirementStatus = ComplianceRequirementStatusSchema.enum;
 
-/** Server sort keys of the requirement list; `sortOrder` is the standard's order. */
-export const RequirementSortBySchema = z.enum(["sortOrder", "title"]);
+/**
+ * Server sort keys of the requirement list. The server compares codes in
+ * natural order, so `code` is the standard's order (A.5.2 before A.5.10).
+ */
+export const RequirementSortBySchema = z.enum(["code", "title"]);
 export type RequirementSortBy = z.infer<typeof RequirementSortBySchema>;
 export const RequirementSortBy = RequirementSortBySchema.enum;
 export const REQUIREMENT_SORT_BY: readonly RequirementSortBy[] = RequirementSortBySchema.options;
@@ -343,7 +346,6 @@ export const complianceRequirementSchema = z.object({
   /** What meeting it looks like in practice, in our own words. */
   guidance: z.string(),
   theme: ComplianceRequirementThemeSchema.nullable(),
-  sortOrder: z.number().int(),
   applicable: z.boolean(),
   justification: z.string().nullable(),
   applicabilityUpdatedAt: instantSchema.nullable(),

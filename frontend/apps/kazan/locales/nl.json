@@ -1033,8 +1033,8 @@
     "backupRuns": "Back-upruns",
     "chaosEngineering": "Chaos Engineering",
     "compliance": "Compliance",
-    "complianceField": "Veld",
-    "complianceFieldHint": "Overzicht: compliancescore en gereedheid per framework",
+    "complianceScore": "Compliancescore",
+    "complianceScoreHint": "Overzicht: compliancescore en gereedheid per framework",
     "complianceRequirements": "Eisen",
     "complianceRequirementsHint": "Wat ISO vraagt en wat van toepassing is (SoA)",
     "complianceControls": "Controls",
@@ -1730,7 +1730,7 @@
       "title": "Beheersmaatregelen",
       "description": "De beheersmaatregelen waaruit je compliancescore bestaat, met hun gewicht en huidige uitkomst.",
       "subtitle": "Wat we eraan doen.",
-      "back": "Terug naar Veld",
+      "back": "Terug naar Compliancescore",
       "empty": "Nog geen beheersmaatregelen",
       "emptyFiltered": "Geen beheersmaatregelen voldoen aan deze filters",
       "emptyDescription": "Voeg een beheersmaatregel toe om je compliancescore op te bouwen.",
@@ -1756,7 +1756,8 @@
         "status": "Status",
         "category": "Categorie",
         "search": "Beheersmaatregelen zoeken",
-        "clear": "Filters wissen"
+        "clear": "Filters wissen",
+        "clearKey": "Alle beheersmaatregelen tonen, niet alleen {key}"
       },
       "kanban": {
         "emptyColumn": "Geen beheersmaatregelen"
@@ -1800,7 +1801,7 @@
     "soa": {
       "title": "Eisen",
       "description": "Wat ISO vraagt en wat van toepassing is: de Verklaring van toepasselijkheid (Statement of Applicability, SoA) van ISO/IEC 27001:2022.",
-      "back": "Terug naar Veld",
+      "back": "Terug naar Compliancescore",
       "readOnly": "Alleen organisatiebeheerders kunnen de toepasselijkheid wijzigen.",
       "empty": "Nog geen eisen",
       "emptyDescription": "De eisen verschijnen hier zodra het framework op de server is ingericht.",

@@ -31,7 +31,6 @@ function makeRequirement(overrides: Partial<ComplianceRequirement> = {}): Compli
     description: "Keep copies you can restore.",
     guidance: "Daily immutable backups.",
     theme: "TECHNOLOGICAL",
-    sortOrder: 72,
     applicable: true,
     justification: null,
     applicabilityUpdatedAt: null,
@@ -83,7 +82,7 @@ describe("useRequirementColumns", () => {
   test("the sortable column ids are the server's sortBy values; the rest do not sort", () => {
     const columns = columnsFor(false);
     expect(columns.map((column) => column.id)).toEqual([
-      "sortOrder",
+      "code",
       "title",
       "theme",
       "applicable",
@@ -131,7 +130,7 @@ describe("useRequirementColumns", () => {
         controls: [{ id: "c-51", key: "KCTL-51", name: "Backups", outcome: "PASS" }],
       })
     );
-    expect(html).toContain('href="/compliance/controls?search=KCTL-51"');
+    expect(html).toContain('href="/compliance/controls?key=KCTL-51"');
     expect(cellMarkup("controls", makeRequirement())).toContain(soa.noControls);
   });
 

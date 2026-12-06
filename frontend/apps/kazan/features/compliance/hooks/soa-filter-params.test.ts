@@ -7,7 +7,7 @@ describe("toRequirementListParams", () => {
     const params = toRequirementListParams(loadSoaFilterParams(""));
     expect(params).toEqual({
       frameworkKey: "ISO27001:2022",
-      sortBy: "sortOrder",
+      sortBy: "code",
       sortDirection: "asc",
     });
   });
@@ -19,7 +19,7 @@ describe("toRequirementListParams", () => {
       frameworkKey: "ISO27001:2022",
       search: "backup",
       applicable: false,
-      sortBy: "sortOrder",
+      sortBy: "code",
       sortDirection: "asc",
     });
     expect(toRequirementListParams(loadSoaFilterParams("?applicable=yes")).applicable).toBe(true);
@@ -31,7 +31,7 @@ describe("toRequirementListParams", () => {
     );
     expect(params).toEqual({
       frameworkKey: "ISO27001:2022",
-      sortBy: "sortOrder",
+      sortBy: "code",
       sortDirection: "asc",
     });
   });
@@ -49,7 +49,7 @@ describe("toRequirementListParams", () => {
     expect(REQUIREMENT_KEYS.list(toRequirementListParams(loadSoaFilterParams("")))).toEqual([
       "compliance-requirements",
       "list",
-      { frameworkKey: "ISO27001:2022", sortBy: "sortOrder", sortDirection: "asc" },
+      { frameworkKey: "ISO27001:2022", sortBy: "code", sortDirection: "asc" },
     ]);
   });
 });
