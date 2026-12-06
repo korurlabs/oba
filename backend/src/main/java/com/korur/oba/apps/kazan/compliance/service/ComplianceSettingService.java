@@ -30,8 +30,35 @@ public interface ComplianceSettingService {
     int nextControlNumber(UUID organizationId);
 
     /**
-     * Sets the key prefix of new controls. Existing controls keep their keys, and
-     * the numbering goes on.
+     * Hands out the next risk number of the organization, from 1, as
+     * {@link #nextControlNumber} does for controls.
+     *
+     * @param organizationId the organization of the request
+     * @return the new number
+     */
+    int nextRiskNumber(UUID organizationId);
+
+    /**
+     * Hands out the next asset number of the organization, from 1, as
+     * {@link #nextControlNumber} does for controls.
+     *
+     * @param organizationId the organization of the request
+     * @return the new number
+     */
+    int nextAssetNumber(UUID organizationId);
+
+    /**
+     * Hands out the next evidence number of the organization, from 1, as
+     * {@link #nextControlNumber} does for controls.
+     *
+     * @param organizationId the organization of the request
+     * @return the new number
+     */
+    int nextEvidenceNumber(UUID organizationId);
+
+    /**
+     * Sets the key prefix of new controls, and of new risks, assets and evidence when
+     * given. Existing items keep their keys, and the numbering goes on.
      *
      * @param user           the authenticated user, recorded as the last editor
      * @param organizationId the organization of the request

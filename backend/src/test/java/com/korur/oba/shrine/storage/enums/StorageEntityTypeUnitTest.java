@@ -58,16 +58,14 @@ class StorageEntityTypeUnitTest {
     }
 
     @Test
-    void findResourceAccessType_everyTypeButEvidence_isPresent() {
+    void findResourceAccessType_everyType_isPresent() {
         for (StorageEntityType type : StorageEntityType.values()) {
-            if (type != StorageEntityType.EVIDENCE) {
-                assertTrue(type.findResourceAccessType().isPresent(), type.name());
-            }
+            assertTrue(type.findResourceAccessType().isPresent(), type.name());
         }
     }
 
     @Test
-    void findResourceAccessType_evidence_isEmptySoItsUploadsAreRefused() {
-        assertFalse(StorageEntityType.EVIDENCE.findResourceAccessType().isPresent());
+    void findResourceAccessType_evidence_isTheEvidenceRule() {
+        assertEquals(ResourceAccessType.EVIDENCE, StorageEntityType.EVIDENCE.findResourceAccessType().get());
     }
 }

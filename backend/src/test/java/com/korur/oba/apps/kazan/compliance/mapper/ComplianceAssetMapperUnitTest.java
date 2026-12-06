@@ -16,7 +16,7 @@ import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceControlLinkP
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceAssetRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetResponse;
-import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceAsset;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetCategory;
@@ -117,7 +117,7 @@ class ComplianceAssetMapperUnitTest {
                 .updatedBy(user("Ada", "Lovelace")).build();
 
         ComplianceAssetResponse response = assetMapper.toResponse(asset, ComplianceAssetLevel.HIGH,
-                List.of(assetMapper.toAssetRisk(riskLink(riskId, asset.getId()), ComplianceRiskLevel.CRITICAL)),
+                List.of(assetMapper.toRiskSummary(riskLink(riskId, asset.getId()), ComplianceRiskLevel.CRITICAL)),
                 List.of(controlLink(asset.getId(), controlId)));
 
         assertThat(response.criticality()).isEqualTo(ComplianceAssetLevel.HIGH);
@@ -147,10 +147,10 @@ class ComplianceAssetMapperUnitTest {
     }
 
     @Test
-    void toAssetRisk_link_carriesTheRiskAndItsLevel() {
+    void toRiskSummary_link_carriesTheRiskAndItsLevel() {
         UUID riskId = UUID.randomUUID();
 
-        ComplianceAssetRiskResponse risk = assetMapper.toAssetRisk(riskLink(riskId, UUID.randomUUID()),
+        ComplianceRiskSummaryResponse risk = assetMapper.toRiskSummary(riskLink(riskId, UUID.randomUUID()),
                 ComplianceRiskLevel.MEDIUM);
 
         assertThat(risk.id()).isEqualTo(riskId);

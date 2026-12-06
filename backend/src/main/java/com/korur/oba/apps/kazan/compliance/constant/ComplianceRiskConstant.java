@@ -42,9 +42,8 @@ public final class ComplianceRiskConstant {
 
     // --- Error values ---
 
+    public static final String FIELD_RISK_ID = "riskId";
     public static final String FIELD_VULNERABILITY_IDS = "vulnerabilityIds";
-    public static final String FIELD_APPROVAL_VALUE = "approval";
-    public static final String FIELD_TREATMENT_VALUE = "treatment";
 
     /**
      * The name of sortBy that sorts by number, since the text of a key puts RSK-100

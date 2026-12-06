@@ -25,10 +25,14 @@ public class ComplianceAssetCriticalityCalculator {
      * @param confidentiality the confidentiality level
      * @param integrity       the integrity level
      * @param availability    the availability level
-     * @return the median level
+     * @return the median level, or null while any level is unset, as for a discovered
+     *         asset not yet reviewed in scope
      */
     public ComplianceAssetLevel criticalityOf(ComplianceAssetLevel confidentiality, ComplianceAssetLevel integrity,
                                               ComplianceAssetLevel availability) {
+        if (confidentiality == null || integrity == null || availability == null) {
+            return null;
+        }
         int c = confidentiality.ordinal();
         int i = integrity.ordinal();
         int a = availability.ordinal();

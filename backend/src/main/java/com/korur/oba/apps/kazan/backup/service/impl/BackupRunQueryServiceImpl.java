@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.Optional;
 import java.util.UUID;
 
 // 4. Internal
@@ -45,5 +46,10 @@ public class BackupRunQueryServiceImpl implements BackupRunQueryService {
         Pageable pageable = sortResolver.toPageable(query);
         Page<BackupRun> page = runRepository.findAll(BackupRunSpecification.filterBy(organizationId, query), pageable);
         return page.map(runMapper::toResponse);
+    }
+
+    @Override
+    public Optional<BackupRun> findRun(UUID organizationId, UUID runId) {
+        return runRepository.findByIdAndOrganizationId(runId, organizationId);
     }
 }

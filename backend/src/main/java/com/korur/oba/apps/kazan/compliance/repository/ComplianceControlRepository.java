@@ -118,6 +118,16 @@ public interface ComplianceControlRepository
     List<ComplianceControl> findByOrganizationIdAndAssets_Id(UUID organizationId, UUID assetId);
 
     /**
+     * Finds the organization's controls among these IDs, by control number, so a
+     * replace of evidence links can tell which IDs are no control of the organization.
+     *
+     * @param organizationId ID of the organization of the request
+     * @param ids            IDs of the controls
+     * @return the controls found, by number
+     */
+    List<ComplianceControl> findByOrganizationIdAndIdInOrderByNumberAsc(UUID organizationId, Collection<UUID> ids);
+
+    /**
      * Reads the control links of these assets with the control's fields, in one query,
      * ordered by control number.
      *

@@ -21,6 +21,7 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskRequest;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceAssetLevel;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
@@ -201,5 +202,19 @@ class ComplianceRiskMapperUnitTest {
                 UUID.randomUUID(), "KCTL-01", "MFA", ComplianceControlOutcome.PASS));
 
         assertThat(riskMapper.deriveControls(Set.of(), links)).isEmpty();
+    }
+
+    @Test
+    void toSummaryResponse_vulnerabilityLink_carriesTheRiskAndItsLevel() {
+        UUID riskId = UUID.randomUUID();
+        ComplianceRiskVulnerabilityLinkProjection link = mock(ComplianceRiskVulnerabilityLinkProjection.class);
+        when(link.getRiskId()).thenReturn(riskId);
+        when(link.getRiskKey()).thenReturn("RSK-07");
+        when(link.getRiskTitle()).thenReturn("Data leak");
+
+        ComplianceRiskSummaryResponse summary = riskMapper.toSummaryResponse(link, ComplianceRiskLevel.HIGH);
+
+        assertThat(summary).isEqualTo(new ComplianceRiskSummaryResponse(riskId, "RSK-07", "Data leak",
+                ComplianceRiskLevel.HIGH));
     }
 }

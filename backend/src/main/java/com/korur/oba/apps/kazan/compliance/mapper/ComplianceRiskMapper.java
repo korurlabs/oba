@@ -25,6 +25,7 @@ import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlRequirementResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRequirementControlResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskVulnerabilityResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRiskLevel;
@@ -189,6 +190,15 @@ public interface ComplianceRiskMapper {
             }
         }
         return controls;
+    }
+
+    /**
+     * Maps the risk side of a vulnerability link to the summary the vulnerability
+     * response lists.
+     */
+    default ComplianceRiskSummaryResponse toSummaryResponse(ComplianceRiskVulnerabilityLinkProjection link,
+                                                            ComplianceRiskLevel level) {
+        return new ComplianceRiskSummaryResponse(link.getRiskId(), link.getRiskKey(), link.getRiskTitle(), level);
     }
 
     /**

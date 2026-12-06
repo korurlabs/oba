@@ -22,6 +22,13 @@ public final class AccessExceptionLogConstant {
     public static final String RESOURCE_WRITE_ROLE_BELOW_APP_MINIMUM =
             "Write role %s is below the minimum role of app %s";
 
+    // Startup failure when a resource type would let a role below its app's minimum role read; a format string.
+    public static final String RESOURCE_READ_ROLE_BELOW_APP_MINIMUM =
+            "Read role %s is below the minimum role of app %s";
+
+    // Startup failure when a resource type would let a role write what it cannot read; a format string.
+    public static final String RESOURCE_WRITE_ROLE_BELOW_READ_ROLE = "Write role %s is below read role %s";
+
     // Log message when a write would attach users who may not open the app to its data.
     public static final String MEMBER_WITHOUT_APP_ACCESS =
             "Users without app access refused: organizationId={}, app={}, userIds={}";

@@ -5,34 +5,143 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 // 2. Third-party
+import lombok.RequiredArgsConstructor;
 
 // 3. Java SDK
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 // 4. Internal
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskAssetLinkProjection;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskRequirementLinkProjection;
+import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRiskVulnerabilityLinkProjection;
 import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceRiskQueryRequest;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceAssetSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskResponse;
+import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceRiskSummaryResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceRisk;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceAssetCriticalityCalculator;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceLinkGrouper;
+import com.korur.oba.apps.kazan.compliance.helper.ComplianceRiskLevelCalculator;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceAssetMapper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceRiskMapper;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
+import com.korur.oba.apps.kazan.compliance.repository.ComplianceRiskRepository;
 import com.korur.oba.apps.kazan.compliance.service.ComplianceRiskQueryService;
-import com.korur.oba.dojo.exception.internal.infrastructure.NotImplementedException;
+import com.korur.oba.apps.kazan.compliance.specification.ComplianceRiskSpecification;
+import com.korur.oba.dojo.dto.SortResolver;
 
 /**
- * Placeholder of the risk reads: every method answers 501 with GEN_INT_006, so the
- * endpoints exist with their paths, payloads and access rules while their logic
- * is built, and a call never reaches made-up data.
+ * Implements the reads of an organization's risk register. A list reads its links
+ * in one query per link type for all listed risks, so the number of queries does not
+ * grow with the number of risks. Levels, criticalities and the controls derived from
+ * the requirements are computed on every read. The vulnerability services read risks
+ * through this service, so it must not depend on any vulnerability service: that
+ * would close a bean cycle.
  */
 @Service
+@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ComplianceRiskQueryServiceImpl implements ComplianceRiskQueryService {
 
+    private final ComplianceRiskRepository riskRepository;
+    private final ComplianceControlRepository controlRepository;
+    private final ComplianceRiskMapper riskMapper;
+    private final ComplianceAssetMapper assetMapper;
+    private final ComplianceRiskLevelCalculator levelCalculator;
+    private final ComplianceAssetCriticalityCalculator criticalityCalculator;
+    private final ComplianceLinkGrouper linkGrouper;
+    private final SortResolver sortResolver;
+
     @Override
     public List<ComplianceRiskResponse> listRisks(UUID organizationId, ComplianceRiskQueryRequest query) {
-        throw new NotImplementedException();
+        List<ComplianceRisk> risks = riskRepository.findAll(ComplianceRiskSpecification.filterBy(organizationId, query),
+                sortResolver.toSort(query));
+        return toResponses(organizationId, risks);
     }
 
     @Override
     public ComplianceRiskResponse toResponse(UUID organizationId, ComplianceRisk risk) {
-        throw new NotImplementedException();
+        return toResponses(organizationId, List.of(risk)).get(0);
+    }
+
+    @Override
+    public List<UUID> getVulnerabilityIds(UUID organizationId, UUID riskId) {
+        List<UUID> ids = new ArrayList<>();
+        for (ComplianceRiskVulnerabilityLinkProjection link : riskRepository.findVulnerabilityLinksByRiskIds(
+                organizationId, List.of(riskId))) {
+            ids.add(link.getVulnerabilityId());
+        }
+        return ids;
+    }
+
+    @Override
+    public Map<UUID, List<ComplianceRiskSummaryResponse>> getRisksByVulnerabilityIds(UUID organizationId,
+                                                                                    Collection<UUID> vulnerabilityIds) {
+        Map<UUID, List<ComplianceRiskSummaryResponse>> risks = new HashMap<>();
+        if (vulnerabilityIds.isEmpty()) {
+            return risks;
+        }
+        for (ComplianceRiskVulnerabilityLinkProjection link : riskRepository.findVulnerabilityLinksByVulnerabilityIds(
+                organizationId, vulnerabilityIds)) {
+            linkGrouper.addTo(risks, link.getVulnerabilityId(),
+                    riskMapper.toSummaryResponse(link, levelCalculator.levelOf(link.getRiskScore())));
+        }
+        return risks;
+    }
+
+    /**
+     * Builds the responses of these risks, in their order, with all their links read
+     * in one query per link type.
+     */
+    private List<ComplianceRiskResponse> toResponses(UUID organizationId, List<ComplianceRisk> risks) {
+        List<ComplianceRiskResponse> responses = new ArrayList<>();
+        if (risks.isEmpty()) {
+            return responses;
+        }
+        List<UUID> riskIds = new ArrayList<>();
+        for (ComplianceRisk risk : risks) {
+            riskIds.add(risk.getId());
+        }
+
+        Map<UUID, List<ComplianceAssetSummaryResponse>> assets = new HashMap<>();
+        for (ComplianceRiskAssetLinkProjection link : riskRepository.findAssetLinksByRiskIds(organizationId,
+                riskIds)) {
+            linkGrouper.addTo(assets, link.getRiskId(), assetMapper.toAssetSummary(link,
+                    criticalityCalculator.criticalityOf(link.getConfidentiality(), link.getIntegrity(),
+                            link.getAvailability())));
+        }
+
+        Map<UUID, List<ComplianceRiskRequirementLinkProjection>> requirements = new HashMap<>();
+        Set<UUID> requirementIds = new LinkedHashSet<>();
+        for (ComplianceRiskRequirementLinkProjection link : riskRepository.findRequirementLinksByRiskIds(
+                organizationId, riskIds)) {
+            linkGrouper.addTo(requirements, link.getRiskId(), link);
+            requirementIds.add(link.getRequirementId());
+        }
+        List<ComplianceRequirementControlLinkProjection> controlLinks = new ArrayList<>();
+        if (!requirementIds.isEmpty()) {
+            controlLinks = controlRepository.findRequirementLinks(organizationId, requirementIds);
+        }
+
+        Map<UUID, List<ComplianceRiskVulnerabilityLinkProjection>> vulnerabilities = new HashMap<>();
+        for (ComplianceRiskVulnerabilityLinkProjection link : riskRepository.findVulnerabilityLinksByRiskIds(
+                organizationId, riskIds)) {
+            linkGrouper.addTo(vulnerabilities, link.getRiskId(), link);
+        }
+
+        for (ComplianceRisk risk : risks) {
+            responses.add(riskMapper.toResponse(risk, levelCalculator.levelOf(risk.getScore()),
+                    linkGrouper.linksOf(assets, risk.getId()), linkGrouper.linksOf(requirements, risk.getId()), controlLinks,
+                    linkGrouper.linksOf(vulnerabilities, risk.getId())));
+        }
+        return responses;
     }
 }

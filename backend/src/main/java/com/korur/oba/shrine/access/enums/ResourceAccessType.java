@@ -14,9 +14,10 @@ import com.korur.oba.shrine.organization.enums.OrganizationMemberRole;
  * The kind of entity whose access is checked when an endpoint names it only by type and id, such as the
  * parent of an attachment.
  *
- * Each type belongs to one app and carries the organization role a write needs. A read needs only the app's
+ * Each type belongs to one app and carries the organization role a write needs. A read needs the app's
  * {@link App#getMinimumRole()}, so a guest who may open the app can read what the type's own rules let the
- * guest see. A new constant does not compile until the switch of
+ * guest see, unless the type names a higher read role, as evidence does to keep it from guests. A new
+ * constant does not compile until the switch of
  * {@link com.korur.oba.shrine.access.service.impl.ResourceAccessQueryServiceImpl} handles it, so no type is
  * reachable without access rules.
  */
@@ -39,9 +40,14 @@ public enum ResourceAccessType {
     RELATION(App.OTAK, OrganizationMemberRole.MEMBER),
 
     // An Otak campaign content; every member who may open Otak edits it, so every such member writes its images too.
-    CAMPAIGN_CONTENT(App.OTAK, OrganizationMemberRole.MEMBER);
+    CAMPAIGN_CONTENT(App.OTAK, OrganizationMemberRole.MEMBER),
+
+    // A Kazan compliance evidence item. Every member who may open Kazan reads its files, a guest none, as for
+    // the evidence list; only an admin writes, as only an admin creates or edits evidence.
+    EVIDENCE(App.KAZAN, OrganizationMemberRole.MEMBER, OrganizationMemberRole.ADMIN);
 
     private final App app;
+    private final OrganizationMemberRole readRole;
     private final OrganizationMemberRole writeRole;
 
     /**
@@ -51,11 +57,28 @@ public enum ResourceAccessType {
      *                                  member write data of an app the member cannot open
      */
     ResourceAccessType(App app, OrganizationMemberRole writeRole) {
-        if (!writeRole.isAtLeast(app.getMinimumRole())) {
+        this(app, app.getMinimumRole(), writeRole);
+    }
+
+    /**
+     * @param app       the app the entity belongs to
+     * @param readRole  the lowest organization role that may read
+     * @param writeRole the lowest organization role that may write or delete
+     * @throws IllegalArgumentException if the read role is below the app's minimum role, or the write role
+     *                                  below the read role, which would let a member reach data of an app the
+     *                                  member cannot open, or write what the member cannot read
+     */
+    ResourceAccessType(App app, OrganizationMemberRole readRole, OrganizationMemberRole writeRole) {
+        if (!readRole.isAtLeast(app.getMinimumRole())) {
             throw new IllegalArgumentException(
-                    AccessExceptionLogConstant.RESOURCE_WRITE_ROLE_BELOW_APP_MINIMUM.formatted(writeRole, app));
+                    AccessExceptionLogConstant.RESOURCE_READ_ROLE_BELOW_APP_MINIMUM.formatted(readRole, app));
+        }
+        if (!writeRole.isAtLeast(readRole)) {
+            throw new IllegalArgumentException(
+                    AccessExceptionLogConstant.RESOURCE_WRITE_ROLE_BELOW_READ_ROLE.formatted(writeRole, readRole));
         }
         this.app = app;
+        this.readRole = readRole;
         this.writeRole = writeRole;
     }
 
@@ -72,11 +95,11 @@ public enum ResourceAccessType {
      * Returns the lowest organization role the action needs on this type.
      *
      * @param action the action
-     * @return the app's minimum role for {@link ResourceAccessAction#READ}, the write role otherwise
+     * @return the read role for {@link ResourceAccessAction#READ}, the write role otherwise
      */
     public OrganizationMemberRole minimumRole(ResourceAccessAction action) {
         return switch (action) {
-            case READ -> app.getMinimumRole();
+            case READ -> readRole;
             case WRITE, DELETE -> writeRole;
         };
     }
