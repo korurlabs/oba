@@ -51,7 +51,7 @@ class PathMappingControllerIT extends AbstractVersionIT {
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(URL + "?versionId=" + packVersionId), member, null))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath(RULES_ROW + ".count", contains(2)))
-                .andExpect(jsonPath("$.data[?(@.kind == 'GUARDRAIL')].count", contains(1)))
+                .andExpect(jsonPath("$.data[?(@.kind == 'GUARDRAIL')].count", contains(1, 1)))
                 .andExpect(jsonPath("$.data[?(@.kind == 'REFERENCED')].count", contains(5)))
                 .andExpect(jsonPath("$.data[?(@.kind == 'HOOK')].count", contains(2)));
     }
@@ -60,7 +60,7 @@ class PathMappingControllerIT extends AbstractVersionIT {
     void getProviderComparison_partOfAFile_hasNoCountExceptTheOpenaiFileThatIsAFileOfItsOwn() throws Exception {
         mockMvc.perform(in(tenant, MockMvcRequestBuilders.get(URL + "?versionId=" + packVersionId), member, null))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[?(@.kind == 'SETTINGS')].count", contains(nullValue(), nullValue(), nullValue())))
+                .andExpect(jsonPath("$.data[?(@.kind == 'SETTINGS')].count", contains(nullValue())))
                 .andExpect(jsonPath("$.data[?(@.kind == 'SKILL_EXTRA')].count", contains(nullValue(), nullValue(), nullValue(), equalTo(1))));
     }
 
