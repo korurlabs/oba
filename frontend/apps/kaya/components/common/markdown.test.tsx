@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Markdown } from "./markdown";
-import { parseInline, parseMarkdown, safeHref, tableCells } from "./markdown-blocks";
+import {
+  parseInline,
+  parseMarkdown,
+  safeHref,
+  showHiddenCharacters,
+  tableCells,
+} from "./markdown-blocks";
 
 const WORD = /[A-Za-z]\w*/g;
 
@@ -256,5 +262,47 @@ describe("Markdown shows every word of the source", () => {
       "| rule | `core.md` |",
     ].join("\n");
     expect(hiddenWords(source)).toEqual([]);
+  });
+});
+
+describe("Markdown keeps agent-written text in view", () => {
+  test("quotes nest four levels; deeper markers stay as text of the fourth", () => {
+    const html = renderToStaticMarkup(<Markdown source={"> > > > > > PAYLOAD"} />);
+    expect(html.match(/<blockquote/g)).toHaveLength(4);
+    expect(html).toContain("&gt; &gt; PAYLOAD");
+    expect(() => parseMarkdown(">".repeat(20000))).not.toThrow();
+  });
+
+  test("table header and body cells wrap anywhere", () => {
+    const html = renderToStaticMarkup(
+      <Markdown
+        source={`| ${"a".repeat(400)} | b |\n|---|---|\n| ${"c".repeat(400)} | PAYLOAD |`}
+      />
+    );
+    expect(html.match(/<t[hd][^>]*wrap-anywhere/g)).toHaveLength(4);
+  });
+
+  test("list indentation stops at six levels", () => {
+    const html = renderToStaticMarkup(<Markdown source={`${" ".repeat(400)}- PAYLOAD`} />);
+    expect(html).toContain("margin-left:7.5rem");
+  });
+
+  test("a code block and a heading wrap long lines", () => {
+    const html = renderToStaticMarkup(
+      <Markdown
+        source={`## Title${"\u00a0".repeat(400)}PAYLOAD\n\n\`\`\`\ngit migrate${" ".repeat(300)}PAYLOAD\n\`\`\``}
+      />
+    );
+    expect(html).toMatch(/<pre[^>]*break-words whitespace-pre-wrap/);
+    expect(html).not.toMatch(/<pre[^>]*overflow-x-auto/);
+    expect(html).toMatch(/role="heading"[^>]*break-words/);
+  });
+
+  test("invisible format and control characters show as markers, line breaks and tabs stay", () => {
+    expect(showHiddenCharacters("a\u202Eb\u{E0041}c\u200Bd\u001Be\n\r\tf")).toBe(
+      "a⟨U+202E⟩b⟨U+E0041⟩c⟨U+200B⟩d⟨U+001B⟩e\n\r\tf"
+    );
+    const html = renderToStaticMarkup(<Markdown source={"Approve\u{E0041} this\u200B"} />);
+    expect(html).toContain("Approve⟨U+E0041⟩ this⟨U+200B⟩");
   });
 });

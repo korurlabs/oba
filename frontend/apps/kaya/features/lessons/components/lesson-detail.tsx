@@ -7,6 +7,7 @@ import { ArrowLeft, ExternalLink, Pencil, Trash2 } from "lucide-react";
 
 import { Button } from "@oba/ui/sky/button";
 import { PageHeading } from "@oba/ui/sky/page-heading";
+import { showHiddenCharacters } from "@/components/common/markdown-blocks";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { LoadError, TableLoading } from "@oba/ui/sky/page-states";
 import { safeHttpsUrl } from "@/features/agent-runs/lib/agent-run-state";
@@ -105,7 +106,9 @@ function Evidence({ evidence }: { evidence: readonly LessonEvidenceResponse[] })
             ) : (
               <span className="text-muted-foreground text-xs break-all">{item.url}</span>
             )}
-            <p className="text-sm break-words whitespace-pre-wrap">{item.excerpt}</p>
+            <p className="text-sm break-words whitespace-pre-wrap">
+              {showHiddenCharacters(item.excerpt)}
+            </p>
           </li>
         );
       })}
@@ -173,9 +176,9 @@ function LessonView({ lesson }: { lesson: LessonDetailResponse }) {
         </section>
       )}
       {/* Raw text, not markdown: sessions receive the body as it is, so the
-          approver must see every character the session will read. */}
+          approver must see every character the session will read, invisible ones as markers. */}
       <pre className="bg-muted rounded-md p-3 font-mono text-sm break-words whitespace-pre-wrap">
-        {lesson.body}
+        {showHiddenCharacters(lesson.body)}
       </pre>
       <section className="flex flex-col gap-3" aria-labelledby="evidence-title">
         <h2 id="evidence-title">Evidence</h2>

@@ -6,6 +6,7 @@ import {
   parseInline,
   parseMarkdown,
   safeHref,
+  showHiddenCharacters,
   type InlinePart,
   type ListItem,
   type MarkdownBlock,
@@ -88,7 +89,7 @@ function Block({ block }: { block: MarkdownBlock }) {
   switch (block.kind) {
     case "heading": {
       const className = cn(
-        "text-foreground",
+        "text-foreground break-words",
         HEADING_CLASS[block.level] ?? "text-sm font-semibold"
       );
       return (
@@ -114,7 +115,10 @@ function Block({ block }: { block: MarkdownBlock }) {
               key={index}
               value={item.number}
               className="break-words"
-              style={item.depth > 0 ? { marginLeft: `${item.depth * 1.25}rem` } : undefined}
+              // Indentation stops at six levels, so a deeply indented item stays in view.
+              style={
+                item.depth > 0 ? { marginLeft: `${Math.min(item.depth, 6) * 1.25}rem` } : undefined
+              }
             >
               <Inline text={item.text} />
             </li>
@@ -124,7 +128,7 @@ function Block({ block }: { block: MarkdownBlock }) {
     }
     case "code":
       return (
-        <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs leading-relaxed">
+        <pre className="bg-muted rounded-md p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
           {block.info !== "" && <span className="text-muted-foreground block">{block.info}</span>}
           <code>{block.text}</code>
         </pre>
@@ -147,7 +151,7 @@ function Block({ block }: { block: MarkdownBlock }) {
                   <th
                     key={index}
                     className={cn(
-                      "px-2 py-1 text-left font-semibold",
+                      "px-2 py-1 text-left font-semibold wrap-anywhere",
                       ALIGN_CLASS[block.align[index] ?? "left"]
                     )}
                   >
@@ -163,7 +167,7 @@ function Block({ block }: { block: MarkdownBlock }) {
                     <td
                       key={index}
                       className={cn(
-                        "px-2 py-1 align-top break-words",
+                        "px-2 py-1 align-top wrap-anywhere",
                         ALIGN_CLASS[block.align[index] ?? "left"]
                       )}
                     >
@@ -184,14 +188,15 @@ function Block({ block }: { block: MarkdownBlock }) {
  * lists, paragraphs, code fences, quotes, pipe tables, inline code, bold text
  * and links are read; everything else, raw HTML included, is shown as the
  * text it is. A fence's info string, a list's written numbers and a link's
- * address stay visible, so nothing an agent wrote is hidden from the reader.
+ * address stay visible, and so do invisible characters, written as markers,
+ * so nothing an agent wrote is hidden from the reader.
  */
 export function Markdown({ source, className }: MarkdownProps) {
   return (
     <div
       className={cn("text-foreground/90 flex flex-col gap-3 text-sm leading-relaxed", className)}
     >
-      {parseMarkdown(source).map((block: MarkdownBlock, index: number) => (
+      {parseMarkdown(showHiddenCharacters(source)).map((block: MarkdownBlock, index: number) => (
         <Block key={index} block={block} />
       ))}
     </div>

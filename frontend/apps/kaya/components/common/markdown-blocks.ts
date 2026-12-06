@@ -34,6 +34,24 @@ const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
 const QUOTE = /^\s{0,3}>\s?(.*)$/;
 const TABLE_SEPARATOR = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const INDENT_PER_LEVEL = 2;
+// Deeper quote markers stay in the text: each level indents, so unlimited nesting pushes text out of view.
+const MAX_QUOTE_DEPTH = 4;
+// Format and control characters other than line feed, carriage return and tab.
+const HIDDEN_CHARACTER = /(?![\n\r\t])[\p{Cc}\p{Cf}]/gu;
+
+/**
+ * The text with every invisible format or control character written as a
+ * visible marker such as `⟨U+202E⟩`. Zero-width, tag and bidi characters can
+ * hide or reorder words an agent wrote, so a person approving the text must
+ * see that they are there. Only for display: what is sent back stays as it is.
+ */
+export function showHiddenCharacters(text: string): string {
+  return text.replace(
+    HIDDEN_CHARACTER,
+    (character: string) =>
+      `⟨U+${(character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}⟩`
+  );
+}
 
 /** The cells of one pipe table row; an escaped pipe stays in its cell. */
 export function tableCells(line: string): string[] {
@@ -67,8 +85,11 @@ function opensTable(line: string, next: string | undefined): boolean {
   return line.includes("|") && next !== undefined && TABLE_SEPARATOR.test(next) && next.includes("-");
 }
 
-/** Splits Markdown into blocks. An unclosed fence runs to the end of the text. */
-export function parseMarkdown(markdown: string): MarkdownBlock[] {
+/**
+ * Splits Markdown into blocks. An unclosed fence runs to the end of the text.
+ * Quotes nest up to four levels; deeper `>` lines are text of the fourth.
+ */
+export function parseMarkdown(markdown: string, quoteDepth = 0): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = [];
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
   let paragraph: string[] = [];
@@ -110,7 +131,7 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
       });
       continue;
     }
-    if (QUOTE.test(line)) {
+    if (quoteDepth < MAX_QUOTE_DEPTH && QUOTE.test(line)) {
       flushParagraph();
       const quoted: string[] = [];
       while (at < lines.length) {
@@ -120,7 +141,7 @@ export function parseMarkdown(markdown: string): MarkdownBlock[] {
         at += 1;
       }
       at -= 1;
-      blocks.push({ kind: "quote", blocks: parseMarkdown(quoted.join("\n")) });
+      blocks.push({ kind: "quote", blocks: parseMarkdown(quoted.join("\n"), quoteDepth + 1) });
       continue;
     }
     if (paragraph.length === 0 && opensTable(line, lines[at + 1])) {
