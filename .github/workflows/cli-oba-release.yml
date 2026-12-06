@@ -1,7 +1,7 @@
 name: Oba CLI Release
 
 # Publishes the oba CLI from a tag oba-cli/vX.Y.Z (or oba-cli/vX.Y.Z-rc.N):
-#   preflight (can the release App still write to both targets?)
+#   preflight (is the tagged commit on main, and can the release App still write to both targets?)
 #     -> vet and test the module
 #     -> goreleaser cuts release vX.Y.Z in korurlabs/oba-cli and commits Formula/oba-cli.rb
 #        to korurlabs/homebrew-tap (a prerelease skips the tap)
@@ -53,6 +53,24 @@ jobs:
     timeout-minutes: 10
     environment: release
     steps:
+      # The full history, so that origin/main is there to check the tagged commit against.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A tag releases the CLI to every user, so only a commit that went through review onto main
+      # may be released. The other jobs need this one, so nothing is minted, built or published
+      # before this check passes.
+      - name: The tagged commit is on main
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::'$GITHUB_REF_NAME' points at $GITHUB_SHA, which is not on main. Only a commit on main may be released."
+            exit 1
+          fi
+
       - name: Mint the release App installation token
         id: app-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
