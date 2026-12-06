@@ -80,7 +80,7 @@ import com.korur.oba.apps.kaya.version.service.VersionQueryService;
  * stores a link, and deriving it for the whole release gives one link even when several packs
  * deliver rules. Then {@link CodexFiles} writes the hooks and the Bash rules of the composed
  * .claude/settings.json and the guardrails' deny rules into .codex/hooks.json and
- * .codex/rules/kaya.rules, so Codex enforces what Claude Code enforces; both files are owned by the
+ * .codex/rules/permissions.rules, so Codex enforces what Claude Code enforces; both files are owned by the
  * settings file's pack.
  *
  * Used by {@link com.korur.oba.apps.kaya.release.service.ReleaseService},

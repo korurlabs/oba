@@ -34,7 +34,7 @@ import com.korur.oba.apps.kaya.settings.helper.SettingsHook;
  *
  * .codex/hooks.json gets every command hook of the settings, with the same event and matcher, because
  * Codex accepts the same hook shape; only the start of the command changes, since Codex does not set
- * CLAUDE_PROJECT_DIR. .codex/rules/kaya.rules gets one Codex prefix rule per Bash permission that a
+ * CLAUDE_PROJECT_DIR. .codex/rules/permissions.rules gets one Codex prefix rule per Bash permission that a
  * prefix can express, and a comment for each one it cannot, so a reader sees what Codex does not
  * enforce. Read and Edit rules and the other settings keys have no Codex file Kaya writes, so they are
  * skipped. JSON is written with the application's {@link ObjectMapper}, as {@link
@@ -84,7 +84,7 @@ public class CodexFiles {
             files.put(CodexPathConstant.HOOKS_FILE, hooks);
         }
         byte[] rules = rulesFile(settings, guardrailDeny);
-        // Deliver kaya.rules only when it holds a rule or a comment, so a release without Bash rules gets
+        // Deliver permissions.rules only when it holds a rule or a comment, so a release without Bash rules gets
         // no Codex file at all.
         if (rules != null) {
             files.put(CodexPathConstant.RULES_FILE, rules);
@@ -160,7 +160,7 @@ public class CodexFiles {
     }
 
     /**
-     * Builds kaya.rules from the settings' allow, ask and deny lists and then each guardrail's deny
+     * Builds permissions.rules from the settings' allow, ask and deny lists and then each guardrail's deny
      * rules, in that order.
      *
      * @return the file bytes, starting with {@link CodexPathConstant#RULES_HEADER}; null when no entry is
@@ -172,7 +172,7 @@ public class CodexFiles {
         sources.add(new RuleSource(settings.ask(), CodexPathConstant.DECISION_PROMPT, RenderConstant.SETTINGS_FILE));
         sources.add(new RuleSource(settings.deny(), CodexPathConstant.DECISION_FORBIDDEN, RenderConstant.SETTINGS_FILE));
         // Add every guardrail's deny list after the settings, each citing its own file, so a reader of
-        // kaya.rules sees which guardrail forbids a command.
+        // permissions.rules sees which guardrail forbids a command.
         for (DenySource guardrail : guardrailDeny) {
             sources.add(new RuleSource(guardrail.deny(), CodexPathConstant.DECISION_FORBIDDEN, guardrail.path()));
         }
@@ -191,7 +191,7 @@ public class CodexFiles {
     }
 
     /**
-     * The kaya.rules line of one permission entry. Bash(p) is split into words at spaces; a last word *
+     * The permissions.rules line of one permission entry. Bash(p) is split into words at spaces; a last word *
      * (or a last word ending in :*) means "any further words", which a prefix rule already allows, so it
      * is dropped. For allow and ask a * glued to the last word is dropped too, which only narrows what
      * Codex allows. Anything else with a wildcard is a glob a prefix cannot express and becomes a comment;

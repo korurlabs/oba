@@ -18,7 +18,7 @@ package com.korur.oba.apps.kaya.render.enums;
 public enum ToolFileName {
     // .codex/hooks.json, the hooks of .claude/settings.json in the shape Codex reads.
     CODEX_HOOKS,
-    // .codex/rules/kaya.rules, the Bash permissions of .claude/settings.json and the guardrails' deny rules
+    // .codex/rules/permissions.rules, the Bash permissions of .claude/settings.json and the guardrails' deny rules
     // as Codex exec policy rules.
     CODEX_RULES
 }

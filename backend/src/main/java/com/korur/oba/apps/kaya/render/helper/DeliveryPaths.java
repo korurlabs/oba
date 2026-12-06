@@ -99,7 +99,7 @@ public final class DeliveryPaths {
      * tool link to .agents/AGENTS.md, otherwise the agents file of the root. .claude/rules is a tool link
      * whatever the mode. Both links are still recognised, although {@link #requireDeliverable} refuses
      * them, so that the refusal names the link and its source; the same holds for the tool files
-     * .codex/hooks.json and .codex/rules/kaya.rules, which {@link CodexFiles} generates.
+     * .codex/hooks.json and .codex/rules/permissions.rules, which {@link CodexFiles} generates.
      *
      * @param path            the path relative to the repository root
      * @param mountRootPath   the mount folder whose AGENTS.md the file may be; null for a stored
