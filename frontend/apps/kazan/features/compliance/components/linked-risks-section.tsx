@@ -29,11 +29,7 @@ export function LinkedRisksSection({ vulnerabilityId }: { vulnerabilityId: strin
           <Skeleton className="h-6 w-2/3" />
         </div>
       ) : query.isError ? (
-        <RegisterLoadError
-          error={query.error}
-          isRetrying={query.isFetching}
-          onRetry={() => void query.refetch()}
-        />
+        <RegisterLoadError isRetrying={query.isFetching} onRetry={() => void query.refetch()} />
       ) : risks.length === 0 ? (
         <p className="text-muted-foreground text-sm">{t("empty")}</p>
       ) : (

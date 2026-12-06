@@ -1883,7 +1883,6 @@
     },
     "register": {
       "loadError": "Deze lijst kon niet worden geladen.",
-      "notAvailable": "Dit register is nog niet beschikbaar op de server. Probeer het opnieuw zodra het is ingeschakeld.",
       "pickerError": "De opties konden niet worden geladen."
     },
     "assets": {

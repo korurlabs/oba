@@ -36,13 +36,7 @@ function AssetRisks({ assetId }: { assetId: string }) {
     );
   }
   if (query.isError) {
-    return (
-      <RegisterLoadError
-        error={query.error}
-        isRetrying={query.isFetching}
-        onRetry={() => void query.refetch()}
-      />
-    );
+    return <RegisterLoadError isRetrying={query.isFetching} onRetry={() => void query.refetch()} />;
   }
   if (risks.length === 0) {
     return <p className="text-muted-foreground text-sm">{t("detail.noRisks")}</p>;

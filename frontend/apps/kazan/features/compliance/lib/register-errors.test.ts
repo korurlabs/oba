@@ -19,7 +19,7 @@ describe("riskErrorKey", () => {
 
   test("an unknown code, no code and a plain error give null", () => {
     expect(riskErrorKey(new ApiError("refused", { code: "OTHER_001" }))).toBeNull();
-    expect(riskErrorKey(new ApiError("refused", { status: 501 }))).toBeNull();
+    expect(riskErrorKey(new ApiError("refused", { status: 500 }))).toBeNull();
     expect(riskErrorKey(new Error("boom"))).toBeNull();
   });
 });

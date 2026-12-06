@@ -36,8 +36,3 @@ export function riskErrorKey(error: unknown): RiskErrorKey | null {
 export function evidenceErrorKey(error: unknown): EvidenceErrorKey | null {
   return errorKeyOf(EVIDENCE_KEY_BY_CODE, error);
 }
-
-/** True when the server answered that the endpoint is not built yet (501). */
-export function isNotImplemented(error: unknown): boolean {
-  return isApiError(error) && error.status === 501;
-}

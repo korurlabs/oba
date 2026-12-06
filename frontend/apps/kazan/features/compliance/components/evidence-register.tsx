@@ -164,11 +164,7 @@ export function EvidenceRegister() {
       )}
 
       {query.isError ? (
-        <RegisterLoadError
-          error={query.error}
-          isRetrying={query.isFetching}
-          onRetry={() => void query.refetch()}
-        />
+        <RegisterLoadError isRetrying={query.isFetching} onRetry={() => void query.refetch()} />
       ) : (
         <SenseyTable<Evidence>
           columns={columns}

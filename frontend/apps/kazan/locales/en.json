@@ -1883,7 +1883,6 @@
     },
     "register": {
       "loadError": "Could not load this list.",
-      "notAvailable": "This register is not available on the server yet. Try again once it is enabled.",
       "pickerError": "The options could not be loaded."
     },
     "assets": {

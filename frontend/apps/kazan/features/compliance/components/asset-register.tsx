@@ -178,11 +178,7 @@ export function AssetRegister() {
       )}
 
       {query.isError ? (
-        <RegisterLoadError
-          error={query.error}
-          isRetrying={query.isFetching}
-          onRetry={() => void query.refetch()}
-        />
+        <RegisterLoadError isRetrying={query.isFetching} onRetry={() => void query.refetch()} />
       ) : (
         <SenseyTable<Asset>
           columns={columns}
