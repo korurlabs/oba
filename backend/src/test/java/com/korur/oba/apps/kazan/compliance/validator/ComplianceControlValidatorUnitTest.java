@@ -100,7 +100,7 @@ class ComplianceControlValidatorUnitTest {
     /**
      * Purpose:
      * Pins {@link ComplianceControlValidator#ensureVersion}: the stored version passes, any
-     * other one is refused with KAZ_STA_026 and the stored version in the error values.
+     * other one is refused with KAZ_STA_031 and the stored version in the error values.
      *
      * Bigger picture:
      * Every client write of a control names the version it read, so two admins cannot
@@ -136,7 +136,7 @@ class ComplianceControlValidatorUnitTest {
 
         /**
          * Purpose:
-         * Checks that an older version is refused with KAZ_STA_026, the control ID and the stored version.
+         * Checks that an older version is refused with KAZ_STA_031, the control ID and the stored version.
          *
          * Bigger picture:
          * Someone saved the control after the client read it, so the client must reload first.

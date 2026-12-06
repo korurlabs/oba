@@ -843,7 +843,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Checks that a link replace based on an older version answers 409 KAZ_STA_026 with the
+     * Checks that a link replace based on an older version answers 409 KAZ_STA_031 with the
      * stored version and changes no link, and that a replace based on the stored version
      * answers 200 and bumps the control's version by one, which the control list then shows.
      *
@@ -872,7 +872,7 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
         MvcResult stale = link(tenant, control, linksBody(ISO, 0, logging));
         assertThat(stale.getResponse().getStatus()).isEqualTo(409);
         assertThat(JsonPath.<String>read(stale.getResponse().getContentAsString(), "$.error.code"))
-                .isEqualTo("KAZ_STA_026");
+                .isEqualTo("KAZ_STA_031");
         assertThat(JsonPath.<Integer>read(stale.getResponse().getContentAsString(), "$.error.errorValues.version"))
                 .isEqualTo(1);
         assertThat(count("SELECT count(*) FROM kazan.compliance_control_requirements WHERE control_id = ?::uuid "
@@ -915,7 +915,8 @@ class ComplianceFrameworkControllerIT extends AbstractTenantIT {
                 unknownId));
         MvcResult unknownFramework = link(tenant, control, linksBody("NIS2", versionOf(control), backup));
         MvcResult foreign = link(tenant, foreignControl, linksBody(ISO, versionOf(foreignControl), backup));
-        MvcResult missingIds = link(tenant, control, "{\"frameworkKey\":\"" + ISO + "\"}");
+        MvcResult missingIds = link(tenant, control, "{\"frameworkKey\":\"" + ISO + "\",\"version\":"
+                + versionOf(control) + "}");
 
         assertThat(wrongFramework.getResponse().getStatus()).isEqualTo(422);
         assertThat(read(wrongFramework, "$.error.code")).isEqualTo("KAZ_VAL_068");

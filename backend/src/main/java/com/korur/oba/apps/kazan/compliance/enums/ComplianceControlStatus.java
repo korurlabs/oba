@@ -1,10 +1,18 @@
 package com.korur.oba.apps.kazan.compliance.enums;
 
 /**
- * Workflow status of a control.
+ * Purpose:
+ * Names how far the work on a control has come, so a team can plan and track it.
  *
+ * Bigger picture:
  * Workflow only: the compliance score calculation never reads it. The scored answer
- * is {@link ComplianceControlOutcome}.
+ * is {@link ComplianceControlOutcome}; a new outcome moves the status along through
+ * {@link #fromOutcome} unless the client sets a status itself.
+ *
+ * @docType STANDARD
+ * @author Merthan Tukus
+ * @since 2026-12-05
+ * @updated 2026-12-06
  */
 public enum ComplianceControlStatus {
 
@@ -21,10 +29,19 @@ public enum ComplianceControlStatus {
     NOT_APPLICABLE;
 
     /**
-     * The status a control gets with an outcome: {@link ComplianceControlOutcome#TODO}
+     * Purpose:
+     * Gives the status a control gets with an outcome: {@link ComplianceControlOutcome#TODO}
      * has not been started, {@link ComplianceControlOutcome#NOT_APPLICABLE} stays
      * not applicable, and any answered outcome is done.
      *
+     * Bigger picture:
+     * Keeps the workflow in step with the answers when a client changes only the
+     * outcome, so nobody has to set both by hand.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-05
+     * @updated 2026-12-06
      * @param outcome the control's outcome
      * @return the status that outcome implies
      */

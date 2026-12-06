@@ -76,6 +76,7 @@ public class ComplianceFrameworkController {
      * Feeds the framework cards of the compliance overview. Filters and sorting come
      * from {@link ComplianceFrameworkQueryRequest}, so lookups by key go through the
      * same list endpoint.
+     * The work is done by {@link ComplianceFrameworkQueryService#listFrameworks}.
      *
      * @docType STANDARD
      * @author Merthan Tukus

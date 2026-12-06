@@ -99,6 +99,7 @@ public class ComplianceControlController {
      * Bigger picture:
      * Feeds the control register. Filters come from
      * {@link ComplianceControlQueryRequest}, so lookups by key go through this list.
+     * The work is done by {@link ComplianceControlQueryService#listControls}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -144,6 +145,7 @@ public class ComplianceControlController {
      * Bigger picture:
      * A new control changes the weight the score is computed over, so the score is
      * recalculated in the same request; organization admins only.
+     * The work is done by {@link ComplianceControlService#createControl}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -191,6 +193,7 @@ public class ComplianceControlController {
      * The score is recalculated only when weight, category or outcome changed, since
      * the other fields do not take part in it; organization admins only. A control
      * that changed since the client read it is refused with 409 and its stored version.
+     * The work is done by {@link ComplianceControlService#updateControl}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -214,7 +217,7 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
             @ApiResponse(responseCode = "409", description = "Another control of the organization has this name "
-                    + "(KAZ_STA_020), or the control changed since the client read it (KAZ_STA_026, error values "
+                    + "(KAZ_STA_020), or the control changed since the client read it (KAZ_STA_031, error values "
                     + "carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -243,6 +246,7 @@ public class ComplianceControlController {
      * The outcome is what the score counts, so a changed outcome recalculates the
      * score; organization admins only. A control that changed since the client read
      * it is refused with 409 and its stored version.
+     * The work is done by {@link ComplianceControlService#setControlOutcome}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -251,7 +255,7 @@ public class ComplianceControlController {
      * @param user the admin who makes the change
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
-     * @param request the new outcome
+     * @param request the new outcome and the version it is based on
      * @return the updated control, wrapped in the standard response
      */
     @PutMapping("/{controlId}/outcome")
@@ -266,7 +270,7 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
             @ApiResponse(responseCode = "409", description = "The control changed since the client read it "
-                    + "(KAZ_STA_026, error values carry the stored version)"),
+                    + "(KAZ_STA_031, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -294,6 +298,7 @@ public class ComplianceControlController {
      * The status tracks the work on a control and never changes the compliance score;
      * organization admins only. A control that changed since the client read it is
      * refused with 409 and its stored version.
+     * The work is done by {@link ComplianceControlService#setControlStatus}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -301,7 +306,7 @@ public class ComplianceControlController {
      * @updated 2026-12-06
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
-     * @param request the new status
+     * @param request the new status and the version it is based on
      * @return the updated control, wrapped in the standard response
      */
     @PutMapping("/{controlId}/status")
@@ -316,7 +321,7 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020)"),
             @ApiResponse(responseCode = "409", description = "The control changed since the client read it "
-                    + "(KAZ_STA_026, error values carry the stored version)"),
+                    + "(KAZ_STA_031, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
     })
@@ -346,6 +351,9 @@ public class ComplianceControlController {
      * the derived status of each requirement. The compliance score is not touched;
      * organization admins only. A change of the links bumps the control's version, and
      * a replace against another version is refused with 409 and the stored version.
+     * The answer is the requirement list, which carries no control version, so a
+     * client refetches the control before its next write. The work is done by
+     * {@link ComplianceControlRequirementService#setControlRequirements}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -354,7 +362,7 @@ public class ComplianceControlController {
      * @param user the admin who makes the change
      * @param organizationId the organization the controls belong to
      * @param controlId the control to change
-     * @param request the framework and the requirement IDs to link
+     * @param request the framework, the requirement IDs to link and the version they are based on
      * @return the control's links after the change, wrapped in the standard response
      */
     @PutMapping("/{controlId}/requirements")
@@ -372,7 +380,7 @@ public class ComplianceControlController {
             @ApiResponse(responseCode = "404", description = "Control not found or of another organization "
                     + "(KAZ_NOT_020), or framework not found (KAZ_NOT_025)"),
             @ApiResponse(responseCode = "409", description = "The control changed since the client read it "
-                    + "(KAZ_STA_026, error values carry the stored version)"),
+                    + "(KAZ_STA_031, error values carry the stored version)"),
             @ApiResponse(responseCode = "422", description = "Invalid request (GEN_VAL_001), or an ID that is no "
                     + "requirement of the framework (KAZ_VAL_068)"),
             @ApiResponse(responseCode = "500", description = "Internal server error")
@@ -402,6 +410,7 @@ public class ComplianceControlController {
      * Bigger picture:
      * Removing a control changes the weight the score is computed over, and its
      * requirement links go with it; organization admins only.
+     * The work is done by {@link ComplianceControlService#deleteControl}.
      *
      * @docType STANDARD
      * @author Merthan Tukus

@@ -34,25 +34,32 @@ import java.util.UUID;
 @Schema(description = "Compliance framework response")
 public record ComplianceFrameworkResponse(
 
+        // Unique ID of the framework.
         @Schema(description = "Framework id", example = "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f")
         UUID id,
 
+        // Unique key of the framework, used to look it up and to build requirement keys.
         @Schema(description = "Key, unique with case ignored", example = "ISO27001:2022")
         String key,
 
+        // Name of the standard or law, shown in the framework list.
         @Schema(description = "Name", example = "ISO/IEC 27001")
         String name,
 
+        // Edition of the framework, such as 2022.
         @Schema(description = "Version", example = "2022")
         String version,
 
+        // Body that publishes the framework.
         @Schema(description = "Publisher", example = "ISO/IEC")
         String publisher,
 
+        // Our own one-line summary of the framework; null when there is none.
         @Schema(description = "Our own one-line description", nullable = true,
                 example = "Information security management systems: requirements and the Annex A reference controls.")
         String description,
 
+        // How far the organization is with this framework, counted from its requirements.
         @Schema(description = "Readiness of the organization for the framework")
         ComplianceReadinessResponse readiness
 ) {

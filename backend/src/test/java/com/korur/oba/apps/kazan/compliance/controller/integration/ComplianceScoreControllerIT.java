@@ -193,7 +193,7 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
 
     /**
      * Purpose:
-     * Checks that an edit based on an older version answers 409 KAZ_STA_026 with the stored
+     * Checks that an edit based on an older version answers 409 KAZ_STA_031 with the stored
      * version and changes nothing, and that an edit based on the stored version answers 200
      * with the version one higher.
      *
@@ -225,7 +225,7 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
         // 2. A save still based on version 0 is refused with the stored version
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + id), jwtOf(admin), updateBody("stale", 40, "DEVICES", 0)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAZ_STA_026"))
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_031"))
                 .andExpect(jsonPath("$.error.errorValues.version").value(1));
         assertEquals(1, count("SELECT count(*) FROM kazan.compliance_controls WHERE id = ?::uuid AND name = 'second' "
                 + "AND weight = 10", id));
@@ -263,12 +263,12 @@ class ComplianceScoreControllerIT extends AbstractTenantIT {
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + id + "/outcome"), jwtOf(admin),
                         "{\"outcome\":\"FAIL\",\"version\":0}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAZ_STA_026"))
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_031"))
                 .andExpect(jsonPath("$.error.errorValues.version").value(1));
         mockMvc.perform(in(tenant, put(CONTROLS + "/" + id + "/status"), jwtOf(admin),
                         "{\"status\":\"IN_PROGRESS\",\"version\":0}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("KAZ_STA_026"));
+                .andExpect(jsonPath("$.error.code").value("KAZ_STA_031"));
         assertEquals(1, count("SELECT count(*) FROM kazan.compliance_controls WHERE id = ?::uuid AND outcome = 'PASS' "
                 + "AND status = 'DONE'", id));
     }

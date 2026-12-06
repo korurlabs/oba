@@ -326,7 +326,7 @@ class ComplianceControlServiceImplUnitTest {
         /**
          * Purpose:
          * Checks that an edit based on another version than the stored one is refused with
-         * KAZ_STA_026 and the stored version, and nothing is written or recalculated.
+         * KAZ_STA_031 and the stored version, and nothing is written or recalculated.
          *
          * Bigger picture:
          * An admin who loaded the control before someone else saved it must not overwrite that change unseen.

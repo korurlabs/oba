@@ -31,11 +31,13 @@ import com.korur.oba.apps.kazan.compliance.constant.ComplianceFrameworkConstant;
 @Schema(description = "Requirement applicability request")
 public record ComplianceApplicabilityRequest(
 
+        // Boxed so a missing value is refused instead of silently read as false.
         @Schema(description = "Whether the requirement applies to the organization",
                 requiredMode = Schema.RequiredMode.REQUIRED, example = "false")
         @NotNull(message = ComplianceFrameworkConstant.APPLICABLE_REQUIRED_MESSAGE)
         Boolean applicable,
 
+        // The reason for the decision; required when the requirement does not apply.
         @Schema(description = "Why the requirement applies or not; required when applicable is false",
                 nullable = true, example = "No physical premises; all staff work remotely.")
         @Size(max = ComplianceFrameworkConstant.JUSTIFICATION_MAX_LENGTH,
