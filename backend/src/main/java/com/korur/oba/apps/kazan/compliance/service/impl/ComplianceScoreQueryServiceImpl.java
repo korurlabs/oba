@@ -132,8 +132,12 @@ public class ComplianceScoreQueryServiceImpl implements ComplianceScoreQueryServ
      */
     @Override
     public List<ComplianceScoreTrendPointResponse> getTrend(UUID organizationId, ComplianceScoreTrendQueryRequest query) {
-        // A missing window length falls back to the default, so the chart always has a range to draw.
-        int days = query.getDays() != null ? query.getDays() : ComplianceScoreConstant.DEFAULT_TREND_DAYS;
+        int days = ComplianceScoreConstant.DEFAULT_TREND_DAYS;
+        // A request that names a window length gets that length; without one the default above stays,
+        // so the chart always has a range to draw.
+        if (query.getDays() != null) {
+            days = query.getDays();
+        }
         return complianceScoreMapper.toTrendPointResponses(complianceScoreTrendService.buildTrend(organizationId, days));
     }
 
