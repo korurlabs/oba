@@ -10,10 +10,12 @@ import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 
 // 3. Java SDK
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 
 // 4. Internal
@@ -189,7 +191,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_CREATED, control.getId(), organizationId, key,
                 control.getWeight(), control.getCategory(), outcome, status);
 
-        return controlMapper.toDetailResponse(control);
+        return controlMapper.toDetailResponse(control, sortedRequirementIds(control));
     }
 
     /**
@@ -277,7 +279,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
 
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_UPDATED, controlId, organizationId, loggedEvent);
 
-        return controlMapper.toDetailResponse(control);
+        return controlMapper.toDetailResponse(control, sortedRequirementIds(control));
     }
 
     /**
@@ -339,7 +341,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_OUTCOME_SET, controlId, organizationId,
                 request.outcome(), status, outcomeChanged);
 
-        return controlMapper.toDetailResponse(control);
+        return controlMapper.toDetailResponse(control, sortedRequirementIds(control));
     }
 
     /**
@@ -383,7 +385,7 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
         loggingService.info(LOG_PREFIX, LogLayer.SERVICE, CONTROL_STATUS_SET, controlId, organizationId,
                 request.status());
 
-        return controlMapper.toDetailResponse(control);
+        return controlMapper.toDetailResponse(control, sortedRequirementIds(control));
     }
 
     /**
@@ -557,5 +559,42 @@ public class ComplianceControlServiceImpl implements ComplianceControlService {
             cause = cause.getCause();
         }
         return false;
+    }
+
+    /**
+     * Purpose:
+     * Lists the IDs of a control's linked requirements, sorted by their text form, for its
+     * {@link ComplianceControlDetailResponse}.
+     *
+     * Bigger picture:
+     * Fills {@link ComplianceControlDetailResponse#requirementIds()} through
+     * {@link ComplianceControlMapper#toDetailResponse}, so every write answers with the links as they now are. The text order is the order
+     * PostgreSQL gives UUIDs (Java's {@link UUID#compareTo} compares signed numbers and
+     * differs), so a client that sorts the same way sees an unchanged set as an unchanged
+     * list. A missing set reads as no links, so the answer is never null and a client can
+     * always send it back.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @param control the control, with its requirement set still loadable in this transaction
+     * @return the requirement IDs, sorted; empty when the control serves none
+     */
+    private static List<UUID> sortedRequirementIds(ComplianceControl control) {
+        List<UUID> requirementIds = new ArrayList<>();
+        // A control built without its link set serves no requirement, so the answer is an empty list, never null.
+        if (control.getRequirements() == null) {
+            return requirementIds;
+        }
+
+        Map<String, UUID> sorted = new TreeMap<>();
+        // Goal: a stable order the edit screen can compare with what it sends back. We file each linked
+        // requirement's ID under its text, and the tree map keeps the texts sorted.
+        for (ComplianceRequirement requirement : control.getRequirements()) {
+            sorted.put(requirement.getId().toString(), requirement.getId());
+        }
+        requirementIds.addAll(sorted.values());
+        return requirementIds;
     }
 }

@@ -8,9 +8,7 @@ import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 // 3. Java SDK
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 // 4. Internal
 import com.korur.oba.apps.kazan.compliance.dto.projection.ComplianceRequirementControlLinkProjection;
@@ -36,7 +34,8 @@ import com.korur.oba.shrine.identity.entity.User;
  * {@link com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator} in the
  * services ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceFrameworkQueryServiceImpl},
  * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl}) and passed in,
- * never stored, so the mapper only shapes data and holds no rule.
+ * never stored, and so is whether a requirement without an applicability row applies,
+ * so the mapper only copies fields and holds no rule.
  *
  * @docType STANDARD
  * @author Merthan Tukus
@@ -114,17 +113,19 @@ public interface ComplianceFrameworkMapper {
     /**
      * Purpose:
      * Builds one {@link ComplianceRequirementListResponse}, a row of the Statement of
-     * Applicability. A missing {@link ComplianceApplicability} row
-     * reads as applicable with no justification; a row whose last decider was deleted
-     * leaves the decider fields null.
+     * Applicability, from a requirement, the organization's optional
+     * {@link ComplianceApplicability} row, its last decider and the linked controls.
      *
      * Bigger picture:
-     * Hand-written because the row joins a requirement, the organization's optional
-     * applicability row, a derived status and the links, which MapStruct cannot combine
-     * with these defaults. The requirement and the row hold only IDs, so the caller
+     * The requirement and the row hold only IDs, so the caller
      * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceRequirementQueryServiceImpl})
-     * passes the framework key and the deciding {@link User}, both read once for the
-     * whole list. The links go through {@link #toControlResponses}.
+     * passes the framework key and the deciding {@link User}, both read once for the whole
+     * list, and decides whether the requirement applies, since a missing row counting as
+     * applicable is a rule of the service, not of the mapping. The decision fields read
+     * through the row and the names through the decider's profile; MapStruct leaves a field
+     * null when the row, the decider or the profile is missing, so an undecided requirement,
+     * a deleted decider and a decider without a profile still map to a valid row. The links
+     * go through {@link #toControlResponses}.
      *
      * @docType STANDARD
      * @author Merthan Tukus
@@ -134,64 +135,34 @@ public interface ComplianceFrameworkMapper {
      * @param frameworkKey the key of the requirement's framework
      * @param applicability the organization's applicability row, or null
      * @param updatedBy the member the row names as its last editor, or null when there is none
+     * @param applicable whether the requirement applies to the organization, decided by the service
      * @param status the derived status
      * @param links the organization's links to the requirement
      * @return the row
      */
-    default ComplianceRequirementListResponse toRequirementListResponse(
-            ComplianceRequirement requirement,
-            String frameworkKey,
-            ComplianceApplicability applicability,
-            User updatedBy,
-            ComplianceRequirementStatus status,
-            List<ComplianceRequirementControlLinkProjection> links) {
-        // 1. Read the decision, applicable by default
-        boolean applicable = true;
-        String justification = null;
-        Instant applicabilityUpdatedAt = null;
-        UUID updatedById = null;
-
-        // An organization that never decided on this requirement has no row; then it counts as applicable.
-        // Only when a row exists do we take its decision, reason and last editor.
-        if (applicability != null) {
-            applicable = applicability.isApplicable();
-            justification = applicability.getJustification();
-            applicabilityUpdatedAt = applicability.getUpdatedAt();
-            updatedById = applicability.getUpdatedById();
-        }
-
-        // 2. Read the decider's name, absent when the member was deleted
-        String updatedByFirstName = null;
-        String updatedByLastName = null;
-
-        // The page shows who decided last. A deleted member leaves no user to read, so the names stay empty then.
-        if (updatedBy != null) {
-            // A member without a profile has no name to show, so only the ID is filled.
-            if (updatedBy.getProfile() != null) {
-                updatedByFirstName = updatedBy.getProfile().getFirstName();
-                updatedByLastName = updatedBy.getProfile().getLastName();
-            }
-        }
-
-        // 3. Build the row
-        return new ComplianceRequirementListResponse(
-                requirement.getId(),
-                requirement.getKey(),
-                frameworkKey,
-                requirement.getCode(),
-                requirement.getTitle(),
-                requirement.getDescription(),
-                requirement.getGuidance(),
-                requirement.getTheme(),
-                applicable,
-                justification,
-                applicabilityUpdatedAt,
-                updatedById,
-                updatedByFirstName,
-                updatedByLastName,
-                status,
-                toControlResponses(links));
-    }
+    @Mapping(target = "id", source = "requirement.id")
+    @Mapping(target = "key", source = "requirement.key")
+    @Mapping(target = "frameworkKey", source = "frameworkKey")
+    @Mapping(target = "code", source = "requirement.code")
+    @Mapping(target = "title", source = "requirement.title")
+    @Mapping(target = "description", source = "requirement.description")
+    @Mapping(target = "guidance", source = "requirement.guidance")
+    @Mapping(target = "theme", source = "requirement.theme")
+    @Mapping(target = "applicable", source = "applicable")
+    @Mapping(target = "justification", source = "applicability.justification")
+    @Mapping(target = "applicabilityUpdatedAt", source = "applicability.updatedAt")
+    @Mapping(target = "applicabilityUpdatedById", source = "applicability.updatedById")
+    @Mapping(target = "applicabilityUpdatedByFirstName", source = "updatedBy.profile.firstName")
+    @Mapping(target = "applicabilityUpdatedByLastName", source = "updatedBy.profile.lastName")
+    @Mapping(target = "status", source = "status")
+    @Mapping(target = "controls", source = "links")
+    ComplianceRequirementListResponse toRequirementListResponse(ComplianceRequirement requirement,
+                                                                String frameworkKey,
+                                                                ComplianceApplicability applicability,
+                                                                User updatedBy,
+                                                                boolean applicable,
+                                                                ComplianceRequirementStatus status,
+                                                                List<ComplianceRequirementControlLinkProjection> links);
 
     /**
      * Purpose:

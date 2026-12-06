@@ -408,7 +408,7 @@ class ComplianceControlServiceImplUnitTest {
             assertThat(control.getRequirements()).containsExactlyInAnyOrder(kept, added);
             // The answer carries the new set sorted by text, so the client can send it back on its next edit.
             List<UUID> expectedIds = List.of(kept.getId(), added.getId());
-            // The random IDs may come in either order; the expected list follows the text order the mapper uses.
+            // The random IDs may come in either order; the expected list follows the text order the service uses.
             if (kept.getId().toString().compareTo(added.getId().toString()) > 0) {
                 expectedIds = List.of(added.getId(), kept.getId());
             }

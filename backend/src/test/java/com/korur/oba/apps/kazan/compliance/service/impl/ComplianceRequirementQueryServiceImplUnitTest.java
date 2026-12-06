@@ -12,6 +12,7 @@ import org.springframework.data.jpa.domain.Specification;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
@@ -36,12 +37,14 @@ import com.korur.oba.apps.kazan.compliance.enums.ComplianceControlOutcome;
 import com.korur.oba.apps.kazan.compliance.enums.ComplianceRequirementStatus;
 import com.korur.oba.apps.kazan.compliance.helper.ComplianceReadinessCalculator;
 import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapper;
+import com.korur.oba.apps.kazan.compliance.mapper.ComplianceFrameworkMapperImpl;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceApplicabilityRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceControlRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceFrameworkRepository;
 import com.korur.oba.apps.kazan.compliance.repository.ComplianceRequirementRepository;
 import com.korur.oba.dojo.dto.SortResolver;
 import com.korur.oba.shrine.identity.entity.User;
+import com.korur.oba.shrine.identity.entity.embedded.UserProfile;
 import com.korur.oba.shrine.identity.service.UserQueryService;
 
 /**
@@ -184,7 +187,7 @@ class ComplianceRequirementQueryServiceImplUnitTest {
         when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of(link));
         when(frameworkRepository.findByIdInOrderByKeyAsc(anyCollection())).thenReturn(List.of(ISO));
         when(userQueryService.getUserEntitiesByIds(List.of(decider.getId()))).thenReturn(List.of(decider));
-        when(frameworkMapper.toRequirementListResponse(requirement, "ISO27001:2022", row, decider,
+        when(frameworkMapper.toRequirementListResponse(requirement, "ISO27001:2022", row, decider, false,
                 ComplianceRequirementStatus.NOT_APPLICABLE, List.of(link))).thenReturn(listRow);
         when(frameworkMapper.toRequirementDetailResponse(listRow)).thenReturn(response);
 
@@ -193,7 +196,8 @@ class ComplianceRequirementQueryServiceImplUnitTest {
 
     /**
      * Purpose:
-     * Checks that a requirement without an applicability row and without links maps as not implemented.
+     * Checks that a requirement without an applicability row and without links is passed to the mapper as
+     * applicable and not implemented.
      *
      * Bigger picture:
      * An untouched requirement applies and has no control yet, which is open work.
@@ -204,16 +208,146 @@ class ComplianceRequirementQueryServiceImplUnitTest {
      * @updated 2026-12-06
      */
     @Test
-    void toDetail_noRowAndNoLinks_isNotImplemented() {
+    void toDetail_noRowAndNoLinks_isApplicableAndNotImplemented() {
         ComplianceRequirement requirement = requirement();
         when(applicabilityRepository.findRows(eq(organizationId), anyCollection())).thenReturn(List.of());
         when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of());
 
         service.toDetail(organizationId, requirement);
 
-        verify(frameworkMapper).toRequirementListResponse(requirement, null, null, null,
+        verify(frameworkMapper).toRequirementListResponse(requirement, null, null, null, true,
                 ComplianceRequirementStatus.NOT_IMPLEMENTED, List.of());
         verify(userQueryService, never()).getUserEntitiesByIds(any());
+    }
+
+    /**
+     * Purpose:
+     * Checks that the row of a requirement without an applicability row, built by the real mapper, is applicable
+     * with no justification and no decider.
+     *
+     * Bigger picture:
+     * Every requirement applies until the organization excludes it, so the Statement of Applicability shows an
+     * undecided requirement as applicable.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toDetail_noApplicabilityRow_answersApplicableWithoutDecider() {
+        ComplianceRequirement requirement = requirement();
+        when(applicabilityRepository.findRows(eq(organizationId), anyCollection())).thenReturn(List.of());
+        when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of());
+        when(frameworkRepository.findByIdInOrderByKeyAsc(anyCollection())).thenReturn(List.of(ISO));
+
+        ComplianceRequirementDetailResponse detail = serviceWithRealMapper().toDetail(organizationId, requirement);
+
+        assertThat(detail.applicable()).isTrue();
+        assertThat(detail.justification()).isNull();
+        assertThat(detail.applicabilityUpdatedById()).isNull();
+        assertThat(detail.applicabilityUpdatedByFirstName()).isNull();
+        assertThat(detail.status()).isEqualTo(ComplianceRequirementStatus.NOT_IMPLEMENTED);
+    }
+
+    /**
+     * Purpose:
+     * Checks that a row's own decision, applicable or not, reaches the answer together with its justification and
+     * the decider's name.
+     *
+     * Bigger picture:
+     * An auditor reads who excluded or included a requirement and why, so a recorded decision always wins over the
+     * default.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toDetail_applicabilityRow_answersTheRowsDecisionAndTheDecidersName() {
+        ComplianceRequirement excluded = requirement();
+        ComplianceRequirement included = requirement();
+        User decider = User.builder().id(UUID.randomUUID())
+                .profile(UserProfile.builder().firstName("Ada").lastName("Lovelace").build()).build();
+        when(applicabilityRepository.findRows(eq(organizationId), anyCollection())).thenReturn(
+                List.of(applicability(excluded, false, decider)), List.of(applicability(included, true, decider)));
+        when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of());
+        when(frameworkRepository.findByIdInOrderByKeyAsc(anyCollection())).thenReturn(List.of(ISO));
+        when(userQueryService.getUserEntitiesByIds(List.of(decider.getId()))).thenReturn(List.of(decider));
+        ComplianceRequirementQueryServiceImpl realMapperService = serviceWithRealMapper();
+
+        ComplianceRequirementDetailResponse excludedDetail = realMapperService.toDetail(organizationId, excluded);
+        ComplianceRequirementDetailResponse includedDetail = realMapperService.toDetail(organizationId, included);
+
+        assertThat(excludedDetail.applicable()).isFalse();
+        assertThat(excludedDetail.status()).isEqualTo(ComplianceRequirementStatus.NOT_APPLICABLE);
+        assertThat(excludedDetail.justification()).isEqualTo("No premises");
+        assertThat(excludedDetail.applicabilityUpdatedById()).isEqualTo(decider.getId());
+        assertThat(excludedDetail.applicabilityUpdatedByFirstName()).isEqualTo("Ada");
+        assertThat(excludedDetail.applicabilityUpdatedByLastName()).isEqualTo("Lovelace");
+        assertThat(includedDetail.applicable()).isTrue();
+        assertThat(includedDetail.status()).isEqualTo(ComplianceRequirementStatus.NOT_IMPLEMENTED);
+    }
+
+    /**
+     * Purpose:
+     * Checks that a row whose decider was deleted keeps its decision and answers no decider name.
+     *
+     * Bigger picture:
+     * Deleting a member clears the row's editor ID; the decision must still show, without a name to read.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toDetail_deletedDecider_keepsTheDecisionWithoutNames() {
+        ComplianceRequirement requirement = requirement();
+        when(applicabilityRepository.findRows(eq(organizationId), anyCollection()))
+                .thenReturn(List.of(applicability(requirement, false, null)));
+        when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of());
+        when(frameworkRepository.findByIdInOrderByKeyAsc(anyCollection())).thenReturn(List.of(ISO));
+
+        ComplianceRequirementDetailResponse detail = serviceWithRealMapper().toDetail(organizationId, requirement);
+
+        assertThat(detail.applicable()).isFalse();
+        assertThat(detail.justification()).isEqualTo("No premises");
+        assertThat(detail.applicabilityUpdatedById()).isNull();
+        assertThat(detail.applicabilityUpdatedByFirstName()).isNull();
+        assertThat(detail.applicabilityUpdatedByLastName()).isNull();
+        verify(userQueryService, never()).getUserEntitiesByIds(any());
+    }
+
+    /**
+     * Purpose:
+     * Checks that a decider without a profile answers the decider's ID and no names.
+     *
+     * Bigger picture:
+     * Some members have no profile yet; their decisions must still show who made them.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     */
+    @Test
+    void toDetail_deciderWithoutProfile_answersTheIdWithoutNames() {
+        ComplianceRequirement requirement = requirement();
+        User decider = User.builder().id(UUID.randomUUID()).profile(null).build();
+        when(applicabilityRepository.findRows(eq(organizationId), anyCollection()))
+                .thenReturn(List.of(applicability(requirement, true, decider)));
+        when(controlRepository.findRequirementLinks(eq(organizationId), anyCollection())).thenReturn(List.of());
+        when(frameworkRepository.findByIdInOrderByKeyAsc(anyCollection())).thenReturn(List.of(ISO));
+        when(userQueryService.getUserEntitiesByIds(List.of(decider.getId()))).thenReturn(List.of(decider));
+
+        ComplianceRequirementDetailResponse detail = serviceWithRealMapper().toDetail(organizationId, requirement);
+
+        assertThat(detail.applicable()).isTrue();
+        assertThat(detail.applicabilityUpdatedById()).isEqualTo(decider.getId());
+        assertThat(detail.applicabilityUpdatedByFirstName()).isNull();
+        assertThat(detail.applicabilityUpdatedByLastName()).isNull();
     }
 
     /**
@@ -245,17 +379,18 @@ class ComplianceRequirementQueryServiceImplUnitTest {
         when(requirementRepository.findAll(any(Specification.class), eq(sort)))
                 .thenReturn(List.of(nisFirst, isoFirst, isoSecond));
         when(frameworkRepository.findByIdInOrderByKeyAsc(anyCollection())).thenReturn(List.of(ISO, nis2));
-        when(frameworkMapper.toRequirementListResponse(any(), any(), any(), any(), any(), any()))
+        when(frameworkMapper.toRequirementListResponse(any(), any(), any(), any(), anyBoolean(), any(), any()))
                 .thenReturn(mock(ComplianceRequirementListResponse.class));
 
         service.listRequirements(organizationId, query);
 
         InOrder inOrder = inOrder(frameworkMapper);
-        inOrder.verify(frameworkMapper).toRequirementListResponse(eq(isoFirst), eq("ISO27001:2022"), any(), any(), any(),
-                any());
-        inOrder.verify(frameworkMapper).toRequirementListResponse(eq(isoSecond), eq("ISO27001:2022"), any(), any(), any(),
-                any());
-        inOrder.verify(frameworkMapper).toRequirementListResponse(eq(nisFirst), eq("NIS2"), any(), any(), any(), any());
+        inOrder.verify(frameworkMapper).toRequirementListResponse(eq(isoFirst), eq("ISO27001:2022"), any(), any(),
+                anyBoolean(), any(), any());
+        inOrder.verify(frameworkMapper).toRequirementListResponse(eq(isoSecond), eq("ISO27001:2022"), any(), any(),
+                anyBoolean(), any(), any());
+        inOrder.verify(frameworkMapper).toRequirementListResponse(eq(nisFirst), eq("NIS2"), any(), any(), anyBoolean(),
+                any(), any());
     }
 
     /**
@@ -281,6 +416,26 @@ class ComplianceRequirementQueryServiceImplUnitTest {
 
         verify(applicabilityRepository, never()).findRows(any(), anyCollection());
         verify(controlRepository, never()).findRequirementLinks(any(), anyCollection());
+    }
+
+    /**
+     * Purpose:
+     * Builds the service with the generated {@link ComplianceFrameworkMapperImpl} instead of the mock.
+     *
+     * Bigger picture:
+     * The applicable flag comes from the service and the null-safe decision and name fields from the mapper, so
+     * these cases check the answer the client gets from both together.
+     *
+     * @docType STANDARD
+     * @author Merthan Tukus
+     * @since 2026-12-06
+     * @updated 2026-12-06
+     * @return the service over the mocked data sources and the real mapper
+     */
+    private ComplianceRequirementQueryServiceImpl serviceWithRealMapper() {
+        return new ComplianceRequirementQueryServiceImpl(requirementRepository, applicabilityRepository,
+                controlRepository, frameworkRepository, userQueryService, new ComplianceFrameworkMapperImpl(),
+                new ComplianceReadinessCalculator(), sortResolver);
     }
 
     /**

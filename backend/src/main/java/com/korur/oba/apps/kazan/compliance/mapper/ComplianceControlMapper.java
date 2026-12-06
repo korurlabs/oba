@@ -7,14 +7,9 @@ import org.mapstruct.InjectionStrategy;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
-import org.mapstruct.Named;
 
 // 3. Java SDK
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 
 // 4. Internal
@@ -23,7 +18,6 @@ import com.korur.oba.apps.kazan.compliance.dto.request.ComplianceControlUpdateRe
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlDetailResponse;
 import com.korur.oba.apps.kazan.compliance.dto.response.ComplianceControlListResponse;
 import com.korur.oba.apps.kazan.compliance.entity.ComplianceControl;
-import com.korur.oba.apps.kazan.compliance.entity.ComplianceRequirement;
 
 /**
  * Purpose:
@@ -145,59 +139,38 @@ public interface ComplianceControlMapper {
 
     /**
      * Purpose:
-     * Maps a control to its {@link ComplianceControlDetailResponse}, with its version and
-     * the sorted IDs of every requirement it serves.
+     * Maps a control and the sorted IDs of every requirement it serves to its
+     * {@link ComplianceControlDetailResponse}, with its version.
      *
      * Bigger picture:
      * Shapes the single control that the get, create, update, outcome and status
-     * endpoints return. The IDs come from the control's own link set through
-     * {@link #toRequirementIds}, so the caller must still be inside the transaction
-     * that loaded the control. The version is the one a client sends back on its next
+     * endpoints return. The services
+     * ({@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlQueryServiceImpl},
+     * {@link com.korur.oba.apps.kazan.compliance.service.impl.ComplianceControlServiceImpl}) read the IDs
+     * from the control's own link set and sort them, since the order is a promise of the
+     * API and not a field copy. The version is the one a client sends back on its next
      * write, together with the IDs.
      *
      * @docType STANDARD
      * @author Merthan Tukus
      * @since 2026-12-06
      * @updated 2026-12-06
-     * @param control the control, with its requirement set still loadable
+     * @param control the control
+     * @param requirementIds the IDs of the control's linked requirements, sorted, never null
      * @return the detail response
      */
-    @Mapping(target = "requirementIds", source = "requirements", qualifiedByName = "toRequirementIds")
-    ComplianceControlDetailResponse toDetailResponse(ComplianceControl control);
-
-    /**
-     * Purpose:
-     * Turns a control's linked requirements into their IDs, sorted by their text form.
-     *
-     * Bigger picture:
-     * Fills {@link ComplianceControlDetailResponse#requirementIds()}. The text order is the
-     * order PostgreSQL gives UUIDs, so a client that sorts the same way sees an unchanged
-     * set as an unchanged list. A missing set reads as no links, so the answer is never
-     * null.
-     *
-     * @docType STANDARD
-     * @author Merthan Tukus
-     * @since 2026-12-06
-     * @updated 2026-12-06
-     * @param requirements the control's linked requirements, of every framework; may be null
-     * @return the requirement IDs, sorted; empty when there are none
-     */
-    @Named("toRequirementIds")
-    default List<UUID> toRequirementIds(Set<ComplianceRequirement> requirements) {
-        // 1. Answer an empty list when there is no link set
-        // Goal: clients always get a list they can send back. A control built without its set has no links, so we
-        // answer an empty list instead of null.
-        if (requirements == null) {
-            return new ArrayList<>();
-        }
-
-        // 2. Sort the IDs by their text form
-        Map<String, UUID> sorted = new TreeMap<>();
-        // Goal: a stable order the edit screen can compare. We file each linked requirement's ID under its text,
-        // and the tree map keeps the texts sorted.
-        for (ComplianceRequirement requirement : requirements) {
-            sorted.put(requirement.getId().toString(), requirement.getId());
-        }
-        return new ArrayList<>(sorted.values());
-    }
+    @Mapping(target = "id", source = "control.id")
+    @Mapping(target = "key", source = "control.key")
+    @Mapping(target = "number", source = "control.number")
+    @Mapping(target = "name", source = "control.name")
+    @Mapping(target = "description", source = "control.description")
+    @Mapping(target = "expected", source = "control.expected")
+    @Mapping(target = "weight", source = "control.weight")
+    @Mapping(target = "category", source = "control.category")
+    @Mapping(target = "outcome", source = "control.outcome")
+    @Mapping(target = "status", source = "control.status")
+    @Mapping(target = "requirementIds", source = "requirementIds")
+    @Mapping(target = "version", source = "control.version")
+    @Mapping(target = "updatedAt", source = "control.updatedAt")
+    ComplianceControlDetailResponse toDetailResponse(ComplianceControl control, List<UUID> requirementIds);
 }
