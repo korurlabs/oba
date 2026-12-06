@@ -6,22 +6,22 @@ import { FILTER_LABELS } from "@/components/common/list-parts";
 
 import type { PathMappingFilterParams } from "../hooks/use-path-mapping-filter-params";
 import {
-  AgentToolSchema,
+  AgentProviderSchema,
   SourceKindSchema,
-  ToolDeliverySchema,
-  type AgentTool,
+  ProviderDeliveryMethodSchema,
+  type AgentProvider,
   type SourceKind,
-  type ToolDelivery,
+  type ProviderDeliveryMethod,
 } from "../schemas";
-import { canCompare } from "./tool-comparison";
-import { DELIVERY_LABELS, SOURCE_KIND_LABELS, TOOL_LABELS } from "./tool-labels";
+import { canCompare } from "./provider-comparison";
+import { DELIVERY_LABELS, SOURCE_KIND_LABELS, PROVIDER_LABELS } from "./provider-labels";
 
 /**
  * The values of the panel's three categories cleared; the search and "Only
  * differences" sit outside it. Each is its default, which leaves the URL.
  */
 export const NO_PANEL_FILTERS: Partial<PathMappingFilterParams> = {
-  tools: [],
+  providers: [],
   kinds: [],
   delivery: [],
 };
@@ -39,8 +39,8 @@ function known<T extends string>(options: readonly T[], values: readonly string[
 }
 
 /**
- * The panel's categories: Tool adds Cursor or Gemini CLI as columns, Kind of
- * source narrows the rows, and How delivered keeps the rows a shown tool gets
+ * The panel's categories: Provider adds Cursor or Gemini CLI as columns, Kind of
+ * source narrows the rows, and How delivered keeps the rows a shown provider gets
  * in a chosen way.
  */
 export function pathMappingFilterCategories(
@@ -49,15 +49,16 @@ export function pathMappingFilterCategories(
 ): FilterCategory[] {
   return [
     {
-      key: "tools",
-      label: "Tool",
+      key: "providers",
+      label: "Provider",
       mode: "multi",
-      options: AgentToolSchema.options.map((tool: AgentTool) => ({
-        value: tool,
-        label: TOOL_LABELS[tool],
+      options: AgentProviderSchema.options.map((provider: AgentProvider) => ({
+        value: provider,
+        label: PROVIDER_LABELS[provider],
       })),
-      value: filters.tools,
-      onChange: (value: string[]) => onChange({ tools: known(AgentToolSchema.options, value) }),
+      value: filters.providers,
+      onChange: (value: string[]) =>
+        onChange({ providers: known(AgentProviderSchema.options, value) }),
     },
     {
       key: "kinds",
@@ -74,14 +75,14 @@ export function pathMappingFilterCategories(
       key: "delivery",
       label: "How delivered",
       mode: "multi",
-      options: ToolDeliverySchema.options.map((delivery: ToolDelivery) => ({
+      options: ProviderDeliveryMethodSchema.options.map((delivery: ProviderDeliveryMethod) => ({
         value: delivery,
         label: DELIVERY_LABELS[delivery].label,
         hint: DELIVERY_LABELS[delivery].description,
       })),
       value: filters.delivery,
       onChange: (value: string[]) =>
-        onChange({ delivery: known(ToolDeliverySchema.options, value) }),
+        onChange({ delivery: known(ProviderDeliveryMethodSchema.options, value) }),
     },
   ];
 }
@@ -103,20 +104,20 @@ export function PathMappingFilterPanel({ filters, onChange }: PathMappingFilterP
 }
 
 /**
- * "Only differences": keeps the rows where the shown tools get the source
- * differently. Comparing needs two tools, so it is off while one is shown.
+ * "Only differences": keeps the rows where the shown providers get the source
+ * differently. Comparing needs two providers, so it is off while one is shown.
  */
 export function OnlyDifferencesToggle({
   filters,
   onChange,
-  tools,
-}: PathMappingFilterProps & { tools: readonly AgentTool[] }) {
+  providers,
+}: PathMappingFilterProps & { providers: readonly AgentProvider[] }) {
   return (
     <Toggle
       variant="outline"
       pressed={filters.diff}
       onPressedChange={(pressed: boolean) => onChange({ diff: pressed })}
-      disabled={!canCompare(tools)}
+      disabled={!canCompare(providers)}
     >
       Only differences
     </Toggle>

@@ -1,4 +1,9 @@
-import type { AgentTool, SourceKind, ToolComparisonResponse, ToolDeliveryResponse } from ".";
+import type {
+  AgentProvider,
+  SourceKind,
+  ProviderComparisonResponse,
+  ProviderDeliveryResponse,
+} from ".";
 
 /**
  * The server's comparison rows without counts, in its order. Claude Code and
@@ -6,27 +11,35 @@ import type { AgentTool, SourceKind, ToolComparisonResponse, ToolDeliveryRespons
  * with shortened notes.
  */
 
-function shortcut(tool: AgentTool, path: string, note: string | null = null): ToolDeliveryResponse {
-  return { tool, path, delivery: "SHORTCUT", note };
+function shortcut(
+  provider: AgentProvider,
+  path: string,
+  note: string | null = null
+): ProviderDeliveryResponse {
+  return { provider, path, delivery: "SHORTCUT", note };
 }
 
 function generated(
-  tool: AgentTool,
+  provider: AgentProvider,
   path: string,
   note: string | null = null
-): ToolDeliveryResponse {
-  return { tool, path, delivery: "GENERATED", note };
+): ProviderDeliveryResponse {
+  return { provider, path, delivery: "GENERATED", note };
 }
 
-function itself(tool: AgentTool, path: string, note: string | null = null): ToolDeliveryResponse {
-  return { tool, path, delivery: "READS_ITSELF", note };
+function itself(
+  provider: AgentProvider,
+  path: string,
+  note: string | null = null
+): ProviderDeliveryResponse {
+  return { provider, path, delivery: "READS_ITSELF", note };
 }
 
-function notRead(tool: AgentTool, note: string): ToolDeliveryResponse {
-  return { tool, path: null, delivery: "NOT_READ", note };
+function notRead(provider: AgentProvider, note: string): ProviderDeliveryResponse {
+  return { provider, path: null, delivery: "NOT_READ", note };
 }
 
-const NOT_CHECKED = "not checked for this tool";
+const NOT_CHECKED = "not checked for this provider";
 const RULES_FILE = ".codex/rules/permissions.rules";
 const SETTINGS = ".claude/settings.json";
 const SKILL_FILE = ".claude/skills/<name>/SKILL.md";
@@ -35,15 +48,15 @@ const REFERENCED = ".agents/roles/ .agents/workflows/ .agents/templates/";
 function row(
   source: string,
   kind: SourceKind,
-  claudeCode: ToolDeliveryResponse,
-  codex: ToolDeliveryResponse,
-  cursor: ToolDeliveryResponse = notRead("CURSOR", NOT_CHECKED),
-  gemini: ToolDeliveryResponse = notRead("GEMINI_CLI", NOT_CHECKED)
-): ToolComparisonResponse {
-  return { source, kind, tools: [claudeCode, codex, cursor, gemini], count: null };
+  claudeCode: ProviderDeliveryResponse,
+  codex: ProviderDeliveryResponse,
+  cursor: ProviderDeliveryResponse = notRead("CURSOR", NOT_CHECKED),
+  gemini: ProviderDeliveryResponse = notRead("GEMINI_CLI", NOT_CHECKED)
+): ProviderComparisonResponse {
+  return { source, kind, providers: [claudeCode, codex, cursor, gemini], count: null };
 }
 
-export const TOOL_COMPARISON_ROWS: ToolComparisonResponse[] = [
+export const PROVIDER_COMPARISON_ROWS: ProviderComparisonResponse[] = [
   row(
     ".agents/AGENTS.md",
     "AGENTS_FILE",
@@ -144,8 +157,8 @@ export const TOOL_COMPARISON_ROWS: ToolComparisonResponse[] = [
 ];
 
 /** The rows with the given counts, in row order; a missing entry keeps the row's null count. */
-export function withCounts(counts: readonly (number | null)[]): ToolComparisonResponse[] {
-  return TOOL_COMPARISON_ROWS.map((entry: ToolComparisonResponse, index: number) => ({
+export function withCounts(counts: readonly (number | null)[]): ProviderComparisonResponse[] {
+  return PROVIDER_COMPARISON_ROWS.map((entry: ProviderComparisonResponse, index: number) => ({
     ...entry,
     count: counts[index] ?? null,
   }));
